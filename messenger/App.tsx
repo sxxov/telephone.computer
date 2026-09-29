@@ -1,5 +1,6 @@
 import type { LocalConnection } from "@telephone/contracts/connector";
 import { useEffect, useRef, useState } from "react";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import {
   Pressable,
   ScrollView,
@@ -19,11 +20,15 @@ import {
   type LinkedLocalAccount,
 } from "./src/connectors/runtime";
 import { authClient, controlOrigin } from "./src/auth/client";
+import { LocalGroups } from "./src/data/groups";
 import { AccountPanel } from "./src/features/account/AccountPanel";
+import { MessengerHome } from "./src/features/chats/MessengerHome";
 import { MetaLoginForm } from "./src/features/connections/MetaLoginForm";
-import { LocalInbox } from "./src/features/conversation/LocalInbox";
 
 export default function App() {
+  const [screen, setScreen] = useState<"chats" | "connections">("chats");
+  const [localGroups, setLocalGroups] = useState<LocalGroups | null>(null);
+  const [localGroupsUnavailable, setLocalGroupsUnavailable] = useState(false);
   const [connectorStatus, setConnectorStatus] = useState("");
   const [inventoryStatus, setInventoryStatus] = useState("Opening connections");
   const [loginBusy, setLoginBusy] = useState(false);
@@ -40,13 +45,26 @@ export default function App() {
     { connection: LocalConnection; after: string }[]
   >([]);
   const [loadingAccounts, setLoadingAccounts] = useState<string | null>(null);
-  const [selectedAccount, setSelectedAccount] =
-    useState<LinkedLocalAccount | null>(null);
   const activeAttempt = useRef<{
     connection: LocalConnection;
     attemptId: string;
   } | null>(null);
   const inventoryRun = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    void LocalGroups.open()
+      .then(async (opened: wr<LocalGroups>) => {
+        if (active) setLocalGroups(opened);
+        else await opened.close();
+      })
+      .catch(() => {
+        if (active) setLocalGroupsUnavailable(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function observeWhatsAppLogin(
     connection: r<LocalConnection>,
@@ -145,7 +163,6 @@ export default function App() {
     const run = ++inventoryRun.current;
     setAccounts([]);
     setAccountCursors([]);
-    setSelectedAccount(null);
     setInventoryStatus("Opening connections");
     void (async () => {
       const unavailable: string[] = [];
@@ -231,135 +248,143 @@ export default function App() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <StatusBar barStyle="dark-content" />
-      <Text style={styles.title}>telephone.computer</Text>
-      {authClient !== null && controlOrigin !== null && (
-        <AccountPanel
-          client={authClient}
-          linkedAccounts={accounts}
-          origin={controlOrigin}
-        />
-      )}
-      <Text style={styles.status}>{inventoryStatus}</Text>
-      {connectorStatus !== "" && (
-        <Text style={styles.status}>{connectorStatus}</Text>
-      )}
-      {metaNetwork === null && selectedAccount === null && !loginActive && (
-        <Pressable
-          disabled={loginBusy}
-          onPress={() => void startWhatsAppLogin()}
-          style={styles.action}
-        >
-          <Text style={styles.actionText}>Link WhatsApp with a phone code</Text>
-        </Pressable>
-      )}
-      {phoneRequired && (
-        <>
-          <TextInput
-            accessibilityLabel="WhatsApp phone number"
-            keyboardType="phone-pad"
-            maxLength={16}
-            onChangeText={setPhoneNumber}
-            placeholder="+60123456789"
-            style={styles.phoneInput}
-            value={phoneNumber}
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.root}>
+        <StatusBar barStyle="dark-content" />
+        {screen === "chats" ? (
+          <MessengerHome
+            groups={localGroups}
+            groupsUnavailable={localGroupsUnavailable}
+            linkedAccounts={accounts}
+            inventoryStatus={inventoryStatus}
+            onConnections={() => setScreen("connections")}
           />
-          <Pressable
-            disabled={loginBusy}
-            onPress={() => void requestWhatsAppCode()}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>Get pairing code</Text>
-          </Pressable>
-        </>
-      )}
-      {pairingCode !== "" && (
-        <Text selectable style={styles.code}>
-          {pairingCode}
-        </Text>
-      )}
-      {loginActive && (
-        <Pressable
-          onPress={() => void cancelWhatsAppLogin()}
-          style={styles.action}
-        >
-          <Text style={styles.actionText}>Cancel WhatsApp pairing</Text>
-        </Pressable>
-      )}
-      {metaNetwork === null && selectedAccount === null && !loginActive && (
-        <>
-          <Pressable
-            disabled={loginBusy}
-            onPress={() => setMetaNetwork("instagram")}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>Link Instagram</Text>
-          </Pressable>
-          <Pressable
-            disabled={loginBusy}
-            onPress={() => setMetaNetwork("facebook_messenger")}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>Link Messenger</Text>
-          </Pressable>
-        </>
-      )}
-      {metaNetwork !== null && (
-        <MetaLoginForm
-          network={metaNetwork}
-          onClose={() => {
-            setMetaNetwork(null);
-            setInventoryRevision((revision: number) => revision + 1);
-          }}
-        />
-      )}
-      {metaNetwork === null &&
-        selectedAccount === null &&
-        !loginActive &&
-        accounts.map((account: r<(typeof accounts)[number]>) => (
-          <Pressable
-            key={`${account.connection.network}:${account.accountId}`}
-            onPress={() => setSelectedAccount(account)}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>
-              Open {account.connection.network} account {account.accountId}
+        ) : (
+          <ScrollView contentContainerStyle={styles.screen}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={loginBusy || loginActive || metaNetwork !== null}
+              onPress={() => setScreen("chats")}
+              style={styles.back}
+            >
+              <Text>Back to chats</Text>
+            </Pressable>
+            <Text style={styles.title}>telephone.computer</Text>
+            {authClient !== null && controlOrigin !== null && (
+              <AccountPanel
+                client={authClient}
+                linkedAccounts={accounts}
+                origin={controlOrigin}
+              />
+            )}
+            <Text style={styles.status}>{inventoryStatus}</Text>
+            {connectorStatus !== "" && (
+              <Text style={styles.status}>{connectorStatus}</Text>
+            )}
+            {metaNetwork === null && !loginActive && (
+              <Pressable
+                disabled={loginBusy}
+                onPress={() => void startWhatsAppLogin()}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>
+                  Link WhatsApp with a phone code
+                </Text>
+              </Pressable>
+            )}
+            {phoneRequired && (
+              <>
+                <TextInput
+                  accessibilityLabel="WhatsApp phone number"
+                  keyboardType="phone-pad"
+                  maxLength={16}
+                  onChangeText={setPhoneNumber}
+                  placeholder="+60123456789"
+                  style={styles.phoneInput}
+                  value={phoneNumber}
+                />
+                <Pressable
+                  disabled={loginBusy}
+                  onPress={() => void requestWhatsAppCode()}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>Get pairing code</Text>
+                </Pressable>
+              </>
+            )}
+            {pairingCode !== "" && (
+              <Text selectable style={styles.code}>
+                {pairingCode}
+              </Text>
+            )}
+            {loginActive && (
+              <Pressable
+                onPress={() => void cancelWhatsAppLogin()}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Cancel WhatsApp pairing</Text>
+              </Pressable>
+            )}
+            {metaNetwork === null && !loginActive && (
+              <>
+                <Pressable
+                  disabled={loginBusy}
+                  onPress={() => setMetaNetwork("instagram")}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>Link Instagram</Text>
+                </Pressable>
+                <Pressable
+                  disabled={loginBusy}
+                  onPress={() => setMetaNetwork("facebook_messenger")}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>Link Messenger</Text>
+                </Pressable>
+              </>
+            )}
+            {metaNetwork !== null && (
+              <MetaLoginForm
+                network={metaNetwork}
+                onClose={() => {
+                  setMetaNetwork(null);
+                  setInventoryRevision((revision: number) => revision + 1);
+                }}
+              />
+            )}
+            <Text style={styles.status}>
+              {accounts.length} linked accounts observed; open them from Chats
             </Text>
-          </Pressable>
-        ))}
-      {metaNetwork === null &&
-        selectedAccount === null &&
-        accountCursors.map((cursor: r<(typeof accountCursors)[number]>) => (
-          <Pressable
-            disabled={loadingAccounts !== null}
-            key={cursor.connection.network}
-            onPress={() => void loadMoreAccounts(cursor)}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>
-              Load more {cursor.connection.network} accounts
-            </Text>
-          </Pressable>
-        ))}
-      {selectedAccount !== null && (
-        <LocalInbox
-          accountId={selectedAccount.accountId}
-          connection={selectedAccount.connection}
-          onClose={() => setSelectedAccount(null)}
-        />
-      )}
-    </ScrollView>
+            {metaNetwork === null &&
+              accountCursors.map(
+                (cursor: r<(typeof accountCursors)[number]>) => (
+                  <Pressable
+                    disabled={loadingAccounts !== null}
+                    key={cursor.connection.network}
+                    onPress={() => void loadMoreAccounts(cursor)}
+                    style={styles.action}
+                  >
+                    <Text style={styles.actionText}>
+                      Load more {cursor.connection.network} accounts
+                    </Text>
+                  </Pressable>
+                ),
+              )}
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#ffffff" },
   screen: {
     flex: 1,
     alignItems: "center",
-    justifyContent: "center",
     backgroundColor: "#ffffff",
-    paddingVertical: 32,
+    paddingTop: 20,
+    paddingBottom: 32,
   },
   title: { fontSize: 24, fontWeight: "600", color: "#101820" },
   status: { marginTop: 12, fontSize: 16, color: "#35454f" },
@@ -373,4 +398,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   code: { marginTop: 24, fontSize: 28, fontWeight: "600", letterSpacing: 3 },
+  back: { alignSelf: "flex-start", marginHorizontal: 20, padding: 10 },
 });

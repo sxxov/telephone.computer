@@ -2,16 +2,24 @@ import type {
   LocalConnection,
   LocalEventPage,
 } from "@telephone/contracts/connector";
-import { canonicalChatKey, sourcePartKey } from "@telephone/contracts/source";
-import { useEffect, useState } from "react";
+import {
+  canonicalChatKey,
+  sourcePartKey,
+  type CanonicalChatRef,
+} from "@telephone/contracts/source";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { readConnectorEvents } from "../../connectors/runtime";
+import type { LocalChatFilter, LocalGroups } from "../../data/groups";
 import { groupExplicitReplies } from "../../data/reply-groups";
 
 interface LocalInboxProps {
   connection: LocalConnection;
   accountId: string;
+  filter: LocalChatFilter;
+  groups: LocalGroups;
+  localProfileId: string;
   onClose(): void;
 }
 
@@ -21,6 +29,12 @@ export function LocalInbox(props: r<LocalInboxProps>) {
   const [page, setPage] = useState<r<LocalEventPage> | null>(null);
   const [selectedChat, setSelectedChat] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [included, setIncluded] = useState<Set<string> | null>(null);
+  const [editingFilter, setEditingFilter] = useState(false);
+  const [updatingChat, setUpdatingChat] = useState<string | null>(null);
+  const [filterError, setFilterError] = useState("");
+  const filterRun = useRef(0);
+  const filterWritePending = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -38,15 +52,106 @@ export function LocalInbox(props: r<LocalInboxProps>) {
     };
   }, [props.connection, props.accountId, after]);
 
-  const chats = new Map<string, string>();
-  for (const event of page?.events ?? []) {
-    if (event.kind === "message" || event.kind === "message_changed") {
-      chats.set(
-        canonicalChatKey(event.source.chat),
-        event.source.chat.conversationId,
+  const chats = useMemo(() => {
+    const observed = new Map<string, CanonicalChatRef>();
+    for (const event of page?.events ?? []) {
+      if (event.kind === "message" || event.kind === "message_changed") {
+        observed.set(canonicalChatKey(event.source.chat), event.source.chat);
+      }
+    }
+    return observed;
+  }, [page]);
+
+  useEffect(() => {
+    const run = ++filterRun.current;
+    setSelectedChat(null);
+    setEditingFilter(false);
+    setIncluded(null);
+    setFilterError("");
+    if (page === null) return;
+    if (props.filter.kind === "all") {
+      setIncluded(new Set(chats.keys()));
+      return;
+    }
+    void Promise.all(
+      [...chats].map(async ([key, chat]: r<[string, CanonicalChatRef]>) => ({
+        key,
+        included: await props.groups.includes(
+          props.localProfileId,
+          props.filter.id,
+          chat,
+        ),
+      })),
+    )
+      .then((members: r<{ key: string; included: boolean }[]>) => {
+        if (filterRun.current !== run) return;
+        setIncluded(
+          new Set(
+            members
+              .filter((member: r<(typeof members)[number]>) => member.included)
+              .map((member: r<(typeof members)[number]>) => member.key),
+          ),
+        );
+      })
+      .catch(() => {
+        if (filterRun.current === run)
+          setFilterError("Could not read this local filter");
+      });
+    return () => {
+      filterRun.current++;
+    };
+  }, [
+    chats,
+    page,
+    props.filter.id,
+    props.filter.kind,
+    props.groups,
+    props.localProfileId,
+  ]);
+
+  async function toggleIncluded(key: string, chat: r<CanonicalChatRef>) {
+    if (
+      props.filter.kind !== "filter" ||
+      included === null ||
+      filterWritePending.current
+    )
+      return;
+    const run = filterRun.current;
+    const next = !included.has(key);
+    filterWritePending.current = true;
+    setUpdatingChat(key);
+    setFilterError("");
+    try {
+      const result = await props.groups.setIncluded(
+        props.localProfileId,
+        props.filter.id,
+        chat,
+        next,
       );
+      if (filterRun.current !== run) return;
+      if (result !== "changed") {
+        setFilterError("This local filter is no longer available");
+        return;
+      }
+      const updated = new Set(included);
+      if (next) updated.add(key);
+      else updated.delete(key);
+      setIncluded(updated);
+    } catch {
+      if (filterRun.current === run)
+        setFilterError("Could not update this local filter");
+    } finally {
+      filterWritePending.current = false;
+      setUpdatingChat(null);
     }
   }
+
+  const visibleChats = [...chats].filter(
+    ([key]: r<[string, CanonicalChatRef]>) =>
+      props.filter.kind === "all" ||
+      editingFilter ||
+      included?.has(key) === true,
+  );
   const replies = page === null ? null : groupExplicitReplies(page.events);
 
   return (
@@ -54,7 +159,11 @@ export function LocalInbox(props: r<LocalInboxProps>) {
       <Text style={styles.title}>Local {props.connection.network} inbox</Text>
       <Text style={styles.detail}>Account {props.accountId}</Text>
       <Text style={styles.detail}>Observed local events after {after}</Text>
+      <Text style={styles.detail}>
+        {props.filter.name} · This device · Current observed page only
+      </Text>
       {error !== "" && <Text style={styles.error}>{error}</Text>}
+      {filterError !== "" && <Text style={styles.error}>{filterError}</Text>}
       {page === null && error === "" && <Text>Loading local events…</Text>}
       {page !== null && (
         <>
@@ -63,19 +172,64 @@ export function LocalInbox(props: r<LocalInboxProps>) {
               No messages on this page. Source history import is still pending.
             </Text>
           )}
-          {[...chats].map((entry: r<[string, string]>) => (
+          {props.filter.kind === "filter" && (
             <Pressable
               accessibilityRole="button"
-              key={entry[0]}
-              onPress={() =>
-                setSelectedChat(entry[0] === selectedChat ? null : entry[0])
-              }
-              style={styles.chat}
+              disabled={included === null || updatingChat !== null}
+              onPress={() => {
+                setSelectedChat(null);
+                setEditingFilter((current: boolean) => !current);
+              }}
+              style={styles.back}
             >
-              <Text style={styles.chatText}>{entry[1]}</Text>
+              <Text>
+                {editingFilter ? "Done editing filter" : "Edit this filter"}
+              </Text>
             </Pressable>
-          ))}
+          )}
+          {included === null && filterError === "" && (
+            <Text style={styles.detail}>Loading local filter…</Text>
+          )}
+          {included !== null &&
+            props.filter.kind === "filter" &&
+            !editingFilter &&
+            visibleChats.length === 0 &&
+            chats.size > 0 && (
+              <Text style={styles.detail}>
+                No chats from this observed page are in this filter. Edit it to
+                include a chat.
+              </Text>
+            )}
+          {included !== null &&
+            visibleChats.map(([key, chat]: r<[string, CanonicalChatRef]>) => (
+              <View key={key} style={styles.chat}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={editingFilter}
+                  onPress={() =>
+                    setSelectedChat(key === selectedChat ? null : key)
+                  }
+                >
+                  <Text style={styles.chatText}>{chat.conversationId}</Text>
+                </Pressable>
+                {editingFilter && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={updatingChat !== null}
+                    onPress={() => void toggleIncluded(key, chat)}
+                    style={styles.back}
+                  >
+                    <Text>
+                      {included.has(key)
+                        ? "Remove from filter"
+                        : "Include in filter"}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
           {selectedChat !== null &&
+            !editingFilter &&
             page.events
               .filter(
                 (event: r<(typeof page.events)[number]>) =>
@@ -132,6 +286,7 @@ export function LocalInbox(props: r<LocalInboxProps>) {
               })}
           {page.next !== undefined && (
             <Pressable
+              disabled={updatingChat !== null}
               onPress={() => {
                 setSelectedChat(null);
                 setPreviousPages((current: r<string[]>) => [...current, after]);
@@ -144,6 +299,7 @@ export function LocalInbox(props: r<LocalInboxProps>) {
           )}
           {previousPages.length > 0 && (
             <Pressable
+              disabled={updatingChat !== null}
               onPress={() => {
                 setSelectedChat(null);
                 setAfter(previousPages[previousPages.length - 1] ?? "0");
@@ -158,8 +314,12 @@ export function LocalInbox(props: r<LocalInboxProps>) {
           )}
         </>
       )}
-      <Pressable onPress={props.onClose} style={styles.back}>
-        <Text>Back to connections</Text>
+      <Pressable
+        disabled={updatingChat !== null}
+        onPress={props.onClose}
+        style={styles.back}
+      >
+        <Text>Back to linked accounts</Text>
       </Pressable>
     </View>
   );
