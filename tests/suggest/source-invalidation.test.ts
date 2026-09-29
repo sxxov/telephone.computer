@@ -1,0 +1,788 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { Kysely } from "kysely";
+
+import {
+  publishSuggestion,
+  readSuggestion,
+  reserveSuggestion,
+  type ResolvedSuggestionTarget,
+} from "../../packages/suggest/src/cache.js";
+import {
+  applyFencedSourceChange,
+  prepareSourceCacheBarrier,
+  settleSourceCacheBarrier,
+} from "../../packages/suggest/src/source-invalidation.js";
+import {
+  canonicalChatKey,
+  sourceParentKey,
+  sourcePartKey,
+  type SourceMessageRef,
+} from "../../packages/contracts/src/source.js";
+import {
+  migrateControl,
+  migrateTenant,
+} from "../../packages/storage/src/migrate.js";
+import {
+  openControlDatabase,
+  type ControlSchema,
+} from "../../packages/storage/src/control.js";
+import {
+  claimTenantIdentity,
+  openTenantDatabase,
+  TenantWriter,
+  type TenantSchema,
+} from "../../packages/storage/src/tenant.js";
+import type { ConditionalSourceChange } from "../../packages/storage/src/source-change.js";
+
+const controlDatabases: Kysely<ControlSchema>[] = [];
+const tenantDatabases: Kysely<TenantSchema>[] = [];
+const tenantWriters: TenantWriter[] = [];
+const directories: string[] = [];
+
+afterEach(async () => {
+  for (const writer of tenantWriters) await writer.close();
+  for (const db of tenantDatabases) await db.destroy();
+  for (const db of controlDatabases) await db.destroy();
+  for (const directory of directories) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  tenantWriters.length = 0;
+  tenantDatabases.length = 0;
+  controlDatabases.length = 0;
+  directories.length = 0;
+});
+
+interface Fixture {
+  directory: string;
+  control: Kysely<ControlSchema>;
+  tenant: Kysely<TenantSchema>;
+  writer: TenantWriter;
+  change: Extract<ConditionalSourceChange, { kind: "upsert" }>;
+  target: ResolvedSuggestionTarget;
+  resolveTenant: (
+    ownerTenantId: r<string>,
+    databaseName: r<string>,
+  ) => Promise<Kysely<TenantSchema>>;
+}
+
+async function openFixture(): Promise<Fixture> {
+  const directory = mkdtempSync(
+    join("/private/tmp", "telephone-source-barrier-"),
+  );
+  directories.push(directory);
+  const control = await openControlDatabase(
+    `file:${join(directory, "control.db")}`,
+  );
+  controlDatabases.push(control);
+  await migrateControl(control);
+  const tenant = await openTenantDatabase(
+    `file:${join(directory, "owner.db")}`,
+  );
+  tenantDatabases.push(tenant);
+  await migrateTenant(tenant);
+  await claimTenantIdentity(tenant, "owner-a", "owner-db");
+  const writer = new TenantWriter(tenant);
+  tenantWriters.push(writer);
+
+  const source: SourceMessageRef = {
+    chat: {
+      network: "whatsapp",
+      accountId: "account-a",
+      conversationId: "chat-a",
+    },
+    messageId: "message-a",
+    revisionId: "source-revision-1",
+  };
+  const assignedChatKey = canonicalChatKey(source.chat);
+  const changedAt = "2026-09-29T00:00:00.000Z";
+  await tenant
+    .insertInto("source_refs")
+    .values({
+      id: "source-ref-a",
+      message_key: sourcePartKey(source),
+      connection_id: "connection-a",
+      network: "whatsapp",
+      account_id: "account-a",
+      realm_id: null,
+      conversation_id: "chat-a",
+      message_id: "message-a",
+      revision_id: "source-revision-1",
+      observed_at: changedAt,
+      parent_key: sourceParentKey(source),
+      part_present: 0,
+      part_id: null,
+      status: "present",
+    })
+    .execute();
+  await tenant
+    .insertInto("source_heads")
+    .values({
+      message_key: sourcePartKey(source),
+      current_source_ref_id: "source-ref-a",
+    })
+    .execute();
+  await tenant
+    .insertInto("source_parent_heads")
+    .values({
+      parent_key: sourceParentKey(source),
+      status: "active",
+      generation: 1,
+      revision_id: "source-revision-1",
+      changed_at: changedAt,
+      original_message_at: changedAt,
+    })
+    .execute();
+  expect(
+    await writer.commitMemory({
+      jobKey: "job-a",
+      receiptId: "receipt-a",
+      fundingGroupId: "group-active",
+      workerFence: 0,
+      memory: {
+        id: "memory-a",
+        connectionId: "connection-a",
+        network: "whatsapp",
+        accountId: "account-a",
+        realmId: null,
+        conversationId: "chat-a",
+        content: "Synthetic cited memory",
+        recordedAt: "2026-09-29T00:01:00.000Z",
+        effectiveAt: changedAt,
+        extractionVersion: "extractor-v1",
+      },
+      sourceRefIds: ["source-ref-a"],
+    }),
+  ).toEqual({ kind: "committed", receiptId: "receipt-a" });
+
+  await control
+    .insertInto("tenants")
+    .values({
+      tenant_id: "owner-a",
+      database_name: "owner-db",
+      schema_version: 5,
+      ready: 1,
+      updated_at: changedAt,
+    })
+    .execute();
+  await control
+    .insertInto("paid_groups")
+    .values([
+      {
+        id: "group-active",
+        status: "active",
+        name: "Active synthetic group",
+        owner_tenant_id: "owner-a",
+        access_revision: 0,
+        created_at: changedAt,
+      },
+      {
+        id: "group-paused",
+        status: "paused",
+        name: "Paused synthetic group",
+        owner_tenant_id: "owner-a",
+        access_revision: 0,
+        created_at: changedAt,
+      },
+    ])
+    .execute();
+  await control
+    .insertInto("pilot_creation_grants")
+    .values([
+      {
+        id: "grant-active",
+        tenant_id: "owner-a",
+        issued_at: changedAt,
+        consumed_group_id: "group-active",
+      },
+      {
+        id: "grant-paused",
+        tenant_id: "owner-a",
+        issued_at: changedAt,
+        consumed_group_id: "group-paused",
+      },
+    ])
+    .execute();
+  await control
+    .insertInto("group_entitlements")
+    .values([
+      {
+        group_id: "group-active",
+        grant_id: "grant-active",
+        active: 1,
+        activated_at: changedAt,
+      },
+      {
+        group_id: "group-paused",
+        grant_id: "grant-paused",
+        active: 0,
+        activated_at: changedAt,
+      },
+    ])
+    .execute();
+  await control
+    .insertInto("memberships")
+    .values([
+      {
+        group_id: "group-active",
+        tenant_id: "owner-a",
+        active: 1,
+        role: "owner",
+      },
+      {
+        group_id: "group-active",
+        tenant_id: "member-a",
+        active: 1,
+        role: "member",
+      },
+      {
+        group_id: "group-paused",
+        tenant_id: "owner-a",
+        active: 1,
+        role: "owner",
+      },
+    ])
+    .execute();
+  await control
+    .insertInto("owner_chat_bindings")
+    .values({
+      owner_tenant_id: "owner-a",
+      chat_key: assignedChatKey,
+      network: "whatsapp",
+      account_id: "account-a",
+      realm_id: null,
+      conversation_id: "chat-a",
+    })
+    .execute();
+  await control
+    .insertInto("chat_assignments")
+    .values([
+      {
+        id: "assignment-active",
+        group_id: "group-active",
+        owner_tenant_id: "owner-a",
+        chat_key: assignedChatKey,
+        active: 1,
+        epoch: 1,
+      },
+      {
+        id: "assignment-paused",
+        group_id: "group-paused",
+        owner_tenant_id: "owner-a",
+        chat_key: assignedChatKey,
+        active: 1,
+        epoch: 1,
+      },
+    ])
+    .execute();
+
+  const target: ResolvedSuggestionTarget = {
+    groupId: "group-active",
+    targetKey: "v1:whatsapp:shared-chat:message-a",
+    mappings: [
+      {
+        ownerTenantId: "owner-a",
+        chatKey: assignedChatKey,
+        sourceRefId: "source-ref-a",
+      },
+    ],
+    sourceRevision: "source-revision-1",
+    contextRevision: "context-v1",
+    memoryRevision: "memory-revision-1",
+    modelRevision: "model-v1",
+    promptRevision: "prompt-v1",
+    replyLanguage: "en",
+  };
+  const change: Extract<ConditionalSourceChange, { kind: "upsert" }> = {
+    kind: "upsert",
+    operationId: "operation-a",
+    tenantId: "owner-a",
+    connectionId: "connection-a",
+    workerFence: 0,
+    source: { ...source, revisionId: "source-revision-2" },
+    expectedParentGeneration: 1,
+    expectedPartSourceRefId: "source-ref-a",
+    sourceRefId: "source-ref-b",
+    originalMessageAt: changedAt,
+    observedAt: "2026-09-29T00:02:00.000Z",
+  };
+  return {
+    directory,
+    control,
+    tenant,
+    writer,
+    change,
+    target,
+    resolveTenant: async (
+      ownerTenantId: r<string>,
+      databaseName: r<string>,
+    ) => {
+      if (ownerTenantId !== "owner-a" || databaseName !== "owner-db") {
+        throw new Error("Unexpected synthetic tenant binding");
+      }
+      return tenant;
+    },
+  };
+}
+
+test("source change barrier replays exactly, blocks cache, and settles on receipt", async () => {
+  const fixture = await openFixture();
+  const initial = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  if (initial.kind !== "reserved") throw new Error("Suggestion not reserved");
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      initial.reservation,
+      {
+        text: "Pre-change suggestion",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "published" });
+
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await prepareSourceCacheBarrier(fixture.control, fixture.tenant, {
+      ...fixture.change,
+      sourceRefId: "different-result-ref",
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await prepareSourceCacheBarrier(fixture.control, fixture.tenant, {
+      ...fixture.change,
+      operationId: "operation-b",
+    }),
+  ).toEqual({ kind: "busy" });
+
+  const pendingReservation = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  expect(pendingReservation).toEqual({ kind: "unavailable" });
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      initial.reservation,
+      {
+        text: "Must not republish while pending",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await readSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      "member-a",
+      fixture.target,
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await fixture.control
+      .selectFrom("group_suggestions")
+      .select("id")
+      .where("group_id", "=", "group-active")
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 1 },
+    { id: "group-paused", access_revision: 1 },
+  ]);
+
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "receipt_missing" });
+  expect(
+    await reserveSuggestion(fixture.control, "member-a", fixture.target),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await readSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      "member-a",
+      fixture.target,
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await readSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      "member-a",
+      fixture.target,
+    ),
+  ).toEqual({ kind: "missing" });
+});
+
+test("failed tenant source CAS leaves the barrier pending and readers closed", async () => {
+  const fixture = await openFixture();
+  const staleChange: ConditionalSourceChange = {
+    ...fixture.change,
+    expectedParentGeneration: 0,
+  };
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      staleChange,
+    ),
+  ).toEqual({ kind: "pending", source: { kind: "head_conflict" } });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      staleChange.tenantId,
+      staleChange.operationId,
+    ),
+  ).toEqual({ kind: "receipt_missing" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", "owner-a")
+      .where("operation_id", "=", staleChange.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+  expect(
+    await reserveSuggestion(fixture.control, "member-a", fixture.target),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await readSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      "member-a",
+      fixture.target,
+    ),
+  ).toEqual({ kind: "unavailable" });
+});
+
+test("receipt-present pending barrier reconciles after tenant writer restart", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toMatchObject(
+    {
+      kind: "committed",
+      sourceRefId: "source-ref-b",
+    },
+  );
+
+  await fixture.writer.close();
+  await fixture.tenant.destroy();
+  await fixture.control.destroy();
+  tenantWriters.splice(tenantWriters.indexOf(fixture.writer), 1);
+  tenantDatabases.splice(tenantDatabases.indexOf(fixture.tenant), 1);
+  controlDatabases.splice(controlDatabases.indexOf(fixture.control), 1);
+  const control = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(control);
+  await migrateControl(control);
+  const tenant = await openTenantDatabase(
+    `file:${join(fixture.directory, "owner.db")}`,
+  );
+  tenantDatabases.push(tenant);
+  await migrateTenant(tenant);
+
+  expect(
+    await control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+  expect(
+    await settleSourceCacheBarrier(
+      control,
+      tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await settleSourceCacheBarrier(
+      control,
+      tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "settled_at"])
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toMatchObject({ state: "settled" });
+});
+
+test("barrier reconciliation rejects wrong tenant and database routing", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toMatchObject(
+    {
+      kind: "committed",
+    },
+  );
+
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      "owner-b",
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "tenant_unavailable" });
+
+  await fixture.control
+    .updateTable("tenants")
+    .set({ database_name: "wrong-owner-db" })
+    .where("tenant_id", "=", fixture.change.tenantId)
+    .execute();
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "tenant_unavailable" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+});
+
+test("barrier reconciliation rejects a receipt with a different operation payload", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await fixture.writer.commitSourceChange({
+      ...fixture.change,
+      observedAt: "2026-09-29T00:03:00.000Z",
+    }),
+  ).toMatchObject({ kind: "committed" });
+
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+});
+
+test("concurrent receipt-present reconciliation is idempotent across control handles", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toMatchObject(
+    {
+      kind: "committed",
+    },
+  );
+  const competingControl = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(competingControl);
+
+  const results = await Promise.all([
+    settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+    settleSourceCacheBarrier(
+      competingControl,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ]);
+  expect(results).toEqual([{ kind: "settled" }, { kind: "settled" }]);
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "settled" });
+});
+
+test("pending barrier survives reopen and exact replay does not refan out", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+
+  await fixture.writer.close();
+  await fixture.tenant.destroy();
+  await fixture.control.destroy();
+  tenantWriters.splice(tenantWriters.indexOf(fixture.writer), 1);
+  tenantDatabases.splice(tenantDatabases.indexOf(fixture.tenant), 1);
+  controlDatabases.splice(controlDatabases.indexOf(fixture.control), 1);
+
+  const control = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(control);
+  await migrateControl(control);
+  const tenant = await openTenantDatabase(
+    `file:${join(fixture.directory, "owner.db")}`,
+  );
+  tenantDatabases.push(tenant);
+  await migrateTenant(tenant);
+  const writer = new TenantWriter(tenant);
+  tenantWriters.push(writer);
+
+  expect(await reserveSuggestion(control, "member-a", fixture.target)).toEqual({
+    kind: "unavailable",
+  });
+  expect(
+    await applyFencedSourceChange(control, tenant, writer, fixture.change),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await applyFencedSourceChange(control, tenant, writer, fixture.change),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 1 },
+    { id: "group-paused", access_revision: 1 },
+  ]);
+});
+
+test("concurrent handles admit only one pending barrier per owner chat", async () => {
+  const fixture = await openFixture();
+  const competingControl = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(competingControl);
+
+  const results = await Promise.allSettled([
+    prepareSourceCacheBarrier(fixture.control, fixture.tenant, fixture.change),
+    prepareSourceCacheBarrier(competingControl, fixture.tenant, {
+      ...fixture.change,
+      operationId: "operation-race-b",
+    }),
+  ]);
+  const resultKinds = results.map((result: r<(typeof results)[number]>) =>
+    result.status === "fulfilled" ? result.value.kind : "rejected",
+  );
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("operation_id")
+      .where("owner_tenant_id", "=", "owner-a")
+      .where("chat_key", "=", canonicalChatKey(fixture.change.source.chat))
+      .where("state", "=", "pending")
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 1 },
+    { id: "group-paused", access_revision: 1 },
+  ]);
+  expect(resultKinds.sort()).toEqual(["busy", "prepared"]);
+});

@@ -1,0 +1,10 @@
+node_modules/
+docs/scratch/
+.build/
+packages/*/dist/
+messenger/.expo/
+messenger/ios/
+messenger/android/
+messenger/modules/connector-runtime/android/build/
+messenger/modules/connector-runtime/go/.build/
+bun.lock

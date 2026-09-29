@@ -1,0 +1,30 @@
+{
+  "name": "@telephone/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./source": {
+      "types": "./dist/source.d.ts",
+      "default": "./dist/source.js"
+    },
+    "./ingest": {
+      "types": "./dist/ingest.d.ts",
+      "default": "./dist/ingest.js"
+    },
+    "./suggestions": {
+      "types": "./dist/suggestions.d.ts",
+      "default": "./dist/suggestions.js"
+    },
+    "./connector": {
+      "types": "./dist/connector.d.ts",
+      "default": "./dist/connector.js"
+    },
+    "./control": {
+      "types": "./dist/control.d.ts",
+      "default": "./dist/control.js"
+    }
+  },
+  "dependencies": {
+    "arktype": "2.2.5"
+  }
+}

@@ -1,0 +1,18 @@
+---
+name: memory-history
+description: "Implement per-chat immutable memories, citations, supersession and one-to-many source invalidations."
+---
+
+# memory history
+
+Read [requirements](../../../docs/requirements/memories-and-retention.md) and current decisions before work.
+
+1. Every new durable memory belongs to one tenant/connection/chat. Validate citations against admitted source IDs/revisions; presence is not semantic grounding.
+
+2. Keep recorded/effective time distinct. Append supersession and invalidation history; active/vector projections may change without mutating original events.
+
+3. Use one-to-many FK invalidation rows. A source deletion affects only memories citing that full source identity; preserve metadata tombstones and invalidate dependent group caches. Source edits invalidate old evidence and automatically regenerate; reject stale revision results. Do not add manual memory invalidation in MVP.
+
+4. Show superseded history struck through with replacement links. Source-invalid reasons are distinct; ordinary retrieval excludes invalid/superseded records.
+
+5. Commit memory/provenance/projection/receipt atomically under the current fence. Account deletion permits erasure. Never persist a raw transcript as memory.

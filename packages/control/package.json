@@ -1,0 +1,12 @@
+{
+  "name": "@telephone/control",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@better-auth/expo": "1.7.6",
+    "@better-auth/kysely-adapter": "1.7.6",
+    "arktype": "2.2.5",
+    "better-auth": "1.7.6",
+    "nodemailer": "10.0.12"
+  }
+}

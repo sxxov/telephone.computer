@@ -1,0 +1,63 @@
+import { requireNativeModule } from "expo";
+
+interface ConnectorRuntimeNative {
+  version(): string;
+  open(network: string): Promise<string>;
+  close(network: string): Promise<void>;
+  readEvents(
+    network: string,
+    connectionId: string,
+    generation: string,
+    accountId: string,
+    after: string,
+    limit: number,
+  ): Promise<string>;
+  listLinkedAccounts(
+    network: string,
+    connectionId: string,
+    generation: string,
+    afterAccountId: string,
+    limit: number,
+  ): Promise<string>;
+  startWhatsAppPhoneLogin(
+    connectionId: string,
+    generation: string,
+  ): Promise<string>;
+  nextWhatsAppPhoneLoginStep(
+    connectionId: string,
+    generation: string,
+    attemptId: string,
+  ): Promise<string>;
+  submitWhatsAppPhoneNumber(
+    connectionId: string,
+    generation: string,
+    attemptId: string,
+    phoneNumber: string,
+  ): Promise<void>;
+  cancelWhatsAppPhoneLogin(
+    connectionId: string,
+    generation: string,
+    attemptId: string,
+  ): Promise<void>;
+  startMetaLogin(
+    network: string,
+    connectionId: string,
+    generation: string,
+  ): Promise<string>;
+  readMetaLoginStep(
+    network: string,
+    connectionId: string,
+    generation: string,
+    attemptId: string,
+  ): Promise<string>;
+  submitMetaLoginStep(network: string, submission: string): Promise<void>;
+  cancelMetaLogin(
+    network: string,
+    connectionId: string,
+    generation: string,
+    attemptId: string,
+  ): Promise<string>;
+}
+
+export const ConnectorRuntime =
+  requireNativeModule<ConnectorRuntimeNative>("ConnectorRuntime");

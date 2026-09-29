@@ -1,0 +1,11 @@
+{
+  "name": "@telephone/storage",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@libsql/client": "0.15.14",
+    "@telephone/contracts": "workspace:*",
+    "kysely": "0.28.17",
+    "kysely-libsql": "0.7.1"
+  }
+}

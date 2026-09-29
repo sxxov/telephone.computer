@@ -1,0 +1,652 @@
+package mobile
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"sync"
+	"time"
+
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/rs/zerolog"
+	"go.mau.fi/mautrix-meta/pkg/connector"
+	"go.mau.fi/mautrix-meta/pkg/igconnector"
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/util/dbutil"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
+	"maunium.net/go/mautrix/bridgev2/commands"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"telephone.computer/connector-runtime/localmatrix"
+)
+
+type Runtime struct {
+	mu           sync.Mutex
+	bridge       *bridgev2.Bridge
+	db           *sql.DB
+	store        *localmatrix.Store
+	network      string
+	connectionID string
+	generation   string
+	identityJSON string
+	closed       bool
+	closeDone    chan struct{}
+	attempt      *whatsAppLoginAttempt
+	metaAttempt  *metaLoginAttempt
+}
+
+const maxPageBytes = 1_000_000
+
+type chatRef struct {
+	Network        string `json:"network"`
+	AccountID      string `json:"accountId"`
+	ConversationID string `json:"conversationId"`
+}
+
+type sourceRef struct {
+	Chat      chatRef `json:"chat"`
+	MessageID string  `json:"messageId"`
+	PartID    *string `json:"partId,omitempty"`
+}
+
+type pageEvent struct {
+	Version         int        `json:"version"`
+	Kind            string     `json:"kind"`
+	Sequence        string     `json:"sequence"`
+	EventID         string     `json:"eventId,omitempty"`
+	ConnectionID    string     `json:"connectionId"`
+	Generation      string     `json:"generation"`
+	Source          sourceRef  `json:"source"`
+	SenderID        string     `json:"senderId,omitempty"`
+	SourceTimestamp string     `json:"sourceTimestamp,omitempty"`
+	ObservedAt      string     `json:"observedAt,omitempty"`
+	Text            string     `json:"text"`
+	ReplyTo         *sourceRef `json:"replyTo,omitempty"`
+	MediaHandle     string     `json:"mediaHandle,omitempty"`
+	Change          string     `json:"change,omitempty"`
+}
+
+type eventPage struct {
+	Version      int         `json:"version"`
+	ConnectionID string      `json:"connectionId"`
+	Generation   string      `json:"generation"`
+	Events       []pageEvent `json:"events"`
+	Next         string      `json:"next,omitempty"`
+}
+
+type linkedAccount struct {
+	AccountID string `json:"accountId"`
+}
+
+type linkedAccountPage struct {
+	Version            int             `json:"version"`
+	Network            string          `json:"network"`
+	ConnectionID       string          `json:"connectionId"`
+	Generation         string          `json:"generation"`
+	Accounts           []linkedAccount `json:"accounts"`
+	NextAfterAccountID string          `json:"nextAfterAccountId,omitempty"`
+}
+
+type whatsAppLoginAttempt struct {
+	id               string
+	cancel           context.CancelFunc
+	phoneNumber      chan string
+	updated          chan struct{}
+	done             chan struct{}
+	latest           loginStatus
+	statusVersion    uint64
+	deliveredVersion uint64
+	inputSubmitted   bool
+	nextPending      bool
+}
+
+type loginStatus struct {
+	Version     int    `json:"version"`
+	AttemptID   string `json:"attemptId"`
+	Status      string `json:"status"`
+	PairingCode string `json:"pairingCode,omitempty"`
+	AccountID   string `json:"accountId,omitempty"`
+	Code        string `json:"code,omitempty"`
+}
+
+var internationalPhoneNumber = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$`)
+
+func Version() string {
+	return "mautrix-v0.2609.0-local-v1"
+}
+
+// Open accepts only a file that the native platform created in protected storage.
+// The file path must never originate in JavaScript.
+func Open(network, protectedPath string) (*Runtime, error) {
+	if !filepath.IsAbs(protectedPath) {
+		return nil, errors.New("protected connector database path must be absolute")
+	}
+	info, err := os.Lstat(protectedPath)
+	if err != nil {
+		return nil, fmt.Errorf("protected connector database unavailable: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("connector database is not a private regular file")
+	}
+
+	var source bridgev2.NetworkConnector
+	switch network {
+	case "whatsapp":
+		source = &wa.WhatsAppConnector{}
+	case "facebook_messenger":
+		source = &connector.MetaConnector{}
+	case "instagram":
+		source = &igconnector.IGConnector{}
+	default:
+		return nil, errors.New("unsupported source network")
+	}
+	uri := (&url.URL{Scheme: "file", Path: protectedPath, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_secure_delete=on"}).String()
+	db, err := sql.Open("sqlite3", uri)
+	if err != nil {
+		return nil, fmt.Errorf("open protected connector database: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	if err := db.PingContext(context.Background()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("ping protected connector database: %w", err)
+	}
+	store, err := localmatrix.NewStore(context.Background(), db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	generation := make([]byte, 24)
+	if _, err := rand.Read(generation); err != nil {
+		db.Close()
+		return nil, err
+	}
+	identity, err := json.Marshal(struct {
+		Version      int    `json:"version"`
+		Network      string `json:"network"`
+		ConnectionID string `json:"connectionId"`
+		Generation   string `json:"generation"`
+	}{1, network, store.ConnectionID(), hex.EncodeToString(generation)})
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	matrix, err := localmatrix.NewConnector(store, network)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	dbutilDB, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	bridge := bridgev2.NewBridge(
+		networkid.BridgeID("telephone-"+network), dbutilDB, zerolog.New(io.Discard),
+		&bridgeconfig.BridgeConfig{
+			CommandPrefix: "!bridge", SplitPortals: true,
+			Permissions: bridgeconfig.PermissionConfig{
+				string(localmatrix.OwnerID): &bridgeconfig.Permissions{
+					SendEvents: true, Login: true, DoublePuppet: true,
+				},
+			},
+		},
+		matrix, source, commands.NewProcessor,
+	)
+	if err := bridge.Start(context.Background()); err != nil {
+		bridge.StopWithTimeout(5 * time.Second)
+		db.Close()
+		return nil, fmt.Errorf("start local %s connector: %w", network, err)
+	}
+	userIDs, err := bridge.DB.UserLogin.GetAllUserIDsWithLogins(context.Background())
+	if err != nil {
+		bridge.StopWithTimeout(5 * time.Second)
+		db.Close()
+		return nil, fmt.Errorf("verify local source logins: %w", err)
+	}
+	for _, userID := range userIDs {
+		if userID != localmatrix.OwnerID {
+			bridge.StopWithTimeout(5 * time.Second)
+			db.Close()
+			return nil, errors.New("connector database contains a foreign local owner login")
+		}
+	}
+	storedLogins, err := bridge.DB.UserLogin.GetAllForUser(context.Background(), localmatrix.OwnerID)
+	if err != nil || len(storedLogins) != len(bridge.GetAllCachedUserLogins()) {
+		bridge.StopWithTimeout(5 * time.Second)
+		db.Close()
+		return nil, errors.New("connector could not restore every protected source login")
+	}
+	return &Runtime{
+		bridge: bridge, db: db, store: store, network: network,
+		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
+		identityJSON: string(identity), closeDone: make(chan struct{}),
+	}, nil
+}
+
+func (runtime *Runtime) Identity() string {
+	return runtime.identityJSON
+}
+
+func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after string, limit int) (string, error) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || connectionID != runtime.connectionID || generation != runtime.generation {
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	if accountID == "" || limit < 1 || limit > localmatrix.MaxPageEvents {
+		return "", errors.New("invalid local event page request")
+	}
+	cursor, err := strconv.ParseInt(after, 10, 64)
+	if err != nil || cursor < 0 {
+		return "", errors.New("invalid local event cursor")
+	}
+	login, err := runtime.bridge.GetExistingUserLoginByID(context.Background(), networkid.UserLoginID(accountID))
+	if err != nil {
+		return "", fmt.Errorf("verify linked source account: %w", err)
+	}
+	if login == nil || login.User == nil || login.User.MXID != localmatrix.OwnerID || login.Client == nil {
+		return "", errors.New("source account is not linked to this local owner")
+	}
+	rows, err := runtime.store.ReadEvents(context.Background(), runtime.network, accountID, cursor, limit)
+	if err != nil {
+		return "", err
+	}
+	page := eventPage{
+		Version: 1, ConnectionID: runtime.connectionID, Generation: runtime.generation,
+		Events: make([]pageEvent, 0, len(rows)),
+	}
+	bytesUsed := 256
+	for _, row := range rows {
+		partID := row.PartID
+		chat := chatRef{runtime.network, accountID, row.PortalID}
+		item := pageEvent{
+			Version: 1, Sequence: strconv.FormatInt(row.Sequence, 10),
+			EventID:      row.EventID,
+			ConnectionID: runtime.connectionID, Generation: runtime.generation,
+			Source: sourceRef{Chat: chat, MessageID: row.MessageID, PartID: &partID},
+			Text:   row.Text,
+		}
+		if row.RevisionID == "" || row.RevisionID == "0" {
+			item.Kind = "message"
+			item.SenderID = row.SenderID
+			item.SourceTimestamp = row.SourceTime.UTC().Format(time.RFC3339Nano)
+			if row.ObservedAt != nil {
+				item.ObservedAt = row.ObservedAt.UTC().Format(time.RFC3339Nano)
+			}
+			item.MediaHandle = row.MediaHandle
+			if row.ReplyToID != "" {
+				item.ReplyTo = &sourceRef{Chat: chat, MessageID: row.ReplyToID, PartID: row.ReplyToPartID}
+			}
+		} else {
+			item.Kind = "message_changed"
+			item.Change = "edit"
+		}
+		encoded, err := json.Marshal(item)
+		if err != nil {
+			return "", err
+		}
+		if bytesUsed+len(encoded)+1 > maxPageBytes {
+			break
+		}
+		page.Events = append(page.Events, item)
+		page.Next = item.Sequence
+		bytesUsed += len(encoded) + 1
+	}
+	encoded, err := json.Marshal(page)
+	if err != nil || len(encoded) > maxPageBytes {
+		return "", errors.New("local event page encoding exceeds bound")
+	}
+	return string(encoded), nil
+}
+
+func (runtime *Runtime) ListLinkedAccounts(connectionID, generation, afterAccountID string, limit int) (string, error) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || connectionID != runtime.connectionID || generation != runtime.generation {
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	if limit < 1 || limit > 100 || len(afterAccountID) > 256 {
+		return "", errors.New("invalid linked account page request")
+	}
+	ctx := context.Background()
+	bridgeID := networkid.BridgeID("telephone-" + runtime.network)
+	var foreignID string
+	err := runtime.db.QueryRowContext(ctx, `
+		SELECT id FROM user_login WHERE bridge_id=? AND user_mxid!=? LIMIT 1
+	`, bridgeID, localmatrix.OwnerID).Scan(&foreignID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("verify local account owner: %w", err)
+	}
+	if err == nil {
+		return "", errors.New("connector database contains a foreign local owner login")
+	}
+	rows, err := runtime.db.QueryContext(ctx, `
+		SELECT id FROM user_login
+		WHERE bridge_id=? AND user_mxid=? AND id>?
+		ORDER BY id LIMIT ?
+	`, bridgeID, localmatrix.OwnerID, afterAccountID, limit+1)
+	if err != nil {
+		return "", fmt.Errorf("list linked source accounts: %w", err)
+	}
+	ids := make([]string, 0, limit+1)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return "", fmt.Errorf("scan linked source account: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return "", fmt.Errorf("iterate linked source accounts: %w", err)
+	}
+	page := linkedAccountPage{
+		Version: 1, Network: runtime.network,
+		ConnectionID: runtime.connectionID, Generation: runtime.generation,
+		Accounts: make([]linkedAccount, 0, min(len(ids), limit)),
+	}
+	for _, accountID := range ids[:min(len(ids), limit)] {
+		if accountID == "" || len(accountID) > 256 {
+			return "", errors.New("stored source account ID is invalid")
+		}
+		login := runtime.bridge.GetCachedUserLoginByID(networkid.UserLoginID(accountID))
+		if login == nil || login.ID != networkid.UserLoginID(accountID) ||
+			login.Bridge != runtime.bridge || login.BridgeID != bridgeID ||
+			login.UserMXID != localmatrix.OwnerID || login.User == nil ||
+			login.User.MXID != localmatrix.OwnerID || login.Client == nil {
+			return "", errors.New("stored source account was not restored for local owner")
+		}
+		page.Accounts = append(page.Accounts, linkedAccount{AccountID: accountID})
+	}
+	if len(ids) > limit {
+		page.NextAfterAccountID = page.Accounts[len(page.Accounts)-1].AccountID
+	}
+	encoded, err := json.Marshal(page)
+	if err != nil || len(encoded) > maxPageBytes {
+		return "", errors.New("linked source account page encoding exceeds bound")
+	}
+	return string(encoded), nil
+}
+
+func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string) (string, error) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation {
+		return "", errors.New("stale or foreign WhatsApp connector handle")
+	}
+	if runtime.attempt != nil {
+		return "", errors.New("WhatsApp login attempt is already active")
+	}
+	if len(runtime.bridge.GetAllCachedUserLogins()) != 0 {
+		return "", errors.New("WhatsApp account relinking requires review")
+	}
+	id := make([]byte, 24)
+	if _, err := rand.Read(id); err != nil {
+		return "", err
+	}
+	status := loginStatus{Version: 1, AttemptID: hex.EncodeToString(id), Status: "starting"}
+	encoded, err := json.Marshal(status)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	attempt := &whatsAppLoginAttempt{
+		id: status.AttemptID, cancel: cancel,
+		phoneNumber: make(chan string, 1), updated: make(chan struct{}, 1), done: make(chan struct{}),
+		latest: status, statusVersion: 1, deliveredVersion: 1,
+	}
+	runtime.attempt = attempt
+	go runtime.runWhatsAppLogin(ctx, attempt)
+	return string(encoded), nil
+}
+
+func (runtime *Runtime) publishWhatsAppStatus(attempt *whatsAppLoginAttempt, status loginStatus) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || runtime.attempt != attempt {
+		return
+	}
+	attempt.latest = status
+	attempt.statusVersion++
+	select {
+	case attempt.updated <- struct{}{}:
+	default:
+	}
+}
+
+func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppLoginAttempt) {
+	defer close(attempt.done)
+	fail := func(code string) {
+		runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "failed", Code: code})
+	}
+	owner, err := runtime.bridge.GetUserByMXID(ctx, localmatrix.OwnerID)
+	if err != nil || owner == nil || !owner.Permissions.Login {
+		fail("source_login_failed")
+		return
+	}
+	process, err := runtime.bridge.Network.CreateLogin(ctx, owner, wa.LoginFlowIDPhone)
+	if err != nil || process == nil {
+		fail("source_login_failed")
+		return
+	}
+	defer process.Cancel()
+	waiter, ok := process.(bridgev2.LoginProcessDisplayAndWait)
+	if !ok {
+		fail("unsupported_auth_step")
+		return
+	}
+	inputter, ok := process.(bridgev2.LoginProcessUserInput)
+	if !ok {
+		fail("unsupported_auth_step")
+		return
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	step, err := process.Start(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil || step == nil {
+		fail("source_login_failed")
+		return
+	}
+	if step.Type != bridgev2.LoginStepTypeUserInput || step.StepID != wa.LoginStepIDPhoneNumber || step.UserInputParams == nil || len(step.UserInputParams.Fields) != 1 || step.UserInputParams.Fields[0].ID != "phone_number" || step.UserInputParams.Fields[0].Type != bridgev2.LoginInputFieldTypePhoneNumber {
+		fail("unsupported_auth_step")
+		return
+	}
+	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "phone_number_required"})
+	var phoneNumber string
+	select {
+	case <-ctx.Done():
+		return
+	case phoneNumber = <-attempt.phoneNumber:
+	}
+	step, err = inputter.SubmitUserInput(ctx, map[string]string{"phone_number": phoneNumber})
+	phoneNumber = ""
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil || step == nil {
+		var sourceError bridgev2.RespError
+		if errors.As(err, &sourceError) {
+			switch sourceError.ErrCode {
+			case wa.ErrPhoneNumberTooShort.ErrCode, wa.ErrPhoneNumberIsNotInternational.ErrCode:
+				fail("invalid_phone_number")
+				return
+			case wa.ErrRateLimitedByWhatsApp.ErrCode:
+				fail("rate_limited")
+				return
+			case wa.ErrLoginTimeout.ErrCode:
+				fail("source_timeout")
+				return
+			case wa.ErrUnexpectedDisconnect.ErrCode:
+				fail("source_disconnected")
+				return
+			}
+		}
+		fail("source_login_failed")
+		return
+	}
+	if step.Type != bridgev2.LoginStepTypeDisplayAndWait || step.StepID != wa.LoginStepIDCode || step.DisplayAndWaitParams == nil || step.DisplayAndWaitParams.Type != bridgev2.LoginDisplayTypeCode || !whatsappPairingCode.MatchString(step.DisplayAndWaitParams.Data) {
+		fail("unsupported_auth_step")
+		return
+	}
+	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "pairing_code_ready", PairingCode: step.DisplayAndWaitParams.Data})
+	step, err = waiter.Wait(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil || step == nil {
+		var sourceError bridgev2.RespError
+		if errors.As(err, &sourceError) {
+			switch sourceError.ErrCode {
+			case wa.ErrLoginTimeout.ErrCode:
+				fail("source_timeout")
+				return
+			case wa.ErrUnexpectedDisconnect.ErrCode:
+				fail("source_disconnected")
+				return
+			}
+		}
+		fail("source_login_failed")
+		return
+	}
+	if step.Type != bridgev2.LoginStepTypeComplete {
+		fail("unsupported_auth_step")
+		return
+	}
+	if step.CompleteParams == nil || step.CompleteParams.UserLogin == nil || step.CompleteParams.UserLogin.User == nil || step.CompleteParams.UserLogin.User.MXID != localmatrix.OwnerID || step.CompleteParams.UserLogin.Client == nil || step.CompleteParams.UserLoginID == "" {
+		fail("source_login_failed")
+		return
+	}
+	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "linked", AccountID: string(step.CompleteParams.UserLoginID)})
+}
+
+func (runtime *Runtime) SubmitWhatsAppPhoneNumber(connectionID, generation, attemptID, phoneNumber string) error {
+	if !internationalPhoneNumber.MatchString(phoneNumber) {
+		return errors.New("WhatsApp phone number must use international format")
+	}
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID {
+		return errors.New("stale or foreign WhatsApp login attempt")
+	}
+	attempt := runtime.attempt
+	if attempt.latest.Status != "phone_number_required" || attempt.inputSubmitted {
+		return errors.New("WhatsApp login is not awaiting a phone number")
+	}
+	attempt.inputSubmitted = true
+	attempt.phoneNumber <- phoneNumber
+	return nil
+}
+
+func (runtime *Runtime) NextWhatsAppPhoneLoginStep(connectionID, generation, attemptID string) (string, error) {
+	runtime.mu.Lock()
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID {
+		runtime.mu.Unlock()
+		return "", errors.New("stale or foreign WhatsApp login attempt")
+	}
+	attempt := runtime.attempt
+	if attempt.nextPending {
+		runtime.mu.Unlock()
+		return "", errors.New("WhatsApp login step is already pending")
+	}
+	attempt.nextPending = true
+	for {
+		if runtime.closed || runtime.attempt != attempt {
+			runtime.mu.Unlock()
+			return "", errors.New("stale or foreign WhatsApp login attempt")
+		}
+		if attempt.statusVersion > attempt.deliveredVersion {
+			status := attempt.latest
+			attempt.deliveredVersion = attempt.statusVersion
+			attempt.nextPending = false
+			if status.Status == "linked" || status.Status == "failed" {
+				runtime.attempt = nil
+			}
+			runtime.mu.Unlock()
+			encoded, err := json.Marshal(status)
+			if err != nil {
+				return "", err
+			}
+			return string(encoded), nil
+		}
+		updated := attempt.updated
+		done := attempt.done
+		runtime.mu.Unlock()
+		select {
+		case <-updated:
+		case <-done:
+		}
+		runtime.mu.Lock()
+		if attempt.statusVersion == attempt.deliveredVersion {
+			select {
+			case <-done:
+				attempt.nextPending = false
+				if runtime.attempt == attempt {
+					runtime.attempt = nil
+				}
+				runtime.mu.Unlock()
+				return "", errors.New("WhatsApp login attempt finished without a step")
+			default:
+			}
+		}
+	}
+}
+
+func (runtime *Runtime) CancelWhatsAppPhoneLogin(connectionID, generation, attemptID string) error {
+	runtime.mu.Lock()
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID {
+		runtime.mu.Unlock()
+		return errors.New("stale or foreign WhatsApp login attempt")
+	}
+	attempt := runtime.attempt
+	runtime.attempt = nil
+	runtime.mu.Unlock()
+	attempt.cancel()
+	<-attempt.done
+	return nil
+}
+
+func (runtime *Runtime) Close() error {
+	runtime.mu.Lock()
+	if runtime.closed {
+		done := runtime.closeDone
+		runtime.mu.Unlock()
+		<-done
+		return nil
+	}
+	runtime.closed = true
+	attempt := runtime.attempt
+	runtime.attempt = nil
+	metaAttempt := runtime.metaAttempt
+	runtime.metaAttempt = nil
+	runtime.mu.Unlock()
+	if attempt != nil {
+		attempt.cancel()
+		<-attempt.done
+	}
+	if metaAttempt != nil {
+		metaAttempt.cancel()
+		<-metaAttempt.done
+	}
+	runtime.bridge.StopWithTimeout(5 * time.Second)
+	err := runtime.db.Close()
+	close(runtime.closeDone)
+	return err
+}

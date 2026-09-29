@@ -1,0 +1,350 @@
+import { type } from "arktype";
+
+import {
+  CanonicalChatRef,
+  OpaqueId,
+  SourceMessageRef,
+  SourceNetwork,
+} from "./source.js";
+
+export const MAX_LOCAL_PAGE_EVENTS = 100;
+export const MAX_LOCAL_TEXT_LENGTH = 32_000;
+
+const LocalSequence = type("string").matching(/^[1-9][0-9]{0,19}$/);
+const LocalText = type("string").atMostLength(MAX_LOCAL_TEXT_LENGTH);
+
+export const LocalConnection = type({
+  "+": "reject",
+  version: "1",
+  network: SourceNetwork,
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+});
+
+export type LocalConnection = typeof LocalConnection.infer;
+
+export const MAX_LINKED_ACCOUNT_PAGE = 100;
+export const MAX_HISTORY_REQUEST_MESSAGES = 100;
+
+const NonnegativeCount = type("number.integer >= 0").atMost(
+  Number.MAX_SAFE_INTEGER,
+);
+
+export const LinkedAccountPage = type({
+  "+": "reject",
+  version: "1",
+  network: SourceNetwork,
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  accounts: type({ "+": "reject", accountId: OpaqueId })
+    .array()
+    .atMostLength(MAX_LINKED_ACCOUNT_PAGE),
+  "nextAfterAccountId?": OpaqueId,
+});
+
+export type LinkedAccountPage = typeof LinkedAccountPage.infer;
+
+export const LocalConnectorEvent = type({
+  "+": "reject",
+  version: "1",
+  kind: "'login_progress'",
+  sequence: LocalSequence,
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  network: SourceNetwork,
+  stage: "'waiting' | 'linked' | 'failed'",
+})
+  .or({
+    "+": "reject",
+    version: "1",
+    kind: "'connection_status'",
+    sequence: LocalSequence,
+    connectionId: OpaqueId,
+    generation: OpaqueId,
+    network: SourceNetwork,
+    status: "'connected' | 'reconnecting' | 'disconnected' | 'failed'",
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    kind: "'message'",
+    sequence: LocalSequence,
+    eventId: OpaqueId,
+    connectionId: OpaqueId,
+    generation: OpaqueId,
+    source: SourceMessageRef,
+    senderId: OpaqueId,
+    sourceTimestamp: "string.date.iso",
+    "observedAt?": "string.date.iso",
+    text: LocalText,
+    "replyTo?": SourceMessageRef,
+    "mediaHandle?": OpaqueId,
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    kind: "'message_changed'",
+    sequence: LocalSequence,
+    eventId: OpaqueId,
+    connectionId: OpaqueId,
+    generation: OpaqueId,
+    source: SourceMessageRef,
+    change: "'edit' | 'delete'",
+    "text?": LocalText,
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    kind: "'command_status'",
+    sequence: LocalSequence,
+    connectionId: OpaqueId,
+    generation: OpaqueId,
+    commandId: OpaqueId,
+    status:
+      "'queued' | 'source_confirmed' | 'retryable_failure' | 'permanent_failure'",
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    kind: "'history_coverage'",
+    sequence: LocalSequence,
+    connectionId: OpaqueId,
+    generation: OpaqueId,
+    chat: CanonicalChatRef,
+    status:
+      "'paging' | 'more_available' | 'source_exhausted' | 'source_limited' | 'failed'",
+  });
+
+export type LocalConnectorEvent = typeof LocalConnectorEvent.infer;
+
+export const LocalEventPage = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  events: LocalConnectorEvent.array().atMostLength(MAX_LOCAL_PAGE_EVENTS),
+  "next?": LocalSequence,
+});
+
+export type LocalEventPage = typeof LocalEventPage.infer;
+
+export const LocalSendCommand = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  commandId: OpaqueId,
+  chat: CanonicalChatRef,
+  text: LocalText,
+  "replyTo?": SourceMessageRef,
+});
+
+export type LocalSendCommand = typeof LocalSendCommand.infer;
+
+export const LocalHistoryPageRequest = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  chat: CanonicalChatRef,
+  requestId: OpaqueId,
+  expectedCheckpoint: OpaqueId.or("null"),
+  maxMessages: type("number.integer > 0").atMost(MAX_HISTORY_REQUEST_MESSAGES),
+});
+
+export type LocalHistoryPageRequest = typeof LocalHistoryPageRequest.infer;
+
+export const LocalHistoryCancel = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  chat: CanonicalChatRef,
+  requestId: OpaqueId,
+});
+
+export type LocalHistoryCancel = typeof LocalHistoryCancel.infer;
+
+const LocalHistoryAvailability = type({
+  "+": "reject",
+  kind: "'unknown' | 'more_available' | 'source_exhausted'",
+}).or({
+  "+": "reject",
+  kind: "'source_limited'",
+  reasonCode: OpaqueId,
+});
+
+const LocalHistoryRequestState = type({
+  "+": "reject",
+  requestId: OpaqueId,
+  status:
+    "'queued' | 'running' | 'waiting_for_source' | 'cancelled' | 'interrupted'",
+})
+  .or({
+    "+": "reject",
+    requestId: OpaqueId,
+    status: "'accepted'",
+    resultingCheckpointId: OpaqueId,
+    acceptedMessages: NonnegativeCount,
+    duplicateMessages: NonnegativeCount,
+    "oldestObservedAt?": "string.date.iso",
+    "newestObservedAt?": "string.date.iso",
+  })
+  .or({
+    "+": "reject",
+    requestId: OpaqueId,
+    status: "'failed'",
+    errorCode: OpaqueId,
+    retryable: "boolean",
+  });
+
+export const LocalHistoryState = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  chat: CanonicalChatRef,
+  checkpointId: OpaqueId.or("null"),
+  availability: LocalHistoryAvailability,
+  request: LocalHistoryRequestState.or("null"),
+});
+
+export type LocalHistoryState = typeof LocalHistoryState.infer;
+
+export const WhatsAppLoginStatus = type({
+  "+": "reject",
+  version: "1",
+  attemptId: OpaqueId,
+  status: "'starting'",
+})
+  .or({
+    "+": "reject",
+    version: "1",
+    attemptId: OpaqueId,
+    status: "'phone_number_required'",
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    attemptId: OpaqueId,
+    status: "'pairing_code_ready'",
+    pairingCode: type("string").matching(
+      /^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$/,
+    ),
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    attemptId: OpaqueId,
+    status: "'linked'",
+    accountId: OpaqueId,
+  })
+  .or({
+    "+": "reject",
+    version: "1",
+    attemptId: OpaqueId,
+    status: "'failed'",
+    code: "'source_login_failed' | 'unsupported_auth_step' | 'invalid_phone_number' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
+  });
+
+export type WhatsAppLoginStatus = typeof WhatsAppLoginStatus.infer;
+
+export const WhatsAppPhoneNumber =
+  type("string").matching(/^\+[1-9][0-9]{6,14}$/);
+
+export const MAX_META_LOGIN_FIELDS = 4;
+export const MAX_META_LOGIN_OPTIONS = 20;
+export const MAX_META_LOGIN_INSTRUCTIONS_LENGTH = 512;
+export const MAX_META_LOGIN_LABEL_LENGTH = 128;
+export const MAX_META_LOGIN_VALUE_LENGTH = 2048;
+
+const MetaLoginNetwork = type("'instagram' | 'facebook_messenger'");
+const MetaLoginLabel = type("string > 0").atMostLength(
+  MAX_META_LOGIN_LABEL_LENGTH,
+);
+const MetaLoginOption = type({
+  "+": "reject",
+  id: OpaqueId,
+  label: MetaLoginLabel,
+});
+const MetaLoginField = type({
+  "+": "reject",
+  id: OpaqueId,
+  type: "'identifier' | 'password' | 'verification_code'",
+  label: MetaLoginLabel,
+})
+  .or({
+    "+": "reject",
+    id: OpaqueId,
+    type: "'select'",
+    label: MetaLoginLabel,
+    options: MetaLoginOption.array()
+      .atLeastLength(1)
+      .atMostLength(MAX_META_LOGIN_OPTIONS),
+  })
+  .array()
+  .atMostLength(MAX_META_LOGIN_FIELDS);
+
+const MetaLoginEnvelope = {
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  network: MetaLoginNetwork,
+  attemptId: OpaqueId,
+} as const;
+
+export const MetaLoginStatus = type({
+  "+": "reject",
+  ...MetaLoginEnvelope,
+  status: "'starting'",
+})
+  .or({
+    "+": "reject",
+    ...MetaLoginEnvelope,
+    status: "'input_required'",
+    stepToken: OpaqueId,
+    instructions: type("string").atMostLength(
+      MAX_META_LOGIN_INSTRUCTIONS_LENGTH,
+    ),
+    fields: MetaLoginField,
+    canGoBack: "boolean",
+  })
+  .or({
+    "+": "reject",
+    ...MetaLoginEnvelope,
+    status: "'waiting_for_approval'",
+  })
+  .or({
+    "+": "reject",
+    ...MetaLoginEnvelope,
+    status: "'linked'",
+    accountId: OpaqueId,
+  })
+  .or({
+    "+": "reject",
+    ...MetaLoginEnvelope,
+    status: "'cancelling' | 'cancelled'",
+  })
+  .or({
+    "+": "reject",
+    ...MetaLoginEnvelope,
+    status: "'failed'",
+    code: "'source_login_failed' | 'unsupported_auth_step' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
+  });
+
+export type MetaLoginStatus = typeof MetaLoginStatus.infer;
+
+export const MetaLoginSubmission = type({
+  "+": "reject",
+  ...MetaLoginEnvelope,
+  stepToken: OpaqueId,
+  fields: type({
+    "+": "reject",
+    id: OpaqueId,
+    value: type("string").atMostLength(MAX_META_LOGIN_VALUE_LENGTH),
+  })
+    .array()
+    .atMostLength(MAX_META_LOGIN_FIELDS),
+});
+
+export type MetaLoginSubmission = typeof MetaLoginSubmission.infer;

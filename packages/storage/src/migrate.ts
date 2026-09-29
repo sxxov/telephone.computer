@@ -1,0 +1,58 @@
+import { Migrator, type Kysely } from "kysely";
+
+import { controlFoundationMigration } from "../migrations/control/001-foundation.js";
+import { controlGroupDomainMigration } from "../migrations/control/002-group-domain.js";
+import { controlBetterAuthMigration } from "../migrations/control/003-better-auth.js";
+import { controlTenantProvisioningMigration } from "../migrations/control/004-tenant-provisioning.js";
+import { controlProvisioningClaimMigration } from "../migrations/control/005-provisioning-claim.js";
+import { controlSuggestionPublicationMigration } from "../migrations/control/006-suggestion-publication.js";
+import { controlSourceCacheBarrierMigration } from "../migrations/control/007-source-cache-barrier.js";
+import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
+import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
+import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
+import { tenantSourceIdentityMigration } from "../migrations/tenant/004-source-identity.js";
+import { tenantSourceMessageTimeMigration } from "../migrations/tenant/005-source-message-time.js";
+import type { ControlSchema } from "./control.js";
+import type { TenantSchema } from "./tenant.js";
+
+export async function migrateTenant(
+  db: wr<Kysely<TenantSchema>>,
+): Promise<void> {
+  const result = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return {
+          "001-foundation": tenantFoundation,
+          "002-tenant-identity": tenantIdentityMigration,
+          "003-replyability": tenantReplyabilityMigration,
+          "004-source-identity": tenantSourceIdentityMigration,
+          "005-source-message-time": tenantSourceMessageTimeMigration,
+        };
+      },
+    },
+  }).migrateToLatest();
+  if (result.error !== undefined) throw result.error;
+}
+
+export async function migrateControl(
+  db: wr<Kysely<ControlSchema>>,
+): Promise<void> {
+  const result = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return {
+          "001-foundation": controlFoundationMigration,
+          "002-group-domain": controlGroupDomainMigration,
+          "003-better-auth": controlBetterAuthMigration,
+          "004-tenant-provisioning": controlTenantProvisioningMigration,
+          "005-provisioning-claim": controlProvisioningClaimMigration,
+          "006-suggestion-publication": controlSuggestionPublicationMigration,
+          "007-source-cache-barrier": controlSourceCacheBarrierMigration,
+        };
+      },
+    },
+  }).migrateToLatest();
+  if (result.error !== undefined) throw result.error;
+}

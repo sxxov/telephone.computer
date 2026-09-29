@@ -1,0 +1,9 @@
+{
+  "name": "@telephone/ingest",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@telephone/contracts": "workspace:*",
+    "arktype": "2.2.5"
+  }
+}

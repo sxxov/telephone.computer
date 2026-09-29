@@ -1,0 +1,75 @@
+# flyctl launch added from .gitignore
+docs/scratch
+**/node_modules
+**/.build
+**/packages/*/dist
+**/messenger/.expo
+**/messenger/ios
+**/messenger/android
+**/.DS_Store
+
+**/.env
+
+# flyctl launch added from docs/scratch/2026-09-27T19-00.chat-memory-backend/.gitignore
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/node_modules
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/dist
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/coverage
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/.env
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/*.log
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/.DS_Store
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/.pnpm-store
+docs/scratch/2026-09-27T19-00.chat-memory-backend/**/volumes
+
+# flyctl launch added from messenger/android/.gitignore
+# OSX
+#
+messenger/android/**/.DS_Store
+
+# Android/IntelliJ
+#
+messenger/android/**/build
+messenger/android/**/.idea
+messenger/android/**/.gradle
+messenger/android/**/local.properties
+messenger/android/**/*.iml
+messenger/android/**/*.hprof
+messenger/android/**/.cxx
+
+# generated inline modules
+messenger/android/**/app/src/main/java/inline
+
+# Bundle artifacts
+messenger/android/**/*.jsbundle
+
+# flyctl launch added from messenger/ios/.gitignore
+# OSX
+#
+messenger/ios/**/.DS_Store
+
+# Xcode
+#
+messenger/ios/**/build
+messenger/ios/**/*.pbxuser
+!messenger/ios/**/default.pbxuser
+messenger/ios/**/*.mode1v3
+!messenger/ios/**/default.mode1v3
+messenger/ios/**/*.mode2v3
+!messenger/ios/**/default.mode2v3
+messenger/ios/**/*.perspectivev3
+!messenger/ios/**/default.perspectivev3
+messenger/ios/**/xcuserdata
+messenger/ios/**/*.xccheckout
+messenger/ios/**/*.moved-aside
+messenger/ios/**/DerivedData
+messenger/ios/**/*.hmap
+messenger/ios/**/*.ipa
+messenger/ios/**/*.xcuserstate
+messenger/ios/**/project.xcworkspace
+messenger/ios/**/.xcode.env.local
+
+# Bundle artifacts
+messenger/ios/**/*.jsbundle
+
+# CocoaPods
+messenger/ios/Pods
+fly.toml

@@ -1,0 +1,18 @@
+---
+name: mobile-notifications
+description: "Implement native iOS 26+/Android push handling and source catch-up with the relay."
+---
+
+# mobile notifications
+
+Read [requirements](../../../docs/requirements/notifications.md) and current decisions before work.
+
+1. Background notifications are required for every core release network; prove source-to-device wakeup on physical devices.
+
+2. Use native NSE/receiver state ownership, bounded resources and durable source cursors. Do not boot React or run AI imports inside the NSE.
+
+3. Source sessions/decryption keys stay local; push-only server registrations are approved. Handle rotation, logout, permissions, duplicates and local decryption.
+
+4. iOS continued-processing tasks extend foreground-started work; they are not an always-running sync listener or substitute for APNs/NSE.
+
+5. Record per-network background/terminated/force-quit/reboot/offline limits. Notifications are hints; foreground catch-up reconciles source truth.

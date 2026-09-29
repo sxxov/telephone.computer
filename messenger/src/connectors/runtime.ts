@@ -1,0 +1,370 @@
+import {
+  LocalConnection,
+  LocalEventPage,
+  LinkedAccountPage,
+  type MetaLoginStatus,
+  type MetaLoginSubmission,
+  MetaLoginStatus as MetaLoginStatusContract,
+  MetaLoginSubmission as MetaLoginSubmissionContract,
+  type LocalConnectorEvent,
+  MAX_LOCAL_PAGE_EVENTS,
+  MAX_LINKED_ACCOUNT_PAGE,
+  WhatsAppLoginStatus,
+  WhatsAppPhoneNumber,
+} from "@telephone/contracts/connector";
+import { OpaqueId, type SourceNetwork } from "@telephone/contracts/source";
+
+import { ConnectorRuntime } from "../../modules/connector-runtime";
+
+export interface LinkedLocalAccount {
+  connection: LocalConnection;
+  accountId: string;
+}
+
+export async function openConnector(
+  network: r<SourceNetwork>,
+): Promise<LocalConnection> {
+  const identity = LocalConnection.assert(
+    JSON.parse(await ConnectorRuntime.open(network)),
+  );
+  if (identity.network !== network) {
+    throw new Error("Native connector opened a different source network");
+  }
+  return identity;
+}
+
+export async function closeConnector(network: r<SourceNetwork>): Promise<void> {
+  await ConnectorRuntime.close(network);
+}
+
+export async function readConnectorEvents(
+  connection: r<LocalConnection>,
+  accountId: r<string>,
+  after: r<string>,
+  limit: r<number>,
+): Promise<LocalEventPage> {
+  const verifiedAccount = OpaqueId.assert(accountId);
+  if (!/^(0|[1-9][0-9]{0,18})$/.test(after)) {
+    throw new Error("Invalid local connector cursor");
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LOCAL_PAGE_EVENTS) {
+    throw new Error("Invalid local connector page limit");
+  }
+  const page = LocalEventPage.assert(
+    JSON.parse(
+      await ConnectorRuntime.readEvents(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+        verifiedAccount,
+        after,
+        limit,
+      ),
+    ),
+  );
+  if (
+    page.connectionId !== connection.connectionId ||
+    page.generation !== connection.generation ||
+    page.events.some(
+      (item: r<LocalConnectorEvent>) =>
+        item.connectionId !== connection.connectionId ||
+        item.generation !== connection.generation ||
+        ((item.kind === "message" || item.kind === "message_changed") &&
+          (item.source.chat.network !== connection.network ||
+            item.source.chat.accountId !== verifiedAccount)),
+    )
+  ) {
+    throw new Error("Local connector returned a foreign event page");
+  }
+  return page;
+}
+
+export async function listLinkedAccounts(
+  connection: r<LocalConnection>,
+  afterAccountId: string | null,
+  limit: number,
+): Promise<LinkedAccountPage> {
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_LINKED_ACCOUNT_PAGE
+  ) {
+    throw new Error("Invalid linked account page limit");
+  }
+  const after = afterAccountId === null ? "" : OpaqueId.assert(afterAccountId);
+  const page = LinkedAccountPage.assert(
+    JSON.parse(
+      await ConnectorRuntime.listLinkedAccounts(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+        after,
+        limit,
+      ),
+    ),
+  );
+  if (
+    page.network !== connection.network ||
+    page.connectionId !== connection.connectionId ||
+    page.generation !== connection.generation
+  ) {
+    throw new Error("Native connector returned a foreign account page");
+  }
+  return page;
+}
+
+export async function startWhatsAppPhoneLogin(
+  connection: r<LocalConnection>,
+): Promise<WhatsAppLoginStatus> {
+  if (connection.network !== "whatsapp") {
+    throw new Error("WhatsApp login requires a WhatsApp connector");
+  }
+  const status = WhatsAppLoginStatus.assert(
+    JSON.parse(
+      await ConnectorRuntime.startWhatsAppPhoneLogin(
+        connection.connectionId,
+        connection.generation,
+      ),
+    ),
+  );
+  if (status.status !== "starting") {
+    throw new Error("Native connector returned an invalid login start");
+  }
+  return status;
+}
+
+export async function nextWhatsAppPhoneLoginStep(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+): Promise<WhatsAppLoginStatus> {
+  if (connection.network !== "whatsapp") {
+    throw new Error("WhatsApp login requires a WhatsApp connector");
+  }
+  const verifiedAttempt = OpaqueId.assert(attemptId);
+  const status = WhatsAppLoginStatus.assert(
+    JSON.parse(
+      await ConnectorRuntime.nextWhatsAppPhoneLoginStep(
+        connection.connectionId,
+        connection.generation,
+        verifiedAttempt,
+      ),
+    ),
+  );
+  if (status.attemptId !== verifiedAttempt || status.status === "starting") {
+    throw new Error("Native connector returned a foreign login step");
+  }
+  return status;
+}
+
+export async function submitWhatsAppPhoneNumber(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+  phoneNumber: r<string>,
+): Promise<void> {
+  if (connection.network !== "whatsapp") {
+    throw new Error("WhatsApp login requires a WhatsApp connector");
+  }
+  await ConnectorRuntime.submitWhatsAppPhoneNumber(
+    connection.connectionId,
+    connection.generation,
+    OpaqueId.assert(attemptId),
+    WhatsAppPhoneNumber.assert(phoneNumber),
+  );
+}
+
+export async function cancelWhatsAppPhoneLogin(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+): Promise<void> {
+  if (connection.network !== "whatsapp") {
+    throw new Error("WhatsApp login requires a WhatsApp connector");
+  }
+  await ConnectorRuntime.cancelWhatsAppPhoneLogin(
+    connection.connectionId,
+    connection.generation,
+    OpaqueId.assert(attemptId),
+  );
+}
+
+type MetaInputRequired = Extract<MetaLoginStatus, { status: "input_required" }>;
+type MetaLoginField = MetaInputRequired["fields"][number];
+type MetaSelectField = Extract<MetaLoginField, { type: "select" }>;
+
+function assertMetaLoginStatus(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+  status: r<MetaLoginStatus>,
+): MetaLoginStatus {
+  if (
+    status.connectionId !== connection.connectionId ||
+    status.generation !== connection.generation ||
+    status.network !== connection.network ||
+    status.attemptId !== attemptId
+  ) {
+    throw new Error("Native connector returned a foreign Meta login status");
+  }
+  if (status.status === "input_required") {
+    return {
+      ...status,
+      fields: status.fields.map((field: r<MetaLoginField>) =>
+        field.type === "select"
+          ? {
+              ...field,
+              options: field.options.map(
+                (option: r<MetaSelectField["options"][number]>) => ({
+                  ...option,
+                }),
+              ),
+            }
+          : { ...field },
+      ),
+    };
+  }
+  return { ...status };
+}
+
+export async function startMetaLogin(
+  connection: r<LocalConnection>,
+): Promise<MetaLoginStatus> {
+  if (
+    connection.network !== "instagram" &&
+    connection.network !== "facebook_messenger"
+  ) {
+    throw new Error("Meta login requires an Instagram or Messenger connector");
+  }
+  const status = MetaLoginStatusContract.assert(
+    JSON.parse(
+      await ConnectorRuntime.startMetaLogin(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+      ),
+    ),
+  );
+  assertMetaLoginStatus(connection, status.attemptId, status);
+  if (status.status !== "starting") {
+    throw new Error("Native connector returned an invalid Meta login start");
+  }
+  return status;
+}
+
+export async function readMetaLoginStep(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+): Promise<MetaLoginStatus> {
+  if (
+    connection.network !== "instagram" &&
+    connection.network !== "facebook_messenger"
+  ) {
+    throw new Error("Meta login requires an Instagram or Messenger connector");
+  }
+  const verifiedAttempt = OpaqueId.assert(attemptId);
+  const status = MetaLoginStatusContract.assert(
+    JSON.parse(
+      await ConnectorRuntime.readMetaLoginStep(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+        verifiedAttempt,
+      ),
+    ),
+  );
+  return assertMetaLoginStatus(connection, verifiedAttempt, status);
+}
+
+export async function submitMetaLoginStep(
+  connection: r<LocalConnection>,
+  submission: r<MetaLoginSubmission>,
+): Promise<void> {
+  if (
+    connection.network !== "instagram" &&
+    connection.network !== "facebook_messenger"
+  ) {
+    throw new Error("Meta login requires an Instagram or Messenger connector");
+  }
+  const verifiedSubmission = MetaLoginSubmissionContract.assert(submission);
+  if (
+    verifiedSubmission.connectionId !== connection.connectionId ||
+    verifiedSubmission.generation !== connection.generation ||
+    verifiedSubmission.network !== connection.network
+  ) {
+    throw new Error("Meta login submission belongs to a different connector");
+  }
+  const status = await readMetaLoginStep(
+    connection,
+    verifiedSubmission.attemptId,
+  );
+  if (
+    status.status !== "input_required" ||
+    status.stepToken !== verifiedSubmission.stepToken ||
+    status.fields.length !== verifiedSubmission.fields.length
+  ) {
+    throw new Error("Meta login submission does not match the current step");
+  }
+  const seen = new Set<string>();
+  for (const field of verifiedSubmission.fields) {
+    if (seen.has(field.id)) {
+      throw new Error("Meta login submission contains a duplicate field");
+    }
+    seen.add(field.id);
+    const currentField = status.fields.find(
+      (candidate: r<MetaLoginField>) => candidate.id === field.id,
+    );
+    if (
+      currentField === undefined ||
+      (currentField.type === "select" &&
+        !currentField.options.some(
+          (option: r<MetaSelectField["options"][number]>) =>
+            option.id === field.value,
+        ))
+    ) {
+      throw new Error(
+        "Meta login submission contains a non-current field value",
+      );
+    }
+  }
+  for (const currentField of status.fields) {
+    if (!seen.has(currentField.id)) {
+      throw new Error("Meta login submission omits a current field");
+    }
+  }
+  await ConnectorRuntime.submitMetaLoginStep(
+    connection.network,
+    JSON.stringify(verifiedSubmission),
+  );
+}
+
+export async function cancelMetaLogin(
+  connection: r<LocalConnection>,
+  attemptId: r<string>,
+): Promise<MetaLoginStatus> {
+  if (
+    connection.network !== "instagram" &&
+    connection.network !== "facebook_messenger"
+  ) {
+    throw new Error("Meta login requires an Instagram or Messenger connector");
+  }
+  const verifiedAttempt = OpaqueId.assert(attemptId);
+  const status = MetaLoginStatusContract.assert(
+    JSON.parse(
+      await ConnectorRuntime.cancelMetaLogin(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+        verifiedAttempt,
+      ),
+    ),
+  );
+  assertMetaLoginStatus(connection, verifiedAttempt, status);
+  if (
+    status.status !== "cancelling" &&
+    status.status !== "cancelled" &&
+    status.status !== "linked" &&
+    status.status !== "failed"
+  ) {
+    throw new Error(
+      "Native connector returned an invalid Meta login cancel result",
+    );
+  }
+  return status;
+}

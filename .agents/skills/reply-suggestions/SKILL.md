@@ -1,0 +1,20 @@
+---
+name: reply-suggestions
+description: "Implement permanent replyability, group-owned common suggestions, refinement and cache invalidation."
+---
+
+# reply suggestions
+
+Read [requirements](../../../docs/requirements/suggest.md) and current decisions before work.
+
+1. Fast replyable lookup never waits for an LLM. Model classification flags messages where a reply would be useful. Positive replyability survives replies/read/age and later negative classifications; source availability and cache staleness are separate states.
+
+2. Cache ownership is the paid group, not tenant. Use canonical source identity and dependency revisions; all authorized group members can read, with client IDs matching UI locations.
+
+3. Only group-assigned chats have cache entries. One common base suggestion; personal chats need a separately created paid group; All Chats/free filters have no AI cache. Invalidate on source/memory/access changes without clearing replyability.
+
+4. Use the same bounded WSS context tools as memory generation; raw access stays owner-only. No raw history fallback after scratch reset.
+
+5. Actual replies use explicit connector reply-to links only and precede the suggestion; never infer associations from chronology or content. Tap fills composer; wand refinement preserves draft revision and explicit send. Do not overwrite another member's common cache with private composer edits.
+
+6. Test cross-group denial, assignment revocation, cache reuse across matching clients, missing context, duplicate generation, prompt injection and late composer output.

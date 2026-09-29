@@ -1,0 +1,18 @@
+---
+name: tenant-retrieval
+description: "Work on Kysely/Turso migrations, tenant vectors, and authorized group memory retrieval."
+---
+
+# tenant retrieval
+
+Read [docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md](../../../docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md) and current decisions before work.
+
+1. Use the selected Turso engine and proven Kysely dialect. Remote transaction/vector tests are required; plain local SQLite is not equivalent evidence.
+
+2. Keep vectors in the owner DB. Fan out only to current authorized members and eligible assigned-chat memories with bounded concurrency.
+
+3. Store embedding model/version/dimensions and enforce active/invalidation/assignment filters before exposing results. Test filtered recall and score comparability.
+
+4. Use explicit migration versions, canaries, and recovery state; deprecated Multi-DB Schemas/attach are not the architecture.
+
+5. Recheck membership and assignment epochs before return. Never accept a client DB URL/token as authority; expose partial failures.
