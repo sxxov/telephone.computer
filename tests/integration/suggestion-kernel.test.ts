@@ -11,6 +11,12 @@ import {
   type AdmittedSourceContext,
 } from "../../packages/suggest/src/context.js";
 import {
+  generateOpenAISuggestion,
+  OPENAI_SUGGESTION_EFFORT,
+  OPENAI_SUGGESTION_MODEL,
+  OPENAI_SUGGESTION_PROMPT,
+} from "../../packages/suggest/src/openai-responses.js";
+import {
   publishSuggestion,
   readSuggestion,
   reserveSuggestion,
@@ -297,8 +303,8 @@ test("candidate context publishes one shared suggestion and source or assignment
     sourceRevision: "source-revision-owner-a",
     contextRevision: "synthetic-context-v1",
     memoryRevision: "synthetic-memory-v1",
-    modelRevision: "synthetic-model-v1",
-    promptRevision: "synthetic-prompt-v1",
+    modelRevision: `${OPENAI_SUGGESTION_MODEL}:${OPENAI_SUGGESTION_EFFORT}`,
+    promptRevision: OPENAI_SUGGESTION_PROMPT,
     replyLanguage: "en",
   };
   const sourceContext: AdmittedSourceContext = {
@@ -373,13 +379,53 @@ test("candidate context publishes one shared suggestion and source or assignment
     ),
   ).toEqual([sourceOwner.tenantId, secondOwner.tenantId]);
 
+  const syntheticProviderText =
+    "Shared synthetic suggestion from a fake response.";
+  const provider = await generateOpenAISuggestion(
+    context.packet,
+    "synthetic-test-key",
+    async (url: r<string>, options: re<RequestInit>) => {
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      expect(String(options.body)).toContain(
+        "Synthetic cited memory from owner-a",
+      );
+      expect(String(options.body)).toContain(
+        "Synthetic cited memory from owner-b",
+      );
+      return new Response(
+        JSON.stringify({
+          object: "response",
+          status: "completed",
+          model: OPENAI_SUGGESTION_MODEL,
+          output: [
+            { type: "reasoning" },
+            {
+              type: "message",
+              role: "assistant",
+              status: "completed",
+              content: [
+                {
+                  type: "output_text",
+                  text: JSON.stringify({ text: syntheticProviderText }),
+                },
+              ],
+            },
+          ],
+          usage: { input_tokens: 120, output_tokens: 20, total_tokens: 140 },
+        }),
+      );
+    },
+  );
+  expect(provider.kind).toBe("ready");
+  if (provider.kind !== "ready") return;
+
   expect(
     await publishSuggestion(
       fixture.controlDb,
       fixture.resolveTenant,
       reservation.reservation,
       {
-        text: "Synthetic-only suggestion; no model was called.",
+        text: provider.text,
         dependencies: context.packet.memories.map(
           (candidate: r<(typeof context.packet.memories)[number]>) => ({
             ownerTenantId: candidate.ownerTenantId,
@@ -400,7 +446,7 @@ test("candidate context publishes one shared suggestion and source or assignment
       ),
     ).toEqual({
       kind: "ready",
-      text: "Synthetic-only suggestion; no model was called.",
+      text: syntheticProviderText,
     });
   }
 
@@ -438,7 +484,7 @@ test("candidate context publishes one shared suggestion and source or assignment
       fixture.controlDb,
       fixture.resolveTenant,
       reservation.reservation,
-      { text: "Stale synthetic suggestion", dependencies: [] },
+      { text: provider.text, dependencies: [] },
     ),
   ).toEqual({ kind: "unavailable" });
   expect(
