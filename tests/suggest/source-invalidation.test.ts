@@ -786,3 +786,144 @@ test("concurrent handles admit only one pending barrier per owner chat", async (
   ]);
   expect(resultKinds.sort()).toEqual(["busy", "prepared"]);
 });
+
+test("writer-first ordering leaves a receipt that settles after fencing", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toMatchObject(
+    { kind: "committed", sourceRefId: "source-ref-b" },
+  );
+  await fixture.tenant
+    .transaction()
+    .execute(async (transaction: wr<Kysely<TenantSchema>>) => {
+      const advanced = await transaction
+        .updateTable("worker_fence")
+        .set({ generation: 1 })
+        .where("id", "=", 1)
+        .where("generation", "=", 0)
+        .executeTakeFirst();
+      expect(advanced.numUpdatedRows).toBe(1n);
+    });
+
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select(["id", "result_ref_id"])
+      .where("id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toMatchObject({
+    id: fixture.change.operationId,
+    result_ref_id: "source-ref-b",
+  });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+});
+
+test("fence-first ordering leaves no receipt and a pending barrier after restart", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+
+  await fixture.tenant
+    .transaction()
+    .execute(async (transaction: wr<Kysely<TenantSchema>>) => {
+      const advanced = await transaction
+        .updateTable("worker_fence")
+        .set({ generation: 1 })
+        .where("id", "=", 1)
+        .where("generation", "=", 0)
+        .executeTakeFirst();
+      expect(advanced.numUpdatedRows).toBe(1n);
+    });
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toEqual({
+    kind: "stale_fence",
+  });
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select("id")
+      .where("id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toBeUndefined();
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "receipt_missing" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+
+  await fixture.writer.close();
+  await fixture.tenant.destroy();
+  await fixture.control.destroy();
+  tenantWriters.splice(tenantWriters.indexOf(fixture.writer), 1);
+  tenantDatabases.splice(tenantDatabases.indexOf(fixture.tenant), 1);
+  controlDatabases.splice(controlDatabases.indexOf(fixture.control), 1);
+
+  const control = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(control);
+  await migrateControl(control);
+  const competingControl = await openControlDatabase(
+    `file:${join(fixture.directory, "control.db")}`,
+  );
+  controlDatabases.push(competingControl);
+  const tenant = await openTenantDatabase(
+    `file:${join(fixture.directory, "owner.db")}`,
+  );
+  tenantDatabases.push(tenant);
+  await migrateTenant(tenant);
+
+  expect(
+    await settleSourceCacheBarrier(
+      control,
+      tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "receipt_missing" });
+  expect(
+    await settleSourceCacheBarrier(
+      competingControl,
+      tenant,
+      fixture.change.tenantId,
+      fixture.change.operationId,
+    ),
+  ).toEqual({ kind: "receipt_missing" });
+  expect(
+    await control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending" });
+});
