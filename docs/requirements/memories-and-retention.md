@@ -1,6 +1,6 @@
 # Memories and retention
 
-Status: per-chat immutable memory, historical sharing, and one-to-many source invalidations confirmed; provider policy remains placeholders.
+Status: per-chat immutable memory, historical sharing, and one-to-many source invalidations confirmed. C81–C83 select OpenAI and accept standard retention for authorized private-chat tests; production disclosure/residency remain open. See [provider policy](ai-provider.md).
 
 ## Durable memory model
 
@@ -38,6 +38,8 @@ Citation validity proves that a referenced source was present; it does not prove
 Raw lifetime is bounded by the reservation lifecycle: processing completion or fatal failure triggers destruction of the scratch volume and worker instance, followed by fresh provisioning before unlock. Crashed workers follow the same reset path. Never admit another tenant to existing temporary data. No separate numeric raw TTL is selected. Bounded execution/retry deadlines trigger terminal failure; a lost heartbeat never makes a dirty worker available.
 
 “No permanent raw messages” does not mean no sensitive information: memories, embeddings, drafts, and source references remain sensitive. User deletion must address them all.
+
+C83 accepts OpenAI's standard provider retention for authorized private-chat testing. Application scratch deletion is not a promise of immediate provider erasure. Follow [AI05–AI08](ai-provider.md), including explicit response non-storage, scoped data access, the shared validation allowance and content-free operational evidence. Production disclosure/residency remains an explicit release decision.
 
 ## Invalidation and retrieval
 

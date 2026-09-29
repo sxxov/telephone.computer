@@ -10,7 +10,7 @@ The executable first-sprint breakdown is [003: foundation and feasibility](003-s
 
 The first implementation sprint creates the minimal harness and proves the compiler, contracts, persistence, leases and native path as detailed in 003. After those gates pass, the next vertical-slice milestone must prove a single-network flow on physical iOS and Android devices: connect locally, receive and send, ingest temporary content, create cited memories in the owner's Turso DB, retrieve authorized group memories, display a stable inline reply slot, and explicitly send an edited suggestion.
 
-**Validation schedule (2026-09-28):** current validation is iOS Simulator-only. Android simulator and all physical-device proofs are deferred to later sprints; Android remains in the iOS-and-Android MVP. The latest evidence records a successful iOS 26.5 Release launch, reproducible user-approved ArkType patch, a separate Debug link failure, and the current zero-account connector checks: [simulator and ArkType evidence](../research/2026-09-28T18-53-22.ios-release-arktype-hermes-gate.md).
+**Validation schedule (updated 2026-09-30):** current validation is iOS Simulator-only. Android simulator and all physical-device proofs are deferred to later sprints; Android remains in the iOS-and-Android MVP. The [ledger](ledger.md) records the latest iOS 26.5 Release checks; the earlier [simulator and ArkType evidence](../research/2026-09-28T18-53-22.ios-release-arktype-hermes-gate.md) remains historical.
 
 The production release then extends that verified slice to WhatsApp, Instagram, Facebook Messenger, all media types, subscription lifecycle, deletion, recovery, scale, and store delivery. TikTok remains conditional on a viable authorized connector. Each network has an explicit tested capability matrix; a foreground-only demo does not prove background notification support. Background notifications are required; foreground-only Meta delivery does not satisfy MVP scope.
 
@@ -32,7 +32,7 @@ The production release then extends that verified slice to WhatsApp, Instagram, 
 - Source deletion adds one-to-many FK invalidations only to associated memories; source edits invalidate old evidence and automatically regenerate corrected memories. Account deletion permits erasure. Superseded history displays strikethrough and replacements.
 - Shared WSS tools support previous/next/offset/ID/search/date/date range; entire available histories use resumable bounded imports.
 - Push-only server credentials are approved; a notifications relay and background delivery are MVP requirements.
-- All Chats/free filters own no AI cache; use a separately created paid group for AI. Downgrade pauses AI/sharing for 30-day recovery, then disposes group state while preserving owner memory history. The first requesting group funds each deduplicated extraction; authorized reuse has no second extraction charge. Stripe preferred; admins manage the group card. Provider policies remain placeholders.
+- All Chats/free filters own no AI cache; use a separately created paid group for AI. Downgrade pauses AI/sharing for 30-day recovery, then disposes group state while preserving owner memory history. The first requesting group funds each deduplicated extraction; authorized reuse has no second extraction charge. Stripe preferred; admins manage the group card. C81–C83 select OpenAI and testing retention; production disclosure and residency remain open.
 - Explicit r/re/wr parameter intent and lint replace the macro toolchain. Prefer safe caller-owned out parameters; measure allocation and latency on the actual runtime. The runtime-performance skill distinguishes V8 from Bun/JavaScriptCore and Hermes.
 - Android minimum is delegated to native testing. English UI first; English/Chinese/Malay messages and AI. Keep fetched text locally and cache attachments on demand. Select All deselection switches to explicit selection; one draft per chat follows group views. No manual memory invalidation in MVP.
 - Sender/message notification previews by default, under OS/user privacy. Replacement phones use source-native history linking; no custom transfer/export feature. Pilot uses explicit test entitlements with group/job usage; final prices, allowances and live collection follow measured cost/quality.
@@ -45,7 +45,7 @@ The production release then extends that verified slice to WhatsApp, Instagram, 
 | G2 | Prove destruction/replacement, fresh volume identities, fencing, fixed pool behavior and bounded job deadlines | F03, I01/I02, H01, O01 |
 | G3 | Per-chat memories/historical sharing confirmed; canonical chat normalization, undeletable local All Chats invariant and ongoing Select All assignment behavior required | C01/C02, M02, S01, U01 |
 | G4 | Confirmed: model-classified permanent replyability, explicit connector reply links, replies before suggestion; evaluate classifier and connector coverage | I03, S01, U01 |
-| G5 | Whole-history/low-cost direction confirmed; measured chunk budgets and provider-policy placeholders before real-data processing | F04, M01, H01, O01, R01 |
+| G5 | Whole-history/low-cost direction confirmed; OpenAI / Luna and standard retention for authorized private-chat tests selected by C81–C83. Measure chunk budgets within the shared US$5 validation allowance; production disclosure/residency remains open | F04, M01, H01, O01, R01 |
 | G6 | Better Auth/simple roles direction; first-requesting-group funding, 30-day recovery, All Chats/new paid-group lifecycle confirmed. Storefront route and commercial offer remain release decisions | C01, B01 |
 | G7 | Prove compatible plain TypeScript/parameter lint, ownership/runtime behavior and Kysely/Turso transactions | F02–F03, foundation and persistence stories |
 | G8 | Per-chat summarisation upload lock, independent source links and notification fan-out confirmed. Prove lease expiry/fencing, source multi-device support and no duplicated ingestion | F01, C01, N01, I01, N02 |
@@ -282,10 +282,10 @@ Parameter lint/type effects are verified through D15. The persistent ArkType Her
 - Stop: remote consistency/transaction behavior does not meet ownership requirements; present alternatives.
 - Depends on: G2/G7.
 
-**F04 — Select preprocessing and inference providers (M)**
+**F04 — Validate OpenAI / Luna and select specialized OpenAI models (M)**
 
-- Work: evaluate English/Chinese/Malay and code-switching using synthetic/consented fixtures and approved data policy; compare model snapshots for media extraction, memory quality, tool correctness, suggestion latency, and cost. Separate first-history import cost from incremental usage.
-- Acceptance: valid citations, bounded calls/context, measured results, provider-retention feature matrix, no unsupported “zero retention” assertion, recorded cost profiles. No hard pilot spend ceiling is set; provider policy remains placeholders until real-data selection.
+- Work: C81 selects OpenAI with `gpt-6-luna` for reasoning. Evaluate English/Chinese/Malay and code-switching for memory quality, tool correctness, suggestions and refinement; select specialized OpenAI transcription/embedding models and media preprocessing. Start synthetic and follow [C82/C83 provider policy](../requirements/ai-provider.md). Separate history-import cost from incremental usage.
+- Acceptance: valid citations, bounded calls/context, measured quality/latency, endpoint-retention evidence and content-free usage/cost records. Initial live validation is capped at US$5 total across agents/retries. Standard retention is accepted for authorized private-chat testing; do not claim zero retention. Production residency/disclosure remains open.
 - Files: timestamped research and evaluation evidence under scratch; approved contract decisions in requirements.
 - Depends on: G5; media access C05 is approved.
 
@@ -436,10 +436,10 @@ Do not claim these are measured or approved: warm index p95 150 ms, cached sugge
 
 Estimate total recurring cost as: active Machine time + scratch storage + Turso databases/storage/rows + preprocessing media usage + memory input/output tokens + suggestion input/output tokens + embedding usage + egress/push. Avoid quoting prices without a timestamped provider/region/model snapshot.
 
-[Cost research](../research/2026-09-27T19-46-30.cost-model-and-pool-capacity.md) models a ~$40–100/month pilot infrastructure allowance and ~$0.60 light / $5 moderate / $48 heavy AI usage per active user. These are transparent scenarios, not observed bills or approved quotas. B2C/B2B comparison must account for free users, store fees, group billing attribution, and heavy users. [Scaling requirements](../requirements/scaling-and-economics.md) specify expansion triggers for the pool, tenant fleet, retrieval, networks, models, and regions.
+[Preselection cost research](../research/2026-09-27T19-46-30.cost-model-and-pool-capacity.md) modeled a ~$40–100/month pilot infrastructure allowance and ~$0.60 light / $5 moderate / $48 heavy AI usage per active user using earlier provider assumptions. Those are historical scenarios, not observed bills or approved quotas; the [OpenAI scenarios](../research/2026-09-30T06-47-55.openai-cost-scenarios.md) use the selected provider. B2C/B2B comparison must account for free users, store fees, group billing attribution, and heavy users. [Scaling requirements](../requirements/scaling-and-economics.md) specify expansion triggers for the pool, tenant fleet, retrieval, networks, models, and regions.
 
 ## Current ledger and readiness
 
-S1-01 has passed local acceptance and S1-02 is in progress. D01's empty-workspace finding is historical; the current workspace has a locked Bun/ArkType build and a local backend health harness. Git remains on main with no commits. No database, native build, account connection, or deployment has been created.
+This page remains the architecture backlog. S1-01 passed local acceptance; later local database, native iOS 26.5 and disposable hosted Turso proofs are recorded in the [ledger](ledger.md). The current execution scope and open gates are in [plan 006](006-sprint-continuation-to-suggestions.md). No real source account or Fly deployment has been proved.
 
-Review [open decisions](../requirements/decisions.md) and the active [Sprint 1](003-sprint-1-foundation-and-feasibility.md) gates. The user selected local work only for now; native and hosted proof remains unrun. Do not create flags or fallback architectures to make unresolved gates appear passed.
+Review [open decisions](../requirements/decisions.md), the original [Sprint 1](003-sprint-1-foundation-and-feasibility.md) gates and the later continuation plan. Do not create flags or fallback architectures to make unresolved gates appear passed.

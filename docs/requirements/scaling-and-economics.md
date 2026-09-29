@@ -1,6 +1,6 @@
 # Foundational MVP, scaling, and economics
 
-Status: direction confirmed; numeric limits, providers, and pricing are proposals.
+Status: OpenAI / `gpt-6-luna` is selected under C81. C82 authorizes US$5 total initial validation; commercial pricing and ongoing operating budgets remain proposals.
 
 ## Confirmed direction
 
@@ -14,6 +14,7 @@ Status: direction confirmed; numeric limits, providers, and pricing are proposal
 - Paid-group members can browse all eligible historical memories; suggestions can use authorized memories across active-group members. No separate group memory database exists.
 - Unlimited free groups are local filters, with no server AI. Group-owned suggestion caches require assigned target chats.
 - Support entire available chat histories with resumable bounded imports; keep pilot cost low without a hard overall spend ceiling.
+- The first OpenAI validation has a separate US$5 aggregate execution allowance, starting with synthetic fixtures. This is neither an ongoing product quota nor infrastructure spending authorization; see [provider policy](ai-provider.md).
 
 ## Expansion points with triggers
 
@@ -40,4 +41,6 @@ Admins manage each paid group's linked card, with Stripe preferred. Suggestions/
 
 Free groups have no AI allowance or server history ingestion. Define paid import/retry/refinement budgets and billing period. Downgrade pauses AI/sharing and retains group state for 30 days before group-state disposal; owner memories follow their separate retention rule. A five-seat commercial offer does not set a universal group-size limit; offers above five seats remain undefined.
 
-[Cost research and arithmetic](../research/2026-09-27T19-46-30.cost-model-and-pool-capacity.md) proposes ~$40–100/month pilot infrastructure plus roughly $0.60 light / $5 moderate / $48 heavy AI usage per active user. The profiles are assumptions, and provider selection/real billing must verify them. The latest volume/worker replacement requirement adds provisioning time and potential storage minimums to the pool model; these estimates must be remeasured. No spending is authorized by these estimates.
+[Historical cost research and arithmetic](../research/2026-09-27T19-46-30.cost-model-and-pool-capacity.md) proposes ~$40–100/month pilot infrastructure plus roughly $0.60 light / $5 moderate / $48 heavy AI usage per active user. Those model profiles predate the OpenAI / Luna selection and are not current Luna forecasts. Recalculate from measured full-workflow usage and [current provider research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md). Worker/volume replacement also adds provisioning time and potential storage minimums to the pool model. These estimates authorize no spending; C82 separately authorizes the bounded initial model validation.
+
+The [updated OpenAI scenarios](../research/2026-09-30T06-47-55.openai-cost-scenarios.md) provide explicit token/audio assumptions and arithmetic: approximately $0.525 light, $5.24 moderate and $26.20 heavy model-only usage per month at the sampled base rates. They exclude infrastructure and several other costs, and are not measured forecasts or selected plan allowances. Use them as a worksheet while collecting pilot usage.
