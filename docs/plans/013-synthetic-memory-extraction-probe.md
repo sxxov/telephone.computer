@@ -1,6 +1,6 @@
 # Bounded synthetic memory extraction probe
 
-Status: **v2 format correction and actual manifest cleared after corrected local/Hermes evidence and normal-app restoration. Six untouched initial cases may proceed serially with individual reservation, review and accounting. Three historical v1 cases were attempted: one pass and two validator rejections.** Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
+Status: **Bounded initial sweep complete: all six v2 cases passed protocol, structural and manual review. Three historical v1 cases remain one pass and two validator rejections; no selector was retried.** Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
 
 ## Decision and boundary
 
@@ -170,14 +170,31 @@ The initial `ms_range` continuation returned `invalid_candidate` with finite rea
 
 The following actual v2 request hashes are pinned separately; all fit the unchanged16-KiB operator ceiling. Safe tests still cover allnine selectors, but the three consumed selectors are closed to paid reruns. Senior/principal review cleared this manifest and the corrected focused/required/Hermes evidence. The normal app is restored and verified. Only `update_cancel`, `unzoned`, `relative_ambiguous`, `dst_fold`, `dst_gap` and `ack_null` may proceed in that order after individual reservation, with each next case conditional on the preceding structural/manual pass and known-use reconciliation. No automatic retry or repair is authorized.
 
-| Selector           | Request bytes | v2 request SHA-256                                                 | Paid status                          |
-| ------------------ | ------------: | ------------------------------------------------------------------ | ------------------------------------ |
-| en_date            |          5714 | `ba379a555bfc82b6532273d020985c88a645fe45162cdc56cdda7ae0192eabea` | Closed; historical v1 run only       |
-| zh_range           |          5723 | `a3f8fda8b2aa1d59eecd9e0e51675171f7ac6ba45f96dd9baa1cb31d2886791a` | Closed; historical v1 run only       |
-| ms_range           |          5746 | `f8abb67d573b62ab0124c6a03bc8d47640367002089452d00865e5749a7ea626` | Closed; historical v1 run only       |
-| update_cancel      |          7766 | `519ad8b4ff70941de1c48b433a8a71fc086a711fba5aafbb1281081543e4b13e` | Unrun; reviewed initial case         |
-| unzoned            |          5734 | `be45742c61af5a14416e202482eea476689e250d566878824432b620828a1c8d` | Unrun; conditional on preceding pass |
-| relative_ambiguous |          5790 | `7acb5a5c9dd25f5efd553bbdcfaa141edec0a618b152521ebc2680ca20203670` | Unrun; conditional on preceding pass |
-| dst_fold           |          5733 | `d8c1580a73086781190c94d120d9a8066104f51f1d61df2d79ee449bc9b7a2fb` | Unrun; conditional on preceding pass |
-| dst_gap            |          5731 | `cb5af2c6e5f65750066e2e735905ff71ba880d9f7801c5456603644c4df5620c` | Unrun; conditional on preceding pass |
-| ack_null           |          5671 | `77c73f6263941f1b81997e73177f9d99807eebd1a426b96a221714f5ae0993fc` | Unrun; conditional on preceding pass |
+| Selector           | Request bytes | v2 request SHA-256                                                 | Paid status                    |
+| ------------------ | ------------: | ------------------------------------------------------------------ | ------------------------------ |
+| en_date            |          5714 | `ba379a555bfc82b6532273d020985c88a645fe45162cdc56cdda7ae0192eabea` | Closed; historical v1 run only |
+| zh_range           |          5723 | `a3f8fda8b2aa1d59eecd9e0e51675171f7ac6ba45f96dd9baa1cb31d2886791a` | Closed; historical v1 run only |
+| ms_range           |          5746 | `f8abb67d573b62ab0124c6a03bc8d47640367002089452d00865e5749a7ea626` | Closed; historical v1 run only |
+| update_cancel      |          7766 | `519ad8b4ff70941de1c48b433a8a71fc086a711fba5aafbb1281081543e4b13e` | Complete; v2 pass              |
+| unzoned            |          5734 | `be45742c61af5a14416e202482eea476689e250d566878824432b620828a1c8d` | Complete; v2 pass              |
+| relative_ambiguous |          5790 | `7acb5a5c9dd25f5efd553bbdcfaa141edec0a618b152521ebc2680ca20203670` | Complete; v2 pass              |
+| dst_fold           |          5733 | `d8c1580a73086781190c94d120d9a8066104f51f1d61df2d79ee449bc9b7a2fb` | Complete; v2 pass              |
+| dst_gap            |          5731 | `cb5af2c6e5f65750066e2e735905ff71ba880d9f7801c5456603644c4df5620c` | Complete; v2 pass              |
+| ack_null           |          5671 | `77c73f6263941f1b81997e73177f9d99807eebd1a426b96a221714f5ae0993fc` | Complete; v2 pass              |
+
+## Initial v2 execution, 2026-10-01 +08
+
+All six untouched cases ran once in the reviewed order, after their own reservation and the preceding result’s structural/manual review and known-use reconciliation. Root inspected each retained validated synthetic candidate against the literal source and rubric above. The artifact’s original `manual_review_pending` value records its creation state; this table and the ledger record the subsequent manual judgment separately. No extra provider call, retry, prompt tuning, private chat, cloud operation or receipt write occurred.
+
+| Selector           | Result       | Protocol | Structural | Manual | Input/output/total tokens | Latency | Conservative estimate |
+| ------------------ | ------------ | -------- | ---------- | ------ | ------------------------- | ------- | --------------------- |
+| update_cancel      | candidate    | pass     | pass       | pass   | 1463/241/1704             | 4494 ms | US$0.000303375        |
+| unzoned            | candidate    | pass     | pass       | pass   | 960/95/1055               | 2310 ms | US$0.0001675          |
+| relative_ambiguous | candidate    | pass     | pass       | pass   | 962/125/1087              | 2708 ms | US$0.00018275         |
+| dst_fold           | candidate    | pass     | pass       | pass   | 960/122/1082              | 3416 ms | US$0.000181           |
+| dst_gap            | candidate    | pass     | pass       | pass   | 960/133/1093              | 2845 ms | US$0.0001865          |
+| ack_null           | no_candidate | pass     | pass       | pass   | 939/35/974                | 2097 ms | US$0.000134875        |
+
+Update/cancellation matched both prior heads and superseded exactly the prior memory, with new-source-only evidence and the supported range/offset. The four uncertainty cases retained the stated source values and uncertainty without calendar instants, date-only downgrades or relative-date anchors. The acknowledgment produced explicit null with known usage. These are six observations, not general multilingual/calendar quality proof. They do not establish the cause of the two discarded v1 rejections or authorize rerunning those selectors.
+
+Six v2 calls total US$0.001156 conservatively. Shared known-use estimate is now US$0.003620385 across31usage-knowncalls (29validated outputs/two rejections). Only the separate earlier unknown visionUS$0.10hold remains; US$4.896379615 is available. No pending extraction reservation remains. Values are published-rate estimates, not invoice/account-balance evidence. Durable no-memory receipts, attempt accounting, source freshness, authenticated live execution, ACK/reset and real suggestions remain separate gates.
