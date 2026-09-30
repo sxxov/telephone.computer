@@ -162,8 +162,21 @@ type LocalMessage struct {
 	Sequence   int64
 	EventID    string
 	ObservedAt *time.Time
+	Removed    bool
 	InboundMessage
 }
+
+type InboundRemoval struct {
+	Network       string
+	AccountID     string
+	PortalID      string
+	ReceiverID    string
+	MessageID     string
+	PartID        string
+	MappedEventID string
+}
+
+var ErrMessageRemoved = errors.New("source message was removed on this linked account")
 
 type Store struct {
 	db           *sql.DB
@@ -864,12 +877,29 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 		return "", fmt.Errorf("begin local event: %w", err)
 	}
 	defer txn.Rollback()
+	var removedSequence int64
+	err = txn.QueryRowContext(ctx, `SELECT sequence FROM local_message_removal
+		WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?`,
+		message.Network, message.AccountID, message.PortalID, message.ReceiverID, message.MessageID).Scan(&removedSequence)
+	if err == nil {
+		return "", ErrMessageRemoved
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("check source removal: %w", err)
+	}
+	var sequence int64
+	err = txn.QueryRowContext(ctx, `SELECT sequence FROM local_event WHERE event_id=?`, eventID).Scan(&sequence)
+	if errors.Is(err, sql.ErrNoRows) {
+		sequence, err = allocateObservationSequence(ctx, txn)
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve local observation sequence: %w", err)
+	}
 	insertResult, err := txn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO local_event (
-			event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
+			sequence, event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
 			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, sequence, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
 		message.Text, message.ReplyToID, message.ReplyToPartID,
@@ -950,17 +980,102 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	return eventID, nil
 }
 
+func allocateObservationSequence(ctx context.Context, txn *sql.Tx) (int64, error) {
+	var sequence int64
+	err := txn.QueryRowContext(ctx, `UPDATE local_observation_cursor
+		SET last_sequence=last_sequence+1
+		WHERE id=1 AND last_sequence<9223372036854775807
+		RETURNING last_sequence`).Scan(&sequence)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, errors.New("local observation sequence is exhausted")
+	}
+	return sequence, err
+}
+
+func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (string, error) {
+	if removal.Network != "whatsapp" || removal.AccountID == "" || removal.PortalID == "" ||
+		removal.MessageID == "" || removal.MappedEventID == "" || removal.ReceiverID != removal.AccountID {
+		return "", errors.New("message removal lacks a mapped account-local source")
+	}
+	for _, value := range []string{removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID,
+		removal.MessageID, removal.PartID, removal.MappedEventID} {
+		if strings.ContainsRune(value, '\x00') {
+			return "", errors.New("message removal identity contains a NUL byte")
+		}
+	}
+	txn, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("begin message removal: %w", err)
+	}
+	defer txn.Rollback()
+	var mappedEventID string
+	err = txn.QueryRowContext(ctx, `SELECT event_id FROM local_event
+		WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=? AND part_id=? AND event_id=?`,
+		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID,
+		removal.PartID, removal.MappedEventID).Scan(&mappedEventID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errors.New("message removal has no exact mapped local part")
+	} else if err != nil {
+		return "", fmt.Errorf("verify mapped removal part: %w", err)
+	}
+	eventID := "$" + deterministicID("account-local-message-removal", removal.Network,
+		removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID) + ":" + localServer
+	var savedEventID string
+	err = txn.QueryRowContext(ctx, `SELECT event_id FROM local_message_removal
+		WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?`,
+		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID).Scan(&savedEventID)
+	if err == nil {
+		if savedEventID != eventID {
+			return "", errors.New("stored removal observation identity conflicts")
+		}
+	} else if errors.Is(err, sql.ErrNoRows) {
+		sequence, sequenceErr := allocateObservationSequence(ctx, txn)
+		if sequenceErr != nil {
+			return "", fmt.Errorf("allocate removal observation: %w", sequenceErr)
+		}
+		_, err = txn.ExecContext(ctx, `INSERT INTO local_message_removal
+			(sequence,event_id,network,account_id,portal_id,receiver_id,message_id,observed_at)
+			VALUES (?,?,?,?,?,?,?,?)`, sequence, eventID, removal.Network, removal.AccountID,
+			removal.PortalID, removal.ReceiverID, removal.MessageID, time.Now().UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			return "", fmt.Errorf("persist message removal: %w", err)
+		}
+		_, err = txn.ExecContext(ctx, `UPDATE local_event SET text='',media_handle=''
+			WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?`,
+			removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID)
+		if err != nil {
+			return "", fmt.Errorf("clear removed local content: %w", err)
+		}
+	} else {
+		return "", fmt.Errorf("read removal replay: %w", err)
+	}
+	if err := txn.Commit(); err != nil {
+		return "", fmt.Errorf("commit message removal: %w", err)
+	}
+	return eventID, nil
+}
+
 func (store *Store) ReadEvents(ctx context.Context, network, accountID string, after int64, limit int) ([]LocalMessage, error) {
 	if network == "" || accountID == "" || after < 0 || limit < 1 || limit > MaxPageEvents {
 		return nil, errors.New("invalid local event page")
 	}
 	rows, err := store.db.QueryContext(ctx, `
+		WITH messages AS (
 		SELECT sequence, event_id, network, account_id, portal_id, receiver_id,
 			message_id, part_id, revision_id, sender_id, source_time, observed_at,
-			text, reply_to_id, reply_to_part_id, media_handle, original_message_at
-		FROM local_event WHERE network=? AND account_id=? AND sequence>?
-		ORDER BY sequence LIMIT ?
-	`, network, accountID, after, limit)
+			text, reply_to_id, reply_to_part_id, media_handle, original_message_at, 0 AS removed
+		FROM local_event WHERE network=:network AND account_id=:account AND sequence>:cursor
+			AND NOT EXISTS (SELECT 1 FROM local_message_removal AS removal
+				WHERE removal.network=local_event.network AND removal.account_id=local_event.account_id
+				AND removal.portal_id=local_event.portal_id AND removal.receiver_id=local_event.receiver_id
+				AND removal.message_id=local_event.message_id)
+		ORDER BY sequence LIMIT :count), removals AS (
+		SELECT sequence,event_id,network,account_id,portal_id,receiver_id,message_id,
+			'','','',NULL,observed_at,'','',NULL,'',NULL,1 AS removed
+		FROM local_message_removal WHERE network=:network AND account_id=:account AND sequence>:cursor
+		ORDER BY sequence LIMIT :count)
+		SELECT * FROM messages UNION ALL SELECT * FROM removals ORDER BY sequence LIMIT :count
+	`, sql.Named("network", network), sql.Named("account", accountID), sql.Named("cursor", after), sql.Named("count", limit))
 	if err != nil {
 		return nil, fmt.Errorf("read local events: %w", err)
 	}
@@ -971,18 +1086,27 @@ func (store *Store) ReadRecentEvents(ctx context.Context, network, accountID str
 	if network == "" || accountID == "" || before < 0 || limit < 1 || limit > MaxPageEvents {
 		return nil, errors.New("invalid recent local event page")
 	}
-	query := `
+	cursorBound := ""
+	args := []any{sql.Named("network", network), sql.Named("account", accountID), sql.Named("count", limit+1)}
+	if before > 0 {
+		cursorBound = " AND sequence<:cursor"
+		args = append(args, sql.Named("cursor", before))
+	}
+	query := fmt.Sprintf(`WITH messages AS (
 		SELECT sequence, event_id, network, account_id, portal_id, receiver_id,
 			message_id, part_id, revision_id, sender_id, source_time, observed_at,
-			text, reply_to_id, reply_to_part_id, media_handle, original_message_at
-		FROM local_event WHERE network=? AND account_id=?`
-	args := []any{network, accountID}
-	if before > 0 {
-		query += ` AND sequence<?`
-		args = append(args, before)
-	}
-	query += ` ORDER BY sequence DESC LIMIT ?`
-	args = append(args, limit+1)
+			text, reply_to_id, reply_to_part_id, media_handle, original_message_at, 0 AS removed
+		FROM local_event WHERE network=:network AND account_id=:account%s
+			AND NOT EXISTS (SELECT 1 FROM local_message_removal AS removal
+				WHERE removal.network=local_event.network AND removal.account_id=local_event.account_id
+				AND removal.portal_id=local_event.portal_id AND removal.receiver_id=local_event.receiver_id
+				AND removal.message_id=local_event.message_id)
+		ORDER BY sequence DESC LIMIT :count), removals AS (
+		SELECT sequence,event_id,network,account_id,portal_id,receiver_id,message_id,
+			'','','',NULL,observed_at,'','',NULL,'',NULL,1 AS removed
+		FROM local_message_removal WHERE network=:network AND account_id=:account%s
+		ORDER BY sequence DESC LIMIT :count)
+		SELECT * FROM messages UNION ALL SELECT * FROM removals ORDER BY sequence DESC LIMIT :count`, cursorBound, cursorBound)
 	rows, err := store.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read recent local events: %w", err)
@@ -995,24 +1119,26 @@ func scanLocalEvents(rows *sql.Rows, capacity int) ([]LocalMessage, error) {
 	events := make([]LocalMessage, 0, capacity)
 	for rows.Next() {
 		var item LocalMessage
-		var sourceTime string
+		var sourceTime sql.NullString
 		var observedAt sql.NullString
 		var replyPart sql.NullString
 		var originalMessageAt sql.NullString
 		if err := rows.Scan(&item.Sequence, &item.EventID, &item.Network, &item.AccountID,
 			&item.PortalID, &item.ReceiverID, &item.MessageID, &item.PartID,
 			&item.RevisionID, &item.SenderID, &sourceTime, &observedAt, &item.Text,
-			&item.ReplyToID, &replyPart, &item.MediaHandle, &originalMessageAt); err != nil {
+			&item.ReplyToID, &replyPart, &item.MediaHandle, &originalMessageAt, &item.Removed); err != nil {
 			return nil, fmt.Errorf("scan local event: %w", err)
 		}
 		if replyPart.Valid {
 			item.ReplyToPartID = &replyPart.String
 		}
-		parsedTime, err := time.Parse(time.RFC3339Nano, sourceTime)
-		if err != nil {
-			return nil, fmt.Errorf("parse source timestamp: %w", err)
+		if !item.Removed {
+			parsedTime, err := time.Parse(time.RFC3339Nano, sourceTime.String)
+			if err != nil || !sourceTime.Valid {
+				return nil, errors.New("invalid stored source timestamp")
+			}
+			item.SourceTime = parsedTime
 		}
-		item.SourceTime = parsedTime
 		if originalMessageAt.Valid {
 			original, parseErr := time.Parse(time.RFC3339Nano, originalMessageAt.String)
 			if parseErr != nil || original.IsZero() || original.UTC().Format(time.RFC3339Nano) != originalMessageAt.String ||

@@ -73,7 +73,7 @@ type pageEvent struct {
 	SourceTimestamp   string     `json:"sourceTimestamp,omitempty"`
 	OriginalMessageAt string     `json:"originalMessageAt,omitempty"`
 	ObservedAt        string     `json:"observedAt,omitempty"`
-	Text              string     `json:"text"`
+	Text              *string    `json:"text,omitempty"`
 	ReplyTo           *sourceRef `json:"replyTo,omitempty"`
 	MediaHandle       string     `json:"mediaHandle,omitempty"`
 	Change            string     `json:"change,omitempty"`
@@ -269,11 +269,16 @@ func projectLocalEvent(network, connectionID, generation string, row localmatrix
 		Version: 1, Sequence: strconv.FormatInt(row.Sequence, 10),
 		EventID: row.EventID, ConnectionID: connectionID, Generation: generation,
 		Source: sourceRef{Chat: chat, MessageID: row.MessageID, PartID: &partID},
-		Text:   row.Text,
 	}
 	if row.ObservedAt != nil {
 		item.ObservedAt = row.ObservedAt.UTC().Format(time.RFC3339Nano)
 	}
+	if row.Removed {
+		item.Kind, item.Change = "message_changed", "delete"
+		item.Source.PartID = nil
+		return item
+	}
+	item.Text = &row.Text
 	if row.RevisionID == "" || row.RevisionID == "0" {
 		item.Kind = "message"
 		item.SenderID = row.SenderID

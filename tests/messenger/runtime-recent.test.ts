@@ -8,6 +8,7 @@ import type {
 } from "../../packages/contracts/src/connector.js";
 import { LocalEventPage as LocalEventPageSchema } from "../../packages/contracts/src/connector.js";
 import { LocalRecentEventPage as LocalRecentEventPageSchema } from "../../packages/contracts/src/connector.js";
+import { recentChatRows } from "../../messenger/src/data/recent-chats.js";
 
 type RecentEvent = Extract<LocalConnectorEvent, { kind: "message" }>;
 
@@ -187,6 +188,29 @@ function editEvent(
     },
     change,
     text: `edited ${sequence}`,
+  };
+}
+
+function deleteEvent(
+  sequence: r<string>,
+): Extract<LocalConnectorEvent, { kind: "message_changed" }> {
+  return {
+    version: 1,
+    kind: "message_changed",
+    sequence,
+    eventId: `$event-${sequence}:telephone.local`,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    source: {
+      chat: {
+        network: connection.network,
+        accountId: "account-a",
+        conversationId: "chat-a",
+      },
+      messageId: `message-${sequence}`,
+    },
+    change: "delete",
+    observedAt: "2026-09-30T08:01:00Z",
   };
 }
 
@@ -382,6 +406,32 @@ test("recent event reader preserves and validates optional original message time
       readRecentConnectorEvents(connection, "account-a", null, 10),
     ).rejects.toThrow();
   }
+});
+
+test("recent deletion observations reach recent rows without message content", async () => {
+  const deletion = deleteEvent("4");
+  setNativeResponse(
+    recentPage([deletion], { nextOlderThan: deletion.sequence }),
+  );
+  const page = await readRecentConnectorEvents(
+    connection,
+    "account-a",
+    null,
+    10,
+  );
+  const rows = recentChatRows([
+    { account: { connection, accountId: "account-a" }, page },
+  ]);
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.latest).toEqual(deletion);
+  expect(rows[0]?.latest.kind).toBe("message_changed");
+  if (rows[0]?.latest.kind !== "message_changed")
+    throw new Error("Expected message deletion observation");
+  expect(rows[0].latest.change).toBe("delete");
+  expect(rows[0].latest.source).toEqual(deletion.source);
+  expect(rows[0].latest).not.toHaveProperty("text");
+  expect(rows[0].latest.source).not.toHaveProperty("revisionId");
 });
 
 test("forward event reader validates the seed cursor before native delegation", async () => {
@@ -660,4 +710,23 @@ test("forward event reader checks scoped event variants and preserves edit revis
       readConnectorEvents(connection, "account-a", "0", 1),
     ).rejects.toThrow();
   }
+});
+
+test("forward event reader accepts a whole-message deletion without edit metadata", async () => {
+  const deletion = deleteEvent("4");
+  setForwardNativeResponse(
+    forwardPage([deletion], { next: deletion.sequence }),
+  );
+
+  const page = await readConnectorEvents(connection, "account-a", "0", 1);
+
+  expect(page.events).toEqual([deletion]);
+  const event = page.events[0];
+  if (event?.kind !== "message_changed")
+    throw new Error("Expected message deletion observation");
+  expect(event.change).toBe("delete");
+  expect(event.source).toEqual(deletion.source);
+  expect(event).not.toHaveProperty("text");
+  expect(event.source).not.toHaveProperty("partId");
+  expect(event.source).not.toHaveProperty("revisionId");
 });

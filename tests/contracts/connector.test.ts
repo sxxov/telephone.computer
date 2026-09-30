@@ -227,6 +227,41 @@ test("message changes may omit observed time but validate it when present", () =
   );
 });
 
+test("whole-message delete observations need only source identity and observation time", () => {
+  const deletion = {
+    version: 1,
+    kind: "message_changed",
+    sequence: "3",
+    eventId: "$local-observation-3:telephone.local",
+    connectionId: "local-connection",
+    generation: "opening-1",
+    source: message.source,
+    change: "delete",
+    observedAt: "2026-09-28T08:00:01Z",
+  };
+
+  expect(LocalConnectorEvent.allows(deletion)).toBe(true);
+  expect(
+    LocalEventPage.allows({
+      version: 1,
+      connectionId: "local-connection",
+      generation: "opening-1",
+      events: [deletion],
+      next: "3",
+    }),
+  ).toBe(true);
+  expect(
+    LocalRecentEventPage.allows({
+      version: 1,
+      connectionId: "local-connection",
+      generation: "opening-1",
+      accountId: "linked-account",
+      events: [deletion],
+      nextOlderThan: "3",
+    }),
+  ).toBe(true);
+});
+
 test("linked account pages contain bounded local identity only", () => {
   const page = {
     version: 1,

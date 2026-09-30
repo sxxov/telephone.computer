@@ -12,6 +12,7 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -32,12 +33,34 @@ func (intent *Intent) IsDoublePuppet() bool {
 }
 
 func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventType event.Type, content *event.Content, extra *bridgev2.MatrixSendExtra) (*mautrix.RespSendEvent, error) {
-	if eventType != event.EventMessage || content == nil || extra == nil || extra.MessageMeta == nil {
+	if content == nil || extra == nil || extra.MessageMeta == nil {
 		return nil, fmt.Errorf("local conversation cannot persist event type %s without source metadata", eventType.Type)
 	}
 	meta := extra.MessageMeta
 	if meta.Room.Receiver == "" || roomID != intent.connector.GenerateDeterministicRoomID(meta.Room) {
 		return nil, errors.New("source event room is not bound to its linked account")
+	}
+	if eventType == event.EventRedaction {
+		remote, ok := bridgev2.GetRemoteEventFromContext(ctx).(*simplevent.MessageRemove)
+		redaction, normalized := content.Parsed.(*event.RedactionEventContent)
+		if intent.connector.network != "whatsapp" || !ok || remote == nil || !remote.OnlyForMe ||
+			remote.GetType() != bridgev2.RemoteEventMessageRemove || remote.GetPortalKey() != meta.Room ||
+			remote.GetTargetMessage() != meta.ID || !normalized || redaction == nil ||
+			meta.MXID == "" || redaction.Redacts != meta.MXID {
+			return nil, errors.New("redaction lacks scoped account-local removal evidence")
+		}
+		eventID, err := intent.connector.store.SaveRemoval(ctx, InboundRemoval{
+			Network: intent.connector.network, AccountID: string(meta.Room.Receiver),
+			PortalID: string(meta.Room.ID), ReceiverID: string(meta.Room.Receiver),
+			MessageID: string(meta.ID), PartID: string(meta.PartID), MappedEventID: string(meta.MXID),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &mautrix.RespSendEvent{EventID: id.EventID(eventID)}, nil
+	}
+	if eventType != event.EventMessage {
+		return nil, errors.New("local conversation event type is unsupported")
 	}
 	message, ok := content.Parsed.(*event.MessageEventContent)
 	if !ok {

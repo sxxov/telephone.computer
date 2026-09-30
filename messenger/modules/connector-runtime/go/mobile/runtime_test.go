@@ -216,7 +216,7 @@ func TestProjectLocalEventPreservesEditRevisionOnly(t *testing.T) {
 			row.PartID = "part-a"
 			row.ReplyToID = "parent-message"
 			projected := projectLocalEvent(row.Network, "connection-a", "generation-a", row)
-			if projected.Text != row.Text || projected.Source.MessageID != row.MessageID ||
+			if projected.Text == nil || *projected.Text != row.Text || projected.Source.MessageID != row.MessageID ||
 				projected.Source.PartID == nil || *projected.Source.PartID != row.PartID {
 				t.Fatalf("projection changed message identity or text: %+v", projected)
 			}
@@ -236,12 +236,58 @@ func TestProjectLocalEventPreservesEditRevisionOnly(t *testing.T) {
 					t.Fatalf("ordinary message/reply must omit revision sentinel: %s", encoded)
 				}
 			} else if item.Kind != "message_changed" || item.Change != "edit" ||
-				item.Source.RevisionID != revision || item.Text != row.Text ||
+				item.Source.RevisionID != revision || item.Text == nil || *item.Text != row.Text ||
 				item.OriginalMessageAt != "" || item.SourceTimestamp != "" ||
 				!strings.Contains(encoded, `"revisionId":"`+revision+`"`) {
 				t.Fatalf("edit revision or existing projection semantics changed: %s", encoded)
 			}
 		})
+	}
+}
+
+func TestProjectLocalEventDeletionOmitsMessageContentAndEmptyMessagesKeepText(t *testing.T) {
+	observedAt := time.Date(2026, 9, 30, 9, 30, 0, 123_000_000, time.UTC)
+	removed := recentTestRow(9, "scrubbed text", "messenger_ls_edit:1", &observedAt)
+	removed.Removed = true
+	removed.PartID = "removed-part"
+	removed.SenderID = "sender-a"
+	removed.SourceTime = time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC)
+	removed.OriginalMessageAt = &removed.SourceTime
+	removed.ReplyToID = "reply-target"
+	removed.MediaHandle = "attachment-ref"
+	projected := projectLocalEvent("whatsapp", "connection-a", "generation-a", removed)
+	if projected.Kind != "message_changed" || projected.Change != "delete" ||
+		projected.Source.MessageID != removed.MessageID || projected.Source.PartID != nil ||
+		projected.Text != nil || projected.ObservedAt != observedAt.Format(time.RFC3339Nano) {
+		t.Fatalf("whole-message deletion projection: %+v", projected)
+	}
+	encoded, err := json.Marshal(projected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &object); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"text", "senderId", "sourceTimestamp", "originalMessageAt", "replyTo", "mediaHandle"} {
+		if _, exists := object[field]; exists {
+			t.Fatalf("deletion JSON contains %q: %s", field, encoded)
+		}
+	}
+	var source map[string]json.RawMessage
+	if err := json.Unmarshal(object["source"], &source); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"partId", "revisionId"} {
+		if _, exists := source[field]; exists {
+			t.Fatalf("deletion source contains %q: %s", field, encoded)
+		}
+	}
+
+	empty := recentTestRow(8, "", "0", nil)
+	encoded, err = json.Marshal(projectLocalEvent("whatsapp", "connection-a", "generation-a", empty))
+	if err != nil || !strings.Contains(string(encoded), `"text":""`) {
+		t.Fatalf("ordinary empty text must remain present: %s, %v", encoded, err)
 	}
 }
 
