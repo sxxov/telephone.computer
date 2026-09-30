@@ -21,6 +21,7 @@ interface RecentConversationProps {
   chat: CanonicalChatRef;
   page: LocalRecentEventPage;
   onClose(): void;
+  onRefresh(): void;
 }
 
 export function RecentConversation(props: r<RecentConversationProps>) {
@@ -193,6 +194,13 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           <Text>Return to selected recent page</Text>
         </Pressable>
       )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onRefresh}
+        style={styles.back}
+      >
+        <Text>Refresh sample and return to chats</Text>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         disabled={loading}

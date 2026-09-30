@@ -220,3 +220,8 @@ Full offline Go passes; focused TypeScript27/209 and required static/build check
 ## Replyability admission
 
 [Plan021](021-replyability-write-admission.md) requires trusted `{tenantId,workerFence}` separately from the model classification when calling the private recordReplyability writer. The database tenant and current worker fence are checked in the same transaction before source/latch writes. Missing/incorrect admission is denied without changing classification state; validated scalar snapshots survive caller mutation across awaits. Focused replyability/source-change8/79 and required static checks/builds pass. Canonical310pass/1unchanged strictlibSQLfailure,3102assertions/50files. No production executor or new public route exists; reservation authentication, live source admission, accounting, WSS, terminal ACK and reset remain gates. No paid/cloud/source test was used.
+
+
+## Refresh an open local conversation
+
+[Plan022](022-open-conversation-refresh.md) exposes Refresh sample and return to chats, including while an older page is pending. It closes the old snapshot and uses the existing native sample and paid-access reads before reopening. Controlled iOS26.5 UI/wrapper evidence passed for deletion replacing body, a late held older response, failed newest read/retry, and paid access_changed with no stale conversation or silent All Chats fallback. This is explicit bounded refresh; automatic source notifications, total JS erasure and source-complete freshness remain gates. Affected33/188 and required checks/builds pass; canonical310pass/1same strictlibSQLfailure,3102assertions/50files. Normal no-harness app restored asPID42859, verifiedChats/Connections and leftChats with0accounts. No source/provider/cloud operation was used.

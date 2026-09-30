@@ -881,6 +881,13 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       setOlderLoading(false);
   }
 
+  function refreshSample(): void {
+    invalidateOlder();
+    setSelected(null);
+    setRefresh((value: number) => value + 1);
+    if (paidView) setPaidRefresh((value: number) => value + 1);
+  }
+
   async function loadOlderSamples() {
     const current = sampleState;
     if (
@@ -1223,6 +1230,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             chat={selectedRow.chat}
             page={selectedRow.page}
             onClose={() => setSelected(null)}
+            onRefresh={refreshSample}
           />
         ) : (
           <>
@@ -1283,12 +1291,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
-                  invalidateOlder();
-                  setSelected(null);
-                  setRefresh((value: number) => value + 1);
-                  if (paidView) setPaidRefresh((value: number) => value + 1);
-                }}
+                onPress={refreshSample}
                 style={styles.action}
               >
                 <Text style={styles.actionText}>Refresh sample</Text>
