@@ -18,6 +18,7 @@ import {
 import {
   validateMemoryExtractionCandidate,
   type MemoryCandidateJob,
+  type MemoryCandidateInvalidReason,
 } from "./validate.js";
 
 export const OPENAI_EXTRACTION_MODEL = "gpt-6-luna";
@@ -200,6 +201,11 @@ export type OpenAIMemoryExtractionResult =
       usage: KnownExtractionUsage;
     }
   | {
+      kind: "invalid_candidate";
+      reason: MemoryCandidateInvalidReason;
+      usage: ExtractionUsage;
+    }
+  | {
       kind:
         | "invalid_packet"
         | "request_too_large"
@@ -210,7 +216,6 @@ export type OpenAIMemoryExtractionResult =
         | "incomplete"
         | "refused"
         | "invalid_response"
-        | "invalid_candidate"
         | "usage_unknown";
       usage: ExtractionUsage;
     }
@@ -357,7 +362,8 @@ export function parseOpenAIMemoryResponse(
   if (typeof decoded.candidate !== "object" || Array.isArray(decoded.candidate))
     return { kind: "invalid_response", usage };
   const checked = validateMemoryExtractionCandidate(decoded.candidate, job);
-  if (checked.kind !== "valid") return { kind: "invalid_candidate", usage };
+  if (checked.kind !== "valid")
+    return { kind: "invalid_candidate", reason: checked.reason, usage };
   if (usage.kind !== "known") return { kind: "usage_unknown", usage };
   return {
     kind: "candidate",

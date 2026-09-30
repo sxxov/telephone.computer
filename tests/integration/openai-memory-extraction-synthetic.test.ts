@@ -600,6 +600,38 @@ test("dispatches once, preserves adapter options, and summarizes failures withou
   expect(run.run.dispatches).toBe(1);
   expect(seenSignal).toBeInstanceOf(AbortSignal);
   expect(run.run.grade.structural).toBe("pass");
+  const successSummary = summarizeSyntheticMemoryProbe(run.run);
+  expect(successSummary).not.toHaveProperty("candidateInvalidReason");
+
+  const rejectedCandidate = {
+    ...candidateFor("en_date", expectedCalendar("en_date")),
+    sourceRefIds: ["private-runner-candidate-sentinel"],
+  };
+  const invalidRun = await runSyntheticMemoryExtractionProbe(
+    "en_date",
+    "test-only-key",
+    async () =>
+      new Response(JSON.stringify(structuredResponse(rejectedCandidate))),
+  );
+  expect(invalidRun.kind).toBe("ready");
+  if (invalidRun.kind !== "ready")
+    throw new Error("Expected recorded invalid candidate run");
+  expect(invalidRun.run.dispatches).toBe(1);
+  expect(invalidRun.run.result).toMatchObject({
+    kind: "invalid_candidate",
+    reason: "citation_not_admitted",
+    usage: {
+      kind: "known",
+      inputTokens: 100,
+      outputTokens: 20,
+      totalTokens: 120,
+    },
+  });
+  const invalidSummary = summarizeSyntheticMemoryProbe(invalidRun.run);
+  expect(invalidSummary.candidateInvalidReason).toBe("citation_not_admitted");
+  expect(JSON.stringify(invalidSummary)).not.toContain(
+    "private-runner-candidate-sentinel",
+  );
 
   let failures = 0;
   const failedRun = await runSyntheticMemoryExtractionProbe(
@@ -618,6 +650,7 @@ test("dispatches once, preserves adapter options, and summarizes failures withou
   const summary = summarizeSyntheticMemoryProbe(failedRun.run);
   expect(summary.usage).toEqual({ kind: "unknown" });
   expect(summary.estimatedCostUsd).toBeNull();
+  expect(summary).not.toHaveProperty("candidateInvalidReason");
   expect(JSON.stringify(summary)).not.toContain("private-fake-provider-body");
   expect(JSON.stringify(summary)).not.toContain("test-only-key");
 });
@@ -659,6 +692,39 @@ test("writes only a private synthetic artifact and preserves accounting on write
         totalTokens: 120,
       },
     });
+    expect(saved).not.toHaveProperty("candidateInvalidReason");
+
+    const candidateSentinel = "private-artifact-candidate-sentinel";
+    const invalidRun = await runSyntheticMemoryExtractionProbe(
+      "en_date",
+      "test-only-key",
+      async () =>
+        new Response(
+          JSON.stringify(
+            structuredResponse({
+              ...candidateFor("en_date", expectedCalendar("en_date")),
+              sourceRefIds: [candidateSentinel],
+            }),
+          ),
+        ),
+    );
+    if (invalidRun.kind !== "ready")
+      throw new Error("Expected invalid candidate run");
+    const invalidArtifact = writeSyntheticMemoryProbeArtifact(
+      invalidRun.run,
+      outputDirectory,
+    );
+    if (invalidArtifact.kind !== "written")
+      throw new Error("Expected diagnostic artifact");
+    const invalidSaved = readFileSync(
+      join(outputDirectory, invalidArtifact.filename),
+      "utf8",
+    );
+    expect(JSON.parse(invalidSaved)).toMatchObject({
+      kind: "invalid_candidate",
+      candidateInvalidReason: "citation_not_admitted",
+    });
+    expect(invalidSaved).not.toContain(candidateSentinel);
 
     const blocker = join(tempRoot, "not-a-directory");
     writeFileSync(blocker, "preserve this file");

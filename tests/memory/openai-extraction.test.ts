@@ -18,6 +18,7 @@ import {
   parseOpenAIMemoryResponse,
 } from "../../packages/memory/src/openai-extraction.js";
 import type { MemoryCandidateJob } from "../../packages/memory/src/validate.js";
+import type { MemoryCandidateInvalidReason } from "../../packages/memory/src/validate.js";
 
 const chat = {
   network: "whatsapp",
@@ -521,6 +522,8 @@ test("rejects malformed envelopes, schema values, historical citation widening, 
         totalTokens: 135,
       });
     }
+    if (result.kind !== "invalid_candidate")
+      expect(result).not.toHaveProperty("reason");
   }
   const refused = parseOpenAIMemoryResponse(
     {
@@ -537,6 +540,7 @@ test("rejects malformed envelopes, schema values, historical citation widening, 
     job,
   );
   expect(refused.kind).toBe("refused");
+  expect(refused).not.toHaveProperty("reason");
   expect(refused).toMatchObject({
     usage: {
       kind: "known",
@@ -580,6 +584,86 @@ test("rejects malformed envelopes, schema values, historical citation widening, 
     );
     expect(result.kind).toBe("usage_unknown");
     expect(result).not.toHaveProperty("candidate");
+  }
+});
+
+test("returns only finite candidate validation reasons with usage and no rejected content", () => {
+  const sentinel = "private-candidate-diagnostic-sentinel";
+  const invalid: {
+    reason: MemoryCandidateInvalidReason;
+    candidate: MemoryExtractionCandidate;
+  }[] = [
+    {
+      reason: "candidate_shape",
+      candidate: {
+        ...candidate,
+        calendar: [
+          {
+            kind: "date",
+            previousEntryId: null,
+            fromDate: "not-a-date",
+            toDate: "2026-10-03",
+          },
+        ],
+      },
+    },
+    {
+      reason: "citation_not_admitted",
+      candidate: { ...candidate, sourceRefIds: ["historical-only-source"] },
+    },
+    {
+      reason: "no_primary_citation",
+      candidate: { ...candidate, sourceRefIds: ["source-zone"] },
+    },
+    {
+      reason: "invalid_supersession",
+      candidate: { ...candidate, supersedesIds: ["historical-memory"] },
+    },
+    {
+      reason: "calendar_not_admitted",
+      candidate: {
+        ...candidate,
+        calendar: [
+          {
+            kind: "date",
+            previousEntryId: "historical-head",
+            fromDate: "2026-10-02",
+            toDate: "2026-10-03",
+          },
+        ],
+      },
+    },
+  ];
+  for (const item of invalid) {
+    const rejectedCandidate = {
+      ...item.candidate,
+      content: sentinel,
+    };
+    const known = parseOpenAIMemoryResponse(
+      response(output(rejectedCandidate)),
+      job,
+    );
+    expect(known).toMatchObject({
+      kind: "invalid_candidate",
+      reason: item.reason,
+      usage: {
+        kind: "known",
+        inputTokens: 123,
+        outputTokens: 12,
+        totalTokens: 135,
+      },
+    });
+    expect(JSON.stringify(known)).not.toContain(sentinel);
+
+    const envelope = response(output(rejectedCandidate));
+    const { usage: _usage, ...unknownUsageEnvelope } = envelope;
+    const unknown = parseOpenAIMemoryResponse(unknownUsageEnvelope, job);
+    expect(unknown).toMatchObject({
+      kind: "invalid_candidate",
+      reason: item.reason,
+      usage: { kind: "unknown" },
+    });
+    expect(JSON.stringify(unknown)).not.toContain(sentinel);
   }
 });
 

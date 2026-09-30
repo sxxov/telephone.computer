@@ -480,6 +480,9 @@ export function summarizeSyntheticMemoryProbe(run: r<SyntheticMemoryProbeRun>) {
     costEstimateNote:
       "Standard short-context text; all input charged at cache-write rate. Not invoice proof.",
     ...(run.result.kind === "http_error" ? { status: run.result.status } : {}),
+    ...(run.result.kind === "invalid_candidate"
+      ? { candidateInvalidReason: run.result.reason }
+      : {}),
   };
 }
 
