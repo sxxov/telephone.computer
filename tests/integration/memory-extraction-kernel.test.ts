@@ -651,7 +651,7 @@ test("persists date and timed roots, updates and cancels them, and replays witho
       recorded_at: "2026-09-30T01:05:00.000Z",
       source_start_at: "2026-09-30T00:00:00.000Z",
       source_end_at: "2026-10-01T00:00:00.000Z",
-      extraction_version: "memory-extraction-v1",
+      extraction_version: "memory-extraction-v2",
     },
     {
       id: "memory-update",
@@ -659,7 +659,7 @@ test("persists date and timed roots, updates and cancels them, and replays witho
       recorded_at: "2026-10-01T01:05:00.000Z",
       source_start_at: "2026-10-01T00:00:00.000Z",
       source_end_at: "2026-10-02T00:00:00.000Z",
-      extraction_version: "memory-extraction-v1",
+      extraction_version: "memory-extraction-v2",
     },
   ]);
   expect(
@@ -782,7 +782,7 @@ test("persists date and timed roots, updates and cancels them, and replays witho
       recordedAt: "2026-10-01T01:05:00.000Z",
       sourceStartAt: "2026-10-01T00:00:00.000Z",
       sourceEndAt: "2026-10-02T00:00:00.000Z",
-      extractionVersion: "memory-extraction-v1",
+      extractionVersion: "memory-extraction-v2",
       sourceRefIds: ["source-update"],
     },
   ]);

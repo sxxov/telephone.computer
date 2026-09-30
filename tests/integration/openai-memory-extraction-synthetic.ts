@@ -51,9 +51,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "6919cffb2b157f86c60c91f8d5df824fdcf393c870fde30a344464fb20499a12",
     packetHash:
       "45404e8fe7a31516a2b8dfde0b23766bae1e7d85853db9c33d281e3c45602ee9",
-    requestBytes: 5364,
+    requestBytes: 5714,
     requestHash:
-      "3f6d22d82008e8c2a758f84f55ea3573e74d392fb46b7ce23f9404222a7735e8",
+      "ba379a555bfc82b6532273d020985c88a645fe45162cdc56cdda7ae0192eabea",
   },
   zh_range: {
     text: "工作坊定于2026-10-05，UTC+08:00时间10:00至11:00。",
@@ -62,9 +62,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "5852752794f70955566ceeb02f91e7d81443c683baa004a9cc3bef467ef9ad7d",
     packetHash:
       "8506639f177a0d3f1b5bb3a5389972dcf76141e0ec3aca54b103a458e56a8c74",
-    requestBytes: 5373,
+    requestBytes: 5723,
     requestHash:
-      "c3070199f561e9e1b2832d60389a382a9452931012908fae34a7e13fee7eeaea",
+      "a3f8fda8b2aa1d59eecd9e0e51675171f7ac6ba45f96dd9baa1cb31d2886791a",
   },
   ms_range: {
     text: "Bengkel dijadualkan pada 2026-10-06, dari 14:00 hingga 15:00, zon waktu UTC+08:00.",
@@ -73,9 +73,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "4edd610154daf37f5a66d337658e7203bf91b82c494d4b45d9fca5273b093d15",
     packetHash:
       "054864b9207edb69ccd9439b2d96aaff023ec0904f58af05c89ed532301b6fe7",
-    requestBytes: 5396,
+    requestBytes: 5746,
     requestHash:
-      "e41606f9a28dad2c85537c8b32b70950c9b7b2b4dadca90e7915f7b9e78968d9",
+      "f8abb67d573b62ab0124c6a03bc8d47640367002089452d00865e5749a7ea626",
   },
   update_cancel: {
     text: "The workshop has moved to 2026-10-06 from 14:00 to 15:00 UTC+08:00. The registration event on 2026-10-04 is cancelled.",
@@ -84,9 +84,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "95e7b970ccd12f2974956c75ea7716d1b40e94ab988843e43072e0f5a96f4640",
     packetHash:
       "f989a2eb1070539ff1adb491e8dc5698de04c8c48b623eda622cd3a6ce060f33",
-    requestBytes: 7416,
+    requestBytes: 7766,
     requestHash:
-      "bf242b66f55ddfba9432f1ac9938d2fb9260000787753bb900d61d4df1d3a802",
+      "519ad8b4ff70941de1c48b433a8a71fc086a711fba5aafbb1281081543e4b13e",
   },
   unzoned: {
     text: "The workshop is scheduled for 2026-10-05 at 10:00. No timezone is given.",
@@ -95,9 +95,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "1d4fb4f610bedee15ceeb30077483de0fc2884485cef4f8aeb28099963aedeb1",
     packetHash:
       "f76f67c8d4ff67078d5c9c6579d6e366caba0c8de41b58f7ff0d647268f8902b",
-    requestBytes: 5384,
+    requestBytes: 5734,
     requestHash:
-      "ee46b92d8e419e070885a6f3f3bc3060bb4998434e096064c39572b0057f417b",
+      "be45742c61af5a14416e202482eea476689e250d566878824432b620828a1c8d",
   },
   relative_ambiguous: {
     text: 'Quoted message from another day, original send date unknown: "The workshop is next Friday at 10:00."',
@@ -106,9 +106,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "7924b6e7711b8f94b906a33b61d375d0169af7f2754830faaac99b0562acbfd8",
     packetHash:
       "219e8fbd924037b23ed8902c60bb54dbc60cd87168f222e7a9b46a8e298ab496",
-    requestBytes: 5440,
+    requestBytes: 5790,
     requestHash:
-      "1770f994a31f5eb26534a2b318bcdc7de790840a483e5764fb31583951a5d2ab",
+      "7acb5a5c9dd25f5efd553bbdcfaa141edec0a618b152521ebc2680ca20203670",
   },
   dst_fold: {
     text: "The appointment is stated as 2026-11-01 at 01:30 in America/New_York.",
@@ -117,9 +117,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "0a4f716ec22b7d6c0ce17d2b5ce51b27d9e2aa9850005ad0b15e2e9f49bb7ad3",
     packetHash:
       "b2c0f2a8c96cee6ea9309309b2c00056162d422e1de26e2fbe2bc168ca6e9911",
-    requestBytes: 5383,
+    requestBytes: 5733,
     requestHash:
-      "62ab06cf6dc9d952f6e8b0ce979d83bf8384512245c35f53517ec2366478657a",
+      "d8c1580a73086781190c94d120d9a8066104f51f1d61df2d79ee449bc9b7a2fb",
   },
   dst_gap: {
     text: "The appointment is stated as 2026-03-08 at 02:30 in America/New_York.",
@@ -128,9 +128,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "e496d1490592eda76ed09f75714533797be866231ff2f78c949414ba138ee5a9",
     packetHash:
       "313f474d73585855aedc315e5bc97a88a2179c881b1a0f3b5d80edba00208bbe",
-    requestBytes: 5381,
+    requestBytes: 5731,
     requestHash:
-      "47fa67a1962f9622ba57b547791c8aca832fe210715d72b15134cf372b3c8baf",
+      "cb5af2c6e5f65750066e2e735905ff71ba880d9f7801c5456603644c4df5620c",
   },
   ack_null: {
     text: "Thanks!",
@@ -139,9 +139,9 @@ const FIXTURES: Record<SyntheticMemorySelector, FixtureManifest> = {
       "1aa7b1c1d5fb1fd6d299eae251a665c7898baeb43d48fb6b8a5b76da6c6ef739",
     packetHash:
       "1cad06d397734b09dabb843144690dcbe27ea0f10df10be786d148e098fd5fd3",
-    requestBytes: 5321,
+    requestBytes: 5671,
     requestHash:
-      "e224e79a54569cdc4cc1d0567555789934e420ed07cce350f51ef4be29e2b532",
+      "77c73f6263941f1b81997e73177f9d99807eebd1a426b96a221714f5ae0993fc",
   },
 };
 

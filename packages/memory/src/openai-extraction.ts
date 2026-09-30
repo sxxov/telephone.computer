@@ -1,6 +1,7 @@
 import { type } from "arktype";
 
 import {
+  CALENDAR_TIME_ZONE_PATTERN,
   MAX_CALENDAR_CANDIDATES,
   MAX_MEMORY_CANDIDATE_BYTES,
   MAX_MEMORY_CONTENT_BYTES,
@@ -22,7 +23,7 @@ import {
 } from "./validate.js";
 
 export const OPENAI_EXTRACTION_MODEL = "gpt-6-luna";
-export const OPENAI_EXTRACTION_PROMPT = "memory-extraction-v1";
+export const OPENAI_EXTRACTION_PROMPT = "memory-extraction-v2";
 export const MAX_EXTRACTION_REQUEST_BYTES = 512 * 1024;
 export const MAX_EXTRACTION_RESPONSE_BYTES = 256 * 1024;
 export const EXTRACTION_DEADLINE_MS = 20_000;
@@ -95,6 +96,7 @@ const ExtractionJsonSchema = {
                         type: "string",
                         minLength: 1,
                         maxLength: 100,
+                        pattern: CALENDAR_TIME_ZONE_PATTERN,
                       },
                       timeZoneSourceRefId: OpaqueIdSchema,
                     },
@@ -143,6 +145,7 @@ const EXTRACTION_INSTRUCTIONS =
   "Resolved date-only mentions use half-open calendar date ranges with time unspecified, never midnight instants; a single date ends at the next calendar date. " +
   "Timed values require explicit timezone support in a newly cited source and evidence resolving the actual instant/range. " +
   "Use canonical UTC millisecond endpoints and a supported explicit zone/known offset. Ambiguous abbreviations, unknown offsets and unresolved DST folds/gaps do not resolve instants. " +
+  "The timeZone output is UTC, a bare signed +HH:MM/-HH:MM offset, or a supported slash-form IANA name. Evidence stating UTC+08:00 uses output +08:00; never infer missing zone support. " +
   "Never substitute device/owner timezone, locale, ingestion time, current clock, or a guessed duration. " +
   "Leave unresolved relative dates, ambiguous wording, unzoned local times, recurrence and open-ended ranges in prose. " +
   "Resolve a relative date only with supported reference date and interpretation; the UTC processing bucket alone is insufficient. " +
@@ -234,7 +237,7 @@ export interface OpenAIMemoryRequest {
   text: {
     format: {
       type: "json_schema";
-      name: "memory_extraction_v1";
+      name: "memory_extraction_v2";
       strict: true;
       schema: typeof ExtractionJsonSchema;
     };
@@ -276,7 +279,7 @@ export function buildOpenAIMemoryRequest(
     text: {
       format: {
         type: "json_schema",
-        name: "memory_extraction_v1",
+        name: "memory_extraction_v2",
         strict: true,
         schema: structuredClone(ExtractionJsonSchema),
       },

@@ -49,16 +49,12 @@ function isCanonicalUtcInstant(value: r<string>): boolean {
 export const CanonicalUtcInstant = type("string").narrow(isCanonicalUtcInstant);
 export type CanonicalUtcInstant = typeof CanonicalUtcInstant.infer;
 
+export const CALENDAR_TIME_ZONE_PATTERN = String.raw`^(?:UTC|\+(?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00)|-(?:(?:0[1-9]|1[0-3]):[0-5][0-9]|00:(?:0[1-9]|[1-5][0-9])|14:00)|[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)+)$`;
+const calendarTimeZonePattern = new RegExp(CALENDAR_TIME_ZONE_PATTERN);
+
 function isCalendarTimeZone(value: r<string>): boolean {
-  if (value === "UTC") return true;
-  if (/^[+-](0\d|1[0-4]):[0-5]\d$/.test(value)) {
-    return (
-      value !== "-00:00" &&
-      ((!value.startsWith("+14:") && !value.startsWith("-14:")) ||
-        value.endsWith(":00"))
-    );
-  }
-  if (!value.includes("/")) return false;
+  if (!calendarTimeZonePattern.test(value)) return false;
+  if (!value.includes("/")) return true;
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
     return true;

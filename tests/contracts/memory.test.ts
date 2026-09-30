@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import {
   CalendarCandidate,
   CalendarDate,
+  CALENDAR_TIME_ZONE_PATTERN,
   CanonicalUtcInstant,
   MAX_CALENDAR_CANDIDATES,
   MAX_MEMORY_CANDIDATE_BYTES,
@@ -16,6 +17,23 @@ const candidate = {
   supersedesIds: [],
   calendar: [],
 };
+
+function timedCandidate(timeZone: string) {
+  return {
+    ...candidate,
+    sourceRefIds: ["source-ref-1", "source-ref-zone"],
+    calendar: [
+      {
+        kind: "instant",
+        previousEntryId: null,
+        fromAt: "2026-10-03T08:30:00.000Z",
+        toAt: "2026-10-03T08:30:00.000Z",
+        timeZone,
+        timeZoneSourceRefId: "source-ref-zone",
+      },
+    ],
+  };
+}
 
 test("calendar dates and canonical UTC instants enforce their wire formats", () => {
   expect(CalendarDate.allows("2024-02-29")).toBe(true);
@@ -285,5 +303,78 @@ test("candidate UTF-8 serialization stays within its cap after bounded field val
       sourceRefIds: largeIds,
       supersedesIds: largeIds.map((id) => `m${id.slice(1)}`),
     }),
+  ).toBe(false);
+});
+
+test("timezone contract accepts canonical UTC offsets and supported IANA names", () => {
+  const accepted = [
+    "UTC",
+    "+00:00",
+    "-00:01",
+    "+14:00",
+    "-14:00",
+    "+08:00",
+    "-08:00",
+    "Asia/Kuala_Lumpur",
+    "America/New_York",
+    "Etc/UTC",
+    "US/Eastern",
+  ];
+  for (const timeZone of accepted) {
+    expect(MemoryExtractionCandidate.allows(timedCandidate(timeZone))).toBe(
+      true,
+    );
+  }
+
+  for (const timeZone of Intl.supportedValuesOf("timeZone")) {
+    expect(MemoryExtractionCandidate.allows(timedCandidate(timeZone))).toBe(
+      true,
+    );
+  }
+});
+
+test("timezone output rejects prefixed, out-of-range, and noncanonical offsets", () => {
+  const rejected = [
+    "UTC+08:00",
+    "UTC-08:00",
+    "-00:00",
+    "+14:30",
+    "-14:01",
+    "+15:00",
+    "-15:00",
+    "+8:00",
+    "-8:00",
+    "+08:0",
+    "-00:0",
+    "+0800",
+    "-0800",
+    "+08",
+    "-08",
+    "+08:60",
+    "-08:60",
+    "+00:00 ",
+    "+00:00\n",
+    "No/Such_Zone",
+    "+Bogus/Zone",
+    "-Bogus/Zone",
+  ];
+  for (const timeZone of rejected) {
+    expect(MemoryExtractionCandidate.allows(timedCandidate(timeZone))).toBe(
+      false,
+    );
+  }
+});
+
+test("shared timezone pattern is lexical and runtime still rejects unknown zones", () => {
+  const pattern = new RegExp(CALENDAR_TIME_ZONE_PATTERN);
+  expect(pattern.test("UTC")).toBe(true);
+  expect(pattern.test("+08:00")).toBe(true);
+  expect(pattern.test("+08:00 ")).toBe(false);
+  expect(pattern.test("+08:00\n")).toBe(false);
+  expect(pattern.test("Not/ARealTimezone")).toBe(true);
+  expect(pattern.test("+Bogus/Zone")).toBe(true);
+  expect(pattern.test("-Bogus/Zone")).toBe(true);
+  expect(
+    MemoryExtractionCandidate.allows(timedCandidate("Not/ARealTimezone")),
   ).toBe(false);
 });

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  CALENDAR_TIME_ZONE_PATTERN,
   MAX_MEMORY_CANDIDATE_BYTES,
   type MemoryExtractionCandidate,
 } from "@telephone/contracts/memory";
@@ -13,6 +14,7 @@ import {
   MAX_EXTRACTION_REQUEST_BYTES,
   MAX_EXTRACTION_RESPONSE_BYTES,
   OPENAI_EXTRACTION_MODEL,
+  OPENAI_EXTRACTION_PROMPT,
   buildOpenAIMemoryRequest,
   extractOpenAIMemory,
   parseOpenAIMemoryResponse,
@@ -272,8 +274,84 @@ test("builds a fixed private request with complete literal packet projection and
     "calendar",
   ]);
   expect(candidateSchema.additionalProperties).toBe(false);
-  expect(built.request.text.format.name).toBe("memory_extraction_v1");
+  expect(built.request.text.format.name).toBe("memory_extraction_v2");
   expect(built.request.text.format.strict).toBe(true);
+  expect(OPENAI_EXTRACTION_PROMPT).toBe("memory-extraction-v2");
+
+  const developerInstructions = built.request.input[0]?.content ?? "";
+  expect(developerInstructions).toContain("bare signed +HH:MM/-HH:MM");
+  expect(developerInstructions).toContain(
+    "Evidence stating UTC+08:00 uses output +08:00",
+  );
+
+  const timedSchema = candidateSchema.properties.calendar.items.anyOf[1];
+  expect(timedSchema.properties.timeZone.pattern).toBe(
+    CALENDAR_TIME_ZONE_PATTERN,
+  );
+  const providerTimeZonePattern = new RegExp(
+    timedSchema.properties.timeZone.pattern,
+  );
+  expect(providerTimeZonePattern.test("+08:00")).toBe(true);
+  expect(providerTimeZonePattern.test("UTC+08:00")).toBe(false);
+});
+
+test("fake provider accepts bare offsets and rejects unrecognized timezone output without coercion", async () => {
+  const timedCandidate = (timeZone: string): MemoryExtractionCandidate => ({
+    ...candidate,
+    sourceRefIds: ["source-primary", "source-zone"],
+    calendar: [
+      {
+        kind: "range",
+        previousEntryId: null,
+        fromAt: "2026-10-02T01:00:00.000Z",
+        toAt: "2026-10-02T02:00:00.000Z",
+        timeZone,
+        timeZoneSourceRefId: "source-zone",
+      },
+    ],
+  });
+
+  for (const [timeZone, expected] of [
+    ["+08:00", "candidate"],
+    ["UTC+08:00", "invalid_candidate"],
+    ["+Bogus/Zone", "invalid_candidate"],
+    ["-Bogus/Zone", "invalid_candidate"],
+  ] as const) {
+    let calls = 0;
+    let sentBody: string | undefined;
+    const fakeFetch = async (
+      _url: r<string | URL | Request>,
+      init?: re<RequestInit>,
+    ): Promise<Response> => {
+      calls++;
+      sentBody = String(init?.body ?? "");
+      return fakeResponse(
+        JSON.stringify(response(output(timedCandidate(timeZone)))),
+      );
+    };
+
+    const result = await extractOpenAIMemory(packet(), "test-key", fakeFetch);
+    expect(calls).toBe(1);
+    expect(JSON.parse(sentBody ?? "{}")).toMatchObject({
+      model: OPENAI_EXTRACTION_MODEL,
+      text: { format: { name: "memory_extraction_v2" } },
+    });
+    expect(result.kind).toBe(expected);
+    expect(result.usage).toEqual({
+      kind: "known",
+      inputTokens: 123,
+      outputTokens: 12,
+      totalTokens: 135,
+    });
+    if (expected === "invalid_candidate") {
+      expect(result).toMatchObject({
+        kind: "invalid_candidate",
+        reason: "candidate_shape",
+      });
+    } else if (result.kind === "candidate") {
+      expect(result.candidate.calendar[0]).toMatchObject({ timeZone });
+    }
+  }
 });
 
 test("rejects malformed packet headers and request overflow before dispatch", async () => {
@@ -316,8 +394,18 @@ test("rejects malformed packet headers and request overflow before dispatch", as
 });
 
 test("accepts the exact serialized request byte ceiling and rejects one byte over", () => {
-  const base = "\\".repeat(64_842);
-  const exactPacket = smallSourcePacket(`${base}${"a".repeat(6)}`, base);
+  const base = "\\".repeat(64_700);
+  const baseRequest = buildOpenAIMemoryRequest(smallSourcePacket(base, base));
+  expect(baseRequest.kind).toBe("ready");
+  if (baseRequest.kind !== "ready") throw new Error("Expected base request");
+  const baseBytes = Buffer.byteLength(
+    JSON.stringify(baseRequest.request),
+    "utf8",
+  );
+  const addedBytes = MAX_EXTRACTION_REQUEST_BYTES - baseBytes;
+  expect(addedBytes).toBeGreaterThan(0);
+  const exactText = `${base}${"a".repeat(addedBytes)}`;
+  const exactPacket = smallSourcePacket(exactText, base);
   const exact = buildOpenAIMemoryRequest(exactPacket);
   expect(exact.kind).toBe("ready");
   if (exact.kind !== "ready")
@@ -326,7 +414,7 @@ test("accepts the exact serialized request byte ceiling and rejects one byte ove
     MAX_EXTRACTION_REQUEST_BYTES,
   );
 
-  const overPacket = smallSourcePacket(`${base}${"a".repeat(7)}`, base);
+  const overPacket = smallSourcePacket(`${exactText}a`, base);
   expect(buildOpenAIMemoryRequest(overPacket)).toEqual({
     kind: "request_too_large",
   });

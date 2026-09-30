@@ -1,6 +1,6 @@
 # Bounded synthetic memory extraction probe
 
-Status: **implemented and locally verified; paid sweep stopped after one pass and two local validator rejections**. Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
+Status: **v2 format correction and actual manifest cleared after corrected local/Hermes evidence and normal-app restoration. Six untouched initial cases may proceed serially with individual reservation, review and accounting. Three historical v1 cases were attempted: one pass and two validator rejections.** Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
 
 ## Decision and boundary
 
@@ -18,7 +18,7 @@ At the last shared checkpoint, available allowance was US$4.89816574 after the e
 4. Register only the `.test.ts` file in root `package.json`. The paid operator `.ts` file stays outside the canonical test command. Preserve concurrent plan 012 registration and evidence.
 5. After local checks and review of the fixed manifest, the implementation owner may run one selector at a time, with a recorded reservation before each invocation. Inspect and reconcile that result before selecting the next. Reconcile this plan, handoff and ledger with observed outcomes and failures; do not silently replace the planned corpus.
 
-Required settings remain `gpt-6-luna`, `memory-extraction-v1`, low effort, foreground, `store: false`, direct strict candidate-or-null schema, 8,192 output tokens, the existing response bounds and 20-second whole-transport deadline. The operator imposes a smaller **16 KiB maximum for the entire serialized request**, including packet, instructions and schema. A too-large request is a pre-dispatch failure; do not shorten evidence or raise this bound during the sweep.
+The original historical v1 settings were `gpt-6-luna`, `memory-extraction-v1`, low effort, foreground, `store: false`, direct strict candidate-or-null schema, 8,192 output tokens, the existing response bounds and 20-second whole-transport deadline. The operator imposes a smaller **16 KiB maximum for the entire serialized request**, including packet, instructions and schema. A too-large request is a pre-dispatch failure; do not shorten evidence or raise this bound during the sweep.
 
 ## Fixed packet metadata
 
@@ -79,7 +79,7 @@ Keep these as fixed manifest expectations and verify them again in the implement
 
 ## Invocation and single-dispatch fit
 
-The reviewed operator invocation is exactly one selector, for example:
+The original v1 invocation was exactly one selector, for example (this consumed selector is now closed to reruns):
 
 ```sh
 bun tests/integration/openai-memory-extraction-synthetic.ts en_date
@@ -156,10 +156,28 @@ Senior and planning sibling agreed under C72/C77 after the two observed outcomes
 
 The prospective diagnostics are implemented. The full focused adapter/operator suites pass 20 tests/412 assertions, including the fixed 20-second deadline cases, all five reason categories, known/unknown usage precedence, redaction and unchanged nine request manifests. Strict lint, root/mobile types, six lint tests/192 assertions, contracts/backend builds, formatting and diff checks pass. No provider dispatch or retrospective rejection diagnosis occurred. The concurrently implemented plan014 has an independently reproduced pinned local libSQL contention failure; its acceptance remains separate.
 
-## Reviewed continuation, 2026-10-01 +08
+## Historical reviewed v1 continuation, 2026-10-01 +08
 
-Senior and planning sibling agree under C72/C77 and C81–C83 that the stop-for-review gate is satisfied for the seven untouched selectors. Resume with `ms_range`, then only `update_cancel`, `unzoned`, `relative_ambiguous`, `dst_fold`, `dst_gap` and `ack_null`, one initial invocation each, serially after individual reservation/accounting and required structural/manual review. Keep the exact nine-case request manifest, prompt/model/schema and existing transport unchanged. `en_date` and `zh_range` remain closed to reruns; the earlier rejection remains category-unknown. Stop again on a new rejection, semantic failure, unknown usage, uncertain applicable rate or spending-record failure. No automatic repair, retry or fallback follows from this consensus.
+At that v1 checkpoint, senior and planning sibling agreed under C72/C77 and C81–C83 that the stop-for-review gate was satisfied for the seven then-untouched selectors. The reviewed order was with `ms_range`, then only `update_cancel`, `unzoned`, `relative_ambiguous`, `dst_fold`, `dst_gap` and `ack_null`, one initial invocation each, serially after individual reservation/accounting and required structural/manual review. That v1 continuation kept the exact original nine-case request manifest, prompt/model/schema and existing transport unchanged; the later v2 correction below supersedes this historical dispatch instruction. `en_date` and `zh_range` remain closed to reruns; the earlier rejection remains category-unknown. Stop again on a new rejection, semantic failure, unknown usage, uncertain applicable rate or spending-record failure. No automatic repair, retry or fallback follows from this consensus.
 
 The safe operator suite was rerun before continuation: eight tests/248 assertions pass and all nine request hashes remain unchanged. Current [official pricing](https://developers.openai.com/api/docs/pricing/) still gives ordinary short-context Luna input/cache-write/output rates of US$0.10/0.125/0.50 per million; the existing all-input0.125/output0.50 estimate stays conservative for these ordinary short requests. Budget starts from the ledger's US$0.00223976 known-use estimate and separate unknown US$0.10 vision hold, rather than a fresh allowance. The implementation task remains the sole paid-call owner.
 
 The initial `ms_range` continuation returned `invalid_candidate` with finite reason `candidate_shape` and defensible known usage921/219tokens,4804ms. Reconciled its US$0.10 reservation to US$0.000224625; current total estimate is US$0.002464385 over25 usage-known calls, with US$4.897535615 available after the separate unknown vision US$0.10 hold. The typed mode0600 artifact deliberately retains no rejected value. The exact malformed field/semantic cause remains unproved. Paid continuation is stopped again; the six untouched selectors remain unrun. Any subsequent representation/schema/prompt proposal needs review before implementation or request-manifest changes.
+
+## Reviewed v2 format correction and separate manifest
+
+[Plan018](018-calendar-timezone-output-format.md) was reviewed by the senior and planning sibling before application edits. It aligns the general canonical timezone output spelling, shared runtime lexical pattern and provider schema, with prompt `memory-extraction-v2` and response format `memory_extraction_v2`. Runtime IANA validity and every semantic/evidence check remain authoritative; there is no coercion or weaker acceptance. This independent correction does not establish the cause of either discarded v1 rejection. The v1 table/outcomes above remain historical. The corpus version, exact source hashes and packet hashes are unchanged.
+
+The following actual v2 request hashes are pinned separately; all fit the unchanged16-KiB operator ceiling. Safe tests still cover allnine selectors, but the three consumed selectors are closed to paid reruns. Senior/principal review cleared this manifest and the corrected focused/required/Hermes evidence. The normal app is restored and verified. Only `update_cancel`, `unzoned`, `relative_ambiguous`, `dst_fold`, `dst_gap` and `ack_null` may proceed in that order after individual reservation, with each next case conditional on the preceding structural/manual pass and known-use reconciliation. No automatic retry or repair is authorized.
+
+| Selector           | Request bytes | v2 request SHA-256                                                 | Paid status                          |
+| ------------------ | ------------: | ------------------------------------------------------------------ | ------------------------------------ |
+| en_date            |          5714 | `ba379a555bfc82b6532273d020985c88a645fe45162cdc56cdda7ae0192eabea` | Closed; historical v1 run only       |
+| zh_range           |          5723 | `a3f8fda8b2aa1d59eecd9e0e51675171f7ac6ba45f96dd9baa1cb31d2886791a` | Closed; historical v1 run only       |
+| ms_range           |          5746 | `f8abb67d573b62ab0124c6a03bc8d47640367002089452d00865e5749a7ea626` | Closed; historical v1 run only       |
+| update_cancel      |          7766 | `519ad8b4ff70941de1c48b433a8a71fc086a711fba5aafbb1281081543e4b13e` | Unrun; reviewed initial case         |
+| unzoned            |          5734 | `be45742c61af5a14416e202482eea476689e250d566878824432b620828a1c8d` | Unrun; conditional on preceding pass |
+| relative_ambiguous |          5790 | `7acb5a5c9dd25f5efd553bbdcfaa141edec0a618b152521ebc2680ca20203670` | Unrun; conditional on preceding pass |
+| dst_fold           |          5733 | `d8c1580a73086781190c94d120d9a8066104f51f1d61df2d79ee449bc9b7a2fb` | Unrun; conditional on preceding pass |
+| dst_gap            |          5731 | `cb5af2c6e5f65750066e2e735905ff71ba880d9f7801c5456603644c4df5620c` | Unrun; conditional on preceding pass |
+| ack_null           |          5671 | `77c73f6263941f1b81997e73177f9d99807eebd1a426b96a221714f5ae0993fc` | Unrun; conditional on preceding pass |
