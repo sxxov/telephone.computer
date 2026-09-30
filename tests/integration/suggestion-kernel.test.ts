@@ -182,10 +182,12 @@ async function openFixture(): Promise<SuggestionFixture> {
           conversationId: chat.conversationId,
           content: `Synthetic cited memory from ${tenantId}`,
           recordedAt: "2026-09-29T00:01:00.000Z",
-          effectiveAt: changedAt,
+          sourceStartAt: changedAt,
+          sourceEndAt: "2026-09-30T00:00:00.000Z",
           extractionVersion: "synthetic-extractor-v1",
         },
         sourceRefIds: [sourceRefId],
+        calendarEntries: [],
       }),
     ).toEqual({ kind: "committed", receiptId: `receipt-${tenantId}` });
 

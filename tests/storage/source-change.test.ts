@@ -188,10 +188,12 @@ test("edit invalidates cited memory and retry is idempotent", async () => {
         conversationId: "chat-a",
         content: "Synthetic memory",
         recordedAt: at,
-        effectiveAt: at,
+        sourceStartAt: at,
+        sourceEndAt: "2026-09-30T00:00:00.000Z",
         extractionVersion: "test-v1",
       },
       sourceRefIds: ["ref-a"],
+      calendarEntries: [],
     }),
   ).toEqual({ kind: "committed", receiptId: "receipt-a" });
   const edit = upsert("op-b", "ref-b", 1, "ref-a", {

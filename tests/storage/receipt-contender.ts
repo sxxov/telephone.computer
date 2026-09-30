@@ -35,13 +35,17 @@ async function main(): Promise<void> {
         conversationId: "conversation-a",
         content: "Synthetic remembered fact",
         recordedAt: "2026-09-28T00:01:00.000Z",
-        effectiveAt: "2026-09-27T00:00:00.000Z",
+        sourceStartAt: "2026-09-28T00:00:00.000Z",
+        sourceEndAt: "2026-09-29T00:00:00.000Z",
         extractionVersion: "synthetic-v1",
       },
       sourceRefIds: ["source-a"],
       supersedesIds: oldMemoryId === undefined ? [] : [oldMemoryId],
+      calendarEntries: [],
     });
-    process.stdout.write(result.kind);
+    await writer.close();
+    process.exitCode =
+      result.kind === "committed" ? 0 : result.kind === "duplicate" ? 1 : 2;
   } finally {
     await writer.close();
   }

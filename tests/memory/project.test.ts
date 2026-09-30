@@ -35,7 +35,21 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
   const writer = new TenantWriter(db);
   writers.push(writer);
 
-  for (const id of ["a", "b", "c"]) {
+  for (const id of ["b", "c", "a"]) {
+    const sourceStartAt =
+      id === "a" ? "2026-09-27T00:00:00.000Z" : "2026-09-29T00:00:00.000Z";
+    const recordedAt =
+      id === "a"
+        ? "2026-09-30T00:00:00.000Z"
+        : id === "b"
+          ? "2026-09-28T00:00:00.000Z"
+          : "2026-09-29T00:00:00.000Z";
+    const calendarRange =
+      id === "a"
+        ? { fromDate: "2028-01-01", toDate: "2028-01-02" }
+        : id === "b"
+          ? { fromDate: "2035-01-01", toDate: "2035-01-02" }
+          : { fromDate: "2020-01-01", toDate: "2020-01-02" };
     const source: SourceMessageRef = {
       chat: {
         network: "whatsapp",
@@ -58,7 +72,7 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
         conversation_id: "chat-a",
         message_id: source.messageId,
         revision_id: `revision-${id}`,
-        observed_at: "2026-09-29T00:00:00.000Z",
+        observed_at: sourceStartAt,
         parent_key: parentKey,
         part_present: 0,
         part_id: null,
@@ -73,7 +87,7 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
       })
       .execute();
     await sql`INSERT INTO source_parent_heads (parent_key, status, generation, revision_id, changed_at)
-      VALUES (${parentKey}, 'active', 1, ${`revision-${id}`}, '2026-09-29T00:00:00.000Z')`.execute(
+      VALUES (${parentKey}, 'active', 1, ${`revision-${id}`}, ${sourceStartAt})`.execute(
       db,
     );
     expect(
@@ -90,14 +104,22 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
           realmId: null,
           conversationId: "chat-a",
           content: `Synthetic fact ${id}`,
-          recordedAt: "2026-09-29T00:00:00.000Z",
-          effectiveAt:
-            id === "a"
-              ? "2026-09-27T00:00:00.000Z"
-              : "2026-09-28T00:00:00.000Z",
+          recordedAt,
+          sourceStartAt,
+          sourceEndAt: "2026-10-01T00:00:00.000Z",
           extractionVersion: "synthetic-v1",
         },
         sourceRefIds: [`source-${id}`],
+        calendarEntries: [
+          {
+            id: `calendar-${id}`,
+            value: {
+              kind: "date",
+              previousEntryId: null,
+              ...calendarRange,
+            },
+          },
+        ],
       }),
     ).toEqual({ kind: "committed", receiptId: `receipt-${id}` });
   }
@@ -115,7 +137,8 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
   ).toEqual(["memory-c", "memory-b"]);
   expect(first.memories[0]?.sourceRefIds).toEqual(["source-c"]);
   expect(first.next).toEqual({
-    effectiveAt: "2026-09-28T00:00:00.000Z",
+    sourceStartAt: "2026-09-29T00:00:00.000Z",
+    recordedAt: "2026-09-28T00:00:00.000Z",
     memoryId: "memory-b",
   });
   if (first.next === null) throw new Error("Expected memory continuation");
@@ -153,11 +176,13 @@ test("active memory pages exclude invalid, superseded and stale cited evidence",
         conversationId: "chat-a",
         content: "Synthetic corrected fact",
         recordedAt: "2026-09-29T00:03:00.000Z",
-        effectiveAt: "2026-09-29T00:03:00.000Z",
+        sourceStartAt: "2026-09-29T00:00:00.000Z",
+        sourceEndAt: "2026-09-30T00:00:00.000Z",
         extractionVersion: "synthetic-v1",
       },
       sourceRefIds: ["source-c"],
       supersedesIds: ["memory-a"],
+      calendarEntries: [],
     }),
   ).toEqual({ kind: "committed", receiptId: "receipt-d" });
   expect(

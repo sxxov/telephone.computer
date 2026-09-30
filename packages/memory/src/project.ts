@@ -1,10 +1,12 @@
 import type { CanonicalChatRef } from "@telephone/contracts/source";
+import { CanonicalUtcInstant } from "@telephone/contracts/memory";
 import { sql, type Kysely } from "kysely";
 
 import type { TenantSchema } from "../../storage/src/tenant.js";
 
 export interface MemoryCursor {
-  effectiveAt: string;
+  sourceStartAt: string;
+  recordedAt: string;
   memoryId: string;
 }
 
@@ -12,7 +14,8 @@ export interface ActiveMemory {
   id: string;
   content: string;
   recordedAt: string;
-  effectiveAt: string;
+  sourceStartAt: string;
+  sourceEndAt: string;
   extractionVersion: string;
   sourceRefIds: string[];
 }
@@ -26,7 +29,8 @@ interface MemoryRow {
   id: string;
   content: string;
   recorded_at: string;
-  effective_at: string;
+  source_start_at: string;
+  source_end_at: string;
   extraction_version: string;
 }
 
@@ -39,20 +43,29 @@ export async function readOwnerActiveMemories(
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Memory page limit must be between 1 and 100");
   }
+  if (
+    cursor !== null &&
+    (!CanonicalUtcInstant.allows(cursor.sourceStartAt) ||
+      !CanonicalUtcInstant.allows(cursor.recordedAt))
+  ) {
+    throw new Error("Invalid memory page cursor");
+  }
+  const position =
+    cursor === null
+      ? sql`1`
+      : sql`
+    (memory.source_start_at, memory.recorded_at, memory.id) <
+    (${cursor.sourceStartAt}, ${cursor.recordedAt}, ${cursor.memoryId})`;
   const rows = await sql<MemoryRow>`
     SELECT memory.id, memory.content, memory.recorded_at,
-      memory.effective_at, memory.extraction_version
+      memory.source_start_at, memory.source_end_at, memory.extraction_version
     FROM memory_events AS memory
     JOIN memory_active AS active ON active.memory_id = memory.id
     WHERE memory.network = ${chat.network}
       AND memory.account_id = ${chat.accountId}
       AND memory.realm_id IS ${chat.realmId ?? null}
       AND memory.conversation_id = ${chat.conversationId}
-      AND (
-        ${cursor === null} OR memory.effective_at < ${cursor?.effectiveAt ?? ""}
-        OR (memory.effective_at = ${cursor?.effectiveAt ?? ""}
-          AND memory.id < ${cursor?.memoryId ?? ""})
-      )
+      AND ${position}
       AND NOT EXISTS (
         SELECT 1 FROM memory_citations AS citation
         JOIN source_refs AS source ON source.id = citation.source_ref_id
@@ -63,7 +76,7 @@ export async function readOwnerActiveMemories(
             OR source.status IS NOT 'present'
             OR head.current_source_ref_id IS NOT citation.source_ref_id)
       )
-    ORDER BY memory.effective_at DESC, memory.id DESC
+    ORDER BY memory.source_start_at DESC, memory.recorded_at DESC, memory.id DESC
     LIMIT ${limit + 1}
   `.execute(db);
   const selected = rows.rows.slice(0, limit);
@@ -89,14 +102,16 @@ export async function readOwnerActiveMemories(
       id: row.id,
       content: row.content,
       recordedAt: row.recorded_at,
-      effectiveAt: row.effective_at,
+      sourceStartAt: row.source_start_at,
+      sourceEndAt: row.source_end_at,
       extractionVersion: row.extraction_version,
       sourceRefIds: sourceRefs.get(row.id) ?? [],
     })),
     next:
       rows.rows.length > limit && last !== undefined
         ? {
-            effectiveAt: last.effective_at,
+            sourceStartAt: last.source_start_at,
+            recordedAt: last.recorded_at,
             memoryId: last.id,
           }
         : null,

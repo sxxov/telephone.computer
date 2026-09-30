@@ -9,7 +9,7 @@ Read [requirements](../../../docs/requirements/memories-and-retention.md) and cu
 
 1. Every new durable memory belongs to one tenant/connection/chat. Validate citations against admitted source IDs/revisions; presence is not semantic grounding.
 
-2. Keep recorded/effective time distinct. Append supersession and invalidation history; active/vector projections may change without mutating original events.
+2. Keep trusted source processing bounds and recorded time distinct from mentioned calendar time. Memories have no fact-effective date column (C84). Append linked calendar date/instant/range/cancel history in the memory transaction; preserve date-only precision and require cited explicit timezone evidence for timed entries (C86/C87). Append supersession and invalidation history; active/vector projections may change without mutating original events. Source invalidation never asserts a calendar cancellation or resurrects an earlier range.
 
 3. Use one-to-many FK invalidation rows. A source deletion affects only memories citing that full source identity; preserve metadata tombstones and invalidate dependent group caches. Source edits invalidate old evidence and automatically regenerate; reject stale revision results. Do not add manual memory invalidation in MVP.
 

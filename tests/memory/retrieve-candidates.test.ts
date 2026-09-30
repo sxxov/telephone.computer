@@ -292,10 +292,12 @@ async function addMemory(
         conversationId: chatId,
         content,
         recordedAt: timestamp,
-        effectiveAt: timestamp,
+        sourceStartAt: timestamp,
+        sourceEndAt: new Date(Date.parse(timestamp) + 86_400_000).toISOString(),
         extractionVersion: "candidate-v1",
       },
       sourceRefIds: [sourceRefId],
+      calendarEntries: [],
     }),
   ).toEqual({
     kind: "committed",

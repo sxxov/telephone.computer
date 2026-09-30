@@ -108,7 +108,8 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
       conversationId: "synthetic-chat",
       content: "Synthetic race memory",
       recordedAt: "2026-09-28T00:01:00.000Z",
-      effectiveAt: "2026-09-28T00:00:00.000Z",
+      sourceStartAt: "2026-09-28T00:00:00.000Z",
+      sourceEndAt: "2026-09-29T00:00:00.000Z",
       extractionVersion: "synthetic-v1",
     };
     const raceResults = await Promise.all([
@@ -119,6 +120,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 0,
         memory: raceMemory,
         sourceRefIds: ["source-race"],
+        calendarEntries: [],
       }),
       secondWriter.commitMemory({
         jobKey: "job-race",
@@ -127,6 +129,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 0,
         memory: { ...raceMemory, id: "memory-race-b" },
         sourceRefIds: ["source-race"],
+        calendarEntries: [],
       }),
     ]);
     expect(
@@ -151,6 +154,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 0,
         memory: { ...raceMemory, id: "memory-lost-ack-retry" },
         sourceRefIds: ["source-race"],
+        calendarEntries: [],
       }),
     ).toEqual({ kind: "duplicate", receiptId: durableRace.receipt_id });
     expect(
@@ -184,6 +188,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 0,
         memory: { ...raceMemory, id: "memory-stale-fence" },
         sourceRefIds: ["source-current"],
+        calendarEntries: [],
       }),
     ).toEqual({ kind: "stale_fence" });
     expect(
@@ -202,6 +207,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 1,
         memory: { ...raceMemory, id: "memory-rollback" },
         sourceRefIds: ["source-current", "source-current"],
+        calendarEntries: [],
       }),
     ).rejects.toThrow();
     expect(
@@ -253,6 +259,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
         workerFence: 1,
         memory: { ...raceMemory, id: "memory-stale-source" },
         sourceRefIds: ["source-race"],
+        calendarEntries: [],
       }),
     ).toEqual({ kind: "stale_source" });
 
@@ -283,6 +290,7 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
             content: `Synthetic ${item.source} memory`,
           },
           sourceRefIds: [`source-${item.source}`],
+          calendarEntries: [],
         }),
       ).toEqual({ kind: "committed", receiptId: `receipt-${item.source}` });
       await sql`INSERT INTO proof_vectors (memory_id, model_id, embedding)

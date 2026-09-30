@@ -154,40 +154,41 @@ describe("synthetic connector-to-group path", () => {
         .execute();
 
       const candidate = {
-        jobKey: `job-${fixture.network}`,
-        receiptId: `receipt-${fixture.network}`,
-        fundingGroupId: "group-a",
-        workerFence: 0,
-        memory: {
-          id: `memory-${fixture.network}`,
+        content: `Synthetic memory from ${fixture.network}`,
+        sourceRefIds: [sourceRefId],
+        supersedesIds: [],
+        calendar: [],
+      };
+      const validation = validateMemoryCandidate(
+        candidate,
+        {
           connectionId: "connection-owner-a",
-          network: fixture.network,
-          accountId: "account-owner-a",
-          realmId: null,
-          conversationId: fixture.conversationId,
-          content: `Synthetic memory from ${fixture.network}`,
+          chat: source.chat,
+          sourceStartAt: "2026-09-29T00:00:00.000Z",
+          sourceEndAt: "2026-09-30T00:00:00.000Z",
+          admittedEvidence: [
+            {
+              sourceRefId,
+              connectionId: "connection-owner-a",
+              chat: source.chat,
+              occurredAt: page.events[0]!.sourceTimestamp,
+              primary: true,
+            },
+          ],
+          supersedableMemories: [],
+          admittedCalendarEntries: [],
+        },
+        {
+          jobKey: `job-${fixture.network}`,
+          receiptId: `receipt-${fixture.network}`,
+          fundingGroupId: "group-a",
+          workerFence: 0,
+          memoryId: `memory-${fixture.network}`,
+          calendarEntryIds: [],
           recordedAt: "2026-09-29T00:01:00.000Z",
-          effectiveAt: "2026-09-29T00:00:00.000Z",
           extractionVersion: "synthetic-v1",
         },
-        sourceRefIds: [sourceRefId],
-      };
-      const validation = validateMemoryCandidate(candidate, {
-        connectionId: "connection-owner-a",
-        chat: source.chat,
-        sourceStartAt: "2026-09-29T00:00:00.000Z",
-        sourceEndAt: "2026-09-30T00:00:00.000Z",
-        admittedEvidence: [
-          {
-            sourceRefId,
-            connectionId: "connection-owner-a",
-            chat: source.chat,
-            occurredAt: page.events[0]!.sourceTimestamp,
-            primary: true,
-          },
-        ],
-        supersedableMemories: [],
-      });
+      );
       expect(validation.kind).toBe("valid");
       if (validation.kind !== "valid")
         throw new Error("Invalid fixture memory");

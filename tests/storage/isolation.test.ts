@@ -231,7 +231,8 @@ describe("owner and paid-group isolation", () => {
         conversation_id: "chat-a",
         content: "Owner A synthetic memory",
         recorded_at: "2026-09-28T00:00:00.000Z",
-        effective_at: "2026-09-27T00:00:00.000Z",
+        source_start_at: "2026-09-27T00:00:00.000Z",
+        source_end_at: "2026-09-28T00:00:00.000Z",
         extraction_version: "synthetic-v1",
       })
       .execute();
@@ -308,10 +309,12 @@ describe("owner and paid-group isolation", () => {
         conversationId: "chat-a",
         content: "Synthetic owner memory",
         recordedAt: "2026-09-28T00:01:00.000Z",
-        effectiveAt: "2026-09-27T00:00:00.000Z",
+        sourceStartAt: "2026-09-27T00:00:00.000Z",
+        sourceEndAt: "2026-09-28T00:00:00.000Z",
         extractionVersion: "synthetic-v1",
       },
       sourceRefIds: ["source-a"],
+      calendarEntries: [],
     };
     expect(
       await Promise.all([

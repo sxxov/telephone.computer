@@ -150,10 +150,12 @@ async function openFixture(): Promise<Fixture> {
         conversationId: "chat-a",
         content: "Synthetic cited memory",
         recordedAt: "2026-09-29T00:01:00.000Z",
-        effectiveAt: changedAt,
+        sourceStartAt: changedAt,
+        sourceEndAt: "2026-09-30T00:00:00.000Z",
         extractionVersion: "extractor-v1",
       },
       sourceRefIds: ["source-ref-a"],
+      calendarEntries: [],
     }),
   ).toEqual({ kind: "committed", receiptId: "receipt-a" });
 

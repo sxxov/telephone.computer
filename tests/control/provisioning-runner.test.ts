@@ -271,6 +271,35 @@ test("new tenant resource is created, verified, migrated and activated", async (
     tenantId: "tenant-a",
     databaseName: "memory-tenant-a",
   });
+  const activatedTenant = await openTenantDatabase(
+    `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
+  );
+  try {
+    expect(
+      await activatedTenant
+        .selectFrom("tenant_identity")
+        .select("tenant_id")
+        .executeTakeFirst(),
+    ).toEqual({ tenant_id: "tenant-a" });
+    expect(
+      (
+        await sql<{
+          name: string;
+        }>`SELECT name FROM kysely_migration ORDER BY name`.execute(
+          activatedTenant,
+        )
+      ).rows.map((row: r<{ name: string }>) => row.name),
+    ).toEqual([
+      "001-foundation",
+      "002-tenant-identity",
+      "003-replyability",
+      "004-source-identity",
+      "005-source-message-time",
+      "006-memory-calendar",
+    ]);
+  } finally {
+    await activatedTenant.destroy();
+  }
   const operation = await fixture.controlDb
     .selectFrom("tenant_operations")
     .select(["state", "provision_provider_database_id"])
@@ -280,6 +309,13 @@ test("new tenant resource is created, verified, migrated and activated", async (
     state: "ready",
     provision_provider_database_id: providerDatabase.id,
   });
+  expect(
+    await fixture.controlDb
+      .selectFrom("tenants")
+      .select("schema_version")
+      .where("tenant_id", "=", "tenant-a")
+      .executeTakeFirst(),
+  ).toEqual({ schema_version: 6 });
 });
 
 test("lost create ACK with blank tenant identity remains ambiguous without DDL", async () => {

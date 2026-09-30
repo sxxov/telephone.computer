@@ -1,6 +1,6 @@
 # Ingest calendar history — C84 continuation
 
-Status: **reviewed conventional private slice, implementable under standing C72/C77 authorization**. Prepared and reviewed 2026-09-30, Asia/Kuala_Lumpur. The planning sibling, implementation pilot and senior review agree on the scope below; application implementation is the next step. This refines [plan 006](006-sprint-continuation-to-suggestions.md), M01–M04 and I02. Read [current decisions](../requirements/decisions.md), [memory requirements](../requirements/memories-and-retention.md), and [ledger](ledger.md).
+Status: **private contract, transaction and owner projections implemented and locally verified**. Prepared, reviewed and verified 2026-09-30, Asia/Kuala_Lumpur, under standing C72/C77 authorization. Live extraction, calendar UI and suggestion freshness remain gated. This refines [plan 006](006-sprint-continuation-to-suggestions.md), M01–M04 and I02. Read [current decisions](../requirements/decisions.md), [memory requirements](../requirements/memories-and-retention.md), and [ledger](ledger.md).
 
 ## Confirmed requirements and reviewed scope
 
@@ -175,6 +175,8 @@ An active entry is a non-cancel row with **no successor of any kind**, a linked 
 
 History pages use the same candidate/entry/citation/byte budgets and scope checks. Return predecessor/successor IDs, linked memory ID, temporal variant, citation IDs, and independent status flags for head/replaced/cancelled and memory superseded/source-invalid. Show a cancellation only while its evidence is valid; if that evidence is later invalidated, history records both facts without claiming the event is definitely cancelled. A deleted source is not an event cancellation. The first slice returns data only; strike-through/history presentation remains the existing UI requirement for later integration.
 
+The implemented candidate selector uses an indexed, ordered, 256-row CTE before memory joins and head/status expressions. A bounded in-memory sort restores the candidate order after joins, matching SQLite BINARY UTF-8 ID ordering rather than JavaScript code-unit or locale ordering. Candidate and citation statements share one transaction. The pinned `kysely-libsql` driver opens transactions in write mode, so this bounded read reserves the writer until both statements finish; a separate-handle mutation is rejected as busy during the tested page read. This establishes local consistency, not hosted lock-contention or latency behavior. Packing reserves maximum scan coverage and checks cursor growth even for filtered rows; a budget-blocked row is retried from the last consumed tuple.
+
 Implementation must verify the exact Kysely/libSQL query plans: indexed scope, lower tuple seek on continuation, correct ascending/descending order without a temporary sort, and candidate LIMIT applied before filtering. The in-memory SQLite probes establish only the proposed index/tuple feasibility. Local scan-count, invalid-history-heavy and byte-boundary fixtures establish the implemented work/output claims; hosted latency or scale remains unproved.
 
 ## 6. Cache boundary before live adoption
@@ -203,3 +205,11 @@ Run `bun run build:contracts` before consumers, the focused new/changed tests th
 ## Approval and remaining gates
 
 The owner settled the two calendar product questions in C86/C87. The implementation pilot, planning sibling and senior review agree on this conventional private contract, including changed-body `receipt_conflict`, the populated-legacy refusal and indexed fixed-budget readers. C72/C77 already authorize agreed implementation within this scope; no repeated broad owner approval is needed. Publish these exact steps before code and preserve the implementation/evidence boundaries above. Any discovered populated tenant, unresolved semantic timezone input, new out-of-convention design or cache-serving integration pauses only that dependent work. Independent approved connector work can proceed.
+
+## Local implementation checkpoint — 2026-09-30 16:13 +08
+
+- Canonical `bun run test`: **244 tests, 1753 assertions, 44 files**, all passed. Calendar projection: 12 focused tests/69 assertions; calendar storage: 9 tests/60 assertions.
+- Contracts/backend builds, strict lint, root/mobile typecheck, six explicit lint tests/192 assertions, formatting and diff checks passed. Existing built backend smoke passed one test/five assertions with local socket access; ordinary sandbox bind failure required no application change.
+- Actual six production-compiled candidate statements were EXPLAINed through Kysely/libSQL. All use the expected indexes, continuation tuple seeks and no temporary B-tree sort. Unicode tie paging, coherent invalidation, copied inputs, whole-response UTF-8 packing and eligible-entry retry passed.
+- Fresh/repeated migration from schema5 preserves exact source metadata; populated memories/receipts and preexisting FK violations fail before DDL. Atomic chains, explicit multi-range survivors, rollback preserving prior active history, process head races, changed-body replay conflicts, stale-source/fence exact replay and original funder retention passed.
+- No provider call, cloud migration, source account or native/UI change was exercised. Mentioned-time extraction quality, live ingest generation, public calendar reads/UI and producer/cache freshness remain separate gates. The OpenAI allowance is unchanged.

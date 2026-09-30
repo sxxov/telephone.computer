@@ -19,6 +19,10 @@
       "types": "./dist/connector.d.ts",
       "default": "./dist/connector.js"
     },
+    "./memory": {
+      "types": "./dist/memory.d.ts",
+      "default": "./dist/memory.js"
+    },
     "./control": {
       "types": "./dist/control.d.ts",
       "default": "./dist/control.js"

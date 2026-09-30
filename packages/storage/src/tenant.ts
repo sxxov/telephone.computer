@@ -1,5 +1,19 @@
 import { Kysely, sql, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
+import { createHash } from "node:crypto";
+import {
+  CanonicalUtcInstant,
+  MemoryExtractionCandidate,
+  MAX_CALENDAR_CANDIDATES,
+  MAX_MEMORY_SOURCE_REFS,
+  MAX_MEMORY_SUPERSESSIONS,
+  type CalendarCandidate,
+} from "@telephone/contracts/memory";
+import {
+  CanonicalChatRef,
+  OpaqueId,
+  canonicalChatKey,
+} from "@telephone/contracts/source";
 
 import {
   commitConditionalSourceChange,
@@ -74,7 +88,8 @@ export interface TenantSchema {
     conversation_id: string;
     content: string;
     recorded_at: string;
-    effective_at: string;
+    source_start_at: string;
+    source_end_at: string;
     extraction_version: string;
   };
   memory_citations: {
@@ -95,6 +110,21 @@ export interface TenantSchema {
   memory_active: {
     memory_id: string;
   };
+  calendar_entries: {
+    id: string;
+    memory_id: string;
+    previous_entry_id: string | null;
+    connection_id: string;
+    chat_key: string;
+    recorded_at: string;
+    kind: "date" | "instant" | "range" | "cancel";
+    from_at: string | null;
+    to_at: string | null;
+    from_date: string | null;
+    to_date: string | null;
+    time_zone: string | null;
+    time_zone_source_ref_id: string | null;
+  };
   processing_receipts: {
     job_key: string;
     receipt_id: string;
@@ -102,7 +132,13 @@ export interface TenantSchema {
     worker_fence: number;
     memory_id: string | null;
     committed_at: string | null;
+    semantic_digest: string;
   };
+}
+
+export interface CommitCalendarEntry {
+  id: string;
+  value: CalendarCandidate;
 }
 
 export interface CommitMemoryInput {
@@ -119,11 +155,13 @@ export interface CommitMemoryInput {
     conversationId: string;
     content: string;
     recordedAt: string;
-    effectiveAt: string;
+    sourceStartAt: string;
+    sourceEndAt: string;
     extractionVersion: string;
   };
   sourceRefIds: readonly string[];
   supersedesIds?: readonly string[];
+  calendarEntries: readonly CommitCalendarEntry[];
 }
 
 export type CommitMemoryResult =
@@ -132,7 +170,10 @@ export type CommitMemoryResult =
   | { kind: "stale_fence" }
   | { kind: "stale_source" }
   | { kind: "chat_mismatch" }
-  | { kind: "invalid_supersession" };
+  | { kind: "invalid_supersession" }
+  | { kind: "invalid_calendar" }
+  | { kind: "calendar_head_conflict" }
+  | { kind: "receipt_conflict" };
 
 export async function openTenantDatabase(
   trustedUrl: string,
@@ -200,152 +241,382 @@ async function commitMemory(
     return { kind: "invalid_supersession" };
   }
 
+  const memory = input.memory;
+  const chat = {
+    network: memory.network,
+    accountId: memory.accountId,
+    conversationId: memory.conversationId,
+    ...(memory.realmId === null ? {} : { realmId: memory.realmId }),
+  };
+  if (
+    !CanonicalChatRef.allows(chat) ||
+    !CanonicalUtcInstant.allows(memory.sourceStartAt) ||
+    !CanonicalUtcInstant.allows(memory.sourceEndAt) ||
+    memory.sourceStartAt >= memory.sourceEndAt ||
+    !CanonicalUtcInstant.allows(memory.recordedAt) ||
+    ![
+      memory.id,
+      memory.connectionId,
+      input.jobKey,
+      input.receiptId,
+      input.fundingGroupId,
+      memory.extractionVersion,
+    ].every((value: string) => OpaqueId.allows(value)) ||
+    !MemoryExtractionCandidate.allows({
+      content: memory.content,
+      sourceRefIds: [...input.sourceRefIds],
+      supersedesIds: [...supersedesIds],
+      calendar: input.calendarEntries.map(
+        (entry: r<CommitCalendarEntry>) => entry.value,
+      ),
+    })
+  ) {
+    throw new Error("Invalid memory commit input");
+  }
+  const chatKey = canonicalChatKey(chat);
+  const entryIds = new Set<string>();
+  const previousIds = new Set<string>();
+  const operations: string[] = [];
+  for (const entry of input.calendarEntries) {
+    const value = entry.value;
+    if (!OpaqueId.allows(entry.id) || entryIds.has(entry.id)) {
+      return { kind: "invalid_calendar" };
+    }
+    entryIds.add(entry.id);
+    if (value.previousEntryId !== null) {
+      if (previousIds.has(value.previousEntryId))
+        return { kind: "invalid_calendar" };
+      previousIds.add(value.previousEntryId);
+    }
+    if (
+      (value.kind === "instant" || value.kind === "range") &&
+      !input.sourceRefIds.includes(value.timeZoneSourceRefId)
+    ) {
+      return { kind: "invalid_calendar" };
+    }
+    operations.push(
+      JSON.stringify([
+        value.kind,
+        value.previousEntryId,
+        value.kind === "instant" || value.kind === "range"
+          ? value.fromAt
+          : null,
+        value.kind === "instant" || value.kind === "range" ? value.toAt : null,
+        value.kind === "date" ? value.fromDate : null,
+        value.kind === "date" ? value.toDate : null,
+        value.kind === "instant" || value.kind === "range"
+          ? value.timeZone
+          : null,
+        value.kind === "instant" || value.kind === "range"
+          ? value.timeZoneSourceRefId
+          : null,
+      ]),
+    );
+  }
+  for (const previousId of previousIds) {
+    if (entryIds.has(previousId)) return { kind: "invalid_calendar" };
+  }
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        1,
+        memory.connectionId,
+        chatKey,
+        memory.content,
+        memory.sourceStartAt,
+        memory.sourceEndAt,
+        memory.extractionVersion,
+        [...input.sourceRefIds].sort(),
+        [...supersedesIds].sort(),
+        operations.sort(),
+      ]),
+    )
+    .digest("hex");
+
   const prior = await db
     .selectFrom("processing_receipts")
-    .select(["receipt_id", "memory_id"])
+    .select(["receipt_id", "memory_id", "semantic_digest"])
     .where("job_key", "=", input.jobKey)
     .executeTakeFirst();
   if (prior?.memory_id !== undefined && prior.memory_id !== null) {
-    return { kind: "duplicate", receiptId: prior.receipt_id };
+    return prior.semantic_digest === digest
+      ? { kind: "duplicate", receiptId: prior.receipt_id }
+      : { kind: "receipt_conflict" };
   }
 
-  return db
-    .transaction()
-    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-      const fence = await trx
-        .updateTable("worker_fence")
-        .set({ generation: input.workerFence })
-        .where("id", "=", 1)
-        .where("generation", "=", input.workerFence)
-        .executeTakeFirst();
-      const committed = await trx
-        .selectFrom("processing_receipts")
-        .select(["receipt_id", "memory_id"])
-        .where("job_key", "=", input.jobKey)
-        .executeTakeFirst();
-      if (committed?.memory_id !== undefined && committed.memory_id !== null) {
-        return { kind: "duplicate", receiptId: committed.receipt_id };
-      }
-      if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await db
+        .transaction()
+        .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+          const replay = await trx
+            .selectFrom("processing_receipts")
+            .select(["receipt_id", "memory_id", "semantic_digest"])
+            .where("job_key", "=", input.jobKey)
+            .executeTakeFirst();
+          if (replay?.memory_id !== undefined && replay.memory_id !== null) {
+            return replay.semantic_digest === digest
+              ? { kind: "duplicate", receiptId: replay.receipt_id }
+              : { kind: "receipt_conflict" };
+          }
+          const fence = await trx
+            .updateTable("worker_fence")
+            .set({ generation: input.workerFence })
+            .where("id", "=", 1)
+            .where("generation", "=", input.workerFence)
+            .executeTakeFirst();
+          const committed = await trx
+            .selectFrom("processing_receipts")
+            .select(["receipt_id", "memory_id", "semantic_digest"])
+            .where("job_key", "=", input.jobKey)
+            .executeTakeFirst();
+          if (
+            committed?.memory_id !== undefined &&
+            committed.memory_id !== null
+          ) {
+            return committed.semantic_digest === digest
+              ? { kind: "duplicate", receiptId: committed.receipt_id }
+              : { kind: "receipt_conflict" };
+          }
+          if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
 
-      for (const sourceRefId of input.sourceRefIds) {
-        const source = await trx
-          .selectFrom("source_refs")
-          .innerJoin(
-            "source_heads",
-            "source_heads.current_source_ref_id",
-            "source_refs.id",
-          )
-          .innerJoin(
-            "source_parent_heads",
-            "source_parent_heads.parent_key",
-            "source_refs.parent_key",
-          )
-          .select([
-            "source_refs.connection_id",
-            "source_refs.network",
-            "source_refs.account_id",
-            "source_refs.realm_id",
-            "source_refs.conversation_id",
-          ])
-          .where("source_refs.id", "=", sourceRefId)
-          .where("source_refs.status", "=", "present")
-          .where("source_parent_heads.status", "=", "active")
-          .executeTakeFirst();
-        if (source === undefined) return { kind: "stale_source" };
-        if (
-          source.connection_id !== input.memory.connectionId ||
-          source.network !== input.memory.network ||
-          source.account_id !== input.memory.accountId ||
-          source.realm_id !== input.memory.realmId ||
-          source.conversation_id !== input.memory.conversationId
-        ) {
-          return { kind: "chat_mismatch" };
-        }
-      }
+          for (const sourceRefId of input.sourceRefIds) {
+            const source = await trx
+              .selectFrom("source_refs")
+              .innerJoin(
+                "source_heads",
+                "source_heads.current_source_ref_id",
+                "source_refs.id",
+              )
+              .innerJoin(
+                "source_parent_heads",
+                "source_parent_heads.parent_key",
+                "source_refs.parent_key",
+              )
+              .select([
+                "source_refs.connection_id",
+                "source_refs.network",
+                "source_refs.account_id",
+                "source_refs.realm_id",
+                "source_refs.conversation_id",
+              ])
+              .where("source_refs.id", "=", sourceRefId)
+              .where("source_refs.status", "=", "present")
+              .where("source_parent_heads.status", "=", "active")
+              .executeTakeFirst();
+            if (source === undefined) return { kind: "stale_source" };
+            if (
+              source.connection_id !== input.memory.connectionId ||
+              source.network !== input.memory.network ||
+              source.account_id !== input.memory.accountId ||
+              source.realm_id !== input.memory.realmId ||
+              source.conversation_id !== input.memory.conversationId
+            ) {
+              return { kind: "chat_mismatch" };
+            }
+          }
 
-      for (const oldMemoryId of supersedesIds) {
-        const old = await trx
-          .selectFrom("memory_events")
-          .select(["network", "account_id", "realm_id", "conversation_id"])
-          .where("id", "=", oldMemoryId)
-          .executeTakeFirst();
-        if (
-          old === undefined ||
-          old.network !== input.memory.network ||
-          old.account_id !== input.memory.accountId ||
-          old.realm_id !== input.memory.realmId ||
-          old.conversation_id !== input.memory.conversationId
-        ) {
-          return { kind: "invalid_supersession" };
-        }
-      }
+          for (const oldMemoryId of supersedesIds) {
+            const old = await trx
+              .selectFrom("memory_events")
+              .select([
+                "connection_id",
+                "network",
+                "account_id",
+                "realm_id",
+                "conversation_id",
+              ])
+              .where("id", "=", oldMemoryId)
+              .executeTakeFirst();
+            if (
+              old === undefined ||
+              old.connection_id !== input.memory.connectionId ||
+              old.network !== input.memory.network ||
+              old.account_id !== input.memory.accountId ||
+              old.realm_id !== input.memory.realmId ||
+              old.conversation_id !== input.memory.conversationId
+            ) {
+              return { kind: "invalid_supersession" };
+            }
+          }
 
-      const claim = await sql`INSERT OR IGNORE INTO processing_receipts
-      (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at)
+          for (const entry of input.calendarEntries) {
+            const previousId = entry.value.previousEntryId;
+            if (previousId === null) continue;
+            const previous = await trx
+              .selectFrom("calendar_entries as calendar")
+              .innerJoin(
+                "memory_events as memory",
+                "memory.id",
+                "calendar.memory_id",
+              )
+              .select([
+                "calendar.memory_id",
+                "calendar.kind",
+                "calendar.connection_id",
+                "calendar.chat_key",
+                "calendar.recorded_at",
+                "memory.connection_id as memory_connection",
+                "memory.network",
+                "memory.account_id",
+                "memory.realm_id",
+                "memory.conversation_id",
+                "memory.recorded_at as memory_recorded_at",
+              ])
+              .where("calendar.id", "=", previousId)
+              .executeTakeFirst();
+            if (
+              previous === undefined ||
+              previous.connection_id !== memory.connectionId ||
+              previous.memory_connection !== memory.connectionId ||
+              previous.chat_key !== chatKey ||
+              previous.recorded_at !== previous.memory_recorded_at ||
+              previous.network !== memory.network ||
+              previous.account_id !== memory.accountId ||
+              previous.realm_id !== memory.realmId ||
+              previous.conversation_id !== memory.conversationId ||
+              !supersedesIds.includes(previous.memory_id) ||
+              (entry.value.kind === "cancel" && previous.kind === "cancel")
+            )
+              return { kind: "invalid_calendar" };
+            const successor = await trx
+              .selectFrom("calendar_entries")
+              .select("id")
+              .where("previous_entry_id", "=", previousId)
+              .executeTakeFirst();
+            if (successor !== undefined)
+              return { kind: "calendar_head_conflict" };
+          }
+
+          const claim = await sql`INSERT OR IGNORE INTO processing_receipts
+      (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at, semantic_digest)
       VALUES (${input.jobKey}, ${input.receiptId}, ${input.fundingGroupId},
-        ${input.workerFence}, NULL, NULL)`.execute(trx);
-      if (claim.numAffectedRows !== 1n) {
-        const existing = await trx
-          .selectFrom("processing_receipts")
-          .select(["receipt_id", "memory_id"])
-          .where("job_key", "=", input.jobKey)
-          .executeTakeFirst();
-        if (existing?.memory_id !== undefined && existing.memory_id !== null) {
-          return { kind: "duplicate", receiptId: existing.receipt_id };
-        }
-        throw new Error("Receipt claim conflict");
-      }
+        ${input.workerFence}, NULL, NULL, ${digest})`.execute(trx);
+          if (claim.numAffectedRows !== 1n) {
+            const existing = await trx
+              .selectFrom("processing_receipts")
+              .select(["receipt_id", "memory_id", "semantic_digest"])
+              .where("job_key", "=", input.jobKey)
+              .executeTakeFirst();
+            if (
+              existing?.memory_id !== undefined &&
+              existing.memory_id !== null
+            ) {
+              return existing.semantic_digest === digest
+                ? { kind: "duplicate", receiptId: existing.receipt_id }
+                : { kind: "receipt_conflict" };
+            }
+            throw new Error("Receipt claim conflict");
+          }
 
-      await trx
-        .insertInto("memory_events")
-        .values({
-          id: input.memory.id,
-          connection_id: input.memory.connectionId,
-          network: input.memory.network,
-          account_id: input.memory.accountId,
-          realm_id: input.memory.realmId,
-          conversation_id: input.memory.conversationId,
-          content: input.memory.content,
-          recorded_at: input.memory.recordedAt,
-          effective_at: input.memory.effectiveAt,
-          extraction_version: input.memory.extractionVersion,
-        })
-        .execute();
-      for (const sourceRefId of input.sourceRefIds) {
-        await trx
-          .insertInto("memory_citations")
-          .values({ memory_id: input.memory.id, source_ref_id: sourceRefId })
-          .execute();
-      }
-      for (const oldMemoryId of supersedesIds) {
-        await trx
-          .insertInto("memory_supersessions")
-          .values({
-            old_memory_id: oldMemoryId,
-            new_memory_id: input.memory.id,
-          })
-          .execute();
-        await trx
-          .deleteFrom("memory_active")
-          .where("memory_id", "=", oldMemoryId)
-          .execute();
-      }
-      await trx
-        .insertInto("memory_active")
-        .values({ memory_id: input.memory.id })
-        .execute();
-      await trx
-        .updateTable("processing_receipts")
-        .set({
-          memory_id: input.memory.id,
-          committed_at: input.memory.recordedAt,
-        })
-        .where("job_key", "=", input.jobKey)
-        .execute();
+          await trx
+            .insertInto("memory_events")
+            .values({
+              id: input.memory.id,
+              connection_id: input.memory.connectionId,
+              network: input.memory.network,
+              account_id: input.memory.accountId,
+              realm_id: input.memory.realmId,
+              conversation_id: input.memory.conversationId,
+              content: input.memory.content,
+              recorded_at: input.memory.recordedAt,
+              source_start_at: input.memory.sourceStartAt,
+              source_end_at: input.memory.sourceEndAt,
+              extraction_version: input.memory.extractionVersion,
+            })
+            .execute();
+          for (const sourceRefId of input.sourceRefIds) {
+            await trx
+              .insertInto("memory_citations")
+              .values({
+                memory_id: input.memory.id,
+                source_ref_id: sourceRefId,
+              })
+              .execute();
+          }
+          for (const oldMemoryId of supersedesIds) {
+            await trx
+              .insertInto("memory_supersessions")
+              .values({
+                old_memory_id: oldMemoryId,
+                new_memory_id: input.memory.id,
+              })
+              .execute();
+            await trx
+              .deleteFrom("memory_active")
+              .where("memory_id", "=", oldMemoryId)
+              .execute();
+          }
+          for (const entry of input.calendarEntries) {
+            const value = entry.value;
+            await trx
+              .insertInto("calendar_entries")
+              .values({
+                id: entry.id,
+                memory_id: memory.id,
+                previous_entry_id: value.previousEntryId,
+                connection_id: memory.connectionId,
+                chat_key: chatKey,
+                recorded_at: memory.recordedAt,
+                kind: value.kind,
+                from_at:
+                  value.kind === "instant" || value.kind === "range"
+                    ? value.fromAt
+                    : null,
+                to_at:
+                  value.kind === "instant" || value.kind === "range"
+                    ? value.toAt
+                    : null,
+                from_date: value.kind === "date" ? value.fromDate : null,
+                to_date: value.kind === "date" ? value.toDate : null,
+                time_zone:
+                  value.kind === "instant" || value.kind === "range"
+                    ? value.timeZone
+                    : null,
+                time_zone_source_ref_id:
+                  value.kind === "instant" || value.kind === "range"
+                    ? value.timeZoneSourceRefId
+                    : null,
+              })
+              .execute();
+          }
+          await trx
+            .insertInto("memory_active")
+            .values({ memory_id: input.memory.id })
+            .execute();
+          await trx
+            .updateTable("processing_receipts")
+            .set({
+              memory_id: input.memory.id,
+              committed_at: input.memory.recordedAt,
+            })
+            .where("job_key", "=", input.jobKey)
+            .execute();
 
-      return { kind: "committed", receiptId: input.receiptId };
-    });
+          return { kind: "committed", receiptId: input.receiptId };
+        });
+    } catch (error) {
+      if (
+        error !== null &&
+        typeof error === "object" &&
+        "code" in error &&
+        error.code === "SQLITE_BUSY" &&
+        attempt < 4
+      ) {
+        await Bun.sleep(25 * (attempt + 1));
+        continue;
+      }
+      if (
+        error instanceof Error &&
+        error.message.includes("calendar_entries.previous_entry_id") &&
+        "code" in error &&
+        error.code === "SQLITE_CONSTRAINT_UNIQUE"
+      ) {
+        return { kind: "calendar_head_conflict" };
+      }
+      throw error;
+    }
+  }
 }
 
 async function invalidateSource(
@@ -391,7 +662,26 @@ export class TenantWriter {
   }
 
   commitMemory(input: r<CommitMemoryInput>): Promise<CommitMemoryResult> {
-    return this.#enqueue(() => commitMemory(this.#db, input));
+    if (
+      input.sourceRefIds.length > MAX_MEMORY_SOURCE_REFS ||
+      (input.supersedesIds?.length ?? 0) > MAX_MEMORY_SUPERSESSIONS ||
+      input.calendarEntries.length > MAX_CALENDAR_CANDIDATES
+    ) {
+      return Promise.reject(new Error("Memory commit exceeds work budget"));
+    }
+    const owned: CommitMemoryInput = {
+      ...input,
+      memory: { ...input.memory },
+      sourceRefIds: [...input.sourceRefIds],
+      supersedesIds: [...(input.supersedesIds ?? [])],
+      calendarEntries: input.calendarEntries.map(
+        (entry: r<CommitCalendarEntry>) => ({
+          id: entry.id,
+          value: { ...entry.value },
+        }),
+      ),
+    };
+    return this.#enqueue(() => commitMemory(this.#db, owned));
   }
 
   commitSourceChange(

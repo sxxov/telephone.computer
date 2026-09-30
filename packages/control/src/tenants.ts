@@ -6,7 +6,7 @@ import {
 } from "../../storage/src/control.js";
 import type { TenantSchema } from "../../storage/src/tenant.js";
 
-export const TENANT_SCHEMA_VERSION = 5;
+export const TENANT_SCHEMA_VERSION = 6;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export interface TenantProvisioningClaim {
@@ -659,6 +659,7 @@ export async function confirmTenantReady(
     "003-replyability",
     "004-source-identity",
     "005-source-message-time",
+    "006-memory-calendar",
   ];
   if (
     migrated.rows.length !== expected.length ||
