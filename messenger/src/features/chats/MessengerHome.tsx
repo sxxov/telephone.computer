@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
+import {
+  AccessibilityInfo,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,6 +50,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const [selectedFilterId, setSelectedFilterId] = useState("all-chats");
   const [newFilterName, setNewFilterName] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [glassAllowed, setGlassAllowed] = useState(false);
   const [filterStatus, setFilterStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [editingFilter, setEditingFilter] = useState(false);
@@ -111,6 +119,36 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     membershipState?.scope === membershipScope
       ? membershipState.included
       : null;
+
+  useEffect(() => {
+    if (
+      Platform.OS !== "ios" ||
+      !isGlassEffectAPIAvailable() ||
+      !isLiquidGlassAvailable()
+    ) {
+      return;
+    }
+    let active = true;
+    let changed = false;
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceTransparencyChanged",
+      (reduced: boolean) => {
+        changed = true;
+        if (active) setGlassAllowed(!reduced);
+      },
+    );
+    void AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((reduced: boolean) => {
+        if (active && !changed) setGlassAllowed(!reduced);
+      })
+      .catch(() => {
+        if (active && !changed) setGlassAllowed(false);
+      });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const run = ++filterRun.current;
@@ -378,16 +416,31 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       <Text accessibilityRole="header" style={styles.title}>
         Chats
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: drawerOpen }}
-        onPress={() => setDrawerOpen((open: boolean) => !open)}
-        style={styles.drawerToggle}
-      >
-        <Text style={styles.drawerToggleText}>
-          {drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}
-        </Text>
-      </Pressable>
+      <View style={styles.drawerSurface}>
+        {glassAllowed && (
+          <GlassView
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            glassEffectStyle="regular"
+            style={styles.drawerGlass}
+          />
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: drawerOpen }}
+          onPress={() => setDrawerOpen((open: boolean) => !open)}
+          style={[
+            styles.drawerToggle,
+            glassAllowed && styles.drawerToggleGlass,
+          ]}
+        >
+          <Text style={styles.drawerToggleText}>
+            {drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}
+          </Text>
+        </Pressable>
+      </View>
       {drawerOpen && (
         <View accessibilityLabel="Local chat filters" style={styles.drawer}>
           <Text style={styles.sectionTitle}>Local filters</Text>
@@ -661,14 +714,16 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
 const styles = StyleSheet.create({
   screen: { width: "100%", flex: 1, paddingHorizontal: 20, paddingTop: 20 },
   title: { fontSize: 24, fontWeight: "600", color: "#101820" },
+  drawerSurface: { marginTop: 12, borderRadius: 12, overflow: "hidden" },
+  drawerGlass: { ...StyleSheet.absoluteFill, borderRadius: 12 },
   drawerToggle: {
     minHeight: 48,
     justifyContent: "center",
-    marginTop: 12,
     paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: "#f1f4f6",
   },
+  drawerToggleGlass: { backgroundColor: "transparent" },
   drawerToggleText: { fontSize: 16, color: "#101820" },
   drawer: {
     marginTop: 8,
