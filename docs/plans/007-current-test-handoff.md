@@ -18,6 +18,10 @@ The root `test` script explicitly lists its files and does not include the paid 
 
 Current local checkpoint after bounded older Chats index paging: 214 tests, 1528 assertions across 41 files; strict lint, root/mobile typecheck, formatting and diff checks passed. The full offline Go suite and backend build passed at the preceding native API checkpoint. The signed iOS 26.5 Release app rebuilt, installed and launched with Chats, Connections ready and persisted filters. This is an empty-source native checkpoint; successful real-account paging, a populated mixed-network list and source-to-suggestion delivery remain unproved. Consult the ledger for later changes.
 
+C85's approved offline WhatsApp fixture now passes through the real pinned connector with synthetic saved-device state. The `localmatrix` and `mobile` suites passed independently after adding it. Exact account/portal/message routing, raw versus persisted source timestamp and durable account-scoped storage are proved for that synthetic ordinary event; production original-time admission and authentic source chronology remain separate. [Execution and command](../research/2026-09-30T08-39-47.whatsapp-offline-event-fixture-seam.md).
+
+C84 replaces the proposed memory fact-effective date with ingest-generated linked calendar history. The companion table's range, cancellation, timezone, receipt and migration contract is under planning review; no calendar application code is implemented yet. Source-day provenance and mentioned calendar time remain distinct.
+
 For focused inspection:
 
 | Command | Behavior covered |

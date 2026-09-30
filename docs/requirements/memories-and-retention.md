@@ -7,7 +7,7 @@ Status: per-chat immutable memory, historical sharing, and one-to-many source in
 | ID | Rule |
 | --- | --- |
 | M01 | Memory records are append-only domain history, distinct from database schema migrations. |
-| M02 | Every record belongs to exactly one tenant/connection/chat, with stable ID, recorded time, effective/source date or interval, content, extraction version, and provenance. |
+| M02 | Every record belongs to exactly one tenant/connection/chat, with stable ID, recorded time, source-date provenance, content and extraction version. C84 excludes a fact-effective date column; mentioned dates belong to linked calendar entries. |
 | M03 | Each citation identifies connector type, stable connection/account ID, source conversation ID, source message ID, and source revision when available. Connector name alone is not globally unique. |
 | M04 | A superseding record links explicitly to one or more prior records in the same tenant and chat. Never silently overwrite a fact. |
 | M05 | Store vectors inside the owner's tenant DB with model/version/dimensions and a link to the memory. |
@@ -22,7 +22,7 @@ Proposed tables: `source_refs` (metadata only), `memory_events`, `memory_citatio
 
 Citation validity proves that a referenced source was present; it does not prove semantic correctness. Store uncertainty and attribution. Resolve contradictory statements as competing claims unless evidence establishes supersession. Do not infer that identical display names identify the same person.
 
-M02/M06 date semantics remain under [Q49](decisions.md): a source-day processing bucket, the time a fact applies, and the time a memory was recorded may differ. The proposed source-date history with separate fact-effective date is awaiting the owner's answer. Do not require `effectiveAt` to fall inside the source-day job merely because a current synthetic fixture does so, or substitute device receipt time for original source time.
+C84 answers [Q49](decisions.md) with a companion calendar direction: retain trusted source-day processing and recorded-time provenance, and generate mentioned date/time ranges into linked calendar entries during ingest. Calendar entries share the memory transaction, receipt and fence semantics. A deletion appends null range timestamps referencing an earlier calendar range; an update appends changed timestamps linked to new memories. Exact null/range/link constraints and projections are being reviewed before application code. The current synthetic `effectiveAt` field is legacy implementation to reconcile, not an approved future memory column. Never substitute device receipt time for original source time.
 
 ## Storage classes
 
