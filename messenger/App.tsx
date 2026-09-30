@@ -50,6 +50,7 @@ export default function App() {
     attemptId: string;
   } | null>(null);
   const inventoryRun = useRef(0);
+  const loadMorePending = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -161,8 +162,10 @@ export default function App() {
 
   useEffect(() => {
     const run = ++inventoryRun.current;
+    loadMorePending.current = null;
     setAccounts([]);
     setAccountCursors([]);
+    setLoadingAccounts(null);
     setInventoryStatus("Opening connections");
     void (async () => {
       const unavailable: string[] = [];
@@ -208,6 +211,8 @@ export default function App() {
 
   async function loadMoreAccounts(cursor: r<(typeof accountCursors)[number]>) {
     const run = inventoryRun.current;
+    if (loadMorePending.current !== null) return;
+    loadMorePending.current = run;
     setLoadingAccounts(cursor.connection.network);
     try {
       const page = await listLinkedAccounts(
@@ -243,7 +248,10 @@ export default function App() {
           `Could not load more ${cursor.connection.network} accounts`,
         );
     } finally {
-      if (inventoryRun.current === run) setLoadingAccounts(null);
+      if (loadMorePending.current === run) {
+        loadMorePending.current = null;
+        if (inventoryRun.current === run) setLoadingAccounts(null);
+      }
     }
   }
 
@@ -257,6 +265,7 @@ export default function App() {
             groupsUnavailable={localGroupsUnavailable}
             linkedAccounts={accounts}
             inventoryStatus={inventoryStatus}
+            inventoryHasMore={accountCursors.length > 0}
             onConnections={() => setScreen("connections")}
           />
         ) : (
@@ -334,13 +343,9 @@ export default function App() {
                 >
                   <Text style={styles.actionText}>Link Instagram</Text>
                 </Pressable>
-                <Pressable
-                  disabled={loginBusy}
-                  onPress={() => setMetaNetwork("facebook_messenger")}
-                  style={styles.action}
-                >
-                  <Text style={styles.actionText}>Link Messenger</Text>
-                </Pressable>
+                <Text style={styles.status}>
+                  Messenger linking temporarily unavailable
+                </Text>
               </>
             )}
             {metaNetwork !== null && (

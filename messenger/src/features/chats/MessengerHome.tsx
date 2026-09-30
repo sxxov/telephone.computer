@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -9,167 +9,369 @@ import {
   View,
 } from "react-native";
 
-import type { LinkedLocalAccount } from "../../connectors/runtime";
+import {
+  readRecentConnectorEvents,
+  type LinkedLocalAccount,
+} from "../../connectors/runtime";
 import { type LocalChatFilter, type LocalGroups } from "../../data/groups";
-import { LocalInbox } from "../conversation/LocalInbox";
+import {
+  recentChatRows,
+  roundRobinAccounts,
+  type RecentChatRow,
+} from "../../data/recent-chats";
+import { RecentConversation } from "../conversation/RecentConversation";
 
 const LOCAL_PROFILE_ID = "device-local-profile-v1";
+const ACCOUNTS_PER_WINDOW = 6;
+const EVENTS_PER_ACCOUNT = 40;
+const CHATS_PER_PAGE = 60;
 
 interface MessengerHomeProps {
   linkedAccounts: readonly LinkedLocalAccount[];
   inventoryStatus: string;
+  inventoryHasMore: boolean;
   groups: LocalGroups | null;
   groupsUnavailable: boolean;
   onConnections(): void;
 }
 
-function accountKey(account: r<LinkedLocalAccount>): string {
-  return `${account.connection.network}:${account.accountId}`;
-}
+type RecentSample = Parameters<typeof recentChatRows>[0][number];
 
 export function MessengerHome(props: r<MessengerHomeProps>) {
   const { height } = useWindowDimensions();
   const [filters, setFilters] = useState<LocalChatFilter[]>([]);
   const [selectedFilterId, setSelectedFilterId] = useState("all-chats");
-  const [selectedAccountKey, setSelectedAccountKey] = useState<string | null>(
-    null,
-  );
   const [newFilterName, setNewFilterName] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [status, setStatus] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const generation = useRef(0);
+  const [editingFilter, setEditingFilter] = useState(false);
+  const [updatingChat, setUpdatingChat] = useState<string | null>(null);
+  const [windowIndex, setWindowIndex] = useState(0);
+  const [chatPageIndex, setChatPageIndex] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [membershipRevision, setMembershipRevision] = useState(0);
+  const [sampleState, setSampleState] = useState<{
+    scope: string;
+    samples: RecentSample[];
+    failures: string[];
+  } | null>(null);
+  const [membershipState, setMembershipState] = useState<{
+    scope: string;
+    included: Set<string>;
+  } | null>(null);
+  const [selected, setSelected] = useState<{
+    scope: string;
+    key: string;
+  } | null>(null);
+  const filterRun = useRef(0);
+  const readRun = useRef(0);
+  const membershipRun = useRef(0);
   const operationInFlight = useRef(false);
+  const filterWritePending = useRef(false);
+
+  const accountOrder = useMemo(
+    () => roundRobinAccounts(props.linkedAccounts),
+    [props.linkedAccounts],
+  );
+  const rosterKey = JSON.stringify(
+    accountOrder.map((account: r<LinkedLocalAccount>) => [
+      account.connection.network,
+      account.connection.connectionId,
+      account.connection.generation,
+      account.accountId,
+    ]),
+  );
+  const windowCount = Math.max(
+    1,
+    Math.ceil(accountOrder.length / ACCOUNTS_PER_WINDOW),
+  );
+  const currentWindow = Math.min(windowIndex, windowCount - 1);
+  const readScope = JSON.stringify([rosterKey, currentWindow, refresh]);
+  const scope = JSON.stringify([
+    rosterKey,
+    currentWindow,
+    selectedFilterId,
+    refresh,
+  ]);
+  const selectedFilter = filters.find(
+    (filter: r<LocalChatFilter>) => filter.id === selectedFilterId,
+  ) ??
+    filters[0] ?? { id: "all-chats", name: "All Chats", kind: "all" as const };
+  const membershipScope = JSON.stringify([
+    readScope,
+    selectedFilter.id,
+    selectedFilter.kind,
+    membershipRevision,
+  ]);
+  const samples = sampleState?.scope === readScope ? sampleState.samples : null;
+  const readFailures =
+    sampleState?.scope === readScope ? sampleState.failures : [];
+  const included =
+    membershipState?.scope === membershipScope
+      ? membershipState.included
+      : null;
 
   useEffect(() => {
-    const currentGeneration = ++generation.current;
-    let active = true;
+    const run = ++filterRun.current;
     const opened = props.groups;
     setFilters([]);
     if (opened === null) {
-      setStatus(
+      setFilterStatus(
         props.groupsUnavailable
           ? "Local filters are unavailable"
           : "Loading local filters",
       );
       return () => {
-        active = false;
-        if (generation.current === currentGeneration) generation.current += 1;
+        filterRun.current++;
       };
     }
-
-    setStatus("Loading local filters");
+    setFilterStatus("Loading local filters");
     void opened
       .list(LOCAL_PROFILE_ID)
-      .then((nextFilters: r<LocalChatFilter[]>) => {
-        if (!active || generation.current !== currentGeneration) return;
-        setFilters([...nextFilters]);
-        setSelectedFilterId((selectedId: string) =>
-          nextFilters.some(
-            (filter: r<LocalChatFilter>) => filter.id === selectedId,
-          )
-            ? selectedId
+      .then((next: r<LocalChatFilter[]>) => {
+        if (filterRun.current !== run) return;
+        setFilters([...next]);
+        setSelectedFilterId((id: string) =>
+          next.some((filter: r<LocalChatFilter>) => filter.id === id)
+            ? id
             : "all-chats",
         );
-        setStatus("");
+        setFilterStatus("");
       })
       .catch(() => {
-        if (active && generation.current === currentGeneration) {
-          setStatus("Local filters are unavailable");
-        }
+        if (filterRun.current === run)
+          setFilterStatus("Local filters are unavailable");
       });
     return () => {
-      active = false;
-      if (generation.current === currentGeneration) generation.current += 1;
+      filterRun.current++;
     };
   }, [props.groups, props.groupsUnavailable]);
 
-  const selectedFilter =
-    filters.find(
-      (filter: r<LocalChatFilter>) => filter.id === selectedFilterId,
-    ) ??
-    filters[0] ??
-    null;
-  const selectedAccount =
-    props.linkedAccounts.find(
-      (account: r<LinkedLocalAccount>) =>
-        accountKey(account) === selectedAccountKey,
-    ) ?? null;
+  useEffect(() => {
+    setWindowIndex(0);
+    setChatPageIndex(0);
+    setSelected(null);
+  }, [rosterKey]);
 
-  async function reloadFilters(
-    opened: r<LocalGroups>,
-    currentGeneration: number,
-  ): Promise<void> {
-    const nextFilters = await opened.list(LOCAL_PROFILE_ID);
-    if (props.groups !== opened || generation.current !== currentGeneration) {
+  useEffect(() => {
+    const run = ++readRun.current;
+    const accounts = accountOrder.slice(
+      currentWindow * ACCOUNTS_PER_WINDOW,
+      (currentWindow + 1) * ACCOUNTS_PER_WINDOW,
+    );
+    setSampleState(null);
+    setMembershipState(null);
+    setSelected(null);
+    setChatPageIndex(0);
+    void (async () => {
+      const next: RecentSample[] = [];
+      const failures: string[] = [];
+      for (const account of accounts) {
+        if (readRun.current !== run) return;
+        try {
+          const page = await readRecentConnectorEvents(
+            account.connection,
+            account.accountId,
+            null,
+            EVENTS_PER_ACCOUNT,
+          );
+          if (readRun.current !== run) return;
+          next.push({ account, page });
+        } catch {
+          if (readRun.current !== run) return;
+          failures.push(`${account.connection.network} · ${account.accountId}`);
+        }
+      }
+      if (readRun.current === run) {
+        setSampleState({ scope: readScope, samples: next, failures });
+      }
+    })();
+    return () => {
+      readRun.current++;
+    };
+  }, [accountOrder, currentWindow, readScope]);
+
+  const rows = useMemo(() => recentChatRows(samples ?? []), [samples]);
+
+  useEffect(() => {
+    const run = ++membershipRun.current;
+    setMembershipState(null);
+    setChatPageIndex(0);
+    setSelected(null);
+    if (samples === null) return;
+    if (selectedFilter.kind === "all") {
+      setMembershipState({
+        scope: membershipScope,
+        included: new Set(rows.map((row: r<RecentChatRow>) => row.key)),
+      });
       return;
     }
-    setFilters(nextFilters);
-    setSelectedFilterId((selectedId: string) =>
-      nextFilters.some((filter: r<LocalChatFilter>) => filter.id === selectedId)
-        ? selectedId
+    const opened = props.groups;
+    if (opened === null) {
+      setFilterStatus("Local filters are unavailable");
+      return;
+    }
+    void (async () => {
+      const matches = new Set<string>();
+      try {
+        for (const row of rows) {
+          if (membershipRun.current !== run) return;
+          if (
+            await opened.includes(LOCAL_PROFILE_ID, selectedFilter.id, row.chat)
+          ) {
+            matches.add(row.key);
+          }
+        }
+        if (membershipRun.current === run)
+          setMembershipState({ scope: membershipScope, included: matches });
+      } catch {
+        if (membershipRun.current === run)
+          setFilterStatus("Could not read this local filter");
+      }
+    })();
+    return () => {
+      membershipRun.current++;
+    };
+  }, [
+    rows,
+    samples,
+    membershipScope,
+    selectedFilter.id,
+    selectedFilter.kind,
+    props.groups,
+  ]);
+
+  async function reloadFilters(opened: r<LocalGroups>, run: number) {
+    const next = await opened.list(LOCAL_PROFILE_ID);
+    if (filterRun.current !== run || props.groups !== opened) return;
+    setFilters(next);
+    setSelectedFilterId((id: string) =>
+      next.some((filter: r<LocalChatFilter>) => filter.id === id)
+        ? id
         : "all-chats",
     );
   }
 
-  async function createFilter(): Promise<void> {
+  async function createFilter() {
     const opened = props.groups;
-    const currentGeneration = generation.current;
+    const run = filterRun.current;
     const name = newFilterName.trim();
     if (opened === null || operationInFlight.current) return;
     if (name.length === 0 || name.length > 120) {
-      setStatus("Filter name must be between 1 and 120 characters");
+      setFilterStatus("Filter name must be between 1 and 120 characters");
       return;
     }
     operationInFlight.current = true;
     setBusy(true);
-    setStatus("Creating local filter");
+    setFilterStatus("Creating local filter");
     try {
       const id = await opened.create(LOCAL_PROFILE_ID, name);
-      await reloadFilters(opened, currentGeneration);
-      if (props.groups === opened && generation.current === currentGeneration) {
+      await reloadFilters(opened, run);
+      if (filterRun.current === run && props.groups === opened) {
         setSelectedFilterId(id);
         setNewFilterName("");
-        setStatus("");
+        setEditingFilter(false);
+        setFilterStatus("");
       }
     } catch {
-      if (generation.current === currentGeneration) {
-        setStatus("Could not create local filter");
-      }
+      if (filterRun.current === run)
+        setFilterStatus("Could not create local filter");
     } finally {
       operationInFlight.current = false;
-      setBusy(false);
+      if (filterRun.current === run) setBusy(false);
     }
   }
 
-  async function deleteFilter(filterId: string): Promise<void> {
+  async function deleteFilter(id: string) {
     const opened = props.groups;
-    const currentGeneration = generation.current;
-    if (
-      opened === null ||
-      operationInFlight.current ||
-      filterId === "all-chats"
-    ) {
+    const run = filterRun.current;
+    if (opened === null || operationInFlight.current || id === "all-chats")
       return;
-    }
     operationInFlight.current = true;
     setBusy(true);
-    setStatus("Deleting local filter");
+    setFilterStatus("Deleting local filter");
     try {
-      const result = await opened.delete(LOCAL_PROFILE_ID, filterId);
-      await reloadFilters(opened, currentGeneration);
-      if (props.groups === opened && generation.current === currentGeneration) {
-        setStatus(result === "deleted" ? "Local filter deleted" : "");
-      }
+      const result = await opened.delete(LOCAL_PROFILE_ID, id);
+      await reloadFilters(opened, run);
+      if (filterRun.current === run && props.groups === opened)
+        setFilterStatus(result === "deleted" ? "Local filter deleted" : "");
     } catch {
-      if (generation.current === currentGeneration) {
-        setStatus("Could not delete local filter");
-      }
+      if (filterRun.current === run)
+        setFilterStatus("Could not delete local filter");
     } finally {
       operationInFlight.current = false;
-      setBusy(false);
+      if (filterRun.current === run) setBusy(false);
     }
   }
+
+  async function toggleIncluded(row: r<RecentChatRow>) {
+    const opened = props.groups;
+    const run = membershipRun.current;
+    if (
+      opened === null ||
+      selectedFilter.kind !== "filter" ||
+      included === null ||
+      filterWritePending.current
+    )
+      return;
+    const next = !included.has(row.key);
+    filterWritePending.current = true;
+    setUpdatingChat(row.key);
+    setFilterStatus("");
+    try {
+      const result = await opened.setIncluded(
+        LOCAL_PROFILE_ID,
+        selectedFilter.id,
+        row.chat,
+        next,
+      );
+      if (membershipRun.current !== run) {
+        if (result === "changed")
+          setMembershipRevision((value: number) => value + 1);
+        return;
+      }
+      if (result !== "changed") {
+        setFilterStatus("This local filter is no longer available");
+        return;
+      }
+      const updated = new Set(included);
+      if (next) updated.add(row.key);
+      else updated.delete(row.key);
+      setMembershipState({ scope: membershipScope, included: updated });
+    } catch {
+      if (membershipRun.current === run)
+        setFilterStatus("Could not update this local filter");
+    } finally {
+      filterWritePending.current = false;
+      setUpdatingChat(null);
+    }
+  }
+
+  const filteredRows = rows.filter(
+    (row: r<RecentChatRow>) => included?.has(row.key) === true,
+  );
+  const displayedRows = editingFilter ? rows : filteredRows;
+  const chatPageCount = Math.max(
+    1,
+    Math.ceil(displayedRows.length / CHATS_PER_PAGE),
+  );
+  const currentChatPage = Math.min(chatPageIndex, chatPageCount - 1);
+  const visibleRows = displayedRows.slice(
+    currentChatPage * CHATS_PER_PAGE,
+    (currentChatPage + 1) * CHATS_PER_PAGE,
+  );
+  const selectedRow =
+    selected?.scope === scope
+      ? (rows.find((row: r<RecentChatRow>) => row.key === selected.key) ?? null)
+      : null;
+  const deeperAccounts =
+    accountOrder.length -
+    Math.min(accountOrder.length, (currentWindow + 1) * ACCOUNTS_PER_WINDOW);
+  const deeperPages =
+    samples?.filter(
+      (sample: r<RecentSample>) => sample.page.nextOlderThan !== undefined,
+    ).length ?? 0;
 
   return (
     <View style={styles.screen}>
@@ -183,9 +385,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         style={styles.drawerToggle}
       >
         <Text style={styles.drawerToggleText}>
-          {drawerOpen
-            ? "Close filters"
-            : `Filters · ${selectedFilter?.name ?? "All Chats"}`}
+          {drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}
         </Text>
       </Pressable>
       {drawerOpen && (
@@ -211,6 +411,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   disabled={busy}
                   onPress={() => {
                     setSelectedFilterId(filter.id);
+                    setEditingFilter(false);
                     setDrawerOpen(false);
                   }}
                   style={styles.filterButton}
@@ -256,75 +457,209 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           </View>
         </View>
       )}
-
-      {status !== "" && (
-        <Text accessibilityLiveRegion="polite" style={styles.detail}>
-          {status}
-        </Text>
-      )}
-      <Text style={styles.sectionTitle}>Linked accounts</Text>
-      <Text style={styles.detail}>{props.inventoryStatus}</Text>
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.contentBody}
       >
-        {props.linkedAccounts.map((account: r<LinkedLocalAccount>) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{
-              selected: accountKey(account) === selectedAccountKey,
-            }}
-            key={accountKey(account)}
-            onPress={() => setSelectedAccountKey(accountKey(account))}
-            style={styles.accountButton}
-          >
-            <Text style={styles.accountText}>
-              {account.connection.network} · {account.accountId}
+        {filterStatus !== "" && (
+          <Text accessibilityLiveRegion="polite" style={styles.detail}>
+            {filterStatus}
+          </Text>
+        )}
+        {selectedRow !== null ? (
+          <RecentConversation
+            key={JSON.stringify([scope, selectedRow.key])}
+            account={selectedRow.account}
+            chat={selectedRow.chat}
+            page={selectedRow.page}
+            onClose={() => setSelected(null)}
+          />
+        ) : (
+          <>
+            <Text style={styles.sectionTitle}>Recent on this device</Text>
+            <Text style={styles.detail}>
+              {props.inventoryStatus} · {accountOrder.length} loaded account
+              {accountOrder.length === 1 ? "" : "s"}
+              {props.inventoryHasMore ? " · More accounts in Connections" : ""}
             </Text>
-          </Pressable>
-        ))}
-        {props.linkedAccounts.length === 0 && (
-          <Text style={styles.detail}>
-            No linked accounts are available yet.
-          </Text>
+            <Text style={styles.detail}>
+              Account window {currentWindow + 1}/{windowCount} · Up to{" "}
+              {ACCOUNTS_PER_WINDOW} accounts and {EVENTS_PER_ACCOUNT} events
+              each
+            </Text>
+            <Text style={styles.detail}>
+              {samples === null
+                ? "Reading local recent events…"
+                : included === null
+                  ? `${rows.length} sampled chats · Checking ${selectedFilter.name}…`
+                  : `${rows.length} sampled chats · ${filteredRows.length} in ${selectedFilter.name} · ${visibleRows.length} on this page`}
+            </Text>
+            {samples !== null && (
+              <Text style={styles.detail}>
+                {deeperPages} sampled account{deeperPages === 1 ? "" : "s"} have
+                older local pages · {deeperAccounts} loaded account
+                {deeperAccounts === 1 ? "" : "s"} in later windows
+              </Text>
+            )}
+            {readFailures.length > 0 && (
+              <Text style={styles.error}>
+                Could not read: {readFailures.join(", ")}
+              </Text>
+            )}
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setSelected(null);
+                  setRefresh((value: number) => value + 1);
+                }}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Refresh sample</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={props.onConnections}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Connections</Text>
+              </Pressable>
+            </View>
+            {currentWindow > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setWindowIndex(currentWindow - 1)}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Previous accounts</Text>
+              </Pressable>
+            )}
+            {currentWindow + 1 < windowCount && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setWindowIndex(currentWindow + 1)}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Next accounts</Text>
+              </Pressable>
+            )}
+            {selectedFilter.kind === "filter" &&
+              samples !== null &&
+              included !== null && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={updatingChat !== null}
+                  onPress={() => {
+                    setSelected(null);
+                    setChatPageIndex(0);
+                    setEditingFilter((value: boolean) => !value);
+                  }}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>
+                    {editingFilter ? "Done editing filter" : "Edit this filter"}
+                  </Text>
+                </Pressable>
+              )}
+            {samples !== null && included === null && filterStatus === "" && (
+              <Text style={styles.detail}>Loading local filter…</Text>
+            )}
+            {samples !== null && rows.length === 0 && (
+              <Text style={styles.detail}>
+                No message chats in this recent sample. Source history may still
+                be available elsewhere.
+              </Text>
+            )}
+            {samples !== null &&
+              included !== null &&
+              !editingFilter &&
+              filteredRows.length === 0 &&
+              rows.length > 0 && (
+                <Text style={styles.detail}>
+                  No sampled chats are in this filter. Edit it to include a
+                  sampled chat.
+                </Text>
+              )}
+            {included !== null &&
+              visibleRows.map((row: r<RecentChatRow>) => (
+                <View key={row.key} style={styles.chat}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={editingFilter}
+                    onPress={() => setSelected({ scope, key: row.key })}
+                  >
+                    <Text style={styles.chatTitle}>
+                      {row.chat.conversationId}
+                    </Text>
+                    <Text style={styles.detail}>
+                      {row.chat.network} · {row.chat.accountId}
+                    </Text>
+                    <Text numberOfLines={2} style={styles.preview}>
+                      {row.latest.kind === "message"
+                        ? row.latest.text
+                        : row.latest.change === "delete"
+                          ? "Deletion observed"
+                          : `Edit observed${row.latest.text === undefined ? "" : `: ${row.latest.text}`}`}
+                    </Text>
+                    <Text style={styles.detail}>
+                      {row.latest.observedAt ?? "Observation time unavailable"}{" "}
+                      · Local sequence {row.latest.sequence}
+                    </Text>
+                  </Pressable>
+                  {editingFilter && (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={updatingChat !== null}
+                      onPress={() => void toggleIncluded(row)}
+                      style={styles.action}
+                    >
+                      <Text style={styles.actionText}>
+                        {included.has(row.key)
+                          ? "Remove from filter"
+                          : "Include in filter"}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              ))}
+            {included !== null && chatPageCount > 1 && (
+              <Text style={styles.detail}>
+                Sampled chat page {currentChatPage + 1}/{chatPageCount}
+              </Text>
+            )}
+            {included !== null && currentChatPage > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setSelected(null);
+                  setChatPageIndex(currentChatPage - 1);
+                }}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Previous sampled chats</Text>
+              </Pressable>
+            )}
+            {included !== null && currentChatPage + 1 < chatPageCount && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setSelected(null);
+                  setChatPageIndex(currentChatPage + 1);
+                }}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Next sampled chats</Text>
+              </Pressable>
+            )}
+          </>
         )}
-        {props.linkedAccounts.length > 0 && (
-          <Text style={styles.detail}>
-            Showing linked accounts available on this device.
-          </Text>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          onPress={props.onConnections}
-          style={styles.linkButton}
-        >
-          <Text style={styles.linkText}>Connections</Text>
-        </Pressable>
-        {selectedAccount !== null &&
-          selectedFilter !== null &&
-          props.groups !== null && (
-            <LocalInbox
-              key={`${accountKey(selectedAccount)}:${selectedFilter.id}`}
-              accountId={selectedAccount.accountId}
-              connection={selectedAccount.connection}
-              filter={selectedFilter}
-              groups={props.groups}
-              localProfileId={LOCAL_PROFILE_ID}
-              onClose={() => setSelectedAccountKey(null)}
-            />
-          )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    width: "100%",
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
+  screen: { width: "100%", flex: 1, paddingHorizontal: 20, paddingTop: 20 },
   title: { fontSize: 24, fontWeight: "600", color: "#101820" },
   drawerToggle: {
     minHeight: 48,
@@ -386,24 +721,27 @@ const styles = StyleSheet.create({
   },
   createText: { color: "#ffffff", fontSize: 15 },
   detail: { marginTop: 8, color: "#35454f", fontSize: 15 },
+  error: { marginTop: 8, color: "#9a2020", fontSize: 15 },
   content: { flex: 1, marginTop: 8 },
   contentBody: { paddingBottom: 24 },
-  accountButton: {
-    minHeight: 48,
-    justifyContent: "center",
-    marginTop: 8,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: "#70818b",
-    borderRadius: 10,
-  },
-  accountText: { fontSize: 16, color: "#101820" },
-  linkButton: {
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  action: {
     alignSelf: "flex-start",
     minHeight: 44,
     justifyContent: "center",
     marginTop: 8,
     paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: "#f1f4f6",
   },
-  linkText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
+  actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
+  chat: {
+    marginTop: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#70818b",
+    borderRadius: 10,
+  },
+  chatTitle: { fontSize: 17, fontWeight: "600", color: "#101820" },
+  preview: { marginTop: 8, color: "#101820", fontSize: 15 },
 });
