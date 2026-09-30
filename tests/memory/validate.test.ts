@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { MemoryExtractionCandidate } from "@telephone/contracts/memory";
 import {
   validateMemoryCandidate,
+  validateMemoryExtractionCandidate,
   type MemoryCandidateJob,
   type MemoryCommitMetadata,
 } from "../../packages/memory/src/validate.js";
@@ -104,6 +105,108 @@ test("candidate admits primary evidence and keeps calendar dates distinct from t
     candidate.calendar[0],
   );
   expect("effectiveAt" in result.input.memory).toBe(false);
+});
+
+test("metadata-free validation returns an owned candidate without generated commit IDs", () => {
+  const mutable: MemoryExtractionCandidate = structuredClone(candidate);
+  const result = validateMemoryExtractionCandidate(mutable, job);
+  expect(result.kind).toBe("valid");
+  if (result.kind !== "valid") throw new Error("Expected valid candidate");
+  expect(Object.keys(result).sort()).toEqual(["candidate", "kind"]);
+  expect(result.candidate).toEqual(candidate);
+  expect(result.candidate).not.toBe(mutable);
+  expect(result.candidate.sourceRefIds).not.toBe(mutable.sourceRefIds);
+  expect(result.candidate.supersedesIds).not.toBe(mutable.supersedesIds);
+  expect(result.candidate.calendar).not.toBe(mutable.calendar);
+  expect(result.candidate.calendar[0]).not.toBe(mutable.calendar[0]);
+
+  mutable.sourceRefIds[0] = "invented";
+  mutable.supersedesIds.length = 0;
+  const value = mutable.calendar[0];
+  if (value?.kind === "date") value.fromDate = "2030-01-01";
+  expect(result.candidate).toEqual(candidate);
+  expect(Object.keys(result.candidate).sort()).toEqual([
+    "calendar",
+    "content",
+    "sourceRefIds",
+    "supersedesIds",
+  ]);
+});
+
+test("metadata-free validation retains commit-validator evidence rules and unused foreign allowlists", () => {
+  expect(validateMemoryExtractionCandidate(candidate, job).kind).toBe("valid");
+  expect(
+    validateMemoryExtractionCandidate(
+      { ...candidate, sourceRefIds: ["invented"] },
+      job,
+    ),
+  ).toEqual({ kind: "invalid", reason: "citation_not_admitted" });
+  expect(
+    validateMemoryExtractionCandidate(
+      { ...candidate, sourceRefIds: ["context-a"] },
+      job,
+    ),
+  ).toEqual({ kind: "invalid", reason: "no_primary_citation" });
+  expect(
+    validateMemoryExtractionCandidate(
+      { ...candidate, supersedesIds: ["invented"] },
+      job,
+    ),
+  ).toEqual({ kind: "invalid", reason: "invalid_supersession" });
+  expect(
+    validateMemoryExtractionCandidate(
+      {
+        ...candidate,
+        calendar: [{ kind: "cancel", previousEntryId: "calendar-foreign" }],
+      },
+      job,
+    ),
+  ).toEqual({ kind: "invalid", reason: "calendar_not_admitted" });
+});
+
+test("commit validator keeps metadata and evidence failure precedence", () => {
+  expect(
+    validateMemoryCandidate({ ...candidate, content: " " }, job, {
+      ...metadata,
+      recordedAt: "not-an-instant",
+    }),
+  ).toEqual({ kind: "invalid", reason: "candidate_shape" });
+
+  expect(
+    validateMemoryCandidate(
+      {
+        ...candidate,
+        sourceRefIds: ["invented"],
+        supersedesIds: [metadata.memoryId],
+      },
+      job,
+      metadata,
+    ),
+  ).toEqual({ kind: "invalid", reason: "citation_not_admitted" });
+
+  expect(
+    validateMemoryCandidate(
+      {
+        ...candidate,
+        sourceRefIds: ["primary-a"],
+        supersedesIds: [metadata.memoryId],
+      },
+      job,
+      metadata,
+    ),
+  ).toEqual({ kind: "invalid", reason: "invalid_supersession" });
+
+  expect(
+    validateMemoryCandidate(
+      {
+        ...candidate,
+        supersedesIds: ["old-foreign"],
+        calendar: [{ kind: "cancel", previousEntryId: "invented-calendar" }],
+      },
+      job,
+      { ...metadata, calendarEntryIds: ["calendar-a"] },
+    ),
+  ).toEqual({ kind: "invalid", reason: "invalid_supersession" });
 });
 
 test("candidate rejects invented, duplicate and foreign-chat citations", () => {

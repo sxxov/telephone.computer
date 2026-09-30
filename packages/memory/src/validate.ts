@@ -53,23 +53,22 @@ export interface MemoryCandidateJob {
   admittedCalendarEntries: readonly AdmittedCalendarEntry[];
 }
 
+export type MemoryCandidateInvalidReason =
+  | "candidate_shape"
+  | "citation_not_admitted"
+  | "no_primary_citation"
+  | "invalid_supersession"
+  | "calendar_not_admitted";
+
 export type MemoryCandidateValidation =
   | { kind: "valid"; input: CommitMemoryInput }
-  | {
-      kind: "invalid";
-      reason:
-        | "candidate_shape"
-        | "citation_not_admitted"
-        | "no_primary_citation"
-        | "invalid_supersession"
-        | "calendar_not_admitted";
-    };
+  | { kind: "invalid"; reason: MemoryCandidateInvalidReason };
 
-export function validateMemoryCandidate(
-  candidate: unknown,
-  job: r<MemoryCandidateJob>,
-  metadata: r<MemoryCommitMetadata>,
-): MemoryCandidateValidation {
+export type MemoryExtractionValidation =
+  | { kind: "valid"; candidate: MemoryExtractionCandidate }
+  | { kind: "invalid"; reason: MemoryCandidateInvalidReason };
+
+function assertMemoryJob(job: r<MemoryCandidateJob>): void {
   if (
     !CanonicalUtcInstant.allows(job.sourceStartAt) ||
     !CanonicalUtcInstant.allows(job.sourceEndAt) ||
@@ -77,10 +76,125 @@ export function validateMemoryCandidate(
     !OpaqueId.allows(job.connectionId)
   )
     throw new Error("Invalid memory job source interval");
+}
 
+function checkMemoryCitations(
+  candidate: r<MemoryExtractionCandidate>,
+  job: r<MemoryCandidateJob>,
+): "citation_not_admitted" | "no_primary_citation" | null {
+  const chatKey = canonicalChatKey(job.chat);
   const start = Date.parse(job.sourceStartAt);
   const end = Date.parse(job.sourceEndAt);
-  const chatKey = canonicalChatKey(job.chat);
+  let citedPrimary = false;
+  for (const sourceRefId of candidate.sourceRefIds) {
+    const evidence = job.admittedEvidence.find(
+      (item: r<AdmittedMemoryEvidence>) => item.sourceRefId === sourceRefId,
+    );
+    if (
+      evidence === undefined ||
+      evidence.connectionId !== job.connectionId ||
+      canonicalChatKey(evidence.chat) !== chatKey
+    )
+      return "citation_not_admitted";
+    if (evidence.primary) {
+      const occurred =
+        evidence.occurredAt === null ? NaN : Date.parse(evidence.occurredAt);
+      if (
+        evidence.occurredAt === null ||
+        !CanonicalUtcInstant.allows(evidence.occurredAt) ||
+        occurred < start ||
+        occurred >= end
+      ) {
+        return "citation_not_admitted";
+      }
+      citedPrimary = true;
+    }
+  }
+  return citedPrimary ? null : "no_primary_citation";
+}
+
+function checkMemorySupersession(
+  oldId: string,
+  job: r<MemoryCandidateJob>,
+): "invalid_supersession" | null {
+  const prior = job.supersedableMemories.find(
+    (item: r<SupersedableMemory>) => item.id === oldId,
+  );
+  if (
+    prior === undefined ||
+    prior.connectionId !== job.connectionId ||
+    canonicalChatKey(prior.chat) !== canonicalChatKey(job.chat)
+  ) {
+    return "invalid_supersession";
+  }
+  return null;
+}
+
+function checkMemoryCalendar(
+  value: r<MemoryExtractionCandidate["calendar"][number]>,
+  candidate: r<MemoryExtractionCandidate>,
+  job: r<MemoryCandidateJob>,
+): "calendar_not_admitted" | null {
+  if (
+    (value.kind === "instant" || value.kind === "range") &&
+    !candidate.sourceRefIds.includes(value.timeZoneSourceRefId)
+  ) {
+    return "calendar_not_admitted";
+  }
+  if (value.previousEntryId === null) return null;
+  const previous = job.admittedCalendarEntries.find(
+    (item: r<AdmittedCalendarEntry>) => item.id === value.previousEntryId,
+  );
+  if (
+    previous === undefined ||
+    previous.connectionId !== job.connectionId ||
+    canonicalChatKey(previous.chat) !== canonicalChatKey(job.chat) ||
+    !candidate.supersedesIds.includes(previous.memoryId)
+  ) {
+    return "calendar_not_admitted";
+  }
+  return null;
+}
+
+export function validateMemoryExtractionCandidate(
+  candidate: unknown,
+  job: r<MemoryCandidateJob>,
+): MemoryExtractionValidation {
+  assertMemoryJob(job);
+  if (!MemoryExtractionCandidate.allows(candidate))
+    return { kind: "invalid", reason: "candidate_shape" };
+  const citationReason = checkMemoryCitations(candidate, job);
+  if (citationReason !== null)
+    return { kind: "invalid", reason: citationReason };
+  for (const oldId of candidate.supersedesIds) {
+    const reason = checkMemorySupersession(oldId, job);
+    if (reason !== null) return { kind: "invalid", reason };
+  }
+  for (const value of candidate.calendar) {
+    const reason = checkMemoryCalendar(value, candidate, job);
+    if (reason !== null) return { kind: "invalid", reason };
+  }
+  return {
+    kind: "valid",
+    candidate: {
+      content: candidate.content,
+      sourceRefIds: [...candidate.sourceRefIds],
+      supersedesIds: [...candidate.supersedesIds],
+      calendar: candidate.calendar.map(
+        (value: r<MemoryExtractionCandidate["calendar"][number]>) => ({
+          ...value,
+        }),
+      ),
+    },
+  };
+}
+
+export function validateMemoryCandidate(
+  candidate: unknown,
+  job: r<MemoryCandidateJob>,
+  metadata: r<MemoryCommitMetadata>,
+): MemoryCandidateValidation {
+  assertMemoryJob(job);
   if (
     !MemoryExtractionCandidate.allows(candidate) ||
     !CanonicalUtcInstant.allows(metadata.recordedAt) ||
@@ -97,70 +211,23 @@ export function validateMemoryCandidate(
     !metadata.calendarEntryIds.every((value: string) => OpaqueId.allows(value))
   )
     return { kind: "invalid", reason: "candidate_shape" };
-
-  const cited = new Set<string>();
-  let citedPrimary = false;
-  for (const sourceRefId of candidate.sourceRefIds) {
-    cited.add(sourceRefId);
-    const evidence = job.admittedEvidence.find(
-      (item: r<AdmittedMemoryEvidence>) => item.sourceRefId === sourceRefId,
-    );
-    if (
-      evidence === undefined ||
-      evidence.connectionId !== job.connectionId ||
-      canonicalChatKey(evidence.chat) !== chatKey
-    )
-      return { kind: "invalid", reason: "citation_not_admitted" };
-    if (evidence.primary) {
-      const occurred =
-        evidence.occurredAt === null ? NaN : Date.parse(evidence.occurredAt);
-      if (
-        evidence.occurredAt === null ||
-        !CanonicalUtcInstant.allows(evidence.occurredAt) ||
-        occurred < start ||
-        occurred >= end
-      ) {
-        return { kind: "invalid", reason: "citation_not_admitted" };
-      }
-      citedPrimary = true;
-    }
-  }
-  if (!citedPrimary) return { kind: "invalid", reason: "no_primary_citation" };
-
+  const citationReason = checkMemoryCitations(candidate, job);
+  if (citationReason !== null)
+    return { kind: "invalid", reason: citationReason };
   for (const oldId of candidate.supersedesIds) {
     if (oldId === metadata.memoryId)
       return { kind: "invalid", reason: "invalid_supersession" };
-    const prior = job.supersedableMemories.find(
-      (item: r<SupersedableMemory>) => item.id === oldId,
-    );
-    if (
-      prior === undefined ||
-      prior.connectionId !== job.connectionId ||
-      canonicalChatKey(prior.chat) !== chatKey
-    ) {
-      return { kind: "invalid", reason: "invalid_supersession" };
-    }
+    const reason = checkMemorySupersession(oldId, job);
+    if (reason !== null) return { kind: "invalid", reason };
   }
   for (const value of candidate.calendar) {
     if (
-      (value.kind === "instant" || value.kind === "range") &&
-      !cited.has(value.timeZoneSourceRefId)
-    ) {
+      value.previousEntryId !== null &&
+      metadata.calendarEntryIds.includes(value.previousEntryId)
+    )
       return { kind: "invalid", reason: "calendar_not_admitted" };
-    }
-    if (value.previousEntryId === null) continue;
-    const previous = job.admittedCalendarEntries.find(
-      (item: r<AdmittedCalendarEntry>) => item.id === value.previousEntryId,
-    );
-    if (
-      metadata.calendarEntryIds.includes(value.previousEntryId) ||
-      previous === undefined ||
-      previous.connectionId !== job.connectionId ||
-      canonicalChatKey(previous.chat) !== chatKey ||
-      !candidate.supersedesIds.includes(previous.memoryId)
-    ) {
-      return { kind: "invalid", reason: "calendar_not_admitted" };
-    }
+    const reason = checkMemoryCalendar(value, candidate, job);
+    if (reason !== null) return { kind: "invalid", reason };
   }
 
   const calendarEntries: CommitMemoryInput["calendarEntries"] =

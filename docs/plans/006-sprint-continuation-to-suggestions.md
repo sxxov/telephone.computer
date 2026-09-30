@@ -126,6 +126,8 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    The private [plan 010 evidence packet](010-memory-extraction-evidence-packet.md) is implemented: `admitMemoryExtractionPacket` accepts that job plus unknown supplied normalized source text and prior memory/calendar values, enforces exact scoped joins/full-head-set consistency and fixed encoded-byte budgets, then returns owned copies in job order. Subsequent validation uses the same copied job. Historical citations remain context only. This structural preparation neither authenticates supplied bodies nor proves a coherent live/full-head snapshot; the future shared-WSS/normalization producer owns those obligations. Provider generation and a durable zero-memory terminal receipt remain separate reviewed increments.
 
+   The private [plan 011 extraction adapter](011-private-memory-extraction-adapter.md) now passes synthetic verification. `validateMemoryExtractionCandidate` shares evidence checks with the existing commit assembler, leaving generated-ID/funding/fence metadata with the caller. `extractOpenAIMemory` re-admits an owned packet before its single foreground request, projects a direct candidate-or-null schema and checks the response against that same job. It preserves defensible usage even on rejected outcomes, bounds the request/body/inner text and enforces one deadline across transport and consumption. Explicit null is noncommittable; no source ACK, job receipt, executor or cache publication is added. Remote schema acceptance, semantic grounding, provider-to-store composition and the live evidence producer remain gates.
+
    Code fit:
 
    ```ts
