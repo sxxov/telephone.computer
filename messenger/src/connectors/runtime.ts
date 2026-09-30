@@ -8,7 +8,6 @@ import {
   type MetaLoginSubmission,
   MetaLoginStatus as MetaLoginStatusContract,
   MetaLoginSubmission as MetaLoginSubmissionContract,
-  type LocalConnectorEvent,
   MAX_LOCAL_PAGE_EVENTS,
   MAX_LINKED_ACCOUNT_PAGE,
   WhatsAppLoginStatus,
@@ -46,7 +45,7 @@ export async function readConnectorEvents(
   limit: r<number>,
 ): Promise<LocalEventPage> {
   const verifiedAccount = OpaqueId.assert(accountId);
-  if (!/^(0|[1-9][0-9]{0,18})$/.test(after)) {
+  if (after !== "0" && !LocalRecentSequence.allows(after)) {
     throw new Error("Invalid local connector cursor");
   }
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LOCAL_PAGE_EVENTS) {
@@ -67,16 +66,44 @@ export async function readConnectorEvents(
   if (
     page.connectionId !== connection.connectionId ||
     page.generation !== connection.generation ||
-    page.events.some(
-      (item: r<LocalConnectorEvent>) =>
-        item.connectionId !== connection.connectionId ||
-        item.generation !== connection.generation ||
-        ((item.kind === "message" || item.kind === "message_changed") &&
-          (item.source.chat.network !== connection.network ||
-            item.source.chat.accountId !== verifiedAccount)),
-    )
+    page.events.length > limit ||
+    page.next !== page.events.at(-1)?.sequence
   ) {
     throw new Error("Local connector returned a foreign event page");
+  }
+  let previous = after;
+  for (const item of page.events) {
+    const sequence = LocalRecentSequence.assert(item.sequence);
+    let foreignScope = false;
+    switch (item.kind) {
+      case "message":
+      case "message_changed":
+        foreignScope =
+          item.source.chat.network !== connection.network ||
+          item.source.chat.accountId !== verifiedAccount;
+        break;
+      case "history_coverage":
+        foreignScope =
+          item.chat.network !== connection.network ||
+          item.chat.accountId !== verifiedAccount;
+        break;
+      case "login_progress":
+      case "connection_status":
+        foreignScope = item.network !== connection.network;
+        break;
+      case "command_status":
+        break;
+    }
+    if (
+      sequence.length < previous.length ||
+      (sequence.length === previous.length && sequence <= previous) ||
+      item.connectionId !== connection.connectionId ||
+      item.generation !== connection.generation ||
+      foreignScope
+    ) {
+      throw new Error("Native connector returned an invalid local event");
+    }
+    previous = sequence;
   }
   return page;
 }

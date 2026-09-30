@@ -208,6 +208,43 @@ func TestProjectLocalEventOriginalMessageTimeIsQualifiedAndExact(t *testing.T) {
 	}
 }
 
+func TestProjectLocalEventPreservesEditRevisionOnly(t *testing.T) {
+	for _, revision := range []string{"", "0", "messenger_ls_edit:9223372036854775807"} {
+		t.Run(revision, func(t *testing.T) {
+			row := recentTestRow(7, "revised message text", revision, nil)
+			row.Network = "facebook_messenger"
+			row.PartID = "part-a"
+			row.ReplyToID = "parent-message"
+			projected := projectLocalEvent(row.Network, "connection-a", "generation-a", row)
+			if projected.Text != row.Text || projected.Source.MessageID != row.MessageID ||
+				projected.Source.PartID == nil || *projected.Source.PartID != row.PartID {
+				t.Fatalf("projection changed message identity or text: %+v", projected)
+			}
+			encoded, err := encodeRecentEventPage(row.Network, "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var page recentEventPage
+			if err := json.Unmarshal([]byte(encoded), &page); err != nil || len(page.Events) != 1 {
+				t.Fatalf("encode/decode local page: %s, %v", encoded, err)
+			}
+			item := page.Events[0]
+			if revision == "" || revision == "0" {
+				if item.Kind != "message" || item.Source.RevisionID != "" ||
+					item.ReplyTo == nil || item.ReplyTo.RevisionID != "" ||
+					strings.Contains(encoded, `"revisionId"`) {
+					t.Fatalf("ordinary message/reply must omit revision sentinel: %s", encoded)
+				}
+			} else if item.Kind != "message_changed" || item.Change != "edit" ||
+				item.Source.RevisionID != revision || item.Text != row.Text ||
+				item.OriginalMessageAt != "" || item.SourceTimestamp != "" ||
+				!strings.Contains(encoded, `"revisionId":"`+revision+`"`) {
+				t.Fatalf("edit revision or existing projection semantics changed: %s", encoded)
+			}
+		})
+	}
+}
+
 func TestEncodeRecentEventPageBoundsFullSerializedWrapper(t *testing.T) {
 	row := recentTestRow(7, "", "0", nil)
 	baseline, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)

@@ -55,9 +55,10 @@ type chatRef struct {
 }
 
 type sourceRef struct {
-	Chat      chatRef `json:"chat"`
-	MessageID string  `json:"messageId"`
-	PartID    *string `json:"partId,omitempty"`
+	Chat       chatRef `json:"chat"`
+	MessageID  string  `json:"messageId"`
+	PartID     *string `json:"partId,omitempty"`
+	RevisionID string  `json:"revisionId,omitempty"`
 }
 
 type pageEvent struct {
@@ -287,6 +288,7 @@ func projectLocalEvent(network, connectionID, generation string, row localmatrix
 	} else {
 		item.Kind = "message_changed"
 		item.Change = "edit"
+		item.Source.RevisionID = row.RevisionID
 	}
 	return item
 }

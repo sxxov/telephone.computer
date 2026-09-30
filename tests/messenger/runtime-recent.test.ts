@@ -3,8 +3,10 @@ import { expect, mock, test } from "bun:test";
 import type {
   LocalConnection,
   LocalConnectorEvent,
+  LocalEventPage,
   LocalRecentEventPage,
 } from "../../packages/contracts/src/connector.js";
+import { LocalEventPage as LocalEventPageSchema } from "../../packages/contracts/src/connector.js";
 import { LocalRecentEventPage as LocalRecentEventPageSchema } from "../../packages/contracts/src/connector.js";
 
 type RecentEvent = Extract<LocalConnectorEvent, { kind: "message" }>;
@@ -18,13 +20,47 @@ type NativeCall = {
   limit: number;
 };
 
-const nativeState: { calls: NativeCall[]; response: string } = {
+type ForwardCall = {
+  network: string;
+  connectionId: string;
+  generation: string;
+  accountId: string;
+  after: string;
+  limit: number;
+};
+
+const nativeState: {
+  calls: NativeCall[];
+  response: string;
+  forwardCalls: ForwardCall[];
+  forwardResponse: string;
+} = {
   calls: [],
   response: "",
+  forwardCalls: [],
+  forwardResponse: "",
 };
 
 mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
+    async readEvents(
+      network: r<string>,
+      connectionId: r<string>,
+      generation: r<string>,
+      accountId: r<string>,
+      after: r<string>,
+      limit: r<number>,
+    ): Promise<string> {
+      nativeState.forwardCalls.push({
+        network,
+        connectionId,
+        generation,
+        accountId,
+        after,
+        limit,
+      });
+      return nativeState.forwardResponse;
+    },
     async readRecentEvents(
       network: r<string>,
       connectionId: r<string>,
@@ -46,7 +82,7 @@ mock.module("../../messenger/modules/connector-runtime", () => ({
   },
 }));
 
-const { readRecentConnectorEvents } =
+const { readConnectorEvents, readRecentConnectorEvents } =
   await import("../../messenger/src/connectors/runtime.js");
 
 const connection = {
@@ -104,6 +140,54 @@ function setNativeResponse(page: r<LocalRecentEventPage>): void {
 function setNativeRawResponse(response: r<string>): void {
   nativeState.calls = [];
   nativeState.response = response;
+}
+
+function forwardPage(
+  events: r<readonly LocalConnectorEvent[]>,
+  overrides: r<Partial<LocalEventPage>> = {},
+): LocalEventPage {
+  return LocalEventPageSchema.assert({
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    events,
+    ...overrides,
+  });
+}
+
+function setForwardNativeResponse(page: r<LocalEventPage>): void {
+  nativeState.forwardCalls = [];
+  nativeState.forwardResponse = JSON.stringify(page);
+}
+
+function setForwardNativeRawResponse(response: r<string>): void {
+  nativeState.forwardCalls = [];
+  nativeState.forwardResponse = response;
+}
+
+function editEvent(
+  sequence: r<string>,
+  accountId: r<string> = "account-a",
+  network: r<
+    Extract<LocalConnectorEvent, { kind: "login_progress" }>["network"]
+  > = connection.network,
+  change: r<"edit" | "delete"> = "edit",
+): Extract<LocalConnectorEvent, { kind: "message_changed" }> {
+  return {
+    version: 1,
+    kind: "message_changed",
+    sequence,
+    eventId: `$event-${sequence}:telephone.local`,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    source: {
+      chat: { network, accountId, conversationId: "chat-a" },
+      messageId: `message-${sequence}`,
+      revisionId: `revision-${sequence}`,
+    },
+    change,
+    text: `edited ${sequence}`,
+  };
 }
 
 test("recent event reader validates cursor and limit before native call", async () => {
@@ -296,6 +380,284 @@ test("recent event reader preserves and validates optional original message time
     );
     await expect(
       readRecentConnectorEvents(connection, "account-a", null, 10),
+    ).rejects.toThrow();
+  }
+});
+
+test("forward event reader validates the seed cursor before native delegation", async () => {
+  setForwardNativeResponse(forwardPage([]));
+  for (const after of ["", "00", "01", "-1", "+1", "9223372036854775808"]) {
+    await expect(
+      readConnectorEvents(connection, "account-a", after, 10),
+    ).rejects.toThrow("Invalid local connector cursor");
+  }
+  await expect(readConnectorEvents(connection, "", "0", 10)).rejects.toThrow();
+  for (const limit of [0, 1.5, 101]) {
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", limit),
+    ).rejects.toThrow("Invalid local connector page limit");
+  }
+  expect(nativeState.forwardCalls).toEqual([]);
+});
+
+test("forward event reader sends exact scoped args and compares large sequences as strings", async () => {
+  for (const after of ["0", "9223372036854775807"]) {
+    setForwardNativeResponse(forwardPage([]));
+    const page = await readConnectorEvents(connection, "account-a", after, 10);
+    expect(page.events).toEqual([]);
+    expect(page.next).toBeUndefined();
+    expect(nativeState.forwardCalls).toEqual([
+      {
+        network: "whatsapp",
+        connectionId: "connection-a",
+        generation: "generation-a",
+        accountId: "account-a",
+        after,
+        limit: 10,
+      },
+    ]);
+  }
+
+  const events = [
+    messageEvent("9"),
+    messageEvent("10"),
+    messageEvent("9007199254740993"),
+    messageEvent("9223372036854775807"),
+  ];
+  setForwardNativeResponse(
+    forwardPage(events, { next: "9223372036854775807" }),
+  );
+  const page = await readConnectorEvents(connection, "account-a", "8", 4);
+  expect(
+    page.events.map((event: r<LocalConnectorEvent>) => event.sequence),
+  ).toEqual(["9", "10", "9007199254740993", "9223372036854775807"]);
+  expect(page.next).toBe("9223372036854775807");
+});
+
+test("forward event reader requires exact nonempty continuation and no empty continuation", async () => {
+  for (const response of [
+    forwardPage([messageEvent("8")]),
+    forwardPage([messageEvent("8")], { next: "7" }),
+    forwardPage([], { next: "1" }),
+  ]) {
+    setForwardNativeResponse(response);
+    await expect(
+      readConnectorEvents(connection, "account-a", "7", 2),
+    ).rejects.toThrow("Local connector returned a foreign event page");
+  }
+
+  setForwardNativeResponse(
+    forwardPage([messageEvent("8"), messageEvent("9")], { next: "9" }),
+  );
+  await expect(
+    readConnectorEvents(connection, "account-a", "7", 1),
+  ).rejects.toThrow();
+});
+
+test("forward event reader validates int64 sequence order while allowing gaps", async () => {
+  const invalidCases: { after: string; page: LocalEventPage }[] = [
+    {
+      after: "8",
+      page: forwardPage([messageEvent("9223372036854775808")], {
+        next: "9223372036854775808",
+      }),
+    },
+    {
+      after: "8",
+      page: forwardPage([messageEvent("9"), messageEvent("9")], {
+        next: "9",
+      }),
+    },
+    {
+      after: "9",
+      page: forwardPage([messageEvent("10"), messageEvent("9")], {
+        next: "9",
+      }),
+    },
+    { after: "9", page: forwardPage([messageEvent("9")], { next: "9" }) },
+    { after: "9", page: forwardPage([messageEvent("8")], { next: "8" }) },
+  ];
+  for (const item of invalidCases) {
+    setForwardNativeResponse(item.page);
+    await expect(
+      readConnectorEvents(connection, "account-a", item.after, 2),
+    ).rejects.toThrow();
+  }
+  for (const sequence of ["0", "01"]) {
+    setForwardNativeRawResponse(
+      JSON.stringify({
+        ...forwardPage([]),
+        events: [{ ...messageEvent("1"), sequence }],
+        next: sequence,
+      }),
+    );
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", 1),
+    ).rejects.toThrow();
+  }
+
+  setForwardNativeResponse(
+    forwardPage([messageEvent("11"), messageEvent("20")], { next: "20" }),
+  );
+  const page = await readConnectorEvents(connection, "account-a", "9", 2);
+  expect(
+    page.events.map((event: r<LocalConnectorEvent>) => event.sequence),
+  ).toEqual(["11", "20"]);
+});
+
+test("forward event reader rejects malformed and foreign page envelopes", async () => {
+  const valid = forwardPage([]);
+  for (const response of [
+    "not-json",
+    JSON.stringify({ ...valid, unexpected: true }),
+    JSON.stringify({ ...valid, connectionId: "connection-b" }),
+    JSON.stringify({ ...valid, generation: "generation-b" }),
+  ]) {
+    setForwardNativeRawResponse(response);
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", 10),
+    ).rejects.toThrow();
+    expect(nativeState.forwardCalls).toHaveLength(1);
+  }
+});
+
+/* Keep the page envelope valid so each case reaches event-scope validation. */
+test("forward event reader checks scoped event variants and preserves edit revision IDs", async () => {
+  const historyCoverage: Extract<
+    LocalConnectorEvent,
+    { kind: "history_coverage" }
+  > = {
+    version: 1,
+    kind: "history_coverage",
+    sequence: "4",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    chat: {
+      network: "whatsapp",
+      accountId: "account-a",
+      conversationId: "chat-a",
+    },
+    status: "paging",
+  };
+  const loginProgress: Extract<
+    LocalConnectorEvent,
+    { kind: "login_progress" }
+  > = {
+    version: 1,
+    kind: "login_progress",
+    sequence: "5",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    network: "whatsapp",
+    stage: "linked",
+  };
+  const connectionStatus: Extract<
+    LocalConnectorEvent,
+    { kind: "connection_status" }
+  > = {
+    version: 1,
+    kind: "connection_status",
+    sequence: "6",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    network: "whatsapp",
+    status: "connected",
+  };
+  const events: LocalConnectorEvent[] = [
+    messageEvent("1"),
+    editEvent("2", "account-a", "whatsapp", "edit"),
+    editEvent("3", "account-a", "whatsapp", "delete"),
+    historyCoverage,
+    loginProgress,
+    connectionStatus,
+    {
+      version: 1,
+      kind: "command_status",
+      sequence: "7",
+      connectionId: connection.connectionId,
+      generation: connection.generation,
+      commandId: "command-a",
+      status: "source_confirmed",
+    },
+  ];
+  setForwardNativeResponse(forwardPage(events, { next: "7" }));
+  const page = await readConnectorEvents(connection, "account-a", "0", 7);
+  expect(page.events[1]?.kind).toBe("message_changed");
+  if (page.events[1]?.kind !== "message_changed")
+    throw new Error("Expected edit event");
+  expect(page.events[1].source.revisionId).toBe("revision-2");
+  expect(page.events[2]?.kind).toBe("message_changed");
+  if (page.events[2]?.kind !== "message_changed")
+    throw new Error("Expected delete event");
+  expect(page.events[2].source.revisionId).toBe("revision-3");
+
+  const invalidEvents: LocalConnectorEvent[] = [
+    messageEvent("1", {
+      source: {
+        chat: {
+          network: "instagram",
+          accountId: "account-a",
+          conversationId: "chat-a",
+        },
+        messageId: "message-1",
+      },
+    }),
+    messageEvent("1", {
+      source: {
+        chat: {
+          network: "whatsapp",
+          accountId: "account-b",
+          conversationId: "chat-a",
+        },
+        messageId: "message-1",
+      },
+    }),
+    editEvent("1", "account-a", "instagram", "edit"),
+    editEvent("1", "account-b", "whatsapp", "edit"),
+    editEvent("1", "account-a", "instagram", "delete"),
+    editEvent("1", "account-b", "whatsapp", "delete"),
+    {
+      ...historyCoverage,
+      chat: {
+        network: "instagram",
+        accountId: "account-a",
+        conversationId: "chat-a",
+      },
+    },
+    {
+      ...historyCoverage,
+      chat: {
+        network: "whatsapp",
+        accountId: "account-b",
+        conversationId: "chat-a",
+      },
+    },
+    { ...loginProgress, network: "instagram" },
+    { ...connectionStatus, network: "instagram" },
+  ];
+  for (const event of invalidEvents) {
+    setForwardNativeResponse(forwardPage([event], { next: event.sequence }));
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", 1),
+    ).rejects.toThrow();
+  }
+
+  for (const event of events) {
+    setForwardNativeResponse(
+      forwardPage([{ ...event, connectionId: "connection-b" }], {
+        next: event.sequence,
+      }),
+    );
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", 1),
+    ).rejects.toThrow();
+    setForwardNativeResponse(
+      forwardPage([{ ...event, generation: "generation-b" }], {
+        next: event.sequence,
+      }),
+    );
+    await expect(
+      readConnectorEvents(connection, "account-a", "0", 1),
     ).rejects.toThrow();
   }
 });
