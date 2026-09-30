@@ -68,6 +68,9 @@
     },
     "packages/memory": {
       "name": "@telephone/memory",
+      "dependencies": {
+        "arktype": "2.2.5",
+      },
     },
     "packages/storage": {
       "name": "@telephone/storage",

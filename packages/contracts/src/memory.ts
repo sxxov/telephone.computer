@@ -130,7 +130,7 @@ function hasUniqueCalendarPredecessors(
   return true;
 }
 
-const MemoryContent = type("string")
+export const MemoryContent = type("string")
   .atMostLength(MAX_MEMORY_CONTENT_BYTES)
   .narrow(
     (content: r<string>) =>
