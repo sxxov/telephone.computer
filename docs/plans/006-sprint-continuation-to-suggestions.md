@@ -26,13 +26,21 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    Extend `packages/storage/src/control.ts` with an explicit trusted libSQL data-plane auth token separate from the Turso group-management API token. In `packages/control/src/index.ts`, validate DB URL/token, stable Better Auth URL/secret, port and SMTP/sender config before listening; open DB, run `migrateControl`, construct one SMTP sender, `createControlAuth`, `GroupService` and `createControlHandler`, then mount `/health`, native `/api/auth/*` and approved `/v1/*` on Bun. Close the DB with the server. Update `.env.example` with placeholders only and adapt the built health smoke to strict config using a local file DB and loopback SMTP fixture. Local tests may capture synthetic mail, but no real mail is sent until an authorized endpoint and sender are configured within a verified $0 allowance. No Fly deployment or purchased domain is implied. Code fit:
 
    ```ts
-   const db = await openControlDatabase(config.databaseUrl, config.databaseAuthToken);
+   const db = await openControlDatabase(
+     config.databaseUrl,
+     config.databaseAuthToken,
+   );
    await migrateControl(db);
    const deliver = createSMTPEmailSender(config.smtp);
    const auth = createControlAuth(db, config.baseURL, config.secret, deliver);
    const handle = createControlHandler(auth, db, new GroupService(db));
-   const server = Bun.serve({ port: config.port, fetch: (request) =>
-     new URL(request.url).pathname === "/health" ? new Response("ok") : handle(request) });
+   const server = Bun.serve({
+     port: config.port,
+     fetch: (request) =>
+       new URL(request.url).pathname === "/health"
+         ? new Response("ok")
+         : handle(request),
+   });
    ```
 
    **Expo identity and account UI next.** The sibling API review selected this as the next independent slice: the server now mounts the approved routes, while the iOS client still has no Better Auth session. No new public endpoint is needed. First pin `better-auth`/`@better-auth/expo` at the server's 1.7.6 in `messenger/package.json` and `bun.lock`, plus Expo 57 compatible `expo-secure-store`, `expo-network`, `expo-linking`, `expo-constants` and `expo-web-browser` as required by the pinned client. Add the already trusted `telephone-computer` scheme in `messenger/app.config.ts`; retain native connector/build settings. Add only `EXPO_PUBLIC_CONTROL_URL` to `.env.example` for an optional HTTPS (or local iOS Simulator loopback) server origin, never secrets. In `messenger/src/auth/client.ts`, create one Better Auth React client with `expoClient({ scheme, storagePrefix, storage: SecureStore })` only when the public origin is configured. The client owns verification/password/session semantics; no custom cookie/session protocol.
@@ -42,11 +50,18 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    ```ts
    const authClient = createAuthClient({
      baseURL: publicControlOrigin,
-     plugins: [expoClient({ scheme: "telephone-computer", storagePrefix: "telephone-computer", storage: SecureStore })],
+     plugins: [
+       expoClient({
+         scheme: "telephone-computer",
+         storagePrefix: "telephone-computer",
+         storage: SecureStore,
+       }),
+     ],
    });
    const cookie = await authClient.getCookie();
    const response = await fetch(`${publicControlOrigin}/v1/me`, {
-     headers: { Cookie: cookie }, credentials: "omit",
+     headers: { Cookie: cookie },
+     credentials: "omit",
    });
    ```
 
@@ -85,8 +100,12 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    const page = ChatSelectionPage.assert(await response.json());
-   if (prior !== null && (page.revision !== prior.revision ||
-       page.access_revision !== prior.access_revision || page.mode !== prior.mode)) {
+   if (
+     prior !== null &&
+     (page.revision !== prior.revision ||
+       page.access_revision !== prior.access_revision ||
+       page.mode !== prior.mode)
+   ) {
      return { kind: "access_changed" }; // discard mixed pages
    }
    ```
@@ -96,8 +115,20 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    A review found that the first 200-row implementation silently replaced the list with just the newest page when it crossed the bound. Keep the last 200 rows with `combined.slice(-200)` and mark earlier rows hidden; offer a first-page refresh while allowing forward pagination. On refresh, clear that marker. This keeps assignment visibility honest for unbounded group size without changing the server cursor or retaining an unbounded client list. Validate the window transition with a focused pure reducer test or, if a reducer would be a single-use abstraction, by inspecting the UI state in a simulator fixture.
 
    ```ts
-   const intent = await pendingSelection.beginOrRead(origin, userId, groupId, change);
-   const result = await changeChatSelection(client, origin, groupId, intent, signal, isCurrent);
+   const intent = await pendingSelection.beginOrRead(
+     origin,
+     userId,
+     groupId,
+     change,
+   );
+   const result = await changeChatSelection(
+     client,
+     origin,
+     groupId,
+     intent,
+     signal,
+     isCurrent,
+   );
    if (result.kind === "changed" || result.kind === "existing") {
      await pendingSelection.clear(origin, userId, groupId, intent.operationId);
      // Re-read the authoritative selection, including server rows not on this local page.
@@ -107,7 +138,11 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    **One-tenant provisioning runner.** New paid groups stay `provisioning` until their owner's Turso DB is verified. Add `packages/storage/migrations/control/005-provisioning-claim.ts` and update `ControlSchema`/`migrateControl` with an atomic claim ID, expiry and monotonically advancing attempt fence plus exact provider resource receipt fields; the suggestion cache migration moves to 006. The claim must be acquired by one operator-invoked runner, never by the group POST, and old claims cannot fail or activate a newer attempt. Add `packages/control/src/provisioning.ts` and a single internal `packages/control/src/provision-tenant.ts` command. The command accepts only an existing tenant ID and expected control operation ID; it derives the fixed database name from control and uses a configured existing Turso organization/group. It inspects the exact resource before creating, persists create-dispatch intent and provider identity, mints a short-lived database-specific SQL token in memory, verifies ownership before DDL, reuses tenant migrations/identity, then calls a claim-fenced readiness transaction. Keep all provider calls outside control transactions, never delete or allocate a new name after an ambiguous create, and never log tokens or raw provider responses. Extend `openTenantDatabase` with a separate trusted SQL auth token, as `openControlDatabase` already does. Use a narrow concrete Turso adapter in `packages/control/src/turso.ts` after checking official REST shapes; local tests provide a fake adapter and real disposable SQLite DBs, including two independent control handles, lost ACK, stale claim, wrong identity and revoked grant. No new public route, background poller or local-file production mode. The provider organization/database-group name is separate from the authorizing paid-group ID: each claim selects a currently eligible owner paid group; revocation invalidates that claim, and a later claim may select another while retaining the same provider placement and tenant DB receipt. The operator command remains explicit and uses exact-name inspection, claim fencing and a short-lived SQL token; C80 removes its code-side price, overage and slot preflight. Code fit:
 
    ```ts
-   const claim = await claimTenantProvisioning(controlDb, tenantId, operationId);
+   const claim = await claimTenantProvisioning(
+     controlDb,
+     tenantId,
+     operationId,
+   );
    if (claim.kind !== "claimed") return claim;
    // Inspect/create the fixed recorded resource and mint a temporary SQL token.
    // Migrate only a proven owned database, then verify identity and exact migration manifest.
@@ -126,14 +161,17 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    The private [plan 010 evidence packet](010-memory-extraction-evidence-packet.md) is implemented: `admitMemoryExtractionPacket` accepts that job plus unknown supplied normalized source text and prior memory/calendar values, enforces exact scoped joins/full-head-set consistency and fixed encoded-byte budgets, then returns owned copies in job order. Subsequent validation uses the same copied job. Historical citations remain context only. This structural preparation neither authenticates supplied bodies nor proves a coherent live/full-head snapshot; the future shared-WSS/normalization producer owns those obligations. Provider generation and a durable zero-memory terminal receipt remain separate reviewed increments.
 
-   The private [plan 011 extraction adapter](011-private-memory-extraction-adapter.md) now passes synthetic verification. `validateMemoryExtractionCandidate` shares evidence checks with the existing commit assembler, leaving generated-ID/funding/fence metadata with the caller. `extractOpenAIMemory` re-admits an owned packet before its single foreground request, projects a direct candidate-or-null schema and checks the response against that same job. It preserves defensible usage even on rejected outcomes, bounds the request/body/inner text and enforces one deadline across transport and consumption. Explicit null is noncommittable; no source ACK, job receipt, executor or cache publication is added. Remote schema acceptance, semantic grounding, provider-to-store composition and the live evidence producer remain gates.
+   The private [plan 011 extraction adapter](011-private-memory-extraction-adapter.md) now passes synthetic verification. `validateMemoryExtractionCandidate` shares evidence checks with the existing commit assembler, leaving generated-ID/funding/fence metadata with the caller. `extractOpenAIMemory` re-admits an owned packet before its single foreground request, projects a direct candidate-or-null schema and checks the response against that same job. It preserves defensible usage even on rejected outcomes, bounds the request/body/inner text and enforces one deadline across transport and consumption. Explicit null is noncommittable; no source ACK, job receipt, executor or cache publication is added. Remote schema acceptance, semantic grounding and the live evidence producer remain gates. The local [plan 012 composition](012-memory-extraction-kernel-composition.md) passes root/update/cancellation persistence, semantic replay, explicit-null no-write and post-extraction source deletion refusal against disposable tenant DBs and fake transport. Canonical verification passes 267 tests/2037 assertions across 47 files. Live authorization, ACK/checkpoint/reset and durable no-memory disposition remain separate.
 
    Code fit:
 
    ```ts
    const page = LocalEventPage.assert(syntheticPage);
    const result = await writer.commitMemory({
-     jobKey, receiptId, fundingGroupId, workerFence,
+     jobKey,
+     receiptId,
+     fundingGroupId,
+     workerFence,
      memory: validatedCandidate,
      sourceRefIds: citedCurrentRefs,
    });
@@ -150,11 +188,14 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    const change: ConditionalSourceChange = {
-     kind: "upsert", originalMessageAt: admittedOriginalTime,
+     kind: "upsert",
+     originalMessageAt: admittedOriginalTime,
      // existing tenant, fence, source and parent-head compare-and-set fields
    };
    const result = await recordReplyability(ownerDb, {
-     sourceRefId, classificationRevision, replyable: true,
+     sourceRefId,
+     classificationRevision,
+     replyable: true,
    }); // source time comes from the current stored parent, never the model
    ```
 
@@ -163,7 +204,13 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    **Private first-pass group candidate sampling.** The sibling API review confirmed this is an internal M02 increment, with no new HTTP route or contract and no change to the existing one-assignment browser. In `packages/memory/src/retrieve.ts`, add one fixed-policy, versioned continuation that binds actor, group and access revision. Each call visits at most eight active assignments in ID order, including empty or not-ready chats in that work budget; it reads at most the first currently eligible memory from each ready owner DB, sequentially. Query owner/chat/DB routing from control, verify each tenant identity, preserve `(ownerTenantId, chat, assignmentId, epoch, memory, citations)` provenance, and bound result bytes, citation refs and wall time. Return exact checked-revision counts for known/ready/visited/read/unavailable/unvisited chats and observed further memory pages. An unavailable owner DB is a partial result; an identity mismatch is an integrity failure. Validate continuation against the current group and its last active assignment. Before releasing any candidate, recheck the actor/group access revision and each contributing assignment, owner membership, readiness and epoch; a changed scope discards the whole batch. A deadline returns no late candidates. This is one candidate per visited chat, not complete memory enumeration, semantic ranking, atomic cross-DB freshness or a provider feed. Add `tests/memory/retrieve-candidates.test.ts` and register it in the explicit root test script. Fixtures cover >8 chats/continuation, dense versus empty chats, duplicate memory IDs in separate owner DBs, source invalidation/supersession, unavailable and mismatched tenant identity, mid-read revocation/readiness, foreign cursors and deadline. No migration or public API is needed. Nine local tests/60 assertions pass, including readiness revision, late deadline and oversize evidence. The reader remains unwired to cache publication or inference; no ranked retrieval, public cursor or hosted fan-out has been proven. Code fit:
 
    ```ts
-   const window = await readGroupCandidateWindow(controlDb, resolveTenant, actorId, groupId, cursor);
+   const window = await readGroupCandidateWindow(
+     controlDb,
+     resolveTenant,
+     actorId,
+     groupId,
+     cursor,
+   );
    // A partial window remains private; it is never published as complete model context.
    if (window.kind === "candidates" && window.coverage.unvisitedChats === 0) {
      // Later ranked retrieval must still check memory-page depth and source freshness.
@@ -174,7 +221,12 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    if (window.kind !== "candidates") return;
-   const packet = assembleSuggestionContext(target, window, admittedSource, nowMs);
+   const packet = assembleSuggestionContext(
+     target,
+     window,
+     admittedSource,
+     nowMs,
+   );
    // packet.kind === "assembled" means bounded structure only, never live model permission.
    ```
 
@@ -182,8 +234,13 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    const scope = await readAuthorizedGroupScope(controlDb, actorId, groupId);
-   const memories = await readOwnerActiveMemories(ownerDb, scope.assignedChats, limit);
-   if (!(await scopeStillCurrent(controlDb, scope))) return { kind: "access_changed" };
+   const memories = await readOwnerActiveMemories(
+     ownerDb,
+     scope.assignedChats,
+     limit,
+   );
+   if (!(await scopeStillCurrent(controlDb, scope)))
+     return { kind: "access_changed" };
    return { kind: "page", memories, coverage };
    ```
 
@@ -224,10 +281,19 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    **Internal cache kernel implementation order.** First inspect migration 004 and the provisioning claim migration 005, then add `packages/storage/migrations/control/006-suggestion-publication.ts`, registered in `packages/storage/src/migrate.ts`. Keep the existing unique `(group_id,target_key)` published row. Add a durable slot-generation table keyed by group and a versioned normalized target key, plus publication metadata keyed to the published row; an access purge deletes published text/dependencies while the slot generation survives. The new internal reader requires that metadata, so preexisting rows cannot become accepted cache hits. Then add `packages/suggest/src/cache.ts`: `reserveSuggestion` checks active paid group, entitlement, actor membership, assigned target owner/chat and current access revision before incrementing the slot generation; `publishSuggestion` checks the same scope plus expected generation and bounded text/dependencies inside one control transaction; `readSuggestion` rechecks scope and exact metadata. A trusted tenant resolver verifies each owner DB's identity, active memory, current citation heads and still-assigned contributing chats before local publication/read. Missing or excessive coverage returns unavailable. Tests in `tests/suggest/cache.test.ts` use only explicit synthetic normalized target mappings and disposable owner DBs. The cross-database check is not atomic with control commits: no HTTP route, real provider or public cache read may call this kernel until ordered invalidation/fence proof closes that gate. Code fit:
 
    ```ts
-   const reservation = await reserveSuggestion(controlDb, actorId, resolvedTarget);
+   const reservation = await reserveSuggestion(
+     controlDb,
+     actorId,
+     resolvedTarget,
+   );
    if (reservation.kind !== "reserved") return reservation;
    // Synthetic tests supply candidate text; product inference stays unwired.
-   const publication = await publishSuggestion(controlDb, resolveTenant, reservation, candidate);
+   const publication = await publishSuggestion(
+     controlDb,
+     resolveTenant,
+     reservation,
+     candidate,
+   );
    // Publication rejects a changed generation, access revision or dependency snapshot.
    ```
 
@@ -248,7 +314,11 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    ```ts
    if (result.draftRevision !== currentDraft.revision) return;
    if (result.groupId !== activeGroup.id) return;
-   setDraft({ chat: currentDraft.chat, text: result.text, revision: nextRevision });
+   setDraft({
+     chat: currentDraft.chat,
+     text: result.text,
+     revision: nextRevision,
+   });
    ```
 
    **Bounded recent local events (reviewed 2026-09-30).** Add a separate descending `LocalRecentEventPage` in `packages/contracts/src/connector.ts`; retain the existing ascending `LocalEventPage` for forward observation/upload work. The new page binds connection, generation and account, contains at most 100 events, and uses optional `nextOlderThan`. A supplied cursor is a canonical positive signed-int64 decimal string; never convert it through a JavaScript number. Native empty string represents only the initial absent cursor.
@@ -258,7 +328,12 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    Carry `readRecentEvents` through the existing iOS Swift module, Android Kotlin module, `messenger/modules/connector-runtime/index.ts` and `messenger/src/connectors/runtime.ts`. The TypeScript wrapper validates the returned scope, requested event count, strictly descending int64 sequences, and a continuation matching the last event. Code fit:
 
    ```ts
-   const page = await readRecentConnectorEvents(connection, accountId, null, 100);
+   const page = await readRecentConnectorEvents(
+     connection,
+     accountId,
+     null,
+     100,
+   );
    // A later older page uses page.nextOlderThan; forward upload cursors stay separate.
    ```
 
@@ -273,7 +348,12 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    Code fit:
 
    ```ts
-   const page = await readRecentConnectorEvents(account.connection, account.accountId, null, 40);
+   const page = await readRecentConnectorEvents(
+     account.connection,
+     account.accountId,
+     null,
+     40,
+   );
    const key = canonicalChatKey(event.source.chat);
    // RecentConversation receives the selected account, exact chat and validated page.
    ```
@@ -281,12 +361,24 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    **Reviewed U03 Filters control treatment (2026-09-30).** Add exactly `expo-glass-effect: 57.0.4` to `messenger/package.json` and the frozen `bun.lock`; the installed Expo 57.0.25 native-module manifest recommends this compatible version family. In `messenger/src/features/chats/MessengerHome.tsx`, keep the existing Filters `Pressable` as the sole button, same label/expanded state and 48 px target. Place a decorative, inaccessible, `pointerEvents="none"` `GlassView` behind it inside its rounded surface only when iOS, `isGlassEffectAPIAvailable()`, `isLiquidGlassAvailable()` and the asynchronous `AccessibilityInfo.isReduceTransparencyEnabled()` result permit it. Start with the existing solid surface; subscribe to `reduceTransparencyChanged` before the query and let a later change event or unmount win over an older query. A failed query or unavailable API retains solid readable styling. Do not add a navigation framework, compatibility flag, test-only view, opacity workaround, Android runtime claim or QR control. Code fit:
 
    ```tsx
-   {glassAllowed && (
-     <GlassView accessible={false} pointerEvents="none" glassEffectStyle="regular" style={StyleSheet.absoluteFillObject} />
-   )}
-   <Pressable accessibilityRole="button" accessibilityState={{ expanded: drawerOpen }}>
-     <Text>{drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}</Text>
-   </Pressable>
+   {
+     glassAllowed && (
+       <GlassView
+         accessible={false}
+         pointerEvents="none"
+         glassEffectStyle="regular"
+         style={StyleSheet.absoluteFillObject}
+       />
+     );
+   }
+   <Pressable
+     accessibilityRole="button"
+     accessibilityState={{ expanded: drawerOpen }}
+   >
+     <Text>
+       {drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}
+     </Text>
+   </Pressable>;
    ```
 
    Validate exact pin/frozen install, mobile/root typecheck, lint/format, native autolinking, signed iOS 26.5 Release build/install/launch and the unchanged button semantics on the current default Simulator setting. Inspect appearance before claiming a visible native effect: white backing may make it subtle. Reduce Transparency, large-text and VoiceOver setting changes require their own action-time computer-use approval, which has not been granted; keep those acceptance checks pending. Android Material styling remains later work, with no Android runtime testing under the owner's current direction. [Current Expo/RN source refresh](../research/2026-09-30T08-11-34.expo-native-glass-follow-up.md).
@@ -300,10 +392,21 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    ```ts
    const older = await advanceRecentChatSamples(
      current.samples,
-     (account, before) => readRecentConnectorEvents(account.connection, account.accountId, before, 40),
+     (account, before) =>
+       readRecentConnectorEvents(
+         account.connection,
+         account.accountId,
+         before,
+         40,
+       ),
      () => olderRun.current === run,
    );
-   if (older !== null) setSampleState({ ...current, samples: older.samples, revision: current.revision + 1 });
+   if (older !== null)
+     setSampleState({
+       ...current,
+       samples: older.samples,
+       revision: current.revision + 1,
+     });
    ```
 
    The local slice is implemented. The operation keeps one physical native read slot through stale scope changes, so repeated navigation cannot overlap canceled-but-pending reads. The current page set is replaced rather than accumulated; a revision hides previous membership and selected-chat views before their passive effects rerun. Nine focused recent-chat tests pass, including exact older cursors, partial failure and stale deferred reads; the full Bun suite passes 214 tests/1528 assertions. Root/mobile typecheck, lint, format and the signed iOS 26.5 Release build pass. Native older-page reads and the populated index remain unverified until a linked source account exists.
@@ -317,7 +420,15 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    Replace the metadata-only `admitUploadBatch` operation in `chat-leases.ts` with one staging admission transaction using its existing reservation and current-lease checks. Copy the caller's bytes before validation; compare `declaredBytes` to the actual encoded body size; cap both pending count and aggregate scratch bytes. In one immediate SQLite transaction check reservation/lease, compare an exact prior binding/body/manifest on replay, and insert the receipt, payload and manifests together. Same ID with changed equal-length bytes is a conflict. A legacy metadata-only row requests replay; scratch acknowledgment never means derived commit. `terminalReset` deletes all scratch rows through the existing parent cascade. Add focused `tests/ingest/admission.test.ts` for byte boundaries, exact replay/conflict, lease/fence denial, UTC day/chunk partitioning, rollback and terminal state. Code fit:
 
    ```ts
-   const staged = admitStagedBatch(scratchDb, identity, lease, binding, encodedBody, "UTC", nowMs);
+   const staged = admitStagedBatch(
+     scratchDb,
+     identity,
+     lease,
+     binding,
+     encodedBody,
+     "UTC",
+     nowMs,
+   );
    if (staged === "admitted" || staged === "duplicate") {
      // A future authenticated transport may issue only a scratch `received` receipt.
    }
@@ -351,7 +462,13 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    ```ts
    const page = await listLinkedAccounts(connection, after, 100);
    if (inventoryGeneration.current !== requestedGeneration) return;
-   setAccounts((current) => [...current, ...page.accounts.map((account) => ({ connection, accountId: account.accountId }))]);
+   setAccounts((current) => [
+     ...current,
+     ...page.accounts.map((account) => ({
+       connection,
+       accountId: account.accountId,
+     })),
+   ]);
    ```
 
    **Send recovery before dispatch.** The sibling API review found that `ClaimSend` persists a command but cannot distinguish an undispatched command from one whose source outcome was lost on process exit. Keep the send API and Send button gated by a proven arbitrary-literal-text path; C78 declines the command-prefix patch. First add `localmatrix/upgrades/003-send-dispatch.sql` with a `dispatch_started` marker on the existing outbox. `Store.BeginSendDispatch` must atomically claim only one never-started `queued` command with its persisted source transaction ID, before handing it to any external connector. On reopening the protected DB, change only still-queued commands with a started marker to `outcome_unknown`; never auto-resend them. Exact `ClaimSend` replays remain reads of the original payload and IDs. Remove the implicit `retryable_failure -> queued` transition until a future explicit retry operation can prove no source acceptance. Focused Go tests cover restart before/after the marker, concurrent claim, replay, and no status downgrade. Code fit:
@@ -371,7 +488,10 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    const input = MetaLoginSubmission.assert({
-     version: 1, connectionId, generation, attemptId,
+     version: 1,
+     connectionId,
+     generation,
+     attemptId,
      stepToken: current.stepToken,
      fields: [{ id: "password", value: enteredPassword }],
    });
@@ -387,10 +507,21 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
    Code fit:
 
    ```ts
-   const page = LinkedAccountPage.assert(JSON.parse(await native.listLinkedAccounts(
-     connection.network, connection.connectionId, connection.generation, after, limit,
-   )));
-   if (page.connectionId !== connection.connectionId || page.network !== connection.network) {
+   const page = LinkedAccountPage.assert(
+     JSON.parse(
+       await native.listLinkedAccounts(
+         connection.network,
+         connection.connectionId,
+         connection.generation,
+         after,
+         limit,
+       ),
+     ),
+   );
+   if (
+     page.connectionId !== connection.connectionId ||
+     page.network !== connection.network
+   ) {
      throw new Error("Native connector returned a foreign account page");
    }
    ```
@@ -481,10 +612,17 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
    ```ts
    const request = LocalHistoryPageRequest.assert({
-     version: 1, connectionId, generation, chat, requestId,
-     expectedCheckpoint: state.checkpointId, maxMessages: 100,
+     version: 1,
+     connectionId,
+     generation,
+     chat,
+     requestId,
+     expectedCheckpoint: state.checkpointId,
+     maxMessages: 100,
    });
-   const result = LocalHistoryState.assert(await native.requestHistoryPage(request));
+   const result = LocalHistoryState.assert(
+     await native.requestHistoryPage(request),
+   );
    ```
 
    **I02 local restart evidence.** A file-backed tenant receipt fixture now closes and reopens the writer after a committed synthetic memory, then replays the same job with different proposed receipt and memory IDs. It returns the original receipt and retains one memory event/receipt. This checks durable derived-commit idempotency across a process-like restart; it does not establish an accepted scratch obligation, client replay, worker/volume destruction, or fresh-capacity verification. N02 likewise awaits an F01-proven per-network push registration and catch-up route; the pinned WhatsApp and Meta push paths have materially different credential and transport requirements, so no generic relay/native shim is installed ahead of source-account evidence.
@@ -495,38 +633,38 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
 
 ### Current decisions and proof gates
 
-| Decision | Recommendation | Status |
-| --- | --- | --- |
-| Native send without queue command parsing | The pending BridgeV2 patch is declined. The test-only portal handler fixture passes literal text and exact replies after a mapped send, but proves foreign-room acceptance, success despite mapping failure, and order-dependent echo/outbound mapping. Review a source-specific, reply-safe reconciliation path before app dispatch. [Evidence](../research/2026-09-30T03-28-05.native-send-echo-order.md). | Existing `portal.Internal()` is deprecated; no real source send or echo proof. Do not silently adopt the facade or treat handler success as mapped acceptance. |
-| Messenger Lite initiation | The pending Meta Bloks patch is declined. Both native Lite flows share `MetaNativeLogin`; the supported cookie flow changes credential UX/custody and requires a separate decision. [Source review](../research/2026-09-30T03-22-54.messenger-login-no-patch-options.md). | The synthetic nil panic remains reproduced; no real credentials were submitted. Keep Messenger initiation gated until one reviewed flow can be exercised safely. Replace only the enabled Messenger start action in `messenger/App.tsx` with visible unavailable text; the current `MetaLoginForm` mounts and immediately calls the aborting native start. Preserve WhatsApp/Instagram actions and reads from already linked Messenger accounts. `Text` with `Messenger linking temporarily unavailable` fits the existing Connections view without a flag, native API or dependency change. Re-enable after a reviewed source fix and iOS Simulator start/cancel proof. |
-| H01 native page application and exact source acknowledgement | The pending dependency patches are declined. Instagram remains a message-ID pagination candidate, but the pinned client has no history-only receive-byte hook with a proven lifetime. Recommend a reviewed first-party transport policy installed before network activity and scoped to history request contexts, with login/restoration/proxy/client-replacement and compressed/chunked/redirect/retry proofs; otherwise defer history until upstream exposes a suitable hook. Separately scope WhatsApp/Messenger adapters and a replay-safe applicator. | `ManualBackfill` and current public fetch wrappers do not prove bounded, complete history. A wrapper around the live shared transport is an architectural change requiring a concrete lifecycle review before code; public `DumpState`/`LoadState` are not proof of an isolated authenticated history client. No accepted checkpoint or live source cleanup exists. |
-| WhatsApp original-send-time evidence | C85's real offline bridge callback now proves independent account/portal/message scope and raw time. Senior and planning review approved [plan 009](009-whatsapp-original-message-time.md): nullable original time only on qualified ordinary WhatsApp upserts, no history/unavailable/edit/newsletter markers, exact raw/wrapped/meta source identity and time. The qualifier, local schema6 store, replay enrichment and strict optional contract pass offline tests. `sourceTimestamp` and `observedAt` remain distinct. | The single approved deprecated accessor remains test-only; there is no dependency patch or production accessor. Old rows stay unknown. Enrichment does not re-emit the event sequence; live rediscovery, native-nanosecond/server-millisecond admission, real-account chronology and a live tenant write remain separate gates. The iOS/Hermes checkpoint is recorded in the ledger when executed. |
-| OpenAI model access and live validation | Use `gpt-6-luna` through a concrete foreground Responses adapter, explicit `store: false`, bounded requests and a shared US$5 allowance starting with synthetic fixtures. C83 accepts standard retention for authorized private-chat tests. | C81–C83 settle provider choice, test spending and testing retention. The configured key completed one bounded synthetic `gpt-6-luna` call; usage and the shared allowance are recorded in the ledger. This proves access for that call, not account balance or general quality. The implementation chat remains the single paid-call owner; production disclosure/residency and source/ingest/publication gates remain separate. No multi-provider router is selected. |
-| Memory source provenance and companion calendar | C84 excludes the memory fact-effective date. C86/C87 preserve date-only calendar values and require explicit timezone evidence for timed values. [Plan 008](008-ingest-calendar-history.md) defines linked append-only date/instant/range/cancel rows, the same fenced transaction and semantic receipt replay. | Owner choices are settled. The private contract/storage/projection slice passes local verification; live datetime grounding, ingest generation, calendar UI and suggestion freshness remain separate gates. |
-| Nodemailer declaration compatibility | No action. Existing `skipLibCheck: true` in `tsconfig.base.json` and the current installed dependency tree pass `bun run typecheck`; the declaration patch is declined. | Recheck typecheck after future dependency changes; do not add another flag or patch for a passing gate. |
-| iOS schema-v4 Simulator build (historical) | Rebuilt the then-current-source XCFramework with `gomobile bind -target=ios,iossimulator`, producing the combined arm64/x86_64 Simulator slice already named by CocoaPods. No generated-script edit was needed. | Signed Release build/install/launch passed on iOS 26.5 Simulator; read-only checks then found local schema version 4 in all three connector DBs. Later schema v5 and Chats UI checks are in the [ledger](ledger.md). This is startup/migration proof without a linked source account. [v4 evidence](../research/2026-09-30T02-54-33.ios-schema-v4-no-patch-simulator-proof.md). |
-| SMTP endpoint and authorized sender for real account verification | Use the in-plan vendor-neutral SMTP adapter; provide an endpoint/account and sender identity whose actual allowance is verified at $0. Keep the server strict-configured and run a real verification/reset delivery proof only after those inputs exist. | The adapter, strict startup config and mounted control handler pass local tests and a built loopback smoke. No SMTP credential or sender is configured; no real mail was sent. |
-| Pilot grant activation workflow | Use the private verified-user operator command for a selected account and grant ID after reviewing the actual recipient. | The command and four local tests pass, including grant consumption by existing group creation; no real grant has been issued. |
-| Live Turso tenant provisioning | Prefer local tests. C80 permits Turso use when needed without an application free-tier preflight; before any live operation, keep the explicit no-spend boundary and inspect the exact account/resource action. | The ignored `.env` currently names only the group token, with no `TURSO_ORGANIZATION` or `TURSO_GROUP` slug. Read-only token/CLI checks could not establish the actual account plan or overage setting; no new database was created. The prior disposable S1-06 proof remains historical. [Current preflight](../research/2026-09-30T08-58-08.turso-no-spend-preflight.md). |
+| Decision                                                          | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Native send without queue command parsing                         | The pending BridgeV2 patch is declined. The test-only portal handler fixture passes literal text and exact replies after a mapped send, but proves foreign-room acceptance, success despite mapping failure, and order-dependent echo/outbound mapping. Review a source-specific, reply-safe reconciliation path before app dispatch. [Evidence](../research/2026-09-30T03-28-05.native-send-echo-order.md).                                                                                                                                               | Existing `portal.Internal()` is deprecated; no real source send or echo proof. Do not silently adopt the facade or treat handler success as mapped acceptance.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Messenger Lite initiation                                         | The pending Meta Bloks patch is declined. Both native Lite flows share `MetaNativeLogin`; the supported cookie flow changes credential UX/custody and requires a separate decision. [Source review](../research/2026-09-30T03-22-54.messenger-login-no-patch-options.md).                                                                                                                                                                                                                                                                                  | The synthetic nil panic remains reproduced; no real credentials were submitted. Keep Messenger initiation gated until one reviewed flow can be exercised safely. Replace only the enabled Messenger start action in `messenger/App.tsx` with visible unavailable text; the current `MetaLoginForm` mounts and immediately calls the aborting native start. Preserve WhatsApp/Instagram actions and reads from already linked Messenger accounts. `Text` with `Messenger linking temporarily unavailable` fits the existing Connections view without a flag, native API or dependency change. Re-enable after a reviewed source fix and iOS Simulator start/cancel proof. |
+| H01 native page application and exact source acknowledgement      | The pending dependency patches are declined. Instagram remains a message-ID pagination candidate, but the pinned client has no history-only receive-byte hook with a proven lifetime. Recommend a reviewed first-party transport policy installed before network activity and scoped to history request contexts, with login/restoration/proxy/client-replacement and compressed/chunked/redirect/retry proofs; otherwise defer history until upstream exposes a suitable hook. Separately scope WhatsApp/Messenger adapters and a replay-safe applicator. | `ManualBackfill` and current public fetch wrappers do not prove bounded, complete history. A wrapper around the live shared transport is an architectural change requiring a concrete lifecycle review before code; public `DumpState`/`LoadState` are not proof of an isolated authenticated history client. No accepted checkpoint or live source cleanup exists.                                                                                                                                                                                                                                                                                                      |
+| WhatsApp original-send-time evidence                              | C85's real offline bridge callback now proves independent account/portal/message scope and raw time. Senior and planning review approved [plan 009](009-whatsapp-original-message-time.md): nullable original time only on qualified ordinary WhatsApp upserts, no history/unavailable/edit/newsletter markers, exact raw/wrapped/meta source identity and time. The qualifier, local schema6 store, replay enrichment and strict optional contract pass offline tests. `sourceTimestamp` and `observedAt` remain distinct.                                | The single approved deprecated accessor remains test-only; there is no dependency patch or production accessor. Old rows stay unknown. Enrichment does not re-emit the event sequence; live rediscovery, native-nanosecond/server-millisecond admission, real-account chronology and a live tenant write remain separate gates. The iOS/Hermes checkpoint is recorded in the ledger when executed.                                                                                                                                                                                                                                                                       |
+| OpenAI model access and live validation                           | Use `gpt-6-luna` through a concrete foreground Responses adapter, explicit `store: false`, bounded requests and a shared US$5 allowance starting with synthetic fixtures. C83 accepts standard retention for authorized private-chat tests.                                                                                                                                                                                                                                                                                                                | C81–C83 settle provider choice, test spending and testing retention. The configured key completed one bounded synthetic `gpt-6-luna` call; usage and the shared allowance are recorded in the ledger. This proves access for that call, not account balance or general quality. The implementation chat remains the single paid-call owner; production disclosure/residency and source/ingest/publication gates remain separate. No multi-provider router is selected.                                                                                                                                                                                                   |
+| Memory source provenance and companion calendar                   | C84 excludes the memory fact-effective date. C86/C87 preserve date-only calendar values and require explicit timezone evidence for timed values. [Plan 008](008-ingest-calendar-history.md) defines linked append-only date/instant/range/cancel rows, the same fenced transaction and semantic receipt replay.                                                                                                                                                                                                                                            | Owner choices are settled. The private contract/storage/projection slice passes local verification; live datetime grounding, ingest generation, calendar UI and suggestion freshness remain separate gates.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Nodemailer declaration compatibility                              | No action. Existing `skipLibCheck: true` in `tsconfig.base.json` and the current installed dependency tree pass `bun run typecheck`; the declaration patch is declined.                                                                                                                                                                                                                                                                                                                                                                                    | Recheck typecheck after future dependency changes; do not add another flag or patch for a passing gate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| iOS schema-v4 Simulator build (historical)                        | Rebuilt the then-current-source XCFramework with `gomobile bind -target=ios,iossimulator`, producing the combined arm64/x86_64 Simulator slice already named by CocoaPods. No generated-script edit was needed.                                                                                                                                                                                                                                                                                                                                            | Signed Release build/install/launch passed on iOS 26.5 Simulator; read-only checks then found local schema version 4 in all three connector DBs. Later schema v5 and Chats UI checks are in the [ledger](ledger.md). This is startup/migration proof without a linked source account. [v4 evidence](../research/2026-09-30T02-54-33.ios-schema-v4-no-patch-simulator-proof.md).                                                                                                                                                                                                                                                                                          |
+| SMTP endpoint and authorized sender for real account verification | Use the in-plan vendor-neutral SMTP adapter; provide an endpoint/account and sender identity whose actual allowance is verified at $0. Keep the server strict-configured and run a real verification/reset delivery proof only after those inputs exist.                                                                                                                                                                                                                                                                                                   | The adapter, strict startup config and mounted control handler pass local tests and a built loopback smoke. No SMTP credential or sender is configured; no real mail was sent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Pilot grant activation workflow                                   | Use the private verified-user operator command for a selected account and grant ID after reviewing the actual recipient.                                                                                                                                                                                                                                                                                                                                                                                                                                   | The command and four local tests pass, including grant consumption by existing group creation; no real grant has been issued.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Live Turso tenant provisioning                                    | Prefer local tests. C80 permits Turso use when needed without an application free-tier preflight; before any live operation, keep the explicit no-spend boundary and inspect the exact account/resource action.                                                                                                                                                                                                                                                                                                                                            | The ignored `.env` currently names only the group token, with no `TURSO_ORGANIZATION` or `TURSO_GROUP` slug. Read-only token/CLI checks could not establish the actual account plan or overage setting; no new database was created. The prior disposable S1-06 proof remains historical. [Current preflight](../research/2026-09-30T08-58-08.turso-no-spend-preflight.md).                                                                                                                                                                                                                                                                                              |
 
 Real source accounts, physical devices, Android Simulator, Fly worker reset and external distribution are evidence or scheduled gates, not silent defaults or decisions made by this implementation.
 
-| Gate | Current state / next evidence |
-| --- | --- |
-| Real source accounts | User is obtaining WhatsApp, Instagram and Messenger test accounts. Code issuance/linking, history/send/media and network capability remain unverified. Continue synthetic/local work. |
-| AI suggestion inference verification | C81–C83 remove the provider-choice, testing-retention and $0 model-test blockers. One bounded synthetic call through the private OpenAI Responses adapter returned a schema-valid Luna reply. Model access/request shape is proved for that case; multilingual quality, full-workflow economics and the live product path remain unproven. Continue within the shared US$5 allowance, with the implementation chat as the sole paid-call owner. Continue independent source/history, storage, authorization and UI work. No canned production suggestions, model fallback or source/ingest/publication bypass follows from successful inference. |
-| Operator pilot grant | Entitlement is server-authorized and explicitly operator-issued. The verified-user grant command and local tests pass; select the actual recipient before any real grant is issued. No self-grant or client bypass. |
-| Tenant provisioning | New groups remain `provisioning` until their owner's DB identity, access and required migrations are verified. Retry/reconcile one operation per tenant, reuse the same tenant DB across groups and fence late completion after revocation. Local DB composition is proof only; production Turso provisioning remains separate. |
-| Auth and email | Better Auth verification/reset/session tests, Nodemailer adapter tests and built control loopback smoke pass. A signed iOS 26.5 Release Simulator app signed in a disposable locally verified account, retained the SecureStore session through relaunch, created a pilot-granted `provisioning` group and reopened its selection. Email sign-in no longer requests Expo's browser authorization proxy. Current root typecheck passes with the existing `skipLibCheck` setting. Real verification/reset email, hosted control and physical-device storage remain unverified. |
-| Fly reset | C73 punts Fly provisioning. Local ingest tests cannot prove whole-Machine exclusive reservations, terminal worker/volume destruction or clean replacement. Do not treat a local worker as accepted production ingest. |
-| Identity and source revisions | Contract keys and tenant schema distinguish parent, absent part and explicit-empty part. Conditional local storage tests pass, but the live Go event page still lacks stable event/revision provenance and the source-specific chronology normalizer. A changed operation ID can reapply the same opaque revision. Keep the kernel internal until the pinned connector event contract and replay rule are proved. Migration 004 rejects populated legacy source references and needs a mapped rollout if such a database exists. |
-| Native send/history | The pinned BridgeV2 queue intercepts every body beginning `!bridge` as a command before portal dispatch; the embedded owner lacks `Commands`. C78 declines a dependency patch. A synthetic exported-portal fixture delivers literal text and maps a successful send, but also accepts a foreign event room and can report success after mapping persistence fails; `Internal()` is deprecated and omits outer queue serialization. The local outbox's persisted source transaction ID must be encoded in the Mautrix network-transaction event ID before dispatch. Exact replies, concurrent echo, shutdown and uncertain outcome remain open, with no real source send. `ManualBackfill` fixtures lose same-time and multipart history; current WhatsApp/Messenger fetch paths also have source-side loss/cleanup risks. Keep app history checkpoints disabled and coverage unknown until a network-specific replayable route passes fixtures and source-account proof. |
-| Messenger sign-in abort | The iOS 26.5 Release app presents Instagram credentials and cancels locally, but starting the pinned Messenger Lite iOS flow twice aborted the app. Captured simulator stderr shows `BloksScriptLiteral.Value` called on a nil receiver from `Interpreter.Evaluate` at `mautrix-meta@v0.2609.0/pkg/messagix/bloks/interp.go:778`, while `MetaNativeLogin.Start` evaluates the first Messenger Bloks response. C78 declines the dependency guard. The Android Lite flow shares that native process; cookie login changes credential UX/custody and requires separate review. Do not claim Messenger initiation/linking acceptance or submit real credentials through this path until a safe flow is proved. |
-| Shared suggestion identity | Owner binding tuples route owner data; they do not prove two source accounts share a conversation or message identity. Resolve a versioned connector-backed conversation/message target before group cache publication. Unknown cross-account group-chat identity returns unavailable for that target, without publishing account-specific variants. Pinned connector fixtures and real-account proof must establish any normalization rule; no user decision is needed. |
-| Ordered source-to-cache invalidation | Control migration 007 and the private barrier purge affected group caches before a conditional tenant source mutation, and pending barriers deny reserve/publish/read. Reserve before evidence and retain that reservation through publication. Local restart/replay, concurrent preparation and receipt-present crash settlement pass. A failed or ambiguous source write without a matching receipt remains pending; add a terminal writer-fenced abort/handoff rule, route every cache-relevant mutation through the barrier, and prove hosted ordering before a public route uses it. Local proof does not authorize live source writes. |
-| Group memory coverage | The current one-assignment browser reports assigned versus ready/available chats and fences access/readiness changes. A terminal ready-page with unavailable chats is incomplete coverage. It is not group-wide ranked retrieval; AI publication must revalidate source/memory dependencies and report fair candidate coverage. Tenant handle lifetime, time/byte/citation limits and remote failures remain proof gates. |
-| iOS/Android/device | Current validation is iOS Simulator only. Record Android Simulator and all physical-device acceptance for later sprints; Android stays in MVP. Debug link, protected-file custody and background notifications remain open. |
-| H01 migration v4 iOS refresh (historical) | Closed for its iOS Simulator startup checkpoint. At that checkpoint `go test ./...` passed; a regenerated combined-slice XCFramework matched unchanged CocoaPods outputs. Signed Release build/install/launch passed on iOS 26.5, and all three protected local connector DBs reported schema version 4. A later [ledger](ledger.md) checkpoint records schema v5 and the Chats UI build. No real-source history page or physical-device custody proof follows. [v4 evidence](../research/2026-09-30T02-54-33.ios-schema-v4-no-patch-simulator-proof.md). |
-| Release | C75 source/notice review remains before external distribution, with any earlier applicable obligation a stop gate. Internal tests only. |
+| Gate                                      | Current state / next evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Real source accounts                      | User is obtaining WhatsApp, Instagram and Messenger test accounts. Code issuance/linking, history/send/media and network capability remain unverified. Continue synthetic/local work.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| AI suggestion inference verification      | C81–C83 remove the provider-choice, testing-retention and $0 model-test blockers. One bounded synthetic call through the private OpenAI Responses adapter returned a schema-valid Luna reply. Model access/request shape is proved for that case; multilingual quality, full-workflow economics and the live product path remain unproven. Continue within the shared US$5 allowance, with the implementation chat as the sole paid-call owner. Continue independent source/history, storage, authorization and UI work. No canned production suggestions, model fallback or source/ingest/publication bypass follows from successful inference.                                                                                                                                                                                                                                                                                                                         |
+| Operator pilot grant                      | Entitlement is server-authorized and explicitly operator-issued. The verified-user grant command and local tests pass; select the actual recipient before any real grant is issued. No self-grant or client bypass.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Tenant provisioning                       | New groups remain `provisioning` until their owner's DB identity, access and required migrations are verified. Retry/reconcile one operation per tenant, reuse the same tenant DB across groups and fence late completion after revocation. Local DB composition is proof only; production Turso provisioning remains separate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Auth and email                            | Better Auth verification/reset/session tests, Nodemailer adapter tests and built control loopback smoke pass. A signed iOS 26.5 Release Simulator app signed in a disposable locally verified account, retained the SecureStore session through relaunch, created a pilot-granted `provisioning` group and reopened its selection. Email sign-in no longer requests Expo's browser authorization proxy. Current root typecheck passes with the existing `skipLibCheck` setting. Real verification/reset email, hosted control and physical-device storage remain unverified.                                                                                                                                                                                                                                                                                                                                                                                             |
+| Fly reset                                 | C73 punts Fly provisioning. Local ingest tests cannot prove whole-Machine exclusive reservations, terminal worker/volume destruction or clean replacement. Do not treat a local worker as accepted production ingest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Identity and source revisions             | Contract keys and tenant schema distinguish parent, absent part and explicit-empty part. Conditional local storage tests pass, but the live Go event page still lacks stable event/revision provenance and the source-specific chronology normalizer. A changed operation ID can reapply the same opaque revision. Keep the kernel internal until the pinned connector event contract and replay rule are proved. Migration 004 rejects populated legacy source references and needs a mapped rollout if such a database exists.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Native send/history                       | The pinned BridgeV2 queue intercepts every body beginning `!bridge` as a command before portal dispatch; the embedded owner lacks `Commands`. C78 declines a dependency patch. A synthetic exported-portal fixture delivers literal text and maps a successful send, but also accepts a foreign event room and can report success after mapping persistence fails; `Internal()` is deprecated and omits outer queue serialization. The local outbox's persisted source transaction ID must be encoded in the Mautrix network-transaction event ID before dispatch. Exact replies, concurrent echo, shutdown and uncertain outcome remain open, with no real source send. `ManualBackfill` fixtures lose same-time and multipart history; current WhatsApp/Messenger fetch paths also have source-side loss/cleanup risks. Keep app history checkpoints disabled and coverage unknown until a network-specific replayable route passes fixtures and source-account proof. |
+| Messenger sign-in abort                   | The iOS 26.5 Release app presents Instagram credentials and cancels locally, but starting the pinned Messenger Lite iOS flow twice aborted the app. Captured simulator stderr shows `BloksScriptLiteral.Value` called on a nil receiver from `Interpreter.Evaluate` at `mautrix-meta@v0.2609.0/pkg/messagix/bloks/interp.go:778`, while `MetaNativeLogin.Start` evaluates the first Messenger Bloks response. C78 declines the dependency guard. The Android Lite flow shares that native process; cookie login changes credential UX/custody and requires separate review. Do not claim Messenger initiation/linking acceptance or submit real credentials through this path until a safe flow is proved.                                                                                                                                                                                                                                                               |
+| Shared suggestion identity                | Owner binding tuples route owner data; they do not prove two source accounts share a conversation or message identity. Resolve a versioned connector-backed conversation/message target before group cache publication. Unknown cross-account group-chat identity returns unavailable for that target, without publishing account-specific variants. Pinned connector fixtures and real-account proof must establish any normalization rule; no user decision is needed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Ordered source-to-cache invalidation      | Control migration 007 and the private barrier purge affected group caches before a conditional tenant source mutation, and pending barriers deny reserve/publish/read. Reserve before evidence and retain that reservation through publication. Local restart/replay, concurrent preparation and receipt-present crash settlement pass. A failed or ambiguous source write without a matching receipt remains pending; add a terminal writer-fenced abort/handoff rule, route every cache-relevant mutation through the barrier, and prove hosted ordering before a public route uses it. Local proof does not authorize live source writes.                                                                                                                                                                                                                                                                                                                             |
+| Group memory coverage                     | The current one-assignment browser reports assigned versus ready/available chats and fences access/readiness changes. A terminal ready-page with unavailable chats is incomplete coverage. It is not group-wide ranked retrieval; AI publication must revalidate source/memory dependencies and report fair candidate coverage. Tenant handle lifetime, time/byte/citation limits and remote failures remain proof gates.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| iOS/Android/device                        | Current validation is iOS Simulator only. Record Android Simulator and all physical-device acceptance for later sprints; Android stays in MVP. Debug link, protected-file custody and background notifications remain open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| H01 migration v4 iOS refresh (historical) | Closed for its iOS Simulator startup checkpoint. At that checkpoint `go test ./...` passed; a regenerated combined-slice XCFramework matched unchanged CocoaPods outputs. Signed Release build/install/launch passed on iOS 26.5, and all three protected local connector DBs reported schema version 4. A later [ledger](ledger.md) checkpoint records schema v5 and the Chats UI build. No real-source history page or physical-device custody proof follows. [v4 evidence](../research/2026-09-30T02-54-33.ios-schema-v4-no-patch-simulator-proof.md).                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Release                                   | C75 source/notice review remains before external distribution, with any earlier applicable obligation a stop gate. Internal tests only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 The first local milestone is control-domain authorization plus the synthetic composition path. It can be reviewed with ordinary Bun tests while auth/provider/source/Fly proofs are tracked independently.
