@@ -20,7 +20,7 @@ Current local checkpoint after bounded older Chats index paging: 214 tests, 1528
 
 C85's approved offline WhatsApp fixture now passes through the real pinned connector with synthetic saved-device state. The `localmatrix` and `mobile` suites passed independently after adding it. Exact account/portal/message routing, raw versus persisted source timestamp and durable account-scoped storage are proved for that synthetic ordinary event; production original-time admission and authentic source chronology remain separate. [Execution and command](../research/2026-09-30T08-39-47.whatsapp-offline-event-fixture-seam.md).
 
-C84 replaces the proposed memory fact-effective date with ingest-generated linked calendar history. The companion table's range, cancellation, timezone, receipt and migration contract is under planning review; no calendar application code is implemented yet. Source-day provenance and mentioned calendar time remain distinct.
+C84 replaces the proposed memory fact-effective date with ingest-generated linked calendar history. C86/C87 preserve date-only entries labelled “time unspecified” and require explicit timezone evidence for timed entries. [Plan 008](008-ingest-calendar-history.md) specifies the reviewed private contract, range/cancellation history, semantic receipt replay, migration and projections, with cache freshness and live extraction remaining gated. Private implementation is in progress; no calendar acceptance is claimed yet. Source-day provenance and mentioned calendar time remain distinct.
 
 For focused inspection:
 
