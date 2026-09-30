@@ -35,6 +35,10 @@ const NonnegativeCount = type("number.integer >= 0").atMost(
   Number.MAX_SAFE_INTEGER,
 );
 
+const OriginalMessageTime = type("string.date.iso").matching(
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{0,8}[1-9])?Z$/,
+);
+
 export const LinkedAccountPage = type({
   "+": "reject",
   version: "1",
@@ -69,22 +73,36 @@ export const LocalConnectorEvent = type({
     network: SourceNetwork,
     status: "'connected' | 'reconnecting' | 'disconnected' | 'failed'",
   })
-  .or({
-    "+": "reject",
-    version: "1",
-    kind: "'message'",
-    sequence: LocalSequence,
-    eventId: OpaqueId,
-    connectionId: OpaqueId,
-    generation: OpaqueId,
-    source: SourceMessageRef,
-    senderId: OpaqueId,
-    sourceTimestamp: "string.date.iso",
-    "observedAt?": "string.date.iso",
-    text: LocalText,
-    "replyTo?": SourceMessageRef,
-    "mediaHandle?": OpaqueId,
-  })
+  .or(
+    type({
+      "+": "reject",
+      version: "1",
+      kind: "'message'",
+      sequence: LocalSequence,
+      eventId: OpaqueId,
+      connectionId: OpaqueId,
+      generation: OpaqueId,
+      source: SourceMessageRef,
+      senderId: OpaqueId,
+      sourceTimestamp: "string.date.iso",
+      "observedAt?": "string.date.iso",
+      text: LocalText,
+      "replyTo?": SourceMessageRef,
+      "mediaHandle?": OpaqueId,
+      "originalMessageAt?": OriginalMessageTime,
+    }).narrow(
+      (
+        event: r<{
+          source: { chat: { network: string } };
+          sourceTimestamp: string;
+          originalMessageAt?: string;
+        }>,
+      ) =>
+        event.originalMessageAt === undefined ||
+        (event.source.chat.network === "whatsapp" &&
+          event.originalMessageAt === event.sourceTimestamp),
+    ),
+  )
   .or({
     "+": "reject",
     version: "1",

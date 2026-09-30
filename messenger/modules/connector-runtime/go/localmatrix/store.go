@@ -141,20 +141,21 @@ type SendOutboxRecord struct {
 }
 
 type InboundMessage struct {
-	Network        string
-	AccountID      string
-	PortalID       string
-	ReceiverID     string
-	MessageID      string
-	PartID         string
-	RevisionID     string
-	SenderID       string
-	SourceTime     time.Time
-	Text           string
-	ReplyToID      string
-	ReplyToPartID  *string
-	MediaHandle    string
-	SourceEvidence *SourceEditEvidence
+	Network           string
+	AccountID         string
+	PortalID          string
+	ReceiverID        string
+	MessageID         string
+	PartID            string
+	RevisionID        string
+	SenderID          string
+	SourceTime        time.Time
+	OriginalMessageAt *time.Time
+	Text              string
+	ReplyToID         string
+	ReplyToPartID     *string
+	MediaHandle       string
+	SourceEvidence    *SourceEditEvidence
 }
 
 type LocalMessage struct {
@@ -827,6 +828,16 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if message.ReplyToPartID != nil && message.ReplyToID == "" {
 		return "", errors.New("reply part lacks a source message")
 	}
+	var originalMessageAt *string
+	if message.OriginalMessageAt != nil {
+		original := message.OriginalMessageAt.UTC()
+		if message.Network != "whatsapp" || (message.RevisionID != "" && message.RevisionID != "0") ||
+			message.SourceEvidence != nil || original.IsZero() || !original.Equal(message.SourceTime) {
+			return "", errors.New("original timestamp lacks ordinary WhatsApp evidence")
+		}
+		encoded := original.Format(time.RFC3339Nano)
+		originalMessageAt = &encoded
+	}
 	if evidence := message.SourceEvidence; evidence != nil {
 		count, err := strconv.ParseInt(evidence.Token, 10, 64)
 		if evidence.Family != "messenger_ls_edit" || err != nil || count <= 0 ||
@@ -856,13 +867,13 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	insertResult, err := txn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO local_event (
 			event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
-			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
 		message.Text, message.ReplyToID, message.ReplyToPartID,
-		message.MediaHandle)
+		message.MediaHandle, originalMessageAt)
 	if err != nil {
 		return "", fmt.Errorf("persist local event: %w", err)
 	}
@@ -873,13 +884,14 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	var saved LocalMessage
 	var savedTime string
 	var savedReplyPart sql.NullString
+	var savedOriginal sql.NullString
 	err = txn.QueryRowContext(ctx, `
-		SELECT sequence, event_id, sender_id, source_time, text, reply_to_id, reply_to_part_id, media_handle
+		SELECT sequence, event_id, sender_id, source_time, text, reply_to_id, reply_to_part_id, media_handle, original_message_at
 		FROM local_event WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=?
 			AND message_id=? AND part_id=? AND revision_id=?
 	`, parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6]).Scan(
 		&saved.Sequence, &saved.EventID, &saved.SenderID, &savedTime, &saved.Text,
-		&saved.ReplyToID, &savedReplyPart, &saved.MediaHandle)
+		&saved.ReplyToID, &savedReplyPart, &saved.MediaHandle, &savedOriginal)
 	if err != nil {
 		return "", fmt.Errorf("read local event: %w", err)
 	}
@@ -914,6 +926,24 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 		savedFamily != message.SourceEvidence.Family || savedToken != message.SourceEvidence.Token {
 		return "", errors.New("conflicting replay of source edit evidence")
 	}
+	if savedOriginal.Valid {
+		if message.Network != "whatsapp" || (message.RevisionID != "" && message.RevisionID != "0") ||
+			message.SourceEvidence != nil || savedOriginal.String != savedTime ||
+			(originalMessageAt != nil && savedOriginal.String != *originalMessageAt) {
+			return "", errors.New("conflicting replay of original message time")
+		}
+	} else if originalMessageAt != nil {
+		result, updateErr := txn.ExecContext(ctx, `
+			UPDATE local_event SET original_message_at=? WHERE event_id=? AND original_message_at IS NULL
+		`, *originalMessageAt, eventID)
+		if updateErr != nil {
+			return "", fmt.Errorf("bind original message time: %w", updateErr)
+		}
+		changed, updateErr := result.RowsAffected()
+		if updateErr != nil || changed != 1 {
+			return "", errors.New("original message time changed before binding")
+		}
+	}
 	if err = txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit local event: %w", err)
 	}
@@ -927,7 +957,7 @@ func (store *Store) ReadEvents(ctx context.Context, network, accountID string, a
 	rows, err := store.db.QueryContext(ctx, `
 		SELECT sequence, event_id, network, account_id, portal_id, receiver_id,
 			message_id, part_id, revision_id, sender_id, source_time, observed_at,
-			text, reply_to_id, reply_to_part_id, media_handle
+			text, reply_to_id, reply_to_part_id, media_handle, original_message_at
 		FROM local_event WHERE network=? AND account_id=? AND sequence>?
 		ORDER BY sequence LIMIT ?
 	`, network, accountID, after, limit)
@@ -944,7 +974,7 @@ func (store *Store) ReadRecentEvents(ctx context.Context, network, accountID str
 	query := `
 		SELECT sequence, event_id, network, account_id, portal_id, receiver_id,
 			message_id, part_id, revision_id, sender_id, source_time, observed_at,
-			text, reply_to_id, reply_to_part_id, media_handle
+			text, reply_to_id, reply_to_part_id, media_handle, original_message_at
 		FROM local_event WHERE network=? AND account_id=?`
 	args := []any{network, accountID}
 	if before > 0 {
@@ -968,10 +998,11 @@ func scanLocalEvents(rows *sql.Rows, capacity int) ([]LocalMessage, error) {
 		var sourceTime string
 		var observedAt sql.NullString
 		var replyPart sql.NullString
+		var originalMessageAt sql.NullString
 		if err := rows.Scan(&item.Sequence, &item.EventID, &item.Network, &item.AccountID,
 			&item.PortalID, &item.ReceiverID, &item.MessageID, &item.PartID,
 			&item.RevisionID, &item.SenderID, &sourceTime, &observedAt, &item.Text,
-			&item.ReplyToID, &replyPart, &item.MediaHandle); err != nil {
+			&item.ReplyToID, &replyPart, &item.MediaHandle, &originalMessageAt); err != nil {
 			return nil, fmt.Errorf("scan local event: %w", err)
 		}
 		if replyPart.Valid {
@@ -982,6 +1013,15 @@ func scanLocalEvents(rows *sql.Rows, capacity int) ([]LocalMessage, error) {
 			return nil, fmt.Errorf("parse source timestamp: %w", err)
 		}
 		item.SourceTime = parsedTime
+		if originalMessageAt.Valid {
+			original, parseErr := time.Parse(time.RFC3339Nano, originalMessageAt.String)
+			if parseErr != nil || original.IsZero() || original.UTC().Format(time.RFC3339Nano) != originalMessageAt.String ||
+				!original.Equal(item.SourceTime) || item.Network != "whatsapp" ||
+				(item.RevisionID != "" && item.RevisionID != "0") {
+				return nil, errors.New("invalid stored original message time")
+			}
+			item.OriginalMessageAt = &original
+		}
 		if observedAt.Valid {
 			observed, parseErr := time.Parse(time.RFC3339Nano, observedAt.String)
 			if parseErr != nil {

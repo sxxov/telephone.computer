@@ -263,3 +263,39 @@ test("recent event reader enforces the requested event count", async () => {
     readRecentConnectorEvents(connection, "account-a", null, 1),
   ).rejects.toThrow();
 });
+
+test("recent event reader preserves and validates optional original message time", async () => {
+  const timestamp = "2026-09-30T08:00:00.123456789Z";
+  const event = messageEvent("8", {
+    sourceTimestamp: timestamp,
+    originalMessageAt: timestamp,
+  });
+  setNativeResponse(recentPage([event]));
+  const page = await readRecentConnectorEvents(
+    connection,
+    "account-a",
+    null,
+    10,
+  );
+  expect(page.events[0]).toMatchObject({ originalMessageAt: timestamp });
+
+  const changedFraction = {
+    ...event,
+    originalMessageAt: "2026-09-30T08:00:00.123456788Z",
+  };
+  const otherNetwork = {
+    ...event,
+    source: {
+      ...event.source,
+      chat: { ...event.source.chat, network: "instagram" },
+    },
+  };
+  for (const invalidEvent of [changedFraction, otherNetwork]) {
+    setNativeRawResponse(
+      JSON.stringify({ ...recentPage([]), events: [invalidEvent] }),
+    );
+    await expect(
+      readRecentConnectorEvents(connection, "account-a", null, 10),
+    ).rejects.toThrow();
+  }
+});

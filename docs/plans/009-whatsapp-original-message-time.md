@@ -1,6 +1,6 @@
 # WhatsApp original message time — C85 continuation
 
-Status: **reviewed conventional private native slice under C72/C77; implementation follows the calendar checkpoint**. Prepared 2026-09-30, Asia/Kuala_Lumpur. The implementation pilot consulted the senior research buddy, then the planning sibling agreed this exact scope and first-known enrichment semantics. No owner decision remains. Read [plan 006](006-sprint-continuation-to-suggestions.md), [current decisions](../requirements/decisions.md) and the [C85 routing fixture](../research/2026-09-30T08-39-47.whatsapp-offline-event-fixture-seam.md).
+Status: **private native slice implemented; offline, Hermes and normal iOS Simulator schema 6 checks pass**. Prepared and verified 2026-09-30, Asia/Kuala_Lumpur under C72/C77. The implementation pilot consulted the senior research buddy, then the planning sibling agreed this exact scope and first-known enrichment semantics. No owner decision remains. Read [plan 006](006-sprint-continuation-to-suggestions.md), [current decisions](../requirements/decisions.md) and the [C85 routing fixture](../research/2026-09-30T08-39-47.whatsapp-offline-event-fixture-seam.md).
 
 ## Scope and provenance
 
@@ -67,8 +67,29 @@ Check the affected row count. Never change event ID, sequence, `source_time`, `o
 - Real offline callback qualifies; every edit/history/unavailable/newsletter marker and raw/wrapped/meta scope/time mismatch stays unknown. Test actual portal/account normalization with the captured real event; don't build a fake wrapper whose unexported client is absent and then call `GetPortalKey`.
 - Migration 5→6 preserves old rows; exact replay enriches NULL once, preserves known on missing input, rejects known conflict and leaves sequence/observed time unchanged. A changed body must not enrich metadata before rejecting replay.
 - Forward and recent projections expose the same optional field only on ordinary WhatsApp messages. Exact page bytes still include the field and cursors remain at the last included event. Contract checks preserve fractions and reject cross-network/edit fields.
-- Regenerated iOS framework, signed Release launch and local schema6 metadata are Simulator proof only. New optional schema validation needs the selected Hermes check. Account linking, source chronology, sending/history and physical storage remain unverified.
+- Regenerated iOS framework, signed Release launch, local schema 6 metadata and the selected optional-schema Hermes check pass on the Simulator only. Account linking, source chronology, sending/history and physical storage remain unverified.
 
 **Enrichment delivery gate:** a NULL→known update does not advance event sequence or cause `ReadEvents` to re-emit a row to a consumer already past it. An explicit reread exposes the latest metadata. Live ingestion must separately define rediscovery/enrichment delivery before depending on this value; this slice adds no outbox, sequence bump or notification workaround.
 
 **Server admission gate:** preserve native RFC3339Nano fractions. The server's millisecond normalized source contract is separate; no live upsert/canonicalization caller is added here. Source revision/replay normalization, whole-history acceptance, ordered cache barriers and cross-account suggestion identity remain the existing gates in plan 006. No calendar generation or AI freshness claim follows from the optional native field.
+
+## Selected Hermes validation harness
+
+Senior review confirmed the existing generated Xcode bundle phase honors `ENTRY_FILE`; a separate temporary test bundle is conventional local validation. Use ignored `docs/scratch/native-original-time-hermes.jsx` inside the repository watch root, importing the real `LocalConnectorEvent`, Expo registration, React Native text/view and the normal `messenger/App`. The harness checks `globalThis.HermesInternal`, one valid nine-digit UTC WhatsApp value, absence, and rejection of unequal fractions, offsets, null, another network and a changed event. Render a visible pass/fail marker alongside the normal App, with no provider or source call.
+
+```js
+const known = { ...ordinary, originalMessageAt: ordinary.sourceTimestamp };
+if (!globalThis.HermesInternal || !LocalConnectorEvent.allows(known)) {
+  throw new Error("Hermes original-time fixture failed");
+}
+```
+
+Build the separate signed Release Simulator bundle using the standard `ENTRY_FILE` override, install and inspect its marker, then clear the override and rebuild/install/launch the normal `messenger/index.ts` bundle. Keep the scratch artifact ignored; do not change Metro, generated scripts, native methods, dependencies or production UI for this check. If the entry cannot resolve through existing watch roots, retain the optional-branch Hermes gate instead of patching configuration. This is synthetic contract evidence, not linked-account or authentic source-time proof.
+
+## Executed local checkpoint
+
+- Full offline `go test ./... -count=1 -timeout=60s` passes both native packages using Go 1.27.1 and the temporary pinned module cache. Canonical Bun suite passes 246 tests/1765 assertions across 44 files; strict lint, root/mobile typecheck, six lint tests/192 assertions, formatting, diff checks and contracts/backend builds pass. Existing built backend smoke passes 1 test/5 assertions with local socket access. Senior review found no concrete blocking defect.
+- Rebuilt the combined Apple framework with the existing `gomobile bind -target=ios,iossimulator` command. It contains `ios-arm64_x86_64-simulator` and `ios-arm64`, matching unchanged CocoaPods outputs. Early offline attempts lacked full transitive module metadata; gomobile swallowed the `go list` failure and created an empty temporary module. Hydrating the public pinned graph and allowing the normal temporary-module metadata resolution fixed the build without a source or generated-script patch. `go.sum` gains only 24 checksums for already selected transitive modules; `go.mod` is unchanged.
+- Signed Release harness build installed/launched on iOS 26.5 Simulator `E3B3901E-53F6-4523-BD8F-3720FE30AD52`. Accessibility and screenshot showed **Hermes original time PASS: 2 valid / 5 invalid**. The nine-digit valid/absent values and five rejection cases executed on Hermes; no linked source account was involved.
+- Rebuilt with normal `messenger/index.ts`, reinstalled and launched process 36298. Accessibility shows normal Chats, Connections ready, zero loaded accounts and no harness marker. The refreshed app container differs after reinstall; read-only schema queries in that current container return local version 6 and `original_message_at` present for WhatsApp, Instagram and Messenger. No account/message rows were inspected. The normal app remains installed.
+- Scratch harness and framework outputs remain ignored. No paid provider request, Turso resource, Fly operation, source connection/send, Android Simulator or physical-device proof was added. Enrichment rediscovery, server precision normalization, authentic chronology and live calendar generation/freshness remain the gates above.

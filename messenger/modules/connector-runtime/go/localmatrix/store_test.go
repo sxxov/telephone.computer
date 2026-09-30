@@ -111,6 +111,89 @@ func TestLocalEventPersistsAndReplaysWithoutCrossAccountReads(t *testing.T) {
 	}
 }
 
+func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "original-message-at-migration.db")
+	open := func() (*sql.DB, *Store) {
+		db, err := sql.Open("sqlite3", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db.SetMaxOpenConns(1)
+		store, err := NewStore(ctx, db)
+		if err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		return db, store
+	}
+
+	db, store := open()
+	message := InboundMessage{
+		Network: "whatsapp", AccountID: "owner-a", PortalID: "chat-a", ReceiverID: "owner-a",
+		MessageID: "legacy-message", RevisionID: "0", SenderID: "peer-a",
+		SourceTime: time.Date(2026, 9, 29, 8, 0, 0, 123456789, time.UTC), Text: "legacy payload",
+	}
+	eventID, err := store.SaveInbound(ctx, message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sequence int64
+	var sourceTime, observedAt, text string
+	if err := db.QueryRowContext(ctx, `SELECT sequence,source_time,observed_at,text
+		FROM local_event WHERE event_id=?`, eventID).Scan(&sequence, &sourceTime, &observedAt, &text); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	legacyDB, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyDB.SetMaxOpenConns(1)
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN original_message_at`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v5 event shape: %v", err)
+	}
+	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=5`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v5 schema version: %v", err)
+	}
+	if err := legacyDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, store = open()
+	defer db.Close()
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 6 {
+		t.Fatalf("migrated local schema version = %d, %v; want 6", version, err)
+	}
+	var originalMessageAt sql.NullString
+	var migratedSequence int64
+	var migratedSourceTime, migratedObservedAt, migratedText string
+	if err := db.QueryRowContext(ctx, `SELECT sequence,source_time,observed_at,text,original_message_at
+		FROM local_event WHERE event_id=?`, eventID).Scan(
+		&migratedSequence, &migratedSourceTime, &migratedObservedAt, &migratedText, &originalMessageAt); err != nil {
+		t.Fatal(err)
+	}
+	if originalMessageAt.Valid || migratedSequence != sequence || migratedSourceTime != sourceTime ||
+		migratedObservedAt != observedAt || migratedText != text {
+		t.Fatalf("v5 event changed during migration: sequence=%d source=%q observed=%q text=%q original=%v",
+			migratedSequence, migratedSourceTime, migratedObservedAt, migratedText, originalMessageAt)
+	}
+	events, err := store.ReadEvents(ctx, "whatsapp", "owner-a", 0, 10)
+	if err != nil || len(events) != 1 || events[0].EventID != eventID || events[0].OriginalMessageAt != nil {
+		t.Fatalf("migrated legacy event should retain unknown original time: %+v, %v", events, err)
+	}
+	recent, err := store.ReadRecentEvents(ctx, "whatsapp", "owner-a", 0, 10)
+	if err != nil || len(recent) != 1 || recent[0].EventID != eventID || recent[0].OriginalMessageAt != nil {
+		t.Fatalf("recent migrated legacy event should retain unknown original time: %+v, %v", recent, err)
+	}
+}
+
 func TestObservedAtPreservesFirstObservationAcrossReplayRestartAndAccounts(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "observed-at.db")

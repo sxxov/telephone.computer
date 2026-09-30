@@ -176,6 +176,38 @@ func recentTestRow(sequence int64, text, revision string, observedAt *time.Time)
 	}
 }
 
+func TestProjectLocalEventOriginalMessageTimeIsQualifiedAndExact(t *testing.T) {
+	original := time.Date(2026, 9, 30, 8, 0, 0, 123456789, time.FixedZone("source", 5*60*60))
+	row := recentTestRow(7, "known WhatsApp time", "0", nil)
+	row.SourceTime = original
+	row.OriginalMessageAt = &original
+	projected := projectLocalEvent("whatsapp", "connection-a", "generation-a", row)
+	want := "2026-09-30T03:00:00.123456789Z"
+	if projected.Kind != "message" || projected.SourceTimestamp != want || projected.OriginalMessageAt != want {
+		t.Fatalf("qualified WhatsApp timestamps must match at nanosecond precision: %+v", projected)
+	}
+
+	unknown := recentTestRow(6, "unknown time", "0", nil)
+	encoded, err := json.Marshal(projectLocalEvent("whatsapp", "connection-a", "generation-a", unknown))
+	if err != nil || strings.Contains(string(encoded), `"originalMessageAt"`) {
+		t.Fatalf("unknown original time must be omitted: %s, %v", encoded, err)
+	}
+
+	changed := row
+	changed.RevisionID = "messenger_ls_edit:1"
+	encoded, err = json.Marshal(projectLocalEvent("whatsapp", "connection-a", "generation-a", changed))
+	if err != nil || strings.Contains(string(encoded), `"originalMessageAt"`) {
+		t.Fatalf("changed events must omit original message time: %s, %v", encoded, err)
+	}
+
+	otherNetwork := row
+	otherNetwork.Network = "instagram"
+	projected = projectLocalEvent("instagram", "connection-a", "generation-a", otherNetwork)
+	if projected.Kind != "message" || projected.SourceTimestamp == "" || projected.OriginalMessageAt != "" {
+		t.Fatalf("other networks must omit WhatsApp-only original time: %+v", projected)
+	}
+}
+
 func TestEncodeRecentEventPageBoundsFullSerializedWrapper(t *testing.T) {
 	row := recentTestRow(7, "", "0", nil)
 	baseline, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
@@ -190,6 +222,47 @@ func TestEncodeRecentEventPageBoundsFullSerializedWrapper(t *testing.T) {
 	row.Text += "x"
 	if _, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1); err == nil {
 		t.Fatal("first event exceeding full serialized page bound was accepted")
+	}
+}
+
+func TestEncodeRecentEventPageBoundsOriginalTimeAndByteCutCursor(t *testing.T) {
+	original := time.Date(2026, 9, 30, 8, 0, 0, 123456789, time.UTC)
+	row := recentTestRow(7, "", "0", nil)
+	row.SourceTime = original
+	row.OriginalMessageAt = &original
+	baseline, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Text = strings.Repeat("x", maxPageBytes-len(baseline))
+	exact, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
+	if err != nil || len(exact) != maxPageBytes {
+		t.Fatalf("full wrapper byte limit includes original time: size=%d, err=%v", len(exact), err)
+	}
+	row.Text += "x"
+	if _, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1); err == nil {
+		t.Fatal("original time bytes must count toward the full wrapper limit")
+	}
+
+	byteCutRows := []localmatrix.LocalMessage{
+		recentTestRow(20, strings.Repeat("a", 400_000), "0", nil),
+		recentTestRow(18, strings.Repeat("b", 400_000), "0", nil),
+		recentTestRow(17, strings.Repeat("c", 300_000), "0", nil),
+	}
+	for index := 1; index < len(byteCutRows); index++ {
+		byteCutRows[index].SourceTime = original
+		byteCutRows[index].OriginalMessageAt = &original
+	}
+	cut, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", byteCutRows, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page recentEventPage
+	if err := json.Unmarshal([]byte(cut), &page); err != nil || len(page.Events) != 2 || page.NextOlderThan != "18" || page.NextOlderThan != page.Events[1].Sequence {
+		t.Fatalf("byte cut cursor must follow last included original-time event: events=%d cursor=%q err=%v", len(page.Events), page.NextOlderThan, err)
+	}
+	if page.Events[1].OriginalMessageAt != original.Format(time.RFC3339Nano) || len(cut) > maxPageBytes {
+		t.Fatalf("byte-cut page omitted included metadata or exceeded bound: event=%+v size=%d", page.Events[1], len(cut))
 	}
 }
 

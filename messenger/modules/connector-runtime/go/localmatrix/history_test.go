@@ -65,8 +65,8 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 5 {
-		t.Fatalf("local schema version = %d, %v; want 5", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 6 {
+		t.Fatalf("local schema version = %d, %v; want 6", version, err)
 	}
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
@@ -77,7 +77,7 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 	}
 }
 
-func TestObservedAtV5MigrationKeepsLegacyV4RowNullAndReplayable(t *testing.T) {
+func TestV4ToV6MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "legacy-v4.db")
 	open := func() (*sql.DB, *Store) {
@@ -117,6 +117,10 @@ func TestObservedAtV5MigrationKeepsLegacyV4RowNullAndReplayable(t *testing.T) {
 		legacyDB.Close()
 		t.Fatalf("prepare v4 event shape: %v", err)
 	}
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN original_message_at`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v4 original-time shape: %v", err)
+	}
 	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=4`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v4 schema version: %v", err)
@@ -128,19 +132,19 @@ func TestObservedAtV5MigrationKeepsLegacyV4RowNullAndReplayable(t *testing.T) {
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 5 {
-		t.Fatalf("migrated local schema version = %d, %v; want 5", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 6 {
+		t.Fatalf("migrated local schema version = %d, %v; want 6", version, err)
 	}
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
-	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil {
-		t.Fatalf("legacy event observation should remain unknown: %+v, %v", legacyPage, err)
+	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {
+		t.Fatalf("legacy event times should remain unknown: %+v, %v", legacyPage, err)
 	}
 	if replayID, err := store.SaveInbound(ctx, message); err != nil || replayID != eventID {
 		t.Fatalf("legacy exact replay changed event identity: %q, %v", replayID, err)
 	}
 	afterReplay, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
-	if err != nil || len(afterReplay) != 1 || afterReplay[0].ObservedAt != nil {
-		t.Fatalf("legacy replay must not invent observation time: %+v, %v", afterReplay, err)
+	if err != nil || len(afterReplay) != 1 || afterReplay[0].ObservedAt != nil || afterReplay[0].OriginalMessageAt != nil {
+		t.Fatalf("legacy replay must not invent event times: %+v, %v", afterReplay, err)
 	}
 }
 

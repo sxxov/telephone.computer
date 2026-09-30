@@ -105,6 +105,61 @@ test("local event pages accept bounded source identity without Matrix IDs", () =
   ).toBe(false);
 });
 
+test("original message time is an exact UTC WhatsApp message timestamp", () => {
+  expect(LocalConnectorEvent.allows(message)).toBe(true);
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      sourceTimestamp: "2026-09-28T08:00:00.123456789Z",
+      originalMessageAt: "2026-09-28T08:00:00.123456789Z",
+    }),
+  ).toBe(true);
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      sourceTimestamp: "2026-09-28T08:00:00.12Z",
+      originalMessageAt: "2026-09-28T08:00:00.12Z",
+    }),
+  ).toBe(true);
+
+  for (const originalMessageAt of ["", null]) {
+    expect(LocalConnectorEvent.allows({ ...message, originalMessageAt })).toBe(
+      false,
+    );
+  }
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      originalMessageAt: "2026-09-28T08:00:00+00:00",
+    }),
+  ).toBe(false);
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      sourceTimestamp: "2026-09-28T08:00:00.123456789Z",
+      originalMessageAt: "2026-09-28T08:00:00.123456788Z",
+    }),
+  ).toBe(false);
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      source: {
+        ...message.source,
+        chat: { ...chat, network: "instagram" },
+      },
+      originalMessageAt: message.sourceTimestamp,
+    }),
+  ).toBe(false);
+  expect(
+    LocalConnectorEvent.allows({
+      ...message,
+      kind: "message_changed",
+      change: "edit",
+      originalMessageAt: message.sourceTimestamp,
+    }),
+  ).toBe(false);
+});
+
 test("recent event pages bind one account and return descending bounded sequences", () => {
   const recent = (sequence: string, messageId: string) => ({
     ...message,

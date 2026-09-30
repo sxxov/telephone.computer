@@ -7,7 +7,10 @@ import (
 
 	meta "go.mau.fi/mautrix-meta/pkg/connector"
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/whatsmeow/types/events"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 )
 
@@ -112,6 +115,28 @@ func TestSourceEditEvidence(t *testing.T) {
 			}
 			if got == nil || got.Family != tt.wantFamily || got.Token != tt.wantToken {
 				t.Fatalf("sourceEditEvidence() = %#v, want family %q token %q", got, tt.wantFamily, tt.wantToken)
+			}
+		})
+	}
+}
+
+func TestSourceOriginalMessageAtRejectsEarlyGuards(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		remote  bridgev2.RemoteEvent
+		network string
+		meta    *database.Message
+	}{
+		{name: "nil remote", network: "whatsapp"},
+		{name: "wrong remote type", remote: &simplevent.EventMeta{Type: bridgev2.RemoteEventMessage}, network: "whatsapp"},
+		{name: "wrong network", remote: &wa.WAMessageEvent{}, network: "instagram", meta: &database.Message{}},
+		{name: "nil metadata", remote: &wa.WAMessageEvent{}, network: "whatsapp"},
+		{name: "nil wrapper", remote: &wa.WAMessageEvent{MsgEvent: &events.Message{}}, network: "whatsapp", meta: &database.Message{}},
+		{name: "nil raw event", remote: &wa.WAMessageEvent{MessageInfoWrapper: &wa.MessageInfoWrapper{}}, network: "whatsapp", meta: &database.Message{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := sourceOriginalMessageAt(test.remote, test.network, test.meta); got != nil {
+				t.Fatalf("sourceOriginalMessageAt() = %s, want nil", got)
 			}
 		})
 	}

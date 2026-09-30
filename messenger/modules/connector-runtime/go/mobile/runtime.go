@@ -61,20 +61,21 @@ type sourceRef struct {
 }
 
 type pageEvent struct {
-	Version         int        `json:"version"`
-	Kind            string     `json:"kind"`
-	Sequence        string     `json:"sequence"`
-	EventID         string     `json:"eventId,omitempty"`
-	ConnectionID    string     `json:"connectionId"`
-	Generation      string     `json:"generation"`
-	Source          sourceRef  `json:"source"`
-	SenderID        string     `json:"senderId,omitempty"`
-	SourceTimestamp string     `json:"sourceTimestamp,omitempty"`
-	ObservedAt      string     `json:"observedAt,omitempty"`
-	Text            string     `json:"text"`
-	ReplyTo         *sourceRef `json:"replyTo,omitempty"`
-	MediaHandle     string     `json:"mediaHandle,omitempty"`
-	Change          string     `json:"change,omitempty"`
+	Version           int        `json:"version"`
+	Kind              string     `json:"kind"`
+	Sequence          string     `json:"sequence"`
+	EventID           string     `json:"eventId,omitempty"`
+	ConnectionID      string     `json:"connectionId"`
+	Generation        string     `json:"generation"`
+	Source            sourceRef  `json:"source"`
+	SenderID          string     `json:"senderId,omitempty"`
+	SourceTimestamp   string     `json:"sourceTimestamp,omitempty"`
+	OriginalMessageAt string     `json:"originalMessageAt,omitempty"`
+	ObservedAt        string     `json:"observedAt,omitempty"`
+	Text              string     `json:"text"`
+	ReplyTo           *sourceRef `json:"replyTo,omitempty"`
+	MediaHandle       string     `json:"mediaHandle,omitempty"`
+	Change            string     `json:"change,omitempty"`
 }
 
 type eventPage struct {
@@ -276,6 +277,9 @@ func projectLocalEvent(network, connectionID, generation string, row localmatrix
 		item.Kind = "message"
 		item.SenderID = row.SenderID
 		item.SourceTimestamp = row.SourceTime.UTC().Format(time.RFC3339Nano)
+		if network == "whatsapp" && row.Network == "whatsapp" && row.OriginalMessageAt != nil {
+			item.OriginalMessageAt = row.OriginalMessageAt.UTC().Format(time.RFC3339Nano)
+		}
 		item.MediaHandle = row.MediaHandle
 		if row.ReplyToID != "" {
 			item.ReplyTo = &sourceRef{Chat: chat, MessageID: row.ReplyToID, PartID: row.ReplyToPartID}
