@@ -71,6 +71,8 @@ Evidence is under ignored `docs/scratch/native-send-route-proof/`, including `ad
 
 ## Existing gates
 
+Senior/principal review retains the current configuration and Send gate. Unresolved alternatives are: A, reserved NUL with buffer0 plus reviewed reentry/source-ACK, outbox and drain semantics; B, reserved NUL with a positive buffer only alongside durable inbound disposition/ACK and shutdown protocols; C, an evidenced maintained public command-safe dispatch/completion API with a separately reviewed dependency decision. A prefix alone resolves none of the completion/reply/lifetime issues. No owner choice is useful before a complete adoptable application plan. Do not reject literal !bridge, enable buffer64 or use Internal/direct NetworkAPI as an intermediate product route.
+
 - Original source ACK/correlation, successful native send/reply, echo/order/restart behavior, real account restoration and source-level acceptance remain unproved.
 - No DraftStore owner binding or lifetime policy is changed here. No fake Send callback or placeholder suggestion generation is mounted.
 - Ingest normalization/account terminal receipts/Fly reset and group suggestion/cache authorization remain the separate gates recorded in Plans006/007/023. This route proof does not waive them.

@@ -2,7 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Kysely } from "kysely";
+import type {
+  Kysely,
+  KyselyPlugin,
+  PluginTransformQueryArgs,
+  PluginTransformResultArgs,
+} from "kysely";
 import {
   sourceParentKey,
   sourcePartKey,
@@ -15,7 +20,11 @@ import {
   TenantWriter,
   type TenantSchema,
 } from "../../packages/storage/src/tenant.js";
-import type { ConditionalSourceChange } from "../../packages/storage/src/source-change.js";
+import {
+  commitConditionalSourceChange,
+  normalizeConditionalSourceChange,
+  type ConditionalSourceChange,
+} from "../../packages/storage/src/source-change.js";
 
 const directories: string[] = [];
 const writers: TenantWriter[] = [];
@@ -285,6 +294,270 @@ test("part deletion and whole-message tombstone reject stale writes", async () =
       .where("parent_key", "=", sourceParentKey(source))
       .executeTakeFirst(),
   ).toEqual({ status: "deleted" });
+});
+
+test("writer owns the original source change before queueing the caller object", async () => {
+  const { db, writer } = await setup();
+  const input = upsert("owned-writer-op", "owned-writer-ref", 0, null, {
+    ...source,
+    chat: { ...source.chat },
+  });
+  const original: ConditionalSourceChange = {
+    ...input,
+    source: { ...input.source, chat: { ...input.source.chat } },
+  };
+  const originalPayload = normalizeConditionalSourceChange(original).payload;
+
+  const pending = writer.commitSourceChange(input);
+  Object.assign(input, {
+    operationId: "mutated-operation",
+    tenantId: "tenant-foreign",
+    connectionId: "connection-foreign",
+    workerFence: 1,
+    expectedParentGeneration: 9,
+    kind: "delete_message",
+    sourceRefId: "mutated-ref",
+    expectedPartSourceRefId: "mutated-expected-ref",
+    observedAt: "2026-10-01T00:00:00.000Z",
+    originalMessageAt: "2026-10-01T00:00:00.000Z",
+  });
+  Object.assign(input.source, { messageId: "mutated-message" });
+  Object.assign(input.source.chat, {
+    accountId: "account-foreign",
+    conversationId: "conversation-foreign",
+  });
+  const mutationSnapshot = JSON.stringify(input);
+
+  expect(await pending).toEqual({
+    kind: "committed",
+    parentGeneration: 1,
+    sourceRefId: "owned-writer-ref",
+    invalidatedMemories: 0,
+  });
+  expect(JSON.stringify(input)).toBe(mutationSnapshot);
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["id", "kind", "operation_payload", "result_ref_id"])
+      .where("id", "=", original.operationId)
+      .executeTakeFirst(),
+  ).toEqual({
+    id: "owned-writer-op",
+    kind: "upsert",
+    operation_payload: originalPayload,
+    result_ref_id: "owned-writer-ref",
+  });
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select([
+        "status",
+        "generation",
+        "revision_id",
+        "changed_at",
+        "original_message_at",
+      ])
+      .where("parent_key", "=", sourceParentKey(original.source))
+      .executeTakeFirst(),
+  ).toEqual({
+    status: "active",
+    generation: 1,
+    revision_id: null,
+    changed_at: at,
+    original_message_at: at,
+  });
+  expect(
+    await db
+      .selectFrom("source_refs")
+      .select([
+        "id",
+        "connection_id",
+        "network",
+        "account_id",
+        "conversation_id",
+        "message_id",
+        "observed_at",
+      ])
+      .where("id", "=", "owned-writer-ref")
+      .executeTakeFirst(),
+  ).toEqual({
+    id: "owned-writer-ref",
+    connection_id: "connection-a",
+    network: "whatsapp",
+    account_id: "account-a",
+    conversation_id: "chat-a",
+    message_id: "message-a",
+    observed_at: at,
+  });
+  expect(await writer.commitSourceChange(original)).toMatchObject({
+    kind: "duplicate",
+    sourceRefId: "owned-writer-ref",
+  });
+  expect(
+    await db.selectFrom("source_change_intents").select("id").execute(),
+  ).toEqual([{ id: "owned-writer-op" }]);
+});
+
+test("direct source change uses its normalized input after the receipt read yields", async () => {
+  const { db } = await setup();
+  const input = upsert("owned-direct-op", "owned-direct-ref", 0, null, {
+    ...source,
+    chat: { ...source.chat },
+  });
+  const original: ConditionalSourceChange = {
+    ...input,
+    source: { ...input.source, chat: { ...input.source.chat } },
+  };
+  const originalPayload = normalizeConditionalSourceChange(original).payload;
+  let waitingOnPrior = false;
+  let enteredPriorRead: (() => void) | undefined;
+  let releasePriorRead: (() => void) | undefined;
+  const priorRead = new Promise<void>((resolve: r<() => void>) => {
+    enteredPriorRead = resolve;
+  });
+  const priorReadGate = new Promise<void>((resolve: r<() => void>) => {
+    releasePriorRead = resolve;
+  });
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      const query = db.getExecutor().compileQuery(args.node, args.queryId);
+      waitingOnPrior = query.sql.includes('from "source_change_intents"');
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (waitingOnPrior) {
+        waitingOnPrior = false;
+        enteredPriorRead?.();
+        await priorReadGate;
+      }
+      return args.result;
+    },
+  };
+
+  const pending = commitConditionalSourceChange(db.withPlugin(plugin), input);
+  await priorRead;
+  Object.assign(input, {
+    operationId: "mutated-direct-operation",
+    tenantId: "tenant-foreign",
+    connectionId: "connection-foreign",
+    workerFence: 1,
+    expectedParentGeneration: 9,
+    kind: "delete_message",
+    sourceRefId: "mutated-direct-ref",
+    expectedPartSourceRefId: "mutated-direct-expected-ref",
+    observedAt: "2026-10-01T00:00:00.000Z",
+    originalMessageAt: "2026-10-01T00:00:00.000Z",
+  });
+  Object.assign(input.source, { messageId: "mutated-direct-message" });
+  Object.assign(input.source.chat, {
+    accountId: "account-direct-foreign",
+    conversationId: "conversation-direct-foreign",
+  });
+  const mutationSnapshot = JSON.stringify(input);
+  releasePriorRead?.();
+
+  expect(await pending).toEqual({
+    kind: "committed",
+    parentGeneration: 1,
+    sourceRefId: "owned-direct-ref",
+    invalidatedMemories: 0,
+  });
+  expect(JSON.stringify(input)).toBe(mutationSnapshot);
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["id", "kind", "operation_payload", "result_ref_id"])
+      .where("id", "=", original.operationId)
+      .executeTakeFirst(),
+  ).toEqual({
+    id: "owned-direct-op",
+    kind: "upsert",
+    operation_payload: originalPayload,
+    result_ref_id: "owned-direct-ref",
+  });
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select(["status", "generation", "original_message_at"])
+      .where("parent_key", "=", sourceParentKey(original.source))
+      .executeTakeFirst(),
+  ).toEqual({
+    status: "active",
+    generation: 1,
+    original_message_at: at,
+  });
+  expect(
+    await db
+      .selectFrom("source_refs")
+      .select([
+        "id",
+        "connection_id",
+        "account_id",
+        "conversation_id",
+        "message_id",
+      ])
+      .where("id", "=", "owned-direct-ref")
+      .executeTakeFirst(),
+  ).toEqual({
+    id: "owned-direct-ref",
+    connection_id: "connection-a",
+    account_id: "account-a",
+    conversation_id: "chat-a",
+    message_id: "message-a",
+  });
+  expect(await commitConditionalSourceChange(db, original)).toMatchObject({
+    kind: "duplicate",
+    sourceRefId: "owned-direct-ref",
+  });
+});
+
+test("mutating a stale direct-call fence cannot make it current", async () => {
+  const { db } = await setup();
+  const stale: ConditionalSourceChange = {
+    ...upsert("stale-owned-op", "stale-owned-ref", 0, null, {
+      ...source,
+      chat: { ...source.chat },
+    }),
+    workerFence: 1,
+  };
+  let waitingOnPrior = false;
+  let enteredPriorRead: (() => void) | undefined;
+  let releasePriorRead: (() => void) | undefined;
+  const priorRead = new Promise<void>((resolve: r<() => void>) => {
+    enteredPriorRead = resolve;
+  });
+  const priorReadGate = new Promise<void>((resolve: r<() => void>) => {
+    releasePriorRead = resolve;
+  });
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      const query = db.getExecutor().compileQuery(args.node, args.queryId);
+      waitingOnPrior = query.sql.includes('from "source_change_intents"');
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (waitingOnPrior) {
+        waitingOnPrior = false;
+        enteredPriorRead?.();
+        await priorReadGate;
+      }
+      return args.result;
+    },
+  };
+
+  const pending = commitConditionalSourceChange(db.withPlugin(plugin), stale);
+  await priorRead;
+  stale.workerFence = 0;
+  releasePriorRead?.();
+
+  expect(await pending).toEqual({ kind: "stale_fence" });
+  expect(
+    await db.selectFrom("source_parent_heads").selectAll().execute(),
+  ).toEqual([]);
+  expect(await db.selectFrom("source_refs").selectAll().execute()).toEqual([]);
+  expect(
+    await db.selectFrom("source_change_intents").selectAll().execute(),
+  ).toEqual([]);
 });
 
 test("tenant and worker fence mismatches leave no mutation", async () => {

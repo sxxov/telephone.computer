@@ -966,7 +966,11 @@ export class TenantWriter {
   commitSourceChange(
     input: r<ConditionalSourceChange>,
   ): Promise<SourceChangeResult> {
-    return this.#enqueue(() => commitConditionalSourceChange(this.#db, input));
+    const owned: ConditionalSourceChange = {
+      ...input,
+      source: { ...input.source, chat: { ...input.source.chat } },
+    };
+    return this.#enqueue(() => commitConditionalSourceChange(this.#db, owned));
   }
 
   invalidateSource(

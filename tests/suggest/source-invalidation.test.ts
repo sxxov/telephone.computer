@@ -35,7 +35,10 @@ import {
   TenantWriter,
   type TenantSchema,
 } from "../../packages/storage/src/tenant.js";
-import type { ConditionalSourceChange } from "../../packages/storage/src/source-change.js";
+import {
+  normalizeConditionalSourceChange,
+  type ConditionalSourceChange,
+} from "../../packages/storage/src/source-change.js";
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
 const tenantDatabases: Kysely<TenantSchema>[] = [];
@@ -462,6 +465,126 @@ test("source change barrier replays exactly, blocks cache, and settles on receip
       fixture.target,
     ),
   ).toEqual({ kind: "missing" });
+});
+
+test("caller mutation cannot split source barrier and tenant receipt", async () => {
+  const fixture = await openFixture();
+  const expected = structuredClone(fixture.change);
+  const expectedPayload = normalizeConditionalSourceChange(expected).payload;
+  const input = structuredClone(expected);
+
+  const application = applyFencedSourceChange(
+    fixture.control,
+    fixture.tenant,
+    fixture.writer,
+    input,
+  );
+  Object.assign(input, {
+    kind: "delete_message",
+    operationId: "foreign-operation",
+    tenantId: "foreign-owner",
+    connectionId: "foreign-connection",
+    workerFence: 99,
+    expectedParentGeneration: 99,
+  });
+  Object.assign(input.source.chat, {
+    accountId: "foreign-account",
+    conversationId: "foreign-chat",
+  });
+  Object.assign(input.source, {
+    messageId: "foreign-message",
+    revisionId: "foreign-revision",
+  });
+
+  expect(await application).toEqual({ kind: "settled" });
+  expect(fixture.change).toEqual(expected);
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select([
+        "owner_tenant_id",
+        "operation_id",
+        "chat_key",
+        "operation_payload",
+        "state",
+      ])
+      .execute(),
+  ).toEqual([
+    {
+      owner_tenant_id: expected.tenantId,
+      operation_id: expected.operationId,
+      chat_key: normalizeConditionalSourceChange(expected).chatKey,
+      operation_payload: expectedPayload,
+      state: "settled",
+    },
+  ]);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select(["id", "operation_payload", "result_ref_id", "parent_generation"])
+      .execute(),
+  ).toEqual([
+    {
+      id: expected.operationId,
+      operation_payload: expectedPayload,
+      result_ref_id: expected.sourceRefId,
+      parent_generation: 2,
+    },
+  ]);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_refs")
+      .select([
+        "id",
+        "account_id",
+        "conversation_id",
+        "message_id",
+        "revision_id",
+      ])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    {
+      id: "source-ref-a",
+      account_id: expected.source.chat.accountId,
+      conversation_id: expected.source.chat.conversationId,
+      message_id: expected.source.messageId,
+      revision_id: "source-revision-1",
+    },
+    {
+      id: expected.sourceRefId,
+      account_id: expected.source.chat.accountId,
+      conversation_id: expected.source.chat.conversationId,
+      message_id: expected.source.messageId,
+      revision_id: expected.source.revisionId ?? null,
+    },
+  ]);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_parent_heads")
+      .select(["parent_key", "generation", "revision_id"])
+      .execute(),
+  ).toEqual([
+    {
+      parent_key: normalizeConditionalSourceChange(expected).parentKey,
+      generation: 2,
+      revision_id: expected.source.revisionId ?? null,
+    },
+  ]);
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      expected,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select(["id", "operation_payload"])
+      .execute(),
+  ).toEqual([{ id: expected.operationId, operation_payload: expectedPayload }]);
 });
 
 test("failed tenant source CAS leaves the barrier pending and readers closed", async () => {

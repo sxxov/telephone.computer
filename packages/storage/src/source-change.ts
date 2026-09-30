@@ -83,33 +83,36 @@ async function readPrior(
 export function normalizeConditionalSourceChange(
   proposed: r<ConditionalSourceChange>,
 ) {
-  const source = SourceMessageRef.assert(proposed.source);
-  const operationId = OpaqueId.assert(proposed.operationId);
-  const tenantId = OpaqueId.assert(proposed.tenantId);
-  const connectionId = OpaqueId.assert(proposed.connectionId);
+  const validatedSource = SourceMessageRef.assert(proposed.source);
+  const owned: ConditionalSourceChange = {
+    ...proposed,
+    source: { ...validatedSource, chat: { ...validatedSource.chat } },
+  };
+  const source = owned.source;
+  const operationId = OpaqueId.assert(owned.operationId);
+  const tenantId = OpaqueId.assert(owned.tenantId);
+  const connectionId = OpaqueId.assert(owned.connectionId);
   const sourceRefId =
-    proposed.kind === "delete_message"
-      ? null
-      : OpaqueId.assert(proposed.sourceRefId);
+    owned.kind === "delete_message" ? null : OpaqueId.assert(owned.sourceRefId);
   const expectedPart =
-    proposed.kind === "delete_message"
+    owned.kind === "delete_message"
       ? null
-      : proposed.expectedPartSourceRefId === null
+      : owned.expectedPartSourceRefId === null
         ? null
-        : OpaqueId.assert(proposed.expectedPartSourceRefId);
+        : OpaqueId.assert(owned.expectedPartSourceRefId);
   if (
-    !Number.isSafeInteger(proposed.workerFence) ||
-    proposed.workerFence < 0 ||
-    !Number.isSafeInteger(proposed.expectedParentGeneration) ||
-    proposed.expectedParentGeneration < 0 ||
-    (proposed.kind === "delete_message" && source.partId !== undefined)
+    !Number.isSafeInteger(owned.workerFence) ||
+    owned.workerFence < 0 ||
+    !Number.isSafeInteger(owned.expectedParentGeneration) ||
+    owned.expectedParentGeneration < 0 ||
+    (owned.kind === "delete_message" && source.partId !== undefined)
   ) {
     throw new Error("Invalid conditional source change");
   }
-  const observedAt = new Date(proposed.observedAt).toISOString();
+  const observedAt = new Date(owned.observedAt).toISOString();
   const originalMessageAt =
-    proposed.kind === "upsert" && proposed.originalMessageAt !== null
-      ? new Date(proposed.originalMessageAt).toISOString()
+    owned.kind === "upsert" && owned.originalMessageAt !== null
+      ? new Date(owned.originalMessageAt).toISOString()
       : null;
   const parentKey = sourceParentKey(source);
   const partKey = sourcePartKey(source);
@@ -117,18 +120,21 @@ export function normalizeConditionalSourceChange(
   const payload = JSON.stringify([
     tenantId,
     connectionId,
-    proposed.workerFence,
-    proposed.kind,
+    owned.workerFence,
+    owned.kind,
     parentKey,
-    proposed.kind === "delete_message" ? null : partKey,
+    owned.kind === "delete_message" ? null : partKey,
     source.revisionId ?? null,
     sourceRefId,
-    proposed.expectedParentGeneration,
+    owned.expectedParentGeneration,
     expectedPart,
     observedAt,
     ...(originalMessageAt === null ? [] : [originalMessageAt]),
   ]);
   return {
+    kind: owned.kind,
+    workerFence: owned.workerFence,
+    expectedParentGeneration: owned.expectedParentGeneration,
     source,
     operationId,
     tenantId,
@@ -150,6 +156,9 @@ export async function commitConditionalSourceChange(
   proposed: r<ConditionalSourceChange>,
 ): Promise<SourceChangeResult> {
   const {
+    kind,
+    workerFence,
+    expectedParentGeneration,
     source,
     operationId,
     tenantId,
@@ -179,9 +188,9 @@ export async function commitConditionalSourceChange(
     .execute(async (trx: wr<Transaction<TenantSchema>>) => {
       const fence = await trx
         .updateTable("worker_fence")
-        .set({ generation: proposed.workerFence })
+        .set({ generation: workerFence })
         .where("id", "=", 1)
-        .where("generation", "=", proposed.workerFence)
+        .where("generation", "=", workerFence)
         .executeTakeFirst();
       const committed = await readPrior(trx, operationId);
       if (committed !== undefined) {
@@ -207,12 +216,12 @@ export async function commitConditionalSourceChange(
         .select(["generation", "status", "original_message_at"])
         .where("parent_key", "=", parentKey)
         .executeTakeFirst();
-      if ((parent?.generation ?? 0) !== proposed.expectedParentGeneration) {
+      if ((parent?.generation ?? 0) !== expectedParentGeneration) {
         return { kind: "head_conflict" };
       }
       if (parent?.status === "deleted") return { kind: "parent_deleted" };
       if (
-        proposed.kind === "upsert" &&
+        kind === "upsert" &&
         originalMessageAt !== null &&
         parent?.original_message_at !== null &&
         parent?.original_message_at !== undefined &&
@@ -221,7 +230,7 @@ export async function commitConditionalSourceChange(
         return { kind: "source_time_conflict" };
       }
       let partHead: { current_source_ref_id: string } | undefined;
-      if (proposed.kind !== "delete_message") {
+      if (kind !== "delete_message") {
         partHead = await trx
           .selectFrom("source_heads")
           .select("current_source_ref_id")
@@ -232,13 +241,13 @@ export async function commitConditionalSourceChange(
         }
       }
 
-      const nextGeneration = proposed.expectedParentGeneration + 1;
+      const nextGeneration = expectedParentGeneration + 1;
       if (parent === undefined) {
         await trx
           .insertInto("source_parent_heads")
           .values({
             parent_key: parentKey,
-            status: proposed.kind === "delete_message" ? "deleted" : "active",
+            status: kind === "delete_message" ? "deleted" : "active",
             generation: nextGeneration,
             revision_id: source.revisionId ?? null,
             changed_at: observedAt,
@@ -249,7 +258,7 @@ export async function commitConditionalSourceChange(
         await trx
           .updateTable("source_parent_heads")
           .set({
-            status: proposed.kind === "delete_message" ? "deleted" : "active",
+            status: kind === "delete_message" ? "deleted" : "active",
             generation: nextGeneration,
             revision_id: source.revisionId ?? null,
             changed_at: observedAt,
@@ -257,7 +266,7 @@ export async function commitConditionalSourceChange(
               parent.original_message_at ?? originalMessageAt,
           })
           .where("parent_key", "=", parentKey)
-          .where("generation", "=", proposed.expectedParentGeneration)
+          .where("generation", "=", expectedParentGeneration)
           .execute();
       }
 
@@ -270,7 +279,7 @@ export async function commitConditionalSourceChange(
       }
 
       const affectedRefs =
-        proposed.kind === "delete_message"
+        kind === "delete_message"
           ? (
               await trx
                 .selectFrom("source_refs")
@@ -281,7 +290,7 @@ export async function commitConditionalSourceChange(
           : partHead === undefined
             ? []
             : [partHead.current_source_ref_id];
-      if (proposed.kind !== "delete_message" && sourceRefId !== null) {
+      if (kind !== "delete_message" && sourceRefId !== null) {
         await trx
           .insertInto("source_refs")
           .values({
@@ -290,7 +299,7 @@ export async function commitConditionalSourceChange(
             parent_key: parentKey,
             part_present: source.partId === undefined ? 0 : 1,
             part_id: source.partId ?? null,
-            status: proposed.kind === "upsert" ? "present" : "deleted",
+            status: kind === "upsert" ? "present" : "deleted",
             connection_id: connectionId,
             network: source.chat.network,
             account_id: source.chat.accountId,
@@ -333,7 +342,7 @@ export async function commitConditionalSourceChange(
           (id, memory_id, source_ref_id, reason, invalidated_at)
           VALUES (${crypto.randomUUID()}, ${citation.memory_id},
             ${citation.source_ref_id},
-            ${proposed.kind === "upsert" ? "source_edited" : "source_deleted"},
+            ${kind === "upsert" ? "source_edited" : "source_deleted"},
             ${observedAt})`.execute(trx);
         }
         if (memoryIds.size > 0) {
@@ -349,7 +358,7 @@ export async function commitConditionalSourceChange(
         .values({
           id: operationId,
           parent_key: parentKey,
-          kind: proposed.kind,
+          kind,
           operation_payload: payload,
           result_ref_id: sourceRefId,
           parent_generation: nextGeneration,
