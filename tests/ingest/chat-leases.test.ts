@@ -78,19 +78,29 @@ function encodeBody(
   target: r<CanonicalChatRef>,
   text = "synthetic text",
   observationId = "observation-a",
+  connectionGeneration = "connection-generation-a",
+  connectionId = "alias-a",
 ): Uint8Array {
   return new TextEncoder().encode(
     JSON.stringify({
-      version: 1,
+      version: 2,
+      connectionId,
+      connectionGeneration,
+      chat: target,
+      after: "0",
+      through: "1",
       observations: [
         {
-          observationId,
+          kind: "message",
+          sequence: "1",
+          eventId: observationId,
           source: {
             chat: target,
             messageId: "message-a",
-            revisionId: "revision-a",
           },
-          occurredAt: "2026-09-29T00:00:00.000Z",
+          senderId: "sender-a",
+          sourceTimestamp: "2026-09-29T00:00:00.000Z",
+          originalMessageAt: null,
           observedAt: "2026-09-29T00:00:01.000Z",
           text,
         },
@@ -103,19 +113,30 @@ function batch(
   lease: r<ChatLease>,
   batchId = "batch-a",
   connectionId = "alias-a",
-  body: r<Uint8Array> = encodeBody(lease.chat),
+  body: r<Uint8Array> | undefined = undefined,
+  connectionGeneration = "connection-generation-a",
 ): StagedBatch {
+  const bodyBytes =
+    body ??
+    encodeBody(
+      lease.chat,
+      "synthetic text",
+      "observation-a",
+      connectionGeneration,
+      connectionId,
+    );
   return {
     binding: {
       batchId,
       connectionId,
+      connectionGeneration,
       chat: lease.chat,
       leaseId: lease.leaseId,
       leaseGeneration: lease.generation,
       workerFence: identity.workerFence,
-      declaredBytes: body.byteLength,
+      declaredBytes: bodyBytes.byteLength,
     },
-    body,
+    body: bodyBytes,
   };
 }
 
@@ -237,6 +258,28 @@ describe("scratch chat upload leases", () => {
       isAdmittedBatchAtActiveFence(db, identity, original.binding.batchId),
     ).toBe(true);
     expect(admit(db, identity, lease, original, 121)).toBe("duplicate");
+    const otherConnectionGeneration = "connection-generation-b";
+    expect(
+      admit(
+        db,
+        identity,
+        lease,
+        batch(
+          lease,
+          original.binding.batchId,
+          original.binding.connectionId,
+          encodeBody(
+            lease.chat,
+            "synthetic text",
+            "observation-a",
+            otherConnectionGeneration,
+            original.binding.connectionId,
+          ),
+          otherConnectionGeneration,
+        ),
+        121,
+      ),
+    ).toBe("batch_conflict");
     expect(
       admit(
         db,

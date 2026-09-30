@@ -1,39 +1,22 @@
-import { type } from "arktype";
-
-import { MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/ingest";
 import {
-  OpaqueId,
-  SourceMessageRef,
+  MAX_UPLOAD_BATCH_BYTES,
+  UploadObservationBody,
+  type UploadBinding,
+} from "@telephone/contracts/ingest";
+import {
   canonicalChatKey,
+  sourceParentKey,
   sourcePartKey,
-  type CanonicalChatRef,
 } from "@telephone/contracts/source";
 
-const MAX_STAGED_OBSERVATIONS = 100;
-const MAX_STAGED_TEXT_LENGTH = 16_384;
 const MAX_CHUNK_OBSERVATIONS = 25;
 const MAX_CHUNK_BYTES = 262_144;
 
-const StagingObservation = type({
-  "+": "reject",
-  observationId: OpaqueId,
-  source: SourceMessageRef,
-  occurredAt: "string.date.iso",
-  observedAt: "string.date.iso",
-  text: type("string").atMostLength(MAX_STAGED_TEXT_LENGTH),
-});
-
-const StagingBody = type({
-  "+": "reject",
-  version: "1",
-  observations: StagingObservation.array()
-    .atLeastLength(1)
-    .atMostLength(MAX_STAGED_OBSERVATIONS),
-});
-
 export interface ProvisionalManifest {
   chunkIndex: number;
-  sourceDay: string;
+  partitionDay: string | null;
+  dayBasis:
+    "qualified_original" | "provisional_source_timestamp" | "unresolved";
   timezone: "UTC";
   firstIndex: number;
   observationCount: number;
@@ -48,60 +31,91 @@ export interface DecodedStagingBody {
 
 export function decodeStagingBody(
   suppliedBytes: r<Uint8Array>,
-  chat: r<CanonicalChatRef>,
-  declaredBytes: number,
+  binding: r<UploadBinding>,
 ): DecodedStagingBody | null {
   if (
     suppliedBytes.byteLength < 1 ||
     suppliedBytes.byteLength > MAX_UPLOAD_BATCH_BYTES ||
-    suppliedBytes.byteLength !== declaredBytes
+    suppliedBytes.byteLength !== binding.declaredBytes
   ) {
     return null;
   }
   const bytes = Uint8Array.from(suppliedBytes);
-  let body: typeof StagingBody.infer;
+  let body: UploadObservationBody;
   try {
-    body = StagingBody.assert(
+    body = UploadObservationBody.assert(
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
     );
   } catch {
     return null;
   }
-  const chatKey = canonicalChatKey(chat);
-  const observationIds = new Set<string>();
+  const chatKey = canonicalChatKey(binding.chat);
+  if (
+    body.connectionId !== binding.connectionId ||
+    body.connectionGeneration !== binding.connectionGeneration ||
+    canonicalChatKey(body.chat) !== chatKey
+  ) {
+    return null;
+  }
+  const eventIds = new Set<string>();
   const partRevisions = new Set<string>();
   const encoder = new TextEncoder();
   const manifests: ProvisionalManifest[] = [];
   let current: ProvisionalManifest | undefined;
+  let previousSequence = body.after;
   for (const [index, observation] of body.observations.entries()) {
-    if (canonicalChatKey(observation.source.chat) !== chatKey) return null;
-    const partRevision = JSON.stringify([
-      sourcePartKey(observation.source),
-      observation.source.revisionId ?? null,
-    ]);
     if (
-      observationIds.has(observation.observationId) ||
-      partRevisions.has(partRevision)
+      canonicalChatKey(observation.source.chat) !== chatKey ||
+      (observation.kind === "message" &&
+        observation.replyTo !== undefined &&
+        canonicalChatKey(observation.replyTo.chat) !== chatKey) ||
+      observation.sequence.length < previousSequence.length ||
+      (observation.sequence.length === previousSequence.length &&
+        observation.sequence <= previousSequence) ||
+      observation.sequence.length > body.through.length ||
+      (observation.sequence.length === body.through.length &&
+        observation.sequence > body.through)
     ) {
       return null;
     }
-    observationIds.add(observation.observationId);
+    previousSequence = observation.sequence;
+    const partRevision = JSON.stringify([
+      observation.kind,
+      observation.kind === "delete_message"
+        ? sourceParentKey(observation.source)
+        : sourcePartKey(observation.source),
+      "revisionId" in observation.source ? observation.source.revisionId : null,
+    ]);
+    if (eventIds.has(observation.eventId) || partRevisions.has(partRevision)) {
+      return null;
+    }
+    eventIds.add(observation.eventId);
     partRevisions.add(partRevision);
-    const occurredMs = Date.parse(observation.occurredAt);
-    if (!Number.isFinite(occurredMs)) return null;
-    const sourceDay = new Date(occurredMs).toISOString().slice(0, 10);
+    const partitionDay =
+      observation.kind === "message"
+        ? observation.sourceTimestamp.slice(0, 10)
+        : null;
+    const dayBasis =
+      observation.kind !== "message"
+        ? "unresolved"
+        : observation.originalMessageAt === null
+          ? "provisional_source_timestamp"
+          : "qualified_original";
     const observedBytes = encoder.encode(
       JSON.stringify(observation),
     ).byteLength;
+    if (observedBytes > MAX_CHUNK_BYTES) return null;
     if (
       current === undefined ||
-      current.sourceDay !== sourceDay ||
+      current.partitionDay !== partitionDay ||
+      current.dayBasis !== dayBasis ||
       current.observationCount >= MAX_CHUNK_OBSERVATIONS ||
       current.observedBytes + observedBytes > MAX_CHUNK_BYTES
     ) {
       current = {
         chunkIndex: manifests.length,
-        sourceDay,
+        partitionDay,
+        dayBasis,
         timezone: "UTC",
         firstIndex: index,
         observationCount: 0,

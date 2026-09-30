@@ -350,11 +350,7 @@ export function admitStagedBatch(
   if (!Number.isSafeInteger(nowMs) || nowMs < 0)
     throw new RangeError("Invalid server time");
   if (timezone !== "UTC") return "invalid_payload";
-  const decoded = decodeStagingBody(
-    suppliedBytes,
-    binding.chat,
-    binding.declaredBytes,
-  );
+  const decoded = decodeStagingBody(suppliedBytes, binding);
   if (decoded === null) return "invalid_payload";
   return db
     .transaction((): AdmissionResult => {
@@ -411,19 +407,21 @@ export function admitStagedBatch(
           .query<
             {
               connection_id: string;
+              connection_generation: string;
               raw_body: Uint8Array;
               byte_length: number;
               observation_count: number;
             },
             [string, string]
           >(
-            `SELECT connection_id, raw_body, byte_length, observation_count
+            `SELECT connection_id, connection_generation, raw_body, byte_length, observation_count
              FROM staged_batch_payloads WHERE tenant_id = ? AND batch_id = ?`,
           )
           .get(identity.tenantId, binding.batchId);
         if (payload === null) return "reupload_required";
         if (
           payload.connection_id !== binding.connectionId ||
+          payload.connection_generation !== binding.connectionGeneration ||
           payload.byte_length !== decoded.bytes.byteLength ||
           payload.observation_count !== decoded.observationCount ||
           !Buffer.from(payload.raw_body).equals(Buffer.from(decoded.bytes))
@@ -434,7 +432,8 @@ export function admitStagedBatch(
           .query<
             {
               chunk_index: number;
-              source_day: string;
+              partition_day: string | null;
+              day_basis: string;
               timezone: string;
               first_index: number;
               observation_count: number;
@@ -443,7 +442,7 @@ export function admitStagedBatch(
             },
             [string, string]
           >(
-            `SELECT chunk_index, source_day, timezone, first_index,
+            `SELECT chunk_index, partition_day, day_basis, timezone, first_index,
                     observation_count, observed_bytes, state
              FROM staged_batch_manifests WHERE tenant_id = ? AND batch_id = ?
              ORDER BY chunk_index`,
@@ -456,7 +455,8 @@ export function admitStagedBatch(
             return (
               expected === undefined ||
               row.chunk_index !== expected.chunkIndex ||
-              row.source_day !== expected.sourceDay ||
+              row.partition_day !== expected.partitionDay ||
+              row.day_basis !== expected.dayBasis ||
               row.timezone !== expected.timezone ||
               row.first_index !== expected.firstIndex ||
               row.observation_count !== expected.observationCount ||
@@ -521,33 +521,49 @@ export function admitStagedBatch(
         binding.leaseGeneration,
         binding.declaredBytes,
       );
-      db.query<unknown, [string, string, string, Uint8Array, number, number]>(
+      db.query<
+        unknown,
+        [string, string, string, string, Uint8Array, number, number]
+      >(
         `INSERT INTO staged_batch_payloads
-         (tenant_id, batch_id, connection_id, raw_body, byte_length, observation_count)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         (tenant_id, batch_id, connection_id, connection_generation, raw_body, byte_length, observation_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         identity.tenantId,
         binding.batchId,
         binding.connectionId,
+        binding.connectionGeneration,
         decoded.bytes,
         decoded.bytes.byteLength,
         decoded.observationCount,
       );
       const insertManifest = db.query<
         unknown,
-        [string, string, number, string, string, number, number, number, string]
+        [
+          string,
+          string,
+          number,
+          string | null,
+          string,
+          string,
+          number,
+          number,
+          number,
+          string,
+        ]
       >(
         `INSERT INTO staged_batch_manifests
-         (tenant_id, batch_id, chunk_index, source_day, timezone, first_index,
+         (tenant_id, batch_id, chunk_index, partition_day, day_basis, timezone, first_index,
           observation_count, observed_bytes, state)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const manifest of decoded.manifests) {
         insertManifest.run(
           identity.tenantId,
           binding.batchId,
           manifest.chunkIndex,
-          manifest.sourceDay,
+          manifest.partitionDay,
+          manifest.dayBasis,
           manifest.timezone,
           manifest.firstIndex,
           manifest.observationCount,

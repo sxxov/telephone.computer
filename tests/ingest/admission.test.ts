@@ -11,6 +11,10 @@ import {
   type AuthenticatedDevice,
   type ChatLease,
 } from "../../packages/ingest/src/chat-leases.js";
+import {
+  decodeStagingBody,
+  type ProvisionalManifest,
+} from "../../packages/ingest/src/admission.js";
 import { openScratchDatabase } from "../../packages/ingest/src/scratch.js";
 
 const identity: AuthenticatedDevice = {
@@ -56,18 +60,34 @@ interface ObservationInput {
   messageId: string;
   occurredAt: string;
   text: string;
+  sequence?: string;
+  observedAt?: string | null;
+  originalMessageAt?: string | null;
 }
 
-function observation(target: r<CanonicalChatRef>, input: r<ObservationInput>) {
+const connectionId = "connection-a";
+const connectionGeneration = "connection-generation-a";
+
+function observation(
+  target: r<CanonicalChatRef>,
+  input: r<ObservationInput>,
+  index: number,
+) {
   return {
-    observationId: input.observationId,
+    kind: "message",
+    sequence: input.sequence ?? String(index + 1),
+    eventId: input.observationId,
     source: {
       chat: target,
       messageId: input.messageId,
-      revisionId: `revision-${input.messageId}`,
     },
-    occurredAt: input.occurredAt,
-    observedAt: "2026-09-29T12:00:00.000Z",
+    senderId: `sender-${input.messageId}`,
+    sourceTimestamp: input.occurredAt,
+    originalMessageAt: input.originalMessageAt ?? null,
+    observedAt:
+      input.observedAt === undefined
+        ? "2026-09-29T12:00:00.000Z"
+        : input.observedAt,
     text: input.text,
   };
 }
@@ -82,13 +102,44 @@ function encodedBody(
       text: "synthetic text",
     },
   ],
+  options: r<{
+    after?: string;
+    through?: string;
+    connectionId?: string;
+    connectionGeneration?: string;
+  }> = {},
 ): Uint8Array {
   return new TextEncoder().encode(
     JSON.stringify({
-      version: 1,
-      observations: inputs.map((input: r<ObservationInput>) =>
-        observation(target, input),
+      version: 2,
+      connectionId: options.connectionId ?? connectionId,
+      connectionGeneration:
+        options.connectionGeneration ?? connectionGeneration,
+      chat: target,
+      after: options.after ?? "0",
+      through: options.through ?? String(inputs.length),
+      observations: inputs.map((input: r<ObservationInput>, index: r<number>) =>
+        observation(target, input, index),
       ),
+    }),
+  );
+}
+
+function encodedObservationsBody(
+  target: r<CanonicalChatRef>,
+  observations: r<readonly unknown[]>,
+  after: r<string> = "0",
+  through: r<string> = String(observations.length),
+): Uint8Array {
+  return new TextEncoder().encode(
+    JSON.stringify({
+      version: 2,
+      connectionId,
+      connectionGeneration,
+      chat: target,
+      after,
+      through,
+      observations,
     }),
   );
 }
@@ -106,7 +157,8 @@ function staged(
   return {
     binding: {
       batchId,
-      connectionId: "connection-a",
+      connectionId,
+      connectionGeneration,
       chat: lease.chat,
       leaseId: lease.leaseId,
       leaseGeneration: lease.generation,
@@ -214,7 +266,8 @@ test("manifests split on UTC day and at the 25-observation chunk limit", () => {
     .query<
       {
         chunk_index: number;
-        source_day: string;
+        partition_day: string | null;
+        day_basis: string;
         timezone: string;
         first_index: number;
         observation_count: number;
@@ -222,14 +275,15 @@ test("manifests split on UTC day and at the 25-observation chunk limit", () => {
       },
       [string]
     >(
-      `SELECT chunk_index, source_day, timezone, first_index, observation_count, state
+      `SELECT chunk_index, partition_day, day_basis, timezone, first_index, observation_count, state
        FROM staged_batch_manifests WHERE batch_id = ? ORDER BY chunk_index`,
     )
     .all("batch-days");
   expect(manifests).toEqual([
     {
       chunk_index: 0,
-      source_day: "2026-09-28",
+      partition_day: "2026-09-28",
+      day_basis: "provisional_source_timestamp",
       timezone: "UTC",
       first_index: 0,
       observation_count: 25,
@@ -237,7 +291,8 @@ test("manifests split on UTC day and at the 25-observation chunk limit", () => {
     },
     {
       chunk_index: 1,
-      source_day: "2026-09-28",
+      partition_day: "2026-09-28",
+      day_basis: "provisional_source_timestamp",
       timezone: "UTC",
       first_index: 25,
       observation_count: 1,
@@ -245,7 +300,8 @@ test("manifests split on UTC day and at the 25-observation chunk limit", () => {
     },
     {
       chunk_index: 2,
-      source_day: "2026-09-29",
+      partition_day: "2026-09-29",
+      day_basis: "provisional_source_timestamp",
       timezone: "UTC",
       first_index: 26,
       observation_count: 1,
@@ -326,6 +382,542 @@ test("wrong chat and duplicate observation IDs are rejected", () => {
   expect(
     admit(db, lease, staged(lease, "batch-duplicate-id", duplicateIds)),
   ).toBe("invalid_payload");
+});
+
+test("decoder accepts message, edit, part delete and parent delete for one parent", () => {
+  const db = scratch();
+  const lease = leaseFor(db);
+  const fixture = staged(
+    lease,
+    "batch-change-kinds",
+    encodedObservationsBody(
+      chat,
+      [
+        {
+          kind: "message",
+          sequence: "101",
+          eventId: "event-message",
+          source: { chat, messageId: "same-parent" },
+          senderId: "sender-a",
+          sourceTimestamp: "2026-09-29T10:00:00.123456789Z",
+          originalMessageAt: null,
+          observedAt: null,
+          text: "original",
+        },
+        {
+          kind: "edit",
+          sequence: "102",
+          eventId: "event-edit",
+          source: { chat, messageId: "same-parent", revisionId: "revision-a" },
+          observedAt: "2026-09-29T10:01:00Z",
+          text: "edited",
+        },
+        {
+          kind: "delete_part",
+          sequence: "103",
+          eventId: "event-part-delete",
+          source: { chat, messageId: "same-parent", partId: "" },
+          observedAt: null,
+        },
+        {
+          kind: "delete_message",
+          sequence: "104",
+          eventId: "event-parent-delete",
+          source: { chat, messageId: "same-parent" },
+          observedAt: null,
+        },
+      ],
+      "100",
+      "200",
+    ),
+  );
+  const decoded = decodeStagingBody(fixture.body, fixture.binding);
+  expect(decoded?.observationCount).toBe(4);
+  expect(admit(db, lease, fixture)).toBe("admitted");
+  const persisted = db
+    .query<
+      {
+        chunk_index: number;
+        day_basis: string;
+        first_index: number;
+        observation_count: number;
+      },
+      [string]
+    >(
+      `SELECT chunk_index, day_basis, first_index, observation_count
+       FROM staged_batch_manifests WHERE batch_id = ? ORDER BY chunk_index`,
+    )
+    .all(fixture.binding.batchId);
+  expect(persisted).toEqual([
+    {
+      chunk_index: 0,
+      day_basis: "provisional_source_timestamp",
+      first_index: 0,
+      observation_count: 1,
+    },
+    {
+      chunk_index: 1,
+      day_basis: "unresolved",
+      first_index: 1,
+      observation_count: 3,
+    },
+  ]);
+  expect(
+    decoded?.manifests.map(
+      (manifest: r<ProvisionalManifest>) => manifest.dayBasis,
+    ),
+  ).toEqual(["provisional_source_timestamp", "unresolved"]);
+  expect(
+    decoded?.manifests.map(
+      (manifest: r<ProvisionalManifest>) => manifest.partitionDay,
+    ),
+  ).toEqual(["2026-09-29", null]);
+});
+
+test("decoder binds envelope handles, reply chat and exclusive account cursor window", () => {
+  const db = scratch();
+  const lease = leaseFor(db);
+  const normal = staged(lease, "batch-boundary");
+  const wrongHandle = staged(
+    lease,
+    "batch-wrong-handle",
+    encodedBody(chat, undefined, { connectionId: "other-connection" }),
+  );
+  const wrongGeneration = staged(
+    lease,
+    "batch-wrong-generation",
+    encodedBody(chat, undefined, { connectionGeneration: "other-generation" }),
+  );
+  expect(
+    decodeStagingBody(normal.body, {
+      ...normal.binding,
+      connectionGeneration: "other-generation",
+    }),
+  ).toBeNull();
+  expect(decodeStagingBody(wrongHandle.body, wrongHandle.binding)).toBeNull();
+  expect(
+    decodeStagingBody(wrongGeneration.body, wrongGeneration.binding),
+  ).toBeNull();
+
+  const invalidWindows: readonly (readonly [
+    string,
+    readonly unknown[],
+    string,
+    string,
+  ])[] = [
+    [
+      "sequence at cursor",
+      [
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "same",
+              messageId: "m",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            0,
+          ),
+          sequence: "100",
+        },
+      ],
+      "100",
+      "101",
+    ],
+    [
+      "sequence beyond through",
+      [
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "same",
+              messageId: "m",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            0,
+          ),
+          sequence: "102",
+        },
+      ],
+      "100",
+      "101",
+    ],
+    [
+      "unordered sequence",
+      [
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "one",
+              messageId: "one",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            0,
+          ),
+          sequence: "102",
+        },
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "two",
+              messageId: "two",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            1,
+          ),
+          sequence: "101",
+        },
+      ],
+      "100",
+      "102",
+    ],
+    [
+      "equal sequence",
+      [
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "one",
+              messageId: "one",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            0,
+          ),
+          sequence: "101",
+        },
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "two",
+              messageId: "two",
+              occurredAt: "2026-09-29T10:01:00Z",
+              text: "x",
+            },
+            1,
+          ),
+          sequence: "101",
+        },
+      ],
+      "100",
+      "200",
+    ],
+    [
+      "duplicate kind part and revision with distinct event IDs",
+      [
+        {
+          kind: "edit",
+          sequence: "101",
+          eventId: "edit-event-a",
+          source: { chat, messageId: "same", revisionId: "revision-a" },
+          observedAt: null,
+          text: "first edit",
+        },
+        {
+          kind: "edit",
+          sequence: "102",
+          eventId: "edit-event-b",
+          source: { chat, messageId: "same", revisionId: "revision-a" },
+          observedAt: null,
+          text: "duplicate edit",
+        },
+      ],
+      "100",
+      "200",
+    ],
+  ];
+  for (const [name, observations, after, through] of invalidWindows) {
+    const body = encodedObservationsBody(chat, observations, after, through);
+    const candidate = staged(lease, `batch-${name}`, body);
+    expect(
+      decodeStagingBody(candidate.body, candidate.binding),
+      name,
+    ).toBeNull();
+  }
+
+  const wrongReplyChat = encodedObservationsBody(chat, [
+    {
+      ...observation(
+        chat,
+        {
+          observationId: "reply",
+          messageId: "message",
+          occurredAt: "2026-09-29T10:00:00Z",
+          text: "x",
+        },
+        0,
+      ),
+      replyTo: {
+        chat: { ...chat, conversationId: "other-chat" },
+        messageId: "reply-target",
+      },
+    },
+  ]);
+  const replyFixture = staged(lease, "batch-wrong-reply-chat", wrongReplyChat);
+  expect(decodeStagingBody(replyFixture.body, replyFixture.binding)).toBeNull();
+
+  const maxSequence = "9223372036854775807";
+  const maxBody = encodedObservationsBody(
+    chat,
+    [
+      {
+        ...observation(
+          chat,
+          {
+            observationId: "max",
+            messageId: "max-message",
+            occurredAt: "2026-09-29T10:00:00Z",
+            text: "x",
+          },
+          0,
+        ),
+        sequence: maxSequence,
+      },
+    ],
+    "9223372036854775806",
+    maxSequence,
+  );
+  const maxFixture = staged(lease, "batch-max-int64", maxBody);
+  expect(
+    decodeStagingBody(maxFixture.body, maxFixture.binding)?.observationCount,
+  ).toBe(1);
+
+  const gaps = staged(
+    lease,
+    "batch-sequence-gaps",
+    encodedObservationsBody(
+      chat,
+      [
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "gap-a",
+              messageId: "gap-a",
+              occurredAt: "2026-09-29T10:00:00Z",
+              text: "x",
+            },
+            0,
+          ),
+          sequence: "101",
+        },
+        {
+          ...observation(
+            chat,
+            {
+              observationId: "gap-b",
+              messageId: "gap-b",
+              occurredAt: "2026-09-29T10:01:00Z",
+              text: "x",
+            },
+            1,
+          ),
+          sequence: "105",
+        },
+      ],
+      "100",
+      "200",
+    ),
+  );
+  expect(decodeStagingBody(gaps.body, gaps.binding)?.observationCount).toBe(2);
+});
+
+test("decoder preserves nanos, validates UTC instants and does not truncate 32k text", () => {
+  const db = scratch();
+  const lease = leaseFor(db);
+  const exactTime = "2026-09-29T10:00:00.123456789Z";
+  const text = "雪".repeat(10_000);
+  const fullBody = encodedBody(chat, [
+    {
+      observationId: "nanoseconds",
+      messageId: "precise",
+      occurredAt: exactTime,
+      originalMessageAt: exactTime,
+      text,
+    },
+  ]);
+  const fixture = staged(lease, "batch-precise", fullBody);
+  const decoded = decodeStagingBody(fullBody, fixture.binding);
+  expect(decoded?.bytes).toEqual(fullBody);
+  expect(new TextDecoder().decode(decoded?.bytes).includes(exactTime)).toBe(
+    true,
+  );
+  expect(decoded?.manifests[0]).toMatchObject({
+    partitionDay: "2026-09-29",
+    dayBasis: "qualified_original",
+  });
+  expect(decoded?.manifests[0]?.observedBytes).toBeLessThan(
+    fullBody.byteLength,
+  );
+
+  const exactLimit = staged(
+    lease,
+    "batch-exact-text-limit",
+    encodedBody(chat, [
+      {
+        observationId: "exact-text",
+        messageId: "exact-text",
+        occurredAt: exactTime,
+        text: "x".repeat(32_000),
+      },
+    ]),
+  );
+  expect(
+    decodeStagingBody(exactLimit.body, exactLimit.binding)?.observationCount,
+  ).toBe(1);
+  const overLimit = staged(
+    lease,
+    "batch-over-text-limit",
+    encodedBody(chat, [
+      {
+        observationId: "over-text",
+        messageId: "over-text",
+        occurredAt: exactTime,
+        text: "x".repeat(32_001),
+      },
+    ]),
+  );
+  expect(decodeStagingBody(overLimit.body, overLimit.binding)).toBeNull();
+
+  const impossibleDate = staged(
+    lease,
+    "batch-impossible-date",
+    encodedBody(chat, [
+      {
+        observationId: "impossible",
+        messageId: "bad-date",
+        occurredAt: "2026-02-30T10:00:00Z",
+        text: "x",
+      },
+    ]),
+  );
+  expect(
+    decodeStagingBody(impossibleDate.body, impossibleDate.binding),
+  ).toBeNull();
+  const wrongOriginal = staged(
+    lease,
+    "batch-wrong-original",
+    encodedBody(chat, [
+      {
+        observationId: "wrong-original",
+        messageId: "bad-original",
+        occurredAt: "2026-09-29T10:00:00Z",
+        originalMessageAt: "2026-09-29T10:00:01Z",
+        text: "x",
+      },
+    ]),
+  );
+  expect(
+    decodeStagingBody(wrongOriginal.body, wrongOriginal.binding),
+  ).toBeNull();
+  const crossNetworkOriginal: CanonicalChatRef = {
+    ...chat,
+    network: "instagram",
+  };
+  const crossNetwork = staged(
+    lease,
+    "batch-cross-network-original",
+    encodedBody(crossNetworkOriginal, [
+      {
+        observationId: "cross-network",
+        messageId: "bad-network",
+        occurredAt: "2026-09-29T10:00:00Z",
+        originalMessageAt: "2026-09-29T10:00:00Z",
+        text: "x",
+      },
+    ]),
+  );
+  expect(decodeStagingBody(crossNetwork.body, crossNetwork.binding)).toBeNull();
+});
+
+test("decoder splits provisional, qualified and unresolved day bases and byte chunks", () => {
+  const db = scratch();
+  const lease = leaseFor(db);
+  const message = (
+    index: r<number>,
+    text: r<string>,
+    originalMessageAt: r<string> | null = null,
+  ) => ({
+    kind: "message",
+    sequence: String(index + 1),
+    eventId: `event-${index}`,
+    source: { chat, messageId: `message-${index}` },
+    senderId: "sender",
+    sourceTimestamp: "2026-09-28T10:00:00Z",
+    originalMessageAt,
+    observedAt: null,
+    text,
+  });
+  const body = encodedObservationsBody(chat, [
+    message(0, "provisional"),
+    message(1, "qualified", "2026-09-28T10:00:00Z"),
+    {
+      kind: "edit",
+      sequence: "3",
+      eventId: "event-edit",
+      source: { chat, messageId: "message-1", revisionId: "revision-1" },
+      observedAt: null,
+      text: "edit",
+    },
+    {
+      kind: "delete_part",
+      sequence: "4",
+      eventId: "event-part-delete",
+      source: { chat, messageId: "message-1", partId: "" },
+      observedAt: null,
+    },
+  ]);
+  const fixture = staged(lease, "batch-bases", body);
+  const decoded = decodeStagingBody(body, fixture.binding);
+  expect(
+    decoded?.manifests.map((manifest: r<ProvisionalManifest>) => ({
+      partitionDay: manifest.partitionDay,
+      dayBasis: manifest.dayBasis,
+      firstIndex: manifest.firstIndex,
+      observationCount: manifest.observationCount,
+    })),
+  ).toEqual([
+    {
+      partitionDay: "2026-09-28",
+      dayBasis: "provisional_source_timestamp",
+      firstIndex: 0,
+      observationCount: 1,
+    },
+    {
+      partitionDay: "2026-09-28",
+      dayBasis: "qualified_original",
+      firstIndex: 1,
+      observationCount: 1,
+    },
+    {
+      partitionDay: null,
+      dayBasis: "unresolved",
+      firstIndex: 2,
+      observationCount: 2,
+    },
+  ]);
+
+  const largeBody = encodedObservationsBody(
+    chat,
+    Array.from({ length: 12 }, (_: r<unknown>, index: r<number>) =>
+      message(index, "x".repeat(24_000)),
+    ),
+  );
+  const large = staged(lease, "batch-byte-chunks", largeBody);
+  const largeDecoded = decodeStagingBody(largeBody, large.binding);
+  expect(largeDecoded?.manifests.length).toBe(2);
+  expect(largeDecoded?.manifests[0]?.firstIndex).toBe(0);
+  expect(largeDecoded?.manifests[0]?.observationCount).toBe(10);
+  expect(largeDecoded?.manifests[1]?.firstIndex).toBe(10);
 });
 
 test("legacy metadata-only batch requests a reupload", () => {
