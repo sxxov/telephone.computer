@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   GlassView,
   isGlassEffectAPIAvailable,
@@ -22,6 +22,7 @@ import {
 } from "../../connectors/runtime";
 import { type LocalChatFilter, type LocalGroups } from "../../data/groups";
 import {
+  advanceRecentChatSamples,
   recentChatRows,
   roundRobinAccounts,
   type RecentChatRow,
@@ -59,10 +60,15 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const [chatPageIndex, setChatPageIndex] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [membershipRevision, setMembershipRevision] = useState(0);
+  const [olderLoading, setOlderLoading] = useState(false);
+  const [olderReadError, setOlderReadError] = useState(false);
   const [sampleState, setSampleState] = useState<{
     scope: string;
     samples: RecentSample[];
-    failures: string[];
+    initialFailures: string[];
+    olderFailures: string[];
+    depths: number[];
+    revision: number;
   } | null>(null);
   const [membershipState, setMembershipState] = useState<{
     scope: string;
@@ -74,6 +80,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   } | null>(null);
   const filterRun = useRef(0);
   const readRun = useRef(0);
+  const olderRun = useRef(0);
+  const olderInFlight = useRef<number | null>(null);
+  const olderPendingCommit = useRef(false);
   const membershipRun = useRef(0);
   const operationInFlight = useRef(false);
   const filterWritePending = useRef(false);
@@ -96,12 +105,16 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   );
   const currentWindow = Math.min(windowIndex, windowCount - 1);
   const readScope = JSON.stringify([rosterKey, currentWindow, refresh]);
+  const sampleRevision =
+    sampleState?.scope === readScope ? sampleState.revision : -1;
   const scope = JSON.stringify([
     rosterKey,
     currentWindow,
     selectedFilterId,
     refresh,
+    sampleRevision,
   ]);
+  const olderScope = useRef(scope);
   const selectedFilter = filters.find(
     (filter: r<LocalChatFilter>) => filter.id === selectedFilterId,
   ) ??
@@ -111,14 +124,25 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     selectedFilter.id,
     selectedFilter.kind,
     membershipRevision,
+    sampleRevision,
   ]);
   const samples = sampleState?.scope === readScope ? sampleState.samples : null;
-  const readFailures =
-    sampleState?.scope === readScope ? sampleState.failures : [];
   const included =
     membershipState?.scope === membershipScope
       ? membershipState.included
       : null;
+
+  useLayoutEffect(() => {
+    olderScope.current = scope;
+    if (olderPendingCommit.current) {
+      olderPendingCommit.current = false;
+      setOlderLoading(false);
+    }
+    setOlderReadError(false);
+    return () => {
+      olderRun.current++;
+    };
+  }, [scope]);
 
   useEffect(() => {
     if (
@@ -222,13 +246,20 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         }
       }
       if (readRun.current === run) {
-        setSampleState({ scope: readScope, samples: next, failures });
+        setSampleState({
+          scope: readScope,
+          samples: next,
+          initialFailures: failures,
+          olderFailures: [],
+          depths: next.map(() => 0),
+          revision: 0,
+        });
       }
     })();
     return () => {
       readRun.current++;
     };
-  }, [accountOrder, currentWindow, readScope]);
+  }, [readScope]);
 
   const rows = useMemo(() => recentChatRows(samples ?? []), [samples]);
 
@@ -307,6 +338,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       const id = await opened.create(LOCAL_PROFILE_ID, name);
       await reloadFilters(opened, run);
       if (filterRun.current === run && props.groups === opened) {
+        invalidateOlder();
         setSelectedFilterId(id);
         setNewFilterName("");
         setEditingFilter(false);
@@ -326,6 +358,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     const run = filterRun.current;
     if (opened === null || operationInFlight.current || id === "all-chats")
       return;
+    invalidateOlder();
     operationInFlight.current = true;
     setBusy(true);
     setFilterStatus("Deleting local filter");
@@ -386,6 +419,74 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     }
   }
 
+  function invalidateOlder() {
+    olderRun.current++;
+    if (olderInFlight.current === null && !olderPendingCommit.current)
+      setOlderLoading(false);
+  }
+
+  async function loadOlderSamples() {
+    const current = sampleState;
+    if (
+      current === null ||
+      current.scope !== readScope ||
+      olderInFlight.current !== null ||
+      olderPendingCommit.current ||
+      !current.samples.some(
+        (sample: r<RecentSample>) => sample.page.nextOlderThan !== undefined,
+      )
+    ) {
+      return;
+    }
+    const run = ++olderRun.current;
+    const expectedScope = scope;
+    olderInFlight.current = run;
+    setOlderLoading(true);
+    setOlderReadError(false);
+    const isCurrent = () =>
+      olderRun.current === run && olderScope.current === expectedScope;
+    try {
+      const advanced = await advanceRecentChatSamples(
+        current.samples,
+        (account: r<LinkedLocalAccount>, before: string) =>
+          readRecentConnectorEvents(
+            account.connection,
+            account.accountId,
+            before,
+            EVENTS_PER_ACCOUNT,
+          ),
+        isCurrent,
+      );
+      if (advanced === null || !isCurrent()) return;
+      const depths = current.depths.map((depth: number, index: number) =>
+        advanced.advancedIndexes.includes(index) ? depth + 1 : depth,
+      );
+      const olderFailures = advanced.failedIndexes.flatMap((index: number) => {
+        const failed = current.samples[index];
+        return failed === undefined
+          ? []
+          : [
+              `${failed.account.connection.network} · ${failed.account.accountId}`,
+            ];
+      });
+      olderPendingCommit.current = true;
+      setSampleState({
+        ...current,
+        samples: advanced.samples,
+        olderFailures,
+        depths,
+        revision: current.revision + 1,
+      });
+    } catch {
+      if (isCurrent()) setOlderReadError(true);
+    } finally {
+      if (olderInFlight.current === run) {
+        olderInFlight.current = null;
+        if (!olderPendingCommit.current) setOlderLoading(false);
+      }
+    }
+  }
+
   const filteredRows = rows.filter(
     (row: r<RecentChatRow>) => included?.has(row.key) === true,
   );
@@ -410,6 +511,16 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     samples?.filter(
       (sample: r<RecentSample>) => sample.page.nextOlderThan !== undefined,
     ).length ?? 0;
+  const currentDepths =
+    sampleState?.scope === readScope ? sampleState.depths : [];
+  const minimumDepth =
+    currentDepths.length > 0 ? Math.min(...currentDepths) : 0;
+  const maximumDepth =
+    currentDepths.length > 0 ? Math.max(...currentDepths) : 0;
+  const initialFailures =
+    sampleState?.scope === readScope ? sampleState.initialFailures : [];
+  const olderFailures =
+    sampleState?.scope === readScope ? sampleState.olderFailures : [];
 
   return (
     <View style={styles.screen}>
@@ -463,6 +574,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   }}
                   disabled={busy}
                   onPress={() => {
+                    invalidateOlder();
                     setSelectedFilterId(filter.id);
                     setEditingFilter(false);
                     setDrawerOpen(false);
@@ -548,21 +660,42 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   : `${rows.length} sampled chats · ${filteredRows.length} in ${selectedFilter.name} · ${visibleRows.length} on this page`}
             </Text>
             {samples !== null && (
-              <Text style={styles.detail}>
-                {deeperPages} sampled account{deeperPages === 1 ? "" : "s"} have
-                older local pages · {deeperAccounts} loaded account
-                {deeperAccounts === 1 ? "" : "s"} in later windows
+              <>
+                <Text style={styles.detail}>
+                  {samples.length === 0
+                    ? "No account pages loaded"
+                    : `Account page depth ${minimumDepth + 1}${maximumDepth === minimumDepth ? "" : `–${maximumDepth + 1}`} · Older samples replace each account's current page`}
+                </Text>
+                <Text style={styles.detail}>
+                  {deeperPages} sampled account
+                  {deeperPages === 1 ? "" : "s"} have older local pages ·{" "}
+                  {deeperAccounts} loaded account
+                  {deeperAccounts === 1 ? "" : "s"} in later windows
+                </Text>
+              </>
+            )}
+            {initialFailures.length > 0 && (
+              <Text style={styles.error}>
+                Newest local page unavailable: {initialFailures.join(", ")}.
+                Refresh sample to retry.
               </Text>
             )}
-            {readFailures.length > 0 && (
+            {olderFailures.length > 0 && (
               <Text style={styles.error}>
-                Could not read: {readFailures.join(", ")}
+                Older local page unavailable: {olderFailures.join(", ")}. Retry
+                the older pages action.
+              </Text>
+            )}
+            {olderReadError && (
+              <Text style={styles.error}>
+                Could not read older local pages.
               </Text>
             )}
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
+                  invalidateOlder();
                   setSelected(null);
                   setRefresh((value: number) => value + 1);
                 }}
@@ -570,6 +703,20 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
               >
                 <Text style={styles.actionText}>Refresh sample</Text>
               </Pressable>
+              {deeperPages > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={olderLoading}
+                  onPress={() => void loadOlderSamples()}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>
+                    {olderLoading
+                      ? "Reading older local pages…"
+                      : "Older sampled account pages"}
+                  </Text>
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
                 onPress={props.onConnections}
@@ -581,7 +728,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             {currentWindow > 0 && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setWindowIndex(currentWindow - 1)}
+                onPress={() => {
+                  invalidateOlder();
+                  setWindowIndex(currentWindow - 1);
+                }}
                 style={styles.action}
               >
                 <Text style={styles.actionText}>Previous accounts</Text>
@@ -590,7 +740,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             {currentWindow + 1 < windowCount && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setWindowIndex(currentWindow + 1)}
+                onPress={() => {
+                  invalidateOlder();
+                  setWindowIndex(currentWindow + 1);
+                }}
                 style={styles.action}
               >
                 <Text style={styles.actionText}>Next accounts</Text>

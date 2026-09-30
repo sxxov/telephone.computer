@@ -8,9 +8,11 @@ import type {
 import type { SourceNetwork } from "../../packages/contracts/src/source.js";
 import type { LinkedLocalAccount } from "../../messenger/src/connectors/runtime.js";
 import {
+  advanceRecentChatSamples,
   recentChatRows,
   roundRobinAccounts,
   type RecentChatRow,
+  type RecentPageReader,
   type RecentChatSample,
 } from "../../messenger/src/data/recent-chats.js";
 
@@ -90,6 +92,7 @@ function edit(
 function sample(
   scope: r<LinkedLocalAccount>,
   events: re<RecentEvent[]>,
+  nextOlderThan?: r<string>,
 ): RecentChatSample {
   const page = {
     version: 1,
@@ -97,6 +100,7 @@ function sample(
     generation: scope.connection.generation,
     accountId: scope.accountId,
     events: [...events],
+    ...(nextOlderThan === undefined ? {} : { nextOlderThan }),
   } satisfies LocalRecentEventPage;
   return { account: scope, page };
 }
@@ -238,4 +242,138 @@ test("projects six pages of forty events while retaining later UI pages", () => 
       .slice(60, 120)
       .some((row: r<RecentChatRow>) => row.account.accountId === "bounded-2"),
   ).toBe(true);
+});
+
+test("advances each eligible sample once with its exact account and cursor", async () => {
+  const first = account("whatsapp", "first");
+  const exhausted = account("instagram", "exhausted");
+  const third = account("facebook_messenger", "third");
+  const originalFirst = sample(
+    first,
+    [message(first, "10", "first-chat")],
+    "9",
+  );
+  const originalExhausted = sample(exhausted, [
+    message(exhausted, "4", "exhausted-chat"),
+  ]);
+  const originalThird = sample(
+    third,
+    [message(third, "20", "third-chat")],
+    "19",
+  );
+  const firstOlder = sample(first, [message(first, "8", "older-first")]).page;
+  const thirdOlder = sample(third, [message(third, "18", "older-third")]).page;
+  const calls: { account: r<LinkedLocalAccount>; before: r<string> }[] = [];
+  const reader: RecentPageReader = async (
+    readAccount: r<LinkedLocalAccount>,
+    before: r<string>,
+  ) => {
+    calls.push({ account: readAccount, before });
+    return readAccount.accountId === first.accountId ? firstOlder : thirdOlder;
+  };
+
+  const result = await advanceRecentChatSamples(
+    [originalFirst, originalExhausted, originalThird],
+    reader,
+    () => true,
+  );
+
+  expect(calls).toEqual([
+    { account: first, before: "9" },
+    { account: third, before: "19" },
+  ]);
+  expect(result?.advancedIndexes).toEqual([0, 2]);
+  expect(result?.failedIndexes).toEqual([]);
+  expect(result?.samples[0]?.account).toBe(first);
+  expect(result?.samples[0]?.page).toBe(firstOlder);
+  expect(result?.samples[1]).toBe(originalExhausted);
+  expect(result?.samples[2]?.account).toBe(third);
+  expect(result?.samples[2]?.page).toBe(thirdOlder);
+});
+
+test("retains failed pages and reports their indexes while advancing other samples", async () => {
+  const first = account("whatsapp", "first-failure");
+  const second = account("instagram", "second-success");
+  const originalFirst = sample(first, [message(first, "5", "first-chat")], "4");
+  const originalSecond = sample(
+    second,
+    [message(second, "8", "second-chat")],
+    "7",
+  );
+  const secondOlder = sample(second, [
+    message(second, "6", "older-second"),
+  ]).page;
+  const reader: RecentPageReader = async (
+    readAccount: r<LinkedLocalAccount>,
+    _before: r<string>,
+  ) => {
+    if (readAccount.accountId === first.accountId) {
+      throw new Error("local page unavailable");
+    }
+    return secondOlder;
+  };
+
+  const result = await advanceRecentChatSamples(
+    [originalFirst, originalSecond],
+    reader,
+    () => true,
+  );
+
+  expect(result?.failedIndexes).toEqual([0]);
+  expect(result?.advancedIndexes).toEqual([1]);
+  expect(result?.samples[0]).toBe(originalFirst);
+  expect(result?.samples[1]?.account).toBe(second);
+  expect(result?.samples[1]?.page).toBe(secondOlder);
+});
+
+test("returns null after a deferred read goes stale without starting another read", async () => {
+  const first = account("whatsapp", "deferred-first");
+  const second = account("instagram", "deferred-second");
+  const firstSample = sample(first, [message(first, "5", "first-chat")], "4");
+  const secondSample = sample(
+    second,
+    [message(second, "8", "second-chat")],
+    "7",
+  );
+  const firstOlder = sample(first, [message(first, "3", "older-first")]).page;
+  let markEntered: (() => void) | undefined;
+  let releaseRead: (() => void) | undefined;
+  const entered = new Promise<void>(
+    (resolve: r<(value?: void | r<PromiseLike<void>>) => void>) => {
+      markEntered = resolve;
+    },
+  );
+  const pendingRead = new Promise<LocalRecentEventPage>(
+    (
+      resolve: r<
+        (
+          value: wr<LocalRecentEventPage | PromiseLike<LocalRecentEventPage>>,
+        ) => void
+      >,
+    ) => {
+      releaseRead = () => resolve(firstOlder);
+    },
+  );
+  const calls: string[] = [];
+  let current = true;
+  const reader: RecentPageReader = async (
+    readAccount: r<LinkedLocalAccount>,
+    _before: r<string>,
+  ) => {
+    calls.push(readAccount.accountId);
+    markEntered?.();
+    return pendingRead;
+  };
+
+  const operation = advanceRecentChatSamples(
+    [firstSample, secondSample],
+    reader,
+    () => current,
+  );
+  await entered;
+  current = false;
+  releaseRead?.();
+
+  expect(await operation).toBeNull();
+  expect(calls).toEqual([first.accountId]);
 });

@@ -29,6 +29,47 @@ export interface RecentChatRow {
   latest: RecentEvent;
 }
 
+export type RecentPageReader = (
+  account: r<LinkedLocalAccount>,
+  before: r<string>,
+) => Promise<LocalRecentEventPage>;
+
+export interface RecentChatSampleAdvance {
+  samples: RecentChatSample[];
+  advancedIndexes: number[];
+  failedIndexes: number[];
+}
+
+export async function advanceRecentChatSamples(
+  samples: re<RecentChatSample[]>,
+  readPage: r<RecentPageReader>,
+  isCurrent: r<() => boolean>,
+): Promise<RecentChatSampleAdvance | null> {
+  const nextSamples = samples.slice(0, MAX_RECENT_ACCOUNTS);
+  const advancedIndexes: number[] = [];
+  const failedIndexes: number[] = [];
+
+  for (let index = 0; index < nextSamples.length; index += 1) {
+    if (!isCurrent()) return null;
+    const sample = nextSamples[index];
+    const before = sample?.page.nextOlderThan;
+    if (sample === undefined || before === undefined) continue;
+
+    try {
+      const page = await readPage(sample.account, before);
+      if (!isCurrent()) return null;
+      nextSamples[index] = { account: sample.account, page };
+      advancedIndexes.push(index);
+    } catch {
+      if (!isCurrent()) return null;
+      failedIndexes.push(index);
+    }
+  }
+
+  if (!isCurrent()) return null;
+  return { samples: nextSamples, advancedIndexes, failedIndexes };
+}
+
 export function roundRobinAccounts(
   accounts: r<readonly LinkedLocalAccount[]>,
 ): LinkedLocalAccount[] {
