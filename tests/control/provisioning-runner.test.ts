@@ -296,6 +296,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       "004-source-identity",
       "005-source-message-time",
       "006-memory-calendar",
+      "007-processing-outcomes",
     ]);
   } finally {
     await activatedTenant.destroy();
@@ -315,7 +316,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 6 });
+  ).toEqual({ schema_version: 7 });
 });
 
 test("lost create ACK with blank tenant identity remains ambiguous without DDL", async () => {

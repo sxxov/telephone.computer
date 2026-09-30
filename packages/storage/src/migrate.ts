@@ -13,6 +13,7 @@ import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyabili
 import { tenantSourceIdentityMigration } from "../migrations/tenant/004-source-identity.js";
 import { tenantSourceMessageTimeMigration } from "../migrations/tenant/005-source-message-time.js";
 import { tenantMemoryCalendarMigration } from "../migrations/tenant/006-memory-calendar.js";
+import { tenantProcessingOutcomesMigration } from "../migrations/tenant/007-processing-outcomes.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -30,6 +31,7 @@ export async function migrateTenant(
           "004-source-identity": tenantSourceIdentityMigration,
           "005-source-message-time": tenantSourceMessageTimeMigration,
           "006-memory-calendar": tenantMemoryCalendarMigration,
+          "007-processing-outcomes": tenantProcessingOutcomesMigration,
         };
       },
     },

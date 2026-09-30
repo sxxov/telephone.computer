@@ -323,9 +323,11 @@ describe("tenant persistence receipts", () => {
     expect(
       await second.db
         .selectFrom("processing_receipts")
-        .select(["job_key", "receipt_id"])
+        .select(["job_key", "receipt_id", "outcome"])
         .execute(),
-    ).toEqual([{ job_key: "job-a", receipt_id: "receipt-a" }]);
+    ).toEqual([
+      { job_key: "job-a", receipt_id: "receipt-a", outcome: "memory" },
+    ]);
   });
 
   test("semantic retries ignore regenerated attempt metadata but reject changed meaning", async () => {

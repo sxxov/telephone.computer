@@ -22,6 +22,7 @@ import {
   type CalendarHistoryEntry,
   type CalendarWindow,
 } from "../../packages/memory/src/calendar.js";
+import { prepareNoMemoryCommit } from "../../packages/memory/src/no-candidate.js";
 import {
   validateMemoryCandidate,
   type MemoryCandidateJob,
@@ -1015,6 +1016,35 @@ test("explicit null yields no committable result or extraction receipt", async (
     status: "active",
     generation: 1,
     original_message_at: "2026-09-30T01:00:00.000Z",
+  });
+
+  const prepared = prepareNoMemoryCommit(admission.packet, result, {
+    jobKey: "job-null",
+    receiptId: "receipt-null",
+    fundingGroupId: "synthetic-group",
+    workerFence: 0,
+    extractionVersion: "memory-extraction-v1",
+    completedAt: "2026-09-30T01:05:00.000Z",
+  });
+  if (prepared.kind !== "ready")
+    throw new Error(`No-candidate receipt rejected: ${prepared.reason}`);
+  expect(await fixture.writer.commitNoMemory(prepared.input)).toEqual({
+    kind: "committed",
+    receiptId: "receipt-null",
+  });
+  const afterCommit = await durableState(fixture.db);
+  expect(afterCommit.memories).toEqual(before.memories);
+  expect(afterCommit.citations).toEqual(before.citations);
+  expect(afterCommit.active).toEqual(before.active);
+  expect(afterCommit.supersessions).toEqual(before.supersessions);
+  expect(afterCommit.calendar).toEqual(before.calendar);
+  expect(afterCommit.receipts).toHaveLength(1);
+  expect(afterCommit.receipts[0]).toMatchObject({
+    job_key: "job-null",
+    receipt_id: "receipt-null",
+    outcome: "no_candidate",
+    memory_id: null,
+    committed_at: "2026-09-30T01:05:00.000Z",
   });
 });
 

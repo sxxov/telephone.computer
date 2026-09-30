@@ -139,13 +139,14 @@ test("hosted tenant receipts, fences and filtered vectors", async () => {
     ).toEqual(["committed", "duplicate"]);
     const durableRace = await first
       .selectFrom("processing_receipts")
-      .select(["receipt_id", "memory_id"])
+      .select(["receipt_id", "memory_id", "outcome"])
       .where("job_key", "=", "job-race")
       .executeTakeFirstOrThrow();
     expect(
       durableRace.memory_id === "memory-race-a" ||
         durableRace.memory_id === "memory-race-b",
     ).toBe(true);
+    expect(durableRace.outcome).toBe("memory");
     expect(
       await firstWriter.commitMemory({
         jobKey: "job-race",
