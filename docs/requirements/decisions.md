@@ -137,6 +137,7 @@ Updated: 2026-09-30. This is the authority for decision status; research recomme
 | Q46 | Sender and message preview by default, subject to OS privacy and user settings | C61 | Answered |
 | Q47 | Defer final prices, included usage and live payment collection; pilot test entitlements with usage accounting | C62; no commercial offer selected yet | Answered; commercial terms explicitly deferred |
 | Q48 | Research reuse terms and map disclosure scope; keep tests internal and defer exact source/notice delivery to release | C63/C75; named Beeper exceptions do not extend to this app; actual combined-work scope needs native linkage evidence | Answered; earlier license triggers remain a stop gate |
+| Q49 | Should memory history use the source-message date, with a separate fact-effective date when the message describes another day? Example: Wednesday's message says the meeting is next Monday | The recommendation keeps the trusted source-day processing bucket separate from fact time. M02/M06 and the extraction schema/display depend on the answer; the private validator currently checks timestamp syntax and admitted source interval only | Asked; owner answer pending |
 
 Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09–Q11 were resolved by C04–C06. Q12/Q13 are resolved by C11/C12; the interaction part of Q14 is resolved by C13.
 

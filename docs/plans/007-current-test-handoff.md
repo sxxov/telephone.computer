@@ -1,6 +1,6 @@
 # Current test handoff
 
-Updated 2026-09-30, Asia/Kuala_Lumpur. This is a guide to the implemented test surfaces, not MVP acceptance. The [ledger](ledger.md) records execution evidence; [plan 006](006-sprint-continuation-to-suggestions.md) tracks the remaining implementation. Live synthetic Luna language cases, embedding/transcription candidate probes and the local provider-to-cache fixture have passed. Fourteen live calls have a combined estimated cost of US$0.00130576, leaving approximately US$4.99869424 of the shared allowance; no reservation is pending at this checkpoint. These are usage-based estimates, not an invoice or account balance.
+Updated 2026-09-30, Asia/Kuala_Lumpur. This is a guide to the implemented test surfaces, not MVP acceptance. The [ledger](ledger.md) records execution evidence; [plan 006](006-sprint-continuation-to-suggestions.md) tracks the remaining implementation. Live synthetic Luna suggestion/replyability cases, embedding/transcription/vision candidate probes and the local provider-to-cache fixture have passed. Twenty-two successful calls have a combined usage-rate estimate of US$0.00183426. One additional vision attempt returned a transport error with unknown delivery/usage, so its US$0.10 reservation remains held; US$4.89816574 remains available from the shared allowance at this checkpoint. The successful vision estimate uses returned token usage; exact billed image cost is unverified. These figures are not an invoice or account balance.
 
 ## Local checks without provider spending
 
@@ -16,18 +16,22 @@ bun run format:check
 
 The root `test` script explicitly lists its files and does not include the paid OpenAI runner. Use that script for the full local suite. These tests use synthetic fixtures, disposable local databases and fake transports; they do not send source messages or prove hosted-service behavior.
 
-Current local checkpoint after the iOS navigation slice and source-ordering fixture: 181 tests, 1343 assertions across 37 files; strict lint, root/mobile typecheck, formatting, backend build and `git diff --check` passed. The iOS 26.5 Release build, install, launch and UI inspection were run separately.
+Current local checkpoint after the recent-chat UI: 211 tests, 1513 assertions across 41 files; strict lint, root/mobile typecheck, formatting and diff checks passed. The full offline Go suite and backend build passed at the preceding native API checkpoint. The signed iOS 26.5 Release app installed and launched with Chats, Connections ready and persisted filters. This is an empty-source native launch; successful real-account paging, a populated mixed-network list and source-to-suggestion delivery remain unproved. Consult the ledger for later changes.
 
 For focused inspection:
 
 | Command | Behavior covered |
 | --- | --- |
 | `bun test ./tests/suggest/openai-responses.test.ts` | OpenAI request projection, structured response parsing, refusal/incomplete output and transport bounds, without an API call |
+| `bun test ./tests/suggest/openai-replyability.test.ts` | Bounded target/context projection and strict boolean classification parsing; no provider call or live source admission |
 | `bun test ./tests/integration/suggestion-kernel.test.ts` | Authorized candidate context, one group-owned suggestion and denial after source/assignment changes |
 | `bun test ./tests/suggest/source-invalidation.test.ts` | Local source/cache invalidation barriers, receipt-present recovery and two deterministic writer/fence orderings; receipt-absent settlement remains blocked |
 | `bun test ./tests/messenger/drafts.test.ts ./tests/messenger/reply-groups.test.ts` | Draft revision behavior and explicit reply-to grouping; no populated native UI proof |
 | `bun test ./tests/control/http.test.ts ./tests/control/groups.test.ts` | Authenticated group operations, entitlements and selection with local fixtures |
 | `bun test ./tests/integration/openai-embeddings-synthetic.test.ts ./tests/integration/openai-transcription-synthetic.test.ts` | Specialized-model response validation, cosine ranking and generated-audio transport tests; no paid call or scratch recordings required |
+| `bun test ./tests/integration/openai-vision-synthetic.test.ts` | Image request bounds, strict output parsing and typed stream/cancellation failures using in-memory bytes; no paid call or ignored PNG required |
+| `bun test ./tests/messenger/runtime-recent.test.ts ./tests/contracts/connector.test.ts` | Descending recent-page scope, requested count and int64 cursor validation through fake native transport; no linked source account |
+| `bun test ./tests/messenger/recent-chats.test.ts` | Full deterministic account roster, bounded six-account/40-event projection, local-sequence preview and 60-row sample reachability without native accounts |
 
 ## Existing iOS Simulator app
 
@@ -39,10 +43,32 @@ Reveal the existing Simulator with `open -a Simulator`, then open **telephone.co
 | WhatsApp | “Link WhatsApp with a phone code,” phone-number prompt and cancellation | Code issuance and actual linking still need an authorized source account |
 | App account | Sign-in/create/reset forms when a control origin was configured into the build | Sign-in needs a reachable matching control server; real verification mail needs SMTP setup |
 | Paid-group setup | A signed-in, operator-entitled account can create a group and edit selection | Pilot entitlement is server-granted. Group creation is distinct from owner DB readiness; no client grant or live payment |
-| Local filters | Create and select a device-local filter; it persists through termination, relaunch and app reinstall | iOS Simulator verified one synthetic “Pilot” filter. Delete UI, actual chat inclusion, combined network inventory and Select All were not proved. |
-| Local inbox | Owner-local observed events after linking a source | Current UI is a read-only, account-scoped observed page; available-history completeness, real sending and inline AI delivery are not established |
+| Local filters | Create/select device-local filters; Pilot persisted through termination, relaunch and app reinstall | A later ten-filter QA check kept Create/Close visible and selected the last row through accessibility. Delete, touch scrolling, large text, actual chat inclusion, combined inventory and Select All remain unproved. |
+| Recent chats | Owner-local bounded recent-event sample across linked accounts, with local filters and exact chat/page handoff | Empty-source view, refresh and Connections navigation passed on iOS 26.5; populated chats, deeper account/history paging, actual filter membership, real sending and inline AI delivery are not established |
 
-The 2026-09-30 navigation build used `xcodebuild` Release for the generic iOS Simulator, then installed and launched `computer.telephone.messenger` on the booted iPhone 17 Pro/iOS 26.5. The saved filter-drawer screenshot is `/private/tmp/telephone-ios-ui-filters.png`; it contains no source-account content. The existing signed build previously passed disposable local account sign-in, SecureStore relaunch, group creation and explicit/all selection. Those are recorded past Simulator checks, not a claim that their temporary server is still running. The final combined recent-chat navigation and WhatsApp-like conversation UI remain implementation work.
+The 2026-09-30 navigation build used `xcodebuild` Release for the generic iOS Simulator, then installed and launched `computer.telephone.messenger` on the booted iPhone 17 Pro/iOS 26.5. The saved filter-drawer screenshot is `/private/tmp/telephone-ios-ui-filters.png`; it contains no source-account content. The existing signed build previously passed disposable local account sign-in, SecureStore relaunch, group creation and explicit/all selection. Those are recorded past Simulator checks, not a claim that their temporary server is still running. The bounded recent-chat navigation now exists; populated conversations and WhatsApp-like source-backed interaction remain unproved.
+
+The subsequent recent-event API build regenerated the combined Apple framework and confirmed its exported method. The latest recent-chat UI built and launched again on that Simulator. The app has no linked accounts; All Chats and Pilot/QA filters survived reinstall. The native store/encoder tests prove bounded descending pages and continuation; the launch proves the new framework loads, not a populated native read. The Chats screen now shows six-account windows, a 40-event/account sample, 60-row sampled-chat pages and explicit coverage. The selected conversation receives its exact validated recent page and can request one older account page at a time. These populated paths have no native-account proof yet.
+
+Connections now shows “Messenger linking temporarily unavailable” in place of the known aborting Messenger Lite start action. WhatsApp and Instagram link actions remain visible; already linked Messenger accounts would still appear in native inventory. The pinned Messenger start is still unsafe if called directly and needs a reviewed source fix plus Simulator start/cancel proof before re-enabling. The installed app was returned to Chats after the check.
+
+The Filters control now carries one guarded Expo 57 native glass background with a solid fallback. Exact dependency pin, frozen install, CocoaPods autolinking, signed iOS 26.5 Release build and default-setting tap/expanded accessibility behavior passed. The white-background screenshot makes any glass difference subtle, so visual Liquid Glass acceptance is still open. No Reduce Transparency, large-text or VoiceOver preference was changed during this run; those setting tests require separate action-time UI approval. Android runtime remains deferred under the owner's iOS-only validation direction.
+
+Ten empty QA filters remain in the Simulator pending permission to delete just those test records. Some names were shortened during rapid automation input; the run did not establish whether input delivery or app state caused that. [The UI acceptance note](../research/2026-09-30T07-44-20.local-filter-ui-acceptance.md) records the exact retained state and unfinished checks. All Chats and Pilot are preserved.
+
+## Starting the control backend
+
+The production entrypoint is `packages/control/src/index.ts`. Configure the control and SMTP fields listed in the ignored `.env`, using [.env.example](../../.env.example) as the field reference. For a local control database, `CONTROL_DATABASE_URL` must be an absolute `file:///...` URL and `CONTROL_DATABASE_AUTH_TOKEN` must be absent or empty. A remote database requires its database auth token, which is distinct from the Turso management token. `AUTH_BASE_URL` must match the backend origin; local HTTP is accepted only for `localhost` or `127.0.0.1`. Supply a random `AUTH_SECRET` of at least 32 characters and the selected `PORT`.
+
+After the configuration is ready, run from the repository root:
+
+```sh
+bun packages/control/src/index.ts
+```
+
+Startup applies the existing control migrations and exposes `GET /health`; it does not send email merely by starting. Account registration/reset uses the configured authorized SMTP account. No ready-to-use SMTP account or continuously running test backend is supplied by this handoff. Do not replace verification with a client-side grant or an invented auth bypass.
+
+The app's `EXPO_PUBLIC_CONTROL_URL` is embedded at build time. Starting a server on a different port does not retarget an already installed Release app; rebuild with the matching public origin when needed. Current operator CLIs for pilot grants and tenant provisioning require a remote `libsql:` control database, even though the server and automated tests support local control storage. Local group-service tests remain the repeatable no-cloud proof; creating a paid group is not proof that a hosted tenant is provisioned or AI processing is ready.
 
 ## Live OpenAI validation
 
@@ -65,6 +91,18 @@ The first four language calls were smoke checks only. Later retained `reply-sugg
 Successful runs now create `docs/scratch/openai-validation/<fixture>-<timestamp>.json`, containing only the fixed synthetic fixture name and generated reply, with mode 0600. Open the newly created file to inspect the answer. The source data is hardcoded and no private input is accepted. Operational stdout remains content-free. The first ten text calls have a combined standard token-rate estimate of US$0.0003286; later reservations and calls are recorded in the ledger.
 
 The runner prints content-free status, model/prompt/effort, usage, length, latency and cost estimate. These calls prove access and the tested request shapes. The separate fake-transport integration test feeds a parsed provider reply through the local cache, proves common member reads and denies the old result after a source-change barrier. Neither establishes a real device-to-suggestion path.
+
+## Replyability classifier probe
+
+The private adapter in `packages/suggest/src/openai-replyability.ts` accepts a caller-admitted target and bounded same-chat preceding text. It returns a validated boolean and usage; it does not invent source identity, admit raw source events or persist the replyable flag. Missing context and provider failure remain unavailable outcomes, not negative classifications. Existing recorder tests separately cover the permanent positive flag; there is no live classifier-to-recorder coordinator yet.
+
+After reserving the next call in the same allowance:
+
+```sh
+bun tests/integration/openai-replyability-synthetic.ts en
+```
+
+The selectors are `en`, `zh`, `ms`, `injection`, `en_negative`, `zh_negative`, and `ms_negative`. Four calls returned `replyable: true` for the fixed questions, taking 2.02–2.76 seconds. The three short acknowledgment cases returned `false`, taking 1.84–3.54 seconds. The combined classifier token-rate estimate is US$0.0004304. The mode-0600 artifacts contain only fixture labels and booleans. Seven fixed cases are a sanity check; they do not establish labeled precision/recall or broad prompt-injection resistance.
 
 ## Embedding candidate probe
 
@@ -89,6 +127,18 @@ bun tests/integration/openai-transcription-synthetic.ts en
 Select `en`, `zh`, or `ms`. The ignored WAVs must be present in `docs/scratch/openai-validation/audio-2026-09-30T06-39-22/`; missing or changed recordings are rejected before the request. These files are operator fixtures, not a canonical-test dependency. The runner sends one bounded `gpt-transcribe` multipart call with `languages[]` and no retry, then saves only the synthetic transcript to a new mode-0600 scratch JSON file.
 
 All three retained transcripts matched their known spoken sentences, and detected-language values matched the fixtures. Reported usage was 4/4/5 seconds, taking 1,748/1,916/1,509 ms, with estimated costs of US$0.0003/US$0.0003/US$0.000375. This proves clean synthesized speech handling for those short examples. Real voice-note accents/noise, code-switching, media normalization/provenance and app integration remain unproved.
+
+## Vision preprocessing probe
+
+The operator probe is limited to the hash-pinned synthetic cafe-notice PNG; it accepts no arbitrary path, URL or real attachment. The fixed image and ground truth are described in [the vision research note](../research/2026-09-30T07-33-11.openai-vision-preprocessing-probe.md). After recording a separate reservation:
+
+```sh
+bun tests/integration/openai-vision-synthetic.ts cafe_notice
+```
+
+The successful Luna call returned 641 input/68 output tokens in 2,298 ms. Its four nonblank output lines exactly matched the printed English/Chinese/Malay notice, with blank lines inserted. The usage-rate estimate is US$0.0000981; exact billed image cost remains unverified. The earlier network-restricted attempt returned a transport error without usage and retains its US$0.10 reservation. Neither attempt is silently discarded from the spend record.
+
+An independent fake-stream check subsequently found a cancellation/read-error path that rejected instead of returning the typed transport failure. The corrected runner passed 8 tests/39 assertions, and the exact independent reproduction now returns `transport_error`. No further paid call was needed for that fix. The clean notice proves one OCR request shape, not scene descriptions, scans, video, real attachment provenance or a production preprocessor.
 
 ## Remaining independent gates
 

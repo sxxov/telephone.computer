@@ -3,6 +3,8 @@
 Current working specification for `telephone.computer`. Start with [decisions](decisions.md); later user clarifications override earlier proposals.
 
 - [Sprint 1: foundation and feasibility](../plans/003-sprint-1-foundation-and-feasibility.md)
+- [Current implementation continuation](../plans/006-sprint-continuation-to-suggestions.md)
+- [Current runnable test handoff](../plans/007-current-test-handoff.md)
 - [Connector licensing and disclosure scope](connector-licensing.md)
 - [Parameter ownership and runtime performance](ownership-and-performance.md)
 - [Current ownership/lint revision](../plans/004-ownership-and-runtime-performance.md)
@@ -33,7 +35,7 @@ Latest answers confirm model classification with explicit reply links, first-req
 | Topic | Evidence |
 | --- | --- |
 | Connectors and background notification path | [Research](../research/2026-09-27T19-28-00.connector-and-notification-feasibility.md) |
-| React Native/Expo/native UI | [Research](../research/2026-09-27T19-28-01.mobile-stack-and-native-ui.md) |
+| React Native/Expo/native UI | [Initial research](../research/2026-09-27T19-28-01.mobile-stack-and-native-ui.md), [current native-glass candidate](../research/2026-09-30T08-11-34.expo-native-glass-follow-up.md) |
 | Parameter mutability and engine performance | [Current research](../research/2026-09-28T00-52-03.parameter-mutability-and-engine-performance.md) |
 | Turso/Kysely/vectors | [Research](../research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md) |
 | Fly scratch/pool/recovery | [Research](../research/2026-09-27T19-28-04.fly-scratch-storage-and-recovery.md) |

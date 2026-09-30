@@ -40,8 +40,8 @@ The proposed architecture remains subject to the implementation plan review. The
 
 ## Explicitly deferred
 
-Provider policy/retention/residency stays placeholder under C30. Resolve it before real-message inference. Exact commercial prices and resource allowances can follow evaluation; this does not authorize live purchases, unlimited paid usage or a new hard pilot spend cap. Application implementation approval remains separate from requirement answers.
+C81–C83 supersede C30's provider/testing placeholder: OpenAI / Luna, one shared US$5 initial model-validation allowance, and standard retention for authorized private-chat tests are confirmed. Production disclosure/residency remains unresolved. Exact commercial prices and ongoing resource allowances can follow evaluation; the initial model allowance does not authorize infrastructure spending, live billing or unlimited inference. Application implementation approval remains separate from requirement answers.
 
 ## Ready planning scope
 
-[Sprint 1](003-sprint-1-foundation-and-feasibility.md) now supplies the file-level foundation/proof sequence, acceptance criteria and dependency gates. No additional broad product questionnaire is needed. The former compiler-release dependency is removed. Native/cloud access remains tied to its dependent implementation story; current tooling scope is in 004.
+[Sprint 1](003-sprint-1-foundation-and-feasibility.md) supplies the foundation/proof sequence; [plan 004](004-ownership-and-runtime-performance.md) defines its ownership/lint policy. Current C77 execution follows [plan 006](006-sprint-continuation-to-suggestions.md), with [a test handoff](007-current-test-handoff.md). No additional broad product questionnaire is needed. The source-day versus fact-effective-date question remains narrowly pending for memory schema/display work. Native/cloud access and proof remain tied to their dependent stories; continue independent approved work.

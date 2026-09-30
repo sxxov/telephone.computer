@@ -4,7 +4,7 @@ Status: iOS 26+ and Android phones for MVP; tablets later. Local free filters, p
 
 ## Client boundaries
 
-`packages/messenger` owns the React Native app, local free-group filters, local conversation database, native credential storage, upload outbox, group navigation, message rendering, composer, local suggestion/replyability cache, notifications, and connector send actions.
+`messenger/` owns the React Native app, local free-group filters, local conversation database, native credential storage, upload outbox, group navigation, message rendering, composer, local suggestion/replyability cache, notifications, and connector send actions.
 
 Keep connector lifetimes outside React component lifetimes. Native iOS app/notification extension access must coordinate shared state. Android reception/catch-up must respect lifecycle and power restrictions. Use typed native module boundaries and versioned shared ArkType API schemas.
 

@@ -1,6 +1,6 @@
 # AI provider and validation policy
 
-Status: OpenAI, Luna preference, initial validation allowance and private-test retention are confirmed by C81–C83. Bounded synthetic Luna, embedding and transcription probes have passed; general integration and representative multilingual quality remain unproven. See the [runnable handoff](../plans/007-current-test-handoff.md) for exact proof and invocations, and [current research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md) for sources. Specialized-model access is proved for these probes; production model/dimension adoption remains a separate reviewed step.
+Status: OpenAI, Luna preference, initial validation allowance and private-test retention are confirmed by C81–C83. Bounded synthetic suggestion, replyability, embedding, transcription and printed-image probes have returned valid results; general integration and representative multilingual quality remain unproven. See the [runnable handoff](../plans/007-current-test-handoff.md) for exact proof, unfinished checks and invocations, and [current research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md) for sources. Specialized-model access is proved for these probes; production model/dimension adoption remains a separate reviewed step.
 
 ## Provider boundary
 

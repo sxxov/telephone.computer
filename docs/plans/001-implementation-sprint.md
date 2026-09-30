@@ -1,10 +1,10 @@
 # Implementation plan — telephone.computer
 
-Status: **draft for review; C65 replaces the macro toolchain with plain TypeScript, parameter lint and runtime-performance guidance**. Prepared 2026-09-27. This is a sprint-shaped implementation backlog with explicit entry gates, rather than a claim that the entire product fits one sprint.
+Status: **baseline implementation backlog; current approved execution and evidence are tracked in plans 006/007 and the ledger**. Prepared 2026-09-27. C65 replaces the macro toolchain with plain TypeScript, parameter lint and runtime-performance guidance. This is a sprint-shaped backlog with explicit entry gates, rather than a claim that the entire product fits one sprint.
 
 Read [decisions](../requirements/decisions.md), [product](../requirements/product.md), and [planning ledger](ledger.md) first. Confirmed answers are requirements. Proposed choices, estimates, and numerical budgets remain reviewable.
 
-The executable first-sprint breakdown is [003: foundation and feasibility](003-sprint-1-foundation-and-feasibility.md). It supersedes the earlier ordering that required feasibility before creating its own harness. Product decisions are sufficient for that scope; the former upstream publication dependency has been removed by C65. The current targeted change is [004](004-ownership-and-runtime-performance.md).
+The executable first-sprint breakdown is [003: foundation and feasibility](003-sprint-1-foundation-and-feasibility.md). It supersedes the earlier ordering that required feasibility before creating its own harness. Product decisions are sufficient for that scope; the former upstream publication dependency has been removed by C65. [Plan 004](004-ownership-and-runtime-performance.md) defines the implemented ownership/lint policy. Current execution follows the C77-approved [continuation plan 006](006-sprint-continuation-to-suggestions.md); [handoff 007](007-current-test-handoff.md) identifies testable surfaces and remaining proof boundaries.
 
 ## Outcome and sprint boundaries
 
@@ -62,7 +62,7 @@ Answering a question removes only its associated uncertainty. Before writing app
 6. **Control DB** stores identity, paid membership/assignment/binding/entitlement/routing metadata and group-owned derived caches. Free filters live only on-device. No raw messages live here.
 7. **Notifications** independently relays source pushes to APNs/FCM; native clients fetch/decrypt locally. Listeners are independent of ingest reservations and AI entitlements.
 8. **Context** is the shared bounded WSS tool executor, not a separate service; raw results remain inside ingest scratch.
-9. **External processors** remain placeholders until data policy is selected; synthetic evaluation can precede real-data approval.
+9. **External processors** use OpenAI under C81–C83, with Luna for reasoning and specialized transcription/embedding candidates. Standard retention is accepted for authorized private-chat tests; production disclosure/residency and workflow acceptance remain separate.
 
 ```mermaid
 flowchart LR

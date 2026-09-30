@@ -22,6 +22,8 @@ Proposed tables: `source_refs` (metadata only), `memory_events`, `memory_citatio
 
 Citation validity proves that a referenced source was present; it does not prove semantic correctness. Store uncertainty and attribution. Resolve contradictory statements as competing claims unless evidence establishes supersession. Do not infer that identical display names identify the same person.
 
+M02/M06 date semantics remain under [Q49](decisions.md): a source-day processing bucket, the time a fact applies, and the time a memory was recorded may differ. The proposed source-date history with separate fact-effective date is awaiting the owner's answer. Do not require `effectiveAt` to fall inside the source-day job merely because a current synthetic fixture does so, or substitute device receipt time for original source time.
+
 ## Storage classes
 
 | Data | Client | Ingest scratch | Durable server |

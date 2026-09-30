@@ -2,7 +2,7 @@
 
 This is a specification-driven project. Read [the current decisions](docs/requirements/decisions.md), [implementation plan](docs/plans/001-implementation-sprint.md), and [ledger](docs/plans/ledger.md) before changing application code. This file is named `agents.md` as requested by the project owner; if a tool does not discover it automatically, load it explicitly.
 
-**Current implementation style (C65–C68):** plain TypeScript, explicit parameter mutability, caller-owned output preference and measured allocation/deoptimization guidance replace the former macro toolchain. Bun remains the backend runtime; strict canonical intent includes reference callbacks. Run `bun run lint`, `bun run typecheck`, and `bun test tests/lint`. The old publication gate is superseded. Follow the current [revision plan](docs/plans/004-ownership-and-runtime-performance.md) and do not infer authorization to start unrelated product work.
+**Current implementation style (C65–C68):** plain TypeScript, explicit parameter mutability, caller-owned output preference and measured allocation/deoptimization guidance replace the former macro toolchain. Bun remains the backend runtime; strict canonical intent includes reference callbacks. Run `bun run lint`, `bun run typecheck`, and `bun test tests/lint`. The old publication gate is superseded. [Plan 004](docs/plans/004-ownership-and-runtime-performance.md) defines the ownership/lint policy; C77 authorizes the reviewed [continuation plan](docs/plans/006-sprint-continuation-to-suggestions.md). Continue independent approved work while individual gates remain open; keep [the test handoff](docs/plans/007-current-test-handoff.md) current.
 
 ## Working agreement
 
@@ -76,6 +76,6 @@ Load only the skill relevant to the work:
 
 Check actual Git status/branch before edits and preserve unrelated work. Before any commit, inspect repo-local history. The user-selected convention is a simple sentence-case subject beginning with a verb, such as “Add group memory requirements”. Do not stage/commit/change history without authorization. Never force-add or move ignored files to make them tracked.
 
-Git was initialized on `main` by explicit user request. Scratch ignore behavior was verified. No initial commit was requested; do not create one implicitly.
+Git was initialized on `main` by explicit user request. Scratch ignore behavior was verified. C79 subsequently authorized the implementation agent to stage and commit local sprint work; preserve ignored/private files and unrelated changes. External publication remains unauthorized.
 
 Do not add documentation to a project without a docs folder; this project already has one. Adjacent repositories are read-only references unless modification is expressly authorized.
