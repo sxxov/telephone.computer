@@ -1,5 +1,5 @@
 import { ReplyabilityClassification } from "@telephone/contracts/suggestions";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import { OpaqueId, type CanonicalChatRef } from "@telephone/contracts/source";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { TenantSchema } from "../../storage/src/tenant.js";
@@ -25,19 +25,45 @@ export interface ReplyablePage {
   coverage: "unknown";
 }
 
+export interface ReplyabilityAdmission {
+  tenantId: string;
+  workerFence: number;
+}
+
 export async function recordReplyability(
   db: wr<Kysely<TenantSchema>>,
+  admission: r<ReplyabilityAdmission>,
   proposed: r<ReplyabilityClassification>,
-): Promise<"recorded" | "stale_source" | "source_time_unknown"> {
-  const input = ReplyabilityClassification.assert(proposed);
+): Promise<
+  | "recorded"
+  | "stale_fence"
+  | "tenant_mismatch"
+  | "stale_source"
+  | "source_time_unknown"
+> {
+  const tenantId = OpaqueId.assert(admission.tenantId);
+  const workerFence = admission.workerFence;
+  if (!Number.isSafeInteger(workerFence) || workerFence < 0) {
+    throw new Error("Invalid replyability worker fence");
+  }
+  const { sourceRefId, classificationRevision, replyable } =
+    ReplyabilityClassification.assert(proposed);
   return db
     .transaction()
     .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-      await trx
+      const fence = await trx
         .updateTable("worker_fence")
-        .set({ generation: sql<number>`generation` })
+        .set({ generation: workerFence })
         .where("id", "=", 1)
-        .execute();
+        .where("generation", "=", workerFence)
+        .executeTakeFirst();
+      if (fence.numUpdatedRows !== 1n) return "stale_fence";
+      const identity = await trx
+        .selectFrom("tenant_identity")
+        .select("tenant_id")
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (identity?.tenant_id !== tenantId) return "tenant_mismatch";
       const source = await trx
         .selectFrom("source_refs as source")
         .innerJoin(
@@ -57,10 +83,10 @@ export async function recordReplyability(
           "parent.original_message_at",
           "head.current_source_ref_id",
         ])
-        .where("source.id", "=", input.sourceRefId)
+        .where("source.id", "=", sourceRefId)
         .executeTakeFirst();
       if (
-        source?.current_source_ref_id !== input.sourceRefId ||
+        source?.current_source_ref_id !== sourceRefId ||
         source.status !== "present" ||
         source.parent_status !== "active"
       ) {
@@ -70,8 +96,8 @@ export async function recordReplyability(
       await sql`INSERT INTO replyable_messages
       (message_key, classified_source_ref_id, source_timestamp,
         classification_revision, replyable, classified_at)
-      VALUES (${source.parent_key}, ${input.sourceRefId}, ${source.original_message_at},
-        ${input.classificationRevision}, ${input.replyable ? 1 : 0},
+      VALUES (${source.parent_key}, ${sourceRefId}, ${source.original_message_at},
+        ${classificationRevision}, ${replyable ? 1 : 0},
         ${new Date().toISOString()})
       ON CONFLICT(message_key) DO UPDATE SET
         classified_source_ref_id = excluded.classified_source_ref_id,

@@ -192,11 +192,11 @@ Status: implementation in progress, revised 2026-09-30, Asia/Kuala_Lumpur. C78 w
      originalMessageAt: admittedOriginalTime,
      // existing tenant, fence, source and parent-head compare-and-set fields
    };
-   const result = await recordReplyability(ownerDb, {
-     sourceRefId,
-     classificationRevision,
-     replyable: true,
-   }); // source time comes from the current stored parent, never the model
+   const result = await recordReplyability(
+     ownerDb,
+     { tenantId, workerFence }, // trusted reservation captured before inference
+     { sourceRefId, classificationRevision, replyable: true },
+   ); // source time comes from the current stored parent, never the model
    ```
 
    This private correction is implemented. Tenant migration 005 preserves existing positive rows with unknown original time; such rows stay out of date-range results until a fenced source upsert binds verified original time, which repairs their projection without resetting the latch. Exact old operation payloads with no time still replay, while a changed known time conflicts. The strict classifier DTO rejects a caller-supplied timestamp. Synthetic forward-migration, date-window, edit/part, stale-source and conflict tests pass. Full Bun suite passes 145 tests/1130 assertions across 31 files; lint, format, mobile typecheck, backend build and `bun test tests/lint` pass. Strict root typecheck still has only the pre-existing Nodemailer TS2430 declaration error. No network-specific original-time normalizer, provider inference, hosted tenant migration or public replyability route was verified.
@@ -697,3 +697,8 @@ All six untouched Plan013 v2 cases pass protocol/structural/manual review after 
 ## Observed account-local removal checkpoint
 
 [Plan020](020-observed-whatsapp-account-removal.md) implements the trusted pinned WhatsApp delete-for-me callback through the public Bridge queue and local Intent. Migration7 stores one parent removal with the shared observation sequence; same-transaction logical text/reference scrub and reader suppression prevent old replay from resurrecting the local parent. Native projection uses the existing whole-message delete contract. Full offline Go and focused TS27/209 pass; canonical309pass/1same libSQL failure,3081assertions/50files, required static checks/builds pass. Apple framework and normal signed iOS26.5 app rebuilt/installed/verified ready, PID38433, left on Chats. No populated source deletion or device erasure proof follows. The public queue accepts a consistent foreign-login synthetic event; production provenance relies on the reviewed private pinned producer deriving its own receiver with SplitPortals:true, not independent login authentication in Intent. Unknown targets and first-write failures lose upstream mapping; later-part failure preserves an earlier valid parent commit. Durable source ACK/retry, physical/cache cleanup, chronology/currentness, WSS admission and server invalidation remain open. No paid/cloud/source account action occurred.
+
+
+## Replyability write admission checkpoint
+
+[Plan021](021-replyability-write-admission.md) corrects the existing private classifier writer: required trusted tenant/fence metadata stays separate from model output, both admission and model scalar fields are captured before awaits, and same-transaction generation/identity checks precede source checks and the permanent-positive UPSERT. Missing/stale fence and missing/wrong tenant cannot alter rows or classification metadata. Focused file-backed tests8/79 and required static/build checks pass; canonical310pass/1unchanged libSQLrace,3102assertions/50files. No production caller or auth/ingest/provider pipeline is added; a future executor must carry the admitted reservation's original fence rather than refresh an old result to the current one. Model allowance and installed normal iOS app are unchanged.

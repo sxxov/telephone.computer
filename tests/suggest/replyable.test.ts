@@ -50,6 +50,7 @@ test("positive replyability survives negative classifications and source revisio
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   try {
     await migrateTenant(db);
+    await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
     const timestamp = "2026-09-29T08:00:00.000Z";
     const sourceRefs = ["a", "b", "c"].map((id: r<string>) => {
       const source: SourceMessageRef = {
@@ -109,19 +110,27 @@ test("positive replyability survives negative classifications and source revisio
       ["source-c-1", true],
     ] as const) {
       expect(
-        await recordReplyability(db, {
-          sourceRefId,
-          classificationRevision: "classifier-v1",
-          replyable,
-        }),
+        await recordReplyability(
+          db,
+          { tenantId: "tenant-a", workerFence: 0 },
+          {
+            sourceRefId,
+            classificationRevision: "classifier-v1",
+            replyable,
+          },
+        ),
       ).toBe("recorded");
     }
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "source-a-1",
-        classificationRevision: "classifier-v2",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "source-a-1",
+          classificationRevision: "classifier-v2",
+          replyable: false,
+        },
+      ),
     ).toBe("recorded");
 
     const chat = {
@@ -200,18 +209,26 @@ test("positive replyability survives negative classifications and source revisio
       .where("parent_key", "=", revisedSource.parentKey)
       .execute();
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "source-a-1",
-        classificationRevision: "late-v1",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "source-a-1",
+          classificationRevision: "late-v1",
+          replyable: false,
+        },
+      ),
     ).toBe("stale_source");
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "source-a-2",
-        classificationRevision: "classifier-v3",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "source-a-2",
+          classificationRevision: "classifier-v3",
+          replyable: false,
+        },
+      ),
     ).toBe("recorded");
     const current = await listReplyable(
       db,
@@ -227,6 +244,216 @@ test("positive replyability survives negative classifications and source revisio
       )?.sourceRefId,
     ).toBe("source-a-2");
     expect(current.messages).toHaveLength(2);
+  } finally {
+    await db.destroy();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("replyability writes require current tenant and worker admission", async () => {
+  const directory = mkdtempSync(
+    join("/private/tmp", "telephone-replyable-admission-"),
+  );
+  const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
+  try {
+    await migrateTenant(db);
+    const source: SourceMessageRef = {
+      chat: {
+        network: "whatsapp",
+        accountId: "account-a",
+        conversationId: "chat-a",
+      },
+      messageId: "admission-message",
+      revisionId: "revision-a",
+    };
+    const messageKey = sourcePartKey(source);
+    const parentKey = sourceParentKey(source);
+    const sourceTime = "2026-09-29T08:00:00.000Z";
+    await db
+      .insertInto("source_refs")
+      .values({
+        id: "admission-source-a",
+        message_key: messageKey,
+        connection_id: "connection-a",
+        network: "whatsapp",
+        account_id: "account-a",
+        realm_id: null,
+        conversation_id: "chat-a",
+        message_id: source.messageId,
+        revision_id: source.revisionId ?? null,
+        observed_at: sourceTime,
+        parent_key: parentKey,
+        part_present: 0,
+        part_id: null,
+        status: "present",
+      })
+      .execute();
+    await db
+      .insertInto("source_heads")
+      .values({
+        message_key: messageKey,
+        current_source_ref_id: "admission-source-a",
+      })
+      .execute();
+    await sql`INSERT INTO source_parent_heads
+      (parent_key, status, generation, revision_id, changed_at, original_message_at)
+      VALUES (${parentKey}, 'active', 1, 'revision-a', ${sourceTime}, ${sourceTime})`.execute(
+      db,
+    );
+
+    const classification = (revision: r<string>, replyable: r<boolean>) => ({
+      sourceRefId: "admission-source-a",
+      classificationRevision: revision,
+      replyable,
+    });
+    const readState = () =>
+      db
+        .selectFrom("replyable_messages")
+        .select([
+          "replyable",
+          "classification_revision",
+          "classified_source_ref_id",
+          "source_timestamp",
+        ])
+        .where("message_key", "=", parentKey)
+        .executeTakeFirst();
+
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        classification("unclaimed-tenant", true),
+      ),
+    ).toBe("tenant_mismatch");
+    expect(await readState()).toBeUndefined();
+    await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-b", workerFence: 0 },
+        classification("wrong-tenant", true),
+      ),
+    ).toBe("tenant_mismatch");
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 1 },
+        classification("wrong-fence", true),
+      ),
+    ).toBe("stale_fence");
+    await expect(
+      recordReplyability(
+        db,
+        { tenantId: "", workerFence: 0 },
+        classification("invalid-tenant", true),
+      ),
+    ).rejects.toThrow();
+    await expect(
+      recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: -1 },
+        classification("invalid-fence", true),
+      ),
+    ).rejects.toThrow("Invalid replyability worker fence");
+    await expect(
+      recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: Number.MAX_SAFE_INTEGER + 1 },
+        classification("unsafe-fence", true),
+      ),
+    ).rejects.toThrow("Invalid replyability worker fence");
+    await expect(
+      Reflect.apply(recordReplyability, undefined, [
+        db,
+        { tenantId: "tenant-a" },
+        classification("missing-fence", true),
+      ]),
+    ).rejects.toThrow("Invalid replyability worker fence");
+    expect(await readState()).toBeUndefined();
+
+    const mutableAdmission = { tenantId: "tenant-a", workerFence: 0 };
+    const mutableClassification = classification("negative-v1", false);
+    const recording = recordReplyability(
+      db,
+      mutableAdmission,
+      mutableClassification,
+    );
+    mutableAdmission.tenantId = "tenant-b";
+    mutableAdmission.workerFence = 1;
+    mutableClassification.sourceRefId = "missing-source";
+    mutableClassification.classificationRevision = "mutated-v1";
+    mutableClassification.replyable = true;
+    expect(await recording).toBe("recorded");
+    const negative = await readState();
+    expect(negative).toMatchObject({
+      replyable: 0,
+      classification_revision: "negative-v1",
+      classified_source_ref_id: "admission-source-a",
+      source_timestamp: sourceTime,
+    });
+
+    await db
+      .updateTable("worker_fence")
+      .set({ generation: 1 })
+      .where("id", "=", 1)
+      .execute();
+    expect(
+      await db
+        .selectFrom("source_heads")
+        .select("current_source_ref_id")
+        .where("message_key", "=", messageKey)
+        .executeTakeFirst(),
+    ).toEqual({ current_source_ref_id: "admission-source-a" });
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        classification("stale-positive-v2", true),
+      ),
+    ).toBe("stale_fence");
+    expect(await readState()).toEqual(negative);
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 1 },
+        classification("positive-v3", true),
+      ),
+    ).toBe("recorded");
+    const positive = await readState();
+    expect(positive).toMatchObject({
+      replyable: 1,
+      classification_revision: "positive-v3",
+      classified_source_ref_id: "admission-source-a",
+      source_timestamp: sourceTime,
+    });
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-b", workerFence: 1 },
+        classification("wrong-tenant-v4", false),
+      ),
+    ).toBe("tenant_mismatch");
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        classification("stale-negative-v4", false),
+      ),
+    ).toBe("stale_fence");
+    expect(await readState()).toEqual(positive);
+    expect(
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 1 },
+        classification("negative-v5", false),
+      ),
+    ).toBe("recorded");
+    expect(await readState()).toMatchObject({
+      replyable: 1,
+      classification_revision: "negative-v5",
+      classified_source_ref_id: "admission-source-a",
+      source_timestamp: sourceTime,
+    });
   } finally {
     await db.destroy();
     rmSync(directory, { recursive: true, force: true });
@@ -332,11 +559,15 @@ test("forward migration preserves a positive latch until trusted original time i
     expect(wrongDay.messages).toEqual([]);
     expect(wrongDay.coverage).toBe("unknown");
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "legacy-ref",
-        classificationRevision: "unverified-time",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "legacy-ref",
+          classificationRevision: "unverified-time",
+          replyable: false,
+        },
+      ),
     ).toBe("source_time_unknown");
     expect(
       await db
@@ -389,18 +620,26 @@ test("forward migration preserves a positive latch until trusted original time i
       ),
     ).toEqual([parentKey]);
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "legacy-ref",
-        classificationRevision: "late-stale",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "legacy-ref",
+          classificationRevision: "late-stale",
+          replyable: false,
+        },
+      ),
     ).toBe("stale_source");
     expect(
-      await recordReplyability(db, {
-        sourceRefId: "current-ref",
-        classificationRevision: "current-negative",
-        replyable: false,
-      }),
+      await recordReplyability(
+        db,
+        { tenantId: "tenant-a", workerFence: 0 },
+        {
+          sourceRefId: "current-ref",
+          classificationRevision: "current-negative",
+          replyable: false,
+        },
+      ),
     ).toBe("recorded");
     expect(
       await db
