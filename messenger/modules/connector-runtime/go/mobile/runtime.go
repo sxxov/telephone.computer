@@ -85,6 +85,15 @@ type eventPage struct {
 	Next         string      `json:"next,omitempty"`
 }
 
+type recentEventPage struct {
+	Version       int         `json:"version"`
+	ConnectionID  string      `json:"connectionId"`
+	Generation    string      `json:"generation"`
+	AccountID     string      `json:"accountId"`
+	Events        []pageEvent `json:"events"`
+	NextOlderThan string      `json:"nextOlderThan,omitempty"`
+}
+
 type linkedAccount struct {
 	AccountID string `json:"accountId"`
 }
@@ -122,6 +131,7 @@ type loginStatus struct {
 
 var internationalPhoneNumber = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$`)
+var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 func Version() string {
 	return "mautrix-v0.2609.0-local-v1"
@@ -239,6 +249,44 @@ func (runtime *Runtime) Identity() string {
 	return runtime.identityJSON
 }
 
+func (runtime *Runtime) requireLinkedAccount(accountID string) error {
+	login, err := runtime.bridge.GetExistingUserLoginByID(context.Background(), networkid.UserLoginID(accountID))
+	if err != nil {
+		return fmt.Errorf("verify linked source account: %w", err)
+	}
+	if login == nil || login.User == nil || login.User.MXID != localmatrix.OwnerID || login.Client == nil {
+		return errors.New("source account is not linked to this local owner")
+	}
+	return nil
+}
+
+func projectLocalEvent(network, connectionID, generation string, row localmatrix.LocalMessage) pageEvent {
+	partID := row.PartID
+	chat := chatRef{network, row.AccountID, row.PortalID}
+	item := pageEvent{
+		Version: 1, Sequence: strconv.FormatInt(row.Sequence, 10),
+		EventID: row.EventID, ConnectionID: connectionID, Generation: generation,
+		Source: sourceRef{Chat: chat, MessageID: row.MessageID, PartID: &partID},
+		Text:   row.Text,
+	}
+	if row.ObservedAt != nil {
+		item.ObservedAt = row.ObservedAt.UTC().Format(time.RFC3339Nano)
+	}
+	if row.RevisionID == "" || row.RevisionID == "0" {
+		item.Kind = "message"
+		item.SenderID = row.SenderID
+		item.SourceTimestamp = row.SourceTime.UTC().Format(time.RFC3339Nano)
+		item.MediaHandle = row.MediaHandle
+		if row.ReplyToID != "" {
+			item.ReplyTo = &sourceRef{Chat: chat, MessageID: row.ReplyToID, PartID: row.ReplyToPartID}
+		}
+	} else {
+		item.Kind = "message_changed"
+		item.Change = "edit"
+	}
+	return item
+}
+
 func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after string, limit int) (string, error) {
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
@@ -252,12 +300,8 @@ func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after st
 	if err != nil || cursor < 0 {
 		return "", errors.New("invalid local event cursor")
 	}
-	login, err := runtime.bridge.GetExistingUserLoginByID(context.Background(), networkid.UserLoginID(accountID))
-	if err != nil {
-		return "", fmt.Errorf("verify linked source account: %w", err)
-	}
-	if login == nil || login.User == nil || login.User.MXID != localmatrix.OwnerID || login.Client == nil {
-		return "", errors.New("source account is not linked to this local owner")
+	if err := runtime.requireLinkedAccount(accountID); err != nil {
+		return "", err
 	}
 	rows, err := runtime.store.ReadEvents(context.Background(), runtime.network, accountID, cursor, limit)
 	if err != nil {
@@ -269,30 +313,7 @@ func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after st
 	}
 	bytesUsed := 256
 	for _, row := range rows {
-		partID := row.PartID
-		chat := chatRef{runtime.network, accountID, row.PortalID}
-		item := pageEvent{
-			Version: 1, Sequence: strconv.FormatInt(row.Sequence, 10),
-			EventID:      row.EventID,
-			ConnectionID: runtime.connectionID, Generation: runtime.generation,
-			Source: sourceRef{Chat: chat, MessageID: row.MessageID, PartID: &partID},
-			Text:   row.Text,
-		}
-		if row.RevisionID == "" || row.RevisionID == "0" {
-			item.Kind = "message"
-			item.SenderID = row.SenderID
-			item.SourceTimestamp = row.SourceTime.UTC().Format(time.RFC3339Nano)
-			if row.ObservedAt != nil {
-				item.ObservedAt = row.ObservedAt.UTC().Format(time.RFC3339Nano)
-			}
-			item.MediaHandle = row.MediaHandle
-			if row.ReplyToID != "" {
-				item.ReplyTo = &sourceRef{Chat: chat, MessageID: row.ReplyToID, PartID: row.ReplyToPartID}
-			}
-		} else {
-			item.Kind = "message_changed"
-			item.Change = "edit"
-		}
+		item := projectLocalEvent(runtime.network, runtime.connectionID, runtime.generation, row)
 		encoded, err := json.Marshal(item)
 		if err != nil {
 			return "", err
@@ -307,6 +328,75 @@ func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after st
 	encoded, err := json.Marshal(page)
 	if err != nil || len(encoded) > maxPageBytes {
 		return "", errors.New("local event page encoding exceeds bound")
+	}
+	return string(encoded), nil
+}
+
+func (runtime *Runtime) ReadRecentEvents(connectionID, generation, accountID, before string, limit int) (string, error) {
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	if runtime.closed || connectionID != runtime.connectionID || generation != runtime.generation {
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	if accountID == "" || limit < 1 || limit > localmatrix.MaxPageEvents {
+		return "", errors.New("invalid recent local event page request")
+	}
+	var cursor int64
+	if before != "" {
+		if !recentEventCursor.MatchString(before) {
+			return "", errors.New("invalid recent local event cursor")
+		}
+		parsed, err := strconv.ParseInt(before, 10, 64)
+		if err != nil || parsed <= 0 {
+			return "", errors.New("invalid recent local event cursor")
+		}
+		cursor = parsed
+	}
+	if err := runtime.requireLinkedAccount(accountID); err != nil {
+		return "", err
+	}
+	rows, err := runtime.store.ReadRecentEvents(context.Background(), runtime.network, accountID, cursor, limit)
+	if err != nil {
+		return "", err
+	}
+	return encodeRecentEventPage(runtime.network, runtime.connectionID, runtime.generation, accountID, rows, limit)
+}
+
+func encodeRecentEventPage(network, connectionID, generation, accountID string, rows []localmatrix.LocalMessage, limit int) (string, error) {
+	if limit < 1 || limit > localmatrix.MaxPageEvents || len(rows) > limit+1 {
+		return "", errors.New("invalid recent local event rows")
+	}
+	page := recentEventPage{
+		Version: 1, ConnectionID: connectionID, Generation: generation,
+		AccountID: accountID, Events: make([]pageEvent, 0, min(limit, len(rows))),
+	}
+	for index, row := range rows {
+		if index == limit {
+			break
+		}
+		item := projectLocalEvent(network, connectionID, generation, row)
+		candidate := page
+		candidate.Events = append(page.Events, item)
+		if index+1 < len(rows) {
+			candidate.NextOlderThan = item.Sequence
+		} else {
+			candidate.NextOlderThan = ""
+		}
+		encoded, err := json.Marshal(candidate)
+		if err != nil {
+			return "", errors.New("recent local event page encoding failed")
+		}
+		if len(encoded) > maxPageBytes {
+			if len(page.Events) == 0 {
+				return "", errors.New("recent local event exceeds page bound")
+			}
+			break
+		}
+		page = candidate
+	}
+	encoded, err := json.Marshal(page)
+	if err != nil || len(encoded) > maxPageBytes {
+		return "", errors.New("recent local event page encoding exceeds bound")
 	}
 	return string(encoded), nil
 }

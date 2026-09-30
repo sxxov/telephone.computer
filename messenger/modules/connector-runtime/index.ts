@@ -12,6 +12,14 @@ interface ConnectorRuntimeNative {
     after: string,
     limit: number,
   ): Promise<string>;
+  readRecentEvents(
+    network: string,
+    connectionId: string,
+    generation: string,
+    accountId: string,
+    before: string,
+    limit: number,
+  ): Promise<string>;
   listLinkedAccounts(
     network: string,
     connectionId: string,

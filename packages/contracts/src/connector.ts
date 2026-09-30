@@ -11,6 +11,11 @@ export const MAX_LOCAL_PAGE_EVENTS = 100;
 export const MAX_LOCAL_TEXT_LENGTH = 32_000;
 
 const LocalSequence = type("string").matching(/^[1-9][0-9]{0,19}$/);
+export const LocalRecentSequence = type("string")
+  .matching(/^[1-9][0-9]{0,18}$/)
+  .narrow(
+    (value: r<string>) => value.length < 19 || value <= "9223372036854775807",
+  );
 const LocalText = type("string").atMostLength(MAX_LOCAL_TEXT_LENGTH);
 
 export const LocalConnection = type({
@@ -90,6 +95,7 @@ export const LocalConnectorEvent = type({
     generation: OpaqueId,
     source: SourceMessageRef,
     change: "'edit' | 'delete'",
+    "observedAt?": "string.date.iso",
     "text?": LocalText,
   })
   .or({
@@ -127,6 +133,18 @@ export const LocalEventPage = type({
 });
 
 export type LocalEventPage = typeof LocalEventPage.infer;
+
+export const LocalRecentEventPage = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  accountId: OpaqueId,
+  events: LocalConnectorEvent.array().atMostLength(MAX_LOCAL_PAGE_EVENTS),
+  "nextOlderThan?": LocalRecentSequence,
+});
+
+export type LocalRecentEventPage = typeof LocalRecentEventPage.infer;
 
 export const LocalSendCommand = type({
   "+": "reject",

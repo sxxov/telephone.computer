@@ -1,6 +1,8 @@
 import {
   LocalConnection,
   LocalEventPage,
+  LocalRecentEventPage,
+  LocalRecentSequence,
   LinkedAccountPage,
   type MetaLoginStatus,
   type MetaLoginSubmission,
@@ -75,6 +77,60 @@ export async function readConnectorEvents(
     )
   ) {
     throw new Error("Local connector returned a foreign event page");
+  }
+  return page;
+}
+
+export async function readRecentConnectorEvents(
+  connection: r<LocalConnection>,
+  accountId: r<string>,
+  before: string | null,
+  limit: number,
+): Promise<LocalRecentEventPage> {
+  const verifiedAccount = OpaqueId.assert(accountId);
+  const verifiedBefore =
+    before === null ? "" : LocalRecentSequence.assert(before);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LOCAL_PAGE_EVENTS) {
+    throw new Error("Invalid recent local connector page limit");
+  }
+  const page = LocalRecentEventPage.assert(
+    JSON.parse(
+      await ConnectorRuntime.readRecentEvents(
+        connection.network,
+        connection.connectionId,
+        connection.generation,
+        verifiedAccount,
+        verifiedBefore,
+        limit,
+      ),
+    ),
+  );
+  if (
+    page.connectionId !== connection.connectionId ||
+    page.generation !== connection.generation ||
+    page.accountId !== verifiedAccount ||
+    page.events.length > limit ||
+    (page.nextOlderThan !== undefined &&
+      page.nextOlderThan !== page.events.at(-1)?.sequence)
+  ) {
+    throw new Error("Native connector returned a foreign recent event page");
+  }
+  let previous: string | null = before;
+  for (const item of page.events) {
+    const sequence = LocalRecentSequence.assert(item.sequence);
+    if (
+      (previous !== null &&
+        (sequence.length > previous.length ||
+          (sequence.length === previous.length && sequence >= previous))) ||
+      (item.kind !== "message" && item.kind !== "message_changed") ||
+      item.connectionId !== connection.connectionId ||
+      item.generation !== connection.generation ||
+      item.source.chat.network !== connection.network ||
+      item.source.chat.accountId !== verifiedAccount
+    ) {
+      throw new Error("Native connector returned an invalid recent event");
+    }
+    previous = sequence;
   }
   return page;
 }

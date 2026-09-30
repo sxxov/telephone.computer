@@ -105,6 +105,28 @@ public class ConnectorRuntimeModule: Module {
       }
     }
 
+    AsyncFunction("readRecentEvents") {
+      (
+        network: String, connectionId: String, generation: String, accountId: String,
+        before: String, limit: Int
+      ) async throws -> String in
+      try self.runtimeQueue.sync {
+        guard let runtime = self.runtimes[network] else {
+          throw NSError(
+            domain: "ConnectorRuntime", code: 5,
+            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+        }
+        var nativeError: NSError?
+        let page = runtime.readRecentEvents(
+          connectionId, generation: generation, accountID: accountId, before: before,
+          limit: limit, error: &nativeError)
+        if let nativeError {
+          throw nativeError
+        }
+        return page
+      }
+    }
+
     AsyncFunction("listLinkedAccounts") {
       (
         network: String, connectionId: String, generation: String,

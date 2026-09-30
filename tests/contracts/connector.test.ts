@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import {
   LocalConnectorEvent,
   LocalEventPage,
+  LocalRecentEventPage,
+  LocalRecentSequence,
   LinkedAccountPage,
   MetaLoginStatus,
   MetaLoginSubmission,
@@ -101,6 +103,73 @@ test("local event pages accept bounded source identity without Matrix IDs", () =
       events: Array(MAX_LOCAL_PAGE_EVENTS + 1).fill(message),
     }),
   ).toBe(false);
+});
+
+test("recent event pages bind one account and return descending bounded sequences", () => {
+  const recent = (sequence: string, messageId: string) => ({
+    ...message,
+    sequence,
+    source: { chat, messageId },
+  });
+  const page = {
+    version: 1,
+    connectionId: "local-connection",
+    generation: "opening-1",
+    accountId: "linked-account",
+    events: [
+      recent("9223372036854775807", "newest"),
+      recent("9", "middle"),
+      recent("2", "oldest"),
+    ],
+    nextOlderThan: "2",
+  };
+
+  expect(LocalRecentSequence.allows("9223372036854775807")).toBe(true);
+  expect(LocalRecentSequence.allows("9223372036854775808")).toBe(false);
+  expect(LocalRecentSequence.allows("0002")).toBe(false);
+  expect(LocalRecentSequence.allows("0")).toBe(false);
+  expect(LocalRecentSequence.allows("12345678901234567890")).toBe(false);
+  expect(LocalRecentEventPage.allows(page)).toBe(true);
+  expect(
+    page.events.map((event: r<(typeof page.events)[number]>) => event.sequence),
+  ).toEqual(["9223372036854775807", "9", "2"]);
+  expect(LocalRecentEventPage.allows({ ...page, accountId: "" })).toBe(false);
+  expect(LocalRecentEventPage.allows({ ...page, accountId: undefined })).toBe(
+    false,
+  );
+  expect(LocalRecentEventPage.allows({ ...page, nextOlderThan: "02" })).toBe(
+    false,
+  );
+  expect(
+    LocalRecentEventPage.allows({
+      ...page,
+      nextOlderThan: "9223372036854775808",
+    }),
+  ).toBe(false);
+});
+
+test("message changes may omit observed time but validate it when present", () => {
+  const change = {
+    version: 1,
+    kind: "message_changed",
+    sequence: "2",
+    eventId: "$local-observation-2:telephone.local",
+    connectionId: "local-connection",
+    generation: "opening-1",
+    source: message.source,
+    change: "edit",
+    text: "corrected",
+  };
+  expect(LocalConnectorEvent.allows(change)).toBe(true);
+  expect(
+    LocalConnectorEvent.allows({
+      ...change,
+      observedAt: "2026-09-28T08:00:01Z",
+    }),
+  ).toBe(true);
+  expect(LocalConnectorEvent.allows({ ...change, observedAt: "unknown" })).toBe(
+    false,
+  );
 });
 
 test("linked account pages contain bounded local identity only", () => {

@@ -934,8 +934,35 @@ func (store *Store) ReadEvents(ctx context.Context, network, accountID string, a
 	if err != nil {
 		return nil, fmt.Errorf("read local events: %w", err)
 	}
+	return scanLocalEvents(rows, limit)
+}
+
+func (store *Store) ReadRecentEvents(ctx context.Context, network, accountID string, before int64, limit int) ([]LocalMessage, error) {
+	if network == "" || accountID == "" || before < 0 || limit < 1 || limit > MaxPageEvents {
+		return nil, errors.New("invalid recent local event page")
+	}
+	query := `
+		SELECT sequence, event_id, network, account_id, portal_id, receiver_id,
+			message_id, part_id, revision_id, sender_id, source_time, observed_at,
+			text, reply_to_id, reply_to_part_id, media_handle
+		FROM local_event WHERE network=? AND account_id=?`
+	args := []any{network, accountID}
+	if before > 0 {
+		query += ` AND sequence<?`
+		args = append(args, before)
+	}
+	query += ` ORDER BY sequence DESC LIMIT ?`
+	args = append(args, limit+1)
+	rows, err := store.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read recent local events: %w", err)
+	}
+	return scanLocalEvents(rows, limit+1)
+}
+
+func scanLocalEvents(rows *sql.Rows, capacity int) ([]LocalMessage, error) {
 	defer rows.Close()
-	events := make([]LocalMessage, 0, limit)
+	events := make([]LocalMessage, 0, capacity)
 	for rows.Next() {
 		var item LocalMessage
 		var sourceTime string
@@ -950,10 +977,11 @@ func (store *Store) ReadEvents(ctx context.Context, network, accountID string, a
 		if replyPart.Valid {
 			item.ReplyToPartID = &replyPart.String
 		}
-		item.SourceTime, err = time.Parse(time.RFC3339Nano, sourceTime)
+		parsedTime, err := time.Parse(time.RFC3339Nano, sourceTime)
 		if err != nil {
 			return nil, fmt.Errorf("parse source timestamp: %w", err)
 		}
+		item.SourceTime = parsedTime
 		if observedAt.Valid {
 			observed, parseErr := time.Parse(time.RFC3339Nano, observedAt.String)
 			if parseErr != nil {

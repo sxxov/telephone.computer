@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -154,6 +157,145 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 			}
 			if _, err := restarted.ListLinkedAccounts(first.ConnectionID, first.Generation, "", 10); err == nil {
 				t.Fatal("old generation listed restarted account inventory")
+			}
+		})
+	}
+}
+
+func recentTestRow(sequence int64, text, revision string, observedAt *time.Time) localmatrix.LocalMessage {
+	return localmatrix.LocalMessage{
+		Sequence:   sequence,
+		EventID:    "$local-event-" + strconv.FormatInt(sequence, 10) + ":telephone.local",
+		ObservedAt: observedAt,
+		InboundMessage: localmatrix.InboundMessage{
+			Network: "whatsapp", AccountID: "account-a", PortalID: "chat-a",
+			MessageID: "message-" + strconv.FormatInt(sequence, 10), RevisionID: revision,
+			SenderID: "sender-a", SourceTime: time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC),
+			Text: text,
+		},
+	}
+}
+
+func TestEncodeRecentEventPageBoundsFullSerializedWrapper(t *testing.T) {
+	row := recentTestRow(7, "", "0", nil)
+	baseline, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.Text = strings.Repeat("x", maxPageBytes-len(baseline))
+	exact, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1)
+	if err != nil || len(exact) != maxPageBytes {
+		t.Fatalf("exact full-page byte limit: size=%d, err=%v", len(exact), err)
+	}
+	row.Text += "x"
+	if _, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{row}, 1); err == nil {
+		t.Fatal("first event exceeding full serialized page bound was accepted")
+	}
+}
+
+func TestEncodeRecentEventPageEmptyLimitLookaheadAndByteCutCursor(t *testing.T) {
+	empty, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var emptyPage recentEventPage
+	if err := json.Unmarshal([]byte(empty), &emptyPage); err != nil || len(emptyPage.Events) != 0 || emptyPage.NextOlderThan != "" {
+		t.Fatalf("empty page shape: %+v, %v", emptyPage, err)
+	}
+
+	exactRows := []localmatrix.LocalMessage{recentTestRow(8, "exact", "0", nil), recentTestRow(7, "lookahead", "0", nil)}
+	final, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", exactRows[:1], 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var finalPage recentEventPage
+	if err := json.Unmarshal([]byte(final), &finalPage); err != nil || len(finalPage.Events) != 1 || finalPage.NextOlderThan != "" {
+		t.Fatalf("exact final page should have no older cursor: %+v, %v", finalPage, err)
+	}
+	exact, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", exactRows, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exactPage recentEventPage
+	if err := json.Unmarshal([]byte(exact), &exactPage); err != nil || len(exactPage.Events) != 1 || exactPage.Events[0].Sequence != "8" || exactPage.NextOlderThan != "8" {
+		t.Fatalf("lookahead page/cursor: %+v, %v", exactPage, err)
+	}
+
+	byteCutRows := []localmatrix.LocalMessage{
+		recentTestRow(20, strings.Repeat("a", 400_000), "0", nil),
+		recentTestRow(18, strings.Repeat("b", 400_000), "0", nil),
+		recentTestRow(17, strings.Repeat("c", 300_000), "0", nil),
+	}
+	cut, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", byteCutRows, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cutPage recentEventPage
+	if err := json.Unmarshal([]byte(cut), &cutPage); err != nil || len(cutPage.Events) != 2 || cutPage.NextOlderThan != cutPage.Events[1].Sequence || cutPage.NextOlderThan != "18" {
+		t.Fatalf("byte cut must cursor at last included row: events=%d cursor=%q err=%v", len(cutPage.Events), cutPage.NextOlderThan, err)
+	}
+	if len(cut) > maxPageBytes {
+		t.Fatalf("serialized page exceeded max bytes: %d", len(cut))
+	}
+}
+
+func TestEncodeRecentEventPageOversizedFirstEventAndEditObservation(t *testing.T) {
+	oversized := recentTestRow(4, strings.Repeat("z", maxPageBytes), "0", nil)
+	if _, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{oversized}, 1); err == nil {
+		t.Fatal("oversized first event did not return an error")
+	}
+
+	observedAt := time.Date(2026, 9, 30, 9, 30, 0, 123_000_000, time.UTC)
+	edit := recentTestRow(3, "edited", "messenger_ls_edit:2", &observedAt)
+	encoded, err := encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{edit}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page recentEventPage
+	if err := json.Unmarshal([]byte(encoded), &page); err != nil || len(page.Events) != 1 || page.Events[0].Kind != "message_changed" || page.Events[0].Change != "edit" || page.Events[0].ObservedAt != observedAt.Format(time.RFC3339Nano) {
+		t.Fatalf("edited event observation projection: %+v, %v", page, err)
+	}
+
+	legacy := recentTestRow(2, "legacy edit", "messenger_ls_edit:1", nil)
+	encoded, err = encodeRecentEventPage("whatsapp", "connection-a", "generation-a", "account-a", []localmatrix.LocalMessage{legacy}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(encoded, `"observedAt"`) {
+		t.Fatalf("unknown edit observation should be omitted: %s", encoded)
+	}
+}
+
+func TestReadRecentEventsRejectsStaleForeignUnlinkedAndInvalidCursor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recent-events.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := Open("whatsapp", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	var identity struct {
+		ConnectionID string `json:"connectionId"`
+		Generation   string `json:"generation"`
+	}
+	if err := json.Unmarshal([]byte(runtime.Identity()), &identity); err != nil {
+		t.Fatal(err)
+	}
+	for _, request := range []struct {
+		name, connectionID, generation, accountID, before string
+	}{
+		{name: "foreign connection", connectionID: "other-connection", generation: identity.Generation, accountID: "account-a"},
+		{name: "stale generation", connectionID: identity.ConnectionID, generation: "old-generation", accountID: "account-a"},
+		{name: "unlinked account", connectionID: identity.ConnectionID, generation: identity.Generation, accountID: "account-a"},
+		{name: "zero cursor", connectionID: identity.ConnectionID, generation: identity.Generation, accountID: "account-a", before: "0"},
+		{name: "leading zero cursor", connectionID: identity.ConnectionID, generation: identity.Generation, accountID: "account-a", before: "01"},
+		{name: "overflow cursor", connectionID: identity.ConnectionID, generation: identity.Generation, accountID: "account-a", before: "9223372036854775808"},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			if _, err := runtime.ReadRecentEvents(request.connectionID, request.generation, request.accountID, request.before, 1); err == nil {
+				t.Fatal("invalid recent event read was accepted")
 			}
 		})
 	}
