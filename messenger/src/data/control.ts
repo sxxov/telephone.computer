@@ -12,7 +12,7 @@ import {
   RegisterChatBindings,
   RegisterChatBindingsResult,
 } from "@telephone/contracts/control";
-import { OpaqueId } from "@telephone/contracts/source";
+import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
 export interface CookieClient {
   getCookie(): Promise<string>;
@@ -157,6 +157,21 @@ export async function readChatSelectionPage(
   );
   if (response.status === 200) {
     const page = ChatSelectionPage.assert(await response.json());
+    if (signal.aborted || !isCurrent())
+      throw new Error("Control request cancelled");
+    for (const item of page.items) {
+      if (
+        item.chat_key !==
+        canonicalChatKey({
+          network: item.network,
+          accountId: item.account_id,
+          ...(item.realm_id === null ? {} : { realmId: item.realm_id }),
+          conversationId: item.conversation_id,
+        })
+      ) {
+        throw new Error("Control selection chat identity mismatch");
+      }
+    }
     if (signal.aborted || !isCurrent())
       throw new Error("Control request cancelled");
     return {

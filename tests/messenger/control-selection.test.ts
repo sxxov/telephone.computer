@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
 import {
+  canonicalChatKey,
+  type CanonicalChatRef,
+} from "@telephone/contracts/source";
+import {
   changeChatSelection,
   readChatSelectionPage,
   registerChatBindings,
@@ -14,7 +18,11 @@ const page = {
   access_revision: 8,
   items: [
     {
-      chat_key: "whatsapp/account-a/chat-a",
+      chat_key: canonicalChatKey({
+        network: "whatsapp",
+        accountId: "account-a",
+        conversationId: "chat-a",
+      }),
       active: 1,
       network: "whatsapp",
       account_id: "account-a",
@@ -128,6 +136,78 @@ test("selection data client validates page and finite read outcomes", async () =
     });
   } finally {
     fetchStub.restore();
+  }
+});
+
+test("selection reader accepts canonical chat-key echoes with and without a realm", async () => {
+  const noRealm: CanonicalChatRef = {
+    network: "whatsapp" as const,
+    accountId: "account-a",
+    conversationId: "chat-a",
+  };
+  const realm = { ...noRealm, realmId: "realm-a" };
+  for (const chat of [noRealm, realm]) {
+    const responsePage = {
+      ...page,
+      items: [
+        {
+          ...page.items[0]!,
+          chat_key: canonicalChatKey(chat),
+          network: chat.network,
+          account_id: chat.accountId,
+          realm_id: chat.realmId ?? null,
+          conversation_id: chat.conversationId,
+        },
+      ],
+    } satisfies ChatSelectionPage;
+    const fetchStub = stubFetch([Response.json(responsePage)]);
+    try {
+      await expect(
+        readChatSelectionPage(
+          client,
+          "https://control.example.test",
+          "group-a",
+          null,
+          new AbortController().signal,
+          current,
+        ),
+      ).resolves.toEqual({ kind: "page", page: responsePage });
+    } finally {
+      fetchStub.restore();
+    }
+  }
+});
+
+test("selection reader rejects mismatched chat-key echoes without exposing row contents", async () => {
+  const mismatchedItems = [
+    { ...page.items[0]!, network: "instagram" as const },
+    { ...page.items[0]!, account_id: "account-b" },
+    { ...page.items[0]!, realm_id: "realm-a" },
+    { ...page.items[0]!, conversation_id: "chat-b" },
+  ];
+  for (const item of mismatchedItems) {
+    const fetchStub = stubFetch([
+      Response.json({ ...page, items: [item] } satisfies ChatSelectionPage),
+    ]);
+    try {
+      let errorMessage = "";
+      try {
+        await readChatSelectionPage(
+          client,
+          "https://control.example.test",
+          "group-a",
+          null,
+          new AbortController().signal,
+          current,
+        );
+      } catch (error: unknown) {
+        if (!(error instanceof Error)) throw error;
+        errorMessage = error.message;
+      }
+      expect(errorMessage).toBe("Control selection chat identity mismatch");
+    } finally {
+      fetchStub.restore();
+    }
   }
 });
 

@@ -19,11 +19,46 @@ import {
   submitWhatsAppPhoneNumber,
   type LinkedLocalAccount,
 } from "./src/connectors/runtime";
-import { authClient, controlOrigin } from "./src/auth/client";
+import {
+  authClient,
+  controlOrigin,
+  type ConfiguredAuthClient,
+} from "./src/auth/client";
 import { LocalGroups } from "./src/data/groups";
 import { AccountPanel } from "./src/features/account/AccountPanel";
-import { MessengerHome } from "./src/features/chats/MessengerHome";
+import {
+  MessengerHome,
+  type MessengerHomeProps,
+} from "./src/features/chats/MessengerHome";
 import { MetaLoginForm } from "./src/features/connections/MetaLoginForm";
+
+function AuthenticatedChats({
+  client,
+  origin,
+  ...home
+}: r<
+  Omit<MessengerHomeProps, "paid"> & {
+    client: ConfiguredAuthClient;
+    origin: string;
+  }
+>) {
+  const { data: session, isPending } = client.useSession();
+  return (
+    <MessengerHome
+      {...home}
+      paid={
+        isPending || session === null
+          ? null
+          : {
+              client,
+              origin,
+              userId: session.user.id,
+              sessionId: session.session.id,
+            }
+      }
+    />
+  );
+}
 
 export default function App() {
   const [screen, setScreen] = useState<"chats" | "connections">("chats");
@@ -255,19 +290,29 @@ export default function App() {
     }
   }
 
+  const homeProps = {
+    groups: localGroups,
+    groupsUnavailable: localGroupsUnavailable,
+    linkedAccounts: accounts,
+    inventoryStatus,
+    inventoryHasMore: accountCursors.length > 0,
+    onConnections: () => setScreen("connections"),
+  } satisfies Omit<MessengerHomeProps, "paid">;
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
         <StatusBar barStyle="dark-content" />
         {screen === "chats" ? (
-          <MessengerHome
-            groups={localGroups}
-            groupsUnavailable={localGroupsUnavailable}
-            linkedAccounts={accounts}
-            inventoryStatus={inventoryStatus}
-            inventoryHasMore={accountCursors.length > 0}
-            onConnections={() => setScreen("connections")}
-          />
+          authClient !== null && controlOrigin !== null ? (
+            <AuthenticatedChats
+              {...homeProps}
+              client={authClient}
+              origin={controlOrigin}
+            />
+          ) : (
+            <MessengerHome {...homeProps} paid={null} />
+          )
         ) : (
           <ScrollView contentContainerStyle={styles.screen}>
             <Pressable

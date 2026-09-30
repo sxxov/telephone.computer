@@ -6,6 +6,8 @@ import {
 } from "expo-glass-effect";
 import {
   AccessibilityInfo,
+  AppState,
+  type AppStateStatus,
   Platform,
   Pressable,
   ScrollView,
@@ -15,12 +17,22 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type {
+  ChatSelectionPage,
+  PaidGroupPage,
+} from "@telephone/contracts/control";
 
 import {
   readRecentConnectorEvents,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { type LocalChatFilter, type LocalGroups } from "../../data/groups";
+import {
+  readChatSelectionPage,
+  readControlMe,
+  readPaidGroups,
+  type CookieClient,
+} from "../../data/control";
 import {
   advanceRecentChatSamples,
   recentChatRows,
@@ -34,21 +46,56 @@ const ACCOUNTS_PER_WINDOW = 6;
 const EVENTS_PER_ACCOUNT = 40;
 const CHATS_PER_PAGE = 60;
 
-interface MessengerHomeProps {
+export interface MessengerHomeProps {
   linkedAccounts: readonly LinkedLocalAccount[];
   inventoryStatus: string;
   inventoryHasMore: boolean;
   groups: LocalGroups | null;
   groupsUnavailable: boolean;
+  paid: {
+    client: CookieClient;
+    origin: string;
+    userId: string;
+    sessionId: string;
+  } | null;
   onConnections(): void;
 }
 
 type RecentSample = Parameters<typeof recentChatRows>[0][number];
+type PaidGroupRow = PaidGroupPage["items"][number] & {
+  after: string | null;
+};
 
 export function MessengerHome(props: r<MessengerHomeProps>) {
   const { height } = useWindowDimensions();
   const [filters, setFilters] = useState<LocalChatFilter[]>([]);
   const [selectedFilterId, setSelectedFilterId] = useState("all-chats");
+  const [paidChoice, setPaidChoice] = useState<{
+    identity: string;
+    id: string;
+  } | null>(null);
+  const [paidRequestedFor, setPaidRequestedFor] = useState<string | null>(null);
+  const [paidRefresh, setPaidRefresh] = useState(0);
+  const [paidForeground, setPaidForeground] = useState(
+    AppState.currentState === "active",
+  );
+  const [paidGroups, setPaidGroups] = useState<{
+    scope: string;
+    items: PaidGroupRow[];
+    next: string | null;
+    earlierHidden: boolean;
+  } | null>(null);
+  const [paidAssignments, setPaidAssignments] = useState<{
+    scope: string;
+    page: ChatSelectionPage;
+    earlierHidden: boolean;
+    version: number;
+  } | null>(null);
+  const [paidGroupStatus, setPaidGroupStatus] = useState("");
+  const [paidStatus, setPaidStatus] = useState("");
+  const [paidGroupBusy, setPaidGroupBusy] = useState(false);
+  const [paidBusy, setPaidBusy] = useState(false);
+  const [openingPaid, setOpeningPaid] = useState(false);
   const [newFilterName, setNewFilterName] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [glassAllowed, setGlassAllowed] = useState(false);
@@ -86,6 +133,52 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const membershipRun = useRef(0);
   const operationInFlight = useRef(false);
   const filterWritePending = useRef(false);
+  const groupRun = useRef(0);
+  const paidRun = useRef(0);
+  const groupRequest = useRef<AbortController | null>(null);
+  const paidRequest = useRef<AbortController | null>(null);
+  const groupInFlight = useRef<number | null>(null);
+  const paidInFlight = useRef<number | null>(null);
+  const openRun = useRef(0);
+  const openRequest = useRef<AbortController | null>(null);
+  const openInFlight = useRef<number | null>(null);
+
+  const paidIdentity =
+    props.paid === null
+      ? ""
+      : JSON.stringify([
+          props.paid.origin,
+          props.paid.userId,
+          props.paid.sessionId,
+        ]);
+  const groupScope = JSON.stringify([
+    paidIdentity,
+    paidRefresh,
+    paidForeground,
+  ]);
+  const groupScopeRef = useRef(groupScope);
+  groupScopeRef.current = groupScope;
+  const currentPaidGroups =
+    paidGroups?.scope === groupScope ? paidGroups : null;
+  const paidView = paidChoice !== null;
+  const selectedPaidGroup =
+    paidChoice?.identity === paidIdentity
+      ? currentPaidGroups?.items.find(
+          (group: r<PaidGroupRow>) =>
+            group.id === paidChoice?.id &&
+            (group.status === "active" || group.status === "provisioning"),
+        )
+      : undefined;
+  const assignmentScope = JSON.stringify([
+    groupScope,
+    paidChoice?.id ?? null,
+    selectedPaidGroup?.access_revision ?? null,
+    selectedPaidGroup?.status ?? null,
+  ]);
+  const assignmentScopeRef = useRef(assignmentScope);
+  assignmentScopeRef.current = assignmentScope;
+  const currentAssignments =
+    paidAssignments?.scope === assignmentScope ? paidAssignments : null;
 
   const accountOrder = useMemo(
     () => roundRobinAccounts(props.linkedAccounts),
@@ -113,6 +206,15 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     selectedFilterId,
     refresh,
     sampleRevision,
+    paidView
+      ? [
+          assignmentScope,
+          currentAssignments?.version ?? -1,
+          currentAssignments?.page.mode ?? null,
+          currentAssignments?.page.revision ?? null,
+          currentAssignments?.page.access_revision ?? null,
+        ]
+      : null,
   ]);
   const olderScope = useRef(scope);
   const selectedFilter = filters.find(
@@ -127,10 +229,361 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     sampleRevision,
   ]);
   const samples = sampleState?.scope === readScope ? sampleState.samples : null;
-  const included =
+  const localIncluded =
     membershipState?.scope === membershipScope
       ? membershipState.included
       : null;
+  const included = paidView
+    ? currentAssignments === null || selectedPaidGroup === undefined
+      ? null
+      : new Set(
+          currentAssignments.page.items
+            .filter(
+              (item: r<ChatSelectionPage["items"][number]>) =>
+                item.active === 1,
+            )
+            .map(
+              (item: r<ChatSelectionPage["items"][number]>) => item.chat_key,
+            ),
+        )
+    : localIncluded;
+  const viewName = paidView
+    ? (selectedPaidGroup?.name ?? "Paid group unavailable")
+    : selectedFilter.name;
+  const conversationScope = useRef(scope);
+  conversationScope.current = scope;
+
+  useLayoutEffect(() => {
+    if (openInFlight.current !== null) setPaidStatus("");
+    openRun.current++;
+    openRequest.current?.abort();
+    openInFlight.current = null;
+    setOpeningPaid(false);
+    return () => {
+      openRun.current++;
+      openRequest.current?.abort();
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener(
+      "change",
+      (state: AppStateStatus) => {
+        groupRun.current++;
+        paidRun.current++;
+        groupRequest.current?.abort();
+        paidRequest.current?.abort();
+        openRun.current++;
+        openRequest.current?.abort();
+        setPaidForeground(state === "active");
+        setPaidRefresh((value: number) => value + 1);
+      },
+    );
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    groupRun.current++;
+    groupRequest.current?.abort();
+    groupInFlight.current = null;
+    setPaidGroups(null);
+    setPaidGroupBusy(false);
+    setPaidGroupStatus("");
+    if (
+      paidForeground &&
+      paidIdentity !== "" &&
+      paidRequestedFor === paidIdentity
+    )
+      void loadPaidGroups(null, false);
+    return () => {
+      groupRun.current++;
+      groupRequest.current?.abort();
+    };
+  }, [groupScope, paidRequestedFor, props.paid?.client]);
+
+  useEffect(() => {
+    paidRun.current++;
+    paidRequest.current?.abort();
+    paidInFlight.current = null;
+    setPaidAssignments(null);
+    setPaidBusy(false);
+    setPaidStatus("");
+    setSelected(null);
+    setChatPageIndex(0);
+    if (selectedPaidGroup !== undefined && paidForeground)
+      void loadPaidSelection(null, false);
+    return () => {
+      paidRun.current++;
+      paidRequest.current?.abort();
+    };
+  }, [assignmentScope, selectedPaidGroup?.status, props.paid?.client]);
+
+  async function loadPaidGroups(after: string | null, append: boolean) {
+    const identity = props.paid;
+    if (identity === null || groupInFlight.current !== null) return;
+    const run = groupRun.current;
+    const expectedScope = groupScope;
+    const controller = new AbortController();
+    groupRequest.current = controller;
+    groupInFlight.current = run;
+    setPaidGroupBusy(true);
+    setPaidGroupStatus("Loading paid groups");
+    const isCurrent = () =>
+      groupRun.current === run &&
+      groupScopeRef.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const cookie = await identity.client.getCookie();
+      if (!isCurrent()) return;
+      const client: CookieClient = {
+        getCookie: async (): Promise<string> => cookie,
+      };
+      const me = await readControlMe(
+        client,
+        identity.origin,
+        controller.signal,
+      );
+      if (!isCurrent()) return;
+      if (me?.id !== identity.userId) {
+        setPaidGroups(null);
+        setPaidGroupStatus("Account session expired; sign in again");
+        return;
+      }
+      const page = await readPaidGroups(
+        client,
+        identity.origin,
+        after,
+        controller.signal,
+      );
+      if (!isCurrent()) return;
+      if (page === null) {
+        setPaidGroups(null);
+        setPaidGroupStatus("Account session expired; sign in again");
+        return;
+      }
+      const combined = [
+        ...(append ? (currentPaidGroups?.items ?? []) : []),
+        ...page.items.map((group: r<PaidGroupPage["items"][number]>) => ({
+          ...group,
+          after,
+        })),
+      ];
+      setPaidGroups({
+        scope: expectedScope,
+        items: combined.slice(-200),
+        next: page.next,
+        earlierHidden:
+          append &&
+          ((currentPaidGroups?.earlierHidden ?? false) ||
+            combined.length > 200),
+      });
+      setPaidGroupStatus(combined.length === 0 ? "No paid groups yet" : "");
+    } catch {
+      if (isCurrent()) {
+        setPaidGroups(null);
+        setPaidGroupStatus("Could not load paid groups; refresh to retry");
+      }
+    } finally {
+      if (groupInFlight.current === run) groupInFlight.current = null;
+      if (isCurrent()) setPaidGroupBusy(false);
+    }
+  }
+
+  async function loadPaidSelection(after: string | null, append: boolean) {
+    const identity = props.paid;
+    const group = selectedPaidGroup;
+    const prior = currentAssignments;
+    if (
+      identity === null ||
+      group === undefined ||
+      paidInFlight.current !== null ||
+      openInFlight.current !== null ||
+      (append && prior === null)
+    )
+      return;
+    const run = paidRun.current;
+    const expectedScope = assignmentScope;
+    const controller = new AbortController();
+    paidRequest.current = controller;
+    paidInFlight.current = run;
+    setPaidBusy(true);
+    setSelected(null);
+    setPaidStatus("Loading assigned chats");
+    const isCurrent = () =>
+      paidRun.current === run &&
+      assignmentScopeRef.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const cookie = await identity.client.getCookie();
+      if (!isCurrent()) return;
+      const client: CookieClient = {
+        getCookie: async (): Promise<string> => cookie,
+      };
+      const me = await readControlMe(
+        client,
+        identity.origin,
+        controller.signal,
+      );
+      if (!isCurrent()) return;
+      if (me?.id !== identity.userId) {
+        setPaidAssignments(null);
+        setPaidStatus("Account session expired; sign in again");
+        return;
+      }
+      const result = await readChatSelectionPage(
+        client,
+        identity.origin,
+        group.id,
+        after,
+        controller.signal,
+        isCurrent,
+      );
+      if (!isCurrent()) return;
+      if (result.kind !== "page") {
+        setPaidAssignments(null);
+        setPaidStatus(
+          result.kind === "unauthorized"
+            ? "Account session expired"
+            : "Group access changed; refresh paid groups",
+        );
+        return;
+      }
+      const page = result.page;
+      if (
+        page.access_revision !== group.access_revision ||
+        (append &&
+          prior !== null &&
+          (page.mode !== prior.page.mode ||
+            page.revision !== prior.page.revision ||
+            page.access_revision !== prior.page.access_revision))
+      ) {
+        setPaidAssignments(null);
+        setPaidStatus("Group assignments changed; refresh paid groups");
+        return;
+      }
+      const combined = [
+        ...(append ? (prior?.page.items ?? []) : []),
+        ...page.items,
+      ];
+      setPaidAssignments({
+        scope: expectedScope,
+        page: { ...page, items: combined.slice(-200) },
+        earlierHidden:
+          append && ((prior?.earlierHidden ?? false) || combined.length > 200),
+        version: (prior?.version ?? 0) + 1,
+      });
+      setPaidStatus("");
+      setChatPageIndex(0);
+    } catch {
+      if (isCurrent()) {
+        setPaidAssignments(null);
+        setPaidStatus("Could not verify assigned chats; refresh paid groups");
+      }
+    } finally {
+      if (paidInFlight.current === run) paidInFlight.current = null;
+      if (isCurrent()) setPaidBusy(false);
+    }
+  }
+
+  async function openConversation(row: r<RecentChatRow>) {
+    if (conversationScope.current !== scope || included?.has(row.key) !== true)
+      return;
+    if (!paidView) {
+      setSelected({ scope, key: row.key });
+      return;
+    }
+    const identity = props.paid;
+    const group = selectedPaidGroup;
+    const snapshot = currentAssignments;
+    if (
+      identity === null ||
+      group === undefined ||
+      snapshot === null ||
+      paidInFlight.current !== null ||
+      openInFlight.current !== null
+    )
+      return;
+    const run = openRun.current;
+    const expectedScope = scope;
+    const controller = new AbortController();
+    openRequest.current = controller;
+    openInFlight.current = run;
+    setOpeningPaid(true);
+    setSelected(null);
+    setPaidStatus("Checking group access");
+    const isCurrent = () =>
+      openRun.current === run &&
+      conversationScope.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const cookie = await identity.client.getCookie();
+      if (!isCurrent()) return;
+      const client: CookieClient = {
+        getCookie: async (): Promise<string> => cookie,
+      };
+      const me = await readControlMe(
+        client,
+        identity.origin,
+        controller.signal,
+      );
+      if (!isCurrent()) return;
+      if (me?.id !== identity.userId) {
+        setPaidAssignments(null);
+        setPaidStatus("Account session expired; sign in again");
+        return;
+      }
+      const page = await readPaidGroups(
+        client,
+        identity.origin,
+        group.after,
+        controller.signal,
+      );
+      if (!isCurrent()) return;
+      const current = page?.items.find(
+        (candidate: r<PaidGroupPage["items"][number]>) =>
+          candidate.id === group.id,
+      );
+      if (
+        current === undefined ||
+        (current.status !== "active" && current.status !== "provisioning") ||
+        current.access_revision !== group.access_revision ||
+        current.status !== group.status
+      ) {
+        setPaidAssignments(null);
+        setPaidStatus("Group access changed; refresh paid groups");
+        return;
+      }
+      const result = await readChatSelectionPage(
+        client,
+        identity.origin,
+        group.id,
+        null,
+        controller.signal,
+        isCurrent,
+      );
+      if (!isCurrent()) return;
+      if (
+        result.kind !== "page" ||
+        result.page.mode !== snapshot.page.mode ||
+        result.page.revision !== snapshot.page.revision ||
+        result.page.access_revision !== snapshot.page.access_revision
+      ) {
+        setPaidAssignments(null);
+        setPaidStatus("Group assignments changed; refresh paid groups");
+        return;
+      }
+      setPaidStatus("");
+      setSelected({ scope: expectedScope, key: row.key });
+    } catch {
+      if (isCurrent()) {
+        setPaidAssignments(null);
+        setPaidStatus("Could not verify group access; refresh paid groups");
+      }
+    } finally {
+      if (openInFlight.current === run) openInFlight.current = null;
+      if (isCurrent()) setOpeningPaid(false);
+    }
+  }
 
   useLayoutEffect(() => {
     olderScope.current = scope;
@@ -268,6 +721,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     setMembershipState(null);
     setChatPageIndex(0);
     setSelected(null);
+    if (paidView) return;
     if (samples === null) return;
     if (selectedFilter.kind === "all") {
       setMembershipState({
@@ -309,6 +763,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     selectedFilter.id,
     selectedFilter.kind,
     props.groups,
+    paidView,
   ]);
 
   async function reloadFilters(opened: r<LocalGroups>, run: number) {
@@ -340,6 +795,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       if (filterRun.current === run && props.groups === opened) {
         invalidateOlder();
         setSelectedFilterId(id);
+        setPaidChoice(null);
         setNewFilterName("");
         setEditingFilter(false);
         setFilterStatus("");
@@ -490,7 +946,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const filteredRows = rows.filter(
     (row: r<RecentChatRow>) => included?.has(row.key) === true,
   );
-  const displayedRows = editingFilter ? rows : filteredRows;
+  const displayedRows = editingFilter && !paidView ? rows : filteredRows;
   const chatPageCount = Math.max(
     1,
     Math.ceil(displayedRows.length / CHATS_PER_PAGE),
@@ -541,19 +997,23 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: drawerOpen }}
-          onPress={() => setDrawerOpen((open: boolean) => !open)}
+          onPress={() => {
+            if (!drawerOpen && props.paid !== null)
+              setPaidRequestedFor(paidIdentity);
+            setDrawerOpen((open: boolean) => !open);
+          }}
           style={[
             styles.drawerToggle,
             glassAllowed && styles.drawerToggleGlass,
           ]}
         >
           <Text style={styles.drawerToggleText}>
-            {drawerOpen ? "Close filters" : `Filters · ${selectedFilter.name}`}
+            {drawerOpen ? "Close groups" : `Groups · ${viewName}`}
           </Text>
         </Pressable>
       </View>
       {drawerOpen && (
-        <View accessibilityLabel="Local chat filters" style={styles.drawer}>
+        <View accessibilityLabel="Chat groups" style={styles.drawer}>
           <Text style={styles.sectionTitle}>Local filters</Text>
           <Text style={styles.detail}>
             Filters stay on this device when you sign in or out.
@@ -570,12 +1030,13 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{
-                    selected: filter.id === selectedFilterId,
+                    selected: !paidView && filter.id === selectedFilterId,
                   }}
                   disabled={busy}
                   onPress={() => {
                     invalidateOlder();
                     setSelectedFilterId(filter.id);
+                    setPaidChoice(null);
                     setEditingFilter(false);
                     setDrawerOpen(false);
                   }}
@@ -596,7 +1057,79 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                 )}
               </View>
             ))}
+            <Text style={styles.sectionTitle}>Paid groups</Text>
+            {props.paid === null ? (
+              <Text style={styles.detail}>
+                Sign in in Connections to view paid groups.
+              </Text>
+            ) : (
+              <>
+                {paidGroupStatus !== "" && (
+                  <Text accessibilityLiveRegion="polite" style={styles.detail}>
+                    {paidGroupStatus}
+                  </Text>
+                )}
+                {currentPaidGroups?.items.map((group: r<PaidGroupRow>) => (
+                  <Pressable
+                    key={`paid:${group.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      selected:
+                        paidChoice?.identity === paidIdentity &&
+                        paidChoice.id === group.id,
+                    }}
+                    disabled={
+                      paidGroupBusy ||
+                      (group.status !== "active" &&
+                        group.status !== "provisioning")
+                    }
+                    onPress={() => {
+                      invalidateOlder();
+                      setPaidChoice({ identity: paidIdentity, id: group.id });
+                      setEditingFilter(false);
+                      setSelected(null);
+                      setDrawerOpen(false);
+                    }}
+                    style={styles.filterButton}
+                  >
+                    <Text style={styles.filterText}>
+                      {group.name} · {group.status}
+                    </Text>
+                  </Pressable>
+                ))}
+              </>
+            )}
           </ScrollView>
+          {props.paid !== null && (
+            <>
+              {currentPaidGroups?.earlierHidden && (
+                <Text style={styles.detail}>
+                  Earlier paid groups are hidden in this window. Refresh returns
+                  to the first page.
+                </Text>
+              )}
+              {currentPaidGroups?.next !== null &&
+                currentPaidGroups !== null && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={paidGroupBusy}
+                    onPress={() =>
+                      void loadPaidGroups(currentPaidGroups.next, true)
+                    }
+                    style={styles.action}
+                  >
+                    <Text style={styles.actionText}>More paid groups</Text>
+                  </Pressable>
+                )}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPaidRefresh((value: number) => value + 1)}
+                style={styles.action}
+              >
+                <Text style={styles.actionText}>Refresh paid groups</Text>
+              </Pressable>
+            </>
+          )}
           <View style={styles.createRow}>
             <TextInput
               accessibilityLabel="New local filter name"
@@ -631,6 +1164,58 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             {filterStatus}
           </Text>
         )}
+        {paidView && (
+          <>
+            <Text style={styles.sectionTitle}>{viewName}</Text>
+            {selectedPaidGroup?.status === "provisioning" && (
+              <Text style={styles.detail}>
+                Group provisioning · AI is not ready.
+              </Text>
+            )}
+            <Text accessibilityLiveRegion="polite" style={styles.detail}>
+              {selectedPaidGroup === undefined
+                ? "Choose a local filter or refresh paid groups to select an available group."
+                : paidStatus}
+            </Text>
+            {currentAssignments !== null && (
+              <>
+                <Text style={styles.detail}>
+                  {currentAssignments.page.items.length} assignment rows in this
+                  window ·{" "}
+                  {currentAssignments.page.mode === "all"
+                    ? "Select All includes future discovered chats"
+                    : "Explicit chat selection"}{" "}
+                  · Sampled local coverage only
+                </Text>
+                {currentAssignments.earlierHidden && (
+                  <Text style={styles.detail}>
+                    Earlier assigned chats are hidden. Refresh returns to the
+                    first page.
+                  </Text>
+                )}
+                {currentAssignments.page.next !== null && (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={paidBusy || openingPaid}
+                    onPress={() =>
+                      void loadPaidSelection(currentAssignments.page.next, true)
+                    }
+                    style={styles.action}
+                  >
+                    <Text style={styles.actionText}>More assigned chats</Text>
+                  </Pressable>
+                )}
+              </>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPaidRefresh((value: number) => value + 1)}
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>Refresh paid view</Text>
+            </Pressable>
+          </>
+        )}
         {selectedRow !== null ? (
           <RecentConversation
             key={JSON.stringify([scope, selectedRow.key])}
@@ -641,7 +1226,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           />
         ) : (
           <>
-            <Text style={styles.sectionTitle}>Recent on this device</Text>
+            <Text style={styles.sectionTitle}>
+              {paidView ? "Assigned on this device" : "Recent on this device"}
+            </Text>
             <Text style={styles.detail}>
               {props.inventoryStatus} · {accountOrder.length} loaded account
               {accountOrder.length === 1 ? "" : "s"}
@@ -656,8 +1243,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
               {samples === null
                 ? "Reading local recent events…"
                 : included === null
-                  ? `${rows.length} sampled chats · Checking ${selectedFilter.name}…`
-                  : `${rows.length} sampled chats · ${filteredRows.length} in ${selectedFilter.name} · ${visibleRows.length} on this page`}
+                  ? paidView && !paidBusy && !openingPaid
+                    ? `${rows.length} sampled chats · Assigned coverage unavailable`
+                    : `${rows.length} sampled chats · Checking ${viewName}…`
+                  : `${rows.length} sampled chats · ${filteredRows.length} in ${viewName} · ${visibleRows.length} on this page`}
             </Text>
             {samples !== null && (
               <>
@@ -698,6 +1287,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   invalidateOlder();
                   setSelected(null);
                   setRefresh((value: number) => value + 1);
+                  if (paidView) setPaidRefresh((value: number) => value + 1);
                 }}
                 style={styles.action}
               >
@@ -749,7 +1339,8 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                 <Text style={styles.actionText}>Next accounts</Text>
               </Pressable>
             )}
-            {selectedFilter.kind === "filter" &&
+            {!paidView &&
+              selectedFilter.kind === "filter" &&
               samples !== null &&
               included !== null && (
                 <Pressable
@@ -767,9 +1358,12 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   </Text>
                 </Pressable>
               )}
-            {samples !== null && included === null && filterStatus === "" && (
-              <Text style={styles.detail}>Loading local filter…</Text>
-            )}
+            {!paidView &&
+              samples !== null &&
+              included === null &&
+              filterStatus === "" && (
+                <Text style={styles.detail}>Loading local filter…</Text>
+              )}
             {samples !== null && rows.length === 0 && (
               <Text style={styles.detail}>
                 No message chats in this recent sample. Source history may still
@@ -782,8 +1376,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
               filteredRows.length === 0 &&
               rows.length > 0 && (
                 <Text style={styles.detail}>
-                  No sampled chats are in this filter. Edit it to include a
-                  sampled chat.
+                  {paidView
+                    ? "No sampled chats match this assignment window. Other assigned chats or source history may be outside these pages."
+                    : "No sampled chats are in this filter. Edit it to include a sampled chat."}
                 </Text>
               )}
             {included !== null &&
@@ -791,8 +1386,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                 <View key={row.key} style={styles.chat}>
                   <Pressable
                     accessibilityRole="button"
-                    disabled={editingFilter}
-                    onPress={() => setSelected({ scope, key: row.key })}
+                    disabled={
+                      editingFilter || (paidView && (paidBusy || openingPaid))
+                    }
+                    onPress={() => void openConversation(row)}
                   >
                     <Text style={styles.chatTitle}>
                       {row.chat.conversationId}
@@ -812,7 +1409,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                       · Local sequence {row.latest.sequence}
                     </Text>
                   </Pressable>
-                  {editingFilter && (
+                  {!paidView && editingFilter && (
                     <Pressable
                       accessibilityRole="button"
                       disabled={updatingChat !== null}
