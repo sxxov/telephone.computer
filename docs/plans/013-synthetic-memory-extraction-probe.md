@@ -1,6 +1,6 @@
 # Bounded synthetic memory extraction probe
 
-Status: **implemented and locally verified under C72/C77 and C81–C83; real calls pending**. Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
+Status: **implemented and locally verified; paid sweep stopped after one pass and one local validator rejection**. Planning sibling, implementation pilot and senior review agreed the nine-case scope on 2026-09-30, Asia/Kuala_Lumpur. No additional owner decision is required for this settled scope. Follow [decisions](../requirements/decisions.md), [provider policy](../requirements/ai-provider.md), the implemented [adapter](011-private-memory-extraction-adapter.md), [local composition plan](012-memory-extraction-kernel-composition.md), [handoff](007-current-test-handoff.md) and [ledger](ledger.md). [Ground-truth research](../research/2026-09-30T18-09-51.memory-extraction-probe-ground-truth.md) records pricing/timezone sources and local checks.
 
 ## Decision and boundary
 
@@ -131,3 +131,15 @@ After execution, report each case as protocol/structural/manual pass, failure, u
 ## Local implementation checkpoint
 
 The pilot implemented the operator using the existing adapter unchanged. A no-environment-file, no-network preflight independently reproduces all nine source/packet/request hashes and actual whole request sizes above. The senior reviewed the private one-dispatch guard, separate structural/manual grading and exclusive mode-0600 artifact path and found no concrete pre-call blocker. Root typecheck and targeted lint pass. Eight focused fake-transport tests pass with 238 assertions. Canonical verification passes 275 tests/2275 assertions across 48 files; strict lint, root typecheck, six lint tests/192 assertions, formatting and diff checks pass. Immediately preceding builds/mobile/native evidence is reused for this operator/test-only increment. No paid call or spending change has occurred for this plan.
+
+## Real execution, 2026-09-30 +08
+
+| Selector                                                                          | Protocol                       | Structural  | Manual      | Usage (input/output) | Latency | Conservative estimate |
+| --------------------------------------------------------------------------------- | ------------------------------ | ----------- | ----------- | -------------------- | ------- | --------------------- |
+| en_date                                                                           | pass                           | pass        | pass        | 903/135              | 4967 ms | US$0.000180375        |
+| zh_range                                                                          | unavailable: invalid_candidate | unavailable | unavailable | 913/222              | 4720 ms | US$0.000225125        |
+| ms_range, update_cancel, unzoned, relative_ambiguous, dst_fold, dst_gap, ack_null | unrun                          | unrun       | unrun       | none                 | none    | none                  |
+
+The first case proves actual remote acceptance of the tested direct schema and one faithful date-only extraction. The second returned known usage but failed local candidate validation. Its rejected value was deliberately not retained; no exact field or semantic cause can be established from the typed artifact. The paid sweep stopped for review, with no retry, prompt/schema tuning or model fallback. Both result artifacts remain mode0600 in ignored scratch. The en_date manual review is recorded separately after checking the fixed source; structural scoring alone did not grant it.
+
+After reconciling both reservations, the shared known-use estimate is US$0.00223976 across24 usage-known calls, with23 validated outputs and this rejection. US$4.89776024 remains available after retaining the separate unknown US$0.10 vision hold. These are conservative published-rate estimates, not an invoice. Senior/Luna review agrees that a prospective finite validation-reason diagnostic would help future failures without raw output; it cannot recover this one. Any diagnostic scope change needs a reviewed addendum before code. Local receipt work may continue.
