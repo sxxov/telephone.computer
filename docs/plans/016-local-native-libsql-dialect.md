@@ -1,6 +1,6 @@
 # Local native libSQL transaction boundary
 
-Status: **senior/principal engineering consensus reached; explicit owner approval pending**. Prepared 2026-09-30, Asia/Kuala_Lumpur; revised review settled at 20:31 +08. No application code for this proposal has been written. The approved [no-candidate receipt work](014-no-candidate-receipts.md) is checkpointed with its strict contention test still failing. [Plan 015](015-local-libsql-transaction-recovery.md)'s reconnect proposal is withdrawn after an independent-operation interleaving failed. This proposal replaces the local adapter boundary; `agents.md` requires explicit approval for out-of-convention integrations and new adapter helpers. C69's earlier approval selected a different adapter change and does not settle this one.
+Status: **withdrawn; owner withheld approval and required causal diagnosis first (2026-10-01)**. The prior engineering consensus did not establish the underlying cause sufficiently before redesign. The [causal audit](../research/2026-10-01T00-45-41.libsql-failed-begin-causal-audit.md) now isolates the failed prepared-statement boundary, with independent public-client/native controls on Node and Bun and pinned source evidence. It does not approve or automatically revive this replacement. No application code for this proposal has been written. The approved [no-candidate receipt work](014-no-candidate-receipts.md) remains checkpointed with its strict contention test failing. The body below preserves the former proposal for history; no approval request remains active for it.
 
 ## Recommendation and blocking evidence
 
@@ -132,6 +132,6 @@ The factory has a schema-specific actual caller and the adapter is schema-neutra
 
 Remote factory construction remains on the current dialect, with no dispatch in the local test. Hosted schema7 migration, hosted contention/vector recall, live source chronology, exact extraction-input identity, attempt accounting, ACK/checkpoints, reset, calendar UI and cache freshness remain separate gates. This adapter does not make the sprint or the end-to-end suggestion flow complete. No new paid call, Fly operation, Turso mutation, native rebuild or source connection is required for this proposal.
 
-## Owner decision
+## Former owner decision request — withdrawn
 
-**Approve the local native libSQL adapter above (recommended), or defer this change and keep plan014 contention acceptance blocked.** Senior/principal agreement establishes engineering consensus, not owner approval for this out-of-convention adapter. No application change proceeds until the owner explicitly chooses.
+The earlier recommendation to approve this adapter is withdrawn after the owner's correction. Engineering consensus did not substitute for causal diagnosis or owner approval. Prefer a verified supported upstream repair in the existing client lane; none is established by the focused audit. Keep plan014's strict test open. This historical proposal is not implementation authorization.
