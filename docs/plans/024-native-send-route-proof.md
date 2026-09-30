@@ -1,6 +1,6 @@
 # Native send route proof
 
-Status: principal selected A for bounded offline characterization under Plan006/C77 after senior research; no application send API/configuration change approved. Prepared 2026-10-01, Asia/Kuala_Lumpur. Apply mobile-connectors and acceptance-evidence. The unusual reserved application prefix/text restriction requires explicit owner approval before adoption; a positive global buffer requires separate callback/lifetime review.
+Status: selected offline characterization complete; supported application send/lifetime proposal remains under senior review. Principal selected A under Plan006/C77; no application send API/configuration change approved. Prepared 2026-10-01, Asia/Kuala_Lumpur. Apply mobile-connectors and acceptance-evidence. The unusual reserved application prefix/text restriction requires explicit owner approval before adoption; a positive global buffer requires separate callback/lifetime review.
 
 ## Actual gap
 
@@ -55,6 +55,19 @@ The reusable probe fake protects counters/snapshots across handlers or records t
 ## Evidence correction
 
 The initial five-second echo probe was described as a deadlock. Principal inspection identified the upstream backgrounding boundary; [the research note](../research/2026-10-01T06-55-51.native-public-send-queue-proof.md) visibly corrects that stronger claim to a bounded reentry stall. No runtime timeout/configuration repair follows from the correction.
+
+## Completed offline matrix
+
+Root inspected the ignored probe sources, overlays, manifests and logs on 2026-10-01. The selected capacity64 cases pass; the baseline five-second buffer0 stall remains an expected timeout artifact, not a passing test. The tracked application and canonical suite are unchanged.
+
+- Literal/reply/scope probes preserve plain text and transaction identity. Foreign room/sender and missing exact receiver login do not call the fake source. A same-receiver reply mapping from another portal does reach the fake source, so the future native boundary must reject that target before outbox admission.
+- Admission/status: two tests pass normally and with `-race`. A held handler permits a Queued return before mapping/status persistence. An injected mapping INSERT failure leaves SUCCESS status with no mapping after one synthetic source result. Neither Queued nor SUCCESS alone can confirm the outbox.
+- One available-slot capacity64 echo passes: both public enqueues return Queued, followed by exact outbound mapping and owner/account/portal-matched local echo persistence after barriers. This does not cover saturation or real source acceptance.
+- Saturation/lifetime: three isolated child scenarios pass within twelve-second deadlines. One executing callback plus64 queued entries blocks the next enqueue; caller context cancellation does not release it during the observed200ms. Another portal enters independently. Releasing the held handler allows enqueue. StopWithTimeout250ms returns at252ms with the callback still running; portal cancellation makes overflow Ignored. No additional queued callback enters after release in this run, but the pinned event-loop select does not guarantee that across schedules. Portal.Delete likewise returns while the callback is held; it completes only after explicit release, with SQLite still open. These are not drain/cancellation proofs.
+- Plan020: four buffered removal tests pass. Before barrier release Queued coexists with visible body/no tombstone; after commit a fresh read suppresses body and direct store replay preserves ID/cursor. First-write failure leaves body/no tombstone while Bridge removes mapping. Later-part failure preserves the first tombstone. Consistent foreign-login input retains the existing provenance limitation. No durable source retry/ACK is proved.
+- History source/fixture review finds no enabled app route. Successful callback/cursor advancement can coexist with a missing expected part under cutoff, and buffered remote enqueue precedes storage. The pinned WhatsApp on-demand path ignores the backfill result before source cleanup; preserve this later history gate.
+
+Evidence is under ignored `docs/scratch/native-send-route-proof/`, including `admission-status/capacity64-test.log`, `send-public-capacity64-echo.log`, `queue-lifetime/queue-lifetime-matrix.log` and `removals/2026-10-01-capacity64-removal.log`. No source account, native/UI mutation, provider, Turso or Fly call occurred. A finite queue and current Close are insufficient grounds to enable Send. Continue independent Plan006 work while the senior prepares a complete supported route or concrete decision gate.
 
 ## Existing gates
 
