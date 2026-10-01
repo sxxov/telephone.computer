@@ -111,6 +111,7 @@ type linkedAccountPage struct {
 
 type whatsAppLoginAttempt struct {
 	id               string
+	ctx              context.Context
 	cancel           context.CancelFunc
 	phoneNumber      chan string
 	updated          chan struct{}
@@ -495,6 +496,23 @@ func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string)
 	if len(runtime.bridge.GetAllCachedUserLogins()) != 0 {
 		return "", errors.New("WhatsApp account relinking requires review")
 	}
+	var priorSource bool
+	err := runtime.db.QueryRowContext(context.Background(), `SELECT
+		EXISTS (SELECT 1 FROM user_login WHERE bridge_id=? LIMIT 1) OR
+		EXISTS (SELECT 1 FROM portal WHERE bridge_id=? LIMIT 1) OR
+		EXISTS (SELECT 1 FROM message WHERE bridge_id=? LIMIT 1) OR
+		EXISTS (SELECT 1 FROM ghost WHERE bridge_id=? LIMIT 1) OR
+		EXISTS (SELECT 1 FROM local_account_lineage WHERE network='whatsapp' LIMIT 1) OR
+		EXISTS (SELECT 1 FROM local_event WHERE network='whatsapp' LIMIT 1) OR
+		EXISTS (SELECT 1 FROM local_message_removal WHERE network='whatsapp' LIMIT 1) OR
+		EXISTS (SELECT 1 FROM local_history_checkpoint WHERE network='whatsapp' LIMIT 1) OR
+		EXISTS (SELECT 1 FROM local_send_outbox WHERE network='whatsapp' LIMIT 1)`,
+		runtime.bridge.ID, runtime.bridge.ID, runtime.bridge.ID, runtime.bridge.ID).Scan(&priorSource)
+	if err != nil {
+		return "", fmt.Errorf("verify fresh WhatsApp pairing: %w", err)
+	} else if priorSource {
+		return "", errors.New("WhatsApp account relinking requires review")
+	}
 	id := make([]byte, 24)
 	if _, err := rand.Read(id); err != nil {
 		return "", err
@@ -506,7 +524,7 @@ func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	attempt := &whatsAppLoginAttempt{
-		id: status.AttemptID, cancel: cancel,
+		id: status.AttemptID, ctx: ctx, cancel: cancel,
 		phoneNumber: make(chan string, 1), updated: make(chan struct{}, 1), done: make(chan struct{}),
 		latest: status, statusVersion: 1, deliveredVersion: 1,
 	}
@@ -518,7 +536,7 @@ func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string)
 func (runtime *Runtime) publishWhatsAppStatus(attempt *whatsAppLoginAttempt, status loginStatus) {
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
-	if runtime.closed || runtime.attempt != attempt {
+	if runtime.closed || runtime.attempt != attempt || attempt.ctx.Err() != nil {
 		return
 	}
 	attempt.latest = status
@@ -631,11 +649,33 @@ func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppL
 		fail("unsupported_auth_step")
 		return
 	}
-	if step.CompleteParams == nil || step.CompleteParams.UserLogin == nil || step.CompleteParams.UserLogin.User == nil || step.CompleteParams.UserLogin.User.MXID != localmatrix.OwnerID || step.CompleteParams.UserLogin.Client == nil || step.CompleteParams.UserLoginID == "" {
+	if step.CompleteParams == nil || step.CompleteParams.UserLogin == nil {
 		fail("source_login_failed")
 		return
 	}
-	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "linked", AccountID: string(step.CompleteParams.UserLoginID)})
+	login := step.CompleteParams.UserLogin
+	if login.UserLogin == nil || login.User == nil || login.User.User == nil ||
+		step.CompleteParams.UserLoginID == "" || step.CompleteParams.UserLoginID != login.ID ||
+		login.Bridge != runtime.bridge || login.BridgeID != runtime.bridge.ID ||
+		login.User.Bridge != runtime.bridge || login.User.BridgeID != runtime.bridge.ID ||
+		login.UserMXID != localmatrix.OwnerID || login.User.MXID != localmatrix.OwnerID || login.Client == nil {
+		fail("source_login_failed")
+		return
+	}
+	runtime.mu.Lock()
+	active := !runtime.closed && runtime.attempt == attempt && ctx.Err() == nil
+	runtime.mu.Unlock()
+	if !active {
+		return
+	}
+	_, lineageErr := runtime.store.RecordFirstWhatsAppLineage(ctx, string(runtime.bridge.ID), string(login.ID), attempt.id)
+	if ctx.Err() != nil {
+		return
+	}
+	if lineageErr != nil {
+		runtime.bridge.Log.Warn().Msg("WhatsApp observation lineage unavailable")
+	}
+	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "linked", AccountID: string(login.ID)})
 }
 
 func (runtime *Runtime) SubmitWhatsAppPhoneNumber(connectionID, generation, attemptID, phoneNumber string) error {
@@ -644,7 +684,7 @@ func (runtime *Runtime) SubmitWhatsAppPhoneNumber(connectionID, generation, atte
 	}
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
-	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID {
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID || runtime.attempt.ctx.Err() != nil {
 		return errors.New("stale or foreign WhatsApp login attempt")
 	}
 	attempt := runtime.attempt
@@ -658,7 +698,7 @@ func (runtime *Runtime) SubmitWhatsAppPhoneNumber(connectionID, generation, atte
 
 func (runtime *Runtime) NextWhatsAppPhoneLoginStep(connectionID, generation, attemptID string) (string, error) {
 	runtime.mu.Lock()
-	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID {
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation || runtime.attempt == nil || runtime.attempt.id != attemptID || runtime.attempt.ctx.Err() != nil {
 		runtime.mu.Unlock()
 		return "", errors.New("stale or foreign WhatsApp login attempt")
 	}
@@ -669,17 +709,26 @@ func (runtime *Runtime) NextWhatsAppPhoneLoginStep(connectionID, generation, att
 	}
 	attempt.nextPending = true
 	for {
-		if runtime.closed || runtime.attempt != attempt {
+		if runtime.closed || runtime.attempt != attempt || attempt.ctx.Err() != nil {
+			attempt.nextPending = false
 			runtime.mu.Unlock()
 			return "", errors.New("stale or foreign WhatsApp login attempt")
 		}
 		if attempt.statusVersion > attempt.deliveredVersion {
 			status := attempt.latest
-			attempt.deliveredVersion = attempt.statusVersion
-			attempt.nextPending = false
 			if status.Status == "linked" || status.Status == "failed" {
+				runtime.mu.Unlock()
+				<-attempt.done
+				runtime.mu.Lock()
+				if runtime.closed || runtime.attempt != attempt || attempt.ctx.Err() != nil {
+					attempt.nextPending = false
+					runtime.mu.Unlock()
+					return "", errors.New("stale or foreign WhatsApp login attempt")
+				}
 				runtime.attempt = nil
 			}
+			attempt.deliveredVersion = attempt.statusVersion
+			attempt.nextPending = false
 			runtime.mu.Unlock()
 			encoded, err := json.Marshal(status)
 			if err != nil {
@@ -717,10 +766,14 @@ func (runtime *Runtime) CancelWhatsAppPhoneLogin(connectionID, generation, attem
 		return errors.New("stale or foreign WhatsApp login attempt")
 	}
 	attempt := runtime.attempt
-	runtime.attempt = nil
-	runtime.mu.Unlock()
 	attempt.cancel()
+	runtime.mu.Unlock()
 	<-attempt.done
+	runtime.mu.Lock()
+	if runtime.attempt == attempt {
+		runtime.attempt = nil
+	}
+	runtime.mu.Unlock()
 	return nil
 }
 
@@ -734,13 +787,19 @@ func (runtime *Runtime) Close() error {
 	}
 	runtime.closed = true
 	attempt := runtime.attempt
-	runtime.attempt = nil
+	if attempt != nil {
+		attempt.cancel()
+	}
 	metaAttempt := runtime.metaAttempt
 	runtime.metaAttempt = nil
 	runtime.mu.Unlock()
 	if attempt != nil {
-		attempt.cancel()
 		<-attempt.done
+		runtime.mu.Lock()
+		if runtime.attempt == attempt {
+			runtime.attempt = nil
+		}
+		runtime.mu.Unlock()
 	}
 	if metaAttempt != nil {
 		metaAttempt.cancel()

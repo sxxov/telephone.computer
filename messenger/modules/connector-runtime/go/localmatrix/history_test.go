@@ -51,6 +51,30 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
+	legacyDB, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyDB.SetMaxOpenConns(1)
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN link_epoch`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v7 event shape: %v", err)
+	}
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_message_removal DROP COLUMN link_epoch`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v7 removal shape: %v", err)
+	}
+	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_account_lineage`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v7 lineage shape: %v", err)
+	}
+	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=7`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v7 schema version: %v", err)
+	}
+	if err := legacyDB.Close(); err != nil {
+		t.Fatal(err)
+	}
 	db, store = open()
 	defer db.Close()
 	if store.ConnectionID() != connectionID {
@@ -65,8 +89,8 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 7 {
-		t.Fatalf("local schema version = %d, %v; want 7", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 8 {
+		t.Fatalf("local schema version = %d, %v; want 8", version, err)
 	}
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
@@ -77,7 +101,7 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 	}
 }
 
-func TestV4ToV7MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.T) {
+func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "legacy-v4.db")
 	open := func() (*sql.DB, *Store) {
@@ -121,9 +145,17 @@ func TestV4ToV7MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 		legacyDB.Close()
 		t.Fatalf("prepare v4 original-time shape: %v", err)
 	}
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN link_epoch`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v4 link-lineage shape: %v", err)
+	}
 	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_message_removal; DROP TABLE local_observation_cursor`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v4 removal-observation shape: %v", err)
+	}
+	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_account_lineage`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v4 link-lineage table shape: %v", err)
 	}
 	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=4`); err != nil {
 		legacyDB.Close()
@@ -136,8 +168,8 @@ func TestV4ToV7MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 7 {
-		t.Fatalf("migrated local schema version = %d, %v; want 7", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 8 {
+		t.Fatalf("migrated local schema version = %d, %v; want 8", version, err)
 	}
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
 	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {

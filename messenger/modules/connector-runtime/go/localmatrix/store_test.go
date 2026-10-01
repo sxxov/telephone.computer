@@ -161,6 +161,10 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 		legacyDB.Close()
 		t.Fatalf("prepare v5 removal-observation shape: %v", err)
 	}
+	if _, err := legacyDB.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN link_epoch; DROP TABLE local_account_lineage`); err != nil {
+		legacyDB.Close()
+		t.Fatalf("prepare v5 lineage shape: %v", err)
+	}
 	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=5`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v5 schema version: %v", err)
@@ -172,8 +176,8 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 7 {
-		t.Fatalf("migrated local schema version = %d, %v; want 7", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 8 {
+		t.Fatalf("migrated local schema version = %d, %v; want 8", version, err)
 	}
 	var originalMessageAt sql.NullString
 	var migratedSequence int64

@@ -19,8 +19,9 @@ import (
 func TestWhatsAppPhoneSubmissionStaysBoundToAwaitingAttempt(t *testing.T) {
 	done := make(chan struct{})
 	close(done)
+	ctx, cancel := context.WithCancel(context.Background())
 	attempt := &whatsAppLoginAttempt{
-		id: "attempt-a", cancel: func() {}, done: done, phoneNumber: make(chan string, 1),
+		id: "attempt-a", ctx: ctx, cancel: cancel, done: done, phoneNumber: make(chan string, 1),
 		latest: loginStatus{Status: "phone_number_required"},
 	}
 	runtime := &Runtime{network: "whatsapp", connectionID: "connection-a", generation: "generation-a", attempt: attempt}

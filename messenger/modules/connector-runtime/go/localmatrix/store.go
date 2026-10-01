@@ -828,6 +828,60 @@ func (store *Store) ConnectionID() string {
 	return store.connectionID
 }
 
+func (store *Store) RecordFirstWhatsAppLineage(ctx context.Context, bridgeID, accountID, attemptID string) (string, error) {
+	if bridgeID != "telephone-whatsapp" {
+		return "", errors.New("WhatsApp lineage has a foreign bridge")
+	}
+	for _, value := range []string{accountID, attemptID} {
+		if value == "" || len(value) > 256 || strings.ContainsRune(value, '\x00') {
+			return "", errors.New("WhatsApp lineage has invalid identity")
+		}
+	}
+	txn, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("begin WhatsApp lineage: %w", err)
+	}
+	defer txn.Rollback()
+	var linked bool
+	err = txn.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM user_login WHERE bridge_id=? AND user_mxid=? AND id=?
+	)`, bridgeID, OwnerID, accountID).Scan(&linked)
+	if err != nil {
+		return "", fmt.Errorf("verify persisted WhatsApp login: %w", err)
+	} else if !linked {
+		return "", errors.New("WhatsApp lineage has no exact local login")
+	}
+	var savedBridge, savedOwner, savedConnection, savedAttempt, epoch string
+	err = txn.QueryRowContext(ctx, `SELECT bridge_id,owner_id,connection_id,attempt_id,epoch
+		FROM local_account_lineage WHERE network='whatsapp' AND account_id=?`, accountID).Scan(
+		&savedBridge, &savedOwner, &savedConnection, &savedAttempt, &epoch)
+	if err == nil {
+		if savedBridge != bridgeID || savedOwner != string(OwnerID) ||
+			savedConnection != store.connectionID || savedAttempt != attemptID {
+			return "", errors.New("WhatsApp lineage conflicts with retained first pairing")
+		}
+	} else if errors.Is(err, sql.ErrNoRows) {
+		random := make([]byte, 24)
+		if _, err := rand.Read(random); err != nil {
+			return "", err
+		}
+		epoch = hex.EncodeToString(random)
+		_, err = txn.ExecContext(ctx, `INSERT INTO local_account_lineage
+			(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
+			VALUES ('whatsapp',?,?,?,?,?,?,?)`, accountID, bridgeID, OwnerID, store.connectionID,
+			attemptID, epoch, time.Now().UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			return "", fmt.Errorf("persist WhatsApp lineage: %w", err)
+		}
+	} else {
+		return "", fmt.Errorf("read WhatsApp lineage: %w", err)
+	}
+	if err := txn.Commit(); err != nil {
+		return "", fmt.Errorf("commit WhatsApp lineage: %w", err)
+	}
+	return epoch, nil
+}
+
 func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (string, error) {
 	if message.Network == "" || message.AccountID == "" || message.PortalID == "" || message.MessageID == "" || message.SenderID == "" || message.SourceTime.IsZero() {
 		return "", errors.New("inbound message lacks verified source identity")
@@ -897,13 +951,15 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	insertResult, err := txn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO local_event (
 			sequence, event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
-			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at, link_epoch
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
+			 AND connection_id=? AND bridge_id='telephone-whatsapp' AND owner_id=?))
 	`, sequence, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
 		message.Text, message.ReplyToID, message.ReplyToPartID,
-		message.MediaHandle, originalMessageAt)
+		message.MediaHandle, originalMessageAt, message.Network, message.AccountID, store.connectionID, OwnerID)
 	if err != nil {
 		return "", fmt.Errorf("persist local event: %w", err)
 	}
@@ -1034,9 +1090,13 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 			return "", fmt.Errorf("allocate removal observation: %w", sequenceErr)
 		}
 		_, err = txn.ExecContext(ctx, `INSERT INTO local_message_removal
-			(sequence,event_id,network,account_id,portal_id,receiver_id,message_id,observed_at)
-			VALUES (?,?,?,?,?,?,?,?)`, sequence, eventID, removal.Network, removal.AccountID,
-			removal.PortalID, removal.ReceiverID, removal.MessageID, time.Now().UTC().Format(time.RFC3339Nano))
+			(sequence,event_id,network,account_id,portal_id,receiver_id,message_id,observed_at,link_epoch)
+			VALUES (?,?,?,?,?,?,?,?,
+				(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
+				 AND connection_id=? AND bridge_id='telephone-whatsapp' AND owner_id=?))`,
+			sequence, eventID, removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID,
+			removal.MessageID, time.Now().UTC().Format(time.RFC3339Nano), removal.Network,
+			removal.AccountID, store.connectionID, OwnerID)
 		if err != nil {
 			return "", fmt.Errorf("persist message removal: %w", err)
 		}
