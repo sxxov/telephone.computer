@@ -1,6 +1,7 @@
 import {
   ChangeChatSelection,
   CreatePaidGroup,
+  RegisterIngestDevice,
   RegisterChatBindings,
 } from "@telephone/contracts/control";
 import { OpaqueId } from "@telephone/contracts/source";
@@ -8,12 +9,14 @@ import type { Kysely } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
 import { GroupService } from "./groups.js";
+import { registerIngestDevice } from "./ingest-devices.js";
 
 export interface ControlAuthBoundary {
   handler(request: r<Request>): Promise<Response>;
   api: {
     getSession(input: r<{ headers: Headers }>): Promise<{
       user: { id: string; name: string; email: string };
+      session: { id: string };
     } | null>;
   };
 }
@@ -37,7 +40,7 @@ function pageParameters(
 
 export function createControlHandler(
   auth: r<ControlAuthBoundary>,
-  db: r<Kysely<ControlSchema>>,
+  db: wr<Kysely<ControlSchema>>,
   groups: r<GroupService>,
 ): (request: r<Request>) => Promise<Response> {
   return async (request: r<Request>): Promise<Response> => {
@@ -50,6 +53,62 @@ export function createControlHandler(
     if (session === null)
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const actor = session.user.id;
+
+    if (url.pathname === "/v1/ingest/devices" && request.method === "POST") {
+      let input: RegisterIngestDevice;
+      const reader = request.body?.getReader();
+      if (reader === undefined)
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      let cancelled = false;
+      const cancelBody = (): void => {
+        cancelled = true;
+        void reader.cancel().catch(() => {});
+      };
+      request.signal.addEventListener("abort", cancelBody, { once: true });
+      const deadline = setTimeout(cancelBody, 5000);
+      try {
+        const bytes = new Uint8Array(4096);
+        let length = 0;
+        while (true) {
+          if (cancelled || request.signal.aborted)
+            throw new Error("Request cancelled");
+          const part = await reader.read();
+          if (part.done) break;
+          if (part.value.byteLength > bytes.byteLength - length) {
+            throw new Error("Body exceeds limit");
+          }
+          bytes.set(part.value, length);
+          length += part.value.byteLength;
+        }
+        if (cancelled || request.signal.aborted)
+          throw new Error("Request cancelled");
+        input = RegisterIngestDevice.assert(
+          JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(
+              bytes.subarray(0, length),
+            ),
+          ),
+        );
+      } catch {
+        void reader.cancel().catch(() => {});
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      } finally {
+        clearTimeout(deadline);
+        request.signal.removeEventListener("abort", cancelBody);
+        reader.releaseLock();
+      }
+      const result = await registerIngestDevice(
+        db,
+        actor,
+        session.session.id,
+        input,
+      );
+      if (result.kind === "unauthorized")
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      return Response.json(result, {
+        status: result.kind === "registered" ? 200 : 409,
+      });
+    }
 
     if (url.pathname === "/v1/me" && request.method === "GET") {
       return Response.json({

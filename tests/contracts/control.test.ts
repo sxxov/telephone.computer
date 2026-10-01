@@ -4,6 +4,8 @@ import {
   ChangeChatSelectionResult,
   ChatSelectionPage,
   ChatSelectionReadError,
+  RegisterIngestDevice,
+  RegisterIngestDeviceResult,
   RegisterChatBindingsResult,
 } from "@telephone/contracts/control";
 import { canonicalChatKey } from "@telephone/contracts/source";
@@ -87,6 +89,61 @@ test("selection read errors are bounded and reject unrelated payloads", () => {
     expect(ChatSelectionReadError.assert({ error })).toEqual({ error });
   }
   expect(ChatSelectionReadError.allows({ error: "database_error" })).toBe(
+    false,
+  );
+});
+
+test("ingest device registration binds an opaque installation and optional registration ID", () => {
+  const installationId = "i".repeat(256);
+  expect(RegisterIngestDevice.assert({ installationId })).toEqual({
+    installationId,
+  });
+  expect(
+    RegisterIngestDevice.assert({
+      installationId,
+      registrationId: "r".repeat(256),
+    }),
+  ).toEqual({ installationId, registrationId: "r".repeat(256) });
+
+  expect(RegisterIngestDevice.allows({ installationId: "" })).toBe(false);
+  expect(RegisterIngestDevice.allows({ installationId: "i".repeat(257) })).toBe(
+    false,
+  );
+  expect(
+    RegisterIngestDevice.allows({
+      installationId: "install-a",
+      registrationId: "r".repeat(257),
+    }),
+  ).toBe(false);
+  expect(
+    RegisterIngestDevice.allows({
+      installationId: "install-a",
+      sessionId: "stale-client-session",
+    }),
+  ).toBe(false);
+});
+
+test("ingest device registration results expose only registered ID or conflict", () => {
+  expect(
+    RegisterIngestDeviceResult.assert({
+      kind: "registered",
+      registrationId: "server-registration-a",
+    }),
+  ).toEqual({
+    kind: "registered",
+    registrationId: "server-registration-a",
+  });
+  expect(
+    RegisterIngestDeviceResult.assert({ kind: "registration_conflict" }),
+  ).toEqual({ kind: "registration_conflict" });
+  expect(
+    RegisterIngestDeviceResult.allows({
+      kind: "registered",
+      registrationId: "registration-a",
+      userId: "owner-a",
+    }),
+  ).toBe(false);
+  expect(RegisterIngestDeviceResult.allows({ kind: "unauthorized" })).toBe(
     false,
   );
 });

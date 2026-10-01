@@ -2,6 +2,18 @@ import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
 export interface ControlSchema {
+  session: {
+    id: string;
+    userId: string;
+    expiresAt: string;
+  };
+  ingest_devices: {
+    id: string;
+    user_id: string;
+    installation_id: string;
+    created_at: string;
+    revoked_at: string | null;
+  };
   source_cache_barriers: {
     owner_tenant_id: string;
     operation_id: string;

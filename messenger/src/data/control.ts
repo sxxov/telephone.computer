@@ -11,11 +11,66 @@ import {
   PaidGroupPage,
   RegisterChatBindings,
   RegisterChatBindingsResult,
+  RegisterIngestDevice,
+  RegisterIngestDeviceResult,
 } from "@telephone/contracts/control";
 import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
 export interface CookieClient {
   getCookie(): Promise<string>;
+}
+
+export async function registerIngestDevice(
+  client: r<CookieClient>,
+  origin: string,
+  proposed: r<RegisterIngestDevice>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<RegisterIngestDeviceResult | { kind: "unauthorized" }> {
+  const url = new URL(origin);
+  if (
+    url.origin !== origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.protocol !== "https:" &&
+      !(
+        url.protocol === "http:" &&
+        (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+      ))
+  ) {
+    throw new Error("Invalid control origin");
+  }
+  const body = JSON.stringify(RegisterIngestDevice.assert(proposed));
+  const cookie = await client.getCookie();
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  const response = await fetch(`${origin}/v1/ingest/devices`, {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    credentials: "omit",
+    redirect: "error",
+    body,
+    signal,
+  });
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  const payload: unknown = await response.json();
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  if (response.status === 401 || response.status === 400) {
+    const error = ControlWriteError.assert(payload);
+    if (response.status === 401 && error.error === "unauthorized")
+      return { kind: "unauthorized" };
+    throw new Error("Control rejected device registration request");
+  }
+  const result = RegisterIngestDeviceResult.assert(payload);
+  if (
+    (response.status === 200 && result.kind === "registered") ||
+    (response.status === 409 && result.kind === "registration_conflict")
+  ) {
+    return result;
+  }
+  throw new Error("Control device registration response mismatch");
 }
 
 async function authorizedGet(

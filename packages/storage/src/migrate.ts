@@ -7,6 +7,7 @@ import { controlTenantProvisioningMigration } from "../migrations/control/004-te
 import { controlProvisioningClaimMigration } from "../migrations/control/005-provisioning-claim.js";
 import { controlSuggestionPublicationMigration } from "../migrations/control/006-suggestion-publication.js";
 import { controlSourceCacheBarrierMigration } from "../migrations/control/007-source-cache-barrier.js";
+import { controlIngestDevicesMigration } from "../migrations/control/008-ingest-devices.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -54,6 +55,7 @@ export async function migrateControl(
           "005-provisioning-claim": controlProvisioningClaimMigration,
           "006-suggestion-publication": controlSuggestionPublicationMigration,
           "007-source-cache-barrier": controlSourceCacheBarrierMigration,
+          "008-ingest-devices": controlIngestDevicesMigration,
         };
       },
     },

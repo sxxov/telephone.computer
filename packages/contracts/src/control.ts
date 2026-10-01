@@ -5,6 +5,23 @@ import { CanonicalChatRef, OpaqueId, SourceNetwork } from "./source.js";
 const GroupName = type("string > 0").atMostLength(120).matching(/\S/);
 const SelectionRevision = type("number.integer >= 0");
 
+export const RegisterIngestDevice = type({
+  "+": "reject",
+  installationId: OpaqueId,
+  "registrationId?": OpaqueId,
+});
+
+export type RegisterIngestDevice = typeof RegisterIngestDevice.infer;
+
+export const RegisterIngestDeviceResult = type({
+  "+": "reject",
+  kind: "'registered'",
+  registrationId: OpaqueId,
+}).or({ "+": "reject", kind: "'registration_conflict'" });
+
+export type RegisterIngestDeviceResult =
+  typeof RegisterIngestDeviceResult.infer;
+
 export const CreatePaidGroup = type({
   "+": "reject",
   operationId: OpaqueId,
