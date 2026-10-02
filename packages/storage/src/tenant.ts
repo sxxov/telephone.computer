@@ -21,7 +21,56 @@ import {
   type SourceChangeResult,
 } from "./source-change.js";
 
+interface SourceAdmissionMember {
+  tenant_id: string;
+  database_name: string;
+  batch_id: string;
+  member_index: number;
+}
+interface SourceAdmissionReceipt extends SourceAdmissionMember {
+  operation_id: string;
+  claim_id: string;
+  semantic_digest: string;
+  operation_payload: string;
+  original_message_at_exact: string;
+}
+
 export interface TenantSchema {
+  source_admission_proposals: SourceAdmissionReceipt & {
+    reservation_id: string;
+    resource_payload: string;
+    worker_fence: number;
+    owner_connection_id: string;
+    key_payload: string;
+    expected_parent_generation: number;
+    source_ref_id: string;
+    observed_at: string;
+  };
+  source_revision_claims: {
+    claim_id: string;
+    tenant_id: string;
+    database_name: string;
+    key_payload: string;
+    semantic_digest: string;
+    winning_operation_id: string;
+    source_ref_id: string;
+    parent_generation: number;
+  };
+  source_claim_replay_receipts: SourceAdmissionReceipt & {
+    winning_operation_id: string;
+    source_ref_id: string;
+    parent_generation: number;
+  };
+  source_admission_conflicts: SourceAdmissionReceipt & {
+    winning_digest: string;
+    reason: "semantic_conflict";
+  };
+  source_admission_observations: SourceAdmissionMember & {
+    operation_id: string;
+    claim_id: string;
+    winning_operation_id: string | null;
+    replay_operation_id: string | null;
+  };
   received_batches: {
     batch_id: string;
     tenant_id: string;

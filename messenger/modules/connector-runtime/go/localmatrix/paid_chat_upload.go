@@ -120,6 +120,17 @@ func readPaidUploadObservation(ctx context.Context, txn *sql.Tx, scope PaidPrepa
 	if removed {
 		return result, "deferred_removed", nil
 	}
+	var otherParentEvidence bool
+	err = txn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_event
+ WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?
+ AND NOT (sequence=? AND event_id=?) LIMIT 1)`,
+		member.Network, member.AccountID, member.PortalID, member.ReceiverID, member.MessageID, member.Sequence, member.EventID).Scan(&otherParentEvidence)
+	if err != nil {
+		return result, "", err
+	}
+	if otherParentEvidence {
+		return result, "deferred_variant", nil
+	}
 	var sender, sourceTime, observed, original, text, reply, replyPart, media sql.NullString
 	var invalid int
 	err = txn.QueryRowContext(ctx, `SELECT

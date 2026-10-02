@@ -29,6 +29,7 @@ export interface SuggestionReservation {
   target: ResolvedSuggestionTarget;
   generation: number;
   accessRevision: number;
+  sourceCacheRevision: number;
   assignmentId: string;
   assignmentEpoch: number;
 }
@@ -105,11 +106,11 @@ function validTarget(target: r<ResolvedSuggestionTarget>): boolean {
   return true;
 }
 
-async function accessRevision(
+async function groupRevisions(
   db: r<ControlReader>,
   actorTenantId: string,
   groupId: string,
-): Promise<number | null> {
+): Promise<{ accessRevision: number; sourceCacheRevision: number } | null> {
   const row = await db
     .selectFrom("paid_groups as group")
     .innerJoin(
@@ -119,7 +120,7 @@ async function accessRevision(
     )
     .innerJoin("memberships as member", "member.group_id", "group.id")
     .innerJoin("tenants as owner", "owner.tenant_id", "group.owner_tenant_id")
-    .select("group.access_revision")
+    .select(["group.access_revision", "group.source_cache_revision"])
     .where("group.id", "=", groupId)
     .where("group.status", "=", "active")
     .where("entitlement.active", "=", 1)
@@ -127,7 +128,12 @@ async function accessRevision(
     .where("member.active", "=", 1)
     .where("owner.ready", "=", 1)
     .executeTakeFirst();
-  return row?.access_revision ?? null;
+  return row === undefined
+    ? null
+    : {
+        accessRevision: row.access_revision,
+        sourceCacheRevision: row.source_cache_revision,
+      };
 }
 
 async function groupHasPendingSourceChange(
@@ -419,7 +425,7 @@ export async function reserveSuggestion(
   return db
     .transaction()
     .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-      const revision = await accessRevision(trx, actorTenantId, target.groupId);
+      const revision = await groupRevisions(trx, actorTenantId, target.groupId);
       if (revision === null) return { kind: "not_authorized" };
       if (await groupHasPendingSourceChange(trx, target.groupId)) {
         return { kind: "unavailable" };
@@ -448,7 +454,8 @@ export async function reserveSuggestion(
           actorTenantId,
           target,
           generation: slot.generation,
-          accessRevision: revision,
+          accessRevision: revision.accessRevision,
+          sourceCacheRevision: revision.sourceCacheRevision,
           assignmentId: primary.assignmentId,
           assignmentEpoch: primary.epoch,
         },
@@ -462,6 +469,15 @@ export async function publishSuggestion(
   reservation: r<SuggestionReservation>,
   candidate: r<{ text: string; dependencies: readonly SuggestionDependency[] }>,
 ): Promise<SuggestionPublishResult> {
+  const expectedAccessRevision = reservation.accessRevision;
+  const expectedSourceCacheRevision = reservation.sourceCacheRevision;
+  if (
+    !Number.isSafeInteger(expectedAccessRevision) ||
+    expectedAccessRevision < 0 ||
+    !Number.isSafeInteger(expectedSourceCacheRevision) ||
+    expectedSourceCacheRevision < 0
+  )
+    return { kind: "unavailable" };
   if (
     !validTarget(reservation.target) ||
     !bounded(candidate.text, 4000) ||
@@ -482,7 +498,7 @@ export async function publishSuggestion(
   return db
     .transaction()
     .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-      const revision = await accessRevision(
+      const revision = await groupRevisions(
         trx,
         reservation.actorTenantId,
         reservation.target.groupId,
@@ -491,7 +507,11 @@ export async function publishSuggestion(
       if (await groupHasPendingSourceChange(trx, reservation.target.groupId)) {
         return { kind: "unavailable" };
       }
-      if (revision !== reservation.accessRevision) return { kind: "stale" };
+      if (
+        revision.accessRevision !== expectedAccessRevision ||
+        revision.sourceCacheRevision !== expectedSourceCacheRevision
+      )
+        return { kind: "stale" };
       const assignments = await targetAssignments(trx, reservation.target);
       const primary = assignments?.[0];
       if (primary === undefined) return { kind: "not_authorized" };
@@ -523,7 +543,8 @@ export async function publishSuggestion(
           target_key: reservation.target.targetKey,
           text: candidate.text,
           assignment_epoch: primary.epoch,
-          group_access_revision: revision,
+          group_access_revision: expectedAccessRevision,
+          group_source_cache_revision: expectedSourceCacheRevision,
         })
         .execute();
       await trx
@@ -573,6 +594,7 @@ async function publishedSnapshot(
       "suggestion.id",
       "suggestion.text",
       "suggestion.group_access_revision",
+      "suggestion.group_source_cache_revision",
       "suggestion.assignment_id",
       "suggestion.assignment_epoch",
       "publication.slot_generation as generation",
@@ -602,12 +624,13 @@ async function publishedSnapshot(
   const primary = assignments?.[0];
   const current = await db
     .selectFrom("paid_groups")
-    .select("access_revision")
+    .select(["access_revision", "source_cache_revision"])
     .where("id", "=", target.groupId)
     .executeTakeFirst();
   if (
     primary === undefined ||
     current?.access_revision !== row.group_access_revision ||
+    current.source_cache_revision !== row.group_source_cache_revision ||
     primary.assignmentId !== row.assignment_id ||
     primary.epoch !== row.assignment_epoch
   ) {
@@ -635,7 +658,7 @@ export async function readSuggestion(
   if (!validTarget(target) || !bounded(actorTenantId, 256)) {
     return { kind: "unavailable" };
   }
-  if ((await accessRevision(db, actorTenantId, target.groupId)) === null) {
+  if ((await groupRevisions(db, actorTenantId, target.groupId)) === null) {
     return { kind: "not_authorized" };
   }
   if (await groupHasPendingSourceChange(db, target.groupId)) {
@@ -656,7 +679,7 @@ export async function readSuggestion(
   return db
     .transaction()
     .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-      if ((await accessRevision(trx, actorTenantId, target.groupId)) === null) {
+      if ((await groupRevisions(trx, actorTenantId, target.groupId)) === null) {
         return { kind: "not_authorized" };
       }
       if (await groupHasPendingSourceChange(trx, target.groupId)) {

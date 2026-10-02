@@ -4,6 +4,7 @@ import { OpaqueId } from "@telephone/contracts/source";
 import type { ControlSchema } from "../../storage/src/control.js";
 import {
   normalizeConditionalSourceChange,
+  readSourceChangeOutcome,
   type ConditionalSourceChange,
   type SourceChangeResult,
 } from "../../storage/src/source-change.js";
@@ -40,20 +41,27 @@ export async function prepareSourceCacheBarrier(
     .where("owner_tenant_id", "=", change.tenantId)
     .where("operation_id", "=", change.operationId)
     .executeTakeFirst();
-  if (priorBarrier === undefined) {
-    const priorTenant = await tenant
-      .selectFrom("source_change_intents")
-      .select("id")
-      .where("id", "=", change.operationId)
-      .executeTakeFirst();
-    const priorRejection = await tenant
-      .selectFrom("source_change_rejections")
-      .select("id")
-      .where("id", "=", change.operationId)
-      .executeTakeFirst();
-    if (priorTenant !== undefined || priorRejection !== undefined)
-      return { kind: "legacy_operation" };
-  }
+  const outcome = await readSourceChangeOutcome(tenant, change.operationId);
+  if (outcome.kind === "operation_conflict") return outcome;
+  if (
+    outcome.kind !== "missing" &&
+    (outcome.payload !== change.payload ||
+      outcome.exactTime !== change.originalMessageAtExact)
+  )
+    return { kind: "operation_conflict" };
+  const proposal = await tenant
+    .selectFrom("source_admission_proposals")
+    .selectAll()
+    .where("operation_id", "=", change.operationId)
+    .executeTakeFirst();
+  if (
+    proposal !== undefined &&
+    (proposal.operation_payload !== change.payload ||
+      proposal.original_message_at_exact !== change.originalMessageAtExact)
+  )
+    return { kind: "operation_conflict" };
+  if (priorBarrier === undefined && outcome.kind !== "missing")
+    return { kind: "legacy_operation" };
 
   let busyRetries = 0;
   for (;;) {
@@ -121,7 +129,7 @@ export async function prepareSourceCacheBarrier(
                 settled_at: null,
               })
               .execute();
-            await sql`UPDATE paid_groups SET access_revision = access_revision + 1
+            await sql`UPDATE paid_groups SET source_cache_revision = source_cache_revision + 1
         WHERE id IN (SELECT DISTINCT group_id FROM chat_assignments
           WHERE owner_tenant_id = ${change.tenantId}
             AND chat_key = ${change.chatKey} AND active = 1)`.execute(trx);
@@ -174,21 +182,13 @@ export async function settleSourceCacheBarrier(
   if (identity?.tenant_id !== tenantId) {
     return { kind: "tenant_unavailable" };
   }
-  const committed = await tenant
-    .selectFrom("source_change_intents")
-    .select(["operation_payload", "original_message_at_exact"])
-    .where("id", "=", operationId)
-    .executeTakeFirst();
-  const rejected = await tenant
-    .selectFrom("source_change_rejections")
-    .select(["operation_payload", "original_message_at_exact"])
-    .where("id", "=", operationId)
-    .executeTakeFirst();
-  if (committed !== undefined && rejected !== undefined)
-    return { kind: "operation_conflict" };
-  const receipt = committed ?? rejected;
-  if (receipt === undefined) return { kind: "receipt_missing" };
-  const terminalState = committed === undefined ? "rejected" : "settled";
+  const outcome = await readSourceChangeOutcome(tenant, operationId);
+  if (outcome.kind === "operation_conflict") return outcome;
+  if (outcome.kind === "missing") return { kind: "receipt_missing" };
+  const terminalState =
+    outcome.kind === "committed" || outcome.kind === "referenced_replay"
+      ? "settled"
+      : "rejected";
   let busyRetries = 0;
   for (;;) {
     try {
@@ -214,9 +214,8 @@ export async function settleSourceCacheBarrier(
             .executeTakeFirst();
           if (barrier === undefined) return { kind: "legacy_operation" };
           if (
-            barrier.operation_payload !== receipt.operation_payload ||
-            barrier.original_message_at_exact !==
-              receipt.original_message_at_exact
+            barrier.operation_payload !== outcome.payload ||
+            barrier.original_message_at_exact !== outcome.exactTime
           ) {
             return { kind: "operation_conflict" };
           }
@@ -263,6 +262,14 @@ export async function applyFencedSourceChange(
     ...proposed,
     source: { ...proposed.source, chat: { ...proposed.source.chat } },
   };
+  if (
+    await tenant
+      .selectFrom("source_admission_proposals")
+      .select("operation_id")
+      .where("operation_id", "=", stable.operationId)
+      .executeTakeFirst()
+  )
+    return { kind: "operation_conflict" };
   const prepared = await prepareSourceCacheBarrier(control, tenant, stable);
   if (prepared.kind !== "prepared") return prepared;
   const source = await writer.commitSourceChange(stable);

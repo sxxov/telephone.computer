@@ -10,6 +10,11 @@ import {
   StageAdmission,
   RecordedReceivedManifest,
   MAX_RECEIVED_METADATA_BYTES,
+  MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
+  MAX_SOURCE_ORIGINAL_RESULT_BYTES,
+  OriginalMemberResult,
+  receivedGrantKey,
+  receivedDeclarationKey,
 } from "@telephone/contracts/ingest";
 import { ingestResourceKey } from "@telephone/contracts/control";
 import type { Database } from "bun:sqlite";
@@ -21,6 +26,10 @@ import { timingSafeEqual } from "node:crypto";
 import type { IngestConfig } from "./config.js";
 import { AuthenticatedScratch } from "./chat-leases.js";
 import { openScratchDatabase } from "./scratch.js";
+import {
+  firstOriginalIdentity,
+  firstOriginalSemanticDigest,
+} from "../../storage/src/source-original-identity.js";
 
 export type IngestRequest = (
   url: string,
@@ -91,6 +100,8 @@ export function createIngestServer(
   const sockets = new Set<ServerWebSocket<SocketState>>();
   let closed = false;
   let closeFailure: Error | null = null;
+  let closing: Promise<void> | null = null;
+  const sourceTasks = new Map<string, Promise<void>>();
   let db: Database | null = null;
   let scratch: AuthenticatedScratch | null = null;
   let activation: IngestActivation | null = null;
@@ -115,7 +126,11 @@ export function createIngestServer(
     const encoded = JSON.stringify(body);
     if (
       Buffer.byteLength(encoded, "utf8") >
-      (path === "received" ? MAX_RECEIVED_METADATA_BYTES : 32768)
+      (path === "received"
+        ? MAX_RECEIVED_METADATA_BYTES
+        : path === "source-original"
+          ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+          : 32768)
     )
       throw new Error("Ingest control metadata exceeds limit");
     const controller = new AbortController();
@@ -137,10 +152,16 @@ export function createIngestServer(
       );
       if (
         response.status !== 200 &&
-        !(path === "received" && response.status === 403)
+        !(
+          (path === "received" || path === "source-original") &&
+          response.status === 403
+        )
       )
         return { kind: "reservation_unavailable" };
-      const decoded = await readJSON(response, 32768);
+      const decoded = await readJSON(
+        response,
+        path === "source-original" ? MAX_SOURCE_ORIGINAL_RESULT_BYTES : 32768,
+      );
       return response.status === 403 ? IngestDenial.assert(decoded) : decoded;
     };
     try {
@@ -269,6 +290,106 @@ export function createIngestServer(
       await close();
       return { kind: "reservation_unavailable" };
     }
+  };
+
+  const startOriginals = (
+    claimId: string,
+    expected: r<import("@telephone/contracts/ingest").RecordReceivedManifest>,
+    socketDeadline: number,
+  ): void => {
+    if (
+      closed ||
+      scratch === null ||
+      performance.now() >= Math.min(reservationDeadline, socketDeadline)
+    )
+      return;
+    const key = JSON.stringify([
+      expected.declaration.batchId,
+      expected.grant.reservationId,
+      resourcePayload,
+      expected.grant.workerFence,
+    ]);
+    if (sourceTasks.has(key) || sourceTasks.size >= 4) return;
+    const task = Promise.withResolvers<void>();
+    sourceTasks.set(key, task.promise);
+    const captured = scratch;
+    const deadline = Math.min(reservationDeadline, socketDeadline);
+    const run = async (): Promise<void> => {
+      try {
+        if (closed || performance.now() >= deadline) return;
+        const owned = captured.readCommittedOriginals(claimId);
+        if (
+          owned === null ||
+          owned.manifest.claimId !== claimId ||
+          receivedGrantKey(owned.manifest.grant) !==
+            receivedGrantKey(expected.grant) ||
+          receivedDeclarationKey(owned.manifest.declaration) !==
+            receivedDeclarationKey(expected.declaration)
+        )
+          return;
+        const { manifest, body } = owned;
+        for (
+          let memberIndex = 0;
+          memberIndex < body.observations.length;
+          memberIndex++
+        ) {
+          if (closed || performance.now() >= deadline) return;
+          const member = body.observations[memberIndex];
+          if (member === undefined) return;
+          const semanticDigest = firstOriginalSemanticDigest(
+            manifest.grant.scope.ownerConnectionId,
+            member,
+          );
+          if (semanticDigest === null) continue;
+          const identity = firstOriginalIdentity(
+            manifest.grant.scope.ownerConnectionId,
+            member.source,
+            manifest.declaration.batchId,
+            memberIndex,
+          );
+          const result = OriginalMemberResult.or(IngestDenial).assert(
+            await rpc("source-original", {
+              reservationId: manifest.grant.reservationId,
+              grantId: manifest.grant.grantId,
+              socketId: manifest.grant.socketId,
+              claimId,
+              batchId: manifest.declaration.batchId,
+              memberIndex,
+              digestVersion: 1,
+              semanticDigest,
+            }),
+          );
+          if (closed || performance.now() >= deadline || !("batchId" in result))
+            return;
+          if (
+            result.batchId !== manifest.declaration.batchId ||
+            result.memberIndex !== memberIndex ||
+            result.stageClaimId !== claimId ||
+            result.operationId !== identity.operationId ||
+            result.workerFence !== manifest.grant.workerFence ||
+            result.digestVersion !== 1 ||
+            result.semanticDigest !== semanticDigest
+          )
+            return;
+          if (result.kind === "source_pending") return;
+          if (
+            result.kind === "historical_admitted" ||
+            result.kind === "historical_replay"
+          ) {
+            if (
+              result.sourceClaimId !== identity.claimId ||
+              result.sourceRefId !== identity.sourceRefId
+            )
+              return;
+          }
+        }
+      } catch {
+        console.error("Ingest source admission failed");
+      } finally {
+        if (sourceTasks.get(key) === task.promise) sourceTasks.delete(key);
+      }
+    };
+    void run().then(task.resolve, task.reject);
   };
 
   const server = Bun.serve<SocketState>({
@@ -464,6 +585,7 @@ export function createIngestServer(
               return;
             }
             send(socket, staged);
+            startOriginals(manifest.claimId, manifest, state.deadline);
             return;
           }
           if (
@@ -558,12 +680,11 @@ export function createIngestServer(
     },
   });
 
-  async function close(): Promise<void> {
-    if (closed) {
-      if (closeFailure !== null) throw closeFailure;
-      return;
-    }
+  function close(): Promise<void> {
+    if (closing !== null) return closing;
     closed = true;
+    const completion = Promise.withResolvers<void>();
+    closing = completion.promise;
     if (expiryTimer !== null) clearTimeout(expiryTimer);
     for (const socket of sockets) {
       if (socket.data.timer !== null) clearTimeout(socket.data.timer);
@@ -578,38 +699,42 @@ export function createIngestServer(
       }
     }
     sockets.clear();
-    const owned = db;
-    db = null;
-    scratch = null;
     try {
-      if (owned !== null)
-        owned
-          .transaction((): void => {
-            owned.exec(
-              "UPDATE scratch_reservation SET state='terminal' WHERE id=1",
-            );
-          })
-          .immediate();
+      void server.stop(true).catch(() => {
+        closeFailure = new Error("Ingest listener shutdown failed");
+        console.error("Ingest listener shutdown failed");
+        process.exitCode = 1;
+      });
     } catch {
-      closeFailure = new Error("Ingest local shutdown failed");
-    } finally {
+      closeFailure = new Error("Ingest listener shutdown failed");
+    }
+    const drain = async (): Promise<void> => {
+      await Promise.allSettled([...sourceTasks.values()]);
+      const owned = db;
+      db = null;
+      scratch = null;
       try {
-        owned?.close();
+        if (owned !== null)
+          owned
+            .transaction((): void => {
+              owned.exec(
+                "UPDATE scratch_reservation SET state='terminal' WHERE id=1",
+              );
+            })
+            .immediate();
       } catch {
         closeFailure = new Error("Ingest local shutdown failed");
       } finally {
         try {
-          void server.stop(true).catch(() => {
-            closeFailure = new Error("Ingest listener shutdown failed");
-            console.error("Ingest listener shutdown failed");
-            process.exitCode = 1;
-          });
+          owned?.close();
         } catch {
-          closeFailure = new Error("Ingest listener shutdown failed");
+          closeFailure = new Error("Ingest local shutdown failed");
         }
       }
-    }
-    if (closeFailure !== null) throw closeFailure;
+      if (closeFailure !== null) throw closeFailure;
+    };
+    void drain().then(completion.resolve, completion.reject);
+    return closing;
   }
   return { server, close };
 }

@@ -96,7 +96,14 @@ test("migration 008 adds ingest devices without changing existing control rows a
   }>`SELECT id, userId, token FROM "session" ORDER BY id`.execute(db);
   const groupsBefore = await db
     .selectFrom("paid_groups")
-    .selectAll()
+    .select([
+      "id",
+      "status",
+      "name",
+      "owner_tenant_id",
+      "access_revision",
+      "created_at",
+    ])
     .orderBy("id")
     .execute();
   const historyBefore = await sql<{
@@ -129,8 +136,25 @@ test("migration 008 adds ingest devices without changing existing control rows a
       .rows,
   ).toEqual(sessionsBefore.rows);
   expect(
-    await db.selectFrom("paid_groups").selectAll().orderBy("id").execute(),
+    await db
+      .selectFrom("paid_groups")
+      .select([
+        "id",
+        "status",
+        "name",
+        "owner_tenant_id",
+        "access_revision",
+        "created_at",
+      ])
+      .orderBy("id")
+      .execute(),
   ).toEqual(groupsBefore);
+  expect(
+    await db
+      .selectFrom("paid_groups")
+      .select("source_cache_revision")
+      .execute(),
+  ).toEqual([{ source_cache_revision: 0 }]);
   const historyAfter = await sql<{
     name: string;
     timestamp: number;
@@ -146,6 +170,7 @@ test("migration 008 adds ingest devices without changing existing control rows a
       "010-source-links",
       "011-source-cache-rejection",
       "012-ingest-reservations",
+      "013-source-cache-revision",
     ],
   );
   expect(await db.selectFrom("ingest_devices").selectAll().execute()).toEqual(
@@ -211,8 +236,18 @@ test("migration 008 adds ingest devices without changing existing control rows a
     },
   ]);
   expect(await db.selectFrom("session").select("id").execute()).toEqual([]);
-  expect(await db.selectFrom("paid_groups").selectAll().execute()).toEqual(
-    groupsBefore,
-  );
+  expect(
+    await db
+      .selectFrom("paid_groups")
+      .select([
+        "id",
+        "status",
+        "name",
+        "owner_tenant_id",
+        "access_revision",
+        "created_at",
+      ])
+      .execute(),
+  ).toEqual(groupsBefore);
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
 });

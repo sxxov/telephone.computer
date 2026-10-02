@@ -263,6 +263,228 @@ func TestPaidChatUploadMakesChangedSourceBatchUnreplayable(t *testing.T) {
 	}
 }
 
+func TestPaidChatUploadDefersEditSeenBeforeDelayedOriginal(t *testing.T) {
+	fixture, scope := openPaidPreparationFixture(t)
+	edit := lineageTestMessage(scope.AccountID, "delayed-original")
+	edit.PortalID = scope.PortalID
+	edit.RevisionID = "messenger_ls_edit:2"
+	edit.SourceEvidence = &SourceEditEvidence{Family: "messenger_ls_edit", Token: "2"}
+	edit.Text = "edit arrived before original"
+	if _, err := fixture.store.SaveInbound(fixture.ctx, edit); err != nil {
+		t.Fatal(err)
+	}
+	original := lineageTestMessage(scope.AccountID, edit.MessageID)
+	original.PortalID = scope.PortalID
+	original.Text = "delayed original"
+	original.OriginalMessageAt = &original.SourceTime
+	if _, err := fixture.store.SaveInbound(fixture.ctx, original); err != nil {
+		t.Fatal(err)
+	}
+	prepared := commitPaidPreparation(t, fixture, scope, 0)
+	result := readPaidUpload(t, fixture, scope, prepared, 0, paidUploadTransport())
+	if result.Kind != "empty" || result.BodyJSON != "" || result.ObservationCount != 0 || result.Deferred != 2 {
+		t.Fatalf("edit-before-original parent emitted upload: %+v", result)
+	}
+	var disposition string
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT upload_disposition FROM local_paid_prep_member WHERE scope_id=? AND window_id=? AND sequence=2`,
+		prepared.ScopeID, prepared.Window.Window.ID).Scan(&disposition); err != nil || disposition != "deferred_variant" {
+		t.Fatalf("delayed original disposition=%q, err=%v; want deferred_variant", disposition, err)
+	}
+}
+
+func TestPaidChatUploadDefersEditOutsideClosedWindowAfterReopen(t *testing.T) {
+	fixture, scope := openPaidPreparationFixture(t)
+	originalID := addPaidUploadMessage(t, fixture, scope, "edit-after-window", "original before late edit")
+	prepared := commitPaidPreparation(t, fixture, scope, 0)
+	if prepared.Window.Window.MemberCount != 1 || prepared.Window.Window.ThroughSequence != 1 {
+		t.Fatalf("original window = %+v", prepared.Window.Window)
+	}
+	edit := lineageTestMessage(scope.AccountID, "edit-after-window")
+	edit.PortalID = scope.PortalID
+	edit.RevisionID = "messenger_ls_edit:2"
+	edit.SourceEvidence = &SourceEditEvidence{Family: "messenger_ls_edit", Token: "2"}
+	edit.Text = "later edit outside the closed window"
+	if _, err := fixture.store.SaveInbound(fixture.ctx, edit); err != nil {
+		t.Fatal(err)
+	}
+	window, err := fixture.store.OpenUploadWindow(fixture.ctx, "whatsapp", scope.AccountID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if window == nil {
+		t.Fatal("reopened upload window is nil")
+	}
+	_, members, err := fixture.store.ReadUploadWindow(fixture.ctx, "whatsapp", scope.AccountID, window.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if window.ID != prepared.Window.Window.ID || window.ThroughSequence != 1 || len(members) != 1 || members[0].EventID != originalID {
+		t.Fatalf("reopened window changed after later edit: window=%+v members=%+v", window, members)
+	}
+	result := readPaidUpload(t, fixture, scope, prepared, 0, paidUploadTransport())
+	if result.Kind != "empty" || result.BodyJSON != "" || result.ObservationCount != 0 || result.Deferred != 1 {
+		t.Fatalf("original outside-window successor emitted upload: %+v", result)
+	}
+	var disposition string
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT upload_disposition FROM local_paid_prep_member WHERE scope_id=? AND window_id=? AND sequence=1`,
+		prepared.ScopeID, prepared.Window.Window.ID).Scan(&disposition); err != nil || disposition != "deferred_variant" {
+		t.Fatalf("original disposition=%q, err=%v; want deferred_variant", disposition, err)
+	}
+}
+
+func TestPaidChatUploadDefersDifferentPartAndMakesFrozenBatchUnreplayable(t *testing.T) {
+	fixture, scope := openPaidPreparationFixture(t)
+	originalID := addPaidUploadMessage(t, fixture, scope, "multi-part-parent", "original part")
+	prepared := commitPaidPreparation(t, fixture, scope, 0)
+	transport := paidUploadTransport()
+	first := readPaidUpload(t, fixture, scope, prepared, 0, transport)
+	if first.Kind != "ready" || first.ObservationCount != 1 {
+		t.Fatalf("first batch = %+v", first)
+	}
+	otherPart := lineageTestMessage(scope.AccountID, "multi-part-parent")
+	otherPart.PortalID = scope.PortalID
+	otherPart.PartID = "part-1"
+	otherPart.Text = "second part outside the closed window"
+	otherPart.OriginalMessageAt = &otherPart.SourceTime
+	otherPartID, err := fixture.store.SaveInbound(fixture.ctx, otherPart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otherPartID == originalID {
+		t.Fatal("different source part reused the original event ID")
+	}
+	result := readPaidUpload(t, fixture, scope, prepared, 0, transport)
+	if result.Kind != "unreplayable" || result.BatchID != first.BatchID || result.BodyJSON != "" || result.BodySHA256 != first.BodySHA256 {
+		t.Fatalf("different-part successor did not invalidate frozen replay: first=%+v next=%+v", first, result)
+	}
+	var state, digest string
+	var bodyBytes, observationCount int64
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT state,body_sha256,body_bytes,observation_count FROM local_paid_upload_batch WHERE batch_id=?`, first.BatchID).
+		Scan(&state, &digest, &bodyBytes, &observationCount); err != nil {
+		t.Fatal(err)
+	}
+	if state != "unreplayable" || digest != first.BodySHA256 || bodyBytes != first.BodyBytes || observationCount != first.ObservationCount {
+		t.Fatalf("frozen batch receipt was rewritten or cleared: state=%q digest=%q bytes=%d observations=%d", state, digest, bodyBytes, observationCount)
+	}
+	var storedMembers int
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT count(*) FROM local_paid_upload_member WHERE batch_id=?`, first.BatchID).Scan(&storedMembers); err != nil || storedMembers != 1 {
+		t.Fatalf("frozen batch member count=%d, err=%v; want retained member", storedMembers, err)
+	}
+	var obligationCount int
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT count(*) FROM local_paid_upload_batch WHERE batch_id=?`, first.BatchID).Scan(&obligationCount); err != nil || obligationCount != 1 {
+		t.Fatalf("frozen batch receipt count=%d, err=%v; want retained receipt", obligationCount, err)
+	}
+	var disposition string
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT upload_disposition FROM local_paid_prep_member WHERE scope_id=? AND window_id=? AND sequence=1`,
+		prepared.ScopeID, prepared.Window.Window.ID).Scan(&disposition); err != nil || disposition != "deferred_variant" {
+		t.Fatalf("original part disposition=%q, err=%v; want deferred_variant", disposition, err)
+	}
+}
+
+func TestPaidChatUploadSingletonSuccessRemovalAndReopen(t *testing.T) {
+	fixture, scope := openPaidPreparationFixture(t)
+	eventID := addPaidUploadMessage(t, fixture, scope, "singleton-parent", "single unchanged original")
+	prepared := commitPaidPreparation(t, fixture, scope, 0)
+	window, err := fixture.store.OpenUploadWindow(fixture.ctx, "whatsapp", scope.AccountID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if window == nil {
+		t.Fatal("reopened upload window is nil")
+	}
+	_, members, err := fixture.store.ReadUploadWindow(fixture.ctx, "whatsapp", scope.AccountID, window.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if window.ID != prepared.Window.Window.ID || len(members) != 1 || members[0].EventID != eventID {
+		t.Fatalf("singleton reopen changed window: window=%+v members=%+v", window, members)
+	}
+	transport := paidUploadTransport()
+	first := readPaidUpload(t, fixture, scope, prepared, 0, transport)
+	if first.Kind != "ready" || first.ObservationCount != 1 {
+		t.Fatalf("single ordinary original was deferred: %+v", first)
+	}
+	if _, err := fixture.store.SaveRemoval(fixture.ctx, InboundRemoval{Network: "whatsapp", AccountID: scope.AccountID,
+		PortalID: scope.PortalID, ReceiverID: scope.AccountID, MessageID: "singleton-parent", MappedEventID: eventID}); err != nil {
+		t.Fatal(err)
+	}
+	afterRemoval := readPaidUpload(t, fixture, scope, prepared, 0, transport)
+	if afterRemoval.Kind != "unreplayable" || afterRemoval.BatchID != first.BatchID || afterRemoval.BodyJSON != "" || afterRemoval.BodySHA256 != first.BodySHA256 {
+		t.Fatalf("removed singleton remained replayable: first=%+v after removal=%+v", first, afterRemoval)
+	}
+
+	removedFixture, removedScope := openPaidPreparationFixture(t)
+	removedEventID := addPaidUploadMessage(t, removedFixture, removedScope, "removed-singleton", "removed original")
+	if _, err := removedFixture.store.SaveRemoval(removedFixture.ctx, InboundRemoval{Network: "whatsapp", AccountID: removedScope.AccountID,
+		PortalID: removedScope.PortalID, ReceiverID: removedScope.AccountID, MessageID: "removed-singleton", MappedEventID: removedEventID}); err != nil {
+		t.Fatal(err)
+	}
+	removedPreparation := commitPaidPreparation(t, removedFixture, removedScope, 0)
+	removedResult := readPaidUpload(t, removedFixture, removedScope, removedPreparation, 0, paidUploadTransport())
+	if removedResult.Kind != "empty" || removedResult.BodyJSON != "" || removedResult.ObservationCount != 0 || removedResult.Deferred != 2 {
+		t.Fatalf("removed singleton emitted upload: %+v", removedResult)
+	}
+	var removalDisposition string
+	if err := removedFixture.db.QueryRowContext(removedFixture.ctx, `SELECT upload_disposition FROM local_paid_prep_member WHERE scope_id=? AND window_id=? AND sequence=1`,
+		removedPreparation.ScopeID, removedPreparation.Window.Window.ID).Scan(&removalDisposition); err != nil || removalDisposition != "deferred_removed" {
+		t.Fatalf("removed original disposition=%q, err=%v; want deferred_removed", removalDisposition, err)
+	}
+}
+
+func TestPaidUploadParentSuccessorGuardUsesUniqueIdentityPrefixIndex(t *testing.T) {
+	fixture, scope := openPaidPreparationFixture(t)
+	for index := 0; index < 32; index++ {
+		message := lineageTestMessage(scope.AccountID, "indexed-parent")
+		message.PortalID = scope.PortalID
+		message.PartID = fmt.Sprintf("part-%02d", index)
+		message.RevisionID = "messenger_ls_edit:" + fmt.Sprint(index+1)
+		message.SourceEvidence = &SourceEditEvidence{Family: "messenger_ls_edit", Token: fmt.Sprint(index + 1)}
+		message.Text = "finite indexed parent successor"
+		if _, err := fixture.store.SaveInbound(fixture.ctx, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const query = `SELECT EXISTS(SELECT 1 FROM local_event
+ WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?
+ AND NOT (sequence=? AND event_id=?) LIMIT 1)`
+	rows, err := fixture.db.QueryContext(fixture.ctx, `EXPLAIN QUERY PLAN `+query,
+		"whatsapp", scope.AccountID, scope.PortalID, scope.AccountID, "indexed-parent", int64(33), "$not-an-event")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		plan.WriteString(detail)
+		plan.WriteByte('\n')
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		t.Fatal(err)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	planText := plan.String()
+	t.Logf("EXPLAIN QUERY PLAN for full-parent EXISTS over 32 finite siblings:\n%s", planText)
+	if !strings.Contains(planText, "sqlite_autoindex_local_event_2") {
+		t.Fatalf("parent successor guard does not use the existing unique identity-prefix index:\n%s", planText)
+	}
+	if !strings.Contains(planText, "network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?") {
+		t.Fatalf("parent successor guard plan lacks equality search across the full parent prefix:\n%s", planText)
+	}
+	var successors bool
+	if err := fixture.db.QueryRowContext(fixture.ctx, query,
+		"whatsapp", scope.AccountID, scope.PortalID, scope.AccountID, "indexed-parent", int64(33), "$not-an-event").Scan(&successors); err != nil || !successors {
+		t.Fatalf("finite sibling set not detected by parent EXISTS: exists=%t err=%v", successors, err)
+	}
+}
+
 func TestPaidChatUploadAttemptCapIsPerReservation(t *testing.T) {
 	fixture, scope := openPaidPreparationFixture(t)
 	for index := 0; index < 65; index++ {

@@ -27,12 +27,21 @@ import {
   IngestClientFrame,
   MAX_RECEIVED_METADATA_BYTES,
   MAX_UPLOAD_BATCH_BYTES,
+  MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
+  AdmitFirstOriginal,
   RecordReceivedManifest,
   IngestServerFrame,
   StageAdmission,
   StageDeclaration,
 } from "@telephone/contracts/ingest";
-import { Migrator, type Kysely, type Migration } from "kysely";
+import {
+  Migrator,
+  type Kysely,
+  type KyselyPlugin,
+  type Migration,
+  type PluginTransformQueryArgs,
+  type PluginTransformResultArgs,
+} from "kysely";
 
 import {
   createControlAuth,
@@ -82,6 +91,8 @@ import { tenantProcessingOutcomesMigration } from "../../packages/storage/migrat
 import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migrations/tenant/008-source-time-precision.js";
 import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/migrations/tenant/009-source-change-rejections.js";
 import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
+import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
+import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
 
 const resource = IngestResource.assert({
   slotId: "integration-slot",
@@ -112,6 +123,8 @@ const tenantMigrations: Record<string, Migration> = {
   "008_source_time_precision": tenantSourceTimePrecisionMigration,
   "009_source_change_rejections": tenantSourceChangeRejectionsMigration,
   "010_ingest_fence_claims": tenantIngestFenceClaimsMigration,
+  "011_received_manifests": tenantReceivedManifestsMigration,
+  "012_source_revision_claims": tenantSourceRevisionClaimsMigration,
 };
 
 interface TestScope {
@@ -145,6 +158,7 @@ interface Fixture {
   controlRPCPaths: string[];
   receivedMetadataByteLengths: number[];
   receivedMetadataPayloads: string[];
+  sourceOriginalPayloads: string[];
   scope: TestScope;
   handle(request: r<Request>): Promise<Response>;
   request(url: string, options: re<RequestInit>): Promise<Response>;
@@ -156,6 +170,7 @@ interface Fixture {
 
 interface FixtureOptions {
   beforeControlRPC?: (path: string) => Promise<void>;
+  ownerPlugin?: KyselyPlugin;
   receivedFailure?: { status: 403; body: string };
 }
 
@@ -324,11 +339,45 @@ function gate(): Gate {
   };
 }
 
-function within<T>(work: r<Promise<T>>, action: string): Promise<T> {
+function sourceFreezeGate(): Gate & { arm(): void; plugin: KyselyPlugin } {
+  const pending = gate();
+  let armed = false;
+  const gatedQueries = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (
+        armed &&
+        JSON.stringify(args.node).includes("source_admission_proposals")
+      )
+        gatedQueries.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedQueries.delete(args.queryId)) {
+        armed = false;
+        await pending.wait();
+      }
+      return args.result;
+    },
+  };
+  return {
+    ...pending,
+    plugin,
+    arm() {
+      armed = true;
+    },
+  };
+}
+
+function within<T>(
+  work: r<Promise<T>>,
+  action: string,
+  timeoutMs = 2000,
+): Promise<T> {
   const controller = new AbortController();
   return Promise.race([
     work,
-    delay(2000, undefined, { signal: controller.signal }).then(() => {
+    delay(timeoutMs, undefined, { signal: controller.signal }).then(() => {
       throw new Error(`${action} timed out`);
     }),
   ]).finally(() => controller.abort());
@@ -393,6 +442,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const controlRPCPaths: string[] = [];
   const receivedMetadataByteLengths: number[] = [];
   const receivedMetadataPayloads: string[] = [];
+  const sourceOriginalPayloads: string[] = [];
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,
   );
@@ -433,6 +483,10 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
         receivedMetadataByteLengths.push(Buffer.byteLength(payload, "utf8"));
         receivedMetadataPayloads.push(payload);
       }
+      if (path === "source-original")
+        sourceOriginalPayloads.push(
+          typeof init.body === "string" ? init.body : "",
+        );
       if (path === "received" && options.receivedFailure !== undefined) {
         controlRPCPaths.push(path);
         return new Response(options.receivedFailure.body, {
@@ -477,7 +531,9 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       token,
     );
     owners.push(db);
-    return db;
+    return options.ownerPlugin === undefined
+      ? db
+      : db.withPlugin(options.ownerPlugin);
   };
   const service = new IngestReservationService(
     control,
@@ -771,6 +827,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     controlRPCPaths,
     receivedMetadataByteLengths,
     receivedMetadataPayloads,
+    sourceOriginalPayloads,
     scope,
     handle,
     request,
@@ -779,7 +836,10 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   };
 }
 
-function bodyFor(scope: r<TestScope>): Uint8Array<ArrayBuffer> {
+function bodyFor(
+  scope: r<TestScope>,
+  qualifiedOriginal = true,
+): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(
     JSON.stringify({
       version: 2,
@@ -793,16 +853,86 @@ function bodyFor(scope: r<TestScope>): Uint8Array<ArrayBuffer> {
           kind: "message",
           sequence: "1",
           eventId: "event-fixture-1",
-          source: { chat: scope.chat, messageId: "message-fixture-1" },
+          source: qualifiedOriginal
+            ? { chat: scope.chat, messageId: "message-fixture-1", partId: "" }
+            : { chat: scope.chat, messageId: "message-fixture-1" },
           senderId: "sender-fixture",
           sourceTimestamp: "2026-10-02T11:00:00.000Z",
-          originalMessageAt: "2026-10-02T11:00:00.000Z",
+          originalMessageAt: qualifiedOriginal
+            ? "2026-10-02T11:00:00.000Z"
+            : null,
           observedAt: "2026-10-02T11:00:01.000Z",
           text: "synthetic raw staging fixture",
         },
       ],
     }),
   );
+}
+
+async function sendQualifiedBatch(
+  client: wr<SocketClient>,
+  scope: r<TestScope>,
+  lease: r<{ leaseId: string; generation: number }>,
+  batchId: string,
+): Promise<StageDeclaration> {
+  const messageId = `source-${batchId}`;
+  const timestamp = "2026-10-02T11:00:00.000Z";
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      version: 2,
+      connectionId: scope.connectionGeneration,
+      connectionGeneration: scope.connectionGeneration,
+      chat: scope.chat,
+      after: "0",
+      through: "1",
+      observations: [
+        {
+          kind: "message",
+          sequence: "1",
+          eventId: `event-${batchId}`,
+          source: { chat: scope.chat, messageId, partId: "" },
+          senderId: "bounded-source-sender",
+          sourceTimestamp: timestamp,
+          originalMessageAt: timestamp,
+          observedAt: "2026-10-02T11:00:01.000Z",
+          text: "bounded synthetic source admission body",
+        },
+      ],
+    }),
+  );
+  const bodySha256 = [
+    ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+  ]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  const declaration = StageDeclaration.assert({
+    version: 1,
+    kind: "declare",
+    operationId: `operation-${batchId}`,
+    batchId,
+    leaseId: lease.leaseId,
+    leaseGeneration: lease.generation,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: "1",
+    windowIdentityDigest: "a".repeat(64),
+    subsetAfter: "0",
+    subsetThrough: "1",
+    encoderVersion: 1,
+    bodySha256,
+    bodyBytes: bytes.byteLength,
+    observationCount: 1,
+  });
+  const readyResult = nextFrame(client);
+  client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+  expect(IngestServerFrame.assert(await readyResult).kind).toBe(
+    "ready_for_body",
+  );
+  const receivedResult = nextFrame(client);
+  client.socket.send(bytes);
+  expect(IngestServerFrame.assert(await receivedResult).kind).toBe("received");
+  return declaration;
 }
 
 async function reserveResponse(app: r<Fixture>): Promise<Response> {
@@ -830,6 +960,12 @@ async function runUploadBuilder(
   app: re<Fixture>,
   scenario: string,
 ): Promise<BuilderReport> {
+  const originalCount =
+    scenario === "hundred-originals"
+      ? 100
+      : scenario === "two-originals"
+        ? 2
+        : 1;
   const directory = mkdtempSync(
     join("/private/tmp", "telephone-upload-builder-"),
   );
@@ -862,14 +998,14 @@ async function runUploadBuilder(
     generation: app.scope.connectionGeneration,
     scope: localScope,
     scopeId: "1",
-    cursorSequence: "1",
+    cursorSequence: String(originalCount),
     window: {
       windowId: "1",
       afterSequence: "0",
-      throughSequence: "1",
-      count: 1,
+      throughSequence: String(originalCount),
+      count: originalCount,
       identityDigest: "a".repeat(64),
-      selected: 1,
+      selected: originalCount,
       deferred: 0,
     },
   };
@@ -980,6 +1116,13 @@ function hex(bytes) {
 async function digest(value) {
   return hex(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
+const firstObservation = {
+  kind: "message", sequence: "1", eventId: "builder-event-1", observedAt: "2026-10-02T11:00:01.000Z",
+  source: { chat: { network: "whatsapp", accountId: context.preparation.scope.accountId,
+    conversationId: context.preparation.scope.portalId }, messageId: "builder-message-1", partId: "" },
+  senderId: "builder-sender", sourceTimestamp: "2026-10-02T11:00:00.000Z",
+  originalMessageAt: "2026-10-02T11:00:00.000Z", text: "synthetic builder upload payload",
+};
 const body = {
   version: 2,
   connectionId: context.preparation.connectionId,
@@ -989,14 +1132,23 @@ const body = {
         conversationId: context.preparation.scope.portalId }
     : null,
   after: "0",
-  through: "1",
-  observations: [{
-    kind: "message", sequence: "1", eventId: "builder-event-1", observedAt: "2026-10-02T11:00:01.000Z",
-    source: { chat: { network: "whatsapp", accountId: context.preparation.scope.accountId,
-      conversationId: context.preparation.scope.portalId }, messageId: "builder-message-1" },
-    senderId: "builder-sender", sourceTimestamp: "2026-10-02T11:00:00.000Z",
-    originalMessageAt: "2026-10-02T11:00:00.000Z", text: "synthetic builder upload payload",
-  }],
+  through: String(context.preparation.window.count),
+  observations: Array.from(
+    { length: context.preparation.window.count },
+    (_, index) => ({
+      ...firstObservation,
+      sequence: String(index + 1),
+      eventId: "builder-event-" + (index + 1),
+      source: {
+        ...firstObservation.source,
+        messageId: "builder-message-" + (index + 1),
+      },
+      observedAt: new Date(Date.parse(firstObservation.observedAt) + index * 1000).toISOString(),
+      sourceTimestamp: new Date(Date.parse(firstObservation.sourceTimestamp) + index * 500).toISOString(),
+      originalMessageAt: new Date(Date.parse(firstObservation.sourceTimestamp) + index * 500).toISOString(),
+      text: "synthetic builder upload payload " + (index + 1),
+    }),
+  ),
 };
 const bodyJson = JSON.stringify(body);
 const bodySha256 = await digest(bodyJson);
@@ -1029,9 +1181,9 @@ const native = {
     events.push("native:batch:builder-batch-1");
     return JSON.stringify({
       ...common(subsetAfter), kind: "ready", pending: 0, deferred: 0,
-      subsetThrough: "1", encoderVersion: 1, batchId: "builder-batch-1",
+      subsetThrough: String(body.observations.length), encoderVersion: 1, batchId: "builder-batch-1",
       bodyJson: outputBody, bodySha256: outputDigest,
-      bodyBytes: new TextEncoder().encode(outputBody).byteLength, observationCount: 1,
+      bodyBytes: new TextEncoder().encode(outputBody).byteLength, observationCount: body.observations.length,
     });
   },
   async recordPaidChatUploadResult(connectionId, generation, encodedScope, batchId, sha, encodedTransport, encodedRecord) {
@@ -1264,7 +1416,7 @@ test("trusted control HTTPS and worker WSS reserve, reconnect, lease, and stage 
   expect(overflow.socket.readyState).not.toBe(WebSocket.OPEN);
   for (const client of capacitySockets) await closeSocket(client);
 
-  const bytes = bodyFor(app.scope);
+  const bytes = bodyFor(app.scope, false);
   const declaration = StageDeclaration.assert({
     version: 1,
     kind: "declare",
@@ -1354,7 +1506,7 @@ test("trusted control HTTPS and worker WSS reserve, reconnect, lease, and stage 
     ]),
     observed_at: "2026-10-02T11:00:01.000Z",
     source_timestamp: "2026-10-02T11:00:00.000Z",
-    original_message_at: "2026-10-02T11:00:00.000Z",
+    original_message_at: null,
   });
   const ownerAttempt = await app.owner
     .selectFrom("received_stage_attempts")
@@ -1430,7 +1582,7 @@ test("trusted control HTTPS and worker WSS reserve, reconnect, lease, and stage 
     expect(manifest).toEqual({
       chunk_index: 0,
       partition_day: "2026-10-02",
-      day_basis: "qualified_original",
+      day_basis: "provisional_source_timestamp",
       timezone: "UTC",
       first_index: 0,
       observation_count: 1,
@@ -1608,6 +1760,389 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
     scratch.close();
   }
 }, 30_000);
+
+test("source-original admission remains a bounded private control RPC over TLS", async () => {
+  const app = await fixture();
+  const path = `${app.controlOrigin}/internal/ingest/source-original`;
+  const body = AdmitFirstOriginal.assert({
+    reservationId: "unknown-reservation",
+    grantId: "unknown-grant",
+    socketId: "unknown-socket",
+    claimId: "unknown-claim",
+    batchId: "unknown-batch",
+    memberIndex: 99,
+    digestVersion: 1,
+    semanticDigest: "e".repeat(64),
+  });
+  const denied = await app.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).toEqual({ kind: "not_authorized" });
+
+  const cookieIsNotWorkerAuth = await app.request(path, {
+    method: "POST",
+    headers: {
+      cookie: app.scope.cookie,
+      authorization: `Bearer ${app.credential}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  expect(cookieIsNotWorkerAuth.status).toBe(403);
+  expect(await cookieIsNotWorkerAuth.json()).toEqual({
+    kind: "not_authorized",
+  });
+
+  const malformed = await app.request(path, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.credential}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      ...body,
+      sourceText: "must not cross the boundary",
+    }),
+  });
+  expect(malformed.status).toBe(400);
+  expect(await malformed.json()).toEqual({ kind: "invalid_payload" });
+
+  const unknown = await app.request(path, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.credential}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  expect(unknown.status).toBe(403);
+  const deniedBody = await unknown.json();
+  expect(deniedBody).toEqual({ kind: "reservation_unavailable" });
+  expect(JSON.stringify(deniedBody)).not.toContain(app.scope.actorId);
+
+  const oversized = await app.request(path, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.credential}`,
+      "content-type": "application/json",
+    },
+    body: `{"padding":"${"x".repeat(MAX_SOURCE_ORIGINAL_REQUEST_BYTES)}"}`,
+  });
+  expect(oversized.status).toBe(400);
+  expect(await oversized.json()).toEqual({ kind: "invalid_payload" });
+});
+
+test("TLS and WSS admit two source originals under the unchanged frozen scope", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(app, "two-originals");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "received",
+    subsetThrough: "2",
+  });
+
+  await within(
+    (async () => {
+      while (
+        app.sourceOriginalPayloads.length < 2 ||
+        app.controlRPCPaths.filter((path) => path === "source-original")
+          .length < 2 ||
+        (
+          await app.owner
+            .selectFrom("source_revision_claims")
+            .selectAll()
+            .execute()
+        ).length < 2
+      )
+        await delay(10);
+    })(),
+    "two source-original admissions",
+  );
+  expect(
+    app.controlRPCPaths.filter((path) => path === "source-original"),
+  ).toHaveLength(2);
+  const payloads: Array<Record<string, unknown>> =
+    app.sourceOriginalPayloads.map(
+      (payload: r<string>) => JSON.parse(payload) as Record<string, unknown>,
+    );
+  expect(
+    payloads.map((payload: r<Record<string, unknown>>) => payload.memberIndex),
+  ).toEqual([0, 1]);
+  expect(
+    payloads.every(
+      (payload: r<Record<string, unknown>>) => payload.digestVersion === 1,
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(payloads)).not.toContain(
+    "synthetic builder upload payload",
+  );
+  expect(JSON.stringify(payloads)).not.toContain("builder-sender");
+  expect(
+    await app.owner
+      .selectFrom("source_admission_observations")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(2);
+  expect(
+    await app.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .execute(),
+  ).toEqual([{ state: "settled" }, { state: "settled" }]);
+  const revisions = await app.control
+    .selectFrom("paid_groups")
+    .select(["access_revision", "source_cache_revision"])
+    .where("id", "=", app.scope.groupId)
+    .executeTakeFirstOrThrow();
+  expect(revisions.access_revision).toBe(app.scope.accessRevision);
+  expect(revisions.source_cache_revision).toBe(2);
+});
+
+test("TLS and WSS persist member 99 from a qualified 100-member batch", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(app, "hundred-originals");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "received",
+    subsetThrough: "100",
+  });
+
+  await within(
+    (async () => {
+      while (
+        app.sourceOriginalPayloads.length < 100 ||
+        (
+          await app.owner
+            .selectFrom("source_admission_observations")
+            .selectAll()
+            .execute()
+        ).length < 100
+      )
+        await delay(10);
+    })(),
+    "100 source-original admissions",
+    30_000,
+  );
+  const payloads: Array<Record<string, unknown>> =
+    app.sourceOriginalPayloads.map(
+      (payload: r<string>) => JSON.parse(payload) as Record<string, unknown>,
+    );
+  expect(payloads).toHaveLength(100);
+  expect(
+    payloads.map((payload: r<Record<string, unknown>>) => payload.memberIndex),
+  ).toEqual(Array.from({ length: 100 }, (_, index) => index));
+  expect(payloads.at(-1)).toMatchObject({
+    memberIndex: 99,
+    batchId: "builder-batch-1",
+  });
+  expect(
+    await app.owner
+      .selectFrom("source_admission_observations")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(100);
+  expect(
+    await app.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .execute(),
+  ).toHaveLength(100);
+});
+
+test("worker close waits for the outstanding source admission task", async () => {
+  const pending = gate();
+  const app = await fixture({
+    beforeControlRPC(path: string): Promise<void> {
+      return path === "source-original" ? pending.wait() : Promise.resolve();
+    },
+  });
+  const report = await runUploadBuilder(app, "two-originals");
+  expect(report.results[0]).toMatchObject({ kind: "received" });
+  await pending.entered;
+  let closed = false;
+  const closing = app.closeWorker().then(() => {
+    closed = true;
+  });
+  const repeatedClose = app.closeWorker();
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  pending.release();
+  await Promise.all([closing, repeatedClose]);
+  expect(closed).toBe(true);
+  expect(app.sourceOriginalPayloads).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+});
+
+test("worker coalesces duplicate batches and caps live source tasks at four", async () => {
+  const pending = gate();
+  let enteredCount = 0;
+  let resolveFour: (() => void) | undefined;
+  const fourEntered = new Promise<void>((resolve: r<() => void>) => {
+    resolveFour = resolve;
+  });
+  const app = await fixture({
+    beforeControlRPC(path: string): Promise<void> {
+      if (path !== "source-original") return Promise.resolve();
+      enteredCount++;
+      if (enteredCount === 4) resolveFour?.();
+      return pending.wait();
+    },
+  });
+  const reservationId = await reserveOverControl(app);
+  const ticket = await app.issueTicket(reservationId);
+  const client = tlsServerSocket(
+    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+    ticket.ticket,
+    app.ca,
+  );
+  await openSocket(client);
+  expect(IngestServerFrame.assert(await nextFrame(client)).kind).toBe(
+    "connected",
+  );
+  const leaseResult = nextFrame(client);
+  client.socket.send(
+    JSON.stringify(
+      IngestClientFrame.assert({
+        kind: "lease",
+        operationId: "bounded-source-task-lease",
+      }),
+    ),
+  );
+  const lease = leaseFrame(await leaseResult);
+
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
+  while (app.sourceOriginalPayloads.length < 1) await delay(10);
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-2");
+  while (app.sourceOriginalPayloads.length < 2) await delay(10);
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-3");
+  while (app.sourceOriginalPayloads.length < 3) await delay(10);
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-4");
+  await fourEntered;
+  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-5");
+  await delay(20);
+
+  expect(enteredCount).toBe(4);
+  expect(app.sourceOriginalPayloads).toHaveLength(4);
+  expect(JSON.stringify(app.sourceOriginalPayloads)).not.toContain(
+    "bounded synthetic source admission body",
+  );
+  pending.release();
+  await within(
+    (async () => {
+      while (
+        app.controlRPCPaths.filter((path) => path === "source-original")
+          .length < 4 ||
+        (
+          await app.owner
+            .selectFrom("source_revision_claims")
+            .selectAll()
+            .execute()
+        ).length < 4
+      )
+        await delay(10);
+    })(),
+    "four source tasks to drain",
+  );
+  await closeSocket(client);
+});
+
+test("source admission RPC expiry leaves the pending driver call fenced from publication", async () => {
+  const pending = sourceFreezeGate();
+  const app = await fixture({
+    ownerPlugin: pending.plugin,
+    beforeControlRPC(path: string): Promise<void> {
+      if (path === "received") pending.arm();
+      return Promise.resolve();
+    },
+  });
+  const reservationId = await reserveOverControl(app);
+  const ticket = await app.issueTicket(reservationId);
+  const client = tlsServerSocket(
+    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+    ticket.ticket,
+    app.ca,
+  );
+  await openSocket(client);
+  const connected = IngestServerFrame.assert(await nextFrame(client));
+  if (connected.kind !== "connected") throw new Error("WSS did not connect");
+  const leaseResult = nextFrame(client);
+  client.socket.send(
+    JSON.stringify(
+      IngestClientFrame.assert({
+        kind: "lease",
+        operationId: "timeout-source-lease",
+      }),
+    ),
+  );
+  const lease = leaseFrame(await leaseResult);
+  const bytes = bodyFor(app.scope);
+  const declaration = StageDeclaration.assert({
+    version: 1,
+    kind: "declare",
+    operationId: "timeout-source-operation",
+    batchId: "timeout-source-batch",
+    leaseId: lease.leaseId,
+    leaseGeneration: lease.generation,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: "1",
+    windowIdentityDigest: "f".repeat(64),
+    subsetAfter: "0",
+    subsetThrough: "1",
+    encoderVersion: 1,
+    bodySha256: await crypto.subtle
+      .digest("SHA-256", bytes)
+      .then((digest: r<ArrayBuffer>) =>
+        [...new Uint8Array(digest)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join(""),
+      ),
+    bodyBytes: bytes.byteLength,
+    observationCount: 1,
+  });
+  const ready = nextFrame(client);
+  client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+  expect(IngestServerFrame.assert(await ready).kind).toBe("ready_for_body");
+  const received = nextFrame(client);
+  client.socket.send(bytes);
+  expect(IngestServerFrame.assert(await received).kind).toBe("received");
+  await pending.entered;
+  await delay(5100);
+  pending.release();
+
+  await within(
+    (async () => {
+      while (
+        (
+          await app.owner
+            .selectFrom("source_admission_proposals")
+            .selectAll()
+            .execute()
+        ).length === 0
+      )
+        await delay(10);
+    })(),
+    "pending source proposal completion",
+  );
+  expect(app.controlRPCPaths).not.toContain("source-original");
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner.selectFrom("source_change_intents").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.control.selectFrom("source_cache_barriers").selectAll().execute(),
+  ).toEqual([]);
+  await app.closeWorker();
+}, 15_000);
 
 test("uploadPaidChat stops empty and exhausted native inventories before staging", async () => {
   for (const scenario of ["empty", "exhausted"]) {
@@ -2124,7 +2659,7 @@ test("worker close after owner commit preserves inert metadata without a receive
     ),
   );
   const lease = leaseFrame(await leaseResult);
-  const bytes = bodyFor(app.scope);
+  const bytes = bodyFor(app.scope, false);
   const declaration = StageDeclaration.assert({
     version: 1,
     kind: "declare",

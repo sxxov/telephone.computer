@@ -14,6 +14,9 @@ import {
 import { canonicalChatKey } from "@telephone/contracts/source";
 import {
   IngestActivation,
+  AdmitFirstOriginal,
+  MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
+  OriginalMemberResult,
   RecordReceivedManifest,
   type RecordReceivedManifest as RecordReceivedManifestValue,
   StageAdmission,
@@ -41,11 +44,14 @@ import {
   IngestReservationService,
   type IngestOwnerOpener,
 } from "../../packages/control/src/ingest-reservations.js";
+import { firstOriginalIdentity } from "../../packages/storage/src/source-original-identity.js";
+import { settleSourceCacheBarrier } from "../../packages/suggest/src/source-invalidation.js";
 import {
   deriveIngestWorkerCredential,
   ingestWorkerCredentialDigest,
 } from "../../packages/control/src/ingest-worker-credentials.js";
 import {
+  TENANT_SCHEMA_VERSION,
   claimTenantProvisioning,
   hasCurrentTenantManifest,
   recordTenantProvisioningCreateDispatched,
@@ -79,6 +85,7 @@ import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migra
 import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/migrations/tenant/009-source-change-rejections.js";
 import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
 import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
+import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -130,6 +137,7 @@ interface ReservationFixture {
 interface FixtureOptions {
   seedSlot?: boolean;
   ownerPlugin?: KyselyPlugin;
+  controlPlugin?: KyselyPlugin;
   afterProviderInspect?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
   afterOwnerOpen?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
 }
@@ -251,7 +259,9 @@ async function fixture(
     });
   };
   service = new IngestReservationService(
-    control,
+    options.controlPlugin === undefined
+      ? control
+      : control.withPlugin(options.controlPlugin),
     provider,
     tursoConfig,
     rpcSecret,
@@ -566,6 +576,7 @@ function issueBody(
 function stageDeclaration(
   operationId: string,
   batchId: string,
+  observationCount = 1,
 ): StageDeclarationValue {
   return StageDeclaration.assert({
     version: 1,
@@ -584,7 +595,7 @@ function stageDeclaration(
     encoderVersion: 1,
     bodySha256: "b".repeat(64),
     bodyBytes: 42,
-    observationCount: 1,
+    observationCount,
   });
 }
 
@@ -598,21 +609,31 @@ function receivedManifest(
     claimId,
     grant,
     declaration,
-    members: [
-      {
-        sequence: declaration.subsetThrough,
-        eventId,
-        observedAt: "2026-10-02T02:00:00.123456789Z",
-        kind: "message",
-        source: {
-          chat: { ...grant.scope.chat },
-          messageId: "source-message-fixture",
-          partId: "",
-        },
-        sourceTimestamp: "2026-10-02T02:00:00.123456789Z",
-        originalMessageAt: "2026-10-02T02:00:00.123456789Z",
+    members: Array.from(
+      { length: declaration.observationCount },
+      (_, index) => {
+        const timestamp = `2026-10-02T02:00:${String(index).padStart(2, "0")}.123456789Z`;
+        return {
+          sequence:
+            declaration.observationCount === 1
+              ? declaration.subsetThrough
+              : String(index + 1),
+          eventId: index === 0 ? eventId : `${eventId}-${index + 1}`,
+          observedAt: timestamp,
+          kind: "message" as const,
+          source: {
+            chat: { ...grant.scope.chat },
+            messageId:
+              declaration.observationCount === 1
+                ? "source-message-fixture"
+                : `source-message-fixture-${index + 1}`,
+            partId: "",
+          },
+          sourceTimestamp: timestamp,
+          originalMessageAt: timestamp,
+        };
       },
-    ],
+    ),
   });
 }
 
@@ -660,6 +681,112 @@ function receivedAttemptGate(): {
       releaseGate?.();
     },
   };
+}
+
+function sourceProposalGate(tableName = "source_admission_proposals"): {
+  entered: Promise<void>;
+  plugin: KyselyPlugin;
+  release(): void;
+  arm(): void;
+} {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  let armed = false;
+  const gatedWrites = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (armed && JSON.stringify(args.node).includes(tableName))
+        gatedWrites.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedWrites.delete(args.queryId)) {
+        armed = false;
+        resolveEntered?.();
+        await gate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    entered,
+    plugin,
+    arm() {
+      armed = true;
+    },
+    release() {
+      releaseGate?.();
+    },
+  };
+}
+
+function sourceSettlementGate(): {
+  entered: Promise<void>;
+  plugin: KyselyPlugin;
+  release(): void;
+  arm(): void;
+} {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  let armed = false;
+  const gatedWrites = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (
+        armed &&
+        args.node.kind === "UpdateQueryNode" &&
+        JSON.stringify(args.node).includes("source_cache_barriers")
+      )
+        gatedWrites.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedWrites.delete(args.queryId)) {
+        armed = false;
+        resolveEntered?.();
+        await gate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    entered,
+    plugin,
+    arm() {
+      armed = true;
+    },
+    release() {
+      releaseGate?.();
+    },
+  };
+}
+
+function firstOriginalInput(
+  manifest: r<RecordReceivedManifestValue>,
+  memberIndex = 0,
+) {
+  return AdmitFirstOriginal.assert({
+    reservationId: manifest.grant.reservationId,
+    grantId: manifest.grant.grantId,
+    socketId: manifest.grant.socketId,
+    claimId: manifest.claimId,
+    batchId: manifest.declaration.batchId,
+    memberIndex,
+    digestVersion: 1,
+    semanticDigest: "c".repeat(64),
+  });
 }
 
 async function reserve(
@@ -811,7 +938,7 @@ test("physical owner schema 10 is denied before allocation or fence advancement"
   if (migration.error !== undefined) throw migration.error;
   await app.control
     .updateTable("tenants")
-    .set({ schema_version: 11 })
+    .set({ schema_version: TENANT_SCHEMA_VERSION })
     .where("tenant_id", "=", app.scopes[0]!.actorId)
     .execute();
   await app.control
@@ -858,7 +985,7 @@ test("physical owner schema 10 is denied before allocation or fence advancement"
   ).toBe(0);
 });
 
-test("physical schema 11 rejects a received table with changed constraints and restores from its migration", async () => {
+test("physical schema 12 rejects a received table with changed constraints and restores from its migration", async () => {
   const app = await fixture({ seedSlot: true });
   const definition = await sql<{ sql: string }>`SELECT sql FROM sqlite_master
     WHERE type='table' AND name='received_batches'`.execute(app.owner);
@@ -1606,7 +1733,7 @@ test("worker credential, grant, stage claim, complete scope, and fence all gate 
   ).not.toMatchObject({ kind: "recorded" });
   await app.control
     .updateTable("tenants")
-    .set({ schema_version: 11 })
+    .set({ schema_version: TENANT_SCHEMA_VERSION })
     .where("tenant_id", "=", app.scopes[0]!.actorId)
     .execute();
 
@@ -1737,6 +1864,455 @@ test("revocation during the owner write leaves inert metadata and returns no suc
   await app.service.close();
 });
 
+test("source-original admission commits and exactly replays a received first original", async () => {
+  const app = await fixture({ seedSlot: true });
+  const declaration = stageDeclaration(
+    `source-original-op-${crypto.randomUUID()}`,
+    `source-original-batch-${crypto.randomUUID()}`,
+  );
+  const manifest = await admittedManifest(app, app.scopes[0]!, declaration);
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, manifest),
+  ).toMatchObject({ kind: "recorded", batchId: declaration.batchId });
+
+  const input = firstOriginalInput(manifest);
+  const admissionResponse = await postJSON(
+    app,
+    "/internal/ingest/source-original",
+    input,
+    { credential: fixtureSlotCredential },
+  );
+  expect(admissionResponse.status).toBe(200);
+  const first = OriginalMemberResult.assert(await admissionResponse.json());
+  expect(first).toMatchObject({
+    kind: "historical_admitted",
+    batchId: declaration.batchId,
+    memberIndex: 0,
+    stageClaimId: manifest.claimId,
+    workerFence: manifest.grant.workerFence,
+    digestVersion: 1,
+    semanticDigest: input.semanticDigest,
+    barrier: "settled",
+  });
+
+  const replayResponse = await postJSON(
+    app,
+    "/internal/ingest/source-original",
+    input,
+    { credential: fixtureSlotCredential },
+  );
+  expect(replayResponse.status).toBe(200);
+  const replay = OriginalMemberResult.assert(await replayResponse.json());
+  expect(replay).toEqual(first);
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner
+      .selectFrom("source_admission_observations")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control.selectFrom("source_cache_barriers").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.service.admitFirstOriginal(fixtureSlotCredential, {
+      ...input,
+      memberIndex: 99,
+    }),
+  ).toMatchObject({ kind: "batch_conflict" });
+});
+
+test("fresh grant replay of one batch is exact and actual authority revocation denies admission", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const declaration = stageDeclaration(
+    `source-replay-op-${crypto.randomUUID()}`,
+    `source-replay-batch-${crypto.randomUUID()}`,
+  );
+  const firstManifest = await admittedManifest(app, scope, declaration);
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      firstManifest,
+    ),
+  ).toMatchObject({ kind: "recorded" });
+  const first = OriginalMemberResult.assert(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(firstManifest),
+    ),
+  );
+
+  const reservationId = firstManifest.grant.reservationId;
+  const freshTicket = await issueTicket(app, scope, reservationId);
+  expect(freshTicket.status).toBe(200);
+  const freshSocket = await redeem(app, String(freshTicket.body.ticket));
+  expect(freshSocket.status).toBe(200);
+  const freshAdmission = await authorizeStage(
+    app,
+    freshSocket.body,
+    declaration,
+  );
+  expect(freshAdmission.status).toBe(200);
+  const admitted = StageAdmission.assert(freshAdmission.body);
+  const replayManifest = receivedManifest(
+    admitted.claimId,
+    admitted.grant,
+    declaration,
+    firstManifest.members[0]!.eventId,
+  );
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      replayManifest,
+    ),
+  ).toMatchObject({ kind: "recorded", batchId: declaration.batchId });
+  const replay = OriginalMemberResult.assert(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(replayManifest),
+    ),
+  );
+  expect(replay).toMatchObject({
+    ...first,
+    kind: "historical_admitted",
+    stageClaimId: replayManifest.claimId,
+  });
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner
+      .selectFrom("source_admission_observations")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+
+  const revokedDeclaration = stageDeclaration(
+    `source-revoked-op-${crypto.randomUUID()}`,
+    `source-revoked-batch-${crypto.randomUUID()}`,
+  );
+  const revokedManifest = await admittedManifest(
+    app,
+    scope,
+    revokedDeclaration,
+  );
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      revokedManifest,
+    ),
+  ).toMatchObject({ kind: "recorded" });
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+  expect(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(revokedManifest),
+    ),
+  ).toMatchObject({ kind: "not_authorized" });
+});
+
+test("partial source admission resumes member 0 replay and admits member 1 under a fresh grant", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const declaration = stageDeclaration(
+    `source-partial-op-${crypto.randomUUID()}`,
+    `source-partial-batch-${crypto.randomUUID()}`,
+    2,
+  );
+  const firstManifest = await admittedManifest(app, scope, declaration);
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      firstManifest,
+    ),
+  ).toMatchObject({ kind: "recorded" });
+
+  const firstMember = OriginalMemberResult.assert(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(firstManifest, 0),
+    ),
+  );
+  expect(firstMember.kind).toBe("historical_admitted");
+  const settled = await app.control
+    .selectFrom("source_cache_barriers")
+    .select(["owner_tenant_id", "chat_key"])
+    .where("operation_id", "=", firstMember.operationId)
+    .executeTakeFirstOrThrow();
+  const blockerId = `partial-admission-blocker-${crypto.randomUUID()}`;
+  await app.control
+    .insertInto("source_cache_barriers")
+    .values({
+      owner_tenant_id: settled.owner_tenant_id,
+      operation_id: blockerId,
+      chat_key: settled.chat_key,
+      operation_payload: "synthetic pending source barrier",
+      original_message_at_exact: null,
+      state: "pending",
+      prepared_at: new Date().toISOString(),
+      settled_at: null,
+    })
+    .execute();
+  expect(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(firstManifest, 1),
+    ),
+  ).toMatchObject({ kind: "source_pending", memberIndex: 1 });
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+
+  await app.control
+    .deleteFrom("source_cache_barriers")
+    .where("operation_id", "=", blockerId)
+    .execute();
+  const freshTicket = await issueTicket(
+    app,
+    scope,
+    firstManifest.grant.reservationId,
+  );
+  expect(freshTicket.status).toBe(200);
+  const freshSocket = await redeem(app, String(freshTicket.body.ticket));
+  expect(freshSocket.status).toBe(200);
+  const freshAdmission = await authorizeStage(
+    app,
+    freshSocket.body,
+    declaration,
+  );
+  expect(freshAdmission.status).toBe(200);
+  const admitted = StageAdmission.assert(freshAdmission.body);
+  const replayManifest = receivedManifest(
+    admitted.claimId,
+    admitted.grant,
+    declaration,
+    firstManifest.members[0]!.eventId,
+  );
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      replayManifest,
+    ),
+  ).toMatchObject({ kind: "recorded", batchId: declaration.batchId });
+  const resumedFirst = OriginalMemberResult.assert(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(replayManifest, 0),
+    ),
+  );
+  expect(resumedFirst).toMatchObject({
+    kind: "historical_admitted",
+    operationId: firstMember.operationId,
+    memberIndex: 0,
+  });
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+  const resumedSecond = OriginalMemberResult.assert(
+    await app.service.admitFirstOriginal(
+      fixtureSlotCredential,
+      firstOriginalInput(replayManifest, 1),
+    ),
+  );
+  expect(resumedSecond).toMatchObject({
+    kind: "historical_admitted",
+    memberIndex: 1,
+    stageClaimId: replayManifest.claimId,
+  });
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(2);
+  expect(
+    await app.owner
+      .selectFrom("source_admission_observations")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(2);
+});
+
+test("reservation close holds the owner pin until a pending source freeze returns", async () => {
+  const gate = sourceProposalGate();
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const declaration = stageDeclaration(
+    `source-close-op-${crypto.randomUUID()}`,
+    `source-close-batch-${crypto.randomUUID()}`,
+  );
+  const manifest = await admittedManifest(app, app.scopes[0]!, declaration);
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, manifest),
+  ).toMatchObject({ kind: "recorded" });
+  gate.arm();
+  const admission = app.service.admitFirstOriginal(
+    fixtureSlotCredential,
+    firstOriginalInput(manifest),
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  gate.release();
+  expect(await admission).toMatchObject({ kind: "reservation_unavailable" });
+  await closing;
+  expect(closed).toBe(true);
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.control.selectFrom("source_cache_barriers").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("reservation close holds the owner pin through source commit and allows exact barrier reconciliation", async () => {
+  const gate = sourceProposalGate("source_revision_claims");
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const declaration = stageDeclaration(
+    `source-commit-close-op-${crypto.randomUUID()}`,
+    `source-commit-close-batch-${crypto.randomUUID()}`,
+  );
+  const manifest = await admittedManifest(app, app.scopes[0]!, declaration);
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, manifest),
+  ).toMatchObject({ kind: "recorded" });
+  gate.arm();
+  const admission = app.service.admitFirstOriginal(
+    fixtureSlotCredential,
+    firstOriginalInput(manifest),
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  gate.release();
+  expect(await admission).toMatchObject({ kind: "reservation_unavailable" });
+  await closing;
+  expect(closed).toBe(true);
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .execute(),
+  ).toEqual([{ state: "pending" }]);
+
+  const identity = firstOriginalIdentity(
+    manifest.grant.scope.ownerConnectionId,
+    manifest.members[0]!.source,
+    declaration.batchId,
+    0,
+  );
+  expect(
+    await settleSourceCacheBarrier(
+      app.control,
+      app.owner,
+      manifest.grant.scope.actorId,
+      identity.operationId,
+    ),
+  ).toMatchObject({ kind: "settled" });
+  expect(
+    await app.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .execute(),
+  ).toEqual([{ state: "settled" }]);
+});
+
+test("reservation close holds the owner pin while source cache settlement completes", async () => {
+  const gate = sourceSettlementGate();
+  const app = await fixture({ seedSlot: true, controlPlugin: gate.plugin });
+  const declaration = stageDeclaration(
+    `source-settlement-close-op-${crypto.randomUUID()}`,
+    `source-settlement-close-batch-${crypto.randomUUID()}`,
+  );
+  const manifest = await admittedManifest(app, app.scopes[0]!, declaration);
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, manifest),
+  ).toMatchObject({ kind: "recorded" });
+  gate.arm();
+  const admission = app.service.admitFirstOriginal(
+    fixtureSlotCredential,
+    firstOriginalInput(manifest),
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  gate.release();
+  expect(await admission).toMatchObject({ kind: "reservation_unavailable" });
+  await closing;
+  expect(closed).toBe(true);
+  expect(
+    await app.control
+      .selectFrom("source_cache_barriers")
+      .select("state")
+      .execute(),
+  ).toEqual([{ state: "settled" }]);
+  expect(
+    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
+  ).toHaveLength(1);
+});
+
+test("source-original route rejects cookies, malformed private bodies, and oversized requests", async () => {
+  const app = await fixture({ seedSlot: true });
+  const path = "/internal/ingest/source-original";
+  const validBody = {
+    reservationId: "reservation-fixture",
+    grantId: "grant-fixture",
+    socketId: "socket-fixture",
+    claimId: "claim-fixture",
+    batchId: "batch-fixture",
+    memberIndex: 0,
+    digestVersion: "1",
+    semanticDigest: "d".repeat(64),
+  };
+  const cookieWithCredential = await postJSON(app, path, validBody, {
+    cookie: app.scopes[0]!.cookie,
+    credential: fixtureSlotCredential,
+  });
+  expect(cookieWithCredential.status).toBe(403);
+  expect(await cookieWithCredential.json()).toEqual({ kind: "not_authorized" });
+
+  const malformed = await postJSON(
+    app,
+    path,
+    { ...validBody, privateText: "must not be accepted" },
+    { credential: fixtureSlotCredential },
+  );
+  expect(malformed.status).toBe(400);
+  expect(await malformed.json()).toEqual({ kind: "invalid_payload" });
+
+  const oversized = await app.handle(
+    new Request(`${app.authOrigin}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${fixtureSlotCredential}`,
+        "content-type": "application/json",
+      },
+      body: `{"padding":"${"x".repeat(MAX_SOURCE_ORIGINAL_REQUEST_BYTES)}"}`,
+    }),
+  );
+  expect(oversized.status).toBe(400);
+  expect(await oversized.json()).toEqual({ kind: "invalid_payload" });
+});
+
 const tenantMigrations: Record<string, Migration> = {
   "001-foundation": tenantFoundation,
   "002-tenant-identity": tenantIdentityMigration,
@@ -1749,4 +2325,5 @@ const tenantMigrations: Record<string, Migration> = {
   "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
   "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
   "011-received-manifests": tenantReceivedManifestsMigration,
+  "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
 };

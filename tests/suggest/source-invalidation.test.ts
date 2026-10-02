@@ -30,6 +30,17 @@ import {
   type ControlSchema,
 } from "../../packages/storage/src/control.js";
 import {
+  IngestResource,
+  type IngestScope,
+  ingestResourceKey,
+} from "../../packages/contracts/src/control.js";
+import {
+  type IngestSocketGrant,
+  type ReceivedMember,
+  type StageDeclaration,
+  type UploadObservationBody,
+} from "../../packages/contracts/src/ingest.js";
+import {
   claimTenantIdentity,
   openTenantDatabase,
   TenantWriter,
@@ -39,6 +50,15 @@ import {
   normalizeConditionalSourceChange,
   type ConditionalSourceChange,
 } from "../../packages/storage/src/source-change.js";
+import { establishIngestFence } from "../../packages/control/src/tenants.js";
+import {
+  commitClaimedFirstOriginal,
+  freezeFirstOriginalProposal,
+  type FirstOriginalInput,
+  type FrozenFirstOriginal,
+} from "../../packages/storage/src/source-admission.js";
+import { recordReceivedManifest } from "../../packages/storage/src/received-manifests.js";
+import { firstOriginalSemanticDigest } from "../../packages/storage/src/source-original-identity.js";
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
 const tenantDatabases: Kysely<TenantSchema>[] = [];
@@ -333,6 +353,155 @@ async function openFixture(): Promise<Fixture> {
   };
 }
 
+interface OriginalAdmissionAttempt {
+  input: FirstOriginalInput;
+  frozen: FrozenFirstOriginal;
+}
+
+async function originalAdmissionAttempt(
+  fixture: wr<Fixture>,
+  batchId: string,
+  device: 0 | 1 | 2,
+  text = "same original source text",
+): Promise<OriginalAdmissionAttempt> {
+  const tenantId = "owner-a";
+  const databaseName = "owner-db";
+  const reservationId = "original-reservation-a";
+  const resource = IngestResource.assert({
+    slotId: "original-slot-a",
+    workerId: "original-worker-a",
+    machineId: "original-machine-a",
+    volumeId: "original-volume-a",
+    resourceGeneration: 1,
+  });
+  const fence = await establishIngestFence(fixture.tenant, {
+    tenantId,
+    databaseName,
+    reservationId,
+    resource,
+  });
+  if (fence.kind !== "claimed")
+    throw new Error("Original admission fence unavailable");
+  const fenceClaim = await fixture.tenant
+    .selectFrom("ingest_fence_claims")
+    .select("resource_payload")
+    .where("reservation_id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  const chat = {
+    network: "whatsapp" as const,
+    accountId: "account-a",
+    conversationId: "chat-a",
+  };
+  const localIds = ["0", "1", "2"] as const;
+  const connectionId = localIds[device].repeat(48);
+  const scope: IngestScope = {
+    actorId: tenantId,
+    sessionId: `original-session-${device}`,
+    registrationId: `original-registration-${device}`,
+    sourceLinkId: `original-source-link-${device}`,
+    ownerConnectionId: "owner-connection-a",
+    connectionId,
+    connectionGeneration: "a".repeat(48),
+    linkEpoch: "b".repeat(48),
+    groupId: "group-active",
+    chat,
+    accessRevision: 0,
+    ruleRevision: 0,
+    assignmentId: "assignment-active",
+    assignmentEpoch: 1,
+  };
+  const grant: IngestSocketGrant = {
+    scope,
+    resource,
+    reservationId,
+    reservationUntil: "2026-10-03T05:00:00.000Z",
+    workerFence: fence.workerFence,
+    grantId: `original-grant-${batchId}`,
+    socketId: `original-socket-${batchId}`,
+    socketUntil: "2026-10-02T06:00:00.000Z",
+  };
+  const originalMessageAt = "2026-09-29T00:00:00.123456789Z";
+  const observedAt = "2026-09-29T00:00:01.987654321Z";
+  const member: ReceivedMember = {
+    kind: "message",
+    sequence: String(device + 1),
+    eventId: `local-event-${device}-${batchId}`,
+    observedAt,
+    source: {
+      chat,
+      messageId: "first-original-message",
+      partId: "first-original-part",
+    },
+    sourceTimestamp: originalMessageAt,
+    originalMessageAt,
+  };
+  const semanticObservation: UploadObservationBody["observations"][number] = {
+    ...member,
+    kind: "message",
+    senderId: "sender-original",
+    text,
+  };
+  const semanticDigest = firstOriginalSemanticDigest(
+    scope.ownerConnectionId,
+    semanticObservation,
+  );
+  if (semanticDigest === null)
+    throw new Error("Original member was not qualified");
+  const declaration: StageDeclaration = {
+    version: 1,
+    kind: "declare",
+    operationId: `original-stage-operation-${batchId}`,
+    batchId,
+    leaseId: `original-lease-${batchId}`,
+    leaseGeneration: 0,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: String(device + 1),
+    windowIdentityDigest: "a".repeat(64),
+    subsetAfter: "0",
+    subsetThrough: String(device + 1),
+    encoderVersion: 1,
+    bodySha256: "b".repeat(64),
+    bodyBytes: 512,
+    observationCount: 1,
+  };
+  const claimId = `original-stage-claim-${batchId}`;
+  const recorded = await recordReceivedManifest(fixture.tenant, {
+    tenantId,
+    databaseName,
+    reservationId,
+    resourcePayload: fenceClaim.resource_payload,
+    workerFence: fence.workerFence,
+    claimId,
+    grant,
+    declaration,
+    members: [member],
+  });
+  if (recorded.kind !== "recorded" && recorded.kind !== "duplicate") {
+    throw new Error(
+      `Could not seed source original manifest: ${recorded.kind}`,
+    );
+  }
+  const input: FirstOriginalInput = {
+    databaseName,
+    grant,
+    reservationId,
+    grantId: grant.grantId,
+    socketId: grant.socketId,
+    claimId,
+    batchId,
+    memberIndex: 0,
+    digestVersion: 1,
+    semanticDigest,
+  };
+  const frozen = await freezeFirstOriginalProposal(fixture.tenant, input);
+  if (frozen.kind !== "frozen") {
+    throw new Error(`Could not freeze source original: ${frozen.kind}`);
+  }
+  return { input, frozen };
+}
+
 async function seedUnrelatedSuggestion(fixture: r<Fixture>): Promise<void> {
   const changedAt = "2026-09-29T00:00:00.000Z";
   const chatKey = canonicalChatKey({
@@ -524,12 +693,32 @@ test("source change barrier replays exactly, blocks cache, and settles on receip
     ),
   ).toEqual({ kind: "prepared" });
   expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision", "source_cache_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
+  ]);
+  expect(
     await prepareSourceCacheBarrier(
       fixture.control,
       fixture.tenant,
       fixture.change,
     ),
   ).toEqual({ kind: "prepared" });
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision", "source_cache_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
+  ]);
   expect(
     await prepareSourceCacheBarrier(fixture.control, fixture.tenant, {
       ...fixture.change,
@@ -578,12 +767,12 @@ test("source change barrier replays exactly, blocks cache, and settles on receip
   expect(
     await fixture.control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
   ]);
 
   expect(
@@ -629,6 +818,292 @@ test("source change barrier replays exactly, blocks cache, and settles on receip
       fixture.target,
     ),
   ).toEqual({ kind: "missing" });
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      initial.reservation,
+      {
+        text: "Must not publish after source barrier settlement",
+        dependencies: [],
+      },
+    ),
+  ).toEqual({ kind: "unavailable" });
+  const revisedTarget: ResolvedSuggestionTarget = {
+    ...fixture.target,
+    mappings: [
+      {
+        ownerTenantId: "owner-a",
+        chatKey: fixture.target.mappings[0]?.chatKey ?? "",
+        sourceRefId: "source-ref-b",
+      },
+    ],
+    sourceRevision: "source-revision-2",
+    memoryRevision: "memory-revision-2",
+  };
+  expect(
+    await fixture.writer.commitMemory({
+      jobKey: "job-b",
+      receiptId: "receipt-b",
+      fundingGroupId: "group-active",
+      workerFence: 0,
+      memory: {
+        id: "memory-b",
+        connectionId: "connection-a",
+        network: "whatsapp",
+        accountId: "account-a",
+        realmId: null,
+        conversationId: "chat-a",
+        content: "Synthetic corrected memory",
+        recordedAt: "2026-09-29T00:03:00.000Z",
+        sourceStartAt: "2026-09-29T00:00:00.000Z",
+        sourceEndAt: "2026-09-29T00:02:00.000Z",
+        extractionVersion: "extractor-v1",
+      },
+      sourceRefIds: ["source-ref-b"],
+      calendarEntries: [],
+    }),
+  ).toEqual({ kind: "committed", receiptId: "receipt-b" });
+  const refreshed = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    revisedTarget,
+  );
+  if (refreshed.kind !== "reserved") {
+    throw new Error("Settled barrier did not permit a fresh reservation");
+  }
+  expect(refreshed.reservation.sourceCacheRevision).toBe(1);
+  expect(refreshed.reservation.accessRevision).toBe(0);
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      refreshed.reservation,
+      {
+        text: "Fresh post-barrier evidence",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-b" }],
+      },
+    ),
+  ).toEqual({ kind: "published" });
+});
+
+test("a cache read that crosses a newly prepared barrier is denied", async () => {
+  const fixture = await openFixture();
+  const reservation = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  if (reservation.kind !== "reserved")
+    throw new Error("Suggestion not reserved");
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      reservation.reservation,
+      {
+        text: "Suggestion before source barrier",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "published" });
+
+  let prepared = false;
+  const crossingResolver = async (
+    ownerTenantId: r<string>,
+    databaseName: r<string>,
+  ): Promise<Kysely<TenantSchema>> => {
+    expect(ownerTenantId).toBe("owner-a");
+    expect(databaseName).toBe("owner-db");
+    if (!prepared) {
+      prepared = true;
+      expect(
+        await prepareSourceCacheBarrier(
+          fixture.control,
+          fixture.tenant,
+          fixture.change,
+        ),
+      ).toEqual({ kind: "prepared" });
+    }
+    return fixture.tenant;
+  };
+  expect(
+    await readSuggestion(
+      fixture.control,
+      crossingResolver,
+      "member-a",
+      fixture.target,
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(prepared).toBe(true);
+});
+
+test("source cache barriers settle referenced replays and semantic conflicts", async () => {
+  const fixture = await openFixture();
+  const first = await originalAdmissionAttempt(fixture, "batch-original-a", 0);
+  const before = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  if (before.kind !== "reserved") throw new Error("Suggestion not reserved");
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      first.frozen.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await reserveSuggestion(fixture.control, "member-a", fixture.target),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await commitClaimedFirstOriginal(fixture.tenant, first.frozen),
+  ).toMatchObject({ kind: "committed" });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      "owner-a",
+      first.frozen.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+
+  const replay = await originalAdmissionAttempt(fixture, "batch-original-b", 1);
+  expect(replay.frozen.change.operationId).not.toBe(
+    first.frozen.change.operationId,
+  );
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      replay.frozen.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await reserveSuggestion(fixture.control, "member-a", fixture.target),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await commitClaimedFirstOriginal(fixture.tenant, replay.frozen),
+  ).toMatchObject({
+    kind: "referenced_replay",
+    result: {
+      sourceRefId: first.frozen.proposal.source_ref_id,
+      parentGeneration: 1,
+      invalidatedMemories: 0,
+    },
+  });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      "owner-a",
+      replay.frozen.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      "owner-a",
+      replay.frozen.change.operationId,
+    ),
+  ).toEqual({ kind: "settled" });
+
+  const conflict = await originalAdmissionAttempt(
+    fixture,
+    "batch-original-c",
+    2,
+    "different first source text",
+  );
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      conflict.frozen.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await commitClaimedFirstOriginal(fixture.tenant, conflict.frozen),
+  ).toMatchObject({ kind: "semantic_conflict" });
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      "owner-a",
+      conflict.frozen.change.operationId,
+    ),
+  ).toEqual({ kind: "rejected" });
+
+  const barriers = await fixture.control
+    .selectFrom("source_cache_barriers")
+    .select(["operation_id", "state"])
+    .where("owner_tenant_id", "=", "owner-a")
+    .execute();
+  expect(barriers).toHaveLength(3);
+  expect(barriers).toEqual(
+    expect.arrayContaining([
+      { operation_id: conflict.frozen.change.operationId, state: "rejected" },
+      { operation_id: first.frozen.change.operationId, state: "settled" },
+      { operation_id: replay.frozen.change.operationId, state: "settled" },
+    ]),
+  );
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision", "source_cache_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 0, source_cache_revision: 3 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 3 },
+  ]);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select("id")
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_claim_replay_receipts")
+      .select("operation_id")
+      .execute(),
+  ).toEqual([{ operation_id: replay.frozen.change.operationId }]);
+  expect(
+    await fixture.tenant
+      .selectFrom("source_admission_conflicts")
+      .select("operation_id")
+      .execute(),
+  ).toEqual([{ operation_id: conflict.frozen.change.operationId }]);
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      before.reservation,
+      { text: "Pre-admission reservation is stale", dependencies: [] },
+    ),
+  ).toEqual({ kind: "stale" });
+  const fresh = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  if (fresh.kind !== "reserved")
+    throw new Error("Final barrier did not release the cache");
+  expect(fresh.reservation.sourceCacheRevision).toBe(3);
+  expect(fresh.reservation.accessRevision).toBe(0);
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      fresh.reservation,
+      {
+        text: "Current source evidence remains publishable",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "published" });
 });
 
 test("prepared barrier replay rejects different nanoseconds in the same millisecond", async () => {
@@ -686,12 +1161,12 @@ test("settled source change replay rejects different nanoseconds in the same mil
   expect(
     await fixture.control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
   ]);
   expect(
     await fixture.control
@@ -750,12 +1225,12 @@ test("settlement rejects a receipt with different exact time and keeps the barri
   expect(
     await fixture.control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
   ]);
   expect(
     await fixture.control
@@ -1182,13 +1657,13 @@ test("permanent stale parent CAS is durably rejected after cache invalidation", 
   expect(
     await fixture.control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
-    { id: "group-unrelated", access_revision: 0 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-unrelated", access_revision: 0, source_cache_revision: 0 },
   ]);
   expect(
     await fixture.control
@@ -1229,6 +1704,17 @@ test("permanent stale parent CAS is durably rejected after cache invalidation", 
   ]);
   expect(result).toEqual({ kind: "rejected" });
   expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      initial.reservation,
+      {
+        text: "Must not publish after source rejection",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "stale" });
+  expect(
     await readSuggestion(
       fixture.control,
       fixture.resolveTenant,
@@ -1244,6 +1730,8 @@ test("permanent stale parent CAS is durably rejected after cache invalidation", 
   if (staleReservation.kind !== "reserved") {
     throw new Error("Rejected barrier did not release the suggestion slot");
   }
+  expect(staleReservation.reservation.sourceCacheRevision).toBe(1);
+  expect(staleReservation.reservation.accessRevision).toBe(0);
 
   expect(
     await applyFencedSourceChange(
@@ -1253,6 +1741,17 @@ test("permanent stale parent CAS is durably rejected after cache invalidation", 
       staleChange,
     ),
   ).toEqual({ kind: "rejected" });
+  expect(
+    await publishSuggestion(
+      fixture.control,
+      fixture.resolveTenant,
+      staleReservation.reservation,
+      {
+        text: "Fresh evidence remains publishable after exact replay",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "published" });
   expect(
     await prepareSourceCacheBarrier(fixture.control, fixture.tenant, {
       ...staleChange,
@@ -1790,6 +2289,14 @@ test("concurrent receipt-present reconciliation is idempotent across control han
 
 test("pending barrier survives reopen and exact replay does not refan out", async () => {
   const fixture = await openFixture();
+  const staleReservation = await reserveSuggestion(
+    fixture.control,
+    "member-a",
+    fixture.target,
+  );
+  if (staleReservation.kind !== "reserved") {
+    throw new Error("Initial suggestion reservation unavailable");
+  }
   expect(
     await prepareSourceCacheBarrier(
       fixture.control,
@@ -1825,17 +2332,28 @@ test("pending barrier survives reopen and exact replay does not refan out", asyn
     await applyFencedSourceChange(control, tenant, writer, fixture.change),
   ).toEqual({ kind: "settled" });
   expect(
+    await publishSuggestion(
+      control,
+      fixture.resolveTenant,
+      staleReservation.reservation,
+      {
+        text: "Must remain stale after exact source replay",
+        dependencies: [],
+      },
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(
     await applyFencedSourceChange(control, tenant, writer, fixture.change),
   ).toEqual({ kind: "settled" });
   expect(
     await control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
   ]);
 });
 
@@ -1868,12 +2386,12 @@ test("concurrent handles admit only one pending barrier per owner chat", async (
   expect(
     await fixture.control
       .selectFrom("paid_groups")
-      .select(["id", "access_revision"])
+      .select(["id", "access_revision", "source_cache_revision"])
       .orderBy("id")
       .execute(),
   ).toEqual([
-    { id: "group-active", access_revision: 1 },
-    { id: "group-paused", access_revision: 1 },
+    { id: "group-active", access_revision: 0, source_cache_revision: 1 },
+    { id: "group-paused", access_revision: 0, source_cache_revision: 1 },
   ]);
   expect(resultKinds.sort()).toEqual(["busy", "prepared"]);
 });

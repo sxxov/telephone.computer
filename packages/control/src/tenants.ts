@@ -16,7 +16,9 @@ import {
   RECEIVED_STAGE_ATTEMPTS_SQL,
 } from "../../storage/migrations/tenant/011-received-manifests.js";
 
-export const TENANT_SCHEMA_VERSION = 11;
+import { SOURCE_ADMISSION_TABLES } from "../../storage/migrations/tenant/012-source-revision-claims.js";
+
+export const TENANT_SCHEMA_VERSION = 12;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export interface IngestFenceInput {
@@ -748,6 +750,7 @@ export async function hasCurrentTenantManifest(
     "009-source-change-rejections",
     "010-ingest-fence-claims",
     "011-received-manifests",
+    "012-source-revision-claims",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -776,6 +779,7 @@ export async function hasCurrentTenantManifest(
     "received_batches",
     "received_batch_members",
     "received_stage_attempts",
+    ...Object.keys(SOURCE_ADMISSION_TABLES),
   ];
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
@@ -847,6 +851,38 @@ export async function hasCurrentTenantManifest(
     )
       return false;
   }
+  for (const [table, definition] of Object.entries(SOURCE_ADMISSION_TABLES)) {
+    const actual = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='table' AND name=${table}`.execute(
+      db,
+    );
+    const trigger = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='trigger' AND name=${`${table}_immutable`}`.execute(
+      db,
+    );
+    const expectedTrigger = `CREATE TRIGGER "${table}_immutable" BEFORE UPDATE ON "${table}" BEGIN SELECT RAISE(ABORT,'Source admission history is immutable'); END`;
+    if (
+      actual.rows.length !== 1 ||
+      actual.rows[0]?.sql.replace(/\s+/gu, " ").trim() !==
+        definition.replace(/\s+/gu, " ").trim() ||
+      trigger.rows.length !== 1 ||
+      trigger.rows[0]?.sql.replace(/\s+/gu, " ").trim() !== expectedTrigger
+    )
+      return false;
+  }
+  const conflictIndex = await sql<{
+    name: string;
+  }>`SELECT name FROM pragma_index_info('source_admission_conflicts_claim') ORDER BY seqno`.execute(
+    db,
+  );
+  if (
+    JSON.stringify(
+      conflictIndex.rows.map((row: r<{ name: string }>) => row.name),
+    ) !== JSON.stringify(["tenant_id", "database_name", "claim_id"])
+  )
+    return false;
   const parentColumns = await sql<{
     name: string;
   }>`SELECT name FROM pragma_index_info('ingest_fence_claims_received_parent') ORDER BY seqno`.execute(

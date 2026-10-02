@@ -103,6 +103,7 @@ export interface ControlSchema {
     name: string;
     owner_tenant_id: string;
     access_revision: Generated<number>;
+    source_cache_revision: Generated<number>;
     created_at: string;
   };
   memberships: {
@@ -193,6 +194,7 @@ export interface ControlSchema {
     text: string;
     assignment_epoch: number;
     group_access_revision: Generated<number>;
+    group_source_cache_revision: Generated<number>;
   };
   suggestion_slot_generations: {
     group_id: string;
@@ -301,6 +303,19 @@ export async function readGroupSuggestion(
       "suggestion.group_access_revision",
       "=",
       "paid_group.access_revision",
+    )
+    .whereRef(
+      "suggestion.group_source_cache_revision",
+      "=",
+      "paid_group.source_cache_revision",
+    )
+    .where(
+      sql<boolean>`NOT EXISTS(SELECT 1 FROM source_cache_barriers AS barrier
+      INNER JOIN chat_assignments AS source_assignment
+        ON source_assignment.owner_tenant_id=barrier.owner_tenant_id
+        AND source_assignment.chat_key=barrier.chat_key
+      WHERE source_assignment.group_id=${groupId} AND source_assignment.active=1
+        AND barrier.state='pending')`,
     )
     .executeTakeFirst();
 

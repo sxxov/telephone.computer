@@ -12,6 +12,7 @@ import {
   MAX_OPAQUE_ID_LENGTH,
   OpaqueId,
   SourceMessageRef,
+  SourceNetwork,
   canonicalChatKey,
 } from "./source.js";
 
@@ -246,6 +247,18 @@ export const ReceivedMember = ObservationIdentity.merge({
     }),
   );
 export type ReceivedMember = typeof ReceivedMember.infer;
+export const PersistedReceivedSource = type([
+  SourceNetwork,
+  OpaqueId,
+  OpaqueId.or("null"),
+  OpaqueId,
+  OpaqueId,
+  type(["0"]).or(
+    type(["1", type("string").atMostLength(MAX_OPAQUE_ID_LENGTH)]),
+  ),
+  type(["0"]).or(type(["1", OpaqueId])),
+]);
+
 export const RecordReceivedManifest = type({
   "+": "reject",
   claimId: OpaqueId,
@@ -263,6 +276,53 @@ export const RecordedReceivedManifest = type({
   workerFence: NonnegativeSafeInteger.atLeast(1),
 });
 export type RecordedReceivedManifest = typeof RecordedReceivedManifest.infer;
+
+export const MAX_SOURCE_ORIGINAL_REQUEST_BYTES = 8192;
+export const MAX_SOURCE_ORIGINAL_RESULT_BYTES = 4096;
+export const AdmitFirstOriginal = type({
+  "+": "reject",
+  reservationId: OpaqueId,
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  claimId: OpaqueId,
+  batchId: OpaqueId,
+  memberIndex: type("number.integer >= 0").atMost(99),
+  digestVersion: "1",
+  semanticDigest: HexSha256,
+});
+export type AdmitFirstOriginal = typeof AdmitFirstOriginal.infer;
+const OriginalMemberEcho = type({
+  batchId: OpaqueId,
+  memberIndex: type("number.integer >= 0").atMost(99),
+  stageClaimId: OpaqueId,
+  operationId: HexSha256,
+  workerFence: NonnegativeSafeInteger.atLeast(1),
+  digestVersion: "1",
+  semanticDigest: HexSha256,
+});
+export const OriginalMemberResult = OriginalMemberEcho.merge({
+  "+": "reject",
+  kind: "'historical_admitted' | 'historical_replay'",
+  sourceClaimId: HexSha256,
+  sourceRefId: HexSha256,
+  barrier: "'settled'",
+})
+  .or(
+    OriginalMemberEcho.merge({
+      "+": "reject",
+      kind: "'source_rejected'",
+      reason: "'semantic_conflict' | 'final_source_cas'",
+      barrier: "'rejected'",
+    }),
+  )
+  .or(
+    OriginalMemberEcho.merge({
+      "+": "reject",
+      kind: "'source_pending'",
+      barrier: "'pending'",
+    }),
+  );
+export type OriginalMemberResult = typeof OriginalMemberResult.infer;
 
 export function receivedScopeKey(scope: r<IngestScope>): string {
   return JSON.stringify([

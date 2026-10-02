@@ -13,6 +13,9 @@ import {
   CheckIngestSocket,
   AdmitIngestStage,
   RecordReceivedManifest,
+  AdmitFirstOriginal,
+  MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
+  MAX_SOURCE_ORIGINAL_RESULT_BYTES,
   MAX_RECEIVED_METADATA_BYTES,
 } from "@telephone/contracts/ingest";
 import { OpaqueId } from "@telephone/contracts/source";
@@ -116,7 +119,9 @@ export function createControlHandler(
           request,
           url.pathname === "/internal/ingest/received"
             ? MAX_RECEIVED_METADATA_BYTES
-            : 32_768,
+            : url.pathname === "/internal/ingest/source-original"
+              ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+              : 32_768,
         );
       } catch {
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
@@ -161,6 +166,22 @@ export function createControlHandler(
               result.kind === "recorded" || result.kind === "duplicate"
                 ? 200
                 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/source-original") {
+          if (!AdmitFirstOriginal.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const result = await ingest.admitFirstOriginal(
+            credential,
+            AdmitFirstOriginal.assert(body),
+          );
+          if (
+            Buffer.byteLength(JSON.stringify(result), "utf8") >
+            MAX_SOURCE_ORIGINAL_RESULT_BYTES
+          )
+            return Response.json({ kind: "invalid_payload" }, { status: 403 });
+          return Response.json(result, {
+            status: "batchId" in result ? 200 : 403,
           });
         }
         if (url.pathname === "/internal/ingest/stage") {

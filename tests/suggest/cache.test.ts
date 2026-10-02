@@ -284,6 +284,39 @@ test("one publication is shared by authorized group members", async () => {
   }
 });
 
+test("publication rejects a reservation missing its source cache revision", async () => {
+  const fixture = await openFixture();
+  const reserved = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  if (reserved.kind !== "reserved") throw new Error("Suggestion not reserved");
+  const incompleteReservation = { ...reserved.reservation };
+  expect(
+    Reflect.deleteProperty(incompleteReservation, "sourceCacheRevision"),
+  ).toBe(true);
+
+  expect(
+    await publishSuggestion(
+      fixture.controlDb,
+      fixture.resolveTenant,
+      incompleteReservation,
+      {
+        text: "Must not publish without a source cache revision",
+        dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+      },
+    ),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await fixture.controlDb
+      .selectFrom("group_suggestions")
+      .select("id")
+      .where("group_id", "=", fixture.target.groupId)
+      .execute(),
+  ).toEqual([]);
+});
+
 test("two owner mappings share one publication and either revocation denies reads", async () => {
   const fixture = await openFixture();
   const directory = directories[0];

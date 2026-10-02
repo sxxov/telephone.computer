@@ -552,38 +552,48 @@ export class AuthenticatedScratch {
   }
 
   readCommittedReceived(claimId: string): RecordReceivedManifest | null {
+    return this.readCommittedOriginals(claimId)?.manifest ?? null;
+  }
+
+  readCommittedOriginals(
+    claimId: string,
+  ): { manifest: RecordReceivedManifest; body: UploadObservationBody } | null {
     OpaqueId.assert(claimId);
     return this.#db
-      .transaction((): RecordReceivedManifest | null => {
-        const row = this.#db
-          .query<
-            {
-              admission_payload: string;
-              batch_declaration_payload: string;
-              reservation_id: string;
-              grant_id: string;
-              socket_id: string;
-              body_sha256: string;
-              body_bytes: number;
-              observation_count: number;
-              batch_id: string;
-              connection_id: string;
-              connection_generation: string;
-              raw_body: Uint8Array;
-              byte_length: number;
-              payload_count: number;
-              worker_fence: number;
-              lease_id: string;
-              generation: number;
-              declared_bytes: number;
-              network: string;
-              account_id: string;
-              realm_id: string;
-              conversation_id: string;
-            },
-            [string, string]
-          >(
-            `
+      .transaction(
+        (): {
+          manifest: RecordReceivedManifest;
+          body: UploadObservationBody;
+        } | null => {
+          const row = this.#db
+            .query<
+              {
+                admission_payload: string;
+                batch_declaration_payload: string;
+                reservation_id: string;
+                grant_id: string;
+                socket_id: string;
+                body_sha256: string;
+                body_bytes: number;
+                observation_count: number;
+                batch_id: string;
+                connection_id: string;
+                connection_generation: string;
+                raw_body: Uint8Array;
+                byte_length: number;
+                payload_count: number;
+                worker_fence: number;
+                lease_id: string;
+                generation: number;
+                declared_bytes: number;
+                network: string;
+                account_id: string;
+                realm_id: string;
+                conversation_id: string;
+              },
+              [string, string]
+            >(
+              `
         SELECT claim.admission_payload,claim.batch_declaration_payload,claim.reservation_id,
           claim.grant_id,claim.socket_id,claim.body_sha256,claim.body_bytes,claim.observation_count,
           batch.batch_id,batch.worker_fence,batch.lease_id,batch.generation,batch.declared_bytes,
@@ -595,117 +605,118 @@ export class AuthenticatedScratch {
         JOIN staged_batch_payloads AS payload ON payload.tenant_id=batch.tenant_id AND payload.batch_id=batch.batch_id
         WHERE claim.id=? AND claim.tenant_id=? AND length(payload.raw_body) BETWEEN 1 AND ${MAX_UPLOAD_BATCH_BYTES}
       `,
-          )
-          .get(claimId, this.#activation.tenantId);
-        if (row === null) return null;
-        try {
-          const stored: unknown = JSON.parse(row.admission_payload);
-          if (!Array.isArray(stored) || stored.length !== 3) return null;
-          const grant = CanonicalReceivedGrant.assert(stored[0]);
-          const operationId = OpaqueId.assert(stored[1]);
-          const batchDeclaration = StageDeclaration.omit("operationId").assert(
-            stored[2],
-          );
-          const declaration = StageDeclaration.assert({
-            ...batchDeclaration,
-            operationId,
-          });
-          if (
-            !this.#live(
-              grant,
-              this.#deadline,
-              this.#clock.wallNow(),
-              this.#clock.monotonicNow(),
-            ) ||
-            row.batch_declaration_payload !==
-              JSON.stringify(batchDeclaration) ||
-            row.batch_id !== declaration.batchId ||
-            row.reservation_id !== grant.reservationId ||
-            row.grant_id !== grant.grantId ||
-            row.socket_id !== grant.socketId ||
-            row.worker_fence !== grant.workerFence ||
-            row.lease_id !== declaration.leaseId ||
-            row.generation !== declaration.leaseGeneration ||
-            row.declared_bytes !== declaration.bodyBytes ||
-            row.body_bytes !== declaration.bodyBytes ||
-            row.byte_length !== declaration.bodyBytes ||
-            row.raw_body.byteLength !== declaration.bodyBytes ||
-            row.body_sha256 !== declaration.bodySha256 ||
-            row.observation_count !== declaration.observationCount ||
-            row.payload_count !== declaration.observationCount ||
-            row.connection_id !== grant.scope.connectionId ||
-            row.connection_generation !== grant.scope.connectionGeneration ||
-            row.network !== grant.scope.chat.network ||
-            row.account_id !== grant.scope.chat.accountId ||
-            row.realm_id !== (grant.scope.chat.realmId ?? "") ||
-            row.conversation_id !== grant.scope.chat.conversationId ||
-            createHash("sha256").update(row.raw_body).digest("hex") !==
-              declaration.bodySha256
-          )
-            return null;
-          const body = UploadObservationBody.assert(
-            JSON.parse(
-              new TextDecoder("utf-8", { fatal: true }).decode(row.raw_body),
-            ),
-          );
-          const binding: UploadBinding = {
-            batchId: declaration.batchId,
-            connectionId: grant.scope.connectionId,
-            connectionGeneration: grant.scope.connectionGeneration,
-            chat: grant.scope.chat,
-            leaseId: declaration.leaseId,
-            leaseGeneration: declaration.leaseGeneration,
-            workerFence: grant.workerFence,
-            declaredBytes: declaration.bodyBytes,
-          };
-          if (
-            decodeStagingBody(row.raw_body, binding) === null ||
-            body.after !== declaration.subsetAfter ||
-            body.through !== declaration.subsetThrough ||
-            body.observations.length !== declaration.observationCount
-          )
-            return null;
-          const members = body.observations.map(
-            (member: r<UploadObservationBody["observations"][number]>) => {
-              const identity = {
-                kind: member.kind,
-                sequence: member.sequence,
-                eventId: member.eventId,
-                observedAt: member.observedAt,
-                source: { ...member.source, chat: { ...member.source.chat } },
-              };
-              return member.kind === "message"
-                ? {
-                    ...identity,
-                    kind: member.kind,
-                    sourceTimestamp: member.sourceTimestamp,
-                    originalMessageAt: member.originalMessageAt,
-                  }
-                : identity;
-            },
-          );
-          const result = RecordReceivedManifest.assert({
-            claimId,
-            grant,
-            declaration,
-            members,
-          });
-          if (
-            Buffer.byteLength(JSON.stringify(result), "utf8") >
-              MAX_RECEIVED_METADATA_BYTES ||
-            !this.#live(
-              grant,
-              this.#deadline,
-              this.#clock.wallNow(),
-              this.#clock.monotonicNow(),
             )
-          )
+            .get(claimId, this.#activation.tenantId);
+          if (row === null) return null;
+          try {
+            const stored: unknown = JSON.parse(row.admission_payload);
+            if (!Array.isArray(stored) || stored.length !== 3) return null;
+            const grant = CanonicalReceivedGrant.assert(stored[0]);
+            const operationId = OpaqueId.assert(stored[1]);
+            const batchDeclaration = StageDeclaration.omit(
+              "operationId",
+            ).assert(stored[2]);
+            const declaration = StageDeclaration.assert({
+              ...batchDeclaration,
+              operationId,
+            });
+            if (
+              !this.#live(
+                grant,
+                this.#deadline,
+                this.#clock.wallNow(),
+                this.#clock.monotonicNow(),
+              ) ||
+              row.batch_declaration_payload !==
+                JSON.stringify(batchDeclaration) ||
+              row.batch_id !== declaration.batchId ||
+              row.reservation_id !== grant.reservationId ||
+              row.grant_id !== grant.grantId ||
+              row.socket_id !== grant.socketId ||
+              row.worker_fence !== grant.workerFence ||
+              row.lease_id !== declaration.leaseId ||
+              row.generation !== declaration.leaseGeneration ||
+              row.declared_bytes !== declaration.bodyBytes ||
+              row.body_bytes !== declaration.bodyBytes ||
+              row.byte_length !== declaration.bodyBytes ||
+              row.raw_body.byteLength !== declaration.bodyBytes ||
+              row.body_sha256 !== declaration.bodySha256 ||
+              row.observation_count !== declaration.observationCount ||
+              row.payload_count !== declaration.observationCount ||
+              row.connection_id !== grant.scope.connectionId ||
+              row.connection_generation !== grant.scope.connectionGeneration ||
+              row.network !== grant.scope.chat.network ||
+              row.account_id !== grant.scope.chat.accountId ||
+              row.realm_id !== (grant.scope.chat.realmId ?? "") ||
+              row.conversation_id !== grant.scope.chat.conversationId ||
+              createHash("sha256").update(row.raw_body).digest("hex") !==
+                declaration.bodySha256
+            )
+              return null;
+            const body = UploadObservationBody.assert(
+              JSON.parse(
+                new TextDecoder("utf-8", { fatal: true }).decode(row.raw_body),
+              ),
+            );
+            const binding: UploadBinding = {
+              batchId: declaration.batchId,
+              connectionId: grant.scope.connectionId,
+              connectionGeneration: grant.scope.connectionGeneration,
+              chat: grant.scope.chat,
+              leaseId: declaration.leaseId,
+              leaseGeneration: declaration.leaseGeneration,
+              workerFence: grant.workerFence,
+              declaredBytes: declaration.bodyBytes,
+            };
+            if (
+              decodeStagingBody(row.raw_body, binding) === null ||
+              body.after !== declaration.subsetAfter ||
+              body.through !== declaration.subsetThrough ||
+              body.observations.length !== declaration.observationCount
+            )
+              return null;
+            const members = body.observations.map(
+              (member: r<UploadObservationBody["observations"][number]>) => {
+                const identity = {
+                  kind: member.kind,
+                  sequence: member.sequence,
+                  eventId: member.eventId,
+                  observedAt: member.observedAt,
+                  source: { ...member.source, chat: { ...member.source.chat } },
+                };
+                return member.kind === "message"
+                  ? {
+                      ...identity,
+                      kind: member.kind,
+                      sourceTimestamp: member.sourceTimestamp,
+                      originalMessageAt: member.originalMessageAt,
+                    }
+                  : identity;
+              },
+            );
+            const result = RecordReceivedManifest.assert({
+              claimId,
+              grant,
+              declaration,
+              members,
+            });
+            if (
+              Buffer.byteLength(JSON.stringify(result), "utf8") >
+                MAX_RECEIVED_METADATA_BYTES ||
+              !this.#live(
+                grant,
+                this.#deadline,
+                this.#clock.wallNow(),
+                this.#clock.monotonicNow(),
+              )
+            )
+              return null;
+            return { manifest: result, body };
+          } catch {
             return null;
-          return result;
-        } catch {
-          return null;
-        }
-      })
+          }
+        },
+      )
       .immediate();
   }
 

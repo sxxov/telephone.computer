@@ -9,6 +9,9 @@ import {
 } from "@telephone/contracts/control";
 import {
   IngestSocketGrant,
+  AdmitFirstOriginal,
+  OriginalMemberResult,
+  MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
   StageDeclaration,
   IngestActivationReceipt,
   RecordReceivedManifest,
@@ -27,6 +30,15 @@ import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 import type { ControlSchema } from "../../storage/src/control.js";
 import type { TenantSchema } from "../../storage/src/tenant.js";
 import { recordReceivedManifest } from "../../storage/src/received-manifests.js";
+import {
+  freezeFirstOriginalProposal,
+  commitClaimedFirstOriginal,
+} from "../../storage/src/source-admission.js";
+import { readSourceChangeOutcome } from "../../storage/src/source-change.js";
+import {
+  prepareSourceCacheBarrier,
+  settleSourceCacheBarrier,
+} from "../../suggest/src/source-invalidation.js";
 import {
   establishIngestFence,
   hasCurrentTenantManifest,
@@ -1838,6 +1850,205 @@ export class IngestReservationService {
       )
         return { kind: "reservation_unavailable" };
       return recorded;
+    } finally {
+      owner.writes.delete(pin.promise);
+      pin.resolve();
+    }
+  }
+
+  async #firstOriginalGrant(
+    trx: wr<Transaction<ControlSchema>>,
+    slot: r<Slot>,
+    input: r<AdmitFirstOriginal>,
+  ): Promise<
+    | { kind: "authorized"; grant: IngestSocketGrant; sessionUntil: number }
+    | IngestDenial
+  > {
+    const auth = await this.#socketGrant(
+      trx,
+      slot,
+      input.grantId,
+      input.socketId,
+    );
+    if (auth.kind !== "authorized") return auth;
+    const stage = await trx
+      .selectFrom("ingest_stage_admissions")
+      .selectAll()
+      .where("id", "=", input.claimId)
+      .executeTakeFirst();
+    if (
+      stage === undefined ||
+      stage.reservation_id !== input.reservationId ||
+      stage.ticket_id !== input.grantId ||
+      auth.grant.reservationId !== input.reservationId ||
+      receivedGrantKey(
+        IngestSocketGrant.assert(JSON.parse(stage.grant_payload)),
+      ) !== receivedGrantKey(auth.grant)
+    )
+      return { kind: "reservation_unavailable" };
+    const declaration = StageDeclaration.assert(
+      JSON.parse(stage.declaration_payload),
+    );
+    if (
+      declaration.batchId !== input.batchId ||
+      declaration.operationId !== stage.operation_id ||
+      input.memberIndex >= declaration.observationCount
+    )
+      return { kind: "batch_conflict" };
+    return auth;
+  }
+
+  async admitFirstOriginal(
+    credential: string,
+    proposed: r<AdmitFirstOriginal>,
+  ): Promise<OriginalMemberResult | IngestDenial> {
+    const input = { ...AdmitFirstOriginal.assert(proposed) };
+    if (
+      Buffer.byteLength(JSON.stringify(input), "utf8") >
+      MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+    )
+      return { kind: "invalid_payload" };
+    const owner = this.#owners.get(input.reservationId);
+    if (this.#closed || owner === undefined || owner.retiring)
+      return { kind: "reservation_unavailable" };
+    if (owner.writes.size >= 64) return { kind: "attempts_exhausted" };
+    const pin = Promise.withResolvers<void>();
+    owner.writes.add(pin.promise);
+    const deadline = performance.now() + 5000;
+    try {
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "active")
+        return { kind: "reservation_unavailable" };
+      const authorized = await this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) =>
+          this.#firstOriginalGrant(trx, slot, input),
+        );
+      if (authorized.kind !== "authorized") return authorized;
+      const current = async (): Promise<boolean> => {
+        if (
+          this.#closed ||
+          owner.retiring ||
+          this.#owners.get(input.reservationId) !== owner ||
+          performance.now() >= deadline
+        )
+          return false;
+        const auth = await this.#db
+          .transaction()
+          .execute(async (trx: wr<Transaction<ControlSchema>>) =>
+            this.#firstOriginalGrant(trx, slot, input),
+          );
+        if (
+          auth.kind !== "authorized" ||
+          receivedGrantKey(auth.grant) !== receivedGrantKey(authorized.grant)
+        )
+          return false;
+        const reservation = await this.#db
+          .selectFrom("ingest_reservations")
+          .selectAll()
+          .where("id", "=", input.reservationId)
+          .executeTakeFirst();
+        return (
+          reservation !== undefined &&
+          reservation.worker_fence === authorized.grant.workerFence &&
+          (await this.#currentFence(reservation)) &&
+          !this.#closed &&
+          !owner.retiring &&
+          this.#owners.get(input.reservationId) === owner &&
+          performance.now() < deadline
+        );
+      };
+      if (!(await current())) return { kind: "reservation_unavailable" };
+      const frozen = await freezeFirstOriginalProposal(owner.db, {
+        ...input,
+        databaseName: owner.name,
+        grant: authorized.grant,
+      });
+      if (frozen.kind === "batch_conflict") return { kind: "batch_conflict" };
+      if (frozen.kind === "unqualified") return { kind: "invalid_payload" };
+      if (frozen.kind !== "frozen" || !(await current()))
+        return { kind: "reservation_unavailable" };
+      const prepared = await prepareSourceCacheBarrier(
+        this.#db,
+        owner.db,
+        frozen.change,
+      );
+      if (!(await current())) return { kind: "reservation_unavailable" };
+      if (
+        prepared.kind === "operation_conflict" ||
+        prepared.kind === "legacy_operation"
+      )
+        return { kind: "operation_conflict" };
+      if (
+        prepared.kind !== "prepared" &&
+        prepared.kind !== "settled" &&
+        prepared.kind !== "rejected" &&
+        prepared.kind !== "busy"
+      )
+        return { kind: "reservation_unavailable" };
+      if (prepared.kind === "prepared") {
+        await commitClaimedFirstOriginal(owner.db, frozen);
+        if (!(await current())) return { kind: "reservation_unavailable" };
+      }
+      const outcome = await readSourceChangeOutcome(
+        owner.db,
+        frozen.change.operationId,
+      );
+      if (outcome.kind === "operation_conflict")
+        return { kind: "operation_conflict" };
+      const terminal =
+        prepared.kind === "busy"
+          ? prepared
+          : await settleSourceCacheBarrier(
+              this.#db,
+              owner.db,
+              frozen.change.tenantId,
+              frozen.change.operationId,
+            );
+      if (!(await current())) return { kind: "reservation_unavailable" };
+      const echo = {
+        batchId: input.batchId,
+        memberIndex: input.memberIndex,
+        stageClaimId: input.claimId,
+        operationId: frozen.change.operationId,
+        workerFence: authorized.grant.workerFence,
+        digestVersion: input.digestVersion,
+        semanticDigest: input.semanticDigest,
+      };
+      if (
+        terminal.kind === "settled" &&
+        (outcome.kind === "committed" || outcome.kind === "referenced_replay")
+      )
+        return OriginalMemberResult.assert({
+          ...echo,
+          kind:
+            outcome.kind === "committed"
+              ? "historical_admitted"
+              : "historical_replay",
+          sourceClaimId: frozen.proposal.claim_id,
+          sourceRefId: outcome.result.sourceRefId,
+          barrier: "settled",
+        });
+      if (
+        terminal.kind === "rejected" &&
+        (outcome.kind === "semantic_conflict" || outcome.kind === "rejected")
+      )
+        return OriginalMemberResult.assert({
+          ...echo,
+          kind: "source_rejected",
+          reason:
+            outcome.kind === "semantic_conflict"
+              ? "semantic_conflict"
+              : "final_source_cas",
+          barrier: "rejected",
+        });
+      if (terminal.kind === "busy" || terminal.kind === "receipt_missing")
+        return OriginalMemberResult.assert({
+          ...echo,
+          kind: "source_pending",
+          barrier: "pending",
+        });
+      return { kind: "operation_conflict" };
     } finally {
       owner.writes.delete(pin.promise);
       pin.resolve();

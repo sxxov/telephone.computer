@@ -12,6 +12,7 @@ import { controlSourceTimePrecisionMigration } from "../migrations/control/009-s
 import { controlSourceLinksMigration } from "../migrations/control/010-source-links.js";
 import { controlSourceCacheRejectionMigration } from "../migrations/control/011-source-cache-rejection.js";
 import { controlIngestReservationsMigration } from "../migrations/control/012-ingest-reservations.js";
+import { controlSourceCacheRevisionMigration } from "../migrations/control/013-source-cache-revision.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -23,6 +24,7 @@ import { tenantSourceTimePrecisionMigration } from "../migrations/tenant/008-sou
 import { tenantSourceChangeRejectionsMigration } from "../migrations/tenant/009-source-change-rejections.js";
 import { tenantIngestFenceClaimsMigration } from "../migrations/tenant/010-ingest-fence-claims.js";
 import { tenantReceivedManifestsMigration } from "../migrations/tenant/011-received-manifests.js";
+import { tenantSourceRevisionClaimsMigration } from "../migrations/tenant/012-source-revision-claims.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -45,6 +47,7 @@ export async function migrateTenant(
           "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
           "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
           "011-received-manifests": tenantReceivedManifestsMigration,
+          "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
         };
       },
     },
@@ -72,6 +75,7 @@ export async function migrateControl(
           "010-source-links": controlSourceLinksMigration,
           "011-source-cache-rejection": controlSourceCacheRejectionMigration,
           "012-ingest-reservations": controlIngestReservationsMigration,
+          "013-source-cache-revision": controlSourceCacheRevisionMigration,
         };
       },
     },
