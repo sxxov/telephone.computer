@@ -7,6 +7,7 @@ import {
   SafeNonnegativeRevision,
   SourceNetwork,
 } from "./source.js";
+import { HexSha256 } from "./upload.js";
 
 const GroupName = type("string > 0").atMostLength(120).matching(/\S/);
 const SelectionRevision = type("number.integer >= 0");
@@ -64,6 +65,94 @@ export const RegisterIngestSourceLinkResult = type({
 
 export type RegisterIngestSourceLinkResult =
   typeof RegisterIngestSourceLinkResult.infer;
+
+export const ReserveIngest = type({
+  "+": "reject",
+  operationId: OpaqueId,
+  registrationId: OpaqueId,
+  sourceLinkId: OpaqueId,
+  groupId: OpaqueId,
+  chat: CanonicalChatRef,
+  connectionGeneration: LocalSourceInstanceId,
+  expectedAccessRevision: SafeNonnegativeRevision,
+  expectedRuleRevision: SafeNonnegativeRevision,
+  assignmentId: OpaqueId,
+  assignmentEpoch: SafeNonnegativeRevision,
+});
+export type ReserveIngest = typeof ReserveIngest.infer;
+
+export const IngestScope = type({
+  "+": "reject",
+  actorId: OpaqueId,
+  sessionId: OpaqueId,
+  registrationId: OpaqueId,
+  sourceLinkId: OpaqueId,
+  ownerConnectionId: OpaqueId,
+  connectionId: LocalSourceInstanceId,
+  connectionGeneration: LocalSourceInstanceId,
+  linkEpoch: LocalSourceInstanceId,
+  groupId: OpaqueId,
+  chat: CanonicalChatRef,
+  accessRevision: SafeNonnegativeRevision,
+  ruleRevision: SafeNonnegativeRevision,
+  assignmentId: OpaqueId,
+  assignmentEpoch: SafeNonnegativeRevision,
+});
+export type IngestScope = typeof IngestScope.infer;
+
+export const IngestResource = type({
+  "+": "reject",
+  slotId: OpaqueId,
+  workerId: OpaqueId,
+  machineId: OpaqueId,
+  volumeId: OpaqueId,
+  resourceGeneration: SafeNonnegativeRevision.atLeast(1),
+});
+export type IngestResource = typeof IngestResource.infer;
+
+export function ingestResourceKey(resource: r<IngestResource>): string {
+  return JSON.stringify([
+    resource.slotId,
+    resource.workerId,
+    resource.machineId,
+    resource.volumeId,
+    resource.resourceGeneration,
+  ]);
+}
+
+const IngestReservation = type({
+  scope: IngestScope,
+  resource: IngestResource,
+  reservationId: OpaqueId,
+  reservationUntil: "string.date.iso",
+  workerFence: SafeNonnegativeRevision,
+  workerURL: type("string").atMostLength(512),
+});
+export const ReserveIngestResult = IngestReservation.merge({
+  "+": "reject",
+  kind: "'reserved'",
+}).or({
+  "+": "reject",
+  kind: "'reservation_pending' | 'not_authorized' | 'access_changed' | 'operation_conflict' | 'reservation_unavailable' | 'ingest_pool_exhausted' | 'attempts_exhausted'",
+});
+export type ReserveIngestResult = typeof ReserveIngestResult.infer;
+
+export const IssueIngestTicket = ReserveIngest.merge({
+  "+": "reject",
+  reservationId: OpaqueId,
+});
+export type IssueIngestTicket = typeof IssueIngestTicket.infer;
+export const IssueIngestTicketResult = IngestReservation.merge({
+  "+": "reject",
+  kind: "'ticket'",
+  grantId: OpaqueId,
+  ticket: HexSha256,
+  ticketUntil: "string.date.iso",
+}).or({
+  "+": "reject",
+  kind: "'not_authorized' | 'access_changed' | 'operation_conflict' | 'reservation_unavailable' | 'attempts_exhausted'",
+});
+export type IssueIngestTicketResult = typeof IssueIngestTicketResult.infer;
 
 export const CreatePaidGroup = type({
   "+": "reject",

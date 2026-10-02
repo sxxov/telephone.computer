@@ -20,12 +20,15 @@ import {
 } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";
 import { createControlHandler } from "../../packages/control/src/http.js";
+import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";
+import { createTursoProvider } from "../../packages/control/src/turso.js";
 import { openControlDatabase } from "../../packages/storage/src/control.js";
 import { migrateControl } from "../../packages/storage/src/migrate.js";
 
 test("session-backed group routes enforce grants, selection and revocation", async () => {
   const directory = mkdtempSync(join("/private/tmp", "telephone-http-"));
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
+  let ingest: IngestReservationService | undefined;
   try {
     await migrateControl(db);
     const emails: AuthEmail[] = [];
@@ -37,7 +40,29 @@ test("session-backed group routes enforce grants, selection and revocation", asy
         emails.push(mail);
       },
     );
-    const handle = createControlHandler(auth, db, new GroupService(db));
+    const turso = {
+      organization: "synthetic-control-org",
+      group: "synthetic-control-group",
+      managementToken: "synthetic-management-token",
+    };
+    ingest = new IngestReservationService(
+      db,
+      createTursoProvider(turso, async () => {
+        throw new Error("Unexpected synthetic Turso provider request");
+      }),
+      turso,
+      "synthetic-ingest-rpc-master-secret-with-32-characters",
+      async () => {
+        throw new Error(
+          "Unexpected owner database open in empty inventory test",
+        );
+      },
+      async () => {
+        throw new Error("Unexpected ingest worker RPC in empty inventory test");
+      },
+      "http://localhost:8080",
+    );
+    const handle = createControlHandler(auth, db, new GroupService(db), ingest);
     const origin = "http://localhost:8080";
     const signup = await handle(
       new Request(`${origin}/api/auth/sign-up/email`, {
@@ -351,6 +376,7 @@ test("session-backed group routes enforce grants, selection and revocation", asy
       error: "unauthorized",
     });
   } finally {
+    await ingest?.close();
     await db.destroy();
     rmSync(directory, { recursive: true, force: true });
   }

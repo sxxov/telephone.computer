@@ -35,6 +35,7 @@ type PaidPreparationScope struct {
 type PaidPreparationWindow struct {
 	Window             UploadWindow
 	Selected, Deferred int64
+	members            []UploadWindowMember
 }
 
 type PaidPreparation struct {
@@ -174,7 +175,7 @@ func verifyPreparationWindow(ctx context.Context, txn *sql.Tx, scope PaidPrepara
 		return PaidPreparationWindow{}, err
 	}
 	defer rows.Close()
-	result := PaidPreparationWindow{Window: window}
+	result := PaidPreparationWindow{Window: window, members: members}
 	index := 0
 	for rows.Next() {
 		var sequence int64
@@ -267,7 +268,7 @@ func (store *Store) PreparePaidChatWindow(ctx context.Context, txn *sql.Tx, scop
 	if err != nil {
 		return PaidPreparation{}, err
 	}
-	prepared := PaidPreparationWindow{Window: *window}
+	prepared := PaidPreparationWindow{Window: *window, members: members}
 	for _, member := range members {
 		disposition := preparationDisposition(scope, member)
 		_, err = txn.ExecContext(ctx, `INSERT INTO local_paid_prep_member(scope_id,window_id,sequence,kind,event_id,disposition) VALUES (?,?,?,?,?,?)`, result.ScopeID, window.ID, member.Sequence, member.Kind, member.EventID, disposition)

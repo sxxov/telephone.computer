@@ -8,6 +8,7 @@ import {
   SourceMessageRef,
   SourceNetwork,
 } from "./source.js";
+import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
 
 export const MAX_LOCAL_PAGE_EVENTS = 100;
 export const MAX_LOCAL_TEXT_LENGTH = 32_000;
@@ -97,6 +98,79 @@ export const LocalPaidPreparationResult = type({
 
 export type LocalPaidPreparationResult =
   typeof LocalPaidPreparationResult.infer;
+
+export const LocalPaidUploadTransport = type({
+  "+": "reject",
+  version: "1",
+  sessionId: OpaqueId,
+  reservationId: OpaqueId,
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  leaseId: OpaqueId,
+  leaseGeneration: SafeNonnegativeRevision,
+  workerFence: SafeNonnegativeRevision,
+});
+export type LocalPaidUploadTransport = typeof LocalPaidUploadTransport.infer;
+
+const PaidUploadEnvelope = {
+  version: "1",
+  connectionId: LocalSourceInstanceId,
+  generation: LocalSourceInstanceId,
+  scope: LocalPaidPreparationScope,
+  scopeId: PreparationSequence,
+  windowId: PreparationSequence,
+  windowAfter: LocalPreparationCursor,
+  windowThrough: PreparationSequence,
+  windowIdentityDigest: HexSha256,
+  subsetAfter: LocalPreparationCursor,
+} as const;
+const PaidUploadCounts = {
+  pending: type("number.integer >= 0").atMost(100),
+  deferred: type("number.integer >= 0").atMost(100),
+} as const;
+
+export const LocalPaidUploadReady = type({
+  "+": "reject",
+  ...PaidUploadEnvelope,
+  ...PaidUploadCounts,
+  kind: "'ready'",
+  subsetThrough: PreparationSequence,
+  encoderVersion: "1",
+  batchId: OpaqueId,
+  bodyJson: type("string > 0").atMostLength(MAX_UPLOAD_BATCH_BYTES),
+  bodySha256: HexSha256,
+  bodyBytes: type("number.integer > 0").atMost(MAX_UPLOAD_BATCH_BYTES),
+  observationCount: type("number.integer > 0").atMost(100),
+});
+export type LocalPaidUploadReady = typeof LocalPaidUploadReady.infer;
+
+export const LocalPaidUploadResult = LocalPaidUploadReady.or({
+  "+": "reject",
+  ...PaidUploadEnvelope,
+  ...PaidUploadCounts,
+  kind: "'empty'",
+})
+  .or({
+    "+": "reject",
+    ...PaidUploadEnvelope,
+    ...PaidUploadCounts,
+    kind: "'unreplayable'",
+    batchId: OpaqueId,
+    bodySha256: HexSha256,
+    reason: "'source_changed' | 'source_unavailable'",
+  })
+  .or({
+    "+": "reject",
+    ...PaidUploadEnvelope,
+    kind: "'attempts_exhausted'",
+  });
+export type LocalPaidUploadResult = typeof LocalPaidUploadResult.infer;
+
+export const LocalPaidUploadRecord = type({
+  "+": "reject",
+  kind: "'received' | 'unreplayable'",
+});
+export type LocalPaidUploadRecord = typeof LocalPaidUploadRecord.infer;
 const LocalText = type("string").atMostLength(MAX_LOCAL_TEXT_LENGTH);
 
 export const LocalConnection = type({

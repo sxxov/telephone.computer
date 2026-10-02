@@ -17,6 +17,11 @@ test("built backend serves health and rejects unknown paths", async () => {
         CONTROL_DATABASE_AUTH_TOKEN: "",
         AUTH_BASE_URL: "http://localhost:8080",
         AUTH_SECRET: "smoke-secret-with-at-least-32-characters",
+        INGEST_RPC_SECRET:
+          "smoke-ingest-rpc-secret-with-at-least-32-characters",
+        TURSO_ORGANIZATION: "synthetic-organization",
+        TURSO_GROUP: "synthetic-group",
+        TURSO_GROUP_API_TOKEN: "synthetic-provider-token",
         SMTP_HOST: "127.0.0.1",
         SMTP_PORT: "65534",
         SMTP_TLS_MODE: "starttls",

@@ -26,7 +26,9 @@ interface RecentConversationProps {
     busy: boolean;
     status: string;
     next: boolean;
+    upload: boolean;
     onPrepare(): void;
+    onUpload(): void;
     onCancel(): void;
   };
 }
@@ -136,19 +138,29 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           >
             <Text style={styles.actionText}>
               {props.preparation.busy
-                ? "Preparing…"
+                ? "Working…"
                 : props.preparation.next
                   ? "Prepare next local window"
                   : "Prepare chat for AI"}
             </Text>
           </Pressable>
+          {props.preparation.upload && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={props.preparation.busy}
+              onPress={props.preparation.onUpload}
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>Upload prepared subset</Text>
+            </Pressable>
+          )}
           {props.preparation.busy && (
             <Pressable
               accessibilityRole="button"
               onPress={props.preparation.onCancel}
               style={styles.back}
             >
-              <Text>Cancel preparation</Text>
+              <Text>Cancel action</Text>
             </Pressable>
           )}
           {props.preparation.status !== "" && (

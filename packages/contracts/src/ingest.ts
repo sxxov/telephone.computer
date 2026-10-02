@@ -1,6 +1,12 @@
 import { type } from "arktype";
 
-import { LocalRecentSequence, MAX_LOCAL_TEXT_LENGTH } from "./connector.js";
+import {
+  LocalRecentSequence,
+  LocalPreparationCursor,
+  MAX_LOCAL_TEXT_LENGTH,
+} from "./connector.js";
+import { IngestScope, IngestResource } from "./control.js";
+import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
 import {
   CanonicalChatRef,
   MAX_OPAQUE_ID_LENGTH,
@@ -8,7 +14,7 @@ import {
   SourceMessageRef,
 } from "./source.js";
 
-export const MAX_UPLOAD_BATCH_BYTES = 1_048_576;
+export { MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
 
 const NonnegativeSafeInteger = type("number.integer >= 0").atMost(
   Number.MAX_SAFE_INTEGER,
@@ -127,3 +133,130 @@ export const IngestReceipt = type({
   });
 
 export type IngestReceipt = typeof IngestReceipt.infer;
+
+export const IngestSocketGrant = type({
+  "+": "reject",
+  scope: IngestScope,
+  resource: IngestResource,
+  reservationId: OpaqueId,
+  reservationUntil: "string.date.iso",
+  workerFence: NonnegativeSafeInteger,
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  socketUntil: "string.date.iso",
+});
+export type IngestSocketGrant = typeof IngestSocketGrant.infer;
+
+export const IngestActivation = type({
+  "+": "reject",
+  kind: "'activation'",
+  resource: IngestResource,
+  reservationId: OpaqueId,
+  tenantId: OpaqueId,
+  workerFence: NonnegativeSafeInteger.atLeast(1),
+  reservationUntil: "string.date.iso",
+  remainingMs: type("number.integer > 0").atMost(120_000),
+});
+export type IngestActivation = typeof IngestActivation.infer;
+export const IngestActivationReceipt = IngestActivation.omit(
+  "kind",
+  "remainingMs",
+).merge({
+  "+": "reject",
+  kind: "'activated'",
+  receiptId: OpaqueId,
+});
+export type IngestActivationReceipt = typeof IngestActivationReceipt.infer;
+
+const PositivePreparationCursor = LocalPreparationCursor.exclude("'0'");
+
+export const StageDeclaration = type({
+  "+": "reject",
+  version: "1",
+  kind: "'declare'",
+  operationId: OpaqueId,
+  batchId: OpaqueId,
+  leaseId: OpaqueId,
+  leaseGeneration: NonnegativeSafeInteger,
+  scopeId: PositivePreparationCursor,
+  windowId: PositivePreparationCursor,
+  windowAfter: LocalPreparationCursor,
+  windowThrough: PositivePreparationCursor,
+  windowIdentityDigest: HexSha256,
+  subsetAfter: LocalPreparationCursor,
+  subsetThrough: PositivePreparationCursor,
+  encoderVersion: "1",
+  bodySha256: HexSha256,
+  bodyBytes: type("number.integer > 0").atMost(MAX_UPLOAD_BATCH_BYTES),
+  observationCount: type("number.integer > 0").atMost(100),
+});
+export type StageDeclaration = typeof StageDeclaration.infer;
+
+export const IngestLease = type({
+  "+": "reject",
+  leaseId: OpaqueId,
+  generation: NonnegativeSafeInteger,
+  remainingMs: type("number.integer > 0").atMost(30_000),
+});
+export type IngestLease = typeof IngestLease.infer;
+
+export const StageAdmission = type({
+  "+": "reject",
+  claimId: OpaqueId,
+  grant: IngestSocketGrant,
+  declaration: StageDeclaration,
+  remainingMs: type("number.integer > 0").atMost(5000),
+});
+export type StageAdmission = typeof StageAdmission.infer;
+
+export const CheckIngestActivation = type({
+  "+": "reject",
+  reservationId: OpaqueId,
+  workerFence: NonnegativeSafeInteger.atLeast(1),
+});
+export const RedeemIngestTicket = type({ "+": "reject", ticket: HexSha256 });
+export const CheckIngestSocket = type({
+  "+": "reject",
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+});
+export const AdmitIngestStage = CheckIngestSocket.merge({
+  "+": "reject",
+  declaration: StageDeclaration,
+  leaseRemainingMs: type("number.integer > 0").atMost(30_000),
+});
+
+export const IngestClientFrame = type({
+  "+": "reject",
+  kind: "'lease'",
+  operationId: OpaqueId,
+})
+  .or(StageDeclaration)
+  .or({
+    "+": "reject",
+    kind: "'release'",
+    leaseId: OpaqueId,
+    leaseGeneration: NonnegativeSafeInteger,
+  });
+export type IngestClientFrame = typeof IngestClientFrame.infer;
+
+export const IngestDenial = type({
+  "+": "reject",
+  kind: "'not_authorized' | 'access_changed' | 'reservation_unavailable' | 'attempts_exhausted' | 'chat_upload_locked' | 'lease_expired' | 'operation_conflict' | 'invalid_payload' | 'batch_conflict' | 'capacity_exhausted' | 'reupload_required'",
+});
+export type IngestDenial = typeof IngestDenial.infer;
+
+export const IngestServerFrame = type({
+  "+": "reject",
+  kind: "'connected'",
+  grant: IngestSocketGrant,
+})
+  .or({ "+": "reject", kind: "'lease'", lease: IngestLease })
+  .or({
+    "+": "reject",
+    kind: "'ready_for_body'",
+    admission: StageAdmission,
+  })
+  .or(IngestReceipt.extract({ kind: "'received'" }))
+  .or(IngestDenial);
+export type IngestServerFrame = typeof IngestServerFrame.infer;

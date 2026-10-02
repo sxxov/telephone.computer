@@ -1,4 +1,9 @@
 import { sql, type Kysely, type Transaction } from "kysely";
+import {
+  IngestResource,
+  ingestResourceKey,
+} from "@telephone/contracts/control";
+import { OpaqueId, SafeNonnegativeRevision } from "@telephone/contracts/source";
 
 import {
   advanceGroupAccess,
@@ -6,8 +11,96 @@ import {
 } from "../../storage/src/control.js";
 import type { TenantSchema } from "../../storage/src/tenant.js";
 
-export const TENANT_SCHEMA_VERSION = 9;
+export const TENANT_SCHEMA_VERSION = 10;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
+
+export interface IngestFenceInput {
+  reservationId: string;
+  tenantId: string;
+  databaseName: string;
+  resource: IngestResource;
+}
+
+export async function establishIngestFence(
+  db: wr<Kysely<TenantSchema>>,
+  proposed: r<IngestFenceInput>,
+): Promise<
+  | { kind: "claimed"; workerFence: number }
+  | { kind: "identity_mismatch" | "fence_conflict" }
+> {
+  const reservationId = OpaqueId.assert(proposed.reservationId);
+  const tenantId = OpaqueId.assert(proposed.tenantId);
+  const databaseName = proposed.databaseName;
+  const resourcePayload = ingestResourceKey(
+    IngestResource.assert(proposed.resource),
+  );
+  if (
+    !/^[a-z0-9-]{1,64}$/.test(databaseName) ||
+    databaseName.trim() !== databaseName
+  )
+    throw new Error("Invalid owner database identity");
+  return db
+    .transaction()
+    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+      const identity = await trx
+        .selectFrom("tenant_identity")
+        .select(["tenant_id", "database_name"])
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        identity?.tenant_id !== tenantId ||
+        identity.database_name !== databaseName
+      )
+        return { kind: "identity_mismatch" };
+      const prior = await trx
+        .selectFrom("ingest_fence_claims")
+        .selectAll()
+        .where("reservation_id", "=", reservationId)
+        .executeTakeFirst();
+      const fence = await trx
+        .selectFrom("worker_fence")
+        .select("generation")
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        fence === undefined ||
+        !SafeNonnegativeRevision.allows(fence.generation)
+      )
+        return { kind: "fence_conflict" };
+      if (prior !== undefined) {
+        if (
+          prior.tenant_id !== tenantId ||
+          prior.database_name !== databaseName ||
+          prior.resource_payload !== resourcePayload ||
+          prior.generation !== fence.generation
+        )
+          return { kind: "fence_conflict" };
+        return { kind: "claimed", workerFence: prior.generation };
+      }
+      if (fence.generation === Number.MAX_SAFE_INTEGER)
+        return { kind: "fence_conflict" };
+      const next = fence.generation + 1;
+      const changed = await trx
+        .updateTable("worker_fence")
+        .set({ generation: next })
+        .where("id", "=", 1)
+        .where("generation", "=", fence.generation)
+        .executeTakeFirst();
+      if (changed.numUpdatedRows !== 1n) return { kind: "fence_conflict" };
+      await trx
+        .insertInto("ingest_fence_claims")
+        .values({
+          reservation_id: reservationId,
+          tenant_id: tenantId,
+          database_name: databaseName,
+          resource_payload: resourcePayload,
+          generation: next,
+          recorded_at: new Date().toISOString(),
+        })
+        .execute();
+      return { kind: "claimed", workerFence: next };
+    });
+}
 
 export interface TenantProvisioningClaim {
   tenantId: string;
@@ -633,6 +726,88 @@ export type TenantActivationResult =
         | "schema_not_ready";
     };
 
+export async function hasCurrentTenantManifest(
+  db: r<Kysely<TenantSchema>>,
+): Promise<boolean> {
+  const migrated = await sql<{ name: string }>`SELECT name FROM kysely_migration
+    ORDER BY name`.execute(db);
+  const expected = [
+    "001-foundation",
+    "002-tenant-identity",
+    "003-replyability",
+    "004-source-identity",
+    "005-source-message-time",
+    "006-memory-calendar",
+    "007-processing-outcomes",
+    "008-source-time-precision",
+    "009-source-change-rejections",
+    "010-ingest-fence-claims",
+  ];
+  if (
+    migrated.rows.length !== expected.length ||
+    migrated.rows.some(
+      (row: r<{ name: string }>, index: number) => row.name !== expected[index],
+    )
+  )
+    return false;
+  const tables = [
+    "worker_fence",
+    "source_refs",
+    "source_heads",
+    "memory_events",
+    "memory_citations",
+    "memory_supersessions",
+    "memory_invalidations",
+    "memory_active",
+    "processing_receipts",
+    "tenant_identity",
+    "replyable_messages",
+    "source_parent_heads",
+    "source_change_intents",
+    "calendar_entries",
+    "source_change_rejections",
+    "ingest_fence_claims",
+  ];
+  const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
+    WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
+  if (physical.rows.length !== tables.length) return false;
+  const columns = await sql<{
+    name: string;
+    type: string;
+    notnull: number;
+    pk: number;
+  }>`PRAGMA table_info('ingest_fence_claims')`.execute(db);
+  const names = [
+    "reservation_id",
+    "tenant_id",
+    "database_name",
+    "resource_payload",
+    "generation",
+    "recorded_at",
+  ];
+  if (
+    columns.rows.length !== names.length ||
+    columns.rows.some(
+      (
+        column: r<{ name: string; type: string; notnull: number; pk: number }>,
+        index: number,
+      ) =>
+        column.name !== names[index] ||
+        column.type !== (index === 4 ? "INTEGER" : "TEXT") ||
+        column.notnull !== 1 ||
+        column.pk !== (index === 0 ? 1 : 0),
+    )
+  )
+    return false;
+  const unique = await sql<{ count: number }>`SELECT count(*) AS count FROM (
+    SELECT indexes.name FROM pragma_index_list('ingest_fence_claims') AS indexes
+    JOIN pragma_index_info(indexes.name) AS columns
+    WHERE indexes."unique"=1 GROUP BY indexes.name
+    HAVING count(*)=1 AND max(columns.name)='generation'
+  )`.execute(db);
+  return unique.rows[0]?.count === 1;
+}
+
 export async function confirmTenantReady(
   controlDb: wr<Kysely<ControlSchema>>,
   tenantDb: r<Kysely<TenantSchema>>,
@@ -651,25 +826,7 @@ export async function confirmTenantReady(
   ) {
     return { kind: "identity_mismatch" };
   }
-  const migrated = await sql<{ name: string }>`SELECT name FROM kysely_migration
-    ORDER BY name`.execute(tenantDb);
-  const expected = [
-    "001-foundation",
-    "002-tenant-identity",
-    "003-replyability",
-    "004-source-identity",
-    "005-source-message-time",
-    "006-memory-calendar",
-    "007-processing-outcomes",
-    "008-source-time-precision",
-    "009-source-change-rejections",
-  ];
-  if (
-    migrated.rows.length !== expected.length ||
-    migrated.rows.some(
-      (row: r<{ name: string }>, index: number) => row.name !== expected[index],
-    )
-  ) {
+  if (!(await hasCurrentTenantManifest(tenantDb))) {
     return { kind: "schema_not_ready" };
   }
 

@@ -1,9 +1,15 @@
 import { Database } from "bun:sqlite";
+import { writeFileSync } from "node:fs";
 
 import { acquireChatLease } from "../../packages/ingest/src/chat-leases.js";
 
-const [path, deviceId, startAt] = process.argv.slice(2);
-if (path === undefined || deviceId === undefined || startAt === undefined) {
+const [path, deviceId, startAt, resultPath] = process.argv.slice(2);
+if (
+  path === undefined ||
+  deviceId === undefined ||
+  startAt === undefined ||
+  resultPath === undefined
+) {
   throw new Error("Missing contender argument");
 }
 
@@ -25,7 +31,7 @@ try {
     1_000,
     100,
   );
-  process.stdout.write(result.kind);
+  writeFileSync(resultPath, result.kind, { encoding: "utf8", flag: "wx" });
 } finally {
   db.close();
 }

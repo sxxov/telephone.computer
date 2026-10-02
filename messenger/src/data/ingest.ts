@@ -1,7 +1,23 @@
 import {
   LocalPreparationCursor,
   type LocalPaidPreparationResult,
+  LocalPaidPreparationResult as PreparationResult,
+  LocalPaidUploadTransport,
 } from "@telephone/contracts/connector";
+import {
+  IngestScope,
+  ingestResourceKey,
+  type ReserveIngestResult,
+} from "@telephone/contracts/control";
+import {
+  IngestServerFrame,
+  StageDeclaration,
+  UploadObservationBody,
+  type IngestLease,
+  type IngestDenial,
+  type IngestSocketGrant,
+} from "@telephone/contracts/ingest";
+import * as Crypto from "expo-crypto";
 import {
   CanonicalChatRef,
   canonicalChatKey,
@@ -13,14 +29,600 @@ import {
   readWhatsAppPreparationLink,
   preparePaidChatWindow,
   type LinkedLocalAccount,
+  readPaidChatUpload,
+  recordPaidChatUploadResult,
 } from "../connectors/runtime";
 import {
   readControlMe,
   registerIngestDevice,
   registerIngestSourceLink,
   type CookieClient,
+  reservePaidChatUpload,
+  issuePaidChatUploadTicket,
 } from "./control";
 import { getInstallationId } from "./installation";
+
+export interface PaidChatUploadRecovery {
+  identity: string;
+  reservationOperationId: string;
+  leaseOperationId: string;
+  reservation: Extract<ReserveIngestResult, { kind: "reserved" }> | null;
+  reservationDeadline: number;
+  lease: IngestLease | null;
+  leaseDeadline: number;
+}
+
+export type PaidChatUploadResult =
+  | {
+      kind: "received";
+      subsetThrough: string;
+      pending: number;
+      deferred: number;
+    }
+  | { kind: "empty" | "unreplayable"; pending: number; deferred: number }
+  | IngestDenial
+  | { kind: Exclude<ReserveIngestResult["kind"], "reserved"> };
+
+function uploadScopeIdentity(scope: r<IngestScope>): string {
+  return JSON.stringify([
+    scope.actorId,
+    scope.sessionId,
+    scope.registrationId,
+    scope.sourceLinkId,
+    scope.ownerConnectionId,
+    scope.connectionId,
+    scope.connectionGeneration,
+    scope.linkEpoch,
+    scope.groupId,
+    canonicalChatKey(scope.chat),
+    scope.accessRevision,
+    scope.ruleRevision,
+    scope.assignmentId,
+    scope.assignmentEpoch,
+  ]);
+}
+
+export async function uploadPaidChat(
+  client: r<CookieClient>,
+  proposed: r<{
+    sessionId: string;
+    preparation: Exclude<LocalPaidPreparationResult, { kind: "empty" }>;
+    subsetAfter: string;
+  }>,
+  owned: wr<{ current: PaidChatUploadRecovery | null }>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<PaidChatUploadResult> {
+  if (signal.aborted || !isCurrent()) throw new Error("Upload cancelled");
+  const parsed = PreparationResult.assert(proposed.preparation);
+  if (parsed.kind === "empty") throw new Error("No prepared upload window");
+  const preparation = {
+    ...parsed,
+    scope: { ...parsed.scope },
+    window: { ...parsed.window },
+  };
+  const sessionId = OpaqueId.assert(proposed.sessionId);
+  const subsetAfter = LocalPreparationCursor.assert(proposed.subsetAfter);
+  const local = preparation.scope;
+  const scope = IngestScope.assert({
+    actorId: local.actorId,
+    sessionId,
+    registrationId: local.registrationId,
+    sourceLinkId: local.sourceLinkId,
+    ownerConnectionId: local.ownerConnectionId,
+    connectionId: local.connectionId,
+    connectionGeneration: preparation.generation,
+    linkEpoch: local.linkEpoch,
+    groupId: local.groupId,
+    chat: {
+      network: "whatsapp",
+      accountId: local.accountId,
+      conversationId: local.portalId,
+    },
+    accessRevision: local.accessRevision,
+    ruleRevision: local.ruleRevision,
+    assignmentId: local.assignmentId,
+    assignmentEpoch: local.assignmentEpoch,
+  });
+  const expectedScope = uploadScopeIdentity(scope);
+  const identity = JSON.stringify([
+    local.controlOrigin,
+    local.installationId,
+    local.selectionMode,
+    expectedScope,
+  ]);
+  if (
+    owned.current?.identity !== identity ||
+    (owned.current.reservation !== null &&
+      performance.now() >= owned.current.reservationDeadline)
+  )
+    owned.current = {
+      identity,
+      reservationOperationId: Crypto.randomUUID(),
+      leaseOperationId: Crypto.randomUUID(),
+      reservation: null,
+      reservationDeadline: 0,
+      lease: null,
+      leaseDeadline: 0,
+    };
+  const recovery = owned.current;
+  if (recovery.lease !== null && performance.now() >= recovery.leaseDeadline) {
+    recovery.lease = null;
+    recovery.leaseOperationId = Crypto.randomUUID();
+  }
+  const controller = new AbortController();
+  const abort = (): void => controller.abort(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) abort();
+  const timer = setTimeout(() => controller.abort("deadline"), 90_000);
+  const current = (): boolean =>
+    !controller.signal.aborted && isCurrent() && owned.current === recovery;
+  const check = (): void => {
+    if (!current()) throw new Error("Upload cancelled");
+  };
+  const active: { socket: WebSocket | null; grant: IngestSocketGrant | null } =
+    { socket: null, grant: null };
+  let socketDeadline = 0;
+
+  let queued: IngestServerFrame | null = null;
+  let failed = false;
+  let waiting: {
+    resolve(value: r<IngestServerFrame>): void;
+    reject(reason: r<Error>): void;
+  } | null = null;
+  const stop = (): void => {
+    failed = true;
+    queued = null;
+    waiting?.reject(new Error("Upload transport unavailable"));
+    waiting = null;
+  };
+  controller.signal.addEventListener("abort", stop, { once: true });
+  const next = (): Promise<IngestServerFrame> => {
+    check();
+    if (failed)
+      return Promise.reject(new Error("Upload transport unavailable"));
+    if (queued !== null) {
+      const frame = queued;
+      queued = null;
+      return Promise.resolve(frame);
+    }
+    if (waiting !== null)
+      return Promise.reject(new Error("Upload already awaiting response"));
+    return new Promise<IngestServerFrame>(
+      (
+        resolve: r<
+          (value: r<IngestServerFrame | PromiseLike<IngestServerFrame>>) => void
+        >,
+        reject: r<(reason: r<Error>) => void>,
+      ) => {
+        waiting = { resolve, reject };
+      },
+    );
+  };
+  const send = (
+    frame: r<StageDeclaration | { kind: "lease"; operationId: string }>,
+  ): void => {
+    check();
+    if (
+      active.socket === null ||
+      active.socket.readyState !== WebSocket.OPEN ||
+      performance.now() >= socketDeadline
+    )
+      throw new Error("Upload socket expired");
+    const encoded = JSON.stringify(frame);
+    if (new TextEncoder().encode(encoded).byteLength > 16384)
+      throw new Error("Upload frame exceeds bound");
+    active.socket.send(encoded);
+  };
+  const stopped = new Promise<never>(
+    (
+      _resolve: r<(value: never) => void>,
+      reject: r<(reason: r<Error>) => void>,
+    ) => {
+      if (controller.signal.aborted) reject(new Error("Upload cancelled"));
+      else
+        controller.signal.addEventListener(
+          "abort",
+          () => reject(new Error("Upload cancelled")),
+          { once: true },
+        );
+    },
+  );
+  const work = (async (): Promise<PaidChatUploadResult> => {
+    check();
+    const request = {
+      operationId: recovery.reservationOperationId,
+      registrationId: scope.registrationId,
+      sourceLinkId: scope.sourceLinkId,
+      groupId: scope.groupId,
+      chat: { ...scope.chat },
+      connectionGeneration: scope.connectionGeneration,
+      expectedAccessRevision: scope.accessRevision,
+      expectedRuleRevision: scope.ruleRevision,
+      assignmentId: scope.assignmentId,
+      assignmentEpoch: scope.assignmentEpoch,
+    };
+    const reserveBefore = performance.now();
+    const reserved = await reservePaidChatUpload(
+      client,
+      local.controlOrigin,
+      request,
+      controller.signal,
+      current,
+    );
+    check();
+    if (reserved.kind !== "reserved") return reserved;
+    if (
+      uploadScopeIdentity(reserved.scope) !== expectedScope ||
+      (recovery.reservation !== null &&
+        (reserved.reservationId !== recovery.reservation.reservationId ||
+          reserved.workerFence !== recovery.reservation.workerFence ||
+          reserved.reservationUntil !== recovery.reservation.reservationUntil ||
+          reserved.workerURL !== recovery.reservation.workerURL ||
+          ingestResourceKey(reserved.resource) !==
+            ingestResourceKey(recovery.reservation.resource)))
+    )
+      throw new Error("Reservation scope changed");
+    const worker = new URL(reserved.workerURL);
+    if (
+      worker.protocol !== "wss:" ||
+      worker.href !== reserved.workerURL ||
+      worker.username !== "" ||
+      worker.password !== "" ||
+      worker.search !== "" ||
+      worker.hash !== "" ||
+      worker.hostname === new URL(local.controlOrigin).hostname ||
+      !/^\/[a-zA-Z0-9/_-]{1,255}$/.test(worker.pathname)
+    )
+      throw new Error("Invalid upload worker URL");
+    if (recovery.reservation === null) {
+      recovery.reservation = reserved;
+      recovery.reservationDeadline =
+        reserveBefore +
+        Math.min(
+          120_000,
+          Math.max(0, Date.parse(reserved.reservationUntil) - Date.now()),
+        );
+    }
+    if (performance.now() >= recovery.reservationDeadline)
+      throw new Error("Reservation expired");
+    const ticket = await issuePaidChatUploadTicket(
+      client,
+      local.controlOrigin,
+      {
+        ...request,
+        reservationId: reserved.reservationId,
+      },
+      controller.signal,
+      current,
+    );
+    check();
+    if (ticket.kind !== "ticket") return ticket;
+    if (
+      uploadScopeIdentity(ticket.scope) !== expectedScope ||
+      ticket.reservationId !== reserved.reservationId ||
+      ticket.workerFence !== reserved.workerFence ||
+      ticket.reservationUntil !== reserved.reservationUntil ||
+      ticket.workerURL !== reserved.workerURL ||
+      ingestResourceKey(ticket.resource) !==
+        ingestResourceKey(reserved.resource)
+    )
+      throw new Error("Ticket scope changed");
+    socketDeadline = Math.min(
+      performance.now() + 30_000,
+      recovery.reservationDeadline,
+    );
+    const NativeWebSocket: {
+      new (
+        uri: string,
+        protocols: undefined,
+        options: r<{ headers: Record<string, string> }>,
+      ): WebSocket;
+    } = WebSocket;
+    active.socket = new NativeWebSocket(worker.href, undefined, {
+      headers: { Authorization: `Bearer ${ticket.ticket}` },
+    });
+    active.socket.onmessage = (event: r<{ data: unknown }>): void => {
+      try {
+        if (
+          !current() ||
+          failed ||
+          typeof event.data !== "string" ||
+          event.data.length > 32768 ||
+          new TextEncoder().encode(event.data).byteLength > 32768
+        )
+          throw new Error("Upload response invalid");
+        const frame = IngestServerFrame.assert(JSON.parse(event.data));
+        if (waiting !== null) {
+          const pending = waiting;
+          waiting = null;
+          pending.resolve(frame);
+        } else if (queued === null) queued = frame;
+        else throw new Error("Unexpected upload response");
+      } catch {
+        stop();
+        active.socket?.close();
+      }
+    };
+    active.socket.onerror = stop;
+    active.socket.onclose = stop;
+    const connected = await next();
+    check();
+    if (connected.kind !== "connected") {
+      if (
+        connected.kind === "lease" ||
+        connected.kind === "ready_for_body" ||
+        connected.kind === "received"
+      )
+        throw new Error("Unexpected upload response");
+      return connected;
+    }
+    active.grant = connected.grant;
+    if (
+      uploadScopeIdentity(active.grant.scope) !== expectedScope ||
+      active.grant.grantId !== ticket.grantId ||
+      active.grant.reservationId !== reserved.reservationId ||
+      active.grant.workerFence !== reserved.workerFence ||
+      active.grant.reservationUntil !== reserved.reservationUntil ||
+      ingestResourceKey(active.grant.resource) !==
+        ingestResourceKey(reserved.resource)
+    )
+      throw new Error("Socket scope changed");
+    const acquiredBefore = performance.now();
+    send({ kind: "lease", operationId: recovery.leaseOperationId });
+    const acquired = await next();
+    check();
+    if (acquired.kind !== "lease") {
+      if (
+        acquired.kind === "connected" ||
+        acquired.kind === "ready_for_body" ||
+        acquired.kind === "received"
+      )
+        throw new Error("Unexpected upload response");
+      if (acquired.kind === "lease_expired") {
+        recovery.lease = null;
+        recovery.leaseOperationId = Crypto.randomUUID();
+      }
+      return acquired;
+    }
+    if (
+      recovery.lease !== null &&
+      (recovery.lease.leaseId !== acquired.lease.leaseId ||
+        recovery.lease.generation !== acquired.lease.generation)
+    )
+      throw new Error("Lease changed");
+    recovery.lease = acquired.lease;
+    recovery.leaseDeadline = Math.min(
+      recovery.leaseDeadline || Infinity,
+      acquiredBefore + acquired.lease.remainingMs,
+      socketDeadline,
+    );
+    const transport = LocalPaidUploadTransport.assert({
+      version: 1,
+      sessionId,
+      reservationId: active.grant.reservationId,
+      grantId: active.grant.grantId,
+      socketId: active.grant.socketId,
+      leaseId: acquired.lease.leaseId,
+      leaseGeneration: acquired.lease.generation,
+      workerFence: active.grant.workerFence,
+    });
+    const connection = {
+      version: 1,
+      network: "whatsapp",
+      connectionId: preparation.connectionId,
+      generation: preparation.generation,
+    } as const;
+    const native = await readPaidChatUpload(
+      connection,
+      preparation,
+      subsetAfter,
+      transport,
+    );
+    check();
+    if (native.kind === "attempts_exhausted") return { kind: native.kind };
+    if (native.kind !== "ready")
+      return {
+        kind: native.kind,
+        pending: native.pending,
+        deferred: native.deferred,
+      };
+    const bytes = new TextEncoder().encode(native.bodyJson);
+    let body: UploadObservationBody;
+    try {
+      body = UploadObservationBody.assert(JSON.parse(native.bodyJson));
+    } catch {
+      throw new Error("Native upload body invalid");
+    }
+    if (
+      bytes.byteLength !== native.bodyBytes ||
+      body.connectionId !== scope.connectionId ||
+      body.connectionGeneration !== scope.connectionGeneration ||
+      canonicalChatKey(body.chat) !== canonicalChatKey(scope.chat) ||
+      body.after !== subsetAfter ||
+      body.through !== native.subsetThrough ||
+      body.observations.length !== native.observationCount ||
+      native.observationCount + native.pending + native.deferred >
+        preparation.window.count
+    )
+      throw new Error("Native upload body mismatch");
+    let previous = BigInt(body.after);
+    const identities = new Set<string>();
+    for (const observation of body.observations) {
+      const sequence = BigInt(observation.sequence);
+      const key = JSON.stringify([observation.kind, observation.eventId]);
+      if (
+        sequence <= previous ||
+        sequence > BigInt(body.through) ||
+        identities.has(key) ||
+        canonicalChatKey(observation.source.chat) !==
+          canonicalChatKey(scope.chat)
+      )
+        throw new Error("Native upload observation mismatch");
+      identities.add(key);
+      previous = sequence;
+    }
+    if (previous !== BigInt(body.through))
+      throw new Error("Native upload range mismatch");
+    const digest = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      native.bodyJson,
+    );
+    check();
+    if (
+      digest !== native.bodySha256 ||
+      performance.now() >= recovery.leaseDeadline
+    )
+      throw new Error("Native upload digest or lease mismatch");
+    const declaration = StageDeclaration.assert({
+      version: 1,
+      kind: "declare",
+      operationId: Crypto.randomUUID(),
+      batchId: native.batchId,
+      leaseId: transport.leaseId,
+      leaseGeneration: transport.leaseGeneration,
+      scopeId: native.scopeId,
+      windowId: native.windowId,
+      windowAfter: native.windowAfter,
+      windowThrough: native.windowThrough,
+      windowIdentityDigest: native.windowIdentityDigest,
+      subsetAfter: native.subsetAfter,
+      subsetThrough: native.subsetThrough,
+      encoderVersion: native.encoderVersion,
+      bodySha256: native.bodySha256,
+      bodyBytes: native.bodyBytes,
+      observationCount: native.observationCount,
+    });
+    const declaredBefore = performance.now();
+    send(declaration);
+    const ready = await next();
+    check();
+    if (ready.kind !== "ready_for_body") {
+      if (
+        ready.kind === "connected" ||
+        ready.kind === "lease" ||
+        ready.kind === "received"
+      )
+        throw new Error("Unexpected upload response");
+      return ready;
+    }
+    for (const key of [
+      "version",
+      "kind",
+      "operationId",
+      "batchId",
+      "leaseId",
+      "leaseGeneration",
+      "scopeId",
+      "windowId",
+      "windowAfter",
+      "windowThrough",
+      "windowIdentityDigest",
+      "subsetAfter",
+      "subsetThrough",
+      "encoderVersion",
+      "bodySha256",
+      "bodyBytes",
+      "observationCount",
+    ] as const)
+      if (ready.admission.declaration[key] !== declaration[key])
+        throw new Error("Stage declaration mismatch");
+    const echo = ready.admission.grant;
+    if (
+      uploadScopeIdentity(echo.scope) !== expectedScope ||
+      echo.grantId !== active.grant.grantId ||
+      echo.socketId !== active.grant.socketId ||
+      echo.socketUntil !== active.grant.socketUntil ||
+      echo.reservationId !== active.grant.reservationId ||
+      echo.reservationUntil !== active.grant.reservationUntil ||
+      echo.workerFence !== active.grant.workerFence ||
+      ingestResourceKey(echo.resource) !==
+        ingestResourceKey(active.grant.resource) ||
+      performance.now() >=
+        Math.min(
+          declaredBefore + ready.admission.remainingMs,
+          recovery.leaseDeadline,
+          socketDeadline,
+        )
+    )
+      throw new Error("Stage admission mismatch or expired");
+    check();
+    if (active.socket.readyState !== WebSocket.OPEN || failed)
+      throw new Error("Upload socket unavailable");
+    active.socket.send(bytes);
+    const received = await next();
+    check();
+    if (received.kind !== "received") {
+      if (
+        received.kind === "connected" ||
+        received.kind === "lease" ||
+        received.kind === "ready_for_body"
+      )
+        throw new Error("Unexpected upload response");
+      return received;
+    }
+    if (
+      received.batchId !== native.batchId ||
+      received.workerFence !== active.grant.workerFence ||
+      received.reservationUntil !== active.grant.reservationUntil
+    )
+      throw new Error("Upload receipt mismatch");
+    await recordPaidChatUploadResult(
+      connection,
+      local,
+      native.batchId,
+      native.bodySha256,
+      transport,
+      { kind: "received" },
+    );
+    check();
+    return {
+      kind: "received",
+      subsetThrough: native.subsetThrough,
+      pending: native.pending,
+      deferred: native.deferred,
+    };
+  })();
+  try {
+    return await Promise.race([work, stopped]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+    try {
+      if (
+        signal.aborted &&
+        signal.reason === "cancel" &&
+        active.socket?.readyState === WebSocket.OPEN &&
+        active.grant !== null &&
+        recovery.lease !== null
+      ) {
+        active.socket.send(
+          JSON.stringify({
+            kind: "release",
+            leaseId: recovery.lease.leaseId,
+            leaseGeneration: recovery.lease.generation,
+          }),
+        );
+        recovery.lease = null;
+        recovery.leaseOperationId = Crypto.randomUUID();
+      }
+    } finally {
+      stop();
+      try {
+        if (active.socket !== null) {
+          active.socket.onmessage = null;
+          active.socket.onclose = null;
+          active.socket.onerror = null;
+          active.socket.close();
+        }
+      } finally {
+        active.socket = null;
+        active.grant = null;
+        controller.abort("finished");
+      }
+    }
+  }
+}
 
 export interface PaidChatPreparationInput {
   origin: string;

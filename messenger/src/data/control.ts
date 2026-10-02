@@ -15,11 +15,154 @@ import {
   RegisterIngestDeviceResult,
   RegisterIngestSourceLink,
   RegisterIngestSourceLinkResult,
+  ReserveIngest,
+  ReserveIngestResult,
+  IssueIngestTicket,
+  IssueIngestTicketResult,
 } from "@telephone/contracts/control";
+import { fetch as streamFetch } from "expo/fetch";
 import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
 export interface CookieClient {
   getCookie(): Promise<string>;
+}
+
+async function ingestPost(
+  client: r<CookieClient>,
+  origin: string,
+  path: "/v1/ingest/reservations" | "/v1/ingest/tickets",
+  body: string,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<{ status: number; payload: unknown }> {
+  const url = new URL(origin);
+  if (
+    url.origin !== origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.protocol !== "https:" &&
+      !(
+        url.protocol === "http:" &&
+        (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+      ))
+  )
+    throw new Error("Invalid control origin");
+  if (new TextEncoder().encode(body).byteLength > 8192)
+    throw new Error("Ingest request exceeds bound");
+  const controller = new AbortController();
+  const abort = (): void => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) controller.abort();
+  let reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | undefined;
+  try {
+    const cookie = await client.getCookie();
+    if (signal.aborted || !isCurrent())
+      throw new Error("Control request cancelled");
+    const response = await streamFetch(`${origin}${path}`, {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      credentials: "omit",
+      redirect: "error",
+      body,
+      signal: controller.signal,
+    });
+    if (signal.aborted || !isCurrent())
+      throw new Error("Control request cancelled");
+    reader = response.body?.getReader();
+    if (reader === undefined) throw new Error("Ingest response unavailable");
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let encoded = "";
+    let bytes = 0;
+    for (;;) {
+      const chunk = await reader.read();
+      if (signal.aborted || !isCurrent())
+        throw new Error("Control request cancelled");
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 32768) throw new Error("Ingest response exceeds bound");
+      encoded += decoder.decode(chunk.value, { stream: true });
+    }
+    encoded += decoder.decode();
+    return { status: response.status, payload: JSON.parse(encoded) };
+  } finally {
+    controller.abort();
+    signal.removeEventListener("abort", abort);
+    await reader?.cancel();
+  }
+}
+
+export async function reservePaidChatUpload(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<ReserveIngest>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<ReserveIngestResult> {
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/reservations",
+    JSON.stringify(ReserveIngest.assert(input)),
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  if (response.status === 401) {
+    ControlWriteError.assert(response.payload);
+    throw new Error("Account session changed");
+  }
+  const result = ReserveIngestResult.assert(response.payload);
+  const status =
+    result.kind === "reserved"
+      ? 200
+      : result.kind === "not_authorized"
+        ? 403
+        : result.kind === "ingest_pool_exhausted"
+          ? 503
+          : 409;
+  if (
+    response.status !== status &&
+    !(response.status === 503 && result.kind === "reservation_unavailable")
+  )
+    throw new Error("Control reservation response mismatch");
+  return result;
+}
+
+export async function issuePaidChatUploadTicket(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<IssueIngestTicket>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<IssueIngestTicketResult> {
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/tickets",
+    JSON.stringify(IssueIngestTicket.assert(input)),
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  if (response.status === 401) {
+    ControlWriteError.assert(response.payload);
+    throw new Error("Account session changed");
+  }
+  const result = IssueIngestTicketResult.assert(response.payload);
+  const status =
+    result.kind === "ticket"
+      ? 200
+      : result.kind === "not_authorized"
+        ? 403
+        : 409;
+  if (
+    response.status !== status &&
+    !(response.status === 503 && result.kind === "reservation_unavailable")
+  )
+    throw new Error("Control ticket response mismatch");
+  return result;
 }
 
 export async function registerIngestSourceLink(

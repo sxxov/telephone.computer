@@ -5,6 +5,9 @@ import { readControlConfig } from "./config.js";
 import { createSMTPEmailSender } from "./email.js";
 import { GroupService } from "./groups.js";
 import { createControlHandler } from "./http.js";
+import { IngestReservationService } from "./ingest-reservations.js";
+import { createTursoProvider, type TursoDatabase } from "./turso.js";
+import { openTenantDatabase } from "../../storage/src/tenant.js";
 
 const config = readControlConfig(process.env);
 const db = await openControlDatabase(
@@ -16,7 +19,18 @@ try {
   await migrateControl(db);
   const deliver = createSMTPEmailSender(config.smtp);
   const auth = createControlAuth(db, config.baseURL, config.secret, deliver);
-  const handle = createControlHandler(auth, db, new GroupService(db));
+  const ingest = new IngestReservationService(
+    db,
+    createTursoProvider(config.turso),
+    config.turso,
+    config.ingestRpcSecret,
+    (database: r<TursoDatabase>, token: string) =>
+      openTenantDatabase(`libsql://${database.hostname}`, token),
+    fetch,
+    config.baseURL,
+  );
+  await ingest.reconcilePersistedReservations();
+  const handle = createControlHandler(auth, db, new GroupService(db), ingest);
   const server = Bun.serve({
     hostname: "0.0.0.0",
     port: config.port,
@@ -35,6 +49,7 @@ try {
     if (closing) return;
     closing = true;
     await server.stop();
+    await ingest.close();
     await db.destroy();
   };
   process.once("SIGINT", () => void close());

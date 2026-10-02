@@ -2,6 +2,63 @@ import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
 export interface ControlSchema {
+  ingest_worker_slots: {
+    id: string;
+    worker_id: string;
+    machine_id: string;
+    volume_id: string;
+    resource_generation: number;
+    worker_origin: string;
+    wss_path: string;
+    lifecycle_authority_id: string;
+    clean_receipt_id: string;
+    verified_at: string;
+    credential_digest: string;
+    state: "available" | "reserving" | "active" | "quarantined" | "replacing";
+  };
+  ingest_reservations: {
+    id: string;
+    tenant_id: string;
+    slot_id: string;
+    resource_payload: string;
+    state: "reserving" | "active" | "quarantined";
+    worker_fence: number | null;
+    created_at: string;
+    expires_at: string;
+    activation_receipt: string | null;
+    metadata_count: Generated<number>;
+  };
+  ingest_reservation_requests: {
+    actor_id: string;
+    operation_id: string;
+    reservation_id: string;
+    request_payload: string;
+    scope_payload: string;
+    created_at: string;
+  };
+  ingest_tickets: {
+    id: string;
+    reservation_id: string;
+    actor_id: string;
+    operation_id: string;
+    scope_payload: string;
+    ticket_digest: string;
+    issued_at: string;
+    expires_at: string;
+    socket_id: string | null;
+    socket_expires_at: string | null;
+    consumed_at: string | null;
+  };
+  ingest_stage_admissions: {
+    id: string;
+    reservation_id: string;
+    ticket_id: string;
+    operation_id: string;
+    declaration_payload: string;
+    grant_payload: string;
+    issued_at: string;
+    expires_at: string;
+  };
   session: {
     id: string;
     userId: string;

@@ -33,6 +33,7 @@ import (
 
 type Runtime struct {
 	mu             sync.Mutex
+	uploadMu       sync.Mutex
 	bridge         *bridgev2.Bridge
 	db             *sql.DB
 	store          *localmatrix.Store

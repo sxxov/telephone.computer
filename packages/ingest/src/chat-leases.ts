@@ -1,6 +1,20 @@
-import type { UploadBinding } from "@telephone/contracts/ingest";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import {
+  IngestActivation,
+  IngestSocketGrant,
+  StageAdmission,
+  UploadObservationBody,
+  type IngestDenial,
+  type IngestServerFrame,
+  type UploadBinding,
+} from "@telephone/contracts/ingest";
+import { ingestResourceKey } from "@telephone/contracts/control";
+import {
+  canonicalChatKey,
+  OpaqueId,
+  type CanonicalChatRef,
+} from "@telephone/contracts/source";
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 
 import { decodeStagingBody } from "./admission.js";
 
@@ -35,6 +49,554 @@ export type AdmissionResult =
 
 const MAX_STAGED_BATCHES = 64;
 const MAX_STAGED_BYTES = 16 * 1_048_576;
+
+export interface ScratchClock {
+  wallNow(): number;
+  monotonicNow(): number;
+}
+
+interface LiveLease {
+  lease: ChatLease;
+  scopePayload: string;
+  deadline: number;
+}
+
+class ScratchDenial extends Error {
+  constructor(readonly kind: IngestDenial["kind"]) {
+    super(kind);
+  }
+}
+
+export class AuthenticatedScratch {
+  readonly #db: Database;
+  readonly #activation: IngestActivation;
+  readonly #activationPayload: string;
+  readonly #deadline: number;
+  readonly #clock: ScratchClock;
+  readonly #leases = new Map<string, LiveLease>();
+
+  constructor(
+    db: wr<Database>,
+    activation: r<IngestActivation>,
+    reservationDeadlineMono: number,
+    clock: r<ScratchClock>,
+  ) {
+    this.#db = db;
+    const parsed = IngestActivation.assert(activation);
+    this.#activation = { ...parsed, resource: { ...parsed.resource } };
+    this.#activationPayload = JSON.stringify([
+      ingestResourceKey(parsed.resource),
+      parsed.reservationId,
+      parsed.tenantId,
+      parsed.workerFence,
+      parsed.reservationUntil,
+    ]);
+    this.#deadline = reservationDeadlineMono;
+    this.#clock = { wallNow: clock.wallNow, monotonicNow: clock.monotonicNow };
+    if (
+      !Number.isFinite(reservationDeadlineMono) ||
+      reservationDeadlineMono <= clock.monotonicNow()
+    )
+      throw new Error("Scratch activation expired");
+    db.transaction((): void => {
+      const reservation = db
+        .query<{ tenant_id: string; worker_fence: number; state: string }, []>(
+          "SELECT tenant_id, worker_fence, state FROM scratch_reservation WHERE id=1",
+        )
+        .get();
+      if (
+        reservation?.tenant_id !== parsed.tenantId ||
+        reservation.worker_fence !== parsed.workerFence ||
+        reservation.state !== "active"
+      )
+        throw new Error("Scratch activation mismatch");
+      const prior = db
+        .query<{ activation_payload: string }, []>(
+          "SELECT activation_payload FROM scratch_worker_activation WHERE id=1",
+        )
+        .get();
+      if (prior !== null)
+        throw new Error("Scratch activation already captured");
+      db.query<unknown, [string, number, string]>(
+        "INSERT INTO scratch_worker_activation(id,tenant_id,worker_fence,activation_payload) VALUES(1,?,?,?)",
+      ).run(parsed.tenantId, parsed.workerFence, this.#activationPayload);
+      if (clock.monotonicNow() >= reservationDeadlineMono)
+        throw new Error("Scratch activation expired before commit");
+    }).immediate();
+  }
+
+  #live(
+    grant: r<IngestSocketGrant>,
+    deadline: number,
+    wall: number,
+    mono: number,
+  ): boolean {
+    const activation = this.#activation;
+    if (
+      !Number.isSafeInteger(wall) ||
+      wall < 0 ||
+      !Number.isFinite(mono) ||
+      mono < 0 ||
+      !Number.isFinite(deadline) ||
+      mono >= Math.min(deadline, this.#deadline) ||
+      grant.reservationId !== activation.reservationId ||
+      grant.scope.actorId !== activation.tenantId ||
+      grant.workerFence !== activation.workerFence ||
+      grant.reservationUntil !== activation.reservationUntil ||
+      ingestResourceKey(grant.resource) !==
+        ingestResourceKey(activation.resource)
+    )
+      return false;
+    const row = this.#db
+      .query<{ activation_payload: string }, [string, number]>(
+        `SELECT activation.activation_payload FROM scratch_worker_activation AS activation
+       JOIN scratch_reservation AS reservation ON reservation.id=activation.id
+       WHERE reservation.id=1 AND reservation.tenant_id=? AND reservation.worker_fence=? AND reservation.state='active'`,
+      )
+      .get(activation.tenantId, activation.workerFence);
+    return row?.activation_payload === this.#activationPayload;
+  }
+
+  acquire(
+    grant: r<IngestSocketGrant>,
+    operationId: string,
+    socketDeadlineMono: number,
+  ): IngestServerFrame {
+    IngestSocketGrant.assert(grant);
+    OpaqueId.assert(operationId);
+    const scopePayload = JSON.stringify(grant.scope);
+    const identity: AuthenticatedDevice = {
+      tenantId: grant.scope.actorId,
+      deviceId: grant.scope.registrationId,
+      sessionId: grant.scope.sessionId,
+      workerFence: grant.workerFence,
+    };
+    let winning: LiveLease | undefined;
+    try {
+      const result = this.#db
+        .transaction((): IngestServerFrame => {
+          const wall = this.#clock.wallNow();
+          const mono = this.#clock.monotonicNow();
+          if (!this.#live(grant, socketDeadlineMono, wall, mono))
+            return { kind: "reservation_unavailable" };
+          const prior = this.#db
+            .query<
+              {
+                reservation_id: string;
+                scope_payload: string;
+                worker_fence: number;
+                lease_id: string;
+                generation: number;
+                expires_at_ms: number;
+              },
+              [string]
+            >("SELECT * FROM scratch_lease_operations WHERE operation_id=?")
+            .get(operationId);
+          if (prior !== null) {
+            if (
+              prior.reservation_id !== grant.reservationId ||
+              prior.scope_payload !== scopePayload ||
+              prior.worker_fence !== grant.workerFence
+            )
+              return { kind: "operation_conflict" };
+            const held = this.#leases.get(prior.lease_id);
+            if (
+              held === undefined ||
+              held.scopePayload !== scopePayload ||
+              held.lease.generation !== prior.generation ||
+              held.lease.expiresAtMs !== prior.expires_at_ms ||
+              !currentLease(this.#db, identity, held.lease, wall)
+            )
+              return { kind: "lease_expired" };
+            const remainingMs = Math.floor(
+              Math.min(held.deadline, this.#deadline, socketDeadlineMono) -
+                this.#clock.monotonicNow(),
+            );
+            if (remainingMs <= 0) return { kind: "lease_expired" };
+            return {
+              kind: "lease",
+              lease: {
+                leaseId: held.lease.leaseId,
+                generation: held.lease.generation,
+                remainingMs,
+              },
+            };
+          }
+          const count = this.#db
+            .query<{ count: number }, []>(
+              "SELECT count(*) AS count FROM scratch_lease_operations",
+            )
+            .get();
+          if (count === null || count.count >= 64)
+            return { kind: "attempts_exhausted" };
+          const chat = grant.scope.chat;
+          const occupied = this.#db
+            .query<
+              { lease_id: string; generation: number },
+              [string, string, string, string, string]
+            >(
+              "SELECT lease_id,generation FROM chat_upload_leases WHERE tenant_id=? AND network=? AND account_id=? AND realm_id=? AND conversation_id=?",
+            )
+            .get(
+              identity.tenantId,
+              chat.network,
+              chat.accountId,
+              chat.realmId ?? "",
+              chat.conversationId,
+            );
+          if (occupied !== null) {
+            const held = this.#leases.get(occupied.lease_id);
+            if (
+              held === undefined ||
+              held.lease.generation !== occupied.generation
+            )
+              return { kind: "reservation_unavailable" };
+            if (held.deadline > mono) return { kind: "chat_upload_locked" };
+          }
+          const duration = Math.floor(
+            Math.min(30_000, this.#deadline - mono, socketDeadlineMono - mono),
+          );
+          if (duration <= 0) return { kind: "reservation_unavailable" };
+          const acquired = acquireChatLease(
+            this.#db,
+            identity,
+            chat,
+            wall,
+            duration,
+          );
+          if (acquired.kind !== "acquired") return acquired;
+          this.#db
+            .query<
+              unknown,
+              [string, string, string, number, string, number, number, number]
+            >(
+              `INSERT INTO scratch_lease_operations(operation_id,reservation_id,scope_payload,worker_fence,lease_id,generation,expires_at_ms,acquired_at_ms)
+           VALUES(?,?,?,?,?,?,?,?)`,
+            )
+            .run(
+              operationId,
+              grant.reservationId,
+              scopePayload,
+              grant.workerFence,
+              acquired.lease.leaseId,
+              acquired.lease.generation,
+              acquired.lease.expiresAtMs,
+              wall,
+            );
+          const deadline = mono + duration;
+          const finalWall = this.#clock.wallNow();
+          const finalMono = this.#clock.monotonicNow();
+          const remainingMs = Math.floor(deadline - finalMono);
+          if (
+            remainingMs <= 0 ||
+            !this.#live(grant, socketDeadlineMono, finalWall, finalMono) ||
+            !currentLease(this.#db, identity, acquired.lease, finalWall)
+          )
+            throw new ScratchDenial("lease_expired");
+          winning = {
+            lease: { ...acquired.lease, chat: { ...chat } },
+            scopePayload,
+            deadline,
+          };
+          return {
+            kind: "lease",
+            lease: {
+              leaseId: acquired.lease.leaseId,
+              generation: acquired.lease.generation,
+              remainingMs,
+            },
+          };
+        })
+        .immediate();
+      if (winning !== undefined)
+        this.#leases.set(winning.lease.leaseId, winning);
+      return result;
+    } catch (error: unknown) {
+      if (error instanceof ScratchDenial) return { kind: error.kind };
+      throw error;
+    }
+  }
+
+  leaseRemaining(
+    grant: r<IngestSocketGrant>,
+    leaseId: string,
+    generation: number,
+    socketDeadlineMono: number,
+  ): number {
+    const held = this.#leases.get(leaseId);
+    const wall = this.#clock.wallNow();
+    const mono = this.#clock.monotonicNow();
+    const identity: AuthenticatedDevice = {
+      tenantId: grant.scope.actorId,
+      deviceId: grant.scope.registrationId,
+      sessionId: grant.scope.sessionId,
+      workerFence: grant.workerFence,
+    };
+    if (
+      held === undefined ||
+      held.lease.generation !== generation ||
+      held.scopePayload !== JSON.stringify(grant.scope) ||
+      !this.#live(grant, socketDeadlineMono, wall, mono) ||
+      !currentLease(this.#db, identity, held.lease, wall)
+    )
+      return 0;
+    return Math.max(
+      0,
+      Math.floor(
+        Math.min(held.deadline, this.#deadline, socketDeadlineMono) - mono,
+      ),
+    );
+  }
+
+  stage(
+    admission: r<StageAdmission>,
+    bytes: r<Uint8Array>,
+    stageDeadlineMono: number,
+  ): IngestServerFrame {
+    const { grant, declaration } = StageAdmission.assert(admission);
+    if (
+      bytes.byteLength !== declaration.bodyBytes ||
+      createHash("sha256").update(bytes).digest("hex") !==
+        declaration.bodySha256
+    )
+      return { kind: "invalid_payload" };
+    let body: UploadObservationBody;
+    try {
+      body = UploadObservationBody.assert(
+        JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+      );
+    } catch {
+      return { kind: "invalid_payload" };
+    }
+    if (
+      body.connectionId !== grant.scope.connectionId ||
+      body.connectionGeneration !== grant.scope.connectionGeneration ||
+      canonicalChatKey(body.chat) !== canonicalChatKey(grant.scope.chat) ||
+      body.observations.length !== declaration.observationCount ||
+      body.after !== declaration.subsetAfter ||
+      body.through !== declaration.subsetThrough ||
+      BigInt(declaration.windowAfter) > BigInt(declaration.subsetAfter) ||
+      BigInt(declaration.subsetAfter) >= BigInt(declaration.subsetThrough) ||
+      BigInt(declaration.subsetThrough) > BigInt(declaration.windowThrough)
+    )
+      return { kind: "invalid_payload" };
+    const { operationId, ...batchDeclaration } = declaration;
+    const admissionPayload = JSON.stringify([
+      grant,
+      operationId,
+      batchDeclaration,
+    ]);
+    const batchDeclarationPayload = JSON.stringify(batchDeclaration);
+    const identity: AuthenticatedDevice = {
+      tenantId: grant.scope.actorId,
+      deviceId: grant.scope.registrationId,
+      sessionId: grant.scope.sessionId,
+      workerFence: grant.workerFence,
+    };
+    const held = this.#leases.get(declaration.leaseId);
+    if (
+      held === undefined ||
+      held.lease.generation !== declaration.leaseGeneration ||
+      held.scopePayload !== JSON.stringify(grant.scope)
+    )
+      return { kind: "lease_expired" };
+    const binding: UploadBinding = {
+      batchId: declaration.batchId,
+      connectionId: grant.scope.connectionId,
+      connectionGeneration: grant.scope.connectionGeneration,
+      chat: { ...grant.scope.chat },
+      leaseId: declaration.leaseId,
+      leaseGeneration: declaration.leaseGeneration,
+      workerFence: grant.workerFence,
+      declaredBytes: declaration.bodyBytes,
+    };
+    let deadline = Math.min(stageDeadlineMono, held.deadline, this.#deadline);
+    if (
+      !this.#live(
+        grant,
+        deadline,
+        this.#clock.wallNow(),
+        this.#clock.monotonicNow(),
+      )
+    )
+      return { kind: "lease_expired" };
+    try {
+      return this.#db
+        .transaction((): IngestServerFrame => {
+          const wall = this.#clock.wallNow();
+          const mono = this.#clock.monotonicNow();
+          if (
+            !this.#live(grant, deadline, wall, mono) ||
+            !currentLease(this.#db, identity, held.lease, wall)
+          )
+            return { kind: "lease_expired" };
+          const prior = this.#db
+            .query<
+              {
+                tenant_id: string;
+                batch_id: string;
+                admission_payload: string;
+                deadline_monotonic_ms: number;
+              },
+              [string]
+            >(
+              "SELECT tenant_id,batch_id,admission_payload,deadline_monotonic_ms FROM scratch_stage_claims WHERE id=?",
+            )
+            .get(admission.claimId);
+          if (prior !== null) {
+            if (
+              prior.tenant_id !== identity.tenantId ||
+              prior.batch_id !== declaration.batchId ||
+              prior.admission_payload !== admissionPayload
+            )
+              return { kind: "operation_conflict" };
+            deadline = Math.min(deadline, prior.deadline_monotonic_ms);
+            if (deadline <= mono) return { kind: "lease_expired" };
+          } else {
+            const count = this.#db
+              .query<{ count: number }, []>(
+                "SELECT count(*) AS count FROM scratch_stage_claims",
+              )
+              .get();
+            if (count === null || count.count >= 64)
+              return { kind: "attempts_exhausted" };
+          }
+          const previousBatch = this.#db
+            .query<{ batch_declaration_payload: string }, [string, string]>(
+              "SELECT batch_declaration_payload FROM scratch_stage_claims WHERE tenant_id=? AND batch_id=? LIMIT 1",
+            )
+            .get(identity.tenantId, declaration.batchId);
+          if (
+            previousBatch !== null &&
+            previousBatch.batch_declaration_payload !== batchDeclarationPayload
+          )
+            return { kind: "batch_conflict" };
+          const staged = admitStagedBatch(
+            this.#db,
+            identity,
+            held.lease,
+            binding,
+            bytes,
+            "UTC",
+            wall,
+          );
+          if (staged !== "admitted" && staged !== "duplicate")
+            return {
+              kind: staged === "stale_lease" ? "lease_expired" : staged,
+            };
+          if (staged === "duplicate" && previousBatch === null)
+            return { kind: "reupload_required" };
+          if (prior === null)
+            this.#db
+              .query<
+                unknown,
+                [
+                  string,
+                  string,
+                  string,
+                  string,
+                  string,
+                  string,
+                  string,
+                  string,
+                  string,
+                  number,
+                  number,
+                  number,
+                  number,
+                ]
+              >(
+                `INSERT INTO scratch_stage_claims(id,tenant_id,batch_id,reservation_id,grant_id,socket_id,admission_payload,batch_declaration_payload,
+           body_sha256,body_bytes,observation_count,deadline_monotonic_ms,staged_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+              )
+              .run(
+                admission.claimId,
+                identity.tenantId,
+                declaration.batchId,
+                grant.reservationId,
+                grant.grantId,
+                grant.socketId,
+                admissionPayload,
+                batchDeclarationPayload,
+                declaration.bodySha256,
+                declaration.bodyBytes,
+                declaration.observationCount,
+                deadline,
+                wall,
+              );
+          const finalWall = this.#clock.wallNow();
+          const finalMono = this.#clock.monotonicNow();
+          if (
+            !this.#live(grant, deadline, finalWall, finalMono) ||
+            !currentLease(this.#db, identity, held.lease, finalWall)
+          )
+            throw new ScratchDenial("lease_expired");
+          return {
+            kind: "received",
+            batchId: declaration.batchId,
+            workerFence: grant.workerFence,
+            reservationUntil: grant.reservationUntil,
+          };
+        })
+        .immediate();
+    } catch (error: unknown) {
+      if (error instanceof ScratchDenial) return { kind: error.kind };
+      throw error;
+    }
+  }
+
+  release(
+    grant: r<IngestSocketGrant>,
+    leaseId: string,
+    generation: number,
+    socketDeadlineMono: number,
+  ): boolean {
+    const held = this.#leases.get(leaseId);
+    if (
+      held === undefined ||
+      held.lease.generation !== generation ||
+      held.scopePayload !== JSON.stringify(grant.scope)
+    )
+      return false;
+    const identity: AuthenticatedDevice = {
+      tenantId: grant.scope.actorId,
+      deviceId: grant.scope.registrationId,
+      sessionId: grant.scope.sessionId,
+      workerFence: grant.workerFence,
+    };
+    let releasedAt = 0;
+    try {
+      const released = this.#db
+        .transaction((): boolean => {
+          const wall = this.#clock.wallNow();
+          const mono = this.#clock.monotonicNow();
+          if (
+            !this.#live(grant, socketDeadlineMono, wall, mono) ||
+            held.deadline <= mono ||
+            !releaseChatLease(this.#db, identity, held.lease, wall)
+          )
+            return false;
+          if (
+            !this.#live(
+              grant,
+              socketDeadlineMono,
+              this.#clock.wallNow(),
+              this.#clock.monotonicNow(),
+            )
+          )
+            throw new ScratchDenial("lease_expired");
+          releasedAt = mono;
+          return true;
+        })
+        .immediate();
+      if (released) held.deadline = Math.min(held.deadline, releasedAt);
+      return released;
+    } catch (error: unknown) {
+      if (error instanceof ScratchDenial) return false;
+      throw error;
+    }
+  }
+}
 
 function activeReservation(
   db: r<Database>,

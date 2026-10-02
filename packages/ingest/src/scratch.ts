@@ -10,11 +10,12 @@ export function openScratchDatabase(
   try {
     db.exec("PRAGMA busy_timeout = 1000");
     db.exec("PRAGMA foreign_keys = ON");
+    db.exec("PRAGMA temp_store = MEMORY");
     db.transaction((): void => {
       const version = db
         .query<{ user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      if (version !== 0 && version !== 3) {
+      if (version !== 0 && version !== 3 && version !== 4) {
         throw new Error("Unsupported scratch schema version");
       }
       if (version === 0) {
@@ -64,7 +65,18 @@ export function openScratchDatabase(
             "utf8",
           ),
         );
-        db.exec("PRAGMA user_version = 3");
+      }
+      if (version !== 4) {
+        db.exec(
+          readFileSync(
+            new URL(
+              "../migrations/004-authenticated-staging.sql",
+              import.meta.url,
+            ),
+            "utf8",
+          ),
+        );
+        db.exec("PRAGMA user_version = 4");
       }
       if (existing === null) {
         db.query<unknown, [string, number]>(

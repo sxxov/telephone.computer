@@ -1,7 +1,11 @@
+import "./expo-fetch-mock.js";
+
 import { expect, test } from "bun:test";
 
-import { registerIngestDevice } from "../../messenger/src/data/control.js";
 import type { CookieClient } from "../../messenger/src/data/control.js";
+
+const { registerIngestDevice } =
+  await import("../../messenger/src/data/control.js");
 
 type FetchCall = {
   url: string;

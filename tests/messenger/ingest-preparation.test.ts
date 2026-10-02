@@ -1,3 +1,5 @@
+import "./expo-fetch-mock.js";
+
 import { expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +26,8 @@ import {
 } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";
 import { createControlHandler } from "../../packages/control/src/http.js";
+import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";
+import { createTursoProvider } from "../../packages/control/src/turso.js";
 import {
   claimTenantProvisioning,
   recordTenantProvisioningCreateDispatched,
@@ -107,6 +111,14 @@ const cryptoModule = realpathSync(
 const expoModule = realpathSync(
   join(repository, "messenger/node_modules/expo/src/Expo.ts"),
 );
+const expoFetchModule = realpathSync(
+  Bun.resolveSync(
+    "expo/fetch",
+    fileURLToPath(
+      new URL("../../messenger/src/data/control.ts", import.meta.url),
+    ),
+  ),
+);
 
 async function fixture(): Promise<Fixture> {
   const directory = mkdtempSync(join("/private/tmp", "telephone-preparation-"));
@@ -123,7 +135,27 @@ async function fixture(): Promise<Fixture> {
     },
   );
   const service = new GroupService(db);
-  const handle = createControlHandler(auth, db, service);
+  const turso = {
+    organization: "synthetic-control-org",
+    group: "synthetic-control-group",
+    managementToken: "synthetic-management-token",
+  };
+  const ingest = new IngestReservationService(
+    db,
+    createTursoProvider(turso, async () => {
+      throw new Error("Unexpected synthetic Turso provider request");
+    }),
+    turso,
+    "synthetic-ingest-rpc-master-secret-with-32-characters",
+    async () => {
+      throw new Error("Unexpected owner database open in empty inventory test");
+    },
+    async () => {
+      throw new Error("Unexpected ingest worker RPC in empty inventory test");
+    },
+    "http://localhost:8080",
+  );
+  const handle = createControlHandler(auth, db, service, ingest);
   const requests: HttpObservation[] = [];
   const server = Bun.serve({
     hostname: "127.0.0.1",
@@ -186,6 +218,7 @@ async function fixture(): Promise<Fixture> {
     tenantDatabases,
     async cleanup(): Promise<void> {
       await server.stop();
+      await ingest.close();
       for (const tenantDb of tenantDatabases) await tenantDb.destroy();
       await db.destroy();
       rmSync(directory, { recursive: true, force: true });
@@ -362,6 +395,7 @@ const nativePath = process.env.PREP_NATIVE_STATE!;
 const secureStoreSpecifier = process.env.PREP_SECURE_MODULE!;
 const cryptoSpecifier = process.env.PREP_CRYPTO_MODULE!;
 const expoSpecifier = process.env.PREP_EXPO_MODULE!;
+const expoFetchSpecifier = process.env.PREP_EXPO_FETCH_MODULE!;
 const ingestSpecifier = process.env.PREP_INGEST_MODULE!;
 const events: string[] = [];
 const nativeCalls: Array<{ method: string; args: unknown[] }> = [];
@@ -450,6 +484,10 @@ const native = {
 mock.module(secureStoreSpecifier, () => secureStore);
 mock.module(cryptoSpecifier, () => crypto);
 mock.module(expoSpecifier, () => ({ requireNativeModule: () => native }));
+mock.module(expoFetchSpecifier, () => ({
+  fetch: (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    globalThis.fetch(input, init),
+}));
 const { preparePaidChat } = await import(ingestSpecifier);
 
 test("real composition scenario", async () => {
@@ -631,6 +669,7 @@ async function runWorker(
           PREP_SECURE_MODULE: secureStoreModule,
           PREP_CRYPTO_MODULE: cryptoModule,
           PREP_EXPO_MODULE: expoModule,
+          PREP_EXPO_FETCH_MODULE: expoFetchModule,
           PREP_INGEST_MODULE: ingestModule,
         },
         stdout: "inherit",

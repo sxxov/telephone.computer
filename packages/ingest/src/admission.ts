@@ -86,10 +86,14 @@ export function decodeStagingBody(
         : sourcePartKey(observation.source),
       "revisionId" in observation.source ? observation.source.revisionId : null,
     ]);
-    if (eventIds.has(observation.eventId) || partRevisions.has(partRevision)) {
+    const eventIdentity = JSON.stringify([
+      observation.kind,
+      observation.eventId,
+    ]);
+    if (eventIds.has(eventIdentity) || partRevisions.has(partRevision)) {
       return null;
     }
-    eventIds.add(observation.eventId);
+    eventIds.add(eventIdentity);
     partRevisions.add(partRevision);
     const partitionDay =
       observation.kind === "message"

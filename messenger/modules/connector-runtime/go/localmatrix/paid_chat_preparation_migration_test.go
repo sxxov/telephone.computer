@@ -44,7 +44,7 @@ func TestPaidChatPreparationMigrationPreservesSchemaNineAndConstrainsRows(t *tes
 	if store.ConnectionID() != legacyConnectionID {
 		t.Fatalf("connection identity changed: %q", store.ConnectionID())
 	}
-	assertSchemaTenPreserved(t, ctx, db, before, 1)
+	assertSchemaElevenPreserved(t, ctx, db, before, 1)
 	var migrated UploadWindow
 	if err := db.QueryRowContext(ctx, `SELECT window_id,connection_id,network,account_id,link_epoch,after_sequence,
 		through_sequence,member_count,identity_digest,closed_at FROM local_upload_window WHERE window_id=?`, window.ID).Scan(
@@ -155,12 +155,12 @@ func TestPaidChatPreparationMigrationPreservesSchemaNineAndConstrainsRows(t *tes
 	db.SetMaxOpenConns(1)
 	store, err = NewStore(ctx, db)
 	if err != nil {
-		t.Fatalf("reopen schema 10: %v", err)
+		t.Fatalf("reopen schema 11: %v", err)
 	}
 	if store.ConnectionID() != legacyConnectionID {
 		t.Fatalf("connection identity changed after restart: %q", store.ConnectionID())
 	}
-	assertSchemaTenPreserved(t, ctx, db, before, 1)
+	assertSchemaElevenPreserved(t, ctx, db, before, 1)
 	var members int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_paid_prep_member WHERE scope_id=? AND window_id=?`, scopeID, window.ID).Scan(&members); err != nil || members != 1 {
 		t.Fatalf("preparation member count after restart=%d, %v; want 1", members, err)

@@ -11,6 +11,7 @@ import { controlIngestDevicesMigration } from "../migrations/control/008-ingest-
 import { controlSourceTimePrecisionMigration } from "../migrations/control/009-source-time-precision.js";
 import { controlSourceLinksMigration } from "../migrations/control/010-source-links.js";
 import { controlSourceCacheRejectionMigration } from "../migrations/control/011-source-cache-rejection.js";
+import { controlIngestReservationsMigration } from "../migrations/control/012-ingest-reservations.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -20,6 +21,7 @@ import { tenantMemoryCalendarMigration } from "../migrations/tenant/006-memory-c
 import { tenantProcessingOutcomesMigration } from "../migrations/tenant/007-processing-outcomes.js";
 import { tenantSourceTimePrecisionMigration } from "../migrations/tenant/008-source-time-precision.js";
 import { tenantSourceChangeRejectionsMigration } from "../migrations/tenant/009-source-change-rejections.js";
+import { tenantIngestFenceClaimsMigration } from "../migrations/tenant/010-ingest-fence-claims.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -40,6 +42,7 @@ export async function migrateTenant(
           "007-processing-outcomes": tenantProcessingOutcomesMigration,
           "008-source-time-precision": tenantSourceTimePrecisionMigration,
           "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
+          "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
         };
       },
     },
@@ -66,6 +69,7 @@ export async function migrateControl(
           "009-source-time-precision": controlSourceTimePrecisionMigration,
           "010-source-links": controlSourceLinksMigration,
           "011-source-cache-rejection": controlSourceCacheRejectionMigration,
+          "012-ingest-reservations": controlIngestReservationsMigration,
         };
       },
     },

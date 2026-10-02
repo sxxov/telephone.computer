@@ -68,7 +68,9 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		legacyDB.Close()
 		t.Fatalf("prepare v7 lineage shape: %v", err)
 	}
-	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
+	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE IF EXISTS local_paid_upload_member; DROP TABLE IF EXISTS local_paid_upload_batch;
+		ALTER TABLE local_paid_prep_member DROP COLUMN upload_disposition;
+		DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v7 upload-window shape: %v", err)
 	}
@@ -93,8 +95,8 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 10 {
-		t.Fatalf("local schema version = %d, %v; want 10", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 11 {
+		t.Fatalf("local schema version = %d, %v; want 11", version, err)
 	}
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
@@ -161,7 +163,9 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 		legacyDB.Close()
 		t.Fatalf("prepare v4 link-lineage table shape: %v", err)
 	}
-	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
+	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE IF EXISTS local_paid_upload_member; DROP TABLE IF EXISTS local_paid_upload_batch;
+		ALTER TABLE local_paid_prep_member DROP COLUMN upload_disposition;
+		DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v4 upload-window shape: %v", err)
 	}
@@ -176,8 +180,8 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 10 {
-		t.Fatalf("migrated local schema version = %d, %v; want 10", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 11 {
+		t.Fatalf("migrated local schema version = %d, %v; want 11", version, err)
 	}
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
 	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {

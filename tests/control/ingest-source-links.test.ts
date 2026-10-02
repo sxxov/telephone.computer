@@ -22,6 +22,8 @@ import {
 } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";
 import { createControlHandler } from "../../packages/control/src/http.js";
+import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";
+import { createTursoProvider } from "../../packages/control/src/turso.js";
 import {
   claimTenantProvisioning,
   recordTenantProvisioningCreateDispatched,
@@ -63,17 +65,20 @@ interface ReadyOwner {
 
 const databases: Kysely<ControlSchema>[] = [];
 const tenantDatabases: Kysely<TenantSchema>[] = [];
+const ingests: IngestReservationService[] = [];
 const directories: string[] = [];
 const servers: ReturnType<typeof Bun.serve>[] = [];
 
 afterEach(async () => {
   for (const server of servers) await server.stop();
+  for (const ingest of ingests) await ingest.close();
   for (const db of tenantDatabases) await db.destroy();
   for (const db of databases) await db.destroy();
   for (const directory of directories) {
     rmSync(directory, { recursive: true, force: true });
   }
   servers.length = 0;
+  ingests.length = 0;
   tenantDatabases.length = 0;
   databases.length = 0;
   directories.length = 0;
@@ -97,7 +102,28 @@ async function fixture(): Promise<Fixture> {
     },
   );
   const service = new GroupService(db);
-  const handle = createControlHandler(auth, db, service);
+  const turso = {
+    organization: "synthetic-control-org",
+    group: "synthetic-control-group",
+    managementToken: "synthetic-management-token",
+  };
+  const ingest = new IngestReservationService(
+    db,
+    createTursoProvider(turso, async () => {
+      throw new Error("Unexpected synthetic Turso provider request");
+    }),
+    turso,
+    "synthetic-ingest-rpc-master-secret-with-32-characters",
+    async () => {
+      throw new Error("Unexpected owner database open in empty inventory test");
+    },
+    async () => {
+      throw new Error("Unexpected ingest worker RPC in empty inventory test");
+    },
+    "http://localhost:8080",
+  );
+  ingests.push(ingest);
+  const handle = createControlHandler(auth, db, service, ingest);
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,

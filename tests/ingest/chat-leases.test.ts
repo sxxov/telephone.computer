@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -350,23 +350,33 @@ describe("scratch chat upload leases", () => {
     db.close();
     const contender = join(import.meta.dir, "lease-contender.ts");
     const startAt = String(Date.now() + 500);
-    const children = ["phone-a", "phone-b"].map((deviceId) =>
-      Bun.spawn([process.execPath, contender, path, deviceId, startAt], {
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
+    const children = ["phone-a", "phone-b"].map((deviceId) => {
+      const resultPath = join(dir, `${deviceId}.result`);
+      return {
+        deviceId,
+        resultPath,
+        child: Bun.spawn(
+          [process.execPath, contender, path, deviceId, startAt, resultPath],
+          {
+            stdout: "ignore",
+            stderr: "pipe",
+          },
+        ),
+      };
+    });
     const outcomes = await Promise.all(
-      children.map(async (child: r<(typeof children)[number]>) => {
-        const [exit, stdout, stderr] = await Promise.all([
-          child.exited,
-          new Response(child.stdout).text(),
-          new Response(child.stderr).text(),
-        ]);
-        expect(stderr).toBe("");
-        expect(exit).toBe(0);
-        return stdout;
-      }),
+      children.map(
+        async ({ child, resultPath }: r<(typeof children)[number]>) => {
+          const [exit, stderr] = await Promise.all([
+            child.exited,
+            new Response(child.stderr).text(),
+          ]);
+          expect(stderr).toBe("");
+          expect(exit).toBe(0);
+          if (exit !== 0) throw new Error(`Lease contender exited ${exit}`);
+          return readFileSync(resultPath, "utf8");
+        },
+      ),
     );
     expect(outcomes.sort()).toEqual(["acquired", "chat_upload_locked"]);
     const verify = new Database(path);

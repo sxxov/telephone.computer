@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./upload": {
+      "types": "./dist/upload.d.ts",
+      "default": "./dist/upload.js"
+    },
     "./source": {
       "types": "./dist/source.d.ts",
       "default": "./dist/source.js"

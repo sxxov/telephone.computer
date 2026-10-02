@@ -15,6 +15,23 @@ interface ConnectorRuntimeNative {
     scope: string,
     expectedAfterSequence: string,
   ): Promise<string>;
+  readPaidChatUpload(
+    connectionId: string,
+    generation: string,
+    scope: string,
+    windowId: string,
+    subsetAfter: string,
+    transport: string,
+  ): Promise<string>;
+  recordPaidChatUploadResult(
+    connectionId: string,
+    generation: string,
+    scope: string,
+    batchId: string,
+    bodySha256: string,
+    transport: string,
+    result: string,
+  ): Promise<void>;
   readEvents(
     network: string,
     connectionId: string,

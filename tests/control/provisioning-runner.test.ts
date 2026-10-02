@@ -32,6 +32,7 @@ import {
 } from "../../packages/storage/src/migrate.js";
 import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migrations/tenant/008-source-time-precision.js";
 import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/migrations/tenant/009-source-change-rejections.js";
+import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
@@ -54,6 +55,11 @@ const tenantMigrationsThrough008: Record<string, Migration> = {
 const tenantMigrationsThrough009: Record<string, Migration> = {
   ...tenantMigrationsThrough008,
   "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
+};
+
+const tenantMigrationsThrough010: Record<string, Migration> = {
+  ...tenantMigrationsThrough009,
+  "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
 };
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
@@ -396,6 +402,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       "007-processing-outcomes",
       "008-source-time-precision",
       "009-source-change-rejections",
+      "010-ingest-fence-claims",
     ]);
   } finally {
     await activatedTenant.destroy();
@@ -415,10 +422,10 @@ test("new tenant resource is created, verified, migrated and activated", async (
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 9 });
+  ).toEqual({ schema_version: 10 });
 });
 
-test("physical eight-migration tenant is refused until the normal ninth migration runs", async () => {
+test("physical eight-migration tenant is refused until the current migration manifest runs", async () => {
   const fixture = await openFixture();
   const tenantDb = await openTenantDatabase(
     `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
@@ -472,11 +479,20 @@ test("physical eight-migration tenant is refused until the normal ninth migratio
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough009;
+        return tenantMigrationsThrough010;
       },
     },
   }).migrateDown();
   if (migrationNames.error !== undefined) throw migrationNames.error;
+  const ninthDown = await new Migrator({
+    db: tenantDb,
+    provider: {
+      async getMigrations() {
+        return tenantMigrationsThrough010;
+      },
+    },
+  }).migrateDown();
+  if (ninthDown.error !== undefined) throw ninthDown.error;
   expect(
     (
       await sql<{ name: string }>`SELECT name FROM kysely_migration
@@ -512,7 +528,181 @@ test("physical eight-migration tenant is refused until the normal ninth migratio
       .select(["ready", "schema_version"])
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ ready: 1, schema_version: 9 });
+  ).toEqual({ ready: 1, schema_version: 10 });
+});
+
+test("physical nine-migration tenant is refused until the normal tenth migration runs", async () => {
+  const fixture = await openFixture();
+  const tenantDb = await openTenantDatabase(
+    `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
+  );
+  tenantDatabases.push(tenantDb);
+  await migrateTenant(tenantDb);
+  await claimTenantIdentity(tenantDb, "tenant-a", providerDatabase.name);
+
+  const acquired = await claimTenantProvisioning(
+    fixture.controlDb,
+    "tenant-a",
+    "operation-a",
+    1,
+    "org-a",
+    "default",
+    "readiness-claim-010",
+    now,
+  );
+  if (acquired.kind !== "claimed") throw new Error("Claim was not acquired");
+  const dispatched = await recordTenantProvisioningCreateDispatched(
+    fixture.controlDb,
+    acquired.claim,
+    now,
+  );
+  if (dispatched.kind !== "updated") {
+    throw new Error("Provisioning create was not dispatched");
+  }
+  const receipted = await recordTenantProvisioningReceipt(
+    fixture.controlDb,
+    dispatched.claim,
+    {
+      databaseId: providerDatabase.id,
+      databaseName: providerDatabase.name,
+      hostname: providerDatabase.hostname,
+      organizationId: "org-a",
+      groupName: "default",
+    },
+    now,
+  );
+  if (receipted.kind !== "updated") {
+    throw new Error("Provisioning receipt was not recorded");
+  }
+
+  const down = await new Migrator({
+    db: tenantDb,
+    provider: {
+      async getMigrations() {
+        return tenantMigrationsThrough010;
+      },
+    },
+  }).migrateDown();
+  if (down.error !== undefined) throw down.error;
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM kysely_migration
+        ORDER BY name`.execute(tenantDb)
+    ).rows.map((row: r<{ name: string }>) => row.name),
+  ).toEqual([...Object.keys(tenantMigrationsThrough009)]);
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'ingest_fence_claims'`.execute(tenantDb)
+    ).rows,
+  ).toEqual([]);
+
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "schema_not_ready" });
+  await expectProvisioningUnchanged(fixture.controlDb);
+
+  await migrateTenant(tenantDb);
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM kysely_migration
+        ORDER BY name`.execute(tenantDb)
+    ).rows.map((row: r<{ name: string }>) => row.name),
+  ).toEqual([...Object.keys(tenantMigrationsThrough010)]);
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'ingest_fence_claims'`.execute(tenantDb)
+    ).rows,
+  ).toHaveLength(1);
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "activated", groupCount: 1 });
+  expect(
+    await fixture.controlDb
+      .selectFrom("tenants")
+      .select(["ready", "schema_version"])
+      .where("tenant_id", "=", "tenant-a")
+      .executeTakeFirst(),
+  ).toEqual({ ready: 1, schema_version: 10 });
+});
+
+test("readiness rejects missing or physically incompatible ingest fence claims", async () => {
+  const fixture = await openFixture();
+  const tenantDb = await openTenantDatabase(
+    `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
+  );
+  tenantDatabases.push(tenantDb);
+  await migrateTenant(tenantDb);
+  await claimTenantIdentity(tenantDb, "tenant-a", providerDatabase.name);
+
+  const acquired = await claimTenantProvisioning(
+    fixture.controlDb,
+    "tenant-a",
+    "operation-a",
+    1,
+    "org-a",
+    "default",
+    "readiness-physical-010",
+    now,
+  );
+  if (acquired.kind !== "claimed") throw new Error("Claim was not acquired");
+  const dispatched = await recordTenantProvisioningCreateDispatched(
+    fixture.controlDb,
+    acquired.claim,
+    now,
+  );
+  if (dispatched.kind !== "updated") {
+    throw new Error("Provisioning create was not dispatched");
+  }
+  const receipted = await recordTenantProvisioningReceipt(
+    fixture.controlDb,
+    dispatched.claim,
+    {
+      databaseId: providerDatabase.id,
+      databaseName: providerDatabase.name,
+      hostname: providerDatabase.hostname,
+      organizationId: "org-a",
+      groupName: "default",
+    },
+    now,
+  );
+  if (receipted.kind !== "updated") {
+    throw new Error("Provisioning receipt was not recorded");
+  }
+
+  await tenantDb.schema.dropTable("ingest_fence_claims").execute();
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "schema_not_ready" });
+  await expectProvisioningUnchanged(fixture.controlDb);
+
+  await sql`CREATE TABLE ingest_fence_claims (
+    reservation_id TEXT NOT NULL PRIMARY KEY CHECK (length(reservation_id) BETWEEN 1 AND 256),
+    tenant_id TEXT NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 256),
+    database_name TEXT NOT NULL CHECK (length(database_name) BETWEEN 1 AND 64),
+    resource_json TEXT NOT NULL CHECK (length(resource_json) BETWEEN 1 AND 4096),
+    generation INTEGER NOT NULL UNIQUE CHECK (generation BETWEEN 1 AND 9007199254740991),
+    recorded_at TEXT NOT NULL
+  )`.execute(tenantDb);
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "schema_not_ready" });
+  await expectProvisioningUnchanged(fixture.controlDb);
+
+  await tenantDb.schema.dropTable("ingest_fence_claims").execute();
+  await sql`CREATE TABLE ingest_fence_claims (
+    reservation_id TEXT NOT NULL PRIMARY KEY CHECK (length(reservation_id) BETWEEN 1 AND 256),
+    tenant_id TEXT NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 256),
+    database_name TEXT NOT NULL CHECK (length(database_name) BETWEEN 1 AND 64),
+    resource_payload TEXT NOT NULL CHECK (length(resource_payload) BETWEEN 1 AND 4096),
+    generation INTEGER NOT NULL CHECK (generation BETWEEN 1 AND 9007199254740991),
+    recorded_at TEXT NOT NULL
+  )`.execute(tenantDb);
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "schema_not_ready" });
+  await expectProvisioningUnchanged(fixture.controlDb);
 });
 
 test("lost create ACK with blank tenant identity remains ambiguous without DDL", async () => {
@@ -630,14 +820,14 @@ test("an existing resource with correct tenant identity is reconciled without cr
       await sql<{ name: string }>`SELECT name FROM kysely_migration
         ORDER BY name`.execute(local)
     ).rows.map((row: r<{ name: string }>) => row.name),
-  ).toEqual([...Object.keys(tenantMigrationsThrough009)]);
+  ).toEqual([...Object.keys(tenantMigrationsThrough010)]);
   expect(
     await fixture.controlDb
       .selectFrom("tenants")
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 9 });
+  ).toEqual({ schema_version: 10 });
 });
 
 test("wrong tenant identity is not activated", async () => {

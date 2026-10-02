@@ -1,6 +1,8 @@
+import "./expo-fetch-mock.js";
+
 import { expect, test } from "bun:test";
 
-import { createPaidGroup } from "../../messenger/src/data/control.js";
+const { createPaidGroup } = await import("../../messenger/src/data/control.js");
 
 test("group creation sends one scoped cookie and reuses exact retry body", async () => {
   const previousFetch = globalThis.fetch;

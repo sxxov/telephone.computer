@@ -85,11 +85,129 @@ func TestWhatsAppWrapperCapturesDefaultNewLoginBeforeConnectWithoutClaimingLiveA
 	source.mu.RUnlock()
 	inner, okClient := login.Client.(*wa.WhatsAppClient)
 	if !ok || !okClient || owned.login != login || owned.inner == nil || owned.inner != inner.Client ||
-		owned.accountID != string(login.ID) || owned.ownerID != string(localmatrix.OwnerID) || owned.bridgeID != "telephone-whatsapp" || owned.version == 0 {
+		owned.accountID != string(login.ID) || owned.ownerID != string(localmatrix.OwnerID) || owned.bridgeID != "telephone-whatsapp" || owned.version == 0 || owned.deviceID != 1 {
 		t.Fatalf("default loader did not capture exact login/client before connect: capture=%+v loginClient=%T err=%v", owned, login.Client, err)
 	}
-	if owned.inner.IsLoggedIn() || owned.inner.IsConnected() {
+	if owned.inner.IsLoggedIn() || owned.inner.IsConnected() || inner.Client.Store != inner.Device || inner.Device == nil || inner.Device.ID == nil || *inner.Device.ID != types.NewADJID("60123456789", 0, 1) {
 		t.Fatal("offline fixture unexpectedly has live authentication or transport")
+	}
+}
+
+func TestWhatsAppSuccessfulReloadInvalidatesFirstCaptureWithoutRecapturing(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456798")
+	source := runtime.whatsAppSource
+	source.mu.RLock()
+	first, found := source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	if !found || first.login != login || first.inner == nil {
+		t.Fatal("first unpublished login did not produce its owned capture")
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := source.LoadUserLogin(context.Background(), login); err != nil {
+			t.Fatalf("successful reload %d: %v", attempt+1, err)
+		}
+		source.mu.RLock()
+		_, exists := source.captures[string(login.ID)]
+		source.mu.RUnlock()
+		if exists {
+			t.Fatalf("reload %d recaptured a previously published account", attempt+1)
+		}
+		if _, err := source.capture(string(login.ID)); err == nil {
+			t.Fatalf("reload %d made an offline capture readable", attempt+1)
+		}
+	}
+	source.mu.RLock()
+	version := source.version
+	source.mu.RUnlock()
+	if first.version == 0 || version <= first.version {
+		t.Fatalf("reloads did not advance the owned load generation: first=%d current=%d", first.version, version)
+	}
+}
+
+func TestWhatsAppUnseenLoginWithPublishedOuterClientCannotBeCaptured(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	source := runtime.whatsAppSource
+	owner, err := runtime.bridge.GetUserByMXID(context.Background(), localmatrix.OwnerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountID := "60123456799"
+	jid := types.NewADJID(accountID, 0, 1)
+	device := source.DeviceStore.NewDevice()
+	device.ID = &jid
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{}, AccountSignature: make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
+	}
+	if err := device.Save(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	login, err := owner.NewLogin(context.Background(), &database.UserLogin{
+		ID:       networkid.UserLoginID(accountID),
+		Metadata: &waid.UserLoginMetadata{WADeviceID: uint16(jid.Device)},
+	}, &bridgev2.NewLoginParams{LoadUserLogin: source.WhatsAppConnector.LoadUserLogin})
+	if err != nil {
+		t.Fatalf("pinned NewLogin with uncaptured outer client: %v", err)
+	}
+	if login.Client == nil {
+		t.Fatal("underlying pinned load did not publish an outer client")
+	}
+	source.loadMu.Lock()
+	_, seen := source.seen[accountID]
+	source.loadMu.Unlock()
+	if seen {
+		t.Fatal("bypassed wrapper unexpectedly marked the account as seen")
+	}
+	if err := source.LoadUserLogin(context.Background(), login); err != nil {
+		t.Fatalf("wrapped reload of the already-published outer client: %v", err)
+	}
+	source.mu.RLock()
+	_, captured := source.captures[accountID]
+	source.mu.RUnlock()
+	source.loadMu.Lock()
+	_, seen = source.seen[accountID]
+	source.loadMu.Unlock()
+	if captured || !seen {
+		t.Fatalf("published outer client capture state: captured=%v seen=%v", captured, seen)
+	}
+}
+
+func TestWhatsAppDeviceMetadataForDifferentSavedJIDDoesNotCapture(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	source := runtime.whatsAppSource
+	ctx := context.Background()
+	accountID := "60123456800"
+	savedJID := types.NewADJID(accountID, 0, 1)
+	device := source.DeviceStore.NewDevice()
+	device.ID = &savedJID
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{}, AccountSignature: make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := runtime.bridge.GetUserByMXID(ctx, localmatrix.OwnerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := owner.NewLogin(ctx, &database.UserLogin{
+		ID:       networkid.UserLoginID(accountID),
+		Metadata: &waid.UserLoginMetadata{WADeviceID: 2},
+	}, nil)
+	if err != nil {
+		t.Fatalf("pinned NewLogin with unmatched device metadata: %v", err)
+	}
+	waClient, ok := login.Client.(*wa.WhatsAppClient)
+	if !ok || waClient.Device != nil || waClient.Client != nil {
+		t.Fatalf("mismatched device metadata unexpectedly resolved a saved device: client=%T", login.Client)
+	}
+	source.mu.RLock()
+	_, captured := source.captures[accountID]
+	source.mu.RUnlock()
+	if captured {
+		t.Fatal("login metadata selecting another JID published a capture")
 	}
 }
 

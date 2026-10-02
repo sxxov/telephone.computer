@@ -40,7 +40,12 @@ import {
   type RecentChatRow,
 } from "../../data/recent-chats";
 import { RecentConversation } from "../conversation/RecentConversation";
-import { preparePaidChat } from "../../data/ingest";
+import {
+  preparePaidChat,
+  uploadPaidChat,
+  type PaidChatUploadRecovery,
+} from "../../data/ingest";
+import type { LocalPaidPreparationResult } from "@telephone/contracts/connector";
 
 const LOCAL_PROFILE_ID = "device-local-profile-v1";
 const ACCOUNTS_PER_WINDOW = 6;
@@ -146,12 +151,15 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const preparationRun = useRef(0);
   const preparationRequest = useRef<AbortController | null>(null);
   const preparationInFlight = useRef<number | null>(null);
+  const uploadRecovery = useRef<PaidChatUploadRecovery | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [preparation, setPreparation] = useState<{
     scope: string;
     status: string;
     cursor: string;
     hasWindow: boolean;
+    result: Exclude<LocalPaidPreparationResult, { kind: "empty" }> | null;
+    subsetAfter: string | null;
   } | null>(null);
 
   const paidIdentity =
@@ -278,6 +286,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     preparationInFlight.current = null;
     setPreparing(false);
     setPreparation(null);
+    uploadRecovery.current = null;
     return () => {
       preparationRun.current++;
       preparationRequest.current?.abort();
@@ -577,6 +586,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       status: "Preparing local observations…",
       cursor: expectedAfterSequence,
       hasWindow: expectedAfterSequence !== "0",
+      result: preparation?.scope === expectedScope ? preparation.result : null,
+      subsetAfter:
+        preparation?.scope === expectedScope ? preparation.subsetAfter : null,
     });
     const isCurrent = (): boolean =>
       preparationRun.current === run &&
@@ -610,6 +622,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         status: `Saved preparation on this device. AI processing is unavailable. ${counts}`,
         cursor: result.cursorSequence,
         hasWindow: result.kind !== "empty",
+        result: result.kind === "empty" ? null : result,
+        subsetAfter:
+          result.kind === "empty" ? null : result.window.afterSequence,
       });
     } catch {
       if (isCurrent())
@@ -619,6 +634,12 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             "Preparation unavailable; check account and group access, then retry.",
           cursor: expectedAfterSequence,
           hasWindow: expectedAfterSequence !== "0",
+          result:
+            preparation?.scope === expectedScope ? preparation.result : null,
+          subsetAfter:
+            preparation?.scope === expectedScope
+              ? preparation.subsetAfter
+              : null,
         });
     } finally {
       if (preparationInFlight.current === run)
@@ -629,14 +650,95 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
 
   function cancelPreparation(): void {
     preparationRun.current++;
-    preparationRequest.current?.abort();
+    preparationRequest.current?.abort("cancel");
     preparationInFlight.current = null;
     setPreparing(false);
     setPreparation((previous: r<NonNullable<typeof preparation>> | null) =>
       previous === null
         ? null
-        : { ...previous, status: "Preparation cancelled" },
+        : {
+            ...previous,
+            status: "Action cancelled; local preparation is saved",
+          },
     );
+  }
+
+  async function uploadConversation(row: r<RecentChatRow>): Promise<void> {
+    const identity = props.paid;
+    const prepared = preparation;
+    if (
+      !canPrepareConversation(row) ||
+      identity === null ||
+      prepared?.scope !== preparationScope ||
+      prepared.result === null ||
+      prepared.subsetAfter === null ||
+      preparationInFlight.current !== null
+    )
+      return;
+    const run = ++preparationRun.current;
+    const expectedScope = preparationScope;
+    const controller = new AbortController();
+    preparationRequest.current = controller;
+    preparationInFlight.current = run;
+    setPreparing(true);
+    setPreparation({ ...prepared, status: "Requesting upload capacity…" });
+    const isCurrent = (): boolean =>
+      preparationRun.current === run &&
+      preparationScopeRef.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const result = await uploadPaidChat(
+        identity.client,
+        {
+          sessionId: identity.sessionId,
+          preparation: prepared.result,
+          subsetAfter: prepared.subsetAfter,
+        },
+        uploadRecovery,
+        controller.signal,
+        isCurrent,
+      );
+      if (!isCurrent()) return;
+      let status: string;
+      if (result.kind === "received")
+        status = `Temporary upload received. ${result.pending} pending · ${result.deferred} deferred. AI processing is unavailable.`;
+      else if (result.kind === "empty")
+        status = `No eligible upload subset. ${result.pending} pending · ${result.deferred} deferred.`;
+      else if (result.kind === "unreplayable")
+        status = `Saved upload cannot be replayed after a source change. ${result.pending} pending · ${result.deferred} deferred.`;
+      else if (result.kind === "ingest_pool_exhausted")
+        status = "Upload capacity unavailable; local preparation is saved.";
+      else if (result.kind === "attempts_exhausted")
+        status = "Upload attempt limit reached; local preparation is saved.";
+      else if (result.kind === "chat_upload_locked")
+        status = "This chat is uploading from another device; try later.";
+      else
+        status =
+          "Upload unavailable; check account and group access, then retry.";
+      setPreparation({
+        ...prepared,
+        status,
+        subsetAfter:
+          result.kind === "received"
+            ? result.pending > 0
+              ? result.subsetThrough
+              : null
+            : result.kind === "empty"
+              ? null
+              : prepared.subsetAfter,
+      });
+    } catch {
+      if (isCurrent())
+        setPreparation({
+          ...prepared,
+          status:
+            "Upload interrupted; local preparation is saved. Retry reuses its live upload identity.",
+        });
+    } finally {
+      if (preparationInFlight.current === run)
+        preparationInFlight.current = null;
+      if (isCurrent()) setPreparing(false);
+    }
   }
 
   async function openConversation(row: r<RecentChatRow>) {
@@ -1398,6 +1500,11 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                       preparation?.scope === preparationScope &&
                       preparation.hasWindow,
                     onPrepare: () => void prepareConversation(selectedRow),
+                    upload:
+                      preparation?.scope === preparationScope &&
+                      preparation.result !== null &&
+                      preparation.subsetAfter !== null,
+                    onUpload: () => void uploadConversation(selectedRow),
                     onCancel: cancelPreparation,
                   },
                 }

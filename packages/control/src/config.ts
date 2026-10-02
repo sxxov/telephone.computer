@@ -1,4 +1,5 @@
 import type { SMTPConfig } from "./email.js";
+import type { TursoProviderConfig } from "./turso.js";
 
 export interface ControlConfig {
   databaseUrl: string;
@@ -7,6 +8,8 @@ export interface ControlConfig {
   secret: string;
   port: number;
   smtp: SMTPConfig;
+  turso: TursoProviderConfig;
+  ingestRpcSecret: string;
 }
 
 export function readControlConfig(
@@ -81,6 +84,26 @@ export function readControlConfig(
   const secret = required("AUTH_SECRET");
   if (secret.length < 32) throw new Error("Invalid AUTH_SECRET");
 
+  const ingestRpcSecret = required("INGEST_RPC_SECRET");
+  if (
+    ingestRpcSecret.length < 32 ||
+    /[\r\n]/u.test(ingestRpcSecret) ||
+    ingestRpcSecret === secret
+  )
+    throw new Error("Invalid INGEST_RPC_SECRET");
+  const organization = required("TURSO_ORGANIZATION");
+  const group = required("TURSO_GROUP");
+  for (const slug of [organization, group]) {
+    if (slug.length > 64 || !/^[a-z0-9-]+$/.test(slug) || slug.trim() !== slug)
+      throw new Error("Invalid Turso provider scope");
+  }
+  const managementToken = required("TURSO_GROUP_API_TOKEN");
+  if (
+    managementToken.trim() !== managementToken ||
+    /[\r\n]/u.test(managementToken)
+  )
+    throw new Error("Invalid TURSO_GROUP_API_TOKEN");
+
   const port = Number(required("PORT"));
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error("Invalid PORT");
@@ -105,6 +128,8 @@ export function readControlConfig(
     baseURL: authURL.origin,
     secret,
     port,
+    ingestRpcSecret,
+    turso: { organization, group, managementToken },
     smtp: {
       host,
       port: smtpPort,

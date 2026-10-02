@@ -168,6 +168,65 @@ function insertLegacyRawRows(
   );
 }
 
+function createLegacyV3(path: r<string>): void {
+  createLegacyV0(path, "empty");
+  const db = openDatabase(path);
+  db.exec("PRAGMA foreign_keys = ON");
+  db.exec(legacyMigration("003-source-observations.sql"));
+  db.exec("PRAGMA user_version = 3");
+  const body = legacyBody;
+  insertLegacyAdmission(db, "legacy-v3-batch", body.byteLength);
+  db.query<
+    unknown,
+    [string, string, string, string, Uint8Array, number, number]
+  >(
+    `INSERT INTO staged_batch_payloads
+     (tenant_id, batch_id, connection_id, connection_generation, raw_body, byte_length, observation_count)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    identity.tenantId,
+    "legacy-v3-batch",
+    "legacy-v3-connection",
+    "legacy-v3-generation",
+    body,
+    body.byteLength,
+    1,
+  );
+  db.query<
+    unknown,
+    [
+      string,
+      string,
+      number,
+      string,
+      string,
+      string,
+      number,
+      number,
+      number,
+      string,
+    ]
+  >(
+    `INSERT INTO staged_batch_manifests
+     (tenant_id, batch_id, chunk_index, partition_day, day_basis, timezone,
+      first_index, observation_count, observed_bytes, state)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    identity.tenantId,
+    "legacy-v3-batch",
+    0,
+    "2026-09-29",
+    "provisional_source_timestamp",
+    "UTC",
+    0,
+    1,
+    body.byteLength,
+    "awaiting_normalization",
+  );
+  db.close();
+  openDatabases.pop();
+}
+
 interface LegacyState {
   userVersion: number;
   reservation: Reservation | null;
@@ -453,7 +512,7 @@ function schemaObjects(
   const objects = db
     .query<{ type: string; name: string; sql: string | null }, []>(
       `SELECT type, name, sql FROM sqlite_master
-     WHERE name IN ('scratch_reservation', 'chat_upload_leases', 'admitted_batches',
+     WHERE name LIKE 'scratch_%' OR name IN ('chat_upload_leases', 'admitted_batches',
                     'staged_batch_payloads', 'staged_batch_manifests')
      ORDER BY type, name`,
     )
@@ -463,11 +522,59 @@ function schemaObjects(
   return objects;
 }
 
-function assertVersion3(db: r<Database>): void {
+function legacyV3State(path: r<string>): {
+  reservation: Array<{
+    tenant_id: string;
+    worker_fence: number;
+    state: string;
+  }>;
+  leases: Array<Record<string, unknown>>;
+  admitted: Array<Record<string, unknown>>;
+  payloads: Array<Record<string, unknown>>;
+  manifests: Array<Record<string, unknown>>;
+} {
+  const db = openDatabase(path);
+  const state = {
+    reservation: db
+      .query<{ tenant_id: string; worker_fence: number; state: string }, []>(
+        "SELECT tenant_id, worker_fence, state FROM scratch_reservation",
+      )
+      .all(),
+    leases: db
+      .query<Record<string, unknown>, []>(
+        "SELECT * FROM chat_upload_leases ORDER BY tenant_id, network, account_id, realm_id, conversation_id",
+      )
+      .all(),
+    admitted: db
+      .query<Record<string, unknown>, []>(
+        "SELECT * FROM admitted_batches ORDER BY tenant_id, batch_id",
+      )
+      .all(),
+    payloads: db
+      .query<Record<string, unknown> & { raw_body: Uint8Array }, []>(
+        "SELECT * FROM staged_batch_payloads ORDER BY tenant_id, batch_id",
+      )
+      .all()
+      .map((row: r<Record<string, unknown> & { raw_body: Uint8Array }>) => ({
+        ...row,
+        raw_body: Array.from(row.raw_body),
+      })),
+    manifests: db
+      .query<Record<string, unknown>, []>(
+        "SELECT * FROM staged_batch_manifests ORDER BY tenant_id, batch_id, chunk_index",
+      )
+      .all(),
+  };
+  db.close();
+  openDatabases.pop();
+  return state;
+}
+
+function assertVersion4(db: r<Database>): void {
   const version = db
     .query<{ user_version: number }, []>("PRAGMA user_version")
     .get();
-  expect(version?.user_version).toBe(3);
+  expect(version?.user_version).toBe(4);
 }
 
 function leaseFor(db: r<Database>): ChatLease {
@@ -489,7 +596,7 @@ for (const occupancy of ["raw", "receipt_only", "orphan_partial"] as const) {
   });
 }
 
-test("empty legacy v0 upgrades to v3 while preserving reservation and leases", () => {
+test("empty legacy v0 upgrades to v4 while preserving reservation and leases", () => {
   const path = scratchPath();
   createLegacyV0(path, "empty");
   const before = legacyState(path);
@@ -500,7 +607,7 @@ test("empty legacy v0 upgrades to v3 while preserving reservation and leases", (
 
   const db = openScratchDatabase(path, identity.tenantId, identity.workerFence);
   openDatabases.push(db);
-  assertVersion3(db);
+  assertVersion4(db);
   const payloadColumns = db
     .query<{ name: string }, []>("PRAGMA table_info(staged_batch_payloads)")
     .all()
@@ -521,11 +628,19 @@ test("empty legacy v0 upgrades to v3 while preserving reservation and leases", (
   });
 });
 
-test("fresh scratch opens at v3", () => {
+test("fresh scratch opens at v4 with empty authenticated staging tables", () => {
   const path = scratchPath();
   const db = openScratchDatabase(path, identity.tenantId, identity.workerFence);
   openDatabases.push(db);
-  assertVersion3(db);
+  assertVersion4(db);
+  expect(db.query("PRAGMA temp_store").get()).toEqual({ temp_store: 2 });
+  for (const table of [
+    "scratch_worker_activation",
+    "scratch_lease_operations",
+    "scratch_stage_claims",
+  ]) {
+    expect(db.query(`SELECT * FROM ${table}`).all()).toEqual([]);
+  }
   expect(
     db
       .query<{ tenant_id: string; worker_fence: number; state: string }, []>(
@@ -537,6 +652,68 @@ test("fresh scratch opens at v3", () => {
     worker_fence: identity.workerFence,
     state: "active",
   });
+});
+
+test("v3 scratch migration adds authenticated staging metadata without changing legacy rows", () => {
+  const path = scratchPath();
+  createLegacyV3(path);
+  const before = legacyV3State(path);
+  const db = openScratchDatabase(path, identity.tenantId, identity.workerFence);
+  openDatabases.push(db);
+  assertVersion4(db);
+  expect(legacyV3State(path)).toEqual(before);
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  expect(
+    db
+      .query<{ table: string }, []>(
+        "PRAGMA foreign_key_list(scratch_stage_claims)",
+      )
+      .all()
+      .map((row: r<{ table: string }>) => row.table),
+  ).toContain("admitted_batches");
+  expect(
+    db.query<{ temp_store: number }, []>("PRAGMA temp_store").get()?.temp_store,
+  ).toBe(2);
+  expect(
+    db
+      .query<{ count: number }, []>(
+        "SELECT (SELECT count(*) FROM scratch_worker_activation) + (SELECT count(*) FROM scratch_lease_operations) + (SELECT count(*) FROM scratch_stage_claims) AS count",
+      )
+      .get()?.count,
+  ).toBe(0);
+
+  expect(() =>
+    db
+      .query(
+        `INSERT INTO scratch_stage_claims
+         (id, tenant_id, batch_id, reservation_id, grant_id, socket_id,
+          admission_payload, batch_declaration_payload, body_sha256, body_bytes,
+          observation_count, deadline_monotonic_ms, staged_at_ms)
+         VALUES ('orphan', 'owner-a', 'missing-batch', 'reservation-a', 'grant-a',
+          'socket-a', '{}', '{}', '${"a".repeat(64)}', 10, 1, 100, 90)`,
+      )
+      .run(),
+  ).toThrow("FOREIGN KEY constraint failed");
+  db.close();
+  openDatabases.pop();
+});
+
+test("v3 authenticated staging migration rolls back its earlier table DDL on collision", () => {
+  const path = scratchPath();
+  createLegacyV3(path);
+  const collision = openDatabase(path);
+  collision.exec(
+    "CREATE TABLE scratch_stage_claims (collision_marker TEXT NOT NULL)",
+  );
+  collision.close();
+  openDatabases.pop();
+  const before = legacyV3State(path);
+  const schemaBefore = schemaObjects(path);
+  expect(() =>
+    openScratchDatabase(path, identity.tenantId, identity.workerFence),
+  ).toThrow();
+  expect(legacyV3State(path)).toEqual(before);
+  expect(schemaObjects(path)).toEqual(schemaBefore);
 });
 
 test("failed staging DDL rolls back the earlier child-table drop", () => {
@@ -559,7 +736,7 @@ test("failed staging DDL rolls back the earlier child-table drop", () => {
   expect(schemaObjects(path)).toEqual(schemaBefore);
 });
 
-test("occupied v3 scratch reopens with exact staged state and replay", () => {
+test("occupied scratch reopens at v4 with exact staged state and replay", () => {
   const path = scratchPath();
   const db = openScratchDatabase(path, identity.tenantId, identity.workerFence);
   openDatabases.push(db);
@@ -581,7 +758,7 @@ test("occupied v3 scratch reopens with exact staged state and replay", () => {
     "admitted",
   );
   const before = currentState(path);
-  expect(before.userVersion).toBe(3);
+  expect(before.userVersion).toBe(4);
   expect(before.payloads).toHaveLength(1);
   expect(before.payloads[0]?.raw_body).toEqual(Array.from(body));
   expect(before.manifests).toHaveLength(1);
@@ -594,7 +771,7 @@ test("occupied v3 scratch reopens with exact staged state and replay", () => {
     identity.workerFence,
   );
   openDatabases.push(reopened);
-  assertVersion3(reopened);
+  assertVersion4(reopened);
   expect(currentState(path)).toEqual(before);
   expect(
     admitStagedBatch(reopened, identity, lease, binding, body, "UTC", 111),
@@ -634,11 +811,11 @@ test("future scratch schema version fails closed without changing state", () => 
   const path = scratchPath();
   createLegacyV0(path, "empty");
   const db = openDatabase(path);
-  db.exec("PRAGMA user_version = 4");
+  db.exec("PRAGMA user_version = 5");
   db.close();
   openDatabases.pop();
   const before = legacyState(path);
-  expect(before.userVersion).toBe(4);
+  expect(before.userVersion).toBe(5);
   expect(() =>
     openScratchDatabase(path, identity.tenantId, identity.workerFence),
   ).toThrow("Unsupported scratch schema version");

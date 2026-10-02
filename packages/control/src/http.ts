@@ -4,13 +4,22 @@ import {
   RegisterIngestDevice,
   RegisterIngestSourceLink,
   RegisterChatBindings,
+  ReserveIngest,
+  IssueIngestTicket,
 } from "@telephone/contracts/control";
+import {
+  CheckIngestActivation,
+  RedeemIngestTicket,
+  CheckIngestSocket,
+  AdmitIngestStage,
+} from "@telephone/contracts/ingest";
 import { OpaqueId } from "@telephone/contracts/source";
 import type { Kysely } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
 import { GroupService } from "./groups.js";
 import { registerIngestDevice } from "./ingest-devices.js";
+import { IngestReservationService } from "./ingest-reservations.js";
 
 export interface ControlAuthBoundary {
   handler(request: r<Request>): Promise<Response>;
@@ -86,9 +95,76 @@ export function createControlHandler(
   auth: r<ControlAuthBoundary>,
   db: wr<Kysely<ControlSchema>>,
   groups: r<GroupService>,
+  ingest: wr<IngestReservationService>,
 ): (request: r<Request>) => Promise<Response> {
   return async (request: r<Request>): Promise<Response> => {
     const url = new URL(request.url);
+    if (
+      url.pathname.startsWith("/internal/ingest/") &&
+      request.method === "POST"
+    ) {
+      const credential = request.headers
+        .get("Authorization")
+        ?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+      if (request.headers.has("Cookie") || credential === undefined)
+        return Response.json({ kind: "not_authorized" }, { status: 403 });
+      let body: unknown;
+      try {
+        body = await readIngestBody(request, 32_768);
+      } catch {
+        return Response.json({ kind: "invalid_payload" }, { status: 400 });
+      }
+      try {
+        if (url.pathname === "/internal/ingest/activation") {
+          const input = CheckIngestActivation.assert(body);
+          const result = await ingest.checkActivation(
+            credential,
+            input.reservationId,
+            input.workerFence,
+          );
+          return Response.json(result, {
+            status: result.kind === "activation" ? 200 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/redeem") {
+          const input = RedeemIngestTicket.assert(body);
+          const result = await ingest.redeemTicket(credential, input.ticket);
+          return Response.json(result, {
+            status: "kind" in result ? 403 : 200,
+          });
+        }
+        if (url.pathname === "/internal/ingest/socket") {
+          const input = CheckIngestSocket.assert(body);
+          const result = await ingest.authorizeSocket(
+            credential,
+            input.grantId,
+            input.socketId,
+          );
+          return Response.json(result, {
+            status: "kind" in result ? 403 : 200,
+          });
+        }
+        if (url.pathname === "/internal/ingest/stage") {
+          const input = AdmitIngestStage.assert(body);
+          const result = await ingest.authorizeStage(
+            credential,
+            input.grantId,
+            input.socketId,
+            input.declaration,
+            input.leaseRemainingMs,
+          );
+          return Response.json(result, {
+            status: "kind" in result ? 403 : 200,
+          });
+        }
+        return new Response("Not Found", { status: 404 });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { status: 409 },
+        );
+      }
+    }
     if (url.pathname.startsWith("/api/auth/")) return auth.handler(request);
     if (!url.pathname.startsWith("/v1/")) {
       return new Response("Not Found", { status: 404 });
@@ -97,6 +173,68 @@ export function createControlHandler(
     if (session === null)
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const actor = session.user.id;
+
+    if (
+      url.pathname === "/v1/ingest/reservations" &&
+      request.method === "POST"
+    ) {
+      let input: ReserveIngest;
+      try {
+        input = ReserveIngest.assert(await readIngestBody(request, 8192));
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        const result = await ingest.reserve(actor, session.session.id, input);
+        if (result.kind === "unauthorized")
+          return Response.json({ error: "unauthorized" }, { status: 401 });
+        return Response.json(result, {
+          status:
+            result.kind === "reserved"
+              ? 200
+              : result.kind === "not_authorized"
+                ? 403
+                : result.kind === "ingest_pool_exhausted"
+                  ? 503
+                  : 409,
+        });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { status: 503 },
+        );
+      }
+    }
+    if (url.pathname === "/v1/ingest/tickets" && request.method === "POST") {
+      let input: IssueIngestTicket;
+      try {
+        input = IssueIngestTicket.assert(await readIngestBody(request, 8192));
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        const result = await ingest.issueTicket(
+          actor,
+          session.session.id,
+          input,
+        );
+        if (result.kind === "unauthorized")
+          return Response.json({ error: "unauthorized" }, { status: 401 });
+        return Response.json(result, {
+          status:
+            result.kind === "ticket"
+              ? 200
+              : result.kind === "not_authorized"
+                ? 403
+                : 409,
+        });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { status: 503 },
+        );
+      }
+    }
 
     if (url.pathname === "/v1/ingest/devices" && request.method === "POST") {
       let input: RegisterIngestDevice;

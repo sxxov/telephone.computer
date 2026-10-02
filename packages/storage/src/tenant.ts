@@ -22,6 +22,14 @@ import {
 } from "./source-change.js";
 
 export interface TenantSchema {
+  ingest_fence_claims: {
+    reservation_id: string;
+    tenant_id: string;
+    database_name: string;
+    resource_payload: string;
+    generation: number;
+    recorded_at: string;
+  };
   tenant_identity: {
     id: number;
     tenant_id: string;

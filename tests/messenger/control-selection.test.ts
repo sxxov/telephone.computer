@@ -1,16 +1,16 @@
+import "./expo-fetch-mock.js";
+
 import { expect, test } from "bun:test";
 
 import {
   canonicalChatKey,
   type CanonicalChatRef,
 } from "@telephone/contracts/source";
-import {
-  changeChatSelection,
-  readChatSelectionPage,
-  registerChatBindings,
-  type CookieClient,
-} from "../../messenger/src/data/control.js";
+import { type CookieClient } from "../../messenger/src/data/control.js";
 import type { ChatSelectionPage } from "../../packages/contracts/src/control.js";
+
+const { changeChatSelection, readChatSelectionPage, registerChatBindings } =
+  await import("../../messenger/src/data/control.js");
 
 const page = {
   mode: "explicit",

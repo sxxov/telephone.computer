@@ -16,10 +16,136 @@ import {
   LocalPaidPreparationScope,
   LocalPaidPreparationResult,
   LocalPreparationCursor,
+  LocalPaidUploadResult,
+  LocalPaidUploadTransport,
+  LocalPaidUploadRecord,
 } from "@telephone/contracts/connector";
 import { OpaqueId, type SourceNetwork } from "@telephone/contracts/source";
+import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/upload";
 
 import { ConnectorRuntime } from "../../modules/connector-runtime";
+
+function samePreparationScope(
+  echo: r<LocalPaidPreparationScope>,
+  input: r<LocalPaidPreparationScope>,
+): boolean {
+  return (
+    echo.controlOrigin === input.controlOrigin &&
+    echo.actorId === input.actorId &&
+    echo.installationId === input.installationId &&
+    echo.registrationId === input.registrationId &&
+    echo.sourceLinkId === input.sourceLinkId &&
+    echo.ownerConnectionId === input.ownerConnectionId &&
+    echo.connectionId === input.connectionId &&
+    echo.network === input.network &&
+    echo.accountId === input.accountId &&
+    echo.linkEpoch === input.linkEpoch &&
+    echo.groupId === input.groupId &&
+    echo.portalId === input.portalId &&
+    echo.accessRevision === input.accessRevision &&
+    echo.ruleRevision === input.ruleRevision &&
+    echo.selectionMode === input.selectionMode &&
+    echo.assignmentId === input.assignmentId &&
+    echo.assignmentEpoch === input.assignmentEpoch
+  );
+}
+
+export async function readPaidChatUpload(
+  connection: r<LocalConnection>,
+  prepared: r<Exclude<LocalPaidPreparationResult, { kind: "empty" }>>,
+  subsetAfter: string,
+  transport: r<LocalPaidUploadTransport>,
+): Promise<LocalPaidUploadResult> {
+  const { connectionId, generation, network } = connection;
+  const scope = { ...LocalPaidPreparationScope.assert(prepared.scope) };
+  const window = { ...prepared.window };
+  const scopeId = prepared.scopeId;
+  const after = LocalPreparationCursor.assert(subsetAfter);
+  const encodedTransport = JSON.stringify(
+    LocalPaidUploadTransport.assert(transport),
+  );
+  const encodedScope = JSON.stringify(scope);
+  if (
+    network !== "whatsapp" ||
+    connectionId !== scope.connectionId ||
+    prepared.connectionId !== connectionId ||
+    prepared.generation !== generation ||
+    new TextEncoder().encode(encodedScope).byteLength > 32768 ||
+    new TextEncoder().encode(encodedTransport).byteLength > 16384 ||
+    BigInt(after) < BigInt(window.afterSequence) ||
+    BigInt(after) >= BigInt(window.throughSequence)
+  )
+    throw new Error("Paid upload scope unavailable");
+  const encoded = await ConnectorRuntime.readPaidChatUpload(
+    connectionId,
+    generation,
+    encodedScope,
+    window.windowId,
+    after,
+    encodedTransport,
+  );
+  let result: LocalPaidUploadResult;
+  try {
+    if (
+      encoded.length > 3 * MAX_UPLOAD_BATCH_BYTES ||
+      new TextEncoder().encode(encoded).byteLength > 3 * MAX_UPLOAD_BATCH_BYTES
+    )
+      throw new Error("Native upload exceeds bound");
+    result = LocalPaidUploadResult.assert(JSON.parse(encoded));
+  } catch {
+    throw new Error("Native upload result invalid");
+  }
+  if (
+    result.connectionId !== connectionId ||
+    result.generation !== generation ||
+    !samePreparationScope(result.scope, scope) ||
+    result.scopeId !== scopeId ||
+    result.windowId !== window.windowId ||
+    result.windowAfter !== window.afterSequence ||
+    result.windowThrough !== window.throughSequence ||
+    result.windowIdentityDigest !== window.identityDigest ||
+    result.subsetAfter !== after ||
+    (result.kind === "ready" &&
+      (BigInt(result.subsetThrough) <= BigInt(after) ||
+        BigInt(result.subsetThrough) > BigInt(window.throughSequence)))
+  )
+    throw new Error("Native upload returned a foreign window");
+  return result;
+}
+
+export async function recordPaidChatUploadResult(
+  connection: r<LocalConnection>,
+  scope: r<LocalPaidPreparationScope>,
+  batchId: string,
+  bodySha256: string,
+  transport: r<LocalPaidUploadTransport>,
+  record: r<LocalPaidUploadRecord>,
+): Promise<void> {
+  if (
+    connection.network !== "whatsapp" ||
+    connection.connectionId !== scope.connectionId
+  )
+    throw new Error("Paid upload scope unavailable");
+  const encodedScope = JSON.stringify(LocalPaidPreparationScope.assert(scope));
+  const encodedTransport = JSON.stringify(
+    LocalPaidUploadTransport.assert(transport),
+  );
+  const encodedRecord = JSON.stringify(LocalPaidUploadRecord.assert(record));
+  if (
+    new TextEncoder().encode(encodedScope).byteLength > 32768 ||
+    new TextEncoder().encode(encodedTransport).byteLength > 16384
+  )
+    throw new Error("Paid upload metadata exceeds bound");
+  await ConnectorRuntime.recordPaidChatUploadResult(
+    connection.connectionId,
+    connection.generation,
+    encodedScope,
+    OpaqueId.assert(batchId),
+    HexSha256.assert(bodySha256),
+    encodedTransport,
+    encodedRecord,
+  );
+}
 
 export interface LinkedLocalAccount {
   connection: LocalConnection;
@@ -78,23 +204,7 @@ export async function preparePaidChatWindow(
   if (
     result.connectionId !== connectionId ||
     result.generation !== generation ||
-    echo.controlOrigin !== input.controlOrigin ||
-    echo.actorId !== input.actorId ||
-    echo.installationId !== input.installationId ||
-    echo.registrationId !== input.registrationId ||
-    echo.sourceLinkId !== input.sourceLinkId ||
-    echo.ownerConnectionId !== input.ownerConnectionId ||
-    echo.connectionId !== input.connectionId ||
-    echo.network !== input.network ||
-    echo.accountId !== input.accountId ||
-    echo.linkEpoch !== input.linkEpoch ||
-    echo.groupId !== input.groupId ||
-    echo.portalId !== input.portalId ||
-    echo.accessRevision !== input.accessRevision ||
-    echo.ruleRevision !== input.ruleRevision ||
-    echo.selectionMode !== input.selectionMode ||
-    echo.assignmentId !== input.assignmentId ||
-    echo.assignmentEpoch !== input.assignmentEpoch
+    !samePreparationScope(echo, input)
   )
     throw new Error("Native preparation returned a foreign scope");
   if (result.kind === "empty") {
