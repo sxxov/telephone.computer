@@ -12,6 +12,8 @@ import {
   RedeemIngestTicket,
   CheckIngestSocket,
   AdmitIngestStage,
+  RecordReceivedManifest,
+  MAX_RECEIVED_METADATA_BYTES,
 } from "@telephone/contracts/ingest";
 import { OpaqueId } from "@telephone/contracts/source";
 import type { Kysely } from "kysely";
@@ -110,7 +112,12 @@ export function createControlHandler(
         return Response.json({ kind: "not_authorized" }, { status: 403 });
       let body: unknown;
       try {
-        body = await readIngestBody(request, 32_768);
+        body = await readIngestBody(
+          request,
+          url.pathname === "/internal/ingest/received"
+            ? MAX_RECEIVED_METADATA_BYTES
+            : 32_768,
+        );
       } catch {
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
       }
@@ -142,6 +149,18 @@ export function createControlHandler(
           );
           return Response.json(result, {
             status: "kind" in result ? 403 : 200,
+          });
+        }
+        if (url.pathname === "/internal/ingest/received") {
+          const result = await ingest.recordReceivedManifest(
+            credential,
+            RecordReceivedManifest.assert(body),
+          );
+          return Response.json(result, {
+            status:
+              result.kind === "recorded" || result.kind === "duplicate"
+                ? 200
+                : 403,
           });
         }
         if (url.pathname === "/internal/ingest/stage") {

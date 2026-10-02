@@ -5,13 +5,14 @@ import {
   LocalPreparationCursor,
   MAX_LOCAL_TEXT_LENGTH,
 } from "./connector.js";
-import { IngestScope, IngestResource } from "./control.js";
+import { IngestScope, IngestResource, ingestResourceKey } from "./control.js";
 import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
 import {
   CanonicalChatRef,
   MAX_OPAQUE_ID_LENGTH,
   OpaqueId,
   SourceMessageRef,
+  canonicalChatKey,
 } from "./source.js";
 
 export { MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
@@ -191,6 +192,131 @@ export const StageDeclaration = type({
   observationCount: type("number.integer > 0").atMost(100),
 });
 export type StageDeclaration = typeof StageDeclaration.infer;
+
+export const MAX_RECEIVED_METADATA_BYTES = MAX_UPLOAD_BATCH_BYTES + 262_144;
+export const CanonicalReceivedGrant = IngestSocketGrant.narrow(
+  (grant: r<IngestSocketGrant>) =>
+    [grant.reservationUntil, grant.socketUntil].every(
+      (value: r<string>) =>
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+        new Date(value).toISOString() === value,
+    ),
+);
+export const ReceivedMember = ObservationIdentity.merge({
+  "+": "reject",
+  kind: "'message'",
+  source: SourceMessageRef.omit("revisionId"),
+  sourceTimestamp: NativeUtcInstant,
+  originalMessageAt: NativeUtcInstant.or("null"),
+})
+  .narrow(
+    (
+      event: r<{
+        source: { chat: { network: string } };
+        sourceTimestamp: string;
+        originalMessageAt: string | null;
+      }>,
+    ) =>
+      event.originalMessageAt === null ||
+      (event.source.chat.network === "whatsapp" &&
+        event.originalMessageAt === event.sourceTimestamp),
+  )
+  .or(
+    ObservationIdentity.merge({
+      "+": "reject",
+      kind: "'edit'",
+      source: SourceMessageRef.merge({ "+": "reject", revisionId: OpaqueId }),
+    }),
+  )
+  .or(
+    ObservationIdentity.merge({
+      "+": "reject",
+      kind: "'delete_part'",
+      source: SourceMessageRef.omit("revisionId").merge({
+        "+": "reject",
+        partId: type("string").atMostLength(MAX_OPAQUE_ID_LENGTH),
+      }),
+    }),
+  )
+  .or(
+    ObservationIdentity.merge({
+      "+": "reject",
+      kind: "'delete_message'",
+      source: SourceMessageRef.omit("partId", "revisionId"),
+    }),
+  );
+export type ReceivedMember = typeof ReceivedMember.infer;
+export const RecordReceivedManifest = type({
+  "+": "reject",
+  claimId: OpaqueId,
+  grant: CanonicalReceivedGrant,
+  declaration: StageDeclaration,
+  members: ReceivedMember.array().atLeastLength(1).atMostLength(100),
+});
+export type RecordReceivedManifest = typeof RecordReceivedManifest.infer;
+export const RecordedReceivedManifest = type({
+  "+": "reject",
+  kind: "'recorded' | 'duplicate'",
+  batchId: OpaqueId,
+  claimId: OpaqueId,
+  bodySha256: HexSha256,
+  workerFence: NonnegativeSafeInteger.atLeast(1),
+});
+export type RecordedReceivedManifest = typeof RecordedReceivedManifest.infer;
+
+export function receivedScopeKey(scope: r<IngestScope>): string {
+  return JSON.stringify([
+    scope.actorId,
+    scope.sessionId,
+    scope.registrationId,
+    scope.sourceLinkId,
+    scope.ownerConnectionId,
+    scope.connectionId,
+    scope.connectionGeneration,
+    scope.linkEpoch,
+    scope.groupId,
+    canonicalChatKey(scope.chat),
+    scope.accessRevision,
+    scope.ruleRevision,
+    scope.assignmentId,
+    scope.assignmentEpoch,
+  ]);
+}
+export function receivedGrantKey(grant: r<IngestSocketGrant>): string {
+  return JSON.stringify([
+    receivedScopeKey(grant.scope),
+    ingestResourceKey(grant.resource),
+    grant.reservationId,
+    grant.reservationUntil,
+    grant.workerFence,
+    grant.grantId,
+    grant.socketId,
+    grant.socketUntil,
+  ]);
+}
+export function receivedDeclarationKey(
+  declaration: r<StageDeclaration>,
+): string {
+  return JSON.stringify([
+    declaration.version,
+    declaration.kind,
+    declaration.operationId,
+    declaration.batchId,
+    declaration.leaseId,
+    declaration.leaseGeneration,
+    declaration.scopeId,
+    declaration.windowId,
+    declaration.windowAfter,
+    declaration.windowThrough,
+    declaration.windowIdentityDigest,
+    declaration.subsetAfter,
+    declaration.subsetThrough,
+    declaration.encoderVersion,
+    declaration.bodySha256,
+    declaration.bodyBytes,
+    declaration.observationCount,
+  ]);
+}
 
 export const IngestLease = type({
   "+": "reject",

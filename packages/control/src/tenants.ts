@@ -10,8 +10,13 @@ import {
   type ControlSchema,
 } from "../../storage/src/control.js";
 import type { TenantSchema } from "../../storage/src/tenant.js";
+import {
+  RECEIVED_BATCHES_SQL,
+  RECEIVED_BATCH_MEMBERS_SQL,
+  RECEIVED_STAGE_ATTEMPTS_SQL,
+} from "../../storage/migrations/tenant/011-received-manifests.js";
 
-export const TENANT_SCHEMA_VERSION = 10;
+export const TENANT_SCHEMA_VERSION = 11;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export interface IngestFenceInput {
@@ -742,6 +747,7 @@ export async function hasCurrentTenantManifest(
     "008-source-time-precision",
     "009-source-change-rejections",
     "010-ingest-fence-claims",
+    "011-received-manifests",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -767,6 +773,9 @@ export async function hasCurrentTenantManifest(
     "calendar_entries",
     "source_change_rejections",
     "ingest_fence_claims",
+    "received_batches",
+    "received_batch_members",
+    "received_stage_attempts",
   ];
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
@@ -805,7 +814,64 @@ export async function hasCurrentTenantManifest(
     WHERE indexes."unique"=1 GROUP BY indexes.name
     HAVING count(*)=1 AND max(columns.name)='generation'
   )`.execute(db);
-  return unique.rows[0]?.count === 1;
+  if (unique.rows[0]?.count !== 1) return false;
+  const definitions = [
+    { table: "received_batches", definition: RECEIVED_BATCHES_SQL },
+    { table: "received_batch_members", definition: RECEIVED_BATCH_MEMBERS_SQL },
+    {
+      table: "received_stage_attempts",
+      definition: RECEIVED_STAGE_ATTEMPTS_SQL,
+    },
+  ];
+  for (const expected of definitions) {
+    const actual = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='table' AND name=${expected.table}`.execute(
+      db,
+    );
+    if (
+      actual.rows.length !== 1 ||
+      actual.rows[0]?.sql.replace(/\s+/gu, " ").trim() !==
+        expected.definition.replace(/\s+/gu, " ").trim()
+    )
+      return false;
+    const trigger = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='trigger' AND name=${`${expected.table}_immutable`}`.execute(
+      db,
+    );
+    const expectedTrigger = `CREATE TRIGGER "${expected.table}_immutable" BEFORE UPDATE ON "${expected.table}" BEGIN SELECT RAISE(ABORT,'Received manifests are immutable'); END`;
+    if (
+      trigger.rows.length !== 1 ||
+      trigger.rows[0]?.sql.replace(/\s+/gu, " ").trim() !== expectedTrigger
+    )
+      return false;
+  }
+  const parentColumns = await sql<{
+    name: string;
+  }>`SELECT name FROM pragma_index_info('ingest_fence_claims_received_parent') ORDER BY seqno`.execute(
+    db,
+  );
+  const parentNames = [
+    "reservation_id",
+    "tenant_id",
+    "database_name",
+    "resource_payload",
+    "generation",
+  ];
+  const parentIndex = await sql<{
+    count: number;
+  }>`SELECT count(*) AS count FROM pragma_index_list('ingest_fence_claims') WHERE name='ingest_fence_claims_received_parent' AND "unique"=1 AND partial=0`.execute(
+    db,
+  );
+  return (
+    parentIndex.rows[0]?.count === 1 &&
+    parentColumns.rows.length === parentNames.length &&
+    parentColumns.rows.every(
+      (row: r<{ name: string }>, index: number) =>
+        row.name === parentNames[index],
+    )
+  );
 }
 
 export async function confirmTenantReady(

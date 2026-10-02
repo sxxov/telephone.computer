@@ -22,6 +22,54 @@ import {
 } from "./source-change.js";
 
 export interface TenantSchema {
+  received_batches: {
+    batch_id: string;
+    tenant_id: string;
+    database_name: string;
+    reservation_id: string;
+    resource_payload: string;
+    worker_fence: number;
+    scope_payload: string;
+    scope_id: string;
+    window_id: string;
+    window_after: string;
+    window_through: string;
+    window_identity_digest: string;
+    subset_after: string;
+    subset_through: string;
+    encoder_version: number;
+    body_sha256: string;
+    body_bytes: number;
+    observation_count: number;
+    lease_id: string;
+    lease_generation: number;
+    recorded_at: string;
+  };
+  received_batch_members: {
+    tenant_id: string;
+    database_name: string;
+    batch_id: string;
+    member_index: number;
+    sequence: string;
+    kind: "message" | "edit" | "delete_part" | "delete_message";
+    event_id: string;
+    source_payload: string;
+    observed_at: string | null;
+    source_timestamp: string | null;
+    original_message_at: string | null;
+  };
+  received_stage_attempts: {
+    claim_id: string;
+    tenant_id: string;
+    database_name: string;
+    batch_id: string;
+    grant_id: string;
+    socket_id: string;
+    operation_id: string;
+    grant_payload: string;
+    declaration_payload: string;
+    recorded_at: string;
+  };
   ingest_fence_claims: {
     reservation_id: string;
     tenant_id: string;

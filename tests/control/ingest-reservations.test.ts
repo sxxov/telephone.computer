@@ -14,11 +14,22 @@ import {
 import { canonicalChatKey } from "@telephone/contracts/source";
 import {
   IngestActivation,
+  RecordReceivedManifest,
+  type RecordReceivedManifest as RecordReceivedManifestValue,
   StageAdmission,
   StageDeclaration,
+  type StageAdmission as StageAdmissionValue,
   type StageDeclaration as StageDeclarationValue,
 } from "@telephone/contracts/ingest";
-import { Migrator, type Kysely, type Migration } from "kysely";
+import {
+  Migrator,
+  sql,
+  type Kysely,
+  type KyselyPlugin,
+  type Migration,
+  type PluginTransformQueryArgs,
+  type PluginTransformResultArgs,
+} from "kysely";
 
 import {
   createControlAuth,
@@ -36,6 +47,7 @@ import {
 } from "../../packages/control/src/ingest-worker-credentials.js";
 import {
   claimTenantProvisioning,
+  hasCurrentTenantManifest,
   recordTenantProvisioningCreateDispatched,
   recordTenantProvisioningReceipt,
 } from "../../packages/control/src/tenants.js";
@@ -66,6 +78,7 @@ import { tenantProcessingOutcomesMigration } from "../../packages/storage/migrat
 import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migrations/tenant/008-source-time-precision.js";
 import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/migrations/tenant/009-source-change-rejections.js";
 import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
+import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -116,6 +129,7 @@ interface ReservationFixture {
 
 interface FixtureOptions {
   seedSlot?: boolean;
+  ownerPlugin?: KyselyPlugin;
   afterProviderInspect?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
   afterOwnerOpen?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
 }
@@ -198,9 +212,13 @@ async function fixture(
       `file:${join(directory, `${database.name}.db`)}`,
       token,
     );
-    owners.push(serviceDatabase);
+    const returnedDatabase =
+      options.ownerPlugin === undefined
+        ? serviceDatabase
+        : serviceDatabase.withPlugin(options.ownerPlugin);
+    owners.push(returnedDatabase);
     await options.afterOwnerOpen?.(control);
-    return serviceDatabase;
+    return returnedDatabase;
   };
   const workerRequest = async (
     url: r<string>,
@@ -570,6 +588,80 @@ function stageDeclaration(
   });
 }
 
+function receivedManifest(
+  claimId: string,
+  grant: r<StageAdmissionValue["grant"]>,
+  declaration: r<StageDeclarationValue>,
+  eventId = `event-${crypto.randomUUID()}`,
+): RecordReceivedManifestValue {
+  return RecordReceivedManifest.assert({
+    claimId,
+    grant,
+    declaration,
+    members: [
+      {
+        sequence: declaration.subsetThrough,
+        eventId,
+        observedAt: "2026-10-02T02:00:00.123456789Z",
+        kind: "message",
+        source: {
+          chat: { ...grant.scope.chat },
+          messageId: "source-message-fixture",
+          partId: "",
+        },
+        sourceTimestamp: "2026-10-02T02:00:00.123456789Z",
+        originalMessageAt: "2026-10-02T02:00:00.123456789Z",
+      },
+    ],
+  });
+}
+
+function receivedAttemptGate(): {
+  entered: Promise<void>;
+  plugin: KyselyPlugin;
+  release(): void;
+  arm(): void;
+} {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  let armed = false;
+  const gatedWrites = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (
+        armed &&
+        JSON.stringify(args.node).includes("received_stage_attempts")
+      )
+        gatedWrites.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedWrites.delete(args.queryId)) {
+        armed = false;
+        resolveEntered?.();
+        await gate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    entered,
+    plugin,
+    arm() {
+      armed = true;
+    },
+    release() {
+      releaseGate?.();
+    },
+  };
+}
+
 async function reserve(
   app: r<ReservationFixture>,
   scope: r<AcceptedScope>,
@@ -645,7 +737,25 @@ async function authorizeStage(
   };
 }
 
-test("empty inventory and registry schema 9 stop before provider calls or fence claims", async () => {
+async function admittedManifest(
+  app: r<ReservationFixture>,
+  scope: r<AcceptedScope>,
+  declaration: r<StageDeclarationValue>,
+): Promise<RecordReceivedManifestValue> {
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const ticket = await issueTicket(app, scope, reservationId);
+  expect(ticket.status).toBe(200);
+  const socket = await redeem(app, String(ticket.body.ticket));
+  expect(socket.status).toBe(200);
+  const admission = await authorizeStage(app, socket.body, declaration);
+  expect(admission.status).toBe(200);
+  const staged = StageAdmission.assert(admission.body);
+  return receivedManifest(staged.claimId, staged.grant, declaration);
+}
+
+test("empty inventory and registry schema 10 stop before provider calls or fence claims", async () => {
   const app = await fixture();
   const empty = await reserve(app, app.scopes[0]!);
   expect(empty.status).toBe(503);
@@ -663,16 +773,16 @@ test("empty inventory and registry schema 9 stop before provider calls or fence 
 
   await app.control
     .updateTable("tenants")
-    .set({ schema_version: 9 })
+    .set({ schema_version: 10 })
     .where("tenant_id", "=", app.scopes[0]!.actorId)
     .execute();
-  const registry9 = await reserve(
+  const registry10 = await reserve(
     app,
     app.scopes[0]!,
     `registry-nine-${crypto.randomUUID()}`,
   );
-  expect(registry9.status).toBe(403);
-  expect(registry9.body.kind).toBe("not_authorized");
+  expect(registry10.status).toBe(403);
+  expect(registry10.body.kind).toBe("not_authorized");
   expect(app.providerCounts).toEqual({ create: 0, inspect: 0, mint: 0 });
   expect(
     await app.control.selectFrom("ingest_reservations").selectAll().execute(),
@@ -688,7 +798,7 @@ test("empty inventory and registry schema 9 stop before provider calls or fence 
   ).toBe(0);
 });
 
-test("physical owner schema 9 is denied before allocation or fence advancement", async () => {
+test("physical owner schema 10 is denied before allocation or fence advancement", async () => {
   const app = await fixture();
   const migration = await new Migrator({
     db: app.owner,
@@ -701,7 +811,7 @@ test("physical owner schema 9 is denied before allocation or fence advancement",
   if (migration.error !== undefined) throw migration.error;
   await app.control
     .updateTable("tenants")
-    .set({ schema_version: 10 })
+    .set({ schema_version: 11 })
     .where("tenant_id", "=", app.scopes[0]!.actorId)
     .execute();
   await app.control
@@ -746,6 +856,43 @@ test("physical owner schema 9 is denied before allocation or fence advancement",
         .executeTakeFirst()
     )?.generation,
   ).toBe(0);
+});
+
+test("physical schema 11 rejects a received table with changed constraints and restores from its migration", async () => {
+  const app = await fixture({ seedSlot: true });
+  const definition = await sql<{ sql: string }>`SELECT sql FROM sqlite_master
+    WHERE type='table' AND name='received_batches'`.execute(app.owner);
+  const original = definition.rows[0]?.sql;
+  if (original === undefined)
+    throw new Error("Migration-defined received_batches table is missing");
+  const changed = original.replace(
+    "CHECK(length(batch_id) BETWEEN 1 AND 256)",
+    "CHECK(length(batch_id) BETWEEN 1 AND 255)",
+  );
+  if (changed === original)
+    throw new Error("Expected to change a received_batches constraint");
+  await sql`DROP TABLE received_batches`.execute(app.owner);
+  await sql.raw(changed).execute(app.owner);
+
+  expect(await hasCurrentTenantManifest(app.owner)).toBe(false);
+  const denied = await reserve(app, app.scopes[0]!);
+  expect(denied.status).toBe(409);
+  expect(denied.body.kind).toBe("reservation_unavailable");
+  expect(app.providerCounts).toEqual({ create: 0, inspect: 1, mint: 1 });
+  expect(
+    await app.control.selectFrom("ingest_reservations").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    (await app.owner.selectFrom("worker_fence").selectAll().execute())[0]
+      ?.generation,
+  ).toBe(0);
+
+  const restoreDown = tenantReceivedManifestsMigration.down;
+  if (restoreDown === undefined)
+    throw new Error("Received manifest migration down step is missing");
+  await restoreDown(app.owner);
+  await tenantReceivedManifestsMigration.up(app.owner);
+  expect(await hasCurrentTenantManifest(app.owner)).toBe(true);
 });
 
 test("a verified slot change during provider inspection prevents allocation and owner fencing", async () => {
@@ -1269,6 +1416,327 @@ test("reservation metadata reaches its exact total cap without exceeding ticket 
   ).toHaveLength(32);
 });
 
+test("received manifest uses exact semantic grant, declaration, and member identity", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const declaration = stageDeclaration(
+    `manifest-op-${crypto.randomUUID()}`,
+    `manifest-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, scope, declaration);
+  const before = { ...app.providerCounts };
+
+  const recorded = await app.service.recordReceivedManifest(
+    fixtureSlotCredential,
+    input,
+  );
+  expect(recorded).toMatchObject({
+    kind: "recorded",
+    batchId: declaration.batchId,
+    claimId: input.claimId,
+    bodySha256: declaration.bodySha256,
+    workerFence: input.grant.workerFence,
+  });
+
+  const grant = input.grant;
+  const grantScope = grant.scope;
+  const member = input.members[0]!;
+  if (member.kind !== "message")
+    throw new Error("Fixture member is not an ordinary message");
+  const sourceChat = member.source.chat;
+  const reordered = RecordReceivedManifest.assert({
+    members: [
+      {
+        originalMessageAt: member.originalMessageAt,
+        sourceTimestamp: member.sourceTimestamp,
+        source: {
+          messageId: member.source.messageId,
+          partId: "",
+          chat: {
+            conversationId: sourceChat.conversationId,
+            accountId: sourceChat.accountId,
+            network: sourceChat.network,
+          },
+        },
+        kind: member.kind,
+        observedAt: member.observedAt,
+        eventId: member.eventId,
+        sequence: member.sequence,
+      },
+    ],
+    declaration: {
+      observationCount: declaration.observationCount,
+      bodyBytes: declaration.bodyBytes,
+      bodySha256: declaration.bodySha256,
+      encoderVersion: declaration.encoderVersion,
+      subsetThrough: declaration.subsetThrough,
+      subsetAfter: declaration.subsetAfter,
+      windowIdentityDigest: declaration.windowIdentityDigest,
+      windowThrough: declaration.windowThrough,
+      windowAfter: declaration.windowAfter,
+      windowId: declaration.windowId,
+      scopeId: declaration.scopeId,
+      leaseGeneration: declaration.leaseGeneration,
+      leaseId: declaration.leaseId,
+      batchId: declaration.batchId,
+      operationId: declaration.operationId,
+      kind: declaration.kind,
+      version: declaration.version,
+    },
+    grant: {
+      socketUntil: grant.socketUntil,
+      socketId: grant.socketId,
+      grantId: grant.grantId,
+      workerFence: grant.workerFence,
+      reservationUntil: grant.reservationUntil,
+      reservationId: grant.reservationId,
+      resource: {
+        resourceGeneration: grant.resource.resourceGeneration,
+        volumeId: grant.resource.volumeId,
+        machineId: grant.resource.machineId,
+        workerId: grant.resource.workerId,
+        slotId: grant.resource.slotId,
+      },
+      scope: {
+        assignmentEpoch: grantScope.assignmentEpoch,
+        assignmentId: grantScope.assignmentId,
+        ruleRevision: grantScope.ruleRevision,
+        accessRevision: grantScope.accessRevision,
+        chat: {
+          conversationId: grantScope.chat.conversationId,
+          network: grantScope.chat.network,
+          accountId: grantScope.chat.accountId,
+        },
+        groupId: grantScope.groupId,
+        linkEpoch: grantScope.linkEpoch,
+        connectionGeneration: grantScope.connectionGeneration,
+        connectionId: grantScope.connectionId,
+        ownerConnectionId: grantScope.ownerConnectionId,
+        sourceLinkId: grantScope.sourceLinkId,
+        registrationId: grantScope.registrationId,
+        sessionId: grantScope.sessionId,
+        actorId: grantScope.actorId,
+      },
+    },
+    claimId: input.claimId,
+  });
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, reordered),
+  ).toMatchObject({ kind: "duplicate", batchId: declaration.batchId });
+  expect(app.providerCounts).toEqual(before);
+  const saved = await app.owner
+    .selectFrom("received_batches")
+    .selectAll()
+    .executeTakeFirstOrThrow();
+  expect(saved.scope_payload).not.toContain(scope.cookie);
+  expect(
+    await app.owner.selectFrom("received_batch_members").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("received_stage_attempts").selectAll().execute(),
+  ).toHaveLength(1);
+});
+
+test("an elapsed stage admission can record metadata under live exact authority", async () => {
+  const app = await fixture({ seedSlot: true });
+  const declaration = stageDeclaration(
+    `manifest-expiry-op-${crypto.randomUUID()}`,
+    `manifest-expiry-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, app.scopes[0]!, declaration);
+  await app.control
+    .updateTable("ingest_stage_admissions")
+    .set({ expires_at: new Date(0).toISOString() })
+    .where("id", "=", input.claimId)
+    .execute();
+
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, input),
+  ).toMatchObject({ kind: "recorded", batchId: declaration.batchId });
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("memory_active").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("worker credential, grant, stage claim, complete scope, and fence all gate manifest recording", async () => {
+  const app = await fixture({ seedSlot: true });
+  const declaration = stageDeclaration(
+    `manifest-authority-op-${crypto.randomUUID()}`,
+    `manifest-authority-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, app.scopes[0]!, declaration);
+
+  expect(
+    await app.service.recordReceivedManifest("0".repeat(64), input),
+  ).not.toMatchObject({ kind: "recorded" });
+  const wrongScope = RecordReceivedManifest.assert({
+    ...input,
+    grant: {
+      ...input.grant,
+      scope: {
+        ...input.grant.scope,
+        accessRevision: input.grant.scope.accessRevision + 1,
+      },
+    },
+  });
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, wrongScope),
+  ).not.toMatchObject({ kind: "recorded" });
+  const unknownClaim = RecordReceivedManifest.assert({
+    ...input,
+    claimId: `unknown-${crypto.randomUUID()}`,
+  });
+  expect(
+    await app.service.recordReceivedManifest(
+      fixtureSlotCredential,
+      unknownClaim,
+    ),
+  ).not.toMatchObject({ kind: "recorded" });
+
+  await app.control
+    .updateTable("tenants")
+    .set({ schema_version: 10 })
+    .where("tenant_id", "=", app.scopes[0]!.actorId)
+    .execute();
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, input),
+  ).not.toMatchObject({ kind: "recorded" });
+  await app.control
+    .updateTable("tenants")
+    .set({ schema_version: 11 })
+    .where("tenant_id", "=", app.scopes[0]!.actorId)
+    .execute();
+
+  await app.owner
+    .updateTable("worker_fence")
+    .set({ generation: input.grant.workerFence + 1 })
+    .where("id", "=", 1)
+    .execute();
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, input),
+  ).not.toMatchObject({ kind: "recorded" });
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("revocation before the owner write leaves no received metadata", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const declaration = stageDeclaration(
+    `manifest-revoked-before-op-${crypto.randomUUID()}`,
+    `manifest-revoked-before-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, scope, declaration);
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, input),
+  ).not.toMatchObject({ kind: "recorded" });
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("reservation retirement before an owner write denies the late manifest call", async () => {
+  const app = await fixture({ seedSlot: true });
+  const declaration = stageDeclaration(
+    `manifest-retired-before-op-${crypto.randomUUID()}`,
+    `manifest-retired-before-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, app.scopes[0]!, declaration);
+  await app.service.close();
+
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, input),
+  ).toMatchObject({ kind: "reservation_unavailable" });
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("retirement waits for the captured owner write before destroying its database", async () => {
+  const gate = receivedAttemptGate();
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const declaration = stageDeclaration(
+    `manifest-retired-during-op-${crypto.randomUUID()}`,
+    `manifest-retired-during-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, app.scopes[0]!, declaration);
+  gate.arm();
+  const write = app.service.recordReceivedManifest(
+    fixtureSlotCredential,
+    input,
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  gate.release();
+
+  const result = await write;
+  await closing;
+  expect(result).toMatchObject({ kind: "reservation_unavailable" });
+  expect(closed).toBe(true);
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("received_stage_attempts").selectAll().execute(),
+  ).toHaveLength(1);
+});
+
+test("revocation during the owner write leaves inert metadata and returns no success", async () => {
+  const gate = receivedAttemptGate();
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const scope = app.scopes[0]!;
+  const declaration = stageDeclaration(
+    `manifest-revoked-during-op-${crypto.randomUUID()}`,
+    `manifest-revoked-during-batch-${crypto.randomUUID()}`,
+  );
+  const input = await admittedManifest(app, scope, declaration);
+  gate.arm();
+  const write = app.service.recordReceivedManifest(
+    fixtureSlotCredential,
+    input,
+  );
+  await gate.entered;
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+  gate.release();
+
+  const result = await write;
+  expect(result).not.toMatchObject({ kind: "recorded" });
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("received_stage_attempts").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("memory_active").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner.selectFrom("memory_events").selectAll().execute(),
+  ).toEqual([]);
+  await app.service.close();
+});
+
 const tenantMigrations: Record<string, Migration> = {
   "001-foundation": tenantFoundation,
   "002-tenant-identity": tenantIdentityMigration,
@@ -1280,4 +1748,5 @@ const tenantMigrations: Record<string, Migration> = {
   "008-source-time-precision": tenantSourceTimePrecisionMigration,
   "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
   "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
+  "011-received-manifests": tenantReceivedManifestsMigration,
 };

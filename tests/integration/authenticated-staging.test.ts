@@ -25,6 +25,9 @@ import {
 } from "@telephone/contracts/control";
 import {
   IngestClientFrame,
+  MAX_RECEIVED_METADATA_BYTES,
+  MAX_UPLOAD_BATCH_BYTES,
+  RecordReceivedManifest,
   IngestServerFrame,
   StageAdmission,
   StageDeclaration,
@@ -139,6 +142,9 @@ interface Fixture {
   workerOrigin: string;
   credential: string;
   ca: string;
+  controlRPCPaths: string[];
+  receivedMetadataByteLengths: number[];
+  receivedMetadataPayloads: string[];
   scope: TestScope;
   handle(request: r<Request>): Promise<Response>;
   request(url: string, options: re<RequestInit>): Promise<Response>;
@@ -150,6 +156,7 @@ interface Fixture {
 
 interface FixtureOptions {
   beforeControlRPC?: (path: string) => Promise<void>;
+  receivedFailure?: { status: 403; body: string };
 }
 
 interface ScratchCounts {
@@ -383,6 +390,9 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const workerPort = await freePort();
   const controlOrigin = `https://localhost:${controlPort}`;
   const workerOrigin = `https://127.0.0.1:${workerPort}`;
+  const controlRPCPaths: string[] = [];
+  const receivedMetadataByteLengths: number[] = [];
+  const receivedMetadataPayloads: string[] = [];
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,
   );
@@ -417,9 +427,22 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const worker = createIngestServer(
     config,
     async (url: string, init: re<RequestInit>) => {
-      const response = await trustedRequest(url, init);
       const path = new URL(url).pathname.split("/").at(-1) ?? "";
+      if (path === "received") {
+        const payload = typeof init.body === "string" ? init.body : "";
+        receivedMetadataByteLengths.push(Buffer.byteLength(payload, "utf8"));
+        receivedMetadataPayloads.push(payload);
+      }
+      if (path === "received" && options.receivedFailure !== undefined) {
+        controlRPCPaths.push(path);
+        return new Response(options.receivedFailure.body, {
+          status: options.receivedFailure.status,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      const response = await trustedRequest(url, init);
       await options.beforeControlRPC?.(path);
+      controlRPCPaths.push(path);
       return response;
     },
   );
@@ -745,6 +768,9 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     workerOrigin,
     credential,
     ca,
+    controlRPCPaths,
+    receivedMetadataByteLengths,
+    receivedMetadataPayloads,
     scope,
     handle,
     request,
@@ -1282,6 +1308,86 @@ test("trusted control HTTPS and worker WSS reserve, reconnect, lease, and stage 
   expect(received).not.toHaveProperty("receiptId");
   expect(received.kind).not.toBe("committed");
 
+  const ownerIdentity = await app.owner
+    .selectFrom("tenant_identity")
+    .select("database_name")
+    .where("id", "=", 1)
+    .executeTakeFirstOrThrow();
+  const ownerBatch = await app.owner
+    .selectFrom("received_batches")
+    .selectAll()
+    .where("batch_id", "=", declaration.batchId)
+    .executeTakeFirstOrThrow();
+  expect(ownerBatch).toMatchObject({
+    tenant_id: app.scope.actorId,
+    database_name: ownerIdentity.database_name,
+    reservation_id: connected.grant.reservationId,
+    worker_fence: connected.grant.workerFence,
+    body_sha256: declaration.bodySha256,
+    body_bytes: bytes.byteLength,
+    observation_count: 1,
+    lease_id: declaration.leaseId,
+    lease_generation: declaration.leaseGeneration,
+  });
+  const ownerMembers = await app.owner
+    .selectFrom("received_batch_members")
+    .selectAll()
+    .where("batch_id", "=", declaration.batchId)
+    .orderBy("member_index")
+    .execute();
+  expect(ownerMembers).toHaveLength(1);
+  expect(ownerMembers[0]).toMatchObject({
+    tenant_id: app.scope.actorId,
+    database_name: ownerIdentity.database_name,
+    member_index: 0,
+    sequence: "1",
+    kind: "message",
+    event_id: "event-fixture-1",
+    source_payload: JSON.stringify([
+      "whatsapp",
+      "account-fixture",
+      null,
+      "chat-fixture",
+      "message-fixture-1",
+      [0],
+      [0],
+    ]),
+    observed_at: "2026-10-02T11:00:01.000Z",
+    source_timestamp: "2026-10-02T11:00:00.000Z",
+    original_message_at: "2026-10-02T11:00:00.000Z",
+  });
+  const ownerAttempt = await app.owner
+    .selectFrom("received_stage_attempts")
+    .selectAll()
+    .where("claim_id", "=", ready.admission.claimId)
+    .executeTakeFirstOrThrow();
+  expect(ownerAttempt).toMatchObject({
+    tenant_id: app.scope.actorId,
+    database_name: ownerIdentity.database_name,
+    batch_id: declaration.batchId,
+    grant_id: secondTicket.grantId,
+    socket_id: secondConnected.grant.socketId,
+    operation_id: declaration.operationId,
+  });
+  expect(
+    JSON.stringify({
+      batch: ownerBatch,
+      members: ownerMembers,
+      attempt: ownerAttempt,
+    }),
+  ).not.toContain("synthetic raw staging fixture");
+  for (const table of [
+    "source_refs",
+    "source_heads",
+    "memory_events",
+    "replyable_messages",
+    "source_change_intents",
+  ] as const) {
+    expect(
+      await app.owner.selectFrom(table).selectAll().execute(),
+    ).toHaveLength(0);
+  }
+
   const scratchPath = join(app.directory, "scratch", "scratch.sqlite");
   const scratch = new Database(scratchPath, { readonly: true, strict: true });
   try {
@@ -1563,6 +1669,24 @@ test("uploadPaidChat reconnects explicitly with the original lease operation and
           call.method === "recordPaidChatUploadResult",
       ),
     ).toHaveLength(1);
+    expect(
+      await app.owner
+        .selectFrom("received_batches")
+        .select("batch_id")
+        .execute(),
+    ).toHaveLength(1);
+    expect(
+      await app.owner
+        .selectFrom("received_batch_members")
+        .select("batch_id")
+        .execute(),
+    ).toHaveLength(1);
+    expect(
+      await app.owner
+        .selectFrom("received_stage_attempts")
+        .select("claim_id")
+        .execute(),
+    ).toHaveLength(scenario === "lost-received" ? 2 : 1);
   }
 }, 30_000);
 
@@ -1587,6 +1711,193 @@ test("uploadPaidChat cancellation and late local mismatches do not stage or writ
       claims: 0,
     });
   }
+}, 30_000);
+
+test("received RPC accepts only bounded strict 403 denial responses", async () => {
+  const failures = [
+    {
+      body: JSON.stringify({ kind: "batch_conflict" }),
+      frame: "batch_conflict",
+    },
+    {
+      body: JSON.stringify({ kind: "forged_denial" }),
+      frame: "invalid_payload",
+    },
+    {
+      body: `${JSON.stringify({ kind: "batch_conflict", padding: "" }).slice(0, -2)}${"x".repeat(32769)}"}`,
+      frame: "invalid_payload",
+    },
+  ] as const;
+  for (const failure of failures) {
+    const app = await fixture({
+      receivedFailure: { status: 403, body: failure.body },
+    });
+    const report = await runUploadBuilder(app, "received-denial");
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]).toBeNull();
+    expect(report.results[0]).toMatchObject({ kind: failure.frame });
+    expect(report.events).toContain(`server:${failure.frame}`);
+    expect(report.events).not.toContain("server:received");
+    expect(
+      report.nativeCalls.some(
+        (call: r<BuilderReport["nativeCalls"][number]>) =>
+          call.method === "recordPaidChatUploadResult",
+      ),
+    ).toBe(false);
+    expect(app.controlRPCPaths).toContain("received");
+    expect(
+      await app.owner
+        .selectFrom("received_batches")
+        .select("batch_id")
+        .execute(),
+    ).toHaveLength(0);
+    expect(scratchCounts(app.directory)).toMatchObject({
+      payloads: 1,
+      claims: 1,
+    });
+  }
+}, 30_000);
+
+test("near-limit hundred-member batches cross the protected metadata RPC", async () => {
+  const app = await fixture();
+  const reservationId = await reserveOverControl(app);
+  const ticket = await app.issueTicket(reservationId);
+  const client = tlsServerSocket(
+    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+    ticket.ticket,
+    app.ca,
+  );
+  await openSocket(client);
+  const connected = IngestServerFrame.assert(await nextFrame(client));
+  if (connected.kind !== "connected") throw new Error("WSS did not connect");
+  const leaseResult = nextFrame(client);
+  client.socket.send(
+    JSON.stringify(
+      IngestClientFrame.assert({
+        kind: "lease",
+        operationId: "max-metadata-lease",
+      }),
+    ),
+  );
+  const lease = leaseFrame(await leaseResult);
+  const sourceTimestamp = "2026-10-02T11:00:00.000Z";
+  const observations = Array.from({ length: 100 }, (_, index) => ({
+    kind: "message" as const,
+    sequence: String(index + 1),
+    eventId: `event-${index}`.padEnd(256, "E"),
+    source: {
+      chat: app.scope.chat,
+      messageId: `message-${index}`.padEnd(256, "M"),
+      partId: `part-${index}`.padEnd(256, "P"),
+    },
+    senderId: "RAW_SENDER_SECRET",
+    sourceTimestamp,
+    originalMessageAt: sourceTimestamp,
+    observedAt: "2026-10-02T11:00:01.000Z",
+    text: `RAW_TEXT_SECRET${"x".repeat(8500)}`,
+  }));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      version: 2,
+      connectionId: app.scope.connectionGeneration,
+      connectionGeneration: app.scope.connectionGeneration,
+      chat: app.scope.chat,
+      after: "0",
+      through: "100",
+      observations,
+    }),
+  );
+  expect(bytes.byteLength).toBeGreaterThan(900_000);
+  expect(bytes.byteLength).toBeLessThanOrEqual(MAX_UPLOAD_BATCH_BYTES);
+  const declaration = StageDeclaration.assert({
+    version: 1,
+    kind: "declare",
+    operationId: "max-metadata-stage",
+    batchId: "max-metadata-batch",
+    leaseId: lease.leaseId,
+    leaseGeneration: lease.generation,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: "100",
+    windowIdentityDigest: "f".repeat(64),
+    subsetAfter: "0",
+    subsetThrough: "100",
+    encoderVersion: 1,
+    bodySha256: await crypto.subtle
+      .digest("SHA-256", bytes)
+      .then((digest: r<ArrayBuffer>) =>
+        [...new Uint8Array(digest)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join(""),
+      ),
+    bodyBytes: bytes.byteLength,
+    observationCount: observations.length,
+  });
+  const readyResult = nextFrame(client);
+  client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+  const ready = IngestServerFrame.assert(await readyResult);
+  expect(ready.kind).toBe("ready_for_body");
+  if (ready.kind !== "ready_for_body")
+    throw new Error("Body admission missing");
+  const receivedResult = nextFrame(client);
+  client.socket.send(bytes);
+  const received = IngestServerFrame.assert(await receivedResult);
+  expect(received).toMatchObject({
+    kind: "received",
+    batchId: declaration.batchId,
+    workerFence: connected.grant.workerFence,
+  });
+
+  expect(app.receivedMetadataByteLengths).toHaveLength(1);
+  const metadataBytes = app.receivedMetadataByteLengths[0]!;
+  expect(metadataBytes).toBeGreaterThan(32_768);
+  expect(metadataBytes).toBeLessThanOrEqual(MAX_RECEIVED_METADATA_BYTES);
+  const metadataPayload = app.receivedMetadataPayloads[0]!;
+  expect(metadataPayload).not.toContain("RAW_TEXT_SECRET");
+  expect(metadataPayload).not.toContain("RAW_SENDER_SECRET");
+  const manifest = RecordReceivedManifest.assert(JSON.parse(metadataPayload));
+  expect(manifest.members).toHaveLength(100);
+  expect(manifest.members[0]?.sequence).toBe("1");
+  expect(manifest.members[0]?.eventId).toBe("event-0".padEnd(256, "E"));
+  expect(manifest.members[99]?.sequence).toBe("100");
+  expect(manifest.members[99]?.eventId).toBe("event-99".padEnd(256, "E"));
+
+  const ownerRows = await app.owner
+    .selectFrom("received_batch_members")
+    .selectAll()
+    .where("batch_id", "=", declaration.batchId)
+    .orderBy("member_index")
+    .execute();
+  expect(ownerRows).toHaveLength(100);
+  expect(
+    ownerRows.map((row: r<(typeof ownerRows)[number]>) => row.member_index),
+  ).toEqual(Array.from({ length: 100 }, (_, index) => index));
+  expect(
+    ownerRows.map((row: r<(typeof ownerRows)[number]>) => row.event_id),
+  ).toEqual(
+    observations.map(
+      (observation: r<(typeof observations)[number]>) => observation.eventId,
+    ),
+  );
+  expect(
+    ownerRows.map((row: r<(typeof ownerRows)[number]>) => row.source_payload),
+  ).toEqual(
+    observations.map((observation: r<(typeof observations)[number]>) =>
+      JSON.stringify([
+        app.scope.chat.network,
+        app.scope.chat.accountId,
+        null,
+        app.scope.chat.conversationId,
+        observation.source.messageId,
+        [1, observation.source.partId],
+        [0],
+      ]),
+    ),
+  );
+  expect(JSON.stringify(ownerRows)).not.toContain("RAW_TEXT_SECRET");
+  expect(JSON.stringify(ownerRows)).not.toContain("RAW_SENDER_SECRET");
+  await closeSocket(client);
 }, 30_000);
 
 test("worker close rejects late activation, redeem, and stage callbacks", async () => {
@@ -1703,6 +2014,13 @@ test("worker close rejects late activation, redeem, and stage callbacks", async 
     expect(client.queued).not.toContainEqual(
       expect.objectContaining({ kind: "received" }),
     );
+    expect(app.controlRPCPaths).not.toContain("received");
+    expect(
+      await app.owner
+        .selectFrom("received_batches")
+        .select("batch_id")
+        .execute(),
+    ).toHaveLength(0);
     expect(scratchCounts(app.directory)).toEqual({
       payloads: 0,
       claims: 0,
@@ -1772,4 +2090,91 @@ test("worker close after body declaration preserves no staged bytes", async () =
     claims: 0,
     state: "terminal",
   });
+  expect(app.controlRPCPaths).not.toContain("received");
+  expect(
+    await app.owner.selectFrom("received_batches").select("batch_id").execute(),
+  ).toHaveLength(0);
+}, 30_000);
+
+test("worker close after owner commit preserves inert metadata without a received frame", async () => {
+  const publication = gate();
+  const app = await fixture({
+    beforeControlRPC(path: string): Promise<void> {
+      return path === "received" ? publication.wait() : Promise.resolve();
+    },
+  });
+  const reservationId = await reserveOverControl(app);
+  const ticket = await app.issueTicket(reservationId);
+  const client = tlsServerSocket(
+    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+    ticket.ticket,
+    app.ca,
+  );
+  await openSocket(client);
+  expect(IngestServerFrame.assert(await nextFrame(client)).kind).toBe(
+    "connected",
+  );
+  const leaseResult = nextFrame(client);
+  client.socket.send(
+    JSON.stringify(
+      IngestClientFrame.assert({
+        kind: "lease",
+        operationId: "owner-close-race-lease",
+      }),
+    ),
+  );
+  const lease = leaseFrame(await leaseResult);
+  const bytes = bodyFor(app.scope);
+  const declaration = StageDeclaration.assert({
+    version: 1,
+    kind: "declare",
+    operationId: "owner-close-race-stage",
+    batchId: "owner-close-race-batch",
+    leaseId: lease.leaseId,
+    leaseGeneration: lease.generation,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: "1",
+    windowIdentityDigest: "d".repeat(64),
+    subsetAfter: "0",
+    subsetThrough: "1",
+    encoderVersion: 1,
+    bodySha256: await crypto.subtle
+      .digest("SHA-256", bytes)
+      .then((digest: r<ArrayBuffer>) =>
+        [...new Uint8Array(digest)]
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join(""),
+      ),
+    bodyBytes: bytes.byteLength,
+    observationCount: 1,
+  });
+  const readyResult = nextFrame(client);
+  client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+  const ready = IngestServerFrame.assert(await readyResult);
+  expect(ready.kind).toBe("ready_for_body");
+  if (ready.kind !== "ready_for_body")
+    throw new Error("Body admission missing");
+  client.socket.send(bytes);
+  await publication.entered;
+  expect(
+    await app.owner.selectFrom("received_batches").select("batch_id").execute(),
+  ).toHaveLength(1);
+
+  await app.closeWorker();
+  publication.release();
+  await closeSocket(client);
+  await delay(25);
+  expect(client.queued).not.toContainEqual(
+    expect.objectContaining({ kind: "received" }),
+  );
+  expect(app.controlRPCPaths).toContain("received");
+  expect(scratchCounts(app.directory).state).toBe("terminal");
+  expect(
+    await app.owner
+      .selectFrom("received_stage_attempts")
+      .select("claim_id")
+      .execute(),
+  ).toHaveLength(1);
 }, 30_000);

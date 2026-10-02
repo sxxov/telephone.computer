@@ -8,6 +8,8 @@ import {
   IngestSocketGrant,
   MAX_UPLOAD_BATCH_BYTES,
   StageAdmission,
+  RecordedReceivedManifest,
+  MAX_RECEIVED_METADATA_BYTES,
 } from "@telephone/contracts/ingest";
 import { ingestResourceKey } from "@telephone/contracts/control";
 import type { Database } from "bun:sqlite";
@@ -110,6 +112,12 @@ export function createIngestServer(
     path: string,
     body: re<Record<string, unknown>>,
   ): Promise<unknown> => {
+    const encoded = JSON.stringify(body);
+    if (
+      Buffer.byteLength(encoded, "utf8") >
+      (path === "received" ? MAX_RECEIVED_METADATA_BYTES : 32768)
+    )
+      throw new Error("Ingest control metadata exceeds limit");
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const work = async (): Promise<unknown> => {
@@ -124,11 +132,16 @@ export function createIngestServer(
             Authorization: `Bearer ${fixed.credential}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(body),
+          body: encoded,
         },
       );
-      if (response.status !== 200) return { kind: "reservation_unavailable" };
-      return readJSON(response, 32768);
+      if (
+        response.status !== 200 &&
+        !(path === "received" && response.status === 403)
+      )
+        return { kind: "reservation_unavailable" };
+      const decoded = await readJSON(response, 32768);
+      return response.status === 403 ? IngestDenial.assert(decoded) : decoded;
     };
     try {
       return await Promise.race([
@@ -411,7 +424,46 @@ export function createIngestServer(
             state.admission = null;
             if (state.bodyTimer !== null) clearTimeout(state.bodyTimer);
             state.bodyTimer = null;
-            send(socket, scratch.stage(admitted, message, state.stageDeadline));
+            const staged = scratch.stage(
+              admitted,
+              message,
+              state.stageDeadline,
+            );
+            if (staged.kind !== "received") {
+              send(socket, staged);
+              return;
+            }
+            if (!live(state)) {
+              socket.close(1008);
+              return;
+            }
+            const manifest = scratch.readCommittedReceived(admitted.claimId);
+            if (manifest === null || !live(state)) {
+              socket.close(1008);
+              return;
+            }
+            const recorded = RecordedReceivedManifest.or(IngestDenial).assert(
+              await rpc("received", manifest),
+            );
+            if (!live(state)) {
+              socket.close(1008);
+              return;
+            }
+            if (!("batchId" in recorded)) {
+              send(socket, recorded);
+              socket.close(1008);
+              return;
+            }
+            if (
+              recorded.batchId !== manifest.declaration.batchId ||
+              recorded.claimId !== manifest.claimId ||
+              recorded.bodySha256 !== manifest.declaration.bodySha256 ||
+              recorded.workerFence !== manifest.grant.workerFence
+            ) {
+              socket.close(1008);
+              return;
+            }
+            send(socket, staged);
             return;
           }
           if (

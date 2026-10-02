@@ -22,6 +22,7 @@ import { tenantProcessingOutcomesMigration } from "../migrations/tenant/007-proc
 import { tenantSourceTimePrecisionMigration } from "../migrations/tenant/008-source-time-precision.js";
 import { tenantSourceChangeRejectionsMigration } from "../migrations/tenant/009-source-change-rejections.js";
 import { tenantIngestFenceClaimsMigration } from "../migrations/tenant/010-ingest-fence-claims.js";
+import { tenantReceivedManifestsMigration } from "../migrations/tenant/011-received-manifests.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -43,6 +44,7 @@ export async function migrateTenant(
           "008-source-time-precision": tenantSourceTimePrecisionMigration,
           "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
           "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
+          "011-received-manifests": tenantReceivedManifestsMigration,
         };
       },
     },

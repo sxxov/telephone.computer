@@ -472,6 +472,47 @@ test("duplicate staging under a fresh claim appends immutable claim history", ()
   ).toEqual(first.bytes);
 });
 
+test("committed received metadata is read from the exact staged scratch claim", () => {
+  const { db, scratch } = openFixture();
+  const grant = makeGrant();
+  const lease = leaseParts(acquire(scratch, grant));
+  const staged = stageInput(grant, lease, {}, "claim-committed-metadata");
+  expect(scratch.stage(staged.admission, staged.bytes, 800_000)).toMatchObject({
+    kind: "received",
+    batchId: staged.admission.declaration.batchId,
+  });
+
+  expect(scratch.readCommittedReceived(staged.admission.claimId)).toEqual({
+    claimId: staged.admission.claimId,
+    grant,
+    declaration: staged.admission.declaration,
+    members: [
+      {
+        sequence: "1",
+        eventId: "event-a",
+        observedAt: "2026-10-02T11:00:01.000Z",
+        kind: "message",
+        source: {
+          chat,
+          messageId: "message-a",
+        },
+        sourceTimestamp: "2026-10-02T11:00:00.000Z",
+        originalMessageAt: "2026-10-02T11:00:00.000Z",
+      },
+    ],
+  });
+  const encoded = JSON.stringify(
+    scratch.readCommittedReceived(staged.admission.claimId),
+  );
+  expect(encoded).not.toContain("synthetic message");
+  expect(encoded).not.toContain("sender-a");
+
+  db.query<unknown, [Uint8Array, string, string]>(
+    "UPDATE staged_batch_payloads SET raw_body=? WHERE tenant_id=? AND batch_id=?",
+  ).run(encodeBody(grant.scope, "different message"), tenantId, "batch-a");
+  expect(scratch.readCommittedReceived(staged.admission.claimId)).toBeNull();
+});
+
 test("post-lock and post-write expiry leave no unauthorized scratch rows", () => {
   const { db, scratch, state } = openFixture();
   state.monotonicReads = [800_000];

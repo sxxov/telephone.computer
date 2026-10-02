@@ -100,6 +100,41 @@ test("ingest fence claims are monotonic, idempotent for an exact replay, and tup
   ).toHaveLength(2);
 });
 
+test("a superseded reservation cannot reclaim its original owner fence", async () => {
+  const db = await openTenant("telephone-ingest-fence-successor-");
+  await claimTenantIdentity(db, "owner-a", "owner-a-db");
+  const first = fenceInput();
+  const successor = fenceInput({
+    reservationId: "reservation-b",
+    resource: { ...resource, resourceGeneration: 4 },
+  });
+
+  expect(await establishIngestFence(db, first)).toEqual({
+    kind: "claimed",
+    workerFence: 1,
+  });
+  expect(await establishIngestFence(db, successor)).toEqual({
+    kind: "claimed",
+    workerFence: 2,
+  });
+  expect(await establishIngestFence(db, first)).toEqual({
+    kind: "fence_conflict",
+  });
+  expect(
+    (await db.selectFrom("worker_fence").selectAll().execute())[0]?.generation,
+  ).toBe(2);
+  expect(
+    await db
+      .selectFrom("ingest_fence_claims")
+      .select(["reservation_id", "generation"])
+      .orderBy("reservation_id")
+      .execute(),
+  ).toEqual([
+    { reservation_id: "reservation-a", generation: 1 },
+    { reservation_id: "reservation-b", generation: 2 },
+  ]);
+});
+
 test("ingest fence requires the exact owner database identity", async () => {
   const db = await openTenant("telephone-ingest-fence-identity-");
   expect(await establishIngestFence(db, fenceInput())).toEqual({
