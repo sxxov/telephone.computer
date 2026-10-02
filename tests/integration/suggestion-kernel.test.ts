@@ -438,6 +438,14 @@ test("candidate context publishes one shared suggestion and source or assignment
     ),
   ).toEqual({ kind: "published" });
 
+  const published = await fixture.controlDb
+    .selectFrom("group_suggestions")
+    .select("id")
+    .where("group_id", "=", target.groupId)
+    .where("target_key", "=", target.targetKey)
+    .executeTakeFirst();
+  if (published === undefined) throw new Error("Published suggestion missing");
+
   for (const member of owners) {
     expect(
       await readSuggestion(
@@ -449,6 +457,7 @@ test("candidate context publishes one shared suggestion and source or assignment
     ).toEqual({
       kind: "ready",
       text: syntheticProviderText,
+      suggestionId: published.id,
     });
   }
 

@@ -1,3 +1,26 @@
+import type { ReplyabilityAdmission } from "../../suggest/src/replyable.js";
+import type { ReplyabilityClassification } from "@telephone/contracts/suggestions";
+import {
+  resolveOrSealRequiredWork,
+  reserveExtractionAttempt,
+  reserveClassificationAttempt,
+  settleExtractionAttempt,
+  settleClassificationAttempt,
+  checkExtractionOutcomeCommit,
+  checkSealedExtractionInput,
+  recordClassificationReceipt,
+  type ClassificationReceiptInput,
+  type ClassificationReceiptResult,
+  type ExtractionOutcomeInput,
+  type ReserveExtractionAttemptInput,
+  type ReserveClassificationAttemptInput,
+  type ReserveObservedAttemptResult,
+  type ObservedAttemptSettlement,
+  type ObservedSettlementResult,
+  type ObservedWorkTables,
+  type ResolveRequiredWorkInput,
+  type RequiredWorkResult,
+} from "./observed-work.js";
 import { Kysely, sql, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 import { createHash } from "node:crypto";
@@ -13,13 +36,29 @@ import {
   CanonicalChatRef,
   OpaqueId,
   canonicalChatKey,
+  SafeNonnegativeRevision,
 } from "@telephone/contracts/source";
+import { RecordReceivedManifest } from "@telephone/contracts/ingest";
+import {
+  IngestResource,
+  ingestResourceKey,
+} from "@telephone/contracts/control";
 
 import {
   commitConditionalSourceChange,
   type ConditionalSourceChange,
   type SourceChangeResult,
 } from "./source-change.js";
+import {
+  freezeFirstOriginalProposal,
+  commitClaimedFirstOriginal,
+  type FirstOriginalInput,
+  type FrozenFirstOriginal,
+} from "./source-admission.js";
+import {
+  recordReceivedManifest,
+  type OwnedReceivedManifest,
+} from "./received-manifests.js";
 
 interface SourceAdmissionMember {
   tenant_id: string;
@@ -35,7 +74,7 @@ interface SourceAdmissionReceipt extends SourceAdmissionMember {
   original_message_at_exact: string;
 }
 
-export interface TenantSchema {
+export interface TenantSchema extends ObservedWorkTables {
   source_admission_proposals: SourceAdmissionReceipt & {
     reservation_id: string;
     resource_payload: string;
@@ -390,10 +429,18 @@ export async function claimTenantIdentity(
   });
 }
 
-async function commitMemory(
-  db: wr<Kysely<TenantSchema>>,
+type MemoryCommitPreparation =
+  | {
+      kind: "ready";
+      digest: string;
+      chatKey: string;
+      memory: CommitMemoryInput["memory"];
+      supersedesIds: readonly string[];
+    }
+  | { kind: "invalid_supersession" | "invalid_calendar" };
+function prepareMemoryCommit(
   input: r<CommitMemoryInput>,
-): Promise<CommitMemoryResult> {
+): MemoryCommitPreparation {
   if (input.sourceRefIds.length === 0) {
     throw new Error("Memory commit requires a citation");
   }
@@ -498,6 +545,253 @@ async function commitMemory(
     )
     .digest("hex");
 
+  return { kind: "ready", digest, chatKey, memory, supersedesIds };
+}
+export async function commitMemoryInTransaction(
+  trx: wr<Transaction<TenantSchema>>,
+  input: r<CommitMemoryInput>,
+): Promise<CommitMemoryResult> {
+  const prepared = prepareMemoryCommit(input);
+  if (prepared.kind !== "ready") return prepared;
+  const { digest, chatKey, memory, supersedesIds } = prepared;
+
+  await sql`PRAGMA busy_timeout = 250`.execute(trx);
+  const replay = await trx
+    .selectFrom("processing_receipts")
+    .select(["receipt_id", "outcome", "semantic_digest"])
+    .where("job_key", "=", input.jobKey)
+    .executeTakeFirst();
+  const replayResult = replayProcessingReceipt(replay, "memory", digest);
+  if (replayResult !== undefined) return replayResult;
+  const fence = await trx
+    .updateTable("worker_fence")
+    .set({ generation: input.workerFence })
+    .where("id", "=", 1)
+    .where("generation", "=", input.workerFence)
+    .executeTakeFirst();
+  const committed = await trx
+    .selectFrom("processing_receipts")
+    .select(["receipt_id", "outcome", "semantic_digest"])
+    .where("job_key", "=", input.jobKey)
+    .executeTakeFirst();
+  const committedResult = replayProcessingReceipt(committed, "memory", digest);
+  if (committedResult !== undefined) return committedResult;
+  if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
+
+  for (const sourceRefId of input.sourceRefIds) {
+    const source = await trx
+      .selectFrom("source_refs")
+      .innerJoin(
+        "source_heads",
+        "source_heads.current_source_ref_id",
+        "source_refs.id",
+      )
+      .innerJoin(
+        "source_parent_heads",
+        "source_parent_heads.parent_key",
+        "source_refs.parent_key",
+      )
+      .select([
+        "source_refs.connection_id",
+        "source_refs.network",
+        "source_refs.account_id",
+        "source_refs.realm_id",
+        "source_refs.conversation_id",
+      ])
+      .where("source_refs.id", "=", sourceRefId)
+      .where("source_refs.status", "=", "present")
+      .where("source_parent_heads.status", "=", "active")
+      .executeTakeFirst();
+    if (source === undefined) return { kind: "stale_source" };
+    if (
+      source.connection_id !== input.memory.connectionId ||
+      source.network !== input.memory.network ||
+      source.account_id !== input.memory.accountId ||
+      source.realm_id !== input.memory.realmId ||
+      source.conversation_id !== input.memory.conversationId
+    ) {
+      return { kind: "chat_mismatch" };
+    }
+  }
+
+  for (const oldMemoryId of supersedesIds) {
+    const old = await trx
+      .selectFrom("memory_events")
+      .select([
+        "connection_id",
+        "network",
+        "account_id",
+        "realm_id",
+        "conversation_id",
+      ])
+      .where("id", "=", oldMemoryId)
+      .executeTakeFirst();
+    if (
+      old === undefined ||
+      old.connection_id !== input.memory.connectionId ||
+      old.network !== input.memory.network ||
+      old.account_id !== input.memory.accountId ||
+      old.realm_id !== input.memory.realmId ||
+      old.conversation_id !== input.memory.conversationId
+    ) {
+      return { kind: "invalid_supersession" };
+    }
+  }
+
+  for (const entry of input.calendarEntries) {
+    const previousId = entry.value.previousEntryId;
+    if (previousId === null) continue;
+    const previous = await trx
+      .selectFrom("calendar_entries as calendar")
+      .innerJoin("memory_events as memory", "memory.id", "calendar.memory_id")
+      .select([
+        "calendar.memory_id",
+        "calendar.kind",
+        "calendar.connection_id",
+        "calendar.chat_key",
+        "calendar.recorded_at",
+        "memory.connection_id as memory_connection",
+        "memory.network",
+        "memory.account_id",
+        "memory.realm_id",
+        "memory.conversation_id",
+        "memory.recorded_at as memory_recorded_at",
+      ])
+      .where("calendar.id", "=", previousId)
+      .executeTakeFirst();
+    if (
+      previous === undefined ||
+      previous.connection_id !== memory.connectionId ||
+      previous.memory_connection !== memory.connectionId ||
+      previous.chat_key !== chatKey ||
+      previous.recorded_at !== previous.memory_recorded_at ||
+      previous.network !== memory.network ||
+      previous.account_id !== memory.accountId ||
+      previous.realm_id !== memory.realmId ||
+      previous.conversation_id !== memory.conversationId ||
+      !supersedesIds.includes(previous.memory_id) ||
+      (entry.value.kind === "cancel" && previous.kind === "cancel")
+    )
+      return { kind: "invalid_calendar" };
+    const successor = await trx
+      .selectFrom("calendar_entries")
+      .select("id")
+      .where("previous_entry_id", "=", previousId)
+      .executeTakeFirst();
+    if (successor !== undefined) return { kind: "calendar_head_conflict" };
+  }
+
+  const claim = await sql`INSERT OR IGNORE INTO processing_receipts
+      (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at, semantic_digest, outcome)
+      VALUES (${input.jobKey}, ${input.receiptId}, ${input.fundingGroupId},
+        ${input.workerFence}, NULL, NULL, ${digest}, 'pending')`.execute(trx);
+  if (claim.numAffectedRows !== 1n) {
+    const existing = await trx
+      .selectFrom("processing_receipts")
+      .select(["receipt_id", "outcome", "semantic_digest"])
+      .where("job_key", "=", input.jobKey)
+      .executeTakeFirst();
+    const existingResult = replayProcessingReceipt(existing, "memory", digest);
+    if (existingResult !== undefined) return existingResult;
+    throw new Error("Receipt claim conflict");
+  }
+
+  await trx
+    .insertInto("memory_events")
+    .values({
+      id: input.memory.id,
+      connection_id: input.memory.connectionId,
+      network: input.memory.network,
+      account_id: input.memory.accountId,
+      realm_id: input.memory.realmId,
+      conversation_id: input.memory.conversationId,
+      content: input.memory.content,
+      recorded_at: input.memory.recordedAt,
+      source_start_at: input.memory.sourceStartAt,
+      source_end_at: input.memory.sourceEndAt,
+      extraction_version: input.memory.extractionVersion,
+    })
+    .execute();
+  for (const sourceRefId of input.sourceRefIds) {
+    await trx
+      .insertInto("memory_citations")
+      .values({
+        memory_id: input.memory.id,
+        source_ref_id: sourceRefId,
+      })
+      .execute();
+  }
+  for (const oldMemoryId of supersedesIds) {
+    await trx
+      .insertInto("memory_supersessions")
+      .values({
+        old_memory_id: oldMemoryId,
+        new_memory_id: input.memory.id,
+      })
+      .execute();
+    await trx
+      .deleteFrom("memory_active")
+      .where("memory_id", "=", oldMemoryId)
+      .execute();
+  }
+  for (const entry of input.calendarEntries) {
+    const value = entry.value;
+    await trx
+      .insertInto("calendar_entries")
+      .values({
+        id: entry.id,
+        memory_id: memory.id,
+        previous_entry_id: value.previousEntryId,
+        connection_id: memory.connectionId,
+        chat_key: chatKey,
+        recorded_at: memory.recordedAt,
+        kind: value.kind,
+        from_at:
+          value.kind === "instant" || value.kind === "range"
+            ? value.fromAt
+            : null,
+        to_at:
+          value.kind === "instant" || value.kind === "range"
+            ? value.toAt
+            : null,
+        from_date: value.kind === "date" ? value.fromDate : null,
+        to_date: value.kind === "date" ? value.toDate : null,
+        time_zone:
+          value.kind === "instant" || value.kind === "range"
+            ? value.timeZone
+            : null,
+        time_zone_source_ref_id:
+          value.kind === "instant" || value.kind === "range"
+            ? value.timeZoneSourceRefId
+            : null,
+      })
+      .execute();
+  }
+  await trx
+    .insertInto("memory_active")
+    .values({ memory_id: input.memory.id })
+    .execute();
+  await trx
+    .updateTable("processing_receipts")
+    .set({
+      memory_id: input.memory.id,
+      committed_at: input.memory.recordedAt,
+      outcome: "memory",
+    })
+    .where("job_key", "=", input.jobKey)
+    .execute();
+
+  return { kind: "committed", receiptId: input.receiptId };
+}
+
+async function commitMemory(
+  db: wr<Kysely<TenantSchema>>,
+  input: r<CommitMemoryInput>,
+): Promise<CommitMemoryResult> {
+  const prepared = prepareMemoryCommit(input);
+  if (prepared.kind !== "ready") return prepared;
+  const { digest } = prepared;
+
   const prior = await db
     .selectFrom("processing_receipts")
     .select(["receipt_id", "outcome", "semantic_digest"])
@@ -510,252 +804,9 @@ async function commitMemory(
     try {
       return await db
         .transaction()
-        .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-          await sql`PRAGMA busy_timeout = 250`.execute(trx);
-          const replay = await trx
-            .selectFrom("processing_receipts")
-            .select(["receipt_id", "outcome", "semantic_digest"])
-            .where("job_key", "=", input.jobKey)
-            .executeTakeFirst();
-          const replayResult = replayProcessingReceipt(
-            replay,
-            "memory",
-            digest,
-          );
-          if (replayResult !== undefined) return replayResult;
-          const fence = await trx
-            .updateTable("worker_fence")
-            .set({ generation: input.workerFence })
-            .where("id", "=", 1)
-            .where("generation", "=", input.workerFence)
-            .executeTakeFirst();
-          const committed = await trx
-            .selectFrom("processing_receipts")
-            .select(["receipt_id", "outcome", "semantic_digest"])
-            .where("job_key", "=", input.jobKey)
-            .executeTakeFirst();
-          const committedResult = replayProcessingReceipt(
-            committed,
-            "memory",
-            digest,
-          );
-          if (committedResult !== undefined) return committedResult;
-          if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
-
-          for (const sourceRefId of input.sourceRefIds) {
-            const source = await trx
-              .selectFrom("source_refs")
-              .innerJoin(
-                "source_heads",
-                "source_heads.current_source_ref_id",
-                "source_refs.id",
-              )
-              .innerJoin(
-                "source_parent_heads",
-                "source_parent_heads.parent_key",
-                "source_refs.parent_key",
-              )
-              .select([
-                "source_refs.connection_id",
-                "source_refs.network",
-                "source_refs.account_id",
-                "source_refs.realm_id",
-                "source_refs.conversation_id",
-              ])
-              .where("source_refs.id", "=", sourceRefId)
-              .where("source_refs.status", "=", "present")
-              .where("source_parent_heads.status", "=", "active")
-              .executeTakeFirst();
-            if (source === undefined) return { kind: "stale_source" };
-            if (
-              source.connection_id !== input.memory.connectionId ||
-              source.network !== input.memory.network ||
-              source.account_id !== input.memory.accountId ||
-              source.realm_id !== input.memory.realmId ||
-              source.conversation_id !== input.memory.conversationId
-            ) {
-              return { kind: "chat_mismatch" };
-            }
-          }
-
-          for (const oldMemoryId of supersedesIds) {
-            const old = await trx
-              .selectFrom("memory_events")
-              .select([
-                "connection_id",
-                "network",
-                "account_id",
-                "realm_id",
-                "conversation_id",
-              ])
-              .where("id", "=", oldMemoryId)
-              .executeTakeFirst();
-            if (
-              old === undefined ||
-              old.connection_id !== input.memory.connectionId ||
-              old.network !== input.memory.network ||
-              old.account_id !== input.memory.accountId ||
-              old.realm_id !== input.memory.realmId ||
-              old.conversation_id !== input.memory.conversationId
-            ) {
-              return { kind: "invalid_supersession" };
-            }
-          }
-
-          for (const entry of input.calendarEntries) {
-            const previousId = entry.value.previousEntryId;
-            if (previousId === null) continue;
-            const previous = await trx
-              .selectFrom("calendar_entries as calendar")
-              .innerJoin(
-                "memory_events as memory",
-                "memory.id",
-                "calendar.memory_id",
-              )
-              .select([
-                "calendar.memory_id",
-                "calendar.kind",
-                "calendar.connection_id",
-                "calendar.chat_key",
-                "calendar.recorded_at",
-                "memory.connection_id as memory_connection",
-                "memory.network",
-                "memory.account_id",
-                "memory.realm_id",
-                "memory.conversation_id",
-                "memory.recorded_at as memory_recorded_at",
-              ])
-              .where("calendar.id", "=", previousId)
-              .executeTakeFirst();
-            if (
-              previous === undefined ||
-              previous.connection_id !== memory.connectionId ||
-              previous.memory_connection !== memory.connectionId ||
-              previous.chat_key !== chatKey ||
-              previous.recorded_at !== previous.memory_recorded_at ||
-              previous.network !== memory.network ||
-              previous.account_id !== memory.accountId ||
-              previous.realm_id !== memory.realmId ||
-              previous.conversation_id !== memory.conversationId ||
-              !supersedesIds.includes(previous.memory_id) ||
-              (entry.value.kind === "cancel" && previous.kind === "cancel")
-            )
-              return { kind: "invalid_calendar" };
-            const successor = await trx
-              .selectFrom("calendar_entries")
-              .select("id")
-              .where("previous_entry_id", "=", previousId)
-              .executeTakeFirst();
-            if (successor !== undefined)
-              return { kind: "calendar_head_conflict" };
-          }
-
-          const claim = await sql`INSERT OR IGNORE INTO processing_receipts
-      (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at, semantic_digest, outcome)
-      VALUES (${input.jobKey}, ${input.receiptId}, ${input.fundingGroupId},
-        ${input.workerFence}, NULL, NULL, ${digest}, 'pending')`.execute(trx);
-          if (claim.numAffectedRows !== 1n) {
-            const existing = await trx
-              .selectFrom("processing_receipts")
-              .select(["receipt_id", "outcome", "semantic_digest"])
-              .where("job_key", "=", input.jobKey)
-              .executeTakeFirst();
-            const existingResult = replayProcessingReceipt(
-              existing,
-              "memory",
-              digest,
-            );
-            if (existingResult !== undefined) return existingResult;
-            throw new Error("Receipt claim conflict");
-          }
-
-          await trx
-            .insertInto("memory_events")
-            .values({
-              id: input.memory.id,
-              connection_id: input.memory.connectionId,
-              network: input.memory.network,
-              account_id: input.memory.accountId,
-              realm_id: input.memory.realmId,
-              conversation_id: input.memory.conversationId,
-              content: input.memory.content,
-              recorded_at: input.memory.recordedAt,
-              source_start_at: input.memory.sourceStartAt,
-              source_end_at: input.memory.sourceEndAt,
-              extraction_version: input.memory.extractionVersion,
-            })
-            .execute();
-          for (const sourceRefId of input.sourceRefIds) {
-            await trx
-              .insertInto("memory_citations")
-              .values({
-                memory_id: input.memory.id,
-                source_ref_id: sourceRefId,
-              })
-              .execute();
-          }
-          for (const oldMemoryId of supersedesIds) {
-            await trx
-              .insertInto("memory_supersessions")
-              .values({
-                old_memory_id: oldMemoryId,
-                new_memory_id: input.memory.id,
-              })
-              .execute();
-            await trx
-              .deleteFrom("memory_active")
-              .where("memory_id", "=", oldMemoryId)
-              .execute();
-          }
-          for (const entry of input.calendarEntries) {
-            const value = entry.value;
-            await trx
-              .insertInto("calendar_entries")
-              .values({
-                id: entry.id,
-                memory_id: memory.id,
-                previous_entry_id: value.previousEntryId,
-                connection_id: memory.connectionId,
-                chat_key: chatKey,
-                recorded_at: memory.recordedAt,
-                kind: value.kind,
-                from_at:
-                  value.kind === "instant" || value.kind === "range"
-                    ? value.fromAt
-                    : null,
-                to_at:
-                  value.kind === "instant" || value.kind === "range"
-                    ? value.toAt
-                    : null,
-                from_date: value.kind === "date" ? value.fromDate : null,
-                to_date: value.kind === "date" ? value.toDate : null,
-                time_zone:
-                  value.kind === "instant" || value.kind === "range"
-                    ? value.timeZone
-                    : null,
-                time_zone_source_ref_id:
-                  value.kind === "instant" || value.kind === "range"
-                    ? value.timeZoneSourceRefId
-                    : null,
-              })
-              .execute();
-          }
-          await trx
-            .insertInto("memory_active")
-            .values({ memory_id: input.memory.id })
-            .execute();
-          await trx
-            .updateTable("processing_receipts")
-            .set({
-              memory_id: input.memory.id,
-              committed_at: input.memory.recordedAt,
-              outcome: "memory",
-            })
-            .where("job_key", "=", input.jobKey)
-            .execute();
-
-          return { kind: "committed", receiptId: input.receiptId };
-        });
+        .execute((trx: wr<Transaction<TenantSchema>>) =>
+          commitMemoryInTransaction(trx, input),
+        );
     } catch (error) {
       if (
         error !== null &&
@@ -780,10 +831,60 @@ async function commitMemory(
   }
 }
 
-async function commitNoMemory(
-  db: wr<Kysely<TenantSchema>>,
-  input: r<CommitNoMemoryInput>,
-): Promise<CommitNoMemoryResult> {
+function validateNoMemoryCommit(input: r<CommitNoMemoryInput>): void {
+  if (
+    !CanonicalChatRef.allows(input.chat) ||
+    !CanonicalUtcInstant.allows(input.sourceStartAt) ||
+    !CanonicalUtcInstant.allows(input.sourceEndAt) ||
+    input.sourceStartAt >= input.sourceEndAt ||
+    !CanonicalUtcInstant.allows(input.completedAt) ||
+    !Number.isSafeInteger(input.workerFence) ||
+    input.workerFence < 0 ||
+    ![
+      input.jobKey,
+      input.receiptId,
+      input.fundingGroupId,
+      input.connectionId,
+      input.model,
+      input.promptVersion,
+      input.extractionVersion,
+    ].every((id: r<string>) => OpaqueId.allows(id)) ||
+    !Array.isArray(input.sources) ||
+    input.sources.length === 0 ||
+    input.sources.length > MAX_MEMORY_SOURCE_REFS
+  )
+    throw new Error("Invalid no-memory commit input");
+  const ids = new Set<string>();
+  let primaries = 0;
+  for (const source of input.sources) {
+    if (
+      !OpaqueId.allows(source.sourceRefId) ||
+      ids.has(source.sourceRefId) ||
+      typeof source.primary !== "boolean" ||
+      (source.occurredAt !== null &&
+        !CanonicalUtcInstant.allows(source.occurredAt))
+    )
+      throw new Error("Invalid no-memory commit input");
+    ids.add(source.sourceRefId);
+    if (source.primary) {
+      if (
+        source.occurredAt === null ||
+        source.occurredAt < input.sourceStartAt ||
+        source.occurredAt >= input.sourceEndAt
+      )
+        throw new Error("Invalid no-memory commit input");
+      primaries++;
+    }
+  }
+  if (primaries === 0) throw new Error("Invalid no-memory commit input");
+  if (
+    Buffer.byteLength(JSON.stringify(input), "utf8") >
+    MAX_NO_MEMORY_COMMIT_BYTES
+  )
+    throw new Error("No-memory commit exceeds work budget");
+}
+
+function noMemoryCommitDigest(input: r<CommitNoMemoryInput>): string {
   const sortedSources = [...input.sources].sort(
     (
       left: r<CommitNoMemoryInput["sources"][number]>,
@@ -817,6 +918,109 @@ async function commitNoMemory(
       ]),
     )
     .digest("hex");
+
+  return digest;
+}
+export async function commitNoMemoryInTransaction(
+  trx: wr<Transaction<TenantSchema>>,
+  input: r<CommitNoMemoryInput>,
+): Promise<CommitNoMemoryResult> {
+  validateNoMemoryCommit(input);
+  const digest = noMemoryCommitDigest(input);
+
+  await sql`PRAGMA busy_timeout = 250`.execute(trx);
+  const replay = await trx
+    .selectFrom("processing_receipts")
+    .select(["receipt_id", "outcome", "semantic_digest"])
+    .where("job_key", "=", input.jobKey)
+    .executeTakeFirst();
+  const replayResult = replayProcessingReceipt(replay, "no_candidate", digest);
+  if (replayResult !== undefined) return replayResult;
+  const fence = await trx
+    .updateTable("worker_fence")
+    .set({ generation: input.workerFence })
+    .where("id", "=", 1)
+    .where("generation", "=", input.workerFence)
+    .executeTakeFirst();
+  const committed = await trx
+    .selectFrom("processing_receipts")
+    .select(["receipt_id", "outcome", "semantic_digest"])
+    .where("job_key", "=", input.jobKey)
+    .executeTakeFirst();
+  const committedResult = replayProcessingReceipt(
+    committed,
+    "no_candidate",
+    digest,
+  );
+  if (committedResult !== undefined) return committedResult;
+  if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
+  for (const declared of input.sources) {
+    const source = await trx
+      .selectFrom("source_refs")
+      .innerJoin(
+        "source_heads",
+        "source_heads.current_source_ref_id",
+        "source_refs.id",
+      )
+      .innerJoin(
+        "source_parent_heads",
+        "source_parent_heads.parent_key",
+        "source_refs.parent_key",
+      )
+      .select([
+        "source_refs.connection_id",
+        "source_refs.network",
+        "source_refs.account_id",
+        "source_refs.realm_id",
+        "source_refs.conversation_id",
+        "source_parent_heads.original_message_at",
+      ])
+      .whereRef("source_heads.message_key", "=", "source_refs.message_key")
+      .where("source_refs.id", "=", declared.sourceRefId)
+      .where("source_refs.status", "=", "present")
+      .where("source_parent_heads.status", "=", "active")
+      .executeTakeFirst();
+    if (source === undefined) return { kind: "stale_source" };
+    if (
+      source.connection_id !== input.connectionId ||
+      source.network !== input.chat.network ||
+      source.account_id !== input.chat.accountId ||
+      source.realm_id !== (input.chat.realmId ?? null) ||
+      source.conversation_id !== input.chat.conversationId
+    )
+      return { kind: "chat_mismatch" };
+    if (source.original_message_at !== declared.occurredAt)
+      return { kind: "stale_source" };
+  }
+  const claim = await sql`INSERT OR IGNORE INTO processing_receipts
+          (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at, semantic_digest, outcome)
+          VALUES (${input.jobKey}, ${input.receiptId}, ${input.fundingGroupId},
+            ${input.workerFence}, NULL, ${input.completedAt}, ${digest}, 'no_candidate')`.execute(
+    trx,
+  );
+  if (claim.numAffectedRows !== 1n) {
+    const existing = await trx
+      .selectFrom("processing_receipts")
+      .select(["receipt_id", "outcome", "semantic_digest"])
+      .where("job_key", "=", input.jobKey)
+      .executeTakeFirst();
+    const existingResult = replayProcessingReceipt(
+      existing,
+      "no_candidate",
+      digest,
+    );
+    if (existingResult !== undefined) return existingResult;
+    throw new Error("Receipt claim conflict");
+  }
+  return { kind: "committed", receiptId: input.receiptId };
+}
+
+async function commitNoMemory(
+  db: wr<Kysely<TenantSchema>>,
+  input: r<CommitNoMemoryInput>,
+): Promise<CommitNoMemoryResult> {
+  const digest = noMemoryCommitDigest(input);
+
   const prior = await db
     .selectFrom("processing_receipts")
     .select(["receipt_id", "outcome", "semantic_digest"])
@@ -829,101 +1033,9 @@ async function commitNoMemory(
     try {
       return await db
         .transaction()
-        .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-          await sql`PRAGMA busy_timeout = 250`.execute(trx);
-          const replay = await trx
-            .selectFrom("processing_receipts")
-            .select(["receipt_id", "outcome", "semantic_digest"])
-            .where("job_key", "=", input.jobKey)
-            .executeTakeFirst();
-          const replayResult = replayProcessingReceipt(
-            replay,
-            "no_candidate",
-            digest,
-          );
-          if (replayResult !== undefined) return replayResult;
-          const fence = await trx
-            .updateTable("worker_fence")
-            .set({ generation: input.workerFence })
-            .where("id", "=", 1)
-            .where("generation", "=", input.workerFence)
-            .executeTakeFirst();
-          const committed = await trx
-            .selectFrom("processing_receipts")
-            .select(["receipt_id", "outcome", "semantic_digest"])
-            .where("job_key", "=", input.jobKey)
-            .executeTakeFirst();
-          const committedResult = replayProcessingReceipt(
-            committed,
-            "no_candidate",
-            digest,
-          );
-          if (committedResult !== undefined) return committedResult;
-          if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
-          for (const declared of input.sources) {
-            const source = await trx
-              .selectFrom("source_refs")
-              .innerJoin(
-                "source_heads",
-                "source_heads.current_source_ref_id",
-                "source_refs.id",
-              )
-              .innerJoin(
-                "source_parent_heads",
-                "source_parent_heads.parent_key",
-                "source_refs.parent_key",
-              )
-              .select([
-                "source_refs.connection_id",
-                "source_refs.network",
-                "source_refs.account_id",
-                "source_refs.realm_id",
-                "source_refs.conversation_id",
-                "source_parent_heads.original_message_at",
-              ])
-              .whereRef(
-                "source_heads.message_key",
-                "=",
-                "source_refs.message_key",
-              )
-              .where("source_refs.id", "=", declared.sourceRefId)
-              .where("source_refs.status", "=", "present")
-              .where("source_parent_heads.status", "=", "active")
-              .executeTakeFirst();
-            if (source === undefined) return { kind: "stale_source" };
-            if (
-              source.connection_id !== input.connectionId ||
-              source.network !== input.chat.network ||
-              source.account_id !== input.chat.accountId ||
-              source.realm_id !== (input.chat.realmId ?? null) ||
-              source.conversation_id !== input.chat.conversationId
-            )
-              return { kind: "chat_mismatch" };
-            if (source.original_message_at !== declared.occurredAt)
-              return { kind: "stale_source" };
-          }
-          const claim = await sql`INSERT OR IGNORE INTO processing_receipts
-          (job_key, receipt_id, funding_group_id, worker_fence, memory_id, committed_at, semantic_digest, outcome)
-          VALUES (${input.jobKey}, ${input.receiptId}, ${input.fundingGroupId},
-            ${input.workerFence}, NULL, ${input.completedAt}, ${digest}, 'no_candidate')`.execute(
-            trx,
-          );
-          if (claim.numAffectedRows !== 1n) {
-            const existing = await trx
-              .selectFrom("processing_receipts")
-              .select(["receipt_id", "outcome", "semantic_digest"])
-              .where("job_key", "=", input.jobKey)
-              .executeTakeFirst();
-            const existingResult = replayProcessingReceipt(
-              existing,
-              "no_candidate",
-              digest,
-            );
-            if (existingResult !== undefined) return existingResult;
-            throw new Error("Receipt claim conflict");
-          }
-          return { kind: "committed", receiptId: input.receiptId };
-        });
+        .execute((trx: wr<Transaction<TenantSchema>>) =>
+          commitNoMemoryInTransaction(trx, input),
+        );
     } catch (error) {
       if (
         error !== null &&
@@ -972,6 +1084,102 @@ async function invalidateSource(
     });
 }
 
+export interface IngestFenceInput {
+  reservationId: string;
+  tenantId: string;
+  databaseName: string;
+  resource: IngestResource;
+}
+
+export interface IngestFenceIdentity {
+  reservationId: string;
+  tenantId: string;
+  databaseName: string;
+  resourcePayload: string;
+  workerFence: number;
+}
+
+export async function establishIngestFence(
+  db: wr<Kysely<TenantSchema>>,
+  proposed: r<IngestFenceInput>,
+): Promise<
+  | { kind: "claimed"; workerFence: number }
+  | { kind: "identity_mismatch" | "fence_conflict" }
+> {
+  const reservationId = OpaqueId.assert(proposed.reservationId);
+  const tenantId = OpaqueId.assert(proposed.tenantId);
+  const databaseName = proposed.databaseName;
+  const resourcePayload = ingestResourceKey(
+    IngestResource.assert(proposed.resource),
+  );
+  if (
+    !/^[a-z0-9-]{1,64}$/.test(databaseName) ||
+    databaseName.trim() !== databaseName
+  )
+    throw new Error("Invalid owner database identity");
+  return db
+    .transaction()
+    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+      const identity = await trx
+        .selectFrom("tenant_identity")
+        .select(["tenant_id", "database_name"])
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        identity?.tenant_id !== tenantId ||
+        identity.database_name !== databaseName
+      )
+        return { kind: "identity_mismatch" };
+      const prior = await trx
+        .selectFrom("ingest_fence_claims")
+        .selectAll()
+        .where("reservation_id", "=", reservationId)
+        .executeTakeFirst();
+      const fence = await trx
+        .selectFrom("worker_fence")
+        .select("generation")
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        fence === undefined ||
+        !SafeNonnegativeRevision.allows(fence.generation)
+      )
+        return { kind: "fence_conflict" };
+      if (prior !== undefined) {
+        if (
+          prior.tenant_id !== tenantId ||
+          prior.database_name !== databaseName ||
+          prior.resource_payload !== resourcePayload ||
+          prior.generation !== fence.generation
+        )
+          return { kind: "fence_conflict" };
+        return { kind: "claimed", workerFence: prior.generation };
+      }
+      if (fence.generation === Number.MAX_SAFE_INTEGER)
+        return { kind: "fence_conflict" };
+      const next = fence.generation + 1;
+      const changed = await trx
+        .updateTable("worker_fence")
+        .set({ generation: next })
+        .where("id", "=", 1)
+        .where("generation", "=", fence.generation)
+        .executeTakeFirst();
+      if (changed.numUpdatedRows !== 1n) return { kind: "fence_conflict" };
+      await trx
+        .insertInto("ingest_fence_claims")
+        .values({
+          reservation_id: reservationId,
+          tenant_id: tenantId,
+          database_name: databaseName,
+          resource_payload: resourcePayload,
+          generation: next,
+          recorded_at: new Date().toISOString(),
+        })
+        .execute();
+      return { kind: "claimed", workerFence: next };
+    });
+}
+
 export class TenantWriter {
   #db: Kysely<TenantSchema>;
   #tail: Promise<void> = Promise.resolve();
@@ -980,6 +1188,273 @@ export class TenantWriter {
 
   constructor(db: wr<Kysely<TenantSchema>>) {
     this.#db = db;
+  }
+
+  establishIngestFence(
+    input: r<IngestFenceInput>,
+  ): ReturnType<typeof establishIngestFence> {
+    const owned: IngestFenceInput = {
+      ...input,
+      resource: { ...input.resource },
+    };
+    return this.#enqueue(() => establishIngestFence(this.#db, owned));
+  }
+
+  checkIngestFence(input: r<IngestFenceIdentity>): Promise<boolean> {
+    const owned = { ...input };
+    return this.#enqueue(() =>
+      this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+          const identity = await trx
+            .selectFrom("tenant_identity")
+            .select(["tenant_id", "database_name"])
+            .where("id", "=", 1)
+            .executeTakeFirst();
+          const fence = await trx
+            .selectFrom("worker_fence")
+            .select("generation")
+            .where("id", "=", 1)
+            .executeTakeFirst();
+          const claim = await trx
+            .selectFrom("ingest_fence_claims")
+            .selectAll()
+            .where("reservation_id", "=", owned.reservationId)
+            .executeTakeFirst();
+          return (
+            identity?.tenant_id === owned.tenantId &&
+            identity.database_name === owned.databaseName &&
+            fence?.generation === owned.workerFence &&
+            claim?.generation === owned.workerFence &&
+            claim.tenant_id === owned.tenantId &&
+            claim.database_name === owned.databaseName &&
+            claim.resource_payload === owned.resourcePayload
+          );
+        }),
+    );
+  }
+
+  recordReceivedManifest(
+    input: r<OwnedReceivedManifest>,
+  ): ReturnType<typeof recordReceivedManifest> {
+    const manifest = RecordReceivedManifest.assert({
+      claimId: input.claimId,
+      grant: {
+        ...input.grant,
+        resource: { ...input.grant.resource },
+        scope: { ...input.grant.scope, chat: { ...input.grant.scope.chat } },
+      },
+      declaration: { ...input.declaration },
+      members: input.members.map(
+        (member: r<OwnedReceivedManifest["members"][number]>) => ({
+          ...member,
+          source: { ...member.source, chat: { ...member.source.chat } },
+        }),
+      ),
+    });
+    const owned: OwnedReceivedManifest = { ...input, ...manifest };
+    return this.#enqueue(() => recordReceivedManifest(this.#db, owned));
+  }
+
+  freezeFirstOriginalProposal(
+    input: r<FirstOriginalInput>,
+  ): ReturnType<typeof freezeFirstOriginalProposal> {
+    const owned: FirstOriginalInput = {
+      ...input,
+      grant: {
+        ...input.grant,
+        resource: { ...input.grant.resource },
+        scope: { ...input.grant.scope, chat: { ...input.grant.scope.chat } },
+      },
+    };
+    return this.#enqueue(() => freezeFirstOriginalProposal(this.#db, owned));
+  }
+
+  commitClaimedFirstOriginal(
+    input: r<FrozenFirstOriginal>,
+  ): ReturnType<typeof commitClaimedFirstOriginal> {
+    const owned: FrozenFirstOriginal = {
+      kind: "frozen",
+      proposal: { ...input.proposal },
+      change: {
+        ...input.change,
+        source: {
+          ...input.change.source,
+          chat: { ...input.change.source.chat },
+        },
+      },
+    };
+    return this.#enqueue(() => commitClaimedFirstOriginal(this.#db, owned));
+  }
+
+  resolveOrSealRequiredWork(
+    input: r<ResolveRequiredWorkInput>,
+  ): Promise<RequiredWorkResult> {
+    const owned: ResolveRequiredWorkInput = {
+      ...input,
+      eligibleMemberIndices: [...input.eligibleMemberIndices],
+      scope: { ...input.scope, chat: { ...input.scope.chat } },
+      context: { ...input.context },
+    };
+    return this.#enqueue(() => resolveOrSealRequiredWork(this.#db, owned));
+  }
+
+  reserveExtractionAttempt(
+    input: r<ReserveExtractionAttemptInput>,
+  ): Promise<ReserveObservedAttemptResult> {
+    const owned = { ...input };
+    return this.#enqueue(() => reserveExtractionAttempt(this.#db, owned));
+  }
+  reserveClassificationAttempt(
+    input: r<ReserveClassificationAttemptInput>,
+  ): Promise<ReserveObservedAttemptResult> {
+    const owned = { ...input };
+    return this.#enqueue(() => reserveClassificationAttempt(this.#db, owned));
+  }
+  settleExtractionAttempt(
+    input: r<ObservedAttemptSettlement>,
+  ): Promise<ObservedSettlementResult> {
+    const owned = { ...input, usage: { ...input.usage } };
+    return this.#enqueue(() => settleExtractionAttempt(this.#db, owned));
+  }
+  settleClassificationAttempt(
+    input: r<ObservedAttemptSettlement>,
+  ): Promise<ObservedSettlementResult> {
+    const owned = { ...input, usage: { ...input.usage } };
+    return this.#enqueue(() => settleClassificationAttempt(this.#db, owned));
+  }
+
+  recordClassificationReceipt(
+    admission: r<ReplyabilityAdmission>,
+    input: r<ClassificationReceiptInput>,
+    classification: r<ReplyabilityClassification>,
+  ): Promise<ClassificationReceiptResult> {
+    const capturedAdmission = { ...admission };
+    const capturedInput = { ...input };
+    const capturedClassification = { ...classification };
+    return this.#enqueue(() =>
+      recordClassificationReceipt(
+        this.#db,
+        capturedAdmission,
+        capturedInput,
+        capturedClassification,
+      ),
+    );
+  }
+
+  commitMemoryOutcome(
+    input: r<CommitMemoryInput>,
+    proposedOutcome: r<ExtractionOutcomeInput>,
+  ): Promise<CommitMemoryResult> {
+    if (
+      input.sourceRefIds.length > MAX_MEMORY_SOURCE_REFS ||
+      (input.supersedesIds?.length ?? 0) > MAX_MEMORY_SUPERSESSIONS ||
+      input.calendarEntries.length > MAX_CALENDAR_CANDIDATES
+    )
+      return Promise.reject(new Error("Memory commit exceeds work budget"));
+    const owned: CommitMemoryInput = {
+      ...input,
+      memory: { ...input.memory },
+      sourceRefIds: [...input.sourceRefIds],
+      supersedesIds: [...(input.supersedesIds ?? [])],
+      calendarEntries: input.calendarEntries.map(
+        (entry: r<CommitCalendarEntry>) => ({
+          id: entry.id,
+          value: { ...entry.value },
+        }),
+      ),
+    };
+    const outcome = { ...proposedOutcome };
+    if (owned.jobKey !== outcome.workKey)
+      return Promise.reject(new Error("Observed memory job mismatch"));
+    return this.#enqueue(() =>
+      this.#db
+        .transaction()
+        .execute(
+          async (
+            trx: wr<Transaction<TenantSchema>>,
+          ): Promise<CommitMemoryResult> => {
+            if (!(await checkSealedExtractionInput(trx, owned)))
+              return { kind: "receipt_conflict" };
+            const admission = await checkExtractionOutcomeCommit(
+              trx,
+              outcome,
+              owned.workerFence,
+              "memory",
+            );
+            if (admission !== "ready" && admission !== "duplicate")
+              return { kind: admission };
+            const result = await commitMemoryInTransaction(trx, owned);
+            if (result.kind !== "committed" && result.kind !== "duplicate")
+              return result;
+            if (admission === "ready")
+              await trx
+                .insertInto("extraction_outcomes")
+                .values({
+                  work_key: outcome.workKey,
+                  attempt_id: outcome.attemptId,
+                  disposition: "memory",
+                  parsed_result_digest: outcome.parsedResultDigest,
+                  processing_receipt_id: result.receiptId,
+                  created_at: new Date().toISOString(),
+                })
+                .execute();
+            return result;
+          },
+        ),
+    );
+  }
+  async commitNoMemoryOutcome(
+    input: r<CommitNoMemoryInput>,
+    proposedOutcome: r<ExtractionOutcomeInput>,
+  ): Promise<CommitNoMemoryResult> {
+    validateNoMemoryCommit(input);
+    const owned: CommitNoMemoryInput = {
+      ...input,
+      chat: { ...input.chat },
+      sources: input.sources.map(
+        (source: r<CommitNoMemoryInput["sources"][number]>) => ({ ...source }),
+      ),
+    };
+    const outcome = { ...proposedOutcome };
+    if (owned.jobKey !== outcome.workKey)
+      throw new Error("Observed no-memory job mismatch");
+    return this.#enqueue(() =>
+      this.#db
+        .transaction()
+        .execute(
+          async (
+            trx: wr<Transaction<TenantSchema>>,
+          ): Promise<CommitNoMemoryResult> => {
+            if (!(await checkSealedExtractionInput(trx, owned)))
+              return { kind: "receipt_conflict" };
+            const admission = await checkExtractionOutcomeCommit(
+              trx,
+              outcome,
+              owned.workerFence,
+              "no_candidate",
+            );
+            if (admission !== "ready" && admission !== "duplicate")
+              return { kind: admission };
+            const result = await commitNoMemoryInTransaction(trx, owned);
+            if (result.kind !== "committed" && result.kind !== "duplicate")
+              return result;
+            if (admission === "ready")
+              await trx
+                .insertInto("extraction_outcomes")
+                .values({
+                  work_key: outcome.workKey,
+                  attempt_id: outcome.attemptId,
+                  disposition: "no_candidate",
+                  parsed_result_digest: outcome.parsedResultDigest,
+                  processing_receipt_id: result.receiptId,
+                  created_at: new Date().toISOString(),
+                })
+                .execute();
+            return result;
+          },
+        ),
+    );
   }
 
   commitMemory(input: r<CommitMemoryInput>): Promise<CommitMemoryResult> {
@@ -1005,58 +1480,10 @@ export class TenantWriter {
     return this.#enqueue(() => commitMemory(this.#db, owned));
   }
 
-  commitNoMemory(input: r<CommitNoMemoryInput>): Promise<CommitNoMemoryResult> {
-    if (
-      !CanonicalChatRef.allows(input.chat) ||
-      !CanonicalUtcInstant.allows(input.sourceStartAt) ||
-      !CanonicalUtcInstant.allows(input.sourceEndAt) ||
-      input.sourceStartAt >= input.sourceEndAt ||
-      !CanonicalUtcInstant.allows(input.completedAt) ||
-      !Number.isSafeInteger(input.workerFence) ||
-      input.workerFence < 0 ||
-      ![
-        input.jobKey,
-        input.receiptId,
-        input.fundingGroupId,
-        input.connectionId,
-        input.model,
-        input.promptVersion,
-        input.extractionVersion,
-      ].every((id: r<string>) => OpaqueId.allows(id)) ||
-      !Array.isArray(input.sources) ||
-      input.sources.length === 0 ||
-      input.sources.length > MAX_MEMORY_SOURCE_REFS
-    )
-      return Promise.reject(new Error("Invalid no-memory commit input"));
-    const ids = new Set<string>();
-    let primaries = 0;
-    for (const source of input.sources) {
-      if (
-        !OpaqueId.allows(source.sourceRefId) ||
-        ids.has(source.sourceRefId) ||
-        typeof source.primary !== "boolean" ||
-        (source.occurredAt !== null &&
-          !CanonicalUtcInstant.allows(source.occurredAt))
-      )
-        return Promise.reject(new Error("Invalid no-memory commit input"));
-      ids.add(source.sourceRefId);
-      if (source.primary) {
-        if (
-          source.occurredAt === null ||
-          source.occurredAt < input.sourceStartAt ||
-          source.occurredAt >= input.sourceEndAt
-        )
-          return Promise.reject(new Error("Invalid no-memory commit input"));
-        primaries++;
-      }
-    }
-    if (primaries === 0)
-      return Promise.reject(new Error("Invalid no-memory commit input"));
-    if (
-      Buffer.byteLength(JSON.stringify(input), "utf8") >
-      MAX_NO_MEMORY_COMMIT_BYTES
-    )
-      return Promise.reject(new Error("No-memory commit exceeds work budget"));
+  async commitNoMemory(
+    input: r<CommitNoMemoryInput>,
+  ): Promise<CommitNoMemoryResult> {
+    validateNoMemoryCommit(input);
     const owned: CommitNoMemoryInput = {
       jobKey: input.jobKey,
       receiptId: input.receiptId,

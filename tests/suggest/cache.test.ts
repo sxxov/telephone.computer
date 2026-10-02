@@ -272,6 +272,13 @@ test("one publication is shared by authorized group members", async () => {
       },
     ),
   ).toEqual({ kind: "published" });
+  const published = await fixture.controlDb
+    .selectFrom("group_suggestions")
+    .select("id")
+    .where("group_id", "=", fixture.target.groupId)
+    .where("target_key", "=", fixture.target.targetKey)
+    .executeTakeFirst();
+  if (published === undefined) throw new Error("Published suggestion missing");
   for (const memberTenantId of ["member-a", "member-b"]) {
     expect(
       await readSuggestion(
@@ -280,7 +287,11 @@ test("one publication is shared by authorized group members", async () => {
         memberTenantId,
         fixture.target,
       ),
-    ).toEqual({ kind: "ready", text: "Synthetic shared suggestion" });
+    ).toEqual({
+      kind: "ready",
+      text: "Synthetic shared suggestion",
+      suggestionId: published.id,
+    });
   }
 });
 
@@ -490,6 +501,13 @@ test("two owner mappings share one publication and either revocation denies read
       },
     ),
   ).toEqual({ kind: "published" });
+  const published = await fixture.controlDb
+    .selectFrom("group_suggestions")
+    .select("id")
+    .where("group_id", "=", target.groupId)
+    .where("target_key", "=", target.targetKey)
+    .executeTakeFirst();
+  if (published === undefined) throw new Error("Published suggestion missing");
   for (const memberTenantId of ["member-a", "member-b"]) {
     expect(
       await readSuggestion(
@@ -501,6 +519,7 @@ test("two owner mappings share one publication and either revocation denies read
     ).toEqual({
       kind: "ready",
       text: "One synthetic suggestion for the explicit shared target",
+      suggestionId: published.id,
     });
   }
 

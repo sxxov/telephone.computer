@@ -47,7 +47,7 @@ export type SuggestionPublishResult =
   { kind: "published" } | { kind: "stale" | "not_authorized" | "unavailable" };
 
 export type SuggestionReadResult =
-  | { kind: "ready"; text: string }
+  | { kind: "ready"; text: string; suggestionId: string }
   | { kind: "missing" | "not_authorized" | "unavailable" };
 
 type ControlReader = Kysely<ControlSchema> | Transaction<ControlSchema>;
@@ -696,6 +696,6 @@ export async function readSuggestion(
       ) {
         return { kind: "missing" };
       }
-      return { kind: "ready", text: snapshot.text };
+      return { kind: "ready", text: current.text, suggestionId: current.id };
     });
 }

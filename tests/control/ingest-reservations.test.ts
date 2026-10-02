@@ -140,6 +140,8 @@ interface ReservationFixture {
   directory: string;
   handle(request: r<Request>): Promise<Response>;
   owner: Kysely<TenantSchema>;
+  ownerDestroyCount(): number;
+  ownerQueriesAfterDestroy(): number;
   providerCounts: { create: number; inspect: number; mint: number };
   scopes: AcceptedScope[];
   service: IngestReservationService;
@@ -197,6 +199,9 @@ async function fixture(
   const groups = new GroupService(control);
   let service: IngestReservationService | undefined;
   const providerCounts = { create: 0, inspect: 0, mint: 0 };
+  let ownerDestroyCount = 0;
+  let ownerQueriesAfterDestroy = 0;
+  let ownerDatabaseDestroyed = false;
   const provider: TursoProvider = {
     async inspect(name: string): Promise<TursoDatabase | null> {
       providerCounts.inspect++;
@@ -232,13 +237,35 @@ async function fixture(
       `file:${join(directory, `${database.name}.db`)}`,
       token,
     );
-    const returnedDatabase =
+    const ownerPlugin: KyselyPlugin = {
+      transformQuery(args: re<PluginTransformQueryArgs>) {
+        if (ownerDatabaseDestroyed) ownerQueriesAfterDestroy++;
+        return args.node;
+      },
+      async transformResult(args: re<PluginTransformResultArgs>) {
+        return args.result;
+      },
+    };
+    const openedDatabase =
       options.ownerPlugin === undefined
         ? serviceDatabase
         : serviceDatabase.withPlugin(options.ownerPlugin);
-    owners.push(returnedDatabase);
+    const returnedDatabase = openedDatabase.withPlugin(ownerPlugin);
+    const monitoredDatabase = new Proxy(returnedDatabase, {
+      get(target: r<Kysely<TenantSchema>>, property: r<PropertyKey>) {
+        if (property === "destroy")
+          return async (): Promise<void> => {
+            ownerDestroyCount++;
+            ownerDatabaseDestroyed = true;
+            await target.destroy();
+          };
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    owners.push(monitoredDatabase);
     await options.afterOwnerOpen?.(control);
-    return returnedDatabase;
+    return monitoredDatabase;
   };
   const workerRequest = async (
     url: r<string>,
@@ -537,6 +564,8 @@ async function fixture(
     directory,
     handle,
     owner: ownerDatabase,
+    ownerDestroyCount: () => ownerDestroyCount,
+    ownerQueriesAfterDestroy: () => ownerQueriesAfterDestroy,
     providerCounts,
     scopes,
     service,
@@ -837,6 +866,60 @@ function contextResultGate(tableName: string): {
       releaseGate?.();
     },
   };
+}
+
+function controlMutationGate(
+  tableName: string,
+  kind: string,
+): {
+  entered: Promise<void>;
+  plugin: KyselyPlugin;
+  release(): void;
+  arm(): void;
+} {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  let armed = false;
+  const gatedQueries = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (
+        armed &&
+        args.node.kind === kind &&
+        JSON.stringify(args.node).includes(tableName)
+      )
+        gatedQueries.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedQueries.delete(args.queryId)) {
+        armed = false;
+        resolveEntered?.();
+        await gate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    entered,
+    plugin,
+    arm() {
+      armed = true;
+    },
+    release() {
+      releaseGate?.();
+    },
+  };
+}
+
+async function waitForNextTurn(): Promise<void> {
+  await new Promise<void>((resolve: r<() => void>) => setTimeout(resolve, 0));
 }
 
 function firstOriginalInput(
@@ -1979,7 +2062,7 @@ test("retirement waits for the captured owner write before destroying its databa
   const closing = app.service.close().then(() => {
     closed = true;
   });
-  await Promise.resolve();
+  await waitForNextTurn();
   expect(closed).toBe(false);
   gate.release();
 
@@ -1993,6 +2076,112 @@ test("retirement waits for the captured owner write before destroying its databa
   expect(
     await app.owner.selectFrom("received_stage_attempts").selectAll().execute(),
   ).toHaveLength(1);
+});
+
+test("service close drains an owner open already in progress without transferring its handle", async () => {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  const app = await fixture({
+    seedSlot: true,
+    async afterOwnerOpen() {
+      resolveEntered?.();
+      await gate;
+    },
+  });
+  const scope = app.scopes[0]!;
+  const reserving = reserve(app, scope);
+  await entered;
+
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  expect(app.ownerDestroyCount()).toBe(0);
+  releaseGate?.();
+
+  const response = await reserving;
+  await closing;
+  expect(response.body.kind).toBe("reservation_unavailable");
+  expect(closed).toBe(true);
+  expect(app.ownerDestroyCount()).toBe(1);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+  expect(
+    await app.control.selectFrom("ingest_reservations").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("service close drains a reservation allocation before owner transfer", async () => {
+  const gate = controlMutationGate("ingest_reservations", "InsertQueryNode");
+  const app = await fixture({ seedSlot: true, controlPlugin: gate.plugin });
+  const scope = app.scopes[0]!;
+  gate.arm();
+  const reserving = reserve(app, scope);
+  await gate.entered;
+
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  expect(app.ownerDestroyCount()).toBe(0);
+  gate.release();
+
+  const response = await reserving;
+  const reservationAfterAllocation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["state"])
+    .execute();
+  await closing;
+  expect(response.body.kind).toBe("reservation_unavailable");
+  expect(closed).toBe(true);
+  expect(app.ownerDestroyCount()).toBe(1);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+  expect(reservationAfterAllocation).toEqual([{ state: "quarantined" }]);
+});
+
+test("close and activation quarantine drain the same owner operation and destroy once", async () => {
+  const gate = controlMutationGate("ingest_fence_claims", "InsertQueryNode");
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const scope = app.scopes[0]!;
+  gate.arm();
+  const reserving = reserve(app, scope);
+  await gate.entered;
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select(["state"])
+      .execute(),
+  ).toEqual([{ state: "reserving" }]);
+
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  expect(app.ownerDestroyCount()).toBe(0);
+  gate.release();
+
+  const response = await reserving;
+  const reservationAfterActivation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["state"])
+    .execute();
+  await closing;
+  expect(response.body.kind).toBe("reservation_unavailable");
+  expect(closed).toBe(true);
+  expect(app.ownerDestroyCount()).toBe(1);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+  expect(reservationAfterActivation).toEqual([{ state: "quarantined" }]);
 });
 
 test("revocation during the owner write leaves inert metadata and returns no success", async () => {

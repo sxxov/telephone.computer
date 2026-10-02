@@ -34,6 +34,10 @@
     "./control": {
       "types": "./dist/control.d.ts",
       "default": "./dist/control.js"
+    },
+    "./observed-work": {
+      "types": "./dist/observed-work.d.ts",
+      "default": "./dist/observed-work.js"
     }
   },
   "dependencies": {

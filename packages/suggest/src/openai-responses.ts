@@ -15,11 +15,12 @@ const ResponseEnvelope = type({
   status: "string",
   model: "string",
   output: "unknown[]",
-  "usage?": {
-    input_tokens: "number.integer >= 0",
-    output_tokens: "number.integer >= 0",
-    total_tokens: "number.integer >= 0",
-  },
+  "usage?": "unknown",
+});
+const Usage = type({
+  input_tokens: "number.integer >= 0",
+  output_tokens: "number.integer >= 0",
+  total_tokens: "number.integer >= 0",
 });
 const MessageOutput = type({
   type: "'message'",
@@ -57,6 +58,15 @@ export type OpenAISuggestionRequest = {
   };
 };
 
+export interface KnownOpenAIUsage {
+  kind: "known";
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}
+export type OpenAIUsage =
+  KnownOpenAIUsage | { kind: "unknown" } | { kind: "not_requested" };
+
 export type OpenAISuggestionResult =
   | {
       kind: "ready";
@@ -64,6 +74,7 @@ export type OpenAISuggestionResult =
       model: string;
       inputTokens: number;
       outputTokens: number;
+      usage: KnownOpenAIUsage;
     }
   | {
       kind:
@@ -74,8 +85,9 @@ export type OpenAISuggestionResult =
         | "invalid_response"
         | "usage_unknown"
         | "transport_error";
+      usage: OpenAIUsage;
     }
-  | { kind: "http_error"; status: number };
+  | { kind: "http_error"; status: number; usage: OpenAIUsage };
 
 export type OpenAIRequest = (
   url: r<string>,
@@ -157,10 +169,30 @@ export function parseOpenAISuggestionResponse(
     !ResponseEnvelope.allows(proposed) ||
     proposed.model !== OPENAI_SUGGESTION_MODEL
   ) {
-    return { kind: "invalid_response" };
+    return { kind: "invalid_response", usage: { kind: "unknown" } };
   }
-  if (proposed.status === "incomplete") return { kind: "incomplete" };
-  if (proposed.status !== "completed") return { kind: "invalid_response" };
+  let usage: OpenAIUsage = { kind: "unknown" };
+  if (
+    Usage.allows(proposed.usage) &&
+    Number.isSafeInteger(proposed.usage.input_tokens) &&
+    Number.isSafeInteger(proposed.usage.output_tokens) &&
+    Number.isSafeInteger(proposed.usage.total_tokens) &&
+    Number.isSafeInteger(
+      proposed.usage.input_tokens + proposed.usage.output_tokens,
+    ) &&
+    proposed.usage.input_tokens + proposed.usage.output_tokens ===
+      proposed.usage.total_tokens
+  ) {
+    usage = {
+      kind: "known",
+      inputTokens: proposed.usage.input_tokens,
+      outputTokens: proposed.usage.output_tokens,
+      totalTokens: proposed.usage.total_tokens,
+    };
+  }
+  if (proposed.status === "incomplete") return { kind: "incomplete", usage };
+  if (proposed.status !== "completed")
+    return { kind: "invalid_response", usage };
 
   let text: string | null = null;
   for (const item of proposed.output) {
@@ -170,40 +202,32 @@ export function parseOpenAISuggestionResponse(
       text !== null ||
       item.content.length !== 1
     ) {
-      return { kind: "invalid_response" };
+      return { kind: "invalid_response", usage };
     }
     const content = item.content[0];
-    if (Refusal.allows(content)) return { kind: "refused" };
-    if (!OutputText.allows(content)) return { kind: "invalid_response" };
+    if (Refusal.allows(content)) return { kind: "refused", usage };
+    if (!OutputText.allows(content)) return { kind: "invalid_response", usage };
     text = content.text;
   }
-  if (text === null) return { kind: "invalid_response" };
+  if (text === null) return { kind: "invalid_response", usage };
   let candidate: typeof SuggestionText.infer;
   try {
     candidate = SuggestionText.assert(JSON.parse(text));
   } catch {
-    return { kind: "invalid_response" };
+    return { kind: "invalid_response", usage };
   }
   const suggestion = candidate.text.trim();
   if (suggestion.length === 0 || suggestion.length > MAX_SUGGESTION_LENGTH) {
-    return { kind: "invalid_response" };
+    return { kind: "invalid_response", usage };
   }
-  if (
-    proposed.usage === undefined ||
-    !Number.isSafeInteger(proposed.usage.input_tokens) ||
-    !Number.isSafeInteger(proposed.usage.output_tokens) ||
-    !Number.isSafeInteger(proposed.usage.total_tokens) ||
-    proposed.usage.input_tokens + proposed.usage.output_tokens !==
-      proposed.usage.total_tokens
-  ) {
-    return { kind: "usage_unknown" };
-  }
+  if (usage.kind !== "known") return { kind: "usage_unknown", usage };
   return {
     kind: "ready",
     text: suggestion,
     model: proposed.model,
-    inputTokens: proposed.usage.input_tokens,
-    outputTokens: proposed.usage.output_tokens,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    usage,
   };
 }
 
@@ -213,9 +237,10 @@ export async function generateOpenAISuggestion(
   request: r<OpenAIRequest> = fetch,
 ): Promise<OpenAISuggestionResult> {
   const built = buildOpenAISuggestionRequest(packet);
-  if (built.kind !== "ready") return built;
+  if (built.kind !== "ready")
+    return { ...built, usage: { kind: "not_requested" } };
   if (apiKey.length === 0 || /[\r\n]/u.test(apiKey)) {
-    return { kind: "transport_error" };
+    return { kind: "transport_error", usage: { kind: "not_requested" } };
   }
 
   try {
@@ -232,9 +257,14 @@ export async function generateOpenAISuggestion(
     });
     if (response.status !== 200) {
       await response.body?.cancel();
-      return { kind: "http_error", status: response.status };
+      return {
+        kind: "http_error",
+        status: response.status,
+        usage: { kind: "unknown" },
+      };
     }
-    if (response.body === null) return { kind: "invalid_response" };
+    if (response.body === null)
+      return { kind: "invalid_response", usage: { kind: "unknown" } };
     const reader = response.body.getReader();
     const bytes: Uint8Array[] = [];
     let total = 0;
@@ -244,7 +274,7 @@ export async function generateOpenAISuggestion(
       total += part.value.byteLength;
       if (total > MAX_RESPONSE_BYTES) {
         await reader.cancel();
-        return { kind: "invalid_response" };
+        return { kind: "invalid_response", usage: { kind: "unknown" } };
       }
       bytes.push(part.value);
     }
@@ -258,6 +288,6 @@ export async function generateOpenAISuggestion(
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(joined)),
     );
   } catch {
-    return { kind: "transport_error" };
+    return { kind: "transport_error", usage: { kind: "unknown" } };
   }
 }

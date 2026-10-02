@@ -1,7 +1,8 @@
+import type { ObservedSagaTables } from "./observed-saga.js";
 import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
-export interface ControlSchema {
+export interface ControlSchema extends ObservedSagaTables {
   ingest_context_usage: {
     reservation_id: string;
     call_count: Generated<number>;

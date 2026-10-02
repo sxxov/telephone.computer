@@ -44,22 +44,13 @@ import { randomBytes } from "node:crypto";
 import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
-import type { TenantSchema } from "../../storage/src/tenant.js";
-import { recordReceivedManifest } from "../../storage/src/received-manifests.js";
-import {
-  freezeFirstOriginalProposal,
-  commitClaimedFirstOriginal,
-} from "../../storage/src/source-admission.js";
+import { TenantWriter, type TenantSchema } from "../../storage/src/tenant.js";
 import { readSourceChangeOutcome } from "../../storage/src/source-change.js";
 import {
   prepareSourceCacheBarrier,
   settleSourceCacheBarrier,
 } from "../../suggest/src/source-invalidation.js";
-import {
-  establishIngestFence,
-  hasCurrentTenantManifest,
-  TENANT_SCHEMA_VERSION,
-} from "./tenants.js";
+import { hasCurrentTenantManifest, TENANT_SCHEMA_VERSION } from "./tenants.js";
 import type {
   TursoDatabase,
   TursoProvider,
@@ -82,7 +73,8 @@ type OwnerDatabase = {
   name: string;
   registryPayload: string;
   retiring: boolean;
-  writes: Set<Promise<void>>;
+  writer: TenantWriter;
+  operations: Set<Promise<void>>;
   retirement: Promise<void> | null;
 };
 type ContextTiming = { deadline: number; measuredAt: number };
@@ -152,6 +144,9 @@ export class IngestReservationService {
   readonly #owners = new Map<string, OwnerDatabase>();
   readonly #expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #contextTasks = new Set<Promise<void>>();
+  readonly #controlOperations = new Set<Promise<void>>();
+  readonly #retirements = new Set<Promise<void>>();
+  #retirementFailed = false;
   #closing: Promise<void> | null = null;
   #closed = false;
 
@@ -462,7 +457,8 @@ export class IngestReservationService {
         name: registry.database.name,
         registryPayload: registry.payload,
         retiring: false,
-        writes: new Set<Promise<void>>(),
+        writer: new TenantWriter(db),
+        operations: new Set<Promise<void>>(),
         retirement: null,
       };
     } finally {
@@ -681,41 +677,61 @@ export class IngestReservationService {
     authenticatedSessionId: string,
     proposed: r<ReserveIngest>,
   ): Promise<ReserveResult> {
-    const actor = OpaqueId.assert(actorId);
-    const sessionId = OpaqueId.assert(authenticatedSessionId);
-    const parsed = ReserveIngest.assert(proposed);
-    const input = { ...parsed, chat: { ...parsed.chat } };
-    const payload = JSON.stringify([
-      sessionId,
-      input.registrationId,
-      input.sourceLinkId,
-      input.groupId,
-      canonicalChatKey(input.chat),
-      input.connectionGeneration,
-      input.expectedAccessRevision,
-      input.expectedRuleRevision,
-      input.assignmentId,
-      input.assignmentEpoch,
-    ]);
     if (this.#closed) return { kind: "reservation_unavailable" };
-    const deadline = performance.now() + 30_000;
-    const starting = this.#starting.get(actor);
-    if (starting !== undefined) {
-      const joined = async (): Promise<ReserveResult> => {
-        await starting;
-        if (this.#closed || performance.now() >= deadline)
-          return { kind: "reservation_unavailable" };
-        return this.#join(actor, sessionId, input, payload);
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const actor = OpaqueId.assert(actorId);
+      const sessionId = OpaqueId.assert(authenticatedSessionId);
+      const parsed = ReserveIngest.assert(proposed);
+      const input = { ...parsed, chat: { ...parsed.chat } };
+      const payload = JSON.stringify([
+        sessionId,
+        input.registrationId,
+        input.sourceLinkId,
+        input.groupId,
+        canonicalChatKey(input.chat),
+        input.connectionGeneration,
+        input.expectedAccessRevision,
+        input.expectedRuleRevision,
+        input.assignmentId,
+        input.assignmentEpoch,
+      ]);
+      if (this.#closed) return { kind: "reservation_unavailable" };
+      const deadline = performance.now() + 30_000;
+      const starting = this.#starting.get(actor);
+      if (starting !== undefined) {
+        const joinPin = Promise.withResolvers<void>();
+        this.#controlOperations.add(joinPin.promise);
+        const joined = async (): Promise<ReserveResult> => {
+          try {
+            await starting;
+            if (this.#closed || performance.now() >= deadline)
+              return { kind: "reservation_unavailable" };
+            return await this.#join(actor, sessionId, input, payload);
+          } finally {
+            this.#controlOperations.delete(joinPin.promise);
+            joinPin.resolve();
+          }
+        };
+        return this.#waitForStart(joined(), deadline);
+      }
+      const start = Promise.withResolvers<ReserveResult>();
+      const work = start.promise;
+      this.#starting.set(actor, work);
+      void this.#reserveOwned(actor, sessionId, input, payload, deadline).then(
+        start.resolve,
+        start.reject,
+      );
+      const settled = (): void => {
+        if (this.#starting.get(actor) === work) this.#starting.delete(actor);
       };
-      return this.#waitForStart(joined(), deadline);
+      void work.then(settled, settled);
+      return this.#waitForStart(work, deadline);
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
     }
-    const work = this.#reserveOwned(actor, sessionId, input, payload, deadline);
-    this.#starting.set(actor, work);
-    const settled = (): void => {
-      if (this.#starting.get(actor) === work) this.#starting.delete(actor);
-    };
-    void work.then(settled, settled);
-    return this.#waitForStart(work, deadline);
   }
 
   async #waitForStart(
@@ -842,6 +858,8 @@ export class IngestReservationService {
         if (allocated === null) return { kind: "reservation_unavailable" };
         reservation = allocated;
       }
+      if (!current() || owner.retiring)
+        throw new Error("Ingest owner transfer unavailable");
       this.#owners.set(reservation.id, owner);
       owner = null;
       this.#scheduleExpiry(reservation);
@@ -859,7 +877,7 @@ export class IngestReservationService {
         (reservation === undefined ||
           this.#owners.get(reservation.id) !== owner)
       )
-        await owner.db.destroy();
+        await this.#retireOwner(owner);
     }
   }
 
@@ -881,57 +899,78 @@ export class IngestReservationService {
   }
 
   async #quarantine(reservation: r<Reservation>): Promise<void> {
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
     const id = reservation.id;
     const owner = this.#owners.get(id);
     if (owner !== undefined) owner.retiring = true;
-    const slotId = reservation.slot_id;
-    const resourcePayload = reservation.resource_payload;
-    await this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const change = await trx
-          .updateTable("ingest_reservations")
-          .set({ state: "quarantined" })
-          .where("id", "=", id)
-          .where("slot_id", "=", slotId)
-          .where("resource_payload", "=", resourcePayload)
-          .where("state", "in", ["active", "reserving"])
-          .executeTakeFirst();
-        if (change.numUpdatedRows === 1n) {
-          const slot = await trx
-            .selectFrom("ingest_worker_slots")
-            .selectAll()
-            .where("id", "=", slotId)
+    try {
+      const slotId = reservation.slot_id;
+      const resourcePayload = reservation.resource_payload;
+      await this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const change = await trx
+            .updateTable("ingest_reservations")
+            .set({ state: "quarantined" })
+            .where("id", "=", id)
+            .where("slot_id", "=", slotId)
+            .where("resource_payload", "=", resourcePayload)
+            .where("state", "in", ["active", "reserving"])
             .executeTakeFirst();
-          if (
-            slot !== undefined &&
-            ingestResourceKey(slotResource(slot)) === resourcePayload
-          )
-            await trx
-              .updateTable("ingest_worker_slots")
-              .set({ state: "quarantined" })
+          if (change.numUpdatedRows === 1n) {
+            const slot = await trx
+              .selectFrom("ingest_worker_slots")
+              .selectAll()
               .where("id", "=", slotId)
-              .where("state", "in", ["active", "reserving"])
-              .where("resource_generation", "=", slot.resource_generation)
-              .where("machine_id", "=", slot.machine_id)
-              .where("volume_id", "=", slot.volume_id)
-              .where("worker_id", "=", slot.worker_id)
-              .execute();
-        }
-      });
-    this.#owners.delete(id);
-    if (owner !== undefined) await this.#retireOwner(owner);
+              .executeTakeFirst();
+            if (
+              slot !== undefined &&
+              ingestResourceKey(slotResource(slot)) === resourcePayload
+            )
+              await trx
+                .updateTable("ingest_worker_slots")
+                .set({ state: "quarantined" })
+                .where("id", "=", slotId)
+                .where("state", "in", ["active", "reserving"])
+                .where("resource_generation", "=", slot.resource_generation)
+                .where("machine_id", "=", slot.machine_id)
+                .where("volume_id", "=", slot.volume_id)
+                .where("worker_id", "=", slot.worker_id)
+                .execute();
+          }
+        });
+    } finally {
+      try {
+        if (this.#owners.get(id) === owner) this.#owners.delete(id);
+        if (owner !== undefined) await this.#retireOwner(owner);
+      } finally {
+        this.#controlOperations.delete(controlPin.promise);
+        controlPin.resolve();
+      }
+    }
   }
 
   #retireOwner(owner: wr<OwnerDatabase>): Promise<void> {
     owner.retiring = true;
     if (owner.retirement !== null) return owner.retirement;
     const retire = async (): Promise<void> => {
-      await Promise.allSettled([...owner.writes]);
-      await owner.db.destroy();
+      await Promise.allSettled([...owner.operations]);
+      await owner.writer.close();
     };
     owner.retirement = retire();
-    return owner.retirement;
+    const retirement = owner.retirement;
+    this.#retirements.add(retirement);
+    void retirement.then(
+      () => {
+        this.#retirements.delete(retirement);
+      },
+      () => {
+        this.#retirementFailed = true;
+        this.#retirements.delete(retirement);
+      },
+    );
+    return retirement;
   }
 
   async #activeScope(
@@ -998,35 +1037,15 @@ export class IngestReservationService {
     if (workerFence === null || this.#closed) return false;
     const owner = this.#owners.get(id);
     if (owner === undefined || owner.retiring) return false;
-    return owner.db
-      .transaction()
-      .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-        const identity = await trx
-          .selectFrom("tenant_identity")
-          .select(["tenant_id", "database_name"])
-          .where("id", "=", 1)
-          .executeTakeFirst();
-        const fence = await trx
-          .selectFrom("worker_fence")
-          .select("generation")
-          .where("id", "=", 1)
-          .executeTakeFirst();
-        const claim = await trx
-          .selectFrom("ingest_fence_claims")
-          .selectAll()
-          .where("reservation_id", "=", id)
-          .executeTakeFirst();
-        return (
-          !this.#closed &&
-          identity?.tenant_id === tenantId &&
-          identity.database_name === owner.name &&
-          fence?.generation === workerFence &&
-          claim?.generation === workerFence &&
-          claim.tenant_id === tenantId &&
-          claim.database_name === owner.name &&
-          claim.resource_payload === resourcePayload
-        );
-      });
+    if (owner.operations.size >= 64) return false;
+    const pin = Promise.withResolvers<void>();
+    owner.operations.add(pin.promise);
+    try {
+      return await this.#pinnedContextFence(reservation, owner);
+    } finally {
+      owner.operations.delete(pin.promise);
+      pin.resolve();
+    }
   }
 
   async checkActivation(
@@ -1034,72 +1053,85 @@ export class IngestReservationService {
     reservationId: string,
     workerFence: number,
   ): Promise<IngestActivation | IngestDenial> {
-    const slot = await this.#authenticatedSlot(credential);
-    if (slot === null || slot.state !== "reserving")
-      return { kind: "reservation_unavailable" };
-    const owned = await this.#db
-      .selectFrom("ingest_reservations")
-      .selectAll()
-      .where("id", "=", reservationId)
-      .where("slot_id", "=", slot.id)
-      .executeTakeFirst();
-    if (
-      owned === undefined ||
-      owned.worker_fence !== workerFence ||
-      !(await this.#currentFence(owned))
-    )
-      return { kind: "reservation_unavailable" };
-    return this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const reservation = await trx
-          .selectFrom("ingest_reservations")
-          .selectAll()
-          .where("id", "=", reservationId)
-          .where("slot_id", "=", slot.id)
-          .executeTakeFirst();
-        const resource = slotResource(slot);
-        if (
-          this.#closed ||
-          reservation?.state !== "reserving" ||
-          reservation.worker_fence !== workerFence ||
-          reservation.resource_payload !== ingestResourceKey(resource) ||
-          !(await this.#sameSlot(trx, slot, "reserving")) ||
-          !(await this.#sameOwner(
-            trx,
-            reservation.tenant_id,
-            this.#owners.get(reservation.id),
-          ))
-        )
-          return { kind: "reservation_unavailable" };
-        const scope = await this.#activeScope(trx, reservation.id);
-        if (scope.kind !== "authorized") return { kind: "not_authorized" };
-        const remainingMs = Math.floor(
-          canonicalMilliseconds(reservation.expires_at) - Date.now(),
-        );
-        if (
-          !Number.isFinite(remainingMs) ||
-          remainingMs <= 0 ||
-          remainingMs > 120_000
-        )
-          return { kind: "reservation_unavailable" };
-        return {
-          kind: "activation",
-          resource,
-          reservationId,
-          tenantId: reservation.tenant_id,
-          workerFence,
-          reservationUntil: reservation.expires_at,
-          remainingMs,
-        };
-      });
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "reserving")
+        return { kind: "reservation_unavailable" };
+      const owned = await this.#db
+        .selectFrom("ingest_reservations")
+        .selectAll()
+        .where("id", "=", reservationId)
+        .where("slot_id", "=", slot.id)
+        .executeTakeFirst();
+      if (
+        owned === undefined ||
+        owned.worker_fence !== workerFence ||
+        !(await this.#currentFence(owned))
+      )
+        return { kind: "reservation_unavailable" };
+      return this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const reservation = await trx
+            .selectFrom("ingest_reservations")
+            .selectAll()
+            .where("id", "=", reservationId)
+            .where("slot_id", "=", slot.id)
+            .executeTakeFirst();
+          const resource = slotResource(slot);
+          if (
+            this.#closed ||
+            reservation?.state !== "reserving" ||
+            reservation.worker_fence !== workerFence ||
+            reservation.resource_payload !== ingestResourceKey(resource) ||
+            !(await this.#sameSlot(trx, slot, "reserving")) ||
+            !(await this.#sameOwner(
+              trx,
+              reservation.tenant_id,
+              this.#owners.get(reservation.id),
+            ))
+          )
+            return { kind: "reservation_unavailable" };
+          const scope = await this.#activeScope(trx, reservation.id);
+          if (scope.kind !== "authorized") return { kind: "not_authorized" };
+          const remainingMs = Math.floor(
+            canonicalMilliseconds(reservation.expires_at) - Date.now(),
+          );
+          if (
+            !Number.isFinite(remainingMs) ||
+            remainingMs <= 0 ||
+            remainingMs > 120_000
+          )
+            return { kind: "reservation_unavailable" };
+          return {
+            kind: "activation",
+            resource,
+            reservationId,
+            tenantId: reservation.tenant_id,
+            workerFence,
+            reservationUntil: reservation.expires_at,
+            remainingMs,
+          };
+        });
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
   }
 
   async #activate(reservation: r<Reservation>, slot: r<Slot>): Promise<void> {
     const existing = this.#activations.get(reservation.id);
     if (existing !== undefined) return existing;
-    const work = this.#activateOwned({ ...reservation }, { ...slot });
+    const activation = Promise.withResolvers<void>();
+    const work = activation.promise;
     this.#activations.set(reservation.id, work);
+    void this.#activateOwned({ ...reservation }, { ...slot }).then(
+      activation.resolve,
+      activation.reject,
+    );
     try {
       await work;
     } finally {
@@ -1116,151 +1148,166 @@ export class IngestReservationService {
       Date.now() + 30_000,
       canonicalMilliseconds(reservation.expires_at),
     );
-    const current = (): boolean => !this.#closed && Date.now() < deadline;
+    const current = (): boolean =>
+      !this.#closed &&
+      Date.now() < deadline &&
+      owner !== undefined &&
+      !owner.retiring &&
+      this.#owners.get(reservation.id) === owner;
     const owner = this.#owners.get(reservation.id);
-    if (owner === undefined || !current())
+    if (owner === undefined || owner.retiring || !current())
       throw new Error("Ingest activation unavailable");
     const resource = slotResource(slot);
-    const claim = await establishIngestFence(owner.db, {
-      reservationId: reservation.id,
-      tenantId: reservation.tenant_id,
-      databaseName: owner.name,
-      resource,
-    });
-    if (claim.kind !== "claimed" || !current())
-      throw new Error("Ingest activation fence unavailable");
-    await this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const scope = await this.#activeScope(trx, reservation.id);
-        if (
-          scope.kind !== "authorized" ||
-          !current() ||
-          !(await this.#sameSlot(trx, slot, "reserving")) ||
-          !(await this.#sameOwner(trx, reservation.tenant_id, owner))
-        )
-          throw new Error("Ingest activation unavailable");
-        const changed = await trx
-          .updateTable("ingest_reservations")
-          .set({ worker_fence: claim.workerFence })
-          .where("id", "=", reservation.id)
-          .where("state", "=", "reserving")
-          .where("resource_payload", "=", ingestResourceKey(resource))
-          .where(
-            sql<boolean>`(worker_fence IS NULL OR worker_fence=${claim.workerFence})`,
-          )
-          .executeTakeFirst();
-        if (
-          changed.numUpdatedRows !== 1n ||
-          !current() ||
-          scope.sessionUntil <= Date.now()
-        )
-          throw new Error("Ingest activation changed");
-      });
-    if (!current()) throw new Error("Ingest activation expired");
-    const response = await this.#request(
-      `${slot.worker_origin}/internal/activate`,
-      {
-        method: "POST",
-        redirect: "error",
-        cache: "no-store",
-        headers: {
-          Authorization: `Bearer ${deriveIngestWorkerCredential(this.#secret, resource)}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          reservationId: reservation.id,
-          workerFence: claim.workerFence,
-        }),
-        signal: AbortSignal.timeout(
-          Math.max(1, Math.min(5000, deadline - Date.now())),
-        ),
-      },
-    );
-    if (response.status !== 200 || !current())
-      throw new Error("Ingest activation unavailable");
-    const reader = response.body?.getReader();
-    if (reader === undefined)
-      throw new Error("Ingest activation response unavailable");
-    const bytes = new Uint8Array(4096);
-    let length = 0;
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      void reader.cancel().catch(() => {});
-    }, 5000);
-    let receipt: IngestActivationReceipt;
+    const pin = Promise.withResolvers<void>();
+    owner.operations.add(pin.promise);
     try {
-      while (true) {
-        const part = await reader.read();
-        if (timedOut || !current())
-          throw new Error("Ingest activation response expired");
-        if (part.done) break;
-        if (part.value.byteLength > bytes.byteLength - length)
-          throw new Error("Ingest activation response exceeds limit");
-        bytes.set(part.value, length);
-        length += part.value.byteLength;
-      }
-      receipt = IngestActivationReceipt.assert(
-        JSON.parse(
-          new TextDecoder("utf-8", { fatal: true }).decode(
-            bytes.subarray(0, length),
-          ),
-        ),
-      );
-    } finally {
-      clearTimeout(timer);
-      void reader.cancel().catch(() => {});
-      reader.releaseLock();
-    }
-    if (
-      !current() ||
-      receipt.reservationId !== reservation.id ||
-      receipt.tenantId !== reservation.tenant_id ||
-      receipt.workerFence !== claim.workerFence ||
-      receipt.reservationUntil !== reservation.expires_at ||
-      ingestResourceKey(receipt.resource) !== reservation.resource_payload
-    )
-      throw new Error("Ingest activation receipt mismatch");
-    const fenced = { ...reservation, worker_fence: claim.workerFence };
-    if (!(await this.#currentFence(fenced)) || !current())
-      throw new Error("Ingest activation fence changed");
-    await this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const scope = await this.#activeScope(trx, reservation.id);
-        if (
-          scope.kind !== "authorized" ||
-          !current() ||
-          !(await this.#sameSlot(trx, slot, "reserving")) ||
-          !(await this.#sameOwner(trx, reservation.tenant_id, owner))
-        )
-          throw new Error("Ingest activation authority changed");
-        const changed = await trx
-          .updateTable("ingest_reservations")
-          .set({ state: "active", activation_receipt: JSON.stringify(receipt) })
-          .where("id", "=", reservation.id)
-          .where("state", "=", "reserving")
-          .where("resource_payload", "=", reservation.resource_payload)
-          .where("worker_fence", "=", claim.workerFence)
-          .executeTakeFirst();
-        if (changed.numUpdatedRows !== 1n)
-          throw new Error("Ingest activation reservation changed");
-        const moved = await trx
-          .updateTable("ingest_worker_slots")
-          .set({ state: "active" })
-          .where("id", "=", slot.id)
-          .where("state", "=", "reserving")
-          .where("resource_generation", "=", resource.resourceGeneration)
-          .where("credential_digest", "=", slot.credential_digest)
-          .executeTakeFirst();
-        if (
-          moved.numUpdatedRows !== 1n ||
-          !current() ||
-          scope.sessionUntil <= Date.now()
-        )
-          throw new Error("Ingest activation resource changed");
+      const claim = await owner.writer.establishIngestFence({
+        reservationId: reservation.id,
+        tenantId: reservation.tenant_id,
+        databaseName: owner.name,
+        resource,
       });
+      if (claim.kind !== "claimed" || !current())
+        throw new Error("Ingest activation fence unavailable");
+      await this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const scope = await this.#activeScope(trx, reservation.id);
+          if (
+            scope.kind !== "authorized" ||
+            !current() ||
+            !(await this.#sameSlot(trx, slot, "reserving")) ||
+            !(await this.#sameOwner(trx, reservation.tenant_id, owner))
+          )
+            throw new Error("Ingest activation unavailable");
+          const changed = await trx
+            .updateTable("ingest_reservations")
+            .set({ worker_fence: claim.workerFence })
+            .where("id", "=", reservation.id)
+            .where("state", "=", "reserving")
+            .where("resource_payload", "=", ingestResourceKey(resource))
+            .where(
+              sql<boolean>`(worker_fence IS NULL OR worker_fence=${claim.workerFence})`,
+            )
+            .executeTakeFirst();
+          if (
+            changed.numUpdatedRows !== 1n ||
+            !current() ||
+            scope.sessionUntil <= Date.now()
+          )
+            throw new Error("Ingest activation changed");
+        });
+      if (!current()) throw new Error("Ingest activation expired");
+      const response = await this.#request(
+        `${slot.worker_origin}/internal/activate`,
+        {
+          method: "POST",
+          redirect: "error",
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${deriveIngestWorkerCredential(this.#secret, resource)}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            reservationId: reservation.id,
+            workerFence: claim.workerFence,
+          }),
+          signal: AbortSignal.timeout(
+            Math.max(1, Math.min(5000, deadline - Date.now())),
+          ),
+        },
+      );
+      if (response.status !== 200 || !current())
+        throw new Error("Ingest activation unavailable");
+      const reader = response.body?.getReader();
+      if (reader === undefined)
+        throw new Error("Ingest activation response unavailable");
+      const bytes = new Uint8Array(4096);
+      let length = 0;
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        void reader.cancel().catch(() => {});
+      }, 5000);
+      let receipt: IngestActivationReceipt;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (timedOut || !current())
+            throw new Error("Ingest activation response expired");
+          if (part.done) break;
+          if (part.value.byteLength > bytes.byteLength - length)
+            throw new Error("Ingest activation response exceeds limit");
+          bytes.set(part.value, length);
+          length += part.value.byteLength;
+        }
+        receipt = IngestActivationReceipt.assert(
+          JSON.parse(
+            new TextDecoder("utf-8", { fatal: true }).decode(
+              bytes.subarray(0, length),
+            ),
+          ),
+        );
+      } finally {
+        clearTimeout(timer);
+        void reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+      if (
+        !current() ||
+        receipt.reservationId !== reservation.id ||
+        receipt.tenantId !== reservation.tenant_id ||
+        receipt.workerFence !== claim.workerFence ||
+        receipt.reservationUntil !== reservation.expires_at ||
+        ingestResourceKey(receipt.resource) !== reservation.resource_payload
+      )
+        throw new Error("Ingest activation receipt mismatch");
+      const fenced = { ...reservation, worker_fence: claim.workerFence };
+      if (!(await this.#pinnedContextFence(fenced, owner)) || !current())
+        throw new Error("Ingest activation fence changed");
+      await this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const scope = await this.#activeScope(trx, reservation.id);
+          if (
+            scope.kind !== "authorized" ||
+            !current() ||
+            !(await this.#sameSlot(trx, slot, "reserving")) ||
+            !(await this.#sameOwner(trx, reservation.tenant_id, owner))
+          )
+            throw new Error("Ingest activation authority changed");
+          const changed = await trx
+            .updateTable("ingest_reservations")
+            .set({
+              state: "active",
+              activation_receipt: JSON.stringify(receipt),
+            })
+            .where("id", "=", reservation.id)
+            .where("state", "=", "reserving")
+            .where("resource_payload", "=", reservation.resource_payload)
+            .where("worker_fence", "=", claim.workerFence)
+            .executeTakeFirst();
+          if (changed.numUpdatedRows !== 1n)
+            throw new Error("Ingest activation reservation changed");
+          const moved = await trx
+            .updateTable("ingest_worker_slots")
+            .set({ state: "active" })
+            .where("id", "=", slot.id)
+            .where("state", "=", "reserving")
+            .where("resource_generation", "=", resource.resourceGeneration)
+            .where("credential_digest", "=", slot.credential_digest)
+            .executeTakeFirst();
+          if (
+            moved.numUpdatedRows !== 1n ||
+            !current() ||
+            scope.sessionUntil <= Date.now()
+          )
+            throw new Error("Ingest activation resource changed");
+        });
+    } finally {
+      owner.operations.delete(pin.promise);
+      pin.resolve();
+    }
   }
 
   async #contextTask<T extends ContextOperationResult>(
@@ -1303,11 +1350,11 @@ export class IngestReservationService {
       owner === undefined ||
       owner.retiring ||
       this.#closed ||
-      owner.writes.size >= 64
+      owner.operations.size >= 64
     )
       return { kind: "reservation_unavailable" };
     const pin = Promise.withResolvers<void>();
-    owner.writes.add(pin.promise);
+    owner.operations.add(pin.promise);
     const current = (): boolean =>
       !this.#closed &&
       !owner.retiring &&
@@ -1325,7 +1372,7 @@ export class IngestReservationService {
         return { kind: "reservation_unavailable" };
       return result;
     } finally {
-      owner.writes.delete(pin.promise);
+      owner.operations.delete(pin.promise);
       pin.resolve();
     }
   }
@@ -1341,37 +1388,19 @@ export class IngestReservationService {
       this.#owners.get(reservation.id) !== owner
     )
       return false;
-    return owner.db
-      .transaction()
-      .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-        const identity = await trx
-          .selectFrom("tenant_identity")
-          .select(["tenant_id", "database_name"])
-          .where("id", "=", 1)
-          .executeTakeFirst();
-        const fence = await trx
-          .selectFrom("worker_fence")
-          .select("generation")
-          .where("id", "=", 1)
-          .executeTakeFirst();
-        const claim = await trx
-          .selectFrom("ingest_fence_claims")
-          .selectAll()
-          .where("reservation_id", "=", reservation.id)
-          .executeTakeFirst();
-        return (
-          !this.#closed &&
-          !owner.retiring &&
-          this.#owners.get(reservation.id) === owner &&
-          identity?.tenant_id === reservation.tenant_id &&
-          identity.database_name === owner.name &&
-          fence?.generation === reservation.worker_fence &&
-          claim?.generation === reservation.worker_fence &&
-          claim.tenant_id === reservation.tenant_id &&
-          claim.database_name === owner.name &&
-          claim.resource_payload === reservation.resource_payload
-        );
-      });
+    const valid = await owner.writer.checkIngestFence({
+      reservationId: reservation.id,
+      tenantId: reservation.tenant_id,
+      databaseName: owner.name,
+      resourcePayload: reservation.resource_payload,
+      workerFence: reservation.worker_fence,
+    });
+    return (
+      valid &&
+      !this.#closed &&
+      !owner.retiring &&
+      this.#owners.get(reservation.id) === owner
+    );
   }
 
   async #ticketCounts(
@@ -2222,228 +2251,252 @@ export class IngestReservationService {
     authenticatedSessionId: string,
     proposed: r<IssueIngestTicket>,
   ): Promise<IssueIngestTicketResult | { kind: "unauthorized" }> {
-    const actor = OpaqueId.assert(actorId);
-    const sessionId = OpaqueId.assert(authenticatedSessionId);
-    const parsed = IssueIngestTicket.assert(proposed);
-    const { reservationId, ...rest } = parsed;
-    const input = { ...rest, chat: { ...rest.chat } };
-    const owned = await this.#db
-      .selectFrom("ingest_reservations")
-      .selectAll()
-      .where("id", "=", reservationId)
-      .where("tenant_id", "=", actor)
-      .executeTakeFirst();
-    if (owned === undefined || !(await this.#currentFence(owned)))
-      return { kind: "reservation_unavailable" };
-    return this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const auth = await this.#scope(trx, actor, sessionId, input);
-        if (auth.kind !== "authorized") return auth;
-        const reservation = await trx
-          .selectFrom("ingest_reservations")
-          .selectAll()
-          .where("id", "=", reservationId)
-          .where("tenant_id", "=", actor)
-          .executeTakeFirst();
-        if (
-          this.#closed ||
-          reservation?.state !== "active" ||
-          reservation.worker_fence === null ||
-          reservation.worker_fence !== owned.worker_fence ||
-          !(await this.#sameOwner(trx, actor, this.#owners.get(reservationId)))
-        )
-          return { kind: "reservation_unavailable" };
-        const request = await trx
-          .selectFrom("ingest_reservation_requests")
-          .selectAll()
-          .where("actor_id", "=", actor)
-          .where("operation_id", "=", input.operationId)
-          .executeTakeFirst();
-        if (
-          request?.reservation_id !== reservation.id ||
-          request.scope_payload !== JSON.stringify(auth.scope)
-        )
-          return { kind: "operation_conflict" };
-        const slot = await trx
-          .selectFrom("ingest_worker_slots")
-          .selectAll()
-          .where("id", "=", reservation.slot_id)
-          .where("state", "=", "active")
-          .executeTakeFirst();
-        if (
-          slot === undefined ||
-          ingestResourceKey(slotResource(slot)) !== reservation.resource_payload
-        )
-          return { kind: "reservation_unavailable" };
-        const workerURL = this.#workerURL(slot);
-        const now = Date.now();
-        const until = Math.min(
-          now + 60_000,
-          canonicalMilliseconds(reservation.expires_at),
-          auth.sessionUntil,
-        );
-        if (!Number.isFinite(until) || until <= now)
-          return { kind: "reservation_unavailable" };
-        const counts = await this.#ticketCounts(trx, reservation.id, now);
-        if (
-          counts.outstanding >= 8 ||
-          !(await this.#consumeMetadata(
-            trx,
-            reservation.id,
-            "ingest_tickets",
-            64,
-          ))
-        )
-          return { kind: "attempts_exhausted" };
-        const ticket = randomBytes(32).toString("hex");
-        const grantId = crypto.randomUUID();
-        const ticketUntil = new Date(until).toISOString();
-        await trx
-          .insertInto("ingest_tickets")
-          .values({
-            id: grantId,
-            reservation_id: reservation.id,
-            actor_id: actor,
-            operation_id: input.operationId,
-            scope_payload: JSON.stringify(auth.scope),
-            ticket_digest: ingestWorkerCredentialDigest(ticket),
-            issued_at: new Date(now).toISOString(),
-            expires_at: ticketUntil,
-            socket_id: null,
-            socket_expires_at: null,
-            consumed_at: null,
-          })
-          .execute();
-        if (Date.now() >= until || this.#closed)
-          throw new Error("Ingest ticket expired before commit");
-        return {
-          kind: "ticket",
-          grantId,
-          ticket,
-          ticketUntil,
-          scope: auth.scope,
-          resource: slotResource(slot),
-          reservationId: reservation.id,
-          reservationUntil: reservation.expires_at,
-          workerFence: reservation.worker_fence,
-          workerURL,
-        };
-      });
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const actor = OpaqueId.assert(actorId);
+      const sessionId = OpaqueId.assert(authenticatedSessionId);
+      const parsed = IssueIngestTicket.assert(proposed);
+      const { reservationId, ...rest } = parsed;
+      const input = { ...rest, chat: { ...rest.chat } };
+      const owned = await this.#db
+        .selectFrom("ingest_reservations")
+        .selectAll()
+        .where("id", "=", reservationId)
+        .where("tenant_id", "=", actor)
+        .executeTakeFirst();
+      if (owned === undefined || !(await this.#currentFence(owned)))
+        return { kind: "reservation_unavailable" };
+      return this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const auth = await this.#scope(trx, actor, sessionId, input);
+          if (auth.kind !== "authorized") return auth;
+          const reservation = await trx
+            .selectFrom("ingest_reservations")
+            .selectAll()
+            .where("id", "=", reservationId)
+            .where("tenant_id", "=", actor)
+            .executeTakeFirst();
+          if (
+            this.#closed ||
+            reservation?.state !== "active" ||
+            reservation.worker_fence === null ||
+            reservation.worker_fence !== owned.worker_fence ||
+            !(await this.#sameOwner(
+              trx,
+              actor,
+              this.#owners.get(reservationId),
+            ))
+          )
+            return { kind: "reservation_unavailable" };
+          const request = await trx
+            .selectFrom("ingest_reservation_requests")
+            .selectAll()
+            .where("actor_id", "=", actor)
+            .where("operation_id", "=", input.operationId)
+            .executeTakeFirst();
+          if (
+            request?.reservation_id !== reservation.id ||
+            request.scope_payload !== JSON.stringify(auth.scope)
+          )
+            return { kind: "operation_conflict" };
+          const slot = await trx
+            .selectFrom("ingest_worker_slots")
+            .selectAll()
+            .where("id", "=", reservation.slot_id)
+            .where("state", "=", "active")
+            .executeTakeFirst();
+          if (
+            slot === undefined ||
+            ingestResourceKey(slotResource(slot)) !==
+              reservation.resource_payload
+          )
+            return { kind: "reservation_unavailable" };
+          const workerURL = this.#workerURL(slot);
+          const now = Date.now();
+          const until = Math.min(
+            now + 60_000,
+            canonicalMilliseconds(reservation.expires_at),
+            auth.sessionUntil,
+          );
+          if (!Number.isFinite(until) || until <= now)
+            return { kind: "reservation_unavailable" };
+          const counts = await this.#ticketCounts(trx, reservation.id, now);
+          if (
+            counts.outstanding >= 8 ||
+            !(await this.#consumeMetadata(
+              trx,
+              reservation.id,
+              "ingest_tickets",
+              64,
+            ))
+          )
+            return { kind: "attempts_exhausted" };
+          const ticket = randomBytes(32).toString("hex");
+          const grantId = crypto.randomUUID();
+          const ticketUntil = new Date(until).toISOString();
+          await trx
+            .insertInto("ingest_tickets")
+            .values({
+              id: grantId,
+              reservation_id: reservation.id,
+              actor_id: actor,
+              operation_id: input.operationId,
+              scope_payload: JSON.stringify(auth.scope),
+              ticket_digest: ingestWorkerCredentialDigest(ticket),
+              issued_at: new Date(now).toISOString(),
+              expires_at: ticketUntil,
+              socket_id: null,
+              socket_expires_at: null,
+              consumed_at: null,
+            })
+            .execute();
+          if (Date.now() >= until || this.#closed)
+            throw new Error("Ingest ticket expired before commit");
+          return {
+            kind: "ticket",
+            grantId,
+            ticket,
+            ticketUntil,
+            scope: auth.scope,
+            resource: slotResource(slot),
+            reservationId: reservation.id,
+            reservationUntil: reservation.expires_at,
+            workerFence: reservation.worker_fence,
+            workerURL,
+          };
+        });
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
   }
 
   async redeemTicket(
     credential: string,
     suppliedTicket: string,
   ): Promise<IngestSocketGrant | IngestDenial> {
-    if (suppliedTicket.length !== 64 || !/^[0-9a-f]{64}$/.test(suppliedTicket))
-      return { kind: "not_authorized" };
-    const digest = ingestWorkerCredentialDigest(suppliedTicket);
-    const slot = await this.#authenticatedSlot(credential);
-    if (slot === null || slot.state !== "active")
-      return { kind: "reservation_unavailable" };
-    const owned = await this.#db
-      .selectFrom("ingest_tickets as ticket")
-      .innerJoin(
-        "ingest_reservations as reservation",
-        "reservation.id",
-        "ticket.reservation_id",
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      if (
+        suppliedTicket.length !== 64 ||
+        !/^[0-9a-f]{64}$/.test(suppliedTicket)
       )
-      .selectAll("reservation")
-      .where("ticket.ticket_digest", "=", digest)
-      .where("reservation.slot_id", "=", slot.id)
-      .executeTakeFirst();
-    if (owned === undefined || !(await this.#currentFence(owned)))
-      return { kind: "reservation_unavailable" };
-    return this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const ticket = await trx
-          .selectFrom("ingest_tickets")
-          .selectAll()
-          .where("ticket_digest", "=", digest)
-          .where("reservation_id", "=", owned.id)
-          .executeTakeFirst();
-        const reservation = await trx
-          .selectFrom("ingest_reservations")
-          .selectAll()
-          .where("id", "=", owned.id)
-          .where("slot_id", "=", slot.id)
-          .executeTakeFirst();
-        if (
-          ticket === undefined ||
-          ticket.consumed_at !== null ||
-          this.#closed ||
-          reservation?.state !== "active" ||
-          reservation.worker_fence === null ||
-          reservation.worker_fence !== owned.worker_fence ||
-          reservation.resource_payload !==
-            ingestResourceKey(slotResource(slot)) ||
-          !(await this.#sameSlot(trx, slot, "active")) ||
-          !(await this.#sameOwner(
+        return { kind: "not_authorized" };
+      const digest = ingestWorkerCredentialDigest(suppliedTicket);
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "active")
+        return { kind: "reservation_unavailable" };
+      const owned = await this.#db
+        .selectFrom("ingest_tickets as ticket")
+        .innerJoin(
+          "ingest_reservations as reservation",
+          "reservation.id",
+          "ticket.reservation_id",
+        )
+        .selectAll("reservation")
+        .where("ticket.ticket_digest", "=", digest)
+        .where("reservation.slot_id", "=", slot.id)
+        .executeTakeFirst();
+      if (owned === undefined || !(await this.#currentFence(owned)))
+        return { kind: "reservation_unavailable" };
+      return this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const ticket = await trx
+            .selectFrom("ingest_tickets")
+            .selectAll()
+            .where("ticket_digest", "=", digest)
+            .where("reservation_id", "=", owned.id)
+            .executeTakeFirst();
+          const reservation = await trx
+            .selectFrom("ingest_reservations")
+            .selectAll()
+            .where("id", "=", owned.id)
+            .where("slot_id", "=", slot.id)
+            .executeTakeFirst();
+          if (
+            ticket === undefined ||
+            ticket.consumed_at !== null ||
+            this.#closed ||
+            reservation?.state !== "active" ||
+            reservation.worker_fence === null ||
+            reservation.worker_fence !== owned.worker_fence ||
+            reservation.resource_payload !==
+              ingestResourceKey(slotResource(slot)) ||
+            !(await this.#sameSlot(trx, slot, "active")) ||
+            !(await this.#sameOwner(
+              trx,
+              reservation.tenant_id,
+              this.#owners.get(reservation.id),
+            ))
+          )
+            return { kind: "not_authorized" };
+          const scope = IngestScope.assert(JSON.parse(ticket.scope_payload));
+          const auth = await this.#scope(
             trx,
-            reservation.tenant_id,
-            this.#owners.get(reservation.id),
-          ))
-        )
-          return { kind: "not_authorized" };
-        const scope = IngestScope.assert(JSON.parse(ticket.scope_payload));
-        const auth = await this.#scope(
-          trx,
-          scope.actorId,
-          scope.sessionId,
-          scopeRequest(scope, ticket.operation_id),
-        );
-        if (
-          auth.kind !== "authorized" ||
-          JSON.stringify(auth.scope) !== ticket.scope_payload
-        )
-          return { kind: "not_authorized" };
-        const now = Date.now();
-        const ticketDeadline = canonicalMilliseconds(ticket.expires_at);
-        const until = Math.min(
-          now + 30_000,
-          canonicalMilliseconds(reservation.expires_at),
-          auth.sessionUntil,
-        );
-        if (
-          !Number.isFinite(ticketDeadline) ||
-          ticketDeadline <= now ||
-          !Number.isFinite(until) ||
-          until <= now
-        )
-          return { kind: "not_authorized" };
-        const counts = await this.#ticketCounts(trx, reservation.id, now);
-        if (counts.liveSockets >= 4) return { kind: "attempts_exhausted" };
-        const socketId = crypto.randomUUID();
-        const socketUntil = new Date(until).toISOString();
-        const changed = await trx
-          .updateTable("ingest_tickets")
-          .set({
-            socket_id: socketId,
-            socket_expires_at: socketUntil,
-            consumed_at: new Date(now).toISOString(),
-          })
-          .where("id", "=", ticket.id)
-          .where("consumed_at", "is", null)
-          .executeTakeFirst();
-        if (
-          changed.numUpdatedRows !== 1n ||
-          this.#closed ||
-          Date.now() >= until
-        )
-          throw new Error("Ingest ticket redemption changed");
-        return IngestSocketGrant.assert({
-          scope: auth.scope,
-          resource: slotResource(slot),
-          reservationId: reservation.id,
-          reservationUntil: reservation.expires_at,
-          workerFence: reservation.worker_fence,
-          grantId: ticket.id,
-          socketId,
-          socketUntil,
+            scope.actorId,
+            scope.sessionId,
+            scopeRequest(scope, ticket.operation_id),
+          );
+          if (
+            auth.kind !== "authorized" ||
+            JSON.stringify(auth.scope) !== ticket.scope_payload
+          )
+            return { kind: "not_authorized" };
+          const now = Date.now();
+          const ticketDeadline = canonicalMilliseconds(ticket.expires_at);
+          const until = Math.min(
+            now + 30_000,
+            canonicalMilliseconds(reservation.expires_at),
+            auth.sessionUntil,
+          );
+          if (
+            !Number.isFinite(ticketDeadline) ||
+            ticketDeadline <= now ||
+            !Number.isFinite(until) ||
+            until <= now
+          )
+            return { kind: "not_authorized" };
+          const counts = await this.#ticketCounts(trx, reservation.id, now);
+          if (counts.liveSockets >= 4) return { kind: "attempts_exhausted" };
+          const socketId = crypto.randomUUID();
+          const socketUntil = new Date(until).toISOString();
+          const changed = await trx
+            .updateTable("ingest_tickets")
+            .set({
+              socket_id: socketId,
+              socket_expires_at: socketUntil,
+              consumed_at: new Date(now).toISOString(),
+            })
+            .where("id", "=", ticket.id)
+            .where("consumed_at", "is", null)
+            .executeTakeFirst();
+          if (
+            changed.numUpdatedRows !== 1n ||
+            this.#closed ||
+            Date.now() >= until
+          )
+            throw new Error("Ingest ticket redemption changed");
+          return IngestSocketGrant.assert({
+            scope: auth.scope,
+            resource: slotResource(slot),
+            reservationId: reservation.id,
+            reservationUntil: reservation.expires_at,
+            workerFence: reservation.worker_fence,
+            grantId: ticket.id,
+            socketId,
+            socketUntil,
+          });
         });
-      });
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
   }
 
   async #socketGrant(
@@ -2525,32 +2578,40 @@ export class IngestReservationService {
     grantId: string,
     socketId: string,
   ): Promise<IngestSocketGrant | IngestDenial> {
-    const slot = await this.#authenticatedSlot(credential);
-    if (slot === null || slot.state !== "active")
-      return { kind: "reservation_unavailable" };
-    const owned = await this.#db
-      .selectFrom("ingest_tickets as ticket")
-      .innerJoin(
-        "ingest_reservations as reservation",
-        "reservation.id",
-        "ticket.reservation_id",
-      )
-      .selectAll("reservation")
-      .where("ticket.id", "=", grantId)
-      .where("ticket.socket_id", "=", socketId)
-      .where("reservation.slot_id", "=", slot.id)
-      .executeTakeFirst();
-    if (owned === undefined || !(await this.#currentFence(owned)))
-      return { kind: "reservation_unavailable" };
-    return this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const result = await this.#socketGrant(trx, slot, grantId, socketId);
-        if (result.kind !== "authorized") return result;
-        if (result.grant.workerFence !== owned.worker_fence)
-          return { kind: "reservation_unavailable" };
-        return result.grant;
-      });
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "active")
+        return { kind: "reservation_unavailable" };
+      const owned = await this.#db
+        .selectFrom("ingest_tickets as ticket")
+        .innerJoin(
+          "ingest_reservations as reservation",
+          "reservation.id",
+          "ticket.reservation_id",
+        )
+        .selectAll("reservation")
+        .where("ticket.id", "=", grantId)
+        .where("ticket.socket_id", "=", socketId)
+        .where("reservation.slot_id", "=", slot.id)
+        .executeTakeFirst();
+      if (owned === undefined || !(await this.#currentFence(owned)))
+        return { kind: "reservation_unavailable" };
+      return this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const result = await this.#socketGrant(trx, slot, grantId, socketId);
+          if (result.kind !== "authorized") return result;
+          if (result.grant.workerFence !== owned.worker_fence)
+            return { kind: "reservation_unavailable" };
+          return result.grant;
+        });
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
   }
 
   async authorizeStage(
@@ -2560,270 +2621,289 @@ export class IngestReservationService {
     proposed: r<StageDeclaration>,
     leaseRemainingMs: number,
   ): Promise<StageAdmission | IngestDenial> {
-    const declaration = { ...StageDeclaration.assert(proposed) };
-    if (
-      !Number.isSafeInteger(leaseRemainingMs) ||
-      leaseRemainingMs <= 0 ||
-      leaseRemainingMs > 30_000 ||
-      BigInt(declaration.windowAfter) > BigInt(declaration.subsetAfter) ||
-      BigInt(declaration.subsetAfter) >= BigInt(declaration.subsetThrough) ||
-      BigInt(declaration.subsetThrough) > BigInt(declaration.windowThrough)
-    )
-      return { kind: "invalid_payload" };
-    const slot = await this.#authenticatedSlot(credential);
-    if (slot === null || slot.state !== "active")
-      return { kind: "reservation_unavailable" };
-    const owned = await this.#db
-      .selectFrom("ingest_tickets as ticket")
-      .innerJoin(
-        "ingest_reservations as reservation",
-        "reservation.id",
-        "ticket.reservation_id",
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const declaration = { ...StageDeclaration.assert(proposed) };
+      if (
+        !Number.isSafeInteger(leaseRemainingMs) ||
+        leaseRemainingMs <= 0 ||
+        leaseRemainingMs > 30_000 ||
+        BigInt(declaration.windowAfter) > BigInt(declaration.subsetAfter) ||
+        BigInt(declaration.subsetAfter) >= BigInt(declaration.subsetThrough) ||
+        BigInt(declaration.subsetThrough) > BigInt(declaration.windowThrough)
       )
-      .selectAll("reservation")
-      .where("ticket.id", "=", grantId)
-      .where("ticket.socket_id", "=", socketId)
-      .where("reservation.slot_id", "=", slot.id)
-      .executeTakeFirst();
-    if (owned === undefined || !(await this.#currentFence(owned)))
-      return { kind: "reservation_unavailable" };
-    return this.#db
-      .transaction()
-      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-        const auth = await this.#socketGrant(trx, slot, grantId, socketId);
-        if (auth.kind !== "authorized") return auth;
-        if (auth.grant.workerFence !== owned.worker_fence)
-          return { kind: "reservation_unavailable" };
-        const declarationPayload = JSON.stringify(declaration);
-        const grantPayload = JSON.stringify(auth.grant);
-        const prior = await trx
-          .selectFrom("ingest_stage_admissions")
-          .selectAll()
-          .where("ticket_id", "=", grantId)
-          .where("operation_id", "=", declaration.operationId)
-          .executeTakeFirst();
-        const now = Date.now();
-        if (prior !== undefined) {
-          const remainingMs = Math.floor(
-            Math.min(
-              leaseRemainingMs,
-              canonicalMilliseconds(prior.expires_at) - now,
-            ),
-          );
-          if (
-            prior.reservation_id !== auth.grant.reservationId ||
-            prior.declaration_payload !== declarationPayload ||
-            prior.grant_payload !== grantPayload
-          )
-            return { kind: "operation_conflict" };
-          if (
-            !Number.isFinite(remainingMs) ||
-            remainingMs <= 0 ||
-            remainingMs > 5000
-          )
-            return { kind: "reservation_unavailable" };
-          return {
-            claimId: prior.id,
-            grant: auth.grant,
-            declaration,
-            remainingMs,
-          };
-        }
-        const until = Math.min(
-          now + 5000,
-          now + leaseRemainingMs,
-          auth.sessionUntil,
-          canonicalMilliseconds(auth.grant.socketUntil),
-          canonicalMilliseconds(auth.grant.reservationUntil),
-        );
-        if (!Number.isFinite(until) || until <= now)
-          return { kind: "reservation_unavailable" };
-        if (
-          !(await this.#consumeMetadata(
-            trx,
-            auth.grant.reservationId,
-            "ingest_stage_admissions",
-            64,
-          ))
+        return { kind: "invalid_payload" };
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "active")
+        return { kind: "reservation_unavailable" };
+      const owned = await this.#db
+        .selectFrom("ingest_tickets as ticket")
+        .innerJoin(
+          "ingest_reservations as reservation",
+          "reservation.id",
+          "ticket.reservation_id",
         )
-          return { kind: "attempts_exhausted" };
-        const claimId = crypto.randomUUID();
-        await trx
-          .insertInto("ingest_stage_admissions")
-          .values({
-            id: claimId,
-            reservation_id: auth.grant.reservationId,
-            ticket_id: grantId,
-            operation_id: declaration.operationId,
-            declaration_payload: declarationPayload,
-            grant_payload: grantPayload,
-            issued_at: new Date(now).toISOString(),
-            expires_at: new Date(until).toISOString(),
-          })
-          .execute();
-        const remainingMs = Math.floor(until - Date.now());
-        if (this.#closed || remainingMs <= 0)
-          throw new Error("Ingest admission expired before commit");
-        return { claimId, grant: auth.grant, declaration, remainingMs };
-      });
+        .selectAll("reservation")
+        .where("ticket.id", "=", grantId)
+        .where("ticket.socket_id", "=", socketId)
+        .where("reservation.slot_id", "=", slot.id)
+        .executeTakeFirst();
+      if (owned === undefined || !(await this.#currentFence(owned)))
+        return { kind: "reservation_unavailable" };
+      return this.#db
+        .transaction()
+        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+          const auth = await this.#socketGrant(trx, slot, grantId, socketId);
+          if (auth.kind !== "authorized") return auth;
+          if (auth.grant.workerFence !== owned.worker_fence)
+            return { kind: "reservation_unavailable" };
+          const declarationPayload = JSON.stringify(declaration);
+          const grantPayload = JSON.stringify(auth.grant);
+          const prior = await trx
+            .selectFrom("ingest_stage_admissions")
+            .selectAll()
+            .where("ticket_id", "=", grantId)
+            .where("operation_id", "=", declaration.operationId)
+            .executeTakeFirst();
+          const now = Date.now();
+          if (prior !== undefined) {
+            const remainingMs = Math.floor(
+              Math.min(
+                leaseRemainingMs,
+                canonicalMilliseconds(prior.expires_at) - now,
+              ),
+            );
+            if (
+              prior.reservation_id !== auth.grant.reservationId ||
+              prior.declaration_payload !== declarationPayload ||
+              prior.grant_payload !== grantPayload
+            )
+              return { kind: "operation_conflict" };
+            if (
+              !Number.isFinite(remainingMs) ||
+              remainingMs <= 0 ||
+              remainingMs > 5000
+            )
+              return { kind: "reservation_unavailable" };
+            return {
+              claimId: prior.id,
+              grant: auth.grant,
+              declaration,
+              remainingMs,
+            };
+          }
+          const until = Math.min(
+            now + 5000,
+            now + leaseRemainingMs,
+            auth.sessionUntil,
+            canonicalMilliseconds(auth.grant.socketUntil),
+            canonicalMilliseconds(auth.grant.reservationUntil),
+          );
+          if (!Number.isFinite(until) || until <= now)
+            return { kind: "reservation_unavailable" };
+          if (
+            !(await this.#consumeMetadata(
+              trx,
+              auth.grant.reservationId,
+              "ingest_stage_admissions",
+              64,
+            ))
+          )
+            return { kind: "attempts_exhausted" };
+          const claimId = crypto.randomUUID();
+          await trx
+            .insertInto("ingest_stage_admissions")
+            .values({
+              id: claimId,
+              reservation_id: auth.grant.reservationId,
+              ticket_id: grantId,
+              operation_id: declaration.operationId,
+              declaration_payload: declarationPayload,
+              grant_payload: grantPayload,
+              issued_at: new Date(now).toISOString(),
+              expires_at: new Date(until).toISOString(),
+            })
+            .execute();
+          const remainingMs = Math.floor(until - Date.now());
+          if (this.#closed || remainingMs <= 0)
+            throw new Error("Ingest admission expired before commit");
+          return { claimId, grant: auth.grant, declaration, remainingMs };
+        });
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
   }
 
   async recordReceivedManifest(
     credential: string,
     proposed: r<RecordReceivedManifest>,
   ): Promise<RecordedReceivedManifest | IngestDenial> {
-    const input = RecordReceivedManifest.assert({
-      claimId: proposed.claimId,
-      grant: {
-        ...proposed.grant,
-        resource: { ...proposed.grant.resource },
-        scope: {
-          ...proposed.grant.scope,
-          chat: { ...proposed.grant.scope.chat },
-        },
-      },
-      declaration: { ...proposed.declaration },
-      members: proposed.members.map(
-        (member: r<RecordReceivedManifest["members"][number]>) => ({
-          ...member,
-          source: { ...member.source, chat: { ...member.source.chat } },
-        }),
-      ),
-    });
-    if (
-      Buffer.byteLength(JSON.stringify(input), "utf8") >
-      MAX_RECEIVED_METADATA_BYTES
-    )
-      return { kind: "invalid_payload" };
-    const owner = this.#owners.get(input.grant.reservationId);
-    if (this.#closed || owner === undefined || owner.retiring)
-      return { kind: "reservation_unavailable" };
-    if (owner.writes.size >= 64) return { kind: "attempts_exhausted" };
-    const pin = Promise.withResolvers<void>();
-    owner.writes.add(pin.promise);
-    const deadline = performance.now() + 5000;
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
     try {
-      const slot = await this.#authenticatedSlot(credential);
-      if (
-        slot === null ||
-        slot.state !== "active" ||
-        owner.retiring ||
-        this.#owners.get(input.grant.reservationId) !== owner ||
-        ingestResourceKey(slotResource(slot)) !==
-          ingestResourceKey(input.grant.resource)
-      )
-        return { kind: "reservation_unavailable" };
-      const authorized = await this.#db
-        .transaction()
-        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-          const result = await this.#socketGrant(
-            trx,
-            slot,
-            input.grant.grantId,
-            input.grant.socketId,
-          );
-          if (result.kind !== "authorized") return result;
-          const stage = await trx
-            .selectFrom("ingest_stage_admissions")
-            .selectAll()
-            .where("id", "=", input.claimId)
-            .executeTakeFirst();
-          if (
-            stage === undefined ||
-            stage.reservation_id !== result.grant.reservationId ||
-            stage.ticket_id !== result.grant.grantId ||
-            stage.operation_id !== input.declaration.operationId ||
-            receivedGrantKey(
-              IngestSocketGrant.assert(JSON.parse(stage.grant_payload)),
-            ) !== receivedGrantKey(input.grant) ||
-            receivedDeclarationKey(
-              StageDeclaration.assert(JSON.parse(stage.declaration_payload)),
-            ) !== receivedDeclarationKey(input.declaration) ||
-            receivedGrantKey(result.grant) !== receivedGrantKey(input.grant) ||
-            owner.retiring ||
-            this.#owners.get(result.grant.reservationId) !== owner ||
-            performance.now() >= deadline
-          )
-            return { kind: "reservation_unavailable" } as const;
-          return result;
-        });
-      if (authorized.kind !== "authorized") return authorized;
-      if (owner.retiring || this.#closed || performance.now() >= deadline)
-        return { kind: "reservation_unavailable" };
-      const recorded = await recordReceivedManifest(owner.db, {
-        ...input,
-        grant: authorized.grant,
-        tenantId: authorized.grant.scope.actorId,
-        databaseName: owner.name,
-        reservationId: authorized.grant.reservationId,
-        resourcePayload: ingestResourceKey(authorized.grant.resource),
-        workerFence: authorized.grant.workerFence,
+      const input = RecordReceivedManifest.assert({
+        claimId: proposed.claimId,
+        grant: {
+          ...proposed.grant,
+          resource: { ...proposed.grant.resource },
+          scope: {
+            ...proposed.grant.scope,
+            chat: { ...proposed.grant.scope.chat },
+          },
+        },
+        declaration: { ...proposed.declaration },
+        members: proposed.members.map(
+          (member: r<RecordReceivedManifest["members"][number]>) => ({
+            ...member,
+            source: { ...member.source, chat: { ...member.source.chat } },
+          }),
+        ),
       });
-      if (recorded.kind === "batch_conflict") return { kind: "batch_conflict" };
-      if (!("batchId" in recorded)) return { kind: "reservation_unavailable" };
       if (
-        owner.retiring ||
-        this.#closed ||
-        this.#owners.get(input.grant.reservationId) !== owner ||
-        performance.now() >= deadline
+        Buffer.byteLength(JSON.stringify(input), "utf8") >
+        MAX_RECEIVED_METADATA_BYTES
       )
+        return { kind: "invalid_payload" };
+      const owner = this.#owners.get(input.grant.reservationId);
+      if (this.#closed || owner === undefined || owner.retiring)
         return { kind: "reservation_unavailable" };
-      const current = await this.#db
-        .transaction()
-        .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-          const result = await this.#socketGrant(
-            trx,
-            slot,
-            input.grant.grantId,
-            input.grant.socketId,
-          );
-          const stage = await trx
-            .selectFrom("ingest_stage_admissions")
-            .selectAll()
-            .where("id", "=", input.claimId)
-            .executeTakeFirst();
-          return (
-            result.kind === "authorized" &&
-            stage !== undefined &&
-            stage.reservation_id === result.grant.reservationId &&
-            stage.ticket_id === result.grant.grantId &&
-            stage.operation_id === input.declaration.operationId &&
-            receivedGrantKey(
-              IngestSocketGrant.assert(JSON.parse(stage.grant_payload)),
-            ) === receivedGrantKey(result.grant) &&
-            receivedDeclarationKey(
-              StageDeclaration.assert(JSON.parse(stage.declaration_payload)),
-            ) === receivedDeclarationKey(input.declaration) &&
-            receivedGrantKey(result.grant) ===
-              receivedGrantKey(authorized.grant)
-          );
+      if (owner.operations.size >= 64) return { kind: "attempts_exhausted" };
+      const pin = Promise.withResolvers<void>();
+      owner.operations.add(pin.promise);
+      const deadline = performance.now() + 5000;
+      try {
+        const slot = await this.#authenticatedSlot(credential);
+        if (
+          slot === null ||
+          slot.state !== "active" ||
+          owner.retiring ||
+          this.#owners.get(input.grant.reservationId) !== owner ||
+          ingestResourceKey(slotResource(slot)) !==
+            ingestResourceKey(input.grant.resource)
+        )
+          return { kind: "reservation_unavailable" };
+        const authorized = await this.#db
+          .transaction()
+          .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+            const result = await this.#socketGrant(
+              trx,
+              slot,
+              input.grant.grantId,
+              input.grant.socketId,
+            );
+            if (result.kind !== "authorized") return result;
+            const stage = await trx
+              .selectFrom("ingest_stage_admissions")
+              .selectAll()
+              .where("id", "=", input.claimId)
+              .executeTakeFirst();
+            if (
+              stage === undefined ||
+              stage.reservation_id !== result.grant.reservationId ||
+              stage.ticket_id !== result.grant.grantId ||
+              stage.operation_id !== input.declaration.operationId ||
+              receivedGrantKey(
+                IngestSocketGrant.assert(JSON.parse(stage.grant_payload)),
+              ) !== receivedGrantKey(input.grant) ||
+              receivedDeclarationKey(
+                StageDeclaration.assert(JSON.parse(stage.declaration_payload)),
+              ) !== receivedDeclarationKey(input.declaration) ||
+              receivedGrantKey(result.grant) !==
+                receivedGrantKey(input.grant) ||
+              owner.retiring ||
+              this.#owners.get(result.grant.reservationId) !== owner ||
+              performance.now() >= deadline
+            )
+              return { kind: "reservation_unavailable" } as const;
+            return result;
+          });
+        if (authorized.kind !== "authorized") return authorized;
+        if (owner.retiring || this.#closed || performance.now() >= deadline)
+          return { kind: "reservation_unavailable" };
+        const recorded = await owner.writer.recordReceivedManifest({
+          ...input,
+          grant: authorized.grant,
+          tenantId: authorized.grant.scope.actorId,
+          databaseName: owner.name,
+          reservationId: authorized.grant.reservationId,
+          resourcePayload: ingestResourceKey(authorized.grant.resource),
+          workerFence: authorized.grant.workerFence,
         });
-      if (
-        !current ||
-        owner.retiring ||
-        this.#closed ||
-        this.#owners.get(input.grant.reservationId) !== owner ||
-        performance.now() >= deadline
-      )
-        return { kind: "reservation_unavailable" };
-      const reservation = await this.#db
-        .selectFrom("ingest_reservations")
-        .selectAll()
-        .where("id", "=", authorized.grant.reservationId)
-        .executeTakeFirst();
-      if (
-        reservation === undefined ||
-        reservation.worker_fence !== authorized.grant.workerFence ||
-        !(await this.#currentFence(reservation)) ||
-        owner.retiring ||
-        this.#closed ||
-        performance.now() >= deadline
-      )
-        return { kind: "reservation_unavailable" };
-      return recorded;
+        if (recorded.kind === "batch_conflict")
+          return { kind: "batch_conflict" };
+        if (!("batchId" in recorded))
+          return { kind: "reservation_unavailable" };
+        if (
+          owner.retiring ||
+          this.#closed ||
+          this.#owners.get(input.grant.reservationId) !== owner ||
+          performance.now() >= deadline
+        )
+          return { kind: "reservation_unavailable" };
+        const current = await this.#db
+          .transaction()
+          .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+            const result = await this.#socketGrant(
+              trx,
+              slot,
+              input.grant.grantId,
+              input.grant.socketId,
+            );
+            const stage = await trx
+              .selectFrom("ingest_stage_admissions")
+              .selectAll()
+              .where("id", "=", input.claimId)
+              .executeTakeFirst();
+            return (
+              result.kind === "authorized" &&
+              stage !== undefined &&
+              stage.reservation_id === result.grant.reservationId &&
+              stage.ticket_id === result.grant.grantId &&
+              stage.operation_id === input.declaration.operationId &&
+              receivedGrantKey(
+                IngestSocketGrant.assert(JSON.parse(stage.grant_payload)),
+              ) === receivedGrantKey(result.grant) &&
+              receivedDeclarationKey(
+                StageDeclaration.assert(JSON.parse(stage.declaration_payload)),
+              ) === receivedDeclarationKey(input.declaration) &&
+              receivedGrantKey(result.grant) ===
+                receivedGrantKey(authorized.grant)
+            );
+          });
+        if (
+          !current ||
+          owner.retiring ||
+          this.#closed ||
+          this.#owners.get(input.grant.reservationId) !== owner ||
+          performance.now() >= deadline
+        )
+          return { kind: "reservation_unavailable" };
+        const reservation = await this.#db
+          .selectFrom("ingest_reservations")
+          .selectAll()
+          .where("id", "=", authorized.grant.reservationId)
+          .executeTakeFirst();
+        if (
+          reservation === undefined ||
+          reservation.worker_fence !== authorized.grant.workerFence ||
+          !(await this.#pinnedContextFence(reservation, owner)) ||
+          owner.retiring ||
+          this.#closed ||
+          performance.now() >= deadline
+        )
+          return { kind: "reservation_unavailable" };
+        return recorded;
+      } finally {
+        owner.operations.delete(pin.promise);
+        pin.resolve();
+      }
     } finally {
-      owner.writes.delete(pin.promise);
-      pin.resolve();
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
     }
   }
 
@@ -2873,185 +2953,201 @@ export class IngestReservationService {
     credential: string,
     proposed: r<AdmitFirstOriginal>,
   ): Promise<OriginalMemberResult | IngestDenial> {
-    const input = { ...AdmitFirstOriginal.assert(proposed) };
-    if (
-      Buffer.byteLength(JSON.stringify(input), "utf8") >
-      MAX_SOURCE_ORIGINAL_REQUEST_BYTES
-    )
-      return { kind: "invalid_payload" };
-    const owner = this.#owners.get(input.reservationId);
-    if (this.#closed || owner === undefined || owner.retiring)
-      return { kind: "reservation_unavailable" };
-    if (owner.writes.size >= 64) return { kind: "attempts_exhausted" };
-    const pin = Promise.withResolvers<void>();
-    owner.writes.add(pin.promise);
-    const deadline = performance.now() + 5000;
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
     try {
-      const slot = await this.#authenticatedSlot(credential);
-      if (slot === null || slot.state !== "active")
+      const input = { ...AdmitFirstOriginal.assert(proposed) };
+      if (
+        Buffer.byteLength(JSON.stringify(input), "utf8") >
+        MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+      )
+        return { kind: "invalid_payload" };
+      const owner = this.#owners.get(input.reservationId);
+      if (this.#closed || owner === undefined || owner.retiring)
         return { kind: "reservation_unavailable" };
-      const authorized = await this.#db
-        .transaction()
-        .execute(async (trx: wr<Transaction<ControlSchema>>) =>
-          this.#firstOriginalGrant(trx, slot, input),
-        );
-      if (authorized.kind !== "authorized") return authorized;
-      const current = async (): Promise<boolean> => {
-        if (
-          this.#closed ||
-          owner.retiring ||
-          this.#owners.get(input.reservationId) !== owner ||
-          performance.now() >= deadline
-        )
-          return false;
-        const auth = await this.#db
+      if (owner.operations.size >= 64) return { kind: "attempts_exhausted" };
+      const pin = Promise.withResolvers<void>();
+      owner.operations.add(pin.promise);
+      const deadline = performance.now() + 5000;
+      try {
+        const slot = await this.#authenticatedSlot(credential);
+        if (slot === null || slot.state !== "active")
+          return { kind: "reservation_unavailable" };
+        const authorized = await this.#db
           .transaction()
           .execute(async (trx: wr<Transaction<ControlSchema>>) =>
             this.#firstOriginalGrant(trx, slot, input),
           );
-        if (
-          auth.kind !== "authorized" ||
-          receivedGrantKey(auth.grant) !== receivedGrantKey(authorized.grant)
-        )
-          return false;
-        const reservation = await this.#db
-          .selectFrom("ingest_reservations")
-          .selectAll()
-          .where("id", "=", input.reservationId)
-          .executeTakeFirst();
-        return (
-          reservation !== undefined &&
-          reservation.worker_fence === authorized.grant.workerFence &&
-          (await this.#currentFence(reservation)) &&
-          !this.#closed &&
-          !owner.retiring &&
-          this.#owners.get(input.reservationId) === owner &&
-          performance.now() < deadline
-        );
-      };
-      if (!(await current())) return { kind: "reservation_unavailable" };
-      const frozen = await freezeFirstOriginalProposal(owner.db, {
-        ...input,
-        databaseName: owner.name,
-        grant: authorized.grant,
-      });
-      if (frozen.kind === "batch_conflict") return { kind: "batch_conflict" };
-      if (frozen.kind === "unqualified") return { kind: "invalid_payload" };
-      if (frozen.kind !== "frozen" || !(await current()))
-        return { kind: "reservation_unavailable" };
-      const prepared = await prepareSourceCacheBarrier(
-        this.#db,
-        owner.db,
-        frozen.change,
-      );
-      if (!(await current())) return { kind: "reservation_unavailable" };
-      if (
-        prepared.kind === "operation_conflict" ||
-        prepared.kind === "legacy_operation"
-      )
-        return { kind: "operation_conflict" };
-      if (
-        prepared.kind !== "prepared" &&
-        prepared.kind !== "settled" &&
-        prepared.kind !== "rejected" &&
-        prepared.kind !== "busy"
-      )
-        return { kind: "reservation_unavailable" };
-      if (prepared.kind === "prepared") {
-        await commitClaimedFirstOriginal(owner.db, frozen);
-        if (!(await current())) return { kind: "reservation_unavailable" };
-      }
-      const outcome = await readSourceChangeOutcome(
-        owner.db,
-        frozen.change.operationId,
-      );
-      if (outcome.kind === "operation_conflict")
-        return { kind: "operation_conflict" };
-      const terminal =
-        prepared.kind === "busy"
-          ? prepared
-          : await settleSourceCacheBarrier(
-              this.#db,
-              owner.db,
-              frozen.change.tenantId,
-              frozen.change.operationId,
+        if (authorized.kind !== "authorized") return authorized;
+        const current = async (): Promise<boolean> => {
+          if (
+            this.#closed ||
+            owner.retiring ||
+            this.#owners.get(input.reservationId) !== owner ||
+            performance.now() >= deadline
+          )
+            return false;
+          const auth = await this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) =>
+              this.#firstOriginalGrant(trx, slot, input),
             );
-      if (!(await current())) return { kind: "reservation_unavailable" };
-      const echo = {
-        batchId: input.batchId,
-        memberIndex: input.memberIndex,
-        stageClaimId: input.claimId,
-        operationId: frozen.change.operationId,
-        workerFence: authorized.grant.workerFence,
-        digestVersion: input.digestVersion,
-        semanticDigest: input.semanticDigest,
-      };
-      if (
-        terminal.kind === "settled" &&
-        (outcome.kind === "committed" || outcome.kind === "referenced_replay")
-      )
-        return OriginalMemberResult.assert({
-          ...echo,
-          kind:
-            outcome.kind === "committed"
-              ? "historical_admitted"
-              : "historical_replay",
-          sourceClaimId: frozen.proposal.claim_id,
-          sourceRefId: outcome.result.sourceRefId,
-          barrier: "settled",
+          if (
+            auth.kind !== "authorized" ||
+            receivedGrantKey(auth.grant) !== receivedGrantKey(authorized.grant)
+          )
+            return false;
+          const reservation = await this.#db
+            .selectFrom("ingest_reservations")
+            .selectAll()
+            .where("id", "=", input.reservationId)
+            .executeTakeFirst();
+          return (
+            reservation !== undefined &&
+            reservation.worker_fence === authorized.grant.workerFence &&
+            (await this.#pinnedContextFence(reservation, owner)) &&
+            !this.#closed &&
+            !owner.retiring &&
+            this.#owners.get(input.reservationId) === owner &&
+            performance.now() < deadline
+          );
+        };
+        if (!(await current())) return { kind: "reservation_unavailable" };
+        const frozen = await owner.writer.freezeFirstOriginalProposal({
+          ...input,
+          databaseName: owner.name,
+          grant: authorized.grant,
         });
-      if (
-        terminal.kind === "rejected" &&
-        (outcome.kind === "semantic_conflict" || outcome.kind === "rejected")
-      )
-        return OriginalMemberResult.assert({
-          ...echo,
-          kind: "source_rejected",
-          reason:
-            outcome.kind === "semantic_conflict"
-              ? "semantic_conflict"
-              : "final_source_cas",
-          barrier: "rejected",
-        });
-      if (terminal.kind === "busy" || terminal.kind === "receipt_missing")
-        return OriginalMemberResult.assert({
-          ...echo,
-          kind: "source_pending",
-          barrier: "pending",
-        });
-      return { kind: "operation_conflict" };
+        if (frozen.kind === "batch_conflict") return { kind: "batch_conflict" };
+        if (frozen.kind === "unqualified") return { kind: "invalid_payload" };
+        if (frozen.kind !== "frozen" || !(await current()))
+          return { kind: "reservation_unavailable" };
+        const prepared = await prepareSourceCacheBarrier(
+          this.#db,
+          owner.db,
+          frozen.change,
+        );
+        if (!(await current())) return { kind: "reservation_unavailable" };
+        if (
+          prepared.kind === "operation_conflict" ||
+          prepared.kind === "legacy_operation"
+        )
+          return { kind: "operation_conflict" };
+        if (
+          prepared.kind !== "prepared" &&
+          prepared.kind !== "settled" &&
+          prepared.kind !== "rejected" &&
+          prepared.kind !== "busy"
+        )
+          return { kind: "reservation_unavailable" };
+        if (prepared.kind === "prepared") {
+          await owner.writer.commitClaimedFirstOriginal(frozen);
+          if (!(await current())) return { kind: "reservation_unavailable" };
+        }
+        const outcome = await readSourceChangeOutcome(
+          owner.db,
+          frozen.change.operationId,
+        );
+        if (outcome.kind === "operation_conflict")
+          return { kind: "operation_conflict" };
+        const terminal =
+          prepared.kind === "busy"
+            ? prepared
+            : await settleSourceCacheBarrier(
+                this.#db,
+                owner.db,
+                frozen.change.tenantId,
+                frozen.change.operationId,
+              );
+        if (!(await current())) return { kind: "reservation_unavailable" };
+        const echo = {
+          batchId: input.batchId,
+          memberIndex: input.memberIndex,
+          stageClaimId: input.claimId,
+          operationId: frozen.change.operationId,
+          workerFence: authorized.grant.workerFence,
+          digestVersion: input.digestVersion,
+          semanticDigest: input.semanticDigest,
+        };
+        if (
+          terminal.kind === "settled" &&
+          (outcome.kind === "committed" || outcome.kind === "referenced_replay")
+        )
+          return OriginalMemberResult.assert({
+            ...echo,
+            kind:
+              outcome.kind === "committed"
+                ? "historical_admitted"
+                : "historical_replay",
+            sourceClaimId: frozen.proposal.claim_id,
+            sourceRefId: outcome.result.sourceRefId,
+            barrier: "settled",
+          });
+        if (
+          terminal.kind === "rejected" &&
+          (outcome.kind === "semantic_conflict" || outcome.kind === "rejected")
+        )
+          return OriginalMemberResult.assert({
+            ...echo,
+            kind: "source_rejected",
+            reason:
+              outcome.kind === "semantic_conflict"
+                ? "semantic_conflict"
+                : "final_source_cas",
+            barrier: "rejected",
+          });
+        if (terminal.kind === "busy" || terminal.kind === "receipt_missing")
+          return OriginalMemberResult.assert({
+            ...echo,
+            kind: "source_pending",
+            barrier: "pending",
+          });
+        return { kind: "operation_conflict" };
+      } finally {
+        owner.operations.delete(pin.promise);
+        pin.resolve();
+      }
     } finally {
-      owner.writes.delete(pin.promise);
-      pin.resolve();
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
     }
   }
 
   async reconcilePersistedReservations(): Promise<void> {
-    if (this.#closed || this.#starting.size !== 0 || this.#owners.size !== 0)
-      throw new Error("Ingest startup reconciliation unavailable");
-    const last = await this.#db
-      .selectFrom("ingest_reservations")
-      .select("id")
-      .where("state", "in", ["active", "reserving"])
-      .orderBy("id", "desc")
-      .executeTakeFirst();
-    if (last === undefined) return;
-    let cursor = "";
-    while (true) {
-      const rows = await this.#db
+    if (this.#closed) throw new Error("Ingest service closed");
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      if (this.#closed || this.#starting.size !== 0 || this.#owners.size !== 0)
+        throw new Error("Ingest startup reconciliation unavailable");
+      const last = await this.#db
         .selectFrom("ingest_reservations")
-        .selectAll()
+        .select("id")
         .where("state", "in", ["active", "reserving"])
-        .where("id", ">", cursor)
-        .where("id", "<=", last.id)
-        .orderBy("id")
-        .limit(64)
-        .execute();
-      if (rows.length === 0) return;
-      for (const row of rows) {
-        await this.#quarantine(row);
-        cursor = row.id;
+        .orderBy("id", "desc")
+        .executeTakeFirst();
+      if (last === undefined) return;
+      let cursor = "";
+      while (true) {
+        const rows = await this.#db
+          .selectFrom("ingest_reservations")
+          .selectAll()
+          .where("state", "in", ["active", "reserving"])
+          .where("id", ">", cursor)
+          .where("id", "<=", last.id)
+          .orderBy("id")
+          .limit(64)
+          .execute();
+        if (rows.length === 0) return;
+        for (const row of rows) {
+          await this.#quarantine(row);
+          cursor = row.id;
+        }
       }
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
     }
   }
 
@@ -3060,18 +3156,22 @@ export class IngestReservationService {
     this.#closed = true;
     for (const timer of this.#expiryTimers.values()) clearTimeout(timer);
     this.#expiryTimers.clear();
-    const owners = [...this.#owners.values()];
-    for (const owner of owners) owner.retiring = true;
+    for (const owner of this.#owners.values()) owner.retiring = true;
     this.#closing = (async (): Promise<void> => {
+      await Promise.allSettled([...this.#starting.values()]);
       await Promise.allSettled([
         ...this.#activations.values(),
         ...this.#contextTasks,
+        ...this.#controlOperations,
       ]);
+      const owners = [...this.#owners.values()];
       const retired = await Promise.allSettled(
         owners.map((owner: wr<OwnerDatabase>) => this.#retireOwner(owner)),
       );
+      await Promise.allSettled([...this.#retirements]);
       this.#owners.clear();
       if (
+        this.#retirementFailed ||
         retired.some(
           (result: r<PromiseSettledResult<void>>) =>
             result.status === "rejected",

@@ -99,6 +99,12 @@ type MockResponse = {
   output: unknown[];
   usage?: { input_tokens: number; output_tokens: number; total_tokens: number };
 };
+const knownUsage = {
+  kind: "known",
+  inputTokens: 12,
+  outputTokens: 7,
+  totalTokens: 19,
+} as const;
 
 function completedResponse(
   outputText = '{"text":"Sounds good!"}',
@@ -214,6 +220,7 @@ test("accepts completed output after a reasoning item", () => {
     model: "gpt-6-luna",
     inputTokens: 12,
     outputTokens: 7,
+    usage: knownUsage,
   });
 });
 
@@ -230,13 +237,13 @@ test("recognizes refusal and incomplete completion states", () => {
         },
       ],
     }),
-  ).toEqual({ kind: "refused" });
+  ).toEqual({ kind: "refused", usage: knownUsage });
   expect(
     parseOpenAISuggestionResponse({
       ...completedResponse(),
       status: "incomplete",
     }),
-  ).toEqual({ kind: "incomplete" });
+  ).toEqual({ kind: "incomplete", usage: knownUsage });
   expect(
     parseOpenAISuggestionResponse({
       ...completedResponse(),
@@ -250,6 +257,19 @@ test("recognizes refusal and incomplete completion states", () => {
       ],
     }).kind,
   ).toBe("invalid_response");
+  expect(
+    parseOpenAISuggestionResponse({
+      ...completedResponse(),
+      output: [],
+    }),
+  ).toEqual({ kind: "invalid_response", usage: knownUsage });
+  expect(
+    parseOpenAISuggestionResponse({
+      ...completedResponse(),
+      status: "incomplete",
+      usage: undefined,
+    }),
+  ).toEqual({ kind: "incomplete", usage: { kind: "unknown" } });
 });
 
 test("rejects malformed, multiple, and overlong output text", () => {
@@ -283,25 +303,99 @@ test("rejects malformed, multiple, and overlong output text", () => {
 
 test("reports unknown or inconsistent usage as an invalid or unknown result", () => {
   const { usage: _usage, ...withoutUsage } = completedResponse();
-  expect(parseOpenAISuggestionResponse(withoutUsage).kind).toBe(
-    "usage_unknown",
-  );
-  expect(
-    parseOpenAISuggestionResponse({
+  for (const invalidUsage of [
+    withoutUsage,
+    { ...completedResponse(), usage: null },
+    {
+      ...completedResponse(),
+      usage: { input_tokens: -1, output_tokens: 7, total_tokens: 6 },
+    },
+    {
       ...completedResponse(),
       usage: { input_tokens: 12, output_tokens: 7, total_tokens: 18 },
-    }).kind,
-  ).toBe("usage_unknown");
-  expect(
-    parseOpenAISuggestionResponse({
+    },
+    {
       ...completedResponse(),
       usage: {
         input_tokens: Number.MAX_SAFE_INTEGER + 1,
         output_tokens: 7,
         total_tokens: Number.MAX_SAFE_INTEGER + 8,
       },
-    }).kind,
-  ).toBe("usage_unknown");
+    },
+    {
+      ...completedResponse(),
+      usage: {
+        input_tokens: Number.MAX_SAFE_INTEGER,
+        output_tokens: 1,
+        total_tokens: Number.MAX_SAFE_INTEGER,
+      },
+    },
+  ]) {
+    expect(parseOpenAISuggestionResponse(invalidUsage)).toEqual({
+      kind: "usage_unknown",
+      usage: { kind: "unknown" },
+    });
+  }
+  for (const outputCase of [
+    {
+      status: "incomplete",
+      output: completedResponse().output,
+      kind: "incomplete",
+    },
+    {
+      status: "completed",
+      kind: "refused",
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "refusal", refusal: "No." }],
+        },
+      ],
+    },
+    { status: "completed", kind: "invalid_response", output: [] },
+    {
+      status: "completed",
+      kind: "invalid_response",
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: '{"text":""}' }],
+        },
+      ],
+    },
+  ] as const) {
+    expect(
+      parseOpenAISuggestionResponse({
+        ...completedResponse(),
+        ...outputCase,
+        usage: { input_tokens: 12, output_tokens: 7, total_tokens: 18 },
+      }),
+    ).toEqual({ kind: outputCase.kind, usage: { kind: "unknown" } });
+  }
+  expect(
+    parseOpenAISuggestionResponse({
+      ...completedResponse(),
+      status: "incomplete",
+      usage: { input_tokens: 12, output_tokens: 7, total_tokens: 18 },
+    }),
+  ).toEqual({ kind: "incomplete", usage: { kind: "unknown" } });
+  expect(
+    parseOpenAISuggestionResponse({ ...completedResponse(), model: "wrong" }),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
+  expect(
+    parseOpenAISuggestionResponse({
+      object: "bad",
+      status: "completed",
+      model: "gpt-6-luna",
+      output: [],
+      usage: completedResponse().usage,
+      extra: true,
+    }),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
 });
 
 test("caps actual response bytes and cancels HTTP error bodies", async () => {
@@ -322,6 +416,7 @@ test("caps actual response bytes and cancels HTTP error bodies", async () => {
     async () => response(nearLimit),
   );
   expect(accepted.kind).toBe("ready");
+  expect(accepted).toMatchObject({ usage: knownUsage });
 
   let oversizedCanceled = false;
   const oversized = await generateOpenAISuggestion(
@@ -339,7 +434,10 @@ test("caps actual response bytes and cancels HTTP error bodies", async () => {
         }),
       ),
   );
-  expect(oversized).toEqual({ kind: "invalid_response" });
+  expect(oversized).toEqual({
+    kind: "invalid_response",
+    usage: { kind: "unknown" },
+  });
   expect(oversizedCanceled).toBe(true);
 
   let canceled = false;
@@ -359,7 +457,11 @@ test("caps actual response bytes and cancels HTTP error bodies", async () => {
     "test-key",
     async () => failed,
   );
-  expect(error).toEqual({ kind: "http_error", status: 429 });
+  expect(error).toEqual({
+    kind: "http_error",
+    status: 429,
+    usage: { kind: "unknown" },
+  });
   expect(canceled).toBe(true);
 });
 
@@ -391,4 +493,50 @@ test("uses the injected fetch transport with fixed endpoint and request controls
     store: false,
     background: false,
   });
+  expect(result).toMatchObject({ usage: knownUsage });
+});
+
+test("marks pre-transport rejections as not requested without calling transport", async () => {
+  let calls = 0;
+  const request: OpenAIRequest = async () => {
+    calls++;
+    return response(JSON.stringify(completedResponse()));
+  };
+  expect(
+    await generateOpenAISuggestion(
+      { ...packet, coverage: { ...packet.coverage, unvisitedChats: 1 } },
+      "test-key",
+      request,
+    ),
+  ).toEqual({ kind: "incomplete_coverage", usage: { kind: "not_requested" } });
+  expect(await generateOpenAISuggestion(packet, "bad\nkey", request)).toEqual({
+    kind: "transport_error",
+    usage: { kind: "not_requested" },
+  });
+  expect(calls).toBe(0);
+});
+
+test("maps an aborted request to unknown usage", async () => {
+  const originalTimeout = AbortSignal.timeout;
+  Object.defineProperty(AbortSignal, "timeout", {
+    configurable: true,
+    value: () => AbortSignal.abort(),
+  });
+  try {
+    const request: OpenAIRequest = async (
+      _url: r<string>,
+      options: re<RequestInit>,
+    ) => {
+      if (!options.signal?.aborted) throw new Error("Expected timeout signal");
+      throw new DOMException("Timed out", "AbortError");
+    };
+    expect(await generateOpenAISuggestion(packet, "test-key", request)).toEqual(
+      { kind: "transport_error", usage: { kind: "unknown" } },
+    );
+  } finally {
+    Object.defineProperty(AbortSignal, "timeout", {
+      configurable: true,
+      value: originalTimeout,
+    });
+  }
 });

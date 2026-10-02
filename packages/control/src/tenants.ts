@@ -1,15 +1,14 @@
 import { sql, type Kysely, type Transaction } from "kysely";
-import {
-  IngestResource,
-  ingestResourceKey,
-} from "@telephone/contracts/control";
-import { OpaqueId, SafeNonnegativeRevision } from "@telephone/contracts/source";
 
 import {
   advanceGroupAccess,
   type ControlSchema,
 } from "../../storage/src/control.js";
-import type { TenantSchema } from "../../storage/src/tenant.js";
+import {
+  establishIngestFence as establishTenantIngestFence,
+  type IngestFenceInput,
+  type TenantSchema,
+} from "../../storage/src/tenant.js";
 import {
   RECEIVED_BATCHES_SQL,
   RECEIVED_BATCH_MEMBERS_SQL,
@@ -18,95 +17,21 @@ import {
 
 import { SOURCE_ADMISSION_TABLES } from "../../storage/migrations/tenant/012-source-revision-claims.js";
 
-export const TENANT_SCHEMA_VERSION = 12;
+import {
+  OBSERVED_WORK_TABLES,
+  OBSERVED_ATTEMPT_TRIGGERS,
+} from "../../storage/migrations/tenant/013-observed-work-receipts.js";
+
+export const TENANT_SCHEMA_VERSION = 13;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
-export interface IngestFenceInput {
-  reservationId: string;
-  tenantId: string;
-  databaseName: string;
-  resource: IngestResource;
-}
+export type { IngestFenceInput } from "../../storage/src/tenant.js";
 
-export async function establishIngestFence(
+export function establishIngestFence(
   db: wr<Kysely<TenantSchema>>,
   proposed: r<IngestFenceInput>,
-): Promise<
-  | { kind: "claimed"; workerFence: number }
-  | { kind: "identity_mismatch" | "fence_conflict" }
-> {
-  const reservationId = OpaqueId.assert(proposed.reservationId);
-  const tenantId = OpaqueId.assert(proposed.tenantId);
-  const databaseName = proposed.databaseName;
-  const resourcePayload = ingestResourceKey(
-    IngestResource.assert(proposed.resource),
-  );
-  if (
-    !/^[a-z0-9-]{1,64}$/.test(databaseName) ||
-    databaseName.trim() !== databaseName
-  )
-    throw new Error("Invalid owner database identity");
-  return db
-    .transaction()
-    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-      const identity = await trx
-        .selectFrom("tenant_identity")
-        .select(["tenant_id", "database_name"])
-        .where("id", "=", 1)
-        .executeTakeFirst();
-      if (
-        identity?.tenant_id !== tenantId ||
-        identity.database_name !== databaseName
-      )
-        return { kind: "identity_mismatch" };
-      const prior = await trx
-        .selectFrom("ingest_fence_claims")
-        .selectAll()
-        .where("reservation_id", "=", reservationId)
-        .executeTakeFirst();
-      const fence = await trx
-        .selectFrom("worker_fence")
-        .select("generation")
-        .where("id", "=", 1)
-        .executeTakeFirst();
-      if (
-        fence === undefined ||
-        !SafeNonnegativeRevision.allows(fence.generation)
-      )
-        return { kind: "fence_conflict" };
-      if (prior !== undefined) {
-        if (
-          prior.tenant_id !== tenantId ||
-          prior.database_name !== databaseName ||
-          prior.resource_payload !== resourcePayload ||
-          prior.generation !== fence.generation
-        )
-          return { kind: "fence_conflict" };
-        return { kind: "claimed", workerFence: prior.generation };
-      }
-      if (fence.generation === Number.MAX_SAFE_INTEGER)
-        return { kind: "fence_conflict" };
-      const next = fence.generation + 1;
-      const changed = await trx
-        .updateTable("worker_fence")
-        .set({ generation: next })
-        .where("id", "=", 1)
-        .where("generation", "=", fence.generation)
-        .executeTakeFirst();
-      if (changed.numUpdatedRows !== 1n) return { kind: "fence_conflict" };
-      await trx
-        .insertInto("ingest_fence_claims")
-        .values({
-          reservation_id: reservationId,
-          tenant_id: tenantId,
-          database_name: databaseName,
-          resource_payload: resourcePayload,
-          generation: next,
-          recorded_at: new Date().toISOString(),
-        })
-        .execute();
-      return { kind: "claimed", workerFence: next };
-    });
+): ReturnType<typeof establishTenantIngestFence> {
+  return establishTenantIngestFence(db, proposed);
 }
 
 export interface TenantProvisioningClaim {
@@ -751,6 +676,7 @@ export async function hasCurrentTenantManifest(
     "010-ingest-fence-claims",
     "011-received-manifests",
     "012-source-revision-claims",
+    "013-observed-work-receipts",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -780,6 +706,7 @@ export async function hasCurrentTenantManifest(
     "received_batch_members",
     "received_stage_attempts",
     ...Object.keys(SOURCE_ADMISSION_TABLES),
+    ...Object.keys(OBSERVED_WORK_TABLES),
   ];
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
@@ -869,6 +796,72 @@ export async function hasCurrentTenantManifest(
         definition.replace(/\s+/gu, " ").trim() ||
       trigger.rows.length !== 1 ||
       trigger.rows[0]?.sql.replace(/\s+/gu, " ").trim() !== expectedTrigger
+    )
+      return false;
+  }
+  for (const [table, definition] of Object.entries(OBSERVED_WORK_TABLES)) {
+    const actual = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='table' AND name=${table}`.execute(
+      db,
+    );
+    const triggerName =
+      table === "extraction_attempts" || table === "classification_attempts"
+        ? `${table}_settlement`
+        : `${table}_immutable`;
+    const expectedTrigger =
+      table === "extraction_attempts" || table === "classification_attempts"
+        ? OBSERVED_ATTEMPT_TRIGGERS[table]
+        : `CREATE TRIGGER "${table}_immutable" BEFORE UPDATE ON "${table}" BEGIN SELECT RAISE(ABORT,'Observed work history is immutable'); END`;
+    const trigger = await sql<{
+      sql: string;
+    }>`SELECT sql FROM sqlite_master WHERE type='trigger' AND name=${triggerName}`.execute(
+      db,
+    );
+    if (
+      actual.rows.length !== 1 ||
+      trigger.rows.length !== 1 ||
+      actual.rows[0]?.sql.replace(/\s+/gu, " ").trim() !==
+        definition.replace(/\s+/gu, " ").trim() ||
+      trigger.rows[0]?.sql.replace(/\s+/gu, " ").trim() !==
+        expectedTrigger.replace(/\s+/gu, " ").trim()
+    )
+      return false;
+  }
+  for (const expected of [
+    {
+      name: "processing_receipts_observed_outcome",
+      table: "processing_receipts",
+      columns: ["receipt_id", "job_key", "outcome"],
+    },
+    {
+      name: "source_admission_observations_observed_member",
+      table: "source_admission_observations",
+      columns: [
+        "operation_id",
+        "tenant_id",
+        "database_name",
+        "batch_id",
+        "member_index",
+        "claim_id",
+      ],
+    },
+  ]) {
+    const columns = await sql<{
+      name: string;
+    }>`SELECT name FROM pragma_index_info(${expected.name}) ORDER BY seqno`.execute(
+      db,
+    );
+    const indexes = await sql<{
+      count: number;
+    }>`SELECT count(*) AS count FROM pragma_index_list(${expected.table}) WHERE name=${expected.name} AND "unique"=1 AND partial=0`.execute(
+      db,
+    );
+    if (
+      indexes.rows[0]?.count !== 1 ||
+      JSON.stringify(
+        columns.rows.map((row: r<{ name: string }>) => row.name),
+      ) !== JSON.stringify(expected.columns)
     )
       return false;
   }

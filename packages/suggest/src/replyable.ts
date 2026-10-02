@@ -30,8 +30,8 @@ export interface ReplyabilityAdmission {
   workerFence: number;
 }
 
-export async function recordReplyability(
-  db: wr<Kysely<TenantSchema>>,
+export async function recordReplyabilityInTransaction(
+  trx: wr<Transaction<TenantSchema>>,
   admission: r<ReplyabilityAdmission>,
   proposed: r<ReplyabilityClassification>,
 ): Promise<
@@ -48,52 +48,46 @@ export async function recordReplyability(
   }
   const { sourceRefId, classificationRevision, replyable } =
     ReplyabilityClassification.assert(proposed);
-  return db
-    .transaction()
-    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
-      const fence = await trx
-        .updateTable("worker_fence")
-        .set({ generation: workerFence })
-        .where("id", "=", 1)
-        .where("generation", "=", workerFence)
-        .executeTakeFirst();
-      if (fence.numUpdatedRows !== 1n) return "stale_fence";
-      const identity = await trx
-        .selectFrom("tenant_identity")
-        .select("tenant_id")
-        .where("id", "=", 1)
-        .executeTakeFirst();
-      if (identity?.tenant_id !== tenantId) return "tenant_mismatch";
-      const source = await trx
-        .selectFrom("source_refs as source")
-        .innerJoin(
-          "source_heads as head",
-          "head.message_key",
-          "source.message_key",
-        )
-        .innerJoin(
-          "source_parent_heads as parent",
-          "parent.parent_key",
-          "source.parent_key",
-        )
-        .select([
-          "source.parent_key",
-          "source.status",
-          "parent.status as parent_status",
-          "parent.original_message_at",
-          "head.current_source_ref_id",
-        ])
-        .where("source.id", "=", sourceRefId)
-        .executeTakeFirst();
-      if (
-        source?.current_source_ref_id !== sourceRefId ||
-        source.status !== "present" ||
-        source.parent_status !== "active"
-      ) {
-        return "stale_source";
-      }
-      if (source.original_message_at === null) return "source_time_unknown";
-      await sql`INSERT INTO replyable_messages
+
+  const fence = await trx
+    .updateTable("worker_fence")
+    .set({ generation: workerFence })
+    .where("id", "=", 1)
+    .where("generation", "=", workerFence)
+    .executeTakeFirst();
+  if (fence.numUpdatedRows !== 1n) return "stale_fence";
+  const identity = await trx
+    .selectFrom("tenant_identity")
+    .select("tenant_id")
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  if (identity?.tenant_id !== tenantId) return "tenant_mismatch";
+  const source = await trx
+    .selectFrom("source_refs as source")
+    .innerJoin("source_heads as head", "head.message_key", "source.message_key")
+    .innerJoin(
+      "source_parent_heads as parent",
+      "parent.parent_key",
+      "source.parent_key",
+    )
+    .select([
+      "source.parent_key",
+      "source.status",
+      "parent.status as parent_status",
+      "parent.original_message_at",
+      "head.current_source_ref_id",
+    ])
+    .where("source.id", "=", sourceRefId)
+    .executeTakeFirst();
+  if (
+    source?.current_source_ref_id !== sourceRefId ||
+    source.status !== "present" ||
+    source.parent_status !== "active"
+  ) {
+    return "stale_source";
+  }
+  if (source.original_message_at === null) return "source_time_unknown";
+  await sql`INSERT INTO replyable_messages
       (message_key, classified_source_ref_id, source_timestamp,
         classification_revision, replyable, classified_at)
       VALUES (${source.parent_key}, ${sourceRefId}, ${source.original_message_at},
@@ -105,8 +99,27 @@ export async function recordReplyability(
         classification_revision = excluded.classification_revision,
         replyable = MAX(replyable_messages.replyable, excluded.replyable),
         classified_at = excluded.classified_at`.execute(trx);
-      return "recorded";
-    });
+  return "recorded";
+}
+
+export async function recordReplyability(
+  db: wr<Kysely<TenantSchema>>,
+  admission: r<ReplyabilityAdmission>,
+  proposed: r<ReplyabilityClassification>,
+): Promise<
+  | "recorded"
+  | "stale_fence"
+  | "tenant_mismatch"
+  | "stale_source"
+  | "source_time_unknown"
+> {
+  const capturedAdmission = { ...admission };
+  const captured = { ...proposed };
+  return db
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      recordReplyabilityInTransaction(trx, capturedAdmission, captured),
+    );
 }
 
 interface ReplyableRow {

@@ -24,6 +24,12 @@ type MockResponse = {
   output: unknown[];
   usage?: { input_tokens: number; output_tokens: number; total_tokens: number };
 };
+const knownUsage = {
+  kind: "known",
+  inputTokens: 15,
+  outputTokens: 4,
+  totalTokens: 19,
+} as const;
 
 function responseBody(
   replyable: boolean,
@@ -201,6 +207,7 @@ test("parses one completed boolean result and rejects non-ready cases", () => {
     model: OPENAI_REPLYABILITY_MODEL,
     inputTokens: 15,
     outputTokens: 4,
+    usage: knownUsage,
   });
   expect(
     parseOpenAIReplyabilityResponse({
@@ -208,6 +215,12 @@ test("parses one completed boolean result and rejects non-ready cases", () => {
       status: "incomplete",
     }).kind,
   ).toBe("incomplete");
+  expect(
+    parseOpenAIReplyabilityResponse({
+      ...responseBody(false),
+      status: "incomplete",
+    }).usage,
+  ).toEqual(knownUsage);
   const refused: MockResponse = {
     ...responseBody(false),
     output: [
@@ -219,7 +232,10 @@ test("parses one completed boolean result and rejects non-ready cases", () => {
       },
     ],
   };
-  expect(parseOpenAIReplyabilityResponse(refused).kind).toBe("refused");
+  expect(parseOpenAIReplyabilityResponse(refused)).toEqual({
+    kind: "refused",
+    usage: knownUsage,
+  });
   expect(
     parseOpenAIReplyabilityResponse(responseBody(false, { duplicate: true }))
       .kind,
@@ -241,15 +257,72 @@ test("parses one completed boolean result and rejects non-ready cases", () => {
 
 test("rejects missing and inconsistent usage accounting", () => {
   const { usage: _usage, ...withoutUsage } = responseBody(true);
-  expect(parseOpenAIReplyabilityResponse(withoutUsage).kind).toBe(
-    "usage_unknown",
-  );
+  for (const invalidUsage of [
+    withoutUsage,
+    { ...responseBody(true), usage: null },
+    {
+      ...responseBody(true),
+      usage: { input_tokens: -1, output_tokens: 4, total_tokens: 3 },
+    },
+    {
+      ...responseBody(true),
+      usage: { input_tokens: 15, output_tokens: 4, total_tokens: 20 },
+    },
+    {
+      ...responseBody(true),
+      usage: {
+        input_tokens: Number.MAX_SAFE_INTEGER + 1,
+        output_tokens: 4,
+        total_tokens: Number.MAX_SAFE_INTEGER + 5,
+      },
+    },
+    {
+      ...responseBody(true),
+      usage: {
+        input_tokens: Number.MAX_SAFE_INTEGER,
+        output_tokens: 1,
+        total_tokens: Number.MAX_SAFE_INTEGER,
+      },
+    },
+  ]) {
+    expect(parseOpenAIReplyabilityResponse(invalidUsage)).toEqual({
+      kind: "usage_unknown",
+      usage: { kind: "unknown" },
+    });
+  }
+  const invalidStructured = {
+    ...responseBody(true),
+    output: [
+      {
+        type: "message",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text: '{"replyable":"yes"}' }],
+      },
+    ],
+  };
+  expect(
+    parseOpenAIReplyabilityResponse({
+      ...invalidStructured,
+      usage: { input_tokens: 15, output_tokens: 4, total_tokens: 20 },
+    }),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
   expect(
     parseOpenAIReplyabilityResponse({
       ...responseBody(true),
-      usage: { input_tokens: 15, output_tokens: 4, total_tokens: 20 },
-    }).kind,
-  ).toBe("usage_unknown");
+      model: "some-other-model",
+    }),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
+  expect(
+    parseOpenAIReplyabilityResponse({
+      object: "bad",
+      status: "completed",
+      model: OPENAI_REPLYABILITY_MODEL,
+      output: [],
+      usage: responseBody(true).usage,
+      extra: true,
+    }),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
 });
 
 test("calls only the injected transport and maps HTTP, transport, and oversized responses", async () => {
@@ -282,6 +355,7 @@ test("calls only the injected transport and maps HTTP, transport, and oversized 
     redirect: "error",
     cache: "no-store",
   });
+  expect(result).toMatchObject({ usage: knownUsage });
   expect(JSON.parse(String(capturedOptions?.body))).toMatchObject({
     store: false,
     background: false,
@@ -294,6 +368,7 @@ test("calls only the injected transport and maps HTTP, transport, and oversized 
   ).toEqual({
     kind: "http_error",
     status: 429,
+    usage: { kind: "unknown" },
   });
   const throwingFetch: OpenAIRequest = async () => {
     throw new Error("offline fake transport");
@@ -301,9 +376,57 @@ test("calls only the injected transport and maps HTTP, transport, and oversized 
   expect(
     (await classifyOpenAIReplyability(window, "test-key", throwingFetch)).kind,
   ).toBe("transport_error");
+  expect(
+    await classifyOpenAIReplyability(window, "test-key", throwingFetch),
+  ).toEqual({ kind: "transport_error", usage: { kind: "unknown" } });
   const largeFetch: OpenAIRequest = async () =>
     fakeResponse(`{"padding":"${"x".repeat(70_000)}"}`);
   expect(
-    (await classifyOpenAIReplyability(window, "test-key", largeFetch)).kind,
-  ).toBe("invalid_response");
+    await classifyOpenAIReplyability(window, "test-key", largeFetch),
+  ).toEqual({ kind: "invalid_response", usage: { kind: "unknown" } });
+});
+
+test("marks pre-transport rejections as not requested without calling transport", async () => {
+  let calls = 0;
+  const request: OpenAIRequest = async () => {
+    calls++;
+    return fakeResponse(JSON.stringify(responseBody(true)));
+  };
+  expect(
+    await classifyOpenAIReplyability(
+      { ...window, precedingTexts: null },
+      "test-key",
+      request,
+    ),
+  ).toEqual({ kind: "context_unavailable", usage: { kind: "not_requested" } });
+  expect(await classifyOpenAIReplyability(window, "", request)).toEqual({
+    kind: "transport_error",
+    usage: { kind: "not_requested" },
+  });
+  expect(calls).toBe(0);
+});
+
+test("maps an aborted request to unknown usage", async () => {
+  const originalTimeout = AbortSignal.timeout;
+  Object.defineProperty(AbortSignal, "timeout", {
+    configurable: true,
+    value: () => AbortSignal.abort(),
+  });
+  try {
+    const request: OpenAIRequest = async (
+      _url: r<string>,
+      options: re<RequestInit>,
+    ) => {
+      if (!options.signal?.aborted) throw new Error("Expected timeout signal");
+      throw new DOMException("Timed out", "AbortError");
+    };
+    expect(
+      await classifyOpenAIReplyability(window, "test-key", request),
+    ).toEqual({ kind: "transport_error", usage: { kind: "unknown" } });
+  } finally {
+    Object.defineProperty(AbortSignal, "timeout", {
+      configurable: true,
+      value: originalTimeout,
+    });
+  }
 });
