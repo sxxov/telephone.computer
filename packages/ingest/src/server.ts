@@ -634,7 +634,8 @@ export function createIngestServer(
             (source: r<LocalContextSource>) =>
               !sameLocalContextChat(source.chat, scope.chat),
           )
-        : !sameLocalContextChat(query.anchor.chat, scope.chat))
+        : (query.kind === "local_neighbors" || query.kind === "local_offset") &&
+          !sameLocalContextChat(query.anchor.chat, scope.chat))
     )
       return { kind: signal.aborted ? "cancelled" : "unavailable" };
     const drain = Promise.withResolvers<void>();

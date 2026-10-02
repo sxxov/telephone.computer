@@ -290,7 +290,9 @@ export async function startOwnerContextResponder(
                 (source: r<LocalContextSource>) =>
                   !sameLocalContextChat(source.chat, scope.chat),
               )
-            : !sameLocalContextChat(query.anchor.chat, scope.chat))
+            : (query.kind === "local_neighbors" ||
+                query.kind === "local_offset") &&
+              !sameLocalContextChat(query.anchor.chat, scope.chat))
         )
           throw new Error("Foreign context query");
         const call = {

@@ -7,7 +7,11 @@ const root = resolve(import.meta.dirname, "../..");
 test("built backend serves health and rejects unknown paths", async () => {
   const directory = mkdtempSync("/private/tmp/telephone-control-smoke-");
   const child = Bun.spawn(
-    [process.execPath, resolve(root, ".build/backend/index.js")],
+    [
+      process.execPath,
+      "--no-env-file",
+      resolve(root, ".build/backend/index.js"),
+    ],
     {
       cwd: root,
       env: {

@@ -465,6 +465,7 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 	if got := localEventSequence(t, db, thirdID); got != 3 {
 		t.Fatalf("fixture event high-water=%d, want 3", got)
 	}
+	dropContextTimeIndexForLegacyFixture(t, ctx, db)
 	if _, err := db.ExecContext(ctx, `DROP INDEX local_event_chat_sequence; DROP INDEX local_message_removal_chat_sequence`); err != nil {
 		t.Fatal(err)
 	}
@@ -491,8 +492,8 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 		t.Fatalf("v6 migration cursor=%d, want sqlite_sequence high-water 3", got)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 12 {
-		t.Fatalf("migrated schema version=%d, %v; want 12", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 13 {
+		t.Fatalf("migrated schema version=%d, %v; want 13", version, err)
 	}
 	newMessage := removalTestMessage("high-water-4", "owner-a", "chat-a", "", "four")
 	newID, err := store.SaveInbound(ctx, newMessage)

@@ -153,7 +153,7 @@ test("built ingest worker starts from its packaged migrations and denies unauthe
     workerOrigin: r<string>,
     scratchDirectory: r<string>,
   ): ReturnType<typeof Bun.spawn> =>
-    Bun.spawn([process.execPath, entrypoint], {
+    Bun.spawn([process.execPath, "--no-env-file", entrypoint], {
       cwd: root,
       env: {
         PATH: process.env.PATH ?? "",

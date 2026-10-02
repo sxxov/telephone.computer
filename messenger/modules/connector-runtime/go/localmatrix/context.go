@@ -39,14 +39,34 @@ type ContextNeighborsQuery struct {
 	Limit          int
 	CursorSequence *int64
 }
+type ContextOffsetQuery struct {
+	ContextScope
+	Anchor         ContextSource
+	Offset, Limit  int
+	CursorSequence *int64
+}
+type ContextTimeCursor struct {
+	SourceTimeOrder            string
+	Sequence                   int64
+	FromInclusive, ToExclusive string
+}
+type ContextTimeRangeQuery struct {
+	ContextScope
+	FromInclusive, ToExclusive time.Time
+	Limit                      int
+	Cursor                     *ContextTimeCursor
+}
 
 func (ContextIDsQuery) contextQuery()       {}
 func (ContextNeighborsQuery) contextQuery() {}
+func (ContextOffsetQuery) contextQuery()    {}
+func (ContextTimeRangeQuery) contextQuery() {}
 
 type ContextRow struct {
-	RowKind      string
-	Message      LocalMessage
-	MediaPresent bool
+	RowKind         string
+	Message         LocalMessage
+	MediaPresent    bool
+	SourceTimeOrder string
 }
 type ContextIDItem struct {
 	Requested ContextSource
@@ -64,10 +84,16 @@ type ContextNeighborsResult struct {
 	NextCursorSequence *int64
 }
 type ContextFailureResult struct{ Status string }
+type ContextTimeRangeResult struct {
+	ThroughSequence int64
+	Rows            []ContextRow
+	NextCursor      *ContextTimeCursor
+}
 
 func (ContextIDsResult) contextResult()       {}
 func (ContextNeighborsResult) contextResult() {}
 func (ContextFailureResult) contextResult()   {}
+func (ContextTimeRangeResult) contextResult() {}
 
 func validContextString(value string, empty bool) bool {
 	return (empty || value != "") && len(value) <= 256 && utf8.ValidString(value) && !strings.ContainsRune(value, '\x00')
@@ -100,6 +126,24 @@ func (store *Store) ReadLocalContext(ctx context.Context, query ContextQuery) (C
 			(input.Direction != "before" && input.Direction != "after") ||
 			(input.CursorSequence == nil) != (scope.ThroughSequence == nil) ||
 			(input.CursorSequence != nil && *input.CursorSequence <= 0) {
+			return nil, ErrLocalContext
+		}
+	case ContextOffsetQuery:
+		scope = input.ContextScope
+		if !input.Anchor.valid() || input.Offset == 0 || input.Offset < -16 || input.Offset > 16 || input.Limit < 1 || input.Limit > 16 ||
+			(input.CursorSequence == nil) != (scope.ThroughSequence == nil) || (input.CursorSequence != nil && *input.CursorSequence <= 0) {
+			return nil, ErrLocalContext
+		}
+	case ContextTimeRangeQuery:
+		scope = input.ContextScope
+		from, fromValid := contextTimeOrder(input.FromInclusive)
+		to, toValid := contextTimeOrder(input.ToExclusive)
+		if !fromValid || !toValid || from >= to || input.ToExclusive.Sub(input.FromInclusive) > 31*24*time.Hour || input.Limit < 1 || input.Limit > 16 ||
+			(input.Cursor == nil) != (scope.ThroughSequence == nil) {
+			return nil, ErrLocalContext
+		}
+		if cursor := input.Cursor; cursor != nil && (cursor.Sequence <= 0 || cursor.FromInclusive != from || cursor.ToExclusive != to ||
+			cursor.SourceTimeOrder < from || cursor.SourceTimeOrder >= to || !validContextTimeOrder(cursor.SourceTimeOrder)) {
 			return nil, ErrLocalContext
 		}
 	default:
@@ -155,8 +199,13 @@ func (store *Store) ReadLocalContext(ctx context.Context, query ContextQuery) (C
 				items = append(items, item)
 			}
 			result = ContextIDsResult{high, items}
-		case ContextNeighborsQuery:
-			result, err = readContextNeighbors(ctx, txn, input, high)
+		case ContextNeighborsQuery, ContextOffsetQuery:
+			result, err = readContextObservationPage(ctx, txn, input, high)
+			if err != nil {
+				return nil, err
+			}
+		case ContextTimeRangeQuery:
+			result, err = readContextTimeRange(ctx, txn, input, high)
 			if err != nil {
 				return nil, err
 			}
@@ -352,12 +401,27 @@ func readContextID(ctx context.Context, txn *sql.Tx, scope ContextScope, source 
 	return item, nil
 }
 
-func readContextNeighbors(ctx context.Context, txn *sql.Tx, input ContextNeighborsQuery, high int64) (ContextResult, error) {
+func readContextObservationPage(ctx context.Context, txn *sql.Tx, query ContextQuery, high int64) (ContextResult, error) {
+	var input ContextNeighborsQuery
+	var offset int
+	switch proposed := query.(type) {
+	case ContextNeighborsQuery:
+		input = proposed
+	case ContextOffsetQuery:
+		offset = proposed.Offset
+		direction := "after"
+		if offset < 0 {
+			direction = "before"
+		}
+		input = ContextNeighborsQuery{proposed.ContextScope, proposed.Anchor, direction, proposed.Limit, proposed.CursorSequence}
+	default:
+		return nil, ErrLocalContext
+	}
 	anchor, err := readContextID(ctx, txn, input.ContextScope, input.Anchor, false)
 	if err != nil {
 		return nil, err
 	}
-	if anchor.Row == nil || anchor.Row.RowKind != "event" {
+	if anchor.Row == nil || anchor.Row.RowKind != "event" || (offset != 0 && anchor.Row.Message.Removed) {
 		return ContextFailureResult{Status: "anchor_missing"}, nil
 	}
 	anchorSequence := anchor.Row.Message.Sequence
@@ -387,13 +451,22 @@ func readContextNeighbors(ctx context.Context, txn *sql.Tx, input ContextNeighbo
 		op, order = ">", "ASC"
 	}
 	predicate := contextChatPredicate + ` AND sequence` + op + `? AND sequence<=? ORDER BY sequence ` + order + ` LIMIT ?`
-	candidates := make([]ContextRow, 0, 2*(input.Limit+1))
+	skip := 0
+	if offset != 0 && input.CursorSequence == nil {
+		if offset < 0 {
+			skip = -offset - 1
+		} else {
+			skip = offset - 1
+		}
+	}
+	bound := skip + input.Limit + 1
+	candidates := make([]ContextRow, 0, 2*bound)
 	for _, kind := range []string{"event", "removal"} {
 		query := contextEventSQL("local_event INDEXED BY local_event_chat_sequence", predicate)
 		if kind == "removal" {
 			query = `SELECT ` + contextRemovalColumns + ` FROM local_message_removal INDEXED BY local_message_removal_chat_sequence WHERE ` + predicate
 		}
-		rows, queryErr := txn.QueryContext(ctx, query, input.Network, input.AccountID, input.PortalID, input.AccountID, cursor, high, input.Limit+1)
+		rows, queryErr := txn.QueryContext(ctx, query, input.Network, input.AccountID, input.PortalID, input.AccountID, cursor, high, bound)
 		if queryErr != nil {
 			return nil, ErrLocalContext
 		}
@@ -436,10 +509,99 @@ func readContextNeighbors(ctx context.Context, txn *sql.Tx, input ContextNeighbo
 			return nil, ErrLocalContext
 		}
 	}
+	if offset != 0 && input.CursorSequence == nil && len(candidates) <= skip {
+		return ContextFailureResult{Status: "offset_unavailable"}, nil
+	}
+	candidates = candidates[skip:]
 	result := ContextNeighborsResult{ThroughSequence: high, Rows: candidates[:min(input.Limit, len(candidates))]}
 	if len(candidates) > input.Limit {
 		last := result.Rows[len(result.Rows)-1].Message.Sequence
 		result.NextCursorSequence = &last
+	}
+	return result, nil
+}
+
+func validContextTimeOrder(value string) bool {
+	if len(value) != 30 {
+		return false
+	}
+	instant, err := time.Parse("2006-01-02T15:04:05.000000000Z", value)
+	return err == nil && instant.Year() >= 1 && instant.Year() <= 9999 && instant.UTC().Format("2006-01-02T15:04:05.000000000Z") == value
+}
+
+func readContextTimeRange(ctx context.Context, txn *sql.Tx, input ContextTimeRangeQuery, high int64) (ContextResult, error) {
+	var target, cursor int64
+	if err := txn.QueryRowContext(ctx, `SELECT target_sequence,cursor_sequence FROM local_context_time_index_progress WHERE id=1`).Scan(&target, &cursor); err != nil || cursor < 0 || target < cursor {
+		return nil, ErrLocalContext
+	}
+	if cursor < target {
+		return ContextFailureResult{Status: "index_incomplete"}, nil
+	}
+	var invalid bool
+	if err := txn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_context_time_index INDEXED BY local_context_time_chat_order WHERE `+contextChatPredicate+` AND valid=0 LIMIT 1)`, input.Network, input.AccountID, input.PortalID, input.AccountID).Scan(&invalid); err != nil {
+		return nil, ErrLocalContext
+	}
+	if invalid {
+		return ContextFailureResult{Status: "source_time_unavailable"}, nil
+	}
+	from, _ := contextTimeOrder(input.FromInclusive)
+	to, _ := contextTimeOrder(input.ToExclusive)
+	if saved := input.Cursor; saved != nil {
+		var key string
+		if err := txn.QueryRowContext(ctx, `SELECT source_time_order FROM local_context_time_index WHERE sequence=? AND `+contextChatPredicate+` AND valid=1 AND sequence<=?`, saved.Sequence, input.Network, input.AccountID, input.PortalID, input.AccountID, high).Scan(&key); err != nil || key != saved.SourceTimeOrder {
+			return nil, ErrLocalContext
+		}
+	}
+	predicate := contextChatPredicate + ` AND valid=1 AND source_time_order>=? AND source_time_order<?`
+	args := []any{input.Network, input.AccountID, input.PortalID, input.AccountID, from, to}
+	if input.Cursor != nil {
+		predicate += ` AND (source_time_order,sequence)>(?,?)`
+		args = append(args, input.Cursor.SourceTimeOrder, input.Cursor.Sequence)
+	}
+	rows, err := txn.QueryContext(ctx, `SELECT sequence,CASE WHEN typeof(source_time_order)='text' AND length(CAST(source_time_order AS BLOB))=30 THEN source_time_order END FROM local_context_time_index INDEXED BY local_context_time_chat_order WHERE `+predicate+` ORDER BY source_time_order,sequence LIMIT 17`, args...)
+	if err != nil {
+		return nil, ErrLocalContext
+	}
+	type candidate struct {
+		sequence int64
+		key      string
+	}
+	candidates := make([]candidate, 0, 17)
+	for rows.Next() {
+		var item candidate
+		var key sql.NullString
+		if err := rows.Scan(&item.sequence, &key); err != nil || !key.Valid || !validContextTimeOrder(key.String) || item.sequence <= 0 || item.sequence > high {
+			rows.Close()
+			return nil, ErrLocalContext
+		}
+		item.key = key.String
+		candidates = append(candidates, item)
+	}
+	if rows.Err() != nil {
+		rows.Close()
+		return nil, ErrLocalContext
+	}
+	if rows.Close() != nil {
+		return nil, ErrLocalContext
+	}
+	result := ContextTimeRangeResult{ThroughSequence: high, Rows: make([]ContextRow, 0, min(input.Limit, len(candidates)))}
+	for _, item := range candidates {
+		row, valid, err := scanContextEvent(txn.QueryRowContext(ctx, contextEventSQL("local_event", `sequence=? AND `+contextChatPredicate), item.sequence, input.Network, input.AccountID, input.PortalID, input.AccountID), input.ContextScope)
+		if err != nil || !valid || row.Message.Removed || row.Message.Sequence != item.sequence || verifyContextRow(ctx, txn, input.ContextScope, row) != nil {
+			return nil, ErrLocalContext
+		}
+		order, valid := contextTimeOrder(row.Message.SourceTime)
+		if !valid || order != item.key {
+			return nil, ErrLocalContext
+		}
+		row.SourceTimeOrder = order
+		if len(result.Rows) < input.Limit {
+			result.Rows = append(result.Rows, row)
+		}
+	}
+	if len(candidates) > input.Limit {
+		last := result.Rows[len(result.Rows)-1]
+		result.NextCursor = &ContextTimeCursor{last.SourceTimeOrder, last.Message.Sequence, from, to}
 	}
 	return result, nil
 }

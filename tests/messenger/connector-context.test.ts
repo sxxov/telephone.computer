@@ -586,6 +586,181 @@ test("neighbor results bind nullable cursors, echoes, direction, order, and limi
   ).rejects.toThrow("Native local context anchor mismatch");
 });
 
+test("temporal context variants bind echoes, cursors, row scope, and nanosecond order", async () => {
+  const timeRow: LocalContextFound & { sourceTimeOrder: string } = {
+    ...row,
+    eventSourceTime: "2026-10-02T05:00:00.123456789Z",
+    sourceTimeOrder: "2026-10-02T05:00:00.123456789Z",
+  };
+  const offsetQuery: Extract<LocalOwnerContextQuery, { kind: "local_offset" }> =
+    {
+      ...scope,
+      throughSequence: null,
+      kind: "local_offset",
+      anchor: source,
+      offset: -1,
+      limit: 4,
+      cursorSequence: null,
+    };
+  const offsetResult: LocalOwnerContextResult = {
+    ...scope,
+    requestedThroughSequence: null,
+    kind: "local_offset",
+    status: "ok",
+    throughSequence: "10",
+    coverage: "local_partial",
+    anchor: source,
+    offset: -1,
+    limit: 4,
+    requestedCursorSequence: null,
+    rows: [neighboringRow("9")],
+    nextCursorSequence: null,
+  };
+  setNativeResponse(offsetResult);
+  const offsetActual = await readLocalConnectorContext(
+    connection,
+    "account-a",
+    offsetQuery,
+  );
+  expect(offsetActual).toEqual(offsetResult);
+  nativeState.response = JSON.stringify({ ...offsetResult, offset: 1 });
+  await expect(
+    readLocalConnectorContext(connection, "account-a", offsetQuery),
+  ).rejects.toThrow("Native local context echo mismatch");
+
+  const dateQuery: Extract<LocalOwnerContextQuery, { kind: "local_date" }> = {
+    ...scope,
+    throughSequence: null,
+    kind: "local_date",
+    date: "2026-10-02",
+    timeZone: "Asia/Kuala_Lumpur",
+    limit: 4,
+    cursor: null,
+  };
+  const dateResult: LocalOwnerContextResult = {
+    ...scope,
+    requestedThroughSequence: null,
+    kind: "local_date",
+    status: "ok",
+    throughSequence: "10",
+    coverage: "local_partial",
+    date: "2026-10-02",
+    timeZone: "Asia/Kuala_Lumpur",
+    limit: 4,
+    fromInclusive: "2026-10-01T16:00:00.000000000Z",
+    toExclusive: "2026-10-02T16:00:00.000000000Z",
+    requestedCursor: null,
+    rows: [timeRow],
+    nextCursor: null,
+  };
+  setNativeResponse(dateResult);
+  await expect(
+    readLocalConnectorContext(connection, "account-a", dateQuery),
+  ).resolves.toEqual(dateResult);
+  const badTimeRows: LocalOwnerContextResult[] = [
+    {
+      ...dateResult,
+      rows: [{ ...timeRow, sourceTimeOrder: "2026-10-02T05:00:00.123456788Z" }],
+    },
+    {
+      ...dateResult,
+      rows: [{ ...timeRow, source: { ...source, chat: otherChat } }],
+    },
+  ];
+  for (const invalid of badTimeRows) {
+    setNativeResponse(invalid);
+    await expect(
+      readLocalConnectorContext(connection, "account-a", dateQuery),
+    ).rejects.toThrow();
+  }
+
+  const dateCursor = {
+    sourceTimeOrder: timeRow.sourceTimeOrder,
+    sequence: timeRow.sequence,
+    fromInclusive: dateResult.fromInclusive,
+    toExclusive: dateResult.toExclusive,
+    date: dateQuery.date,
+    timeZone: dateQuery.timeZone,
+  };
+  const continuedDateQuery = {
+    ...dateQuery,
+    throughSequence: "10",
+    cursor: dateCursor,
+  };
+  const continuedDateResult: LocalOwnerContextResult = {
+    ...dateResult,
+    requestedThroughSequence: "10",
+    throughSequence: "10",
+    requestedCursor: dateCursor,
+    rows: [],
+  };
+  setNativeResponse(continuedDateResult);
+  await expect(
+    readLocalConnectorContext(connection, "account-a", continuedDateQuery),
+  ).resolves.toEqual(continuedDateResult);
+  setNativeResponse({
+    ...continuedDateResult,
+    nextCursor: { ...dateCursor, timeZone: "UTC" },
+  });
+  await expect(
+    readLocalConnectorContext(connection, "account-a", continuedDateQuery),
+  ).rejects.toThrow("Native local context cursor mismatch");
+
+  const rangeQuery: Extract<
+    LocalOwnerContextQuery,
+    { kind: "local_date_range" }
+  > = {
+    ...scope,
+    throughSequence: null,
+    kind: "local_date_range",
+    fromInclusive: "2026-10-02T00:00:00Z",
+    toExclusive: "2026-10-03T00:00:00Z",
+    limit: 4,
+    cursor: null,
+  };
+  const rangeResult: LocalOwnerContextResult = {
+    ...scope,
+    requestedThroughSequence: null,
+    kind: "local_date_range",
+    status: "ok",
+    throughSequence: "10",
+    coverage: "local_partial",
+    fromInclusive: "2026-10-02T00:00:00Z",
+    toExclusive: "2026-10-03T00:00:00Z",
+    limit: 4,
+    requestedCursor: null,
+    rows: [timeRow],
+    nextCursor: null,
+  };
+  setNativeResponse(rangeResult);
+  const rangeActual = await readLocalConnectorContext(
+    connection,
+    "account-a",
+    rangeQuery,
+  );
+  expect(rangeActual).toEqual(rangeResult);
+  const laterNanosecond: LocalContextFound & { sourceTimeOrder: string } = {
+    ...timeRow,
+    sequence: "9",
+    eventSourceTime: "2026-10-02T05:00:00.123456791Z",
+    sourceTimeOrder: "2026-10-02T05:00:00.123456791Z",
+  };
+  setNativeResponse({
+    ...rangeResult,
+    rows: [laterNanosecond, timeRow],
+  });
+  await expect(
+    readLocalConnectorContext(connection, "account-a", rangeQuery),
+  ).rejects.toThrow("Native local context row mismatch");
+  setNativeResponse({
+    ...rangeResult,
+    rows: [{ ...timeRow, sourceTimeOrder: "2026-10-02T05:00:00.12345678Z" }],
+  });
+  await expect(
+    readLocalConnectorContext(connection, "account-a", rangeQuery),
+  ).rejects.toThrow("Native local context result invalid");
+});
+
 test("all result echoes and the current scope are checked for successful responses", async () => {
   const query = idsQuery([source], "10");
   const valid = idsResult(

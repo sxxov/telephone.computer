@@ -11,7 +11,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-func TestContextChatIndexMigrationPreservesHistoryAndSupportsFreshReopen(t *testing.T) {
+func TestContextTimeIndexMigrationPreservesHistoryAndSupportsReopen(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "context-chat-index.db")
 	db, err := sql.Open("sqlite3", path+"?_foreign_keys=on")
@@ -25,21 +25,23 @@ func TestContextChatIndexMigrationPreservesHistoryAndSupportsFreshReopen(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wrapped.Child("local_schema_version", localUpgrades[:11], nil).Upgrade(ctx); err != nil {
-		t.Fatalf("apply actual embedded upgrades 001-011: %v", err)
+	if err := wrapped.Child("local_schema_version", localUpgrades[:12], nil).Upgrade(ctx); err != nil {
+		t.Fatalf("apply actual embedded upgrades 001-012: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 11)
+	assertLocalSchemaVersion(t, ctx, db, 12)
 	seedSchemaEightRows(t, ctx, db)
 	before := readLegacyRows(t, ctx, db)
 
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("migrate populated schema 11 to 12: %v", err)
+		t.Fatalf("migrate populated schema 12 to 13: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 12)
+	assertLocalSchemaVersion(t, ctx, db, 13)
+	assertLocalSchemaCompatibility(t, ctx, db, 13)
 	if after := readLegacyRows(t, ctx, db); after != before {
-		t.Fatalf("schema 11 owner-local content changed during migration\nbefore: %+v\nafter:  %+v", before, after)
+		t.Fatalf("schema 12 owner-local content changed during migration\nbefore: %+v\nafter:  %+v", before, after)
 	}
 	assertContextChatIndexes(t, ctx, db)
+	assertContextTimeIndexSchema(t, ctx, db, maxLocalEventSequence(t, ctx, db))
 	assertContextQueryPlans(t, ctx, db)
 
 	if err := db.Close(); err != nil {
@@ -51,16 +53,17 @@ func TestContextChatIndexMigrationPreservesHistoryAndSupportsFreshReopen(t *test
 	}
 	db.SetMaxOpenConns(1)
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("reopen schema 12: %v", err)
+		t.Fatalf("reopen schema 13: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 12)
+	assertLocalSchemaVersion(t, ctx, db, 13)
 	if after := readLegacyRows(t, ctx, db); after != before {
-		t.Fatalf("schema 12 reopen changed owner-local content\nbefore: %+v\nafter:  %+v", before, after)
+		t.Fatalf("schema 13 reopen changed owner-local content\nbefore: %+v\nafter:  %+v", before, after)
 	}
 	assertContextChatIndexes(t, ctx, db)
+	assertContextTimeIndexSchema(t, ctx, db, maxLocalEventSequence(t, ctx, db))
 }
 
-func TestFreshContextChatIndexSchemaAndFutureVersionDenial(t *testing.T) {
+func TestFreshContextTimeIndexSchemaAndCompatibility(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "context-chat-index-fresh.db")
 	db, err := sql.Open("sqlite3", path+"?_foreign_keys=on")
@@ -68,12 +71,17 @@ func TestFreshContextChatIndexSchemaAndFutureVersionDenial(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := NewStore(ctx, db); err != nil {
+	store, err := NewStore(ctx, db)
+	if err != nil {
 		db.Close()
-		t.Fatalf("create fresh schema 12: %v", err)
+		t.Fatalf("create fresh schema 13: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 12)
+	assertLocalSchemaVersion(t, ctx, db, 13)
+	assertLocalSchemaCompatibility(t, ctx, db, 13)
 	assertContextChatIndexes(t, ctx, db)
+	assertContextTimeIndexSchema(t, ctx, db, 0)
+	message := contextInbound("owner", "compat-chat", "compat-source", "", "0")
+	eventID := saveContextMessage(t, contextFixture{ctx: ctx, db: db, store: store}, message)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -85,29 +93,101 @@ func TestFreshContextChatIndexSchemaAndFutureVersionDenial(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("reopen fresh schema 12: %v", err)
+		t.Fatalf("reopen fresh schema 13: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 12)
-	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=13, compat=12`); err != nil {
+	assertLocalSchemaVersion(t, ctx, db, 13)
+	assertLocalSchemaCompatibility(t, ctx, db, 13)
+	oldBinary, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := oldBinary.Child("local_schema_version", localUpgrades[:12], nil).Upgrade(ctx); err == nil {
+		t.Fatal("schema 12 binary accepted schema 13/compat13")
+	}
+	assertLocalSchemaVersion(t, ctx, db, 13)
+	assertLocalSchemaCompatibility(t, ctx, db, 13)
+	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=14, compat=13`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("forward-compatible local schema v13/compat12 was denied: %v", err)
+		t.Fatalf("forward-compatible local schema v14/compat13 was denied: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 13)
+	assertLocalSchemaVersion(t, ctx, db, 14)
 	var compatibility int
-	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 12 {
-		t.Fatalf("forward-compatible schema compatibility=%d, %v; want 12", compatibility, err)
+	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 13 {
+		t.Fatalf("forward-compatible schema compatibility=%d, %v; want 13", compatibility, err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET compat=13`); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET compat=14`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewStore(ctx, db); err == nil {
-		t.Fatal("unsupported future local schema v13/compat13 was accepted")
+		t.Fatal("unsupported future local schema v14/compat14 was accepted")
 	}
-	assertLocalSchemaVersion(t, ctx, db, 13)
-	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 13 {
-		t.Fatalf("unsupported schema compatibility=%d, %v; want 13", compatibility, err)
+	assertLocalSchemaVersion(t, ctx, db, 14)
+	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 14 {
+		t.Fatalf("unsupported schema compatibility=%d, %v; want 14", compatibility, err)
+	}
+	var preservedEvent string
+	if err := db.QueryRowContext(ctx, `SELECT event_id FROM local_event WHERE message_id='compat-source'`).Scan(&preservedEvent); err != nil || preservedEvent != eventID {
+		t.Fatalf("refusing incompatible future schema changed local event %q err=%v", preservedEvent, err)
+	}
+	assertContextTimeIndexCount(t, ctx, db, 1)
+}
+
+func TestContextTimeIndexFailedMigrationRollsBack(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite3", filepath.Join(t.TempDir(), "context-time-index-failed-migration.db")+"?_foreign_keys=on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer func() { _ = db.Close() }()
+	createNativeBaseForUpgradeTest(t, ctx, db)
+	wrapper, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wrapper.Child("local_schema_version", localUpgrades[:12], nil).Upgrade(ctx); err != nil {
+		t.Fatalf("create populated pre-013 fixture: %v", err)
+	}
+	seedSchemaEightRows(t, ctx, db)
+	before := readLegacyRows(t, ctx, db)
+	if _, err := db.ExecContext(ctx, `CREATE TABLE local_context_time_index (conflict TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO local_context_time_index VALUES('preserve-me')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewStore(ctx, db); err == nil {
+		t.Fatal("conflicting derived time-index table did not stop schema migration")
+	}
+	assertLocalSchemaVersion(t, ctx, db, 12)
+	if after := readLegacyRows(t, ctx, db); after != before {
+		t.Fatalf("failed schema migration changed owner-local rows\nbefore: %+v\nafter:  %+v", before, after)
+	}
+	var marker string
+	if err := db.QueryRowContext(ctx, `SELECT conflict FROM local_context_time_index`).Scan(&marker); err != nil || marker != "preserve-me" {
+		t.Fatalf("preexisting conflicting table changed: marker=%q err=%v", marker, err)
+	}
+	var progressTables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='local_context_time_index_progress'`).Scan(&progressTables); err != nil || progressTables != 0 {
+		t.Fatalf("failed migration left progress table behind: count=%d err=%v", progressTables, err)
+	}
+}
+
+func maxLocalEventSequence(t *testing.T, ctx context.Context, db *sql.DB) int64 {
+	t.Helper()
+	var sequence int64
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence),0) FROM local_event`).Scan(&sequence); err != nil {
+		t.Fatal(err)
+	}
+	return sequence
+}
+
+func dropContextTimeIndexForLegacyFixture(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, `DROP TABLE local_context_time_index_progress; DROP TABLE local_context_time_index`); err != nil {
+		t.Fatalf("remove schema 13 derived index before legacy downgrade: %v", err)
 	}
 }
 
@@ -116,6 +196,37 @@ func assertLocalSchemaVersion(t *testing.T, ctx context.Context, db *sql.DB, wan
 	var version int
 	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != want {
 		t.Fatalf("local schema version=%d, %v; want %d", version, err, want)
+	}
+}
+
+func assertLocalSchemaCompatibility(t *testing.T, ctx context.Context, db *sql.DB, want int) {
+	t.Helper()
+	var compatibility int
+	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != want {
+		t.Fatalf("local schema compatibility=%d, %v; want %d", compatibility, err, want)
+	}
+}
+
+func assertContextTimeIndexSchema(t *testing.T, ctx context.Context, db *sql.DB, target int64) {
+	t.Helper()
+	var indexRows, targetSequence, cursorSequence int64
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_context_time_index`).Scan(&indexRows); err != nil || indexRows != 0 {
+		t.Fatalf("time index rows=%d, %v; migration must not scan history", indexRows, err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT target_sequence,cursor_sequence FROM local_context_time_index_progress WHERE id=1`).Scan(&targetSequence, &cursorSequence); err != nil || targetSequence != target || cursorSequence != 0 {
+		t.Fatalf("time index progress target=%d cursor=%d err=%v; want target=%d cursor=0", targetSequence, cursorSequence, err, target)
+	}
+	plan := explainContextQuery(t, ctx, db, `SELECT COALESCE(MAX(sequence),0) FROM local_event`)
+	if !strings.Contains(plan, "SEARCH local_event") || strings.Contains(plan, "SCAN local_event") {
+		t.Errorf("migration target query does not use an indexed endpoint read:\n%s", plan)
+	}
+	var definition string
+	if err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type='index' AND name='local_context_time_chat_order'`).Scan(&definition); err != nil {
+		t.Fatalf("read named context time index: %v", err)
+	}
+	want := "CREATE INDEX local_context_time_chat_order ON local_context_time_index(network,account_id,portal_id,receiver_id,valid,source_time_order,sequence)"
+	if strings.Join(strings.Fields(definition), " ") != want {
+		t.Errorf("context time index definition=%q; want %q", definition, want)
 	}
 }
 

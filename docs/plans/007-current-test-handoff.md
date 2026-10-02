@@ -8,13 +8,13 @@ Run from the repository root:
 
 ```sh
 bun --no-env-file run test
-bun --no-env-file run lint
-bun --no-env-file run typecheck
-bun --no-env-file run typecheck:mobile
-bun --no-env-file run format:check
+bun --no-env-file --bun eslint . --max-warnings 0
+bun --no-env-file --bun tsc --noEmit
+bun --no-env-file --bun tsc -p messenger/tsconfig.json --noEmit
+bun --no-env-file --bun prettier --check packages messenger tests
 ```
 
-The root `test` script explicitly lists its files and does not include the paid OpenAI runner. Use that script for the full local suite. These tests use synthetic fixtures, disposable local databases and fake transports; they do not send source messages or prove hosted-service behavior.
+The root `test` script disables `.env` loading in the executing child, explicitly lists its files and does not include the paid OpenAI runner. A synthetic-only Bun1.4.2 probe showed that `--no-env-file run` does not propagate the flag to a child `bun`; direct static commands and the local integration/smoke children now carry it explicitly. Use that script for the full local suite. These tests use synthetic fixtures, disposable local databases and fake transports; they do not send source messages or prove hosted-service behavior.
 
 ## Current owner-context transport checkpoint — Plan036
 
@@ -24,7 +24,7 @@ An isolated official Bun1.4.2 candidate passes worker **10/290**, real authentic
 
 A disposable signed iOS26.5 harness proves actual React Native WSS Authorization-header delivery, nonce echo, no Cookie, and wrong-token/untrusted-certificate/wrong-host rejection. The actual native runtime reports zero linked accounts and rejects preparation/context reads for the unlinked fixture. It performs no source login, pairing or message transmission. Mocked positive source reads in the TLS composition remain separate from this native negative evidence. The exact disposable simulator, scoped test CA, private keys and token configuration were removed. The normal Release app rebuilt/installed/launched as PID26860; read-only metadata is native schema/compat12/12, zero logins and upload batches in all three databases. The Mac is locked, so a fresh normal GUI observation is pending.
 
-[Plan037](037-bounded-shared-local-context-tools.md) has principal approval for **offset/date/date-range only**, subject to incorporated before-code refinements and senior review. Search remains deferred, preserving ordinary short Chinese terms as an open design requirement. Source chronology, genuine linked reads, complete inference coverage, funding/work seals, common suggestion production, terminal ACK, C88 and I13 production replacement remain gates. No owner decision blocks independent approved work; no provider/source/cloud/Fly/Android action or spending occurred.
+[Plan037](037-bounded-shared-local-context-tools.md#execution-evidence--2026-10-03) implements **offset/date/date-range only** with native013/compat13, an owned bounded time-index runner, nanosecond ordering, captured civil bounds and exact cursors. Full offline Go, required static/build checks and Simulator-only framework/Release build pass. Focused contracts/wrapper/responder24/136 and new actual TLS1/37 pass. Its frozen canonical597/2/7066 across83files retains both unchanged C88 contention failures without retry. After the explicit child flags, actual TLS/built smoke/lint pass26/797 across4files; no second whole run. Search direction is separately selected: bounded literal matching after indexed candidate selection, with short Chinese and honest scanned coverage; [Plan039](039-bounded-owner-local-literal-search.md) remains a specification proposal before code. The owner now reports a linked WhatsApp account, absent history, crash and retry failure; [Plan040](040-whatsapp-runtime-configuration-and-reconnect.md) investigates configuration and saved-session recovery while preserving the protected DB. Genuine account usability is not yet verified. Source chronology, genuine linked reads, complete inference coverage, funding/work seals, common suggestion production, terminal ACK, C88 and I13 production replacement remain gates. No owner decision blocks independent approved work; no provider/source/cloud/Fly/Android action or spending occurred.
 
 ## Historical bounded local context checkpoint — Plan035
 

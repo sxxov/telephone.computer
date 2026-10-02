@@ -43,6 +43,7 @@ type Runtime struct {
 	identityJSON   string
 	closed         bool
 	closeDone      chan struct{}
+	closeErr       error
 	attempt        *whatsAppLoginAttempt
 	metaAttempt    *metaLoginAttempt
 	whatsAppSource *nativeWhatsAppConnector
@@ -245,12 +246,19 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		db.Close()
 		return nil, errors.New("connector could not restore every protected source login")
 	}
-	return &Runtime{
+	result := &Runtime{
 		bridge: bridge, db: db, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource,
-	}, nil
+	}
+	if err := store.StartContextTimeIndex(context.Background()); err != nil {
+		bridge.StopWithTimeout(5 * time.Second)
+		_ = store.CloseContextTimeIndex()
+		_ = db.Close()
+		return nil, fmt.Errorf("start local context index: %w", err)
+	}
+	return result, nil
 }
 
 func (runtime *Runtime) Identity() string {
@@ -788,7 +796,10 @@ func (runtime *Runtime) Close() error {
 		done := runtime.closeDone
 		runtime.mu.Unlock()
 		<-done
-		return nil
+		runtime.mu.Lock()
+		err := runtime.closeErr
+		runtime.mu.Unlock()
+		return err
 	}
 	runtime.closed = true
 	attempt := runtime.attempt
@@ -810,8 +821,12 @@ func (runtime *Runtime) Close() error {
 		metaAttempt.cancel()
 		<-metaAttempt.done
 	}
+	indexErr := runtime.store.CloseContextTimeIndex()
 	runtime.bridge.StopWithTimeout(5 * time.Second)
-	err := runtime.db.Close()
+	err := errors.Join(indexErr, runtime.db.Close())
+	runtime.mu.Lock()
+	runtime.closeErr = err
 	close(runtime.closeDone)
+	runtime.mu.Unlock()
 	return err
 }

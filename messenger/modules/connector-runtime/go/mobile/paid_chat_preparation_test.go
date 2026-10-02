@@ -84,6 +84,9 @@ func TestPaidPreparationBoundsAndStrictScopeFailBeforeSQL(t *testing.T) {
 		{name: "null revision", scope: strings.Replace(encodedValid, `"accessRevision":3`, `"accessRevision":null`, 1)},
 		{name: "invalid origin", scope: strings.Replace(encodedValid, "https://control.example", "https://control.example/path", 1)},
 	}
+	if err := runtime.store.CloseContextTimeIndex(); err != nil {
+		t.Fatalf("drain local context index before closing test database: %v", err)
+	}
 	if err := runtime.db.Close(); err != nil {
 		t.Fatal(err)
 	}

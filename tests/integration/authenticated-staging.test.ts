@@ -66,7 +66,10 @@ import {
   recordTenantProvisioningReceipt,
 } from "../../packages/control/src/tenants.js";
 import { readIngestConfig } from "../../packages/ingest/src/config.js";
-import { createIngestServer } from "../../packages/ingest/src/server.js";
+import {
+  createIngestServer,
+  type ContextOwnedResult,
+} from "../../packages/ingest/src/server.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -1045,24 +1048,27 @@ async function runUploadBuilder(
   const scriptPath = join(directory, "upload-builder.test.ts");
   writeFileSync(scriptPath, builderProgram);
   try {
-    const child = Bun.spawn([process.execPath, "test", scriptPath], {
-      cwd: repository,
-      env: {
-        ...process.env,
-        UPLOAD_CONTEXT: contextPath,
-        UPLOAD_REPORT: reportPath,
-        UPLOAD_FETCH_MODULE: uploadFetchModule,
-        UPLOAD_FETCH_IMPLEMENTATION: uploadFetchImplementation,
-        UPLOAD_CRYPTO_MODULE: uploadCryptoModule,
-        UPLOAD_SECURE_STORE_MODULE: uploadSecureStoreModule,
-        UPLOAD_NATIVE_MODULE: uploadNativeModule,
-        UPLOAD_EXPO_MODULE: uploadExpoModule,
-        UPLOAD_REACT_NATIVE_MODULE: uploadReactNativeModule,
-        UPLOAD_INGEST_MODULE: uploadModule,
+    const child = Bun.spawn(
+      [process.execPath, "--no-env-file", "test", scriptPath],
+      {
+        cwd: repository,
+        env: {
+          ...process.env,
+          UPLOAD_CONTEXT: contextPath,
+          UPLOAD_REPORT: reportPath,
+          UPLOAD_FETCH_MODULE: uploadFetchModule,
+          UPLOAD_FETCH_IMPLEMENTATION: uploadFetchImplementation,
+          UPLOAD_CRYPTO_MODULE: uploadCryptoModule,
+          UPLOAD_SECURE_STORE_MODULE: uploadSecureStoreModule,
+          UPLOAD_NATIVE_MODULE: uploadNativeModule,
+          UPLOAD_EXPO_MODULE: uploadExpoModule,
+          UPLOAD_REACT_NATIVE_MODULE: uploadReactNativeModule,
+          UPLOAD_INGEST_MODULE: uploadModule,
+        },
+        stdout: "inherit",
+        stderr: "inherit",
       },
-      stdout: "inherit",
-      stderr: "inherit",
-    });
+    );
     const exitCode = await child.exited;
     if (exitCode !== 0)
       throw new Error(
@@ -1131,22 +1137,25 @@ async function runContextResponder(
     }),
   );
   writeFileSync(scriptPath, contextResponderProgram);
-  const child = Bun.spawn([process.execPath, "test", scriptPath], {
-    cwd: repository,
-    env: {
-      ...process.env,
-      CONTEXT_CONTEXT: contextPath,
-      CONTEXT_READY: readyPath,
-      CONTEXT_REPORT: reportPath,
-      CONTEXT_RESPONDER_MODULE: contextResponderModule,
-      CONTEXT_CRYPTO_MODULE: uploadCryptoModule,
-      CONTEXT_NATIVE_MODULE: uploadNativeModule,
-      CONTEXT_FETCH_MODULE: uploadFetchModule,
-      CONTEXT_FETCH_IMPLEMENTATION: uploadFetchImplementation,
+  const child = Bun.spawn(
+    [process.execPath, "--no-env-file", "test", scriptPath],
+    {
+      cwd: repository,
+      env: {
+        ...process.env,
+        CONTEXT_CONTEXT: contextPath,
+        CONTEXT_READY: readyPath,
+        CONTEXT_REPORT: reportPath,
+        CONTEXT_RESPONDER_MODULE: contextResponderModule,
+        CONTEXT_CRYPTO_MODULE: uploadCryptoModule,
+        CONTEXT_NATIVE_MODULE: uploadNativeModule,
+        CONTEXT_FETCH_MODULE: uploadFetchModule,
+        CONTEXT_FETCH_IMPLEMENTATION: uploadFetchImplementation,
+      },
+      stdout: "inherit",
+      stderr: "inherit",
     },
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  );
   directories.push(directory);
   try {
     const ready = await within(
@@ -1269,15 +1278,78 @@ const native = {
         })),
       });
     }
+    if (query.kind === "local_neighbors") {
+      return JSON.stringify({
+        ...common,
+        anchor: query.anchor,
+        direction: query.direction,
+        rows: [
+          localRow({ ...query.anchor, messageId: "neighbor-9" }, "9"),
+          localRow({ ...query.anchor, messageId: "neighbor-8" }, "8"),
+        ],
+        nextCursorSequence: "8",
+      });
+    }
+    if (query.kind === "local_offset") {
+      return JSON.stringify({
+        ...common,
+        anchor: query.anchor,
+        offset: query.offset,
+        limit: query.limit,
+        requestedCursorSequence: query.cursorSequence,
+        rows: [
+          localRow({ ...query.anchor, messageId: "offset-6" }, "6"),
+          localRow({ ...query.anchor, messageId: "offset-7" }, "7"),
+        ],
+        nextCursorSequence: "7",
+      });
+    }
+    const sourceTimeOrder = "2026-10-03T09:00:00.000000001Z";
+    const rangedRow = {
+      ...localRow({ chat: query.chat, messageId: "time-context", partId: "context-part" }, "7"),
+      eventSourceTime: "2026-10-03T09:00:00.000000001Z",
+      sourceTimeOrder,
+    };
+    if (query.kind === "local_date") {
+      return JSON.stringify({
+        ...common,
+        date: query.date,
+        timeZone: query.timeZone,
+        limit: query.limit,
+        fromInclusive: "2026-10-03T00:00:00.000000000Z",
+        toExclusive: "2026-10-04T00:00:00.000000000Z",
+        requestedCursor: query.cursor,
+        rows: [rangedRow],
+        nextCursor: null,
+      });
+    }
+    const fromInclusive = "2026-10-03T00:00:00.000000000Z";
+    const toExclusive = "2026-10-04T00:00:00.000000000Z";
+    if (query.cursor !== null) {
+      return JSON.stringify({
+        ...common,
+        fromInclusive: query.fromInclusive,
+        toExclusive: query.toExclusive,
+        limit: query.limit,
+        requestedCursor: { ...query.cursor, fromInclusive: "2026-10-02T00:00:00.000000000Z" },
+        rows: [],
+        nextCursor: null,
+      });
+    }
+    const nextCursor = {
+      sourceTimeOrder,
+      sequence: "7",
+      fromInclusive,
+      toExclusive,
+    };
     return JSON.stringify({
       ...common,
-      anchor: query.anchor,
-      direction: query.direction,
-      rows: [
-        localRow({ ...query.anchor, messageId: "neighbor-9" }, "9"),
-        localRow({ ...query.anchor, messageId: "neighbor-8" }, "8"),
-      ],
-      nextCursorSequence: "8",
+      fromInclusive: query.fromInclusive,
+      toExclusive: query.toExclusive,
+      limit: query.limit,
+      requestedCursor: null,
+      rows: [rangedRow],
+      nextCursor,
     });
   },
 };
@@ -2159,7 +2231,7 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
   }
 }, 30_000);
 
-test("owner context responder serves IDs and neighbors over authenticated TLS without upload persistence", async () => {
+test("owner context responder serves bounded query kinds over authenticated TLS without upload persistence", async () => {
   const app = await fixture();
   const { ready, results, report } = await runContextResponder(
     app,
@@ -2189,7 +2261,7 @@ test("owner context responder serves IDs and neighbors over authenticated TLS wi
       const requestContext = async (
         query: r<LocalOwnerContextQuery>,
         label: string,
-      ): Promise<unknown> => {
+      ): Promise<ContextOwnedResult> => {
         const controller = new AbortController();
         try {
           return await within(
@@ -2219,17 +2291,67 @@ test("owner context responder serves IDs and neighbors over authenticated TLS wi
         limit: 2,
         cursorSequence: "10",
       };
+      const offset: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: null,
+        kind: "local_offset",
+        anchor: source,
+        offset: 1,
+        limit: 2,
+        cursorSequence: null,
+      };
+      const date: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: null,
+        kind: "local_date",
+        date: "2026-10-03",
+        timeZone: "UTC",
+        limit: 1,
+        cursor: null,
+      };
+      const dateRange: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: null,
+        kind: "local_date_range",
+        fromInclusive: "2026-10-03T00:00:00Z",
+        toExclusive: "2026-10-04T00:00:00Z",
+        limit: 1,
+        cursor: null,
+      };
       const first = await requestContext(ids, "IDs context request");
       const second = await requestContext(
         neighbors,
         "Neighbor context request",
       );
-      return [first, second];
+      const third = await requestContext(offset, "Offset context request");
+      const fourth = await requestContext(date, "Date context request");
+      const fifth = await requestContext(
+        dateRange,
+        "Date-range context request",
+      );
+      const rangeResult =
+        fifth.kind === "local_partial" &&
+        fifth.result.kind === "local_date_range"
+          ? fifth.result
+          : null;
+      let rejected: ContextOwnedResult = { kind: "unavailable" };
+      if (rangeResult !== null && rangeResult.nextCursor !== null) {
+        const wrongBoundsContinuation: LocalOwnerContextQuery = {
+          ...dateRange,
+          throughSequence: rangeResult.throughSequence,
+          cursor: rangeResult.nextCursor,
+        };
+        rejected = await requestContext(
+          wrongBoundsContinuation,
+          "Wrong-bound date-range continuation",
+        );
+      }
+      return [first, second, third, fourth, fifth, rejected];
     },
   );
 
   expect(ready.scope.actorId).toBe(app.scope.actorId);
-  expect(results).toHaveLength(2);
+  expect(results).toHaveLength(6);
   expect(results[0]).toMatchObject({
     kind: "local_partial",
     result: {
@@ -2252,13 +2374,64 @@ test("owner context responder serves IDs and neighbors over authenticated TLS wi
       nextCursorSequence: "8",
     },
   });
+  expect(results[2]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "local_offset",
+      status: "ok",
+      offset: 1,
+      requestedCursorSequence: null,
+      rows: [{ sequence: "6" }, { sequence: "7" }],
+      nextCursorSequence: "7",
+    },
+  });
+  expect(results[3]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "local_date",
+      status: "ok",
+      date: "2026-10-03",
+      timeZone: "UTC",
+      fromInclusive: "2026-10-03T00:00:00.000000000Z",
+      toExclusive: "2026-10-04T00:00:00.000000000Z",
+      rows: [{ sourceTimeOrder: "2026-10-03T09:00:00.000000001Z" }],
+    },
+  });
+  expect(results[4]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "local_date_range",
+      status: "ok",
+      requestedCursor: null,
+      rows: [{ sourceTimeOrder: "2026-10-03T09:00:00.000000001Z" }],
+      nextCursor: {
+        fromInclusive: "2026-10-03T00:00:00.000000000Z",
+        toExclusive: "2026-10-04T00:00:00.000000000Z",
+      },
+    },
+  });
+  expect(results[5]).toEqual({ kind: "unavailable" });
   expect(report).toMatchObject({
     outcome: null,
-    contextReads: ["ids", "local_neighbors"],
-    clientFrames: ["context_ready", "context_result", "context_result"],
+    contextReads: [
+      "ids",
+      "local_neighbors",
+      "local_offset",
+      "local_date",
+      "local_date_range",
+      "local_date_range",
+    ],
+    clientFrames: [
+      "context_ready",
+      "context_result",
+      "context_result",
+      "context_result",
+      "context_result",
+      "context_result",
+    ],
   });
   expect(report.linkReads).toBeGreaterThanOrEqual(7);
-  await assertContextTransportHasNoPersistence(app, 2);
+  await assertContextTransportHasNoPersistence(app, 6);
 }, 30_000);
 
 test("assignment revocation after the device result prevents worker acceptance", async () => {

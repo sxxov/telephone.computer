@@ -64,9 +64,10 @@ function isCalendarTimeZone(value: r<string>): boolean {
   }
 }
 
-const CalendarTimeZone = type("string > 0")
+export const CalendarTimeZone = type("string > 0")
   .atMostLength(100)
   .narrow(isCalendarTimeZone);
+export type CalendarTimeZone = typeof CalendarTimeZone.infer;
 
 const CalendarDateEntry = type({
   "+": "reject",

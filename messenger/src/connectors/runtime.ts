@@ -56,7 +56,8 @@ export async function readLocalConnectorContext(
           (source: r<LocalContextSource>) =>
             !sameLocalContextChat(source.chat, query.chat),
         )
-      : !sameLocalContextChat(query.anchor.chat, query.chat))
+      : (query.kind === "local_neighbors" || query.kind === "local_offset") &&
+        !sameLocalContextChat(query.anchor.chat, query.chat))
   )
     throw new Error("Foreign local context request");
   const raw = await ConnectorRuntime.readLocalContext(

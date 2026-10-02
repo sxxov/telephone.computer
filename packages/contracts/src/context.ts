@@ -2,6 +2,7 @@ import { type } from "arktype";
 import { IngestScope } from "./control.js";
 import { IngestSocketGrant } from "./ingest.js";
 import { HexSha256 } from "./upload.js";
+import { CalendarDate, CalendarTimeZone } from "./memory.js";
 
 import {
   LocalSourceInstanceId,
@@ -60,29 +61,174 @@ const QueryScope = {
   throughSequence: LocalContextWatermark.or("null"),
 } as const;
 
+const contextInstantPattern =
+  /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{0,8}[1-9])?Z$/;
+const contextTimeOrderPattern =
+  /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{9}Z$/;
+export const LocalContextUtcInstant = type("string").narrow(
+  (value: r<string>) =>
+    contextInstantPattern.test(value) &&
+    CalendarDate.allows(value.slice(0, 10)),
+);
+export const LocalContextTimeOrder = type("string").narrow(
+  (value: r<string>) =>
+    contextTimeOrderPattern.test(value) &&
+    CalendarDate.allows(value.slice(0, 10)),
+);
+
+export function localContextTimeOrder(value: r<string>): string {
+  const instant = LocalContextUtcInstant.assert(value);
+  const fraction = instant.slice(19, -1);
+  return `${instant.slice(0, 19)}.${fraction.slice(1).padEnd(9, "0")}Z`;
+}
+
+function contextInstantNanoseconds(value: r<string>): bigint {
+  const normalized = localContextTimeOrder(value);
+  const month = Number(normalized.slice(5, 7));
+  const year = Number(normalized.slice(0, 4)) - (month <= 2 ? 1 : 0);
+  const era = Math.floor(year / 400);
+  const yearOfEra = year - era * 400;
+  const dayOfYear =
+    Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) +
+    Number(normalized.slice(8, 10)) -
+    1;
+  const days =
+    era * 146097 +
+    yearOfEra * 365 +
+    Math.floor(yearOfEra / 4) -
+    Math.floor(yearOfEra / 100) +
+    dayOfYear;
+  const seconds =
+    BigInt(days) * 86400n +
+    BigInt(Number(normalized.slice(11, 13))) * 3600n +
+    BigInt(Number(normalized.slice(14, 16))) * 60n +
+    BigInt(Number(normalized.slice(17, 19)));
+  return seconds * 1000000000n + BigInt(normalized.slice(20, 29));
+}
+
+export const LocalContextTimeCursor = type({
+  "+": "reject",
+  sourceTimeOrder: LocalContextTimeOrder,
+  sequence: LocalContextSequence,
+  fromInclusive: LocalContextTimeOrder,
+  toExclusive: LocalContextTimeOrder,
+}).narrow(
+  (
+    cursor: r<{
+      sourceTimeOrder: string;
+      fromInclusive: string;
+      toExclusive: string;
+    }>,
+  ) =>
+    cursor.fromInclusive <= cursor.sourceTimeOrder &&
+    cursor.sourceTimeOrder < cursor.toExclusive,
+);
+export type LocalContextTimeCursor = typeof LocalContextTimeCursor.infer;
+export const LocalContextDateCursor = LocalContextTimeCursor.merge({
+  date: CalendarDate,
+  timeZone: CalendarTimeZone,
+});
+export type LocalContextDateCursor = typeof LocalContextDateCursor.infer;
+
+const ContextOffset = type("number.integer >= -16")
+  .atMost(16)
+  .narrow((value: number) => value !== 0);
+
+const OffsetQuery = type({
+  "+": "reject",
+  ...QueryScope,
+  kind: "'local_offset'",
+  anchor: LocalContextSource,
+  offset: ContextOffset,
+  limit: type("number.integer >= 1").atMost(16),
+  cursorSequence: LocalContextSequence.or("null"),
+}).narrow(
+  (
+    query: r<{ throughSequence: string | null; cursorSequence: string | null }>,
+  ) => (query.throughSequence === null) === (query.cursorSequence === null),
+);
+const DateQuery = type({
+  "+": "reject",
+  ...QueryScope,
+  kind: "'local_date'",
+  date: CalendarDate,
+  timeZone: CalendarTimeZone,
+  limit: type("number.integer >= 1").atMost(16),
+  cursor: LocalContextDateCursor.or("null"),
+}).narrow(
+  (
+    query: r<{
+      throughSequence: string | null;
+      cursor: LocalContextDateCursor | null;
+      date: string;
+      timeZone: string;
+    }>,
+  ) =>
+    (query.throughSequence === null) === (query.cursor === null) &&
+    (query.cursor === null ||
+      (query.cursor.date === query.date &&
+        query.cursor.timeZone === query.timeZone)),
+);
+const DateRangeQuery = type({
+  "+": "reject",
+  ...QueryScope,
+  kind: "'local_date_range'",
+  fromInclusive: LocalContextUtcInstant,
+  toExclusive: LocalContextUtcInstant,
+  limit: type("number.integer >= 1").atMost(16),
+  cursor: LocalContextTimeCursor.or("null"),
+}).narrow(
+  (
+    query: r<{
+      throughSequence: string | null;
+      cursor: LocalContextTimeCursor | null;
+      fromInclusive: string;
+      toExclusive: string;
+    }>,
+  ) => {
+    const elapsed =
+      contextInstantNanoseconds(query.toExclusive) -
+      contextInstantNanoseconds(query.fromInclusive);
+    return (
+      (query.throughSequence === null) === (query.cursor === null) &&
+      elapsed > 0n &&
+      elapsed <= 31n * 86400n * 1000000000n &&
+      (query.cursor === null ||
+        (query.cursor.fromInclusive ===
+          localContextTimeOrder(query.fromInclusive) &&
+          query.cursor.toExclusive ===
+            localContextTimeOrder(query.toExclusive)))
+    );
+  },
+);
+
 export const LocalOwnerContextQuery = type({
   "+": "reject",
   ...QueryScope,
   kind: "'ids'",
   sources: LocalContextSource.array().atLeastLength(1).atMostLength(16),
-}).or(
-  type({
-    "+": "reject",
-    ...QueryScope,
-    kind: "'local_neighbors'",
-    anchor: LocalContextSource,
-    direction: "'before' | 'after'",
-    limit: type("number.integer >= 1").atMost(16),
-    cursorSequence: LocalContextSequence.or("null"),
-  }).narrow(
-    (
-      query: r<{
-        throughSequence: string | null;
-        cursorSequence: string | null;
-      }>,
-    ) => (query.throughSequence === null) === (query.cursorSequence === null),
-  ),
-);
+})
+  .or(
+    type({
+      "+": "reject",
+      ...QueryScope,
+      kind: "'local_neighbors'",
+      anchor: LocalContextSource,
+      direction: "'before' | 'after'",
+      limit: type("number.integer >= 1").atMost(16),
+      cursorSequence: LocalContextSequence.or("null"),
+    }).narrow(
+      (
+        query: r<{
+          throughSequence: string | null;
+          cursorSequence: string | null;
+        }>,
+      ) => (query.throughSequence === null) === (query.cursorSequence === null),
+    ),
+  )
+  .or(OffsetQuery)
+  .or(DateQuery)
+  .or(DateRangeQuery);
 export type LocalOwnerContextQuery = typeof LocalOwnerContextQuery.infer;
 
 const Instant = type("string.date.iso").matching(
@@ -168,6 +314,34 @@ const NeighborEcho = {
   anchor: LocalContextSource,
   direction: "'before' | 'after'",
 } as const;
+const OffsetEcho = {
+  ...Echo,
+  anchor: LocalContextSource,
+  offset: ContextOffset,
+  limit: type("number.integer >= 1").atMost(16),
+} as const;
+const DateEcho = {
+  ...Echo,
+  date: CalendarDate,
+  timeZone: CalendarTimeZone,
+  limit: type("number.integer >= 1").atMost(16),
+} as const;
+const DateRangeEcho = {
+  ...Echo,
+  fromInclusive: LocalContextUtcInstant,
+  toExclusive: LocalContextUtcInstant,
+  limit: type("number.integer >= 1").atMost(16),
+} as const;
+const TimePage = {
+  status: "'ok'",
+  throughSequence: LocalContextWatermark,
+  coverage: "'local_partial'",
+  requestedCursor: LocalContextTimeCursor.or("null"),
+  rows: LocalContextFound.merge({ sourceTimeOrder: LocalContextTimeOrder })
+    .array()
+    .atMostLength(16),
+  nextCursor: LocalContextTimeCursor.or("null"),
+} as const;
 
 export const LocalOwnerContextResult = type({
   "+": "reject",
@@ -201,6 +375,57 @@ export const LocalOwnerContextResult = type({
     kind: "'local_neighbors'",
     status:
       "'changed' | 'scope_mismatch' | 'anchor_missing' | 'budget_exceeded'",
+    throughSequence: "null",
+  })
+  .or({
+    "+": "reject",
+    ...OffsetEcho,
+    kind: "'local_offset'",
+    status: "'ok'",
+    throughSequence: LocalContextWatermark,
+    coverage: "'local_partial'",
+    requestedCursorSequence: LocalContextSequence.or("null"),
+    rows: LocalContextFound.or(LocalContextDeleted).array().atMostLength(16),
+    nextCursorSequence: LocalContextSequence.or("null"),
+  })
+  .or({
+    "+": "reject",
+    ...OffsetEcho,
+    kind: "'local_offset'",
+    status:
+      "'changed' | 'scope_mismatch' | 'anchor_missing' | 'offset_unavailable' | 'budget_exceeded'",
+    throughSequence: "null",
+  })
+  .or({
+    "+": "reject",
+    ...DateEcho,
+    ...TimePage,
+    kind: "'local_date'",
+    fromInclusive: LocalContextTimeOrder,
+    toExclusive: LocalContextTimeOrder,
+    requestedCursor: LocalContextDateCursor.or("null"),
+    nextCursor: LocalContextDateCursor.or("null"),
+  })
+  .or({
+    "+": "reject",
+    ...DateRangeEcho,
+    ...TimePage,
+    kind: "'local_date_range'",
+  })
+  .or({
+    "+": "reject",
+    ...DateEcho,
+    kind: "'local_date'",
+    status:
+      "'changed' | 'scope_mismatch' | 'timezone_unavailable' | 'source_time_unavailable' | 'index_incomplete' | 'budget_exceeded'",
+    throughSequence: "null",
+  })
+  .or({
+    "+": "reject",
+    ...DateRangeEcho,
+    kind: "'local_date_range'",
+    status:
+      "'changed' | 'scope_mismatch' | 'source_time_unavailable' | 'index_incomplete' | 'budget_exceeded'",
     throughSequence: "null",
   });
 export type LocalOwnerContextResult = typeof LocalOwnerContextResult.infer;
@@ -389,7 +614,22 @@ export function assertLocalContextResult(
     (result.kind === "local_neighbors" &&
       (query.kind !== "local_neighbors" ||
         !sameContextSource(result.anchor, query.anchor) ||
-        result.direction !== query.direction))
+        result.direction !== query.direction)) ||
+    (result.kind === "local_offset" &&
+      (query.kind !== "local_offset" ||
+        !sameContextSource(result.anchor, query.anchor) ||
+        result.offset !== query.offset ||
+        result.limit !== query.limit)) ||
+    (result.kind === "local_date" &&
+      (query.kind !== "local_date" ||
+        result.date !== query.date ||
+        result.timeZone !== query.timeZone ||
+        result.limit !== query.limit)) ||
+    (result.kind === "local_date_range" &&
+      (query.kind !== "local_date_range" ||
+        result.fromInclusive !== query.fromInclusive ||
+        result.toExclusive !== query.toExclusive ||
+        result.limit !== query.limit))
   )
     throw new Error("Native local context echo mismatch");
   const matchesScope =
@@ -429,8 +669,8 @@ export function assertLocalContextResult(
     )
       throw new Error("Native local context ID mismatch");
   } else if (
-    result.kind === "local_neighbors" &&
-    query.kind === "local_neighbors"
+    (result.kind === "local_neighbors" && query.kind === "local_neighbors") ||
+    (result.kind === "local_offset" && query.kind === "local_offset")
   ) {
     if (
       query.anchor.partId === undefined ||
@@ -439,13 +679,25 @@ export function assertLocalContextResult(
         BigInt(query.cursorSequence) > BigInt(result.throughSequence))
     )
       throw new Error("Native local context anchor mismatch");
+    if (
+      result.kind === "local_offset" &&
+      (query.kind !== "local_offset" ||
+        result.requestedCursorSequence !== query.cursorSequence)
+    )
+      throw new Error("Native local context cursor mismatch");
+    const direction =
+      query.kind === "local_neighbors"
+        ? query.direction
+        : query.offset < 0
+          ? "before"
+          : "after";
     let previous = query.cursorSequence;
     for (const row of result.rows) {
       if (
         !validContextRow(row, query.chat, result.throughSequence) ||
         sameContextSource(row.source, query.anchor) ||
         (previous !== null &&
-          (query.direction === "before"
+          (direction === "before"
             ? BigInt(row.sequence) >= BigInt(previous)
             : BigInt(row.sequence) <= BigInt(previous)))
       )
@@ -456,6 +708,76 @@ export function assertLocalContextResult(
       result.rows.length > query.limit ||
       (result.nextCursorSequence !== null &&
         (result.rows.length === 0 || result.nextCursorSequence !== previous))
+    )
+      throw new Error("Native local context cursor mismatch");
+  } else if (
+    (result.kind === "local_date" && query.kind === "local_date") ||
+    (result.kind === "local_date_range" && query.kind === "local_date_range")
+  ) {
+    const from =
+      result.kind === "local_date"
+        ? result.fromInclusive
+        : localContextTimeOrder(result.fromInclusive);
+    const to =
+      result.kind === "local_date"
+        ? result.toExclusive
+        : localContextTimeOrder(result.toExclusive);
+    const requested = query.cursor;
+    const echoed = result.requestedCursor;
+    if (
+      from >= to ||
+      result.rows.length > query.limit ||
+      (requested === null) !== (echoed === null) ||
+      (requested !== null &&
+        echoed !== null &&
+        (requested.sequence !== echoed.sequence ||
+          requested.sourceTimeOrder !== echoed.sourceTimeOrder ||
+          requested.fromInclusive !== echoed.fromInclusive ||
+          requested.toExclusive !== echoed.toExclusive)) ||
+      (requested !== null &&
+        (requested.fromInclusive !== from || requested.toExclusive !== to)) ||
+      (result.kind === "local_date" &&
+        query.kind === "local_date" &&
+        result.requestedCursor !== null &&
+        (result.requestedCursor.date !== query.date ||
+          result.requestedCursor.timeZone !== query.timeZone))
+    )
+      throw new Error("Native local context cursor mismatch");
+    let previousKey = requested?.sourceTimeOrder ?? null;
+    let previousSequence = requested?.sequence ?? null;
+    const sequences = new Set<string>();
+    if (requested !== null) sequences.add(requested.sequence);
+    for (const row of result.rows) {
+      if (
+        !validContextRow(row, query.chat, result.throughSequence) ||
+        sequences.has(row.sequence) ||
+        row.sourceTimeOrder !== localContextTimeOrder(row.eventSourceTime) ||
+        row.sourceTimeOrder < from ||
+        row.sourceTimeOrder >= to ||
+        (previousKey !== null &&
+          (row.sourceTimeOrder < previousKey ||
+            (row.sourceTimeOrder === previousKey &&
+              previousSequence !== null &&
+              BigInt(row.sequence) <= BigInt(previousSequence))))
+      )
+        throw new Error("Native local context row mismatch");
+      previousKey = row.sourceTimeOrder;
+      previousSequence = row.sequence;
+      sequences.add(row.sequence);
+    }
+    const next = result.nextCursor;
+    if (
+      next !== null &&
+      (result.rows.length === 0 ||
+        next.sourceTimeOrder !== previousKey ||
+        next.sequence !== previousSequence ||
+        next.fromInclusive !== from ||
+        next.toExclusive !== to ||
+        (result.kind === "local_date" &&
+          query.kind === "local_date" &&
+          result.nextCursor !== null &&
+          (result.nextCursor.date !== query.date ||
+            result.nextCursor.timeZone !== query.timeZone)))
     )
       throw new Error("Native local context cursor mismatch");
   }

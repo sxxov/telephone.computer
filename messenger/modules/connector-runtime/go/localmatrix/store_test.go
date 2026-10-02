@@ -153,6 +153,7 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 		t.Fatal(err)
 	}
 	legacyDB.SetMaxOpenConns(1)
+	dropContextTimeIndexForLegacyFixture(t, ctx, legacyDB)
 	if _, err := legacyDB.ExecContext(ctx, `DROP INDEX local_event_chat_sequence; DROP INDEX local_message_removal_chat_sequence`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("remove v12 indexes from historical schema: %v", err)
@@ -186,8 +187,8 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 12 {
-		t.Fatalf("migrated local schema version = %d, %v; want 12", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 13 {
+		t.Fatalf("migrated local schema version = %d, %v; want 13", version, err)
 	}
 	var originalMessageAt sql.NullString
 	var migratedSequence int64

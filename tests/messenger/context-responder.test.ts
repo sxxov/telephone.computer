@@ -159,6 +159,52 @@ const localResult: LocalOwnerContextResultType = LocalOwnerContextResult.assert(
     items: [{ requested: source, status: "missing" }],
   },
 );
+const temporalQuery = LocalOwnerContextQuery.assert({
+  version: 1,
+  connectionId,
+  generation,
+  accountId,
+  chat,
+  throughSequence: null,
+  kind: "local_date_range",
+  fromInclusive: "2026-10-02T00:00:00Z",
+  toExclusive: "2026-10-03T00:00:00Z",
+  limit: 4,
+  cursor: null,
+});
+const temporalResult: LocalOwnerContextResultType =
+  LocalOwnerContextResult.assert({
+    version: 1,
+    connectionId,
+    generation,
+    accountId,
+    chat,
+    requestedThroughSequence: null,
+    kind: "local_date_range",
+    status: "ok",
+    throughSequence: "8",
+    coverage: "local_partial",
+    fromInclusive: "2026-10-02T00:00:00Z",
+    toExclusive: "2026-10-03T00:00:00Z",
+    limit: 4,
+    requestedCursor: null,
+    rows: [
+      {
+        status: "found",
+        rowKind: "event",
+        sequence: "7",
+        source: { chat, messageId: "message-time", partId: "part-time" },
+        eventSourceTime: "2026-10-02T05:00:00.123456789Z",
+        observedAt: null,
+        originalMessageAt: null,
+        text: "time ordered event",
+        mediaPresent: false,
+        replyTo: null,
+        sourceTimeOrder: "2026-10-02T05:00:00.123456789Z",
+      },
+    ],
+    nextCursor: null,
+  });
 const grant: ContextSocketGrant = {
   scope,
   resource,
@@ -327,10 +373,9 @@ async function sha256(text: string): Promise<string> {
   ).join("");
 }
 
-function frameWithDigest(): Extract<
-  ContextServerFrameType,
-  { kind: "context_call" }
-> {
+function frameWithDigest(
+  request: re<typeof query | typeof temporalQuery> = query,
+): Extract<ContextServerFrameType, { kind: "context_call" }> {
   const frame: Extract<ContextServerFrameType, { kind: "context_call" }> = {
     version: 1,
     kind: "context_call",
@@ -341,7 +386,7 @@ function frameWithDigest(): Extract<
     requestDigest: "d".repeat(64),
     deadlineToken: "deadline-a",
     remainingMs: 5_000,
-    query,
+    query: request,
   };
   return frame;
 }
@@ -437,6 +482,52 @@ test("owner responder binds the reserved WhatsApp scope and returns only correla
   await pending;
 });
 
+test("owner responder returns a temporal page only after the connector wrapper validates it", async () => {
+  reset();
+  nativeState.nativeResult = Promise.resolve(JSON.stringify(temporalResult));
+  const controller = new AbortController();
+  const pending = startOwnerContextResponder(
+    client,
+    {
+      controlOrigin: "https://control.example.test",
+      reservation,
+      reservationOperationId: "operation-a",
+      account,
+    },
+    controller.signal,
+    isCurrent,
+  );
+  const socket = await waitForSocket();
+  connect(socket);
+  const digest = await sha256(JSON.stringify(temporalQuery));
+  socket.receive({ ...frameWithDigest(temporalQuery), requestDigest: digest });
+  for (let attempt = 0; attempt < 100 && socket.sent.length < 2; attempt++)
+    await new Promise<void>((resolve: r<() => void>) => setTimeout(resolve, 1));
+  if (socket.sent.length < 2)
+    throw new Error(
+      JSON.stringify({
+        reads: nativeState.reads,
+        checks: fetchCalls.filter((call: r<FetchObservation>) =>
+          call.url.endsWith("/v1/ingest/context-check"),
+        ).length,
+      }),
+    );
+  const resultFrame = ContextClientFrame.assert(
+    JSON.parse(socket.sent[1] ?? "null"),
+  );
+  expect(resultFrame).toMatchObject({
+    kind: "context_result",
+    requestDigest: digest,
+    result: {
+      kind: "local_date_range",
+      rows: [{ sourceTimeOrder: "2026-10-02T05:00:00.123456789Z" }],
+    },
+  });
+  expect(nativeState.reads).toBe(1);
+  controller.abort();
+  await pending;
+});
+
 test("link epoch change before ticket issuance stops before opening a context socket", async () => {
   reset();
   linkEpochOverride = "4".repeat(48);
@@ -510,6 +601,53 @@ test("cancellation drains a delayed native read and suppresses its late result",
         ContextClientFrame.assert(JSON.parse(encoded)).kind,
     ),
   ).toEqual(["context_ready"]);
+  releaseNative();
+  await pending;
+  expect(nativeState.reads).toBe(1);
+  expect(
+    socket.sent.map(
+      (encoded: r<string>) =>
+        ContextClientFrame.assert(JSON.parse(encoded)).kind,
+    ),
+  ).toEqual(["context_ready"]);
+});
+
+test("cancellation suppresses a delayed temporal page after the native read returns", async () => {
+  reset();
+  let signalNativeStarted!: () => void;
+  const nativeStarted = new Promise<void>((resolve: r<() => void>) => {
+    signalNativeStarted = resolve;
+  });
+  let releaseNative!: () => void;
+  nativeState.nativeStarted = signalNativeStarted;
+  nativeState.nativeResult = new Promise<string>(
+    (resolve: r<(value: string) => void>) => {
+      releaseNative = () => resolve(JSON.stringify(temporalResult));
+    },
+  );
+  const controller = new AbortController();
+  const pending = startOwnerContextResponder(
+    client,
+    {
+      controlOrigin: "https://control.example.test",
+      reservation,
+      reservationOperationId: "operation-a",
+      account,
+    },
+    controller.signal,
+    isCurrent,
+  );
+  const socket = await waitForSocket();
+  connect(socket);
+  const digest = await sha256(JSON.stringify(temporalQuery));
+  socket.receive({ ...frameWithDigest(temporalQuery), requestDigest: digest });
+  await nativeStarted;
+  socket.receive({
+    ...frameWithDigest(temporalQuery),
+    callId: "call-b",
+    ordinal: 2,
+    requestDigest: digest,
+  });
   releaseNative();
   await pending;
   expect(nativeState.reads).toBe(1);

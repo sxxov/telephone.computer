@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mau.fi/util/dbutil"
@@ -179,8 +181,212 @@ type InboundRemoval struct {
 var ErrMessageRemoved = errors.New("source message was removed on this linked account")
 
 type Store struct {
-	db           *sql.DB
-	connectionID string
+	db                 *sql.DB
+	connectionID       string
+	contextIndexMu     sync.Mutex
+	contextIndexCancel context.CancelFunc
+	contextIndexDone   chan struct{}
+	contextIndexClosed bool
+	contextIndexError  error
+}
+
+type contextTimeIndexRecord struct {
+	sequence                                 int64
+	network, accountID, portalID, receiverID string
+	order                                    *string
+}
+
+func contextTimeOrder(instant time.Time) (string, bool) {
+	utc := instant.UTC()
+	if utc.Year() < 1 || utc.Year() > 9999 {
+		return "", false
+	}
+	return utc.Format("2006-01-02T15:04:05.000000000Z"), true
+}
+
+func persistContextTimeIndex(ctx context.Context, txn *sql.Tx, record contextTimeIndexRecord) error {
+	if record.sequence <= 0 || (record.network != "whatsapp" && record.network != "instagram" && record.network != "facebook_messenger") ||
+		!validContextString(record.accountID, false) || !validContextString(record.portalID, false) || record.receiverID != record.accountID {
+		return ErrLocalContext
+	}
+	valid := 0
+	if record.order != nil {
+		valid = 1
+	}
+	_, err := txn.ExecContext(ctx, `INSERT OR IGNORE INTO local_context_time_index
+ (sequence,network,account_id,portal_id,receiver_id,source_time_order,valid) VALUES (?,?,?,?,?,?,?)`,
+		record.sequence, record.network, record.accountID, record.portalID, record.receiverID, record.order, valid)
+	if err != nil {
+		return err
+	}
+	var network, accountID, portalID, receiverID sql.NullString
+	var order sql.NullString
+	var savedValid int
+	err = txn.QueryRowContext(ctx, `SELECT
+ CASE WHEN typeof(network)='text' AND length(CAST(network AS BLOB))<=256 THEN network END,
+ CASE WHEN typeof(account_id)='text' AND length(CAST(account_id AS BLOB))<=256 THEN account_id END,
+ CASE WHEN typeof(portal_id)='text' AND length(CAST(portal_id AS BLOB))<=256 THEN portal_id END,
+ CASE WHEN typeof(receiver_id)='text' AND length(CAST(receiver_id AS BLOB))<=256 THEN receiver_id END,
+ CASE WHEN typeof(source_time_order)='text' AND length(CAST(source_time_order AS BLOB))=30 THEN source_time_order END,valid
+ FROM local_context_time_index WHERE sequence=?`, record.sequence).Scan(&network, &accountID, &portalID, &receiverID, &order, &savedValid)
+	if err != nil {
+		return err
+	}
+	if !network.Valid || network.String != record.network || !accountID.Valid || accountID.String != record.accountID ||
+		!portalID.Valid || portalID.String != record.portalID || !receiverID.Valid || receiverID.String != record.receiverID ||
+		savedValid != valid || order.Valid != (record.order != nil) || (order.Valid && order.String != *record.order) {
+		return ErrLocalContext
+	}
+	return nil
+}
+
+func (store *Store) StartContextTimeIndex(ctx context.Context) error {
+	store.contextIndexMu.Lock()
+	defer store.contextIndexMu.Unlock()
+	if store.contextIndexClosed {
+		return errors.New("local context index closed")
+	}
+	if store.contextIndexDone != nil {
+		return store.contextIndexError
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	owned, cancel := context.WithCancel(ctx)
+	store.contextIndexCancel = cancel
+	store.contextIndexDone = make(chan struct{})
+	go func() {
+		err := store.runContextTimeIndex(owned)
+		store.contextIndexMu.Lock()
+		if err != nil && !errors.Is(err, context.Canceled) {
+			store.contextIndexError = err
+		}
+		close(store.contextIndexDone)
+		store.contextIndexMu.Unlock()
+	}()
+	return nil
+}
+
+func (store *Store) CloseContextTimeIndex() error {
+	store.contextIndexMu.Lock()
+	store.contextIndexClosed = true
+	if store.contextIndexCancel != nil {
+		store.contextIndexCancel()
+	}
+	done := store.contextIndexDone
+	store.contextIndexMu.Unlock()
+	if done != nil {
+		<-done
+	}
+	store.contextIndexMu.Lock()
+	defer store.contextIndexMu.Unlock()
+	return store.contextIndexError
+}
+
+func (store *Store) runContextTimeIndex(ctx context.Context) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		complete, err := store.contextTimeIndexBatch(ctx)
+		if err != nil {
+			return err
+		}
+		if complete {
+			return nil
+		}
+		runtime.Gosched()
+	}
+}
+
+func (store *Store) contextTimeIndexBatch(parent context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	txn, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer txn.Rollback()
+	var target, cursor int64
+	if err := txn.QueryRowContext(ctx, `SELECT target_sequence,cursor_sequence FROM local_context_time_index_progress WHERE id=1`).Scan(&target, &cursor); err != nil {
+		return false, err
+	}
+	if cursor < 0 || target < cursor {
+		return false, ErrLocalContext
+	}
+	if cursor == target {
+		return true, txn.Commit()
+	}
+	rows, err := txn.QueryContext(ctx, `SELECT sequence,
+ CASE WHEN typeof(network)='text' AND length(CAST(network AS BLOB)) BETWEEN 1 AND 256 THEN network END,
+ CASE WHEN typeof(account_id)='text' AND length(CAST(account_id AS BLOB)) BETWEEN 1 AND 256 THEN account_id END,
+ CASE WHEN typeof(portal_id)='text' AND length(CAST(portal_id AS BLOB)) BETWEEN 1 AND 256 THEN portal_id END,
+ CASE WHEN typeof(receiver_id)='text' AND length(CAST(receiver_id AS BLOB)) BETWEEN 1 AND 256 THEN receiver_id END,
+ CASE WHEN typeof(source_time)='text' AND length(CAST(source_time AS BLOB)) BETWEEN 1 AND 64 THEN source_time END
+ FROM local_event WHERE sequence>? AND sequence<=? ORDER BY sequence LIMIT 100`, cursor, target)
+	if err != nil {
+		return false, err
+	}
+	records := make([]contextTimeIndexRecord, 0, 100)
+	last := cursor
+	for rows.Next() {
+		var record contextTimeIndexRecord
+		var network, account, portal, receiver, sourceTime sql.NullString
+		if err := rows.Scan(&record.sequence, &network, &account, &portal, &receiver, &sourceTime); err != nil {
+			rows.Close()
+			return false, err
+		}
+		if record.sequence <= last || record.sequence > target || !network.Valid || !account.Valid || !portal.Valid || !receiver.Valid ||
+			!validContextString(network.String, false) || !validContextString(account.String, false) || !validContextString(portal.String, false) || receiver.String != account.String ||
+			(network.String != "whatsapp" && network.String != "instagram" && network.String != "facebook_messenger") {
+			rows.Close()
+			return false, ErrLocalContext
+		}
+		record.network, record.accountID, record.portalID, record.receiverID = network.String, account.String, portal.String, receiver.String
+		if sourceTime.Valid && canonicalUploadInstant(sourceTime.String) {
+			instant, _ := time.Parse(time.RFC3339Nano, sourceTime.String)
+			if order, valid := contextTimeOrder(instant); valid {
+				record.order = &order
+			}
+		}
+		records = append(records, record)
+		last = record.sequence
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return false, err
+	}
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+	for _, record := range records {
+		var removed bool
+		if err := txn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_message_removal WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=(SELECT message_id FROM local_event WHERE sequence=?))`,
+			record.network, record.accountID, record.portalID, record.receiverID, record.sequence).Scan(&removed); err != nil {
+			return false, err
+		}
+		if removed {
+			if _, err := txn.ExecContext(ctx, `DELETE FROM local_context_time_index WHERE sequence=?`, record.sequence); err != nil {
+				return false, err
+			}
+		} else if err := persistContextTimeIndex(ctx, txn, record); err != nil {
+			return false, err
+		}
+	}
+	if len(records) == 0 {
+		last = target
+	}
+	result, err := txn.ExecContext(ctx, `UPDATE local_context_time_index_progress SET cursor_sequence=? WHERE id=1 AND target_sequence=? AND cursor_sequence=?`, last, target, cursor)
+	if err != nil {
+		return false, err
+	}
+	if count, err := result.RowsAffected(); err != nil || count != 1 {
+		return false, ErrLocalContext
+	}
+	if err := txn.Commit(); err != nil {
+		return false, err
+	}
+	return last == target, nil
 }
 
 func NewStore(ctx context.Context, db *sql.DB) (*Store, error) {
@@ -1030,6 +1236,13 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 			return "", errors.New("original message time changed before binding")
 		}
 	}
+	order, valid := contextTimeOrder(message.SourceTime)
+	if !valid {
+		return "", errors.New("source time is outside local context bounds")
+	}
+	if err := persistContextTimeIndex(ctx, txn, contextTimeIndexRecord{sequence, message.Network, message.AccountID, message.PortalID, message.ReceiverID, &order}); err != nil {
+		return "", fmt.Errorf("persist local context time: %w", err)
+	}
 	if err = txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit local event: %w", err)
 	}
@@ -1108,6 +1321,12 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 		}
 	} else {
 		return "", fmt.Errorf("read removal replay: %w", err)
+	}
+	_, err = txn.ExecContext(ctx, `DELETE FROM local_context_time_index WHERE sequence IN
+ (SELECT sequence FROM local_event WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?)`,
+		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID)
+	if err != nil {
+		return "", fmt.Errorf("remove local context time: %w", err)
 	}
 	if err := txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit message removal: %w", err)
