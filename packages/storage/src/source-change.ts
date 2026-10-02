@@ -5,6 +5,7 @@ import {
   sourceParentKey,
   sourcePartKey,
 } from "@telephone/contracts/source";
+import { NativeUtcInstant } from "@telephone/contracts/ingest";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { TenantSchema } from "./tenant.js";
@@ -59,6 +60,7 @@ export type SourceChangeResult =
 
 interface PriorChange {
   operation_payload: string;
+  original_message_at_exact: string | null;
   result_ref_id: string | null;
   parent_generation: number;
   invalidated_memories: number;
@@ -72,6 +74,7 @@ async function readPrior(
     .selectFrom("source_change_intents")
     .select([
       "operation_payload",
+      "original_message_at_exact",
       "result_ref_id",
       "parent_generation",
       "invalidated_memories",
@@ -110,10 +113,13 @@ export function normalizeConditionalSourceChange(
     throw new Error("Invalid conditional source change");
   }
   const observedAt = new Date(owned.observedAt).toISOString();
-  const originalMessageAt =
-    owned.kind === "upsert" && owned.originalMessageAt !== null
-      ? new Date(owned.originalMessageAt).toISOString()
-      : null;
+  let originalMessageAt: string | null = null;
+  let originalMessageAtExact: string | null = null;
+  if (owned.kind === "upsert" && owned.originalMessageAt !== null) {
+    const instant = NativeUtcInstant.assert(owned.originalMessageAt);
+    originalMessageAtExact = `${instant.slice(0, 19)}.${instant.slice(20, -1).padEnd(9, "0")}Z`;
+    originalMessageAt = new Date(instant).toISOString();
+  }
   const parentKey = sourceParentKey(source);
   const partKey = sourcePartKey(source);
   const chatKey = canonicalChatKey(source.chat);
@@ -143,6 +149,7 @@ export function normalizeConditionalSourceChange(
     expectedPart,
     observedAt,
     originalMessageAt,
+    originalMessageAtExact,
     parentKey,
     partKey,
     chatKey,
@@ -167,13 +174,15 @@ export async function commitConditionalSourceChange(
     expectedPart,
     observedAt,
     originalMessageAt,
+    originalMessageAtExact,
     parentKey,
     partKey,
     payload,
   } = normalizeConditionalSourceChange(proposed);
   const previous = await readPrior(db, operationId);
   if (previous !== undefined) {
-    return previous.operation_payload === payload
+    return previous.operation_payload === payload &&
+      previous.original_message_at_exact === originalMessageAtExact
       ? {
           kind: "duplicate",
           parentGeneration: previous.parent_generation,
@@ -194,7 +203,8 @@ export async function commitConditionalSourceChange(
         .executeTakeFirst();
       const committed = await readPrior(trx, operationId);
       if (committed !== undefined) {
-        return committed.operation_payload === payload
+        return committed.operation_payload === payload &&
+          committed.original_message_at_exact === originalMessageAtExact
           ? {
               kind: "duplicate",
               parentGeneration: committed.parent_generation,
@@ -213,7 +223,12 @@ export async function commitConditionalSourceChange(
 
       const parent = await trx
         .selectFrom("source_parent_heads")
-        .select(["generation", "status", "original_message_at"])
+        .select([
+          "generation",
+          "status",
+          "original_message_at",
+          "original_message_at_exact",
+        ])
         .where("parent_key", "=", parentKey)
         .executeTakeFirst();
       if ((parent?.generation ?? 0) !== expectedParentGeneration) {
@@ -226,6 +241,15 @@ export async function commitConditionalSourceChange(
         parent?.original_message_at !== null &&
         parent?.original_message_at !== undefined &&
         parent.original_message_at !== originalMessageAt
+      ) {
+        return { kind: "source_time_conflict" };
+      }
+      if (
+        kind === "upsert" &&
+        originalMessageAtExact !== null &&
+        parent?.original_message_at_exact !== null &&
+        parent?.original_message_at_exact !== undefined &&
+        parent.original_message_at_exact !== originalMessageAtExact
       ) {
         return { kind: "source_time_conflict" };
       }
@@ -252,6 +276,7 @@ export async function commitConditionalSourceChange(
             revision_id: source.revisionId ?? null,
             changed_at: observedAt,
             original_message_at: originalMessageAt,
+            original_message_at_exact: originalMessageAtExact,
           })
           .execute();
       } else {
@@ -264,6 +289,8 @@ export async function commitConditionalSourceChange(
             changed_at: observedAt,
             original_message_at:
               parent.original_message_at ?? originalMessageAt,
+            original_message_at_exact:
+              parent.original_message_at_exact ?? originalMessageAtExact,
           })
           .where("parent_key", "=", parentKey)
           .where("generation", "=", expectedParentGeneration)
@@ -360,6 +387,7 @@ export async function commitConditionalSourceChange(
           parent_key: parentKey,
           kind,
           operation_payload: payload,
+          original_message_at_exact: originalMessageAtExact,
           result_ref_id: sourceRefId,
           parent_generation: nextGeneration,
           invalidated_memories: invalidatedMemories,

@@ -68,13 +68,20 @@ export async function prepareSourceCacheBarrier(
           }
           const existing = await trx
             .selectFrom("source_cache_barriers")
-            .select(["chat_key", "operation_payload", "state"])
+            .select([
+              "chat_key",
+              "operation_payload",
+              "original_message_at_exact",
+              "state",
+            ])
             .where("owner_tenant_id", "=", change.tenantId)
             .where("operation_id", "=", change.operationId)
             .executeTakeFirst();
           if (existing !== undefined) {
             return existing.chat_key === change.chatKey &&
-              existing.operation_payload === change.payload
+              existing.operation_payload === change.payload &&
+              existing.original_message_at_exact ===
+                change.originalMessageAtExact
               ? { kind: existing.state === "pending" ? "prepared" : "settled" }
               : { kind: "operation_conflict" };
           }
@@ -94,6 +101,7 @@ export async function prepareSourceCacheBarrier(
               operation_id: change.operationId,
               chat_key: change.chatKey,
               operation_payload: change.payload,
+              original_message_at_exact: change.originalMessageAtExact,
               state: "pending",
               prepared_at: new Date().toISOString(),
               settled_at: null,
@@ -144,7 +152,7 @@ export async function settleSourceCacheBarrier(
   }
   const receipt = await tenant
     .selectFrom("source_change_intents")
-    .select("operation_payload")
+    .select(["operation_payload", "original_message_at_exact"])
     .where("id", "=", operationId)
     .executeTakeFirst();
   if (receipt === undefined) return { kind: "receipt_missing" };
@@ -167,12 +175,16 @@ export async function settleSourceCacheBarrier(
           }
           const barrier = await trx
             .selectFrom("source_cache_barriers")
-            .select(["operation_payload", "state"])
+            .select(["operation_payload", "original_message_at_exact", "state"])
             .where("owner_tenant_id", "=", tenantId)
             .where("operation_id", "=", operationId)
             .executeTakeFirst();
           if (barrier === undefined) return { kind: "legacy_operation" };
-          if (barrier.operation_payload !== receipt.operation_payload) {
+          if (
+            barrier.operation_payload !== receipt.operation_payload ||
+            barrier.original_message_at_exact !==
+              receipt.original_message_at_exact
+          ) {
             return { kind: "operation_conflict" };
           }
           if (barrier.state === "settled") return { kind: "settled" };

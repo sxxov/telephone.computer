@@ -2,12 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { sql, type Kysely } from "kysely";
+import { Migrator, sql, type Kysely } from "kysely";
 
 import { provisionTenant } from "../../packages/control/src/provisioning.js";
 import {
   claimTenantProvisioning,
+  confirmTenantReady,
   recordTenantProvisioningCreateDispatched,
+  recordTenantProvisioningReceipt,
   releaseTenantProvisioningClaim,
 } from "../../packages/control/src/tenants.js";
 import {
@@ -28,6 +30,14 @@ import {
   migrateControl,
   migrateTenant,
 } from "../../packages/storage/src/migrate.js";
+import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migrations/tenant/008-source-time-precision.js";
+import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
+import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
+import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
+import { tenantSourceIdentityMigration } from "../../packages/storage/migrations/tenant/004-source-identity.js";
+import { tenantSourceMessageTimeMigration } from "../../packages/storage/migrations/tenant/005-source-message-time.js";
+import { tenantMemoryCalendarMigration } from "../../packages/storage/migrations/tenant/006-memory-calendar.js";
+import { tenantProcessingOutcomesMigration } from "../../packages/storage/migrations/tenant/007-processing-outcomes.js";
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
 const tenantDatabases: Kysely<TenantSchema>[] = [];
@@ -297,6 +307,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       "005-source-message-time",
       "006-memory-calendar",
       "007-processing-outcomes",
+      "008-source-time-precision",
     ]);
   } finally {
     await activatedTenant.destroy();
@@ -316,7 +327,102 @@ test("new tenant resource is created, verified, migrated and activated", async (
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 7 });
+  ).toEqual({ schema_version: 8 });
+});
+
+test("seven-migration tenant schema is refused by the real readiness check", async () => {
+  const fixture = await openFixture();
+  const tenantDb = await openTenantDatabase(
+    `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
+  );
+  tenantDatabases.push(tenantDb);
+  await migrateTenant(tenantDb);
+  await claimTenantIdentity(tenantDb, "tenant-a", providerDatabase.name);
+
+  const acquired = await claimTenantProvisioning(
+    fixture.controlDb,
+    "tenant-a",
+    "operation-a",
+    1,
+    "org-a",
+    "default",
+    "readiness-claim",
+    now,
+  );
+  if (acquired.kind !== "claimed") throw new Error("Claim was not acquired");
+  const dispatched = await recordTenantProvisioningCreateDispatched(
+    fixture.controlDb,
+    acquired.claim,
+    now,
+  );
+  if (dispatched.kind !== "updated") {
+    throw new Error("Provisioning create was not dispatched");
+  }
+  const receipted = await recordTenantProvisioningReceipt(
+    fixture.controlDb,
+    dispatched.claim,
+    {
+      databaseId: providerDatabase.id,
+      databaseName: providerDatabase.name,
+      hostname: providerDatabase.hostname,
+      organizationId: "org-a",
+      groupName: "default",
+    },
+    now,
+  );
+  if (receipted.kind !== "updated") {
+    throw new Error("Provisioning receipt was not recorded");
+  }
+
+  const downgrade = await new Migrator({
+    db: tenantDb,
+    provider: {
+      async getMigrations() {
+        return {
+          "001-foundation": tenantFoundation,
+          "002-tenant-identity": tenantIdentityMigration,
+          "003-replyability": tenantReplyabilityMigration,
+          "004-source-identity": tenantSourceIdentityMigration,
+          "005-source-message-time": tenantSourceMessageTimeMigration,
+          "006-memory-calendar": tenantMemoryCalendarMigration,
+          "007-processing-outcomes": tenantProcessingOutcomesMigration,
+          "008-source-time-precision": tenantSourceTimePrecisionMigration,
+        };
+      },
+    },
+  }).migrateDown();
+  if (downgrade.error !== undefined) throw downgrade.error;
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM kysely_migration
+        ORDER BY name`.execute(tenantDb)
+    ).rows.map((row: r<{ name: string }>) => row.name),
+  ).toEqual([
+    "001-foundation",
+    "002-tenant-identity",
+    "003-replyability",
+    "004-source-identity",
+    "005-source-message-time",
+    "006-memory-calendar",
+    "007-processing-outcomes",
+  ]);
+
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "schema_not_ready" });
+  await expectProvisioningUnchanged(fixture.controlDb);
+
+  await migrateTenant(tenantDb);
+  expect(
+    await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
+  ).toEqual({ kind: "activated", groupCount: 1 });
+  expect(
+    await fixture.controlDb
+      .selectFrom("tenants")
+      .select(["ready", "schema_version"])
+      .where("tenant_id", "=", "tenant-a")
+      .executeTakeFirst(),
+  ).toEqual({ ready: 1, schema_version: 8 });
 });
 
 test("lost create ACK with blank tenant identity remains ambiguous without DDL", async () => {

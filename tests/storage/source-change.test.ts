@@ -159,10 +159,18 @@ test("a verified original message time binds once across edits and conflicting r
   expect(
     await db
       .selectFrom("source_parent_heads")
-      .select(["generation", "original_message_at"])
+      .select([
+        "generation",
+        "original_message_at",
+        "original_message_at_exact",
+      ])
       .where("parent_key", "=", sourceParentKey(source))
       .executeTakeFirst(),
-  ).toEqual({ generation: 1, original_message_at: originalTime });
+  ).toEqual({
+    generation: 1,
+    original_message_at: originalTime,
+    original_message_at_exact: "2026-09-28T23:30:00.000000000Z",
+  });
   expect(
     await writer.commitSourceChange({
       ...upsert("time-op-c", "time-ref-c", 1, null, otherPart),
@@ -172,10 +180,307 @@ test("a verified original message time binds once across edits and conflicting r
   expect(
     await db
       .selectFrom("source_parent_heads")
-      .select("original_message_at")
+      .select(["original_message_at", "original_message_at_exact"])
       .where("parent_key", "=", sourceParentKey(source))
       .executeTakeFirst(),
-  ).toEqual({ original_message_at: originalTime });
+  ).toEqual({
+    original_message_at: originalTime,
+    original_message_at_exact: "2026-09-28T23:30:00.000000000Z",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["id", "original_message_at_exact"])
+      .where("id", "=", "time-op-c")
+      .executeTakeFirst(),
+  ).toEqual({ id: "time-op-c", original_message_at_exact: null });
+});
+
+test("same operation with different nanoseconds conflicts", async () => {
+  const { db, writer } = await setup();
+  const original = {
+    ...upsert("nanos-op", "nanos-ref", 0, null),
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  expect(await writer.commitSourceChange(original)).toMatchObject({
+    kind: "committed",
+  });
+  expect(
+    await writer.commitSourceChange({
+      ...original,
+      originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await db.selectFrom("source_change_intents").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(await db.selectFrom("source_refs").select("id").execute()).toEqual([
+    { id: "nanos-ref" },
+  ]);
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select([
+        "generation",
+        "original_message_at",
+        "original_message_at_exact",
+      ])
+      .where("parent_key", "=", sourceParentKey(source))
+      .executeTakeFirst(),
+  ).toEqual({
+    generation: 1,
+    original_message_at: "2026-09-29T00:00:00.123Z",
+    original_message_at_exact: "2026-09-29T00:00:00.123456789Z",
+  });
+  expect(
+    await db.selectFrom("memory_invalidations").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await db.selectFrom("replyable_messages").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("in-transaction prior read rejects exact mismatch after a stale fast read", async () => {
+  const { db } = await setup();
+  const first = {
+    ...upsert("concurrent-time-op", "concurrent-time-ref-a", 0, null),
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  const second = {
+    ...first,
+    originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+  };
+  let enterSecondRead: (() => void) | undefined;
+  let releaseSecondRead: (() => void) | undefined;
+  const secondReadReached = new Promise<void>((resolve: r<() => void>) => {
+    enterSecondRead = resolve;
+  });
+  const secondReadGate = new Promise<void>((resolve: r<() => void>) => {
+    releaseSecondRead = resolve;
+  });
+  const gatedReads = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      const query = db.getExecutor().compileQuery(args.node, args.queryId);
+      if (
+        query.sql.includes('from "source_change_intents"') &&
+        query.parameters.includes(second.operationId)
+      ) {
+        gatedReads.add(args.queryId);
+      }
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedReads.delete(args.queryId)) {
+        enterSecondRead?.();
+        await secondReadGate;
+      }
+      return args.result;
+    },
+  };
+
+  const staleFastRead = commitConditionalSourceChange(
+    db.withPlugin(plugin),
+    second,
+  );
+  await secondReadReached;
+  expect(await commitConditionalSourceChange(db, first)).toMatchObject({
+    kind: "committed",
+  });
+  releaseSecondRead?.();
+  expect(await staleFastRead).toEqual({ kind: "operation_conflict" });
+  expect(
+    await db.selectFrom("source_change_intents").selectAll().execute(),
+  ).toHaveLength(1);
+  expect(
+    await db.selectFrom("source_refs").select("id").execute(),
+  ).toHaveLength(1);
+});
+
+test("different operations with different nanoseconds conflict at one parent", async () => {
+  const { db, writer } = await setup();
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("nanos-parent-op-a", "nanos-parent-ref-a", 0, null),
+      originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("nanos-parent-op-b", "nanos-parent-ref-b", 1, null, {
+        ...source,
+        partId: "caption",
+      }),
+      originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+    }),
+  ).toEqual({ kind: "source_time_conflict" });
+  expect(
+    await db.selectFrom("source_change_intents").select("id").execute(),
+  ).toEqual([{ id: "nanos-parent-op-a" }]);
+  expect(await db.selectFrom("source_refs").select("id").execute()).toEqual([
+    { id: "nanos-parent-ref-a" },
+  ]);
+  expect(
+    await db.selectFrom("memory_invalidations").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await db.selectFrom("replyable_messages").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("canonical fractions preserve nanoseconds while the payload stays millisecond based", async () => {
+  const { db, writer } = await setup();
+  const first = {
+    ...upsert("canonical-time-op", "canonical-time-ref", 0, null),
+    originalMessageAt: "2026-09-29T00:00:00.1Z",
+  };
+  const equivalent = {
+    ...first,
+    originalMessageAt: "2026-09-29T00:00:00.100Z",
+  };
+  const nineDigitEquivalent = {
+    ...first,
+    originalMessageAt: "2026-09-29T00:00:00.100000000Z",
+  };
+  expect(normalizeConditionalSourceChange(first)).toMatchObject({
+    originalMessageAt: "2026-09-29T00:00:00.100Z",
+    originalMessageAtExact: "2026-09-29T00:00:00.100000000Z",
+  });
+  expect(normalizeConditionalSourceChange(first).payload).toBe(
+    normalizeConditionalSourceChange(equivalent).payload,
+  );
+  expect(normalizeConditionalSourceChange(first).originalMessageAtExact).toBe(
+    normalizeConditionalSourceChange(equivalent).originalMessageAtExact,
+  );
+  expect(normalizeConditionalSourceChange(first).payload).toBe(
+    normalizeConditionalSourceChange(nineDigitEquivalent).payload,
+  );
+  expect(
+    normalizeConditionalSourceChange(nineDigitEquivalent)
+      .originalMessageAtExact,
+  ).toBe("2026-09-29T00:00:00.100000000Z");
+  expect(await writer.commitSourceChange(first)).toMatchObject({
+    kind: "committed",
+  });
+  expect(await writer.commitSourceChange(equivalent)).toMatchObject({
+    kind: "duplicate",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["operation_payload", "original_message_at_exact"])
+      .where("id", "=", first.operationId)
+      .executeTakeFirst(),
+  ).toEqual({
+    operation_payload: normalizeConditionalSourceChange(first).payload,
+    original_message_at_exact: "2026-09-29T00:00:00.100000000Z",
+  });
+});
+
+test("legacy unknown receipt replay is denied without filling its exact time", async () => {
+  const { db, writer } = await setup();
+  const original = {
+    ...upsert("legacy-time-op", "legacy-time-ref", 0, null),
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  expect(await writer.commitSourceChange(original)).toMatchObject({
+    kind: "committed",
+  });
+  await db
+    .updateTable("source_change_intents")
+    .set({ original_message_at_exact: null })
+    .where("id", "=", original.operationId)
+    .execute();
+  await db
+    .updateTable("source_parent_heads")
+    .set({ original_message_at_exact: null })
+    .where("parent_key", "=", sourceParentKey(source))
+    .execute();
+
+  expect(await writer.commitSourceChange(original)).toEqual({
+    kind: "operation_conflict",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["original_message_at_exact", "parent_generation"])
+      .where("id", "=", original.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ original_message_at_exact: null, parent_generation: 1 });
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select([
+        "generation",
+        "original_message_at",
+        "original_message_at_exact",
+      ])
+      .where("parent_key", "=", sourceParentKey(source))
+      .executeTakeFirst(),
+  ).toEqual({
+    generation: 1,
+    original_message_at: "2026-09-29T00:00:00.123Z",
+    original_message_at_exact: null,
+  });
+  expect(await db.selectFrom("source_refs").select("id").execute()).toEqual([
+    { id: original.sourceRefId },
+  ]);
+});
+
+test("a trusted upsert binds legacy parent precision when its millisecond value agrees", async () => {
+  const { db, writer } = await setup();
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("legacy-parent-op-a", "legacy-parent-ref-a", 0, null),
+      originalMessageAt: "2026-09-29T00:00:00.123Z",
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  await db
+    .updateTable("source_parent_heads")
+    .set({ original_message_at_exact: null })
+    .where("parent_key", "=", sourceParentKey(source))
+    .execute();
+
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("legacy-parent-op-b", "legacy-parent-ref-b", 1, null, {
+        ...source,
+        partId: "caption",
+      }),
+      originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 2 });
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select(["original_message_at", "original_message_at_exact"])
+      .where("parent_key", "=", sourceParentKey(source))
+      .executeTakeFirst(),
+  ).toEqual({
+    original_message_at: "2026-09-29T00:00:00.123Z",
+    original_message_at_exact: "2026-09-29T00:00:00.123456789Z",
+  });
+});
+
+test("upsert source times reject non-UTC, invalid Gregorian dates and excess precision", async () => {
+  const invalidTimes = [
+    "2026-09-29T00:00:00.000+00:00",
+    "2026-02-29T00:00:00Z",
+    "2026-09-29T00:00:00.1234567890Z",
+  ];
+  for (const [index, originalMessageAt] of invalidTimes.entries()) {
+    expect(() =>
+      normalizeConditionalSourceChange({
+        ...upsert(
+          `invalid-time-op-${index}`,
+          `invalid-time-ref-${index}`,
+          0,
+          null,
+        ),
+        originalMessageAt,
+      }),
+    ).toThrow();
+  }
 });
 
 test("edit invalidates cited memory and retry is idempotent", async () => {
@@ -266,6 +571,23 @@ test("part deletion and whole-message tombstone reject stale writes", async () =
     }),
   ).toMatchObject({ kind: "committed", parentGeneration: 2 });
   expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select(["original_message_at", "original_message_at_exact"])
+      .where("parent_key", "=", sourceParentKey(part))
+      .executeTakeFirst(),
+  ).toEqual({
+    original_message_at: at,
+    original_message_at_exact: "2026-09-29T00:00:00.000000000Z",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["id", "original_message_at_exact"])
+      .where("id", "=", "op-b")
+      .executeTakeFirst(),
+  ).toEqual({ id: "op-b", original_message_at_exact: null });
+  expect(
     await writer.commitSourceChange(upsert("op-c", "ref-c", 2, "ref-a", part)),
   ).toEqual({ kind: "head_conflict" });
   const deleted = await writer.commitSourceChange({
@@ -290,10 +612,21 @@ test("part deletion and whole-message tombstone reject stale writes", async () =
   expect(
     await db
       .selectFrom("source_parent_heads")
-      .select("status")
+      .select(["status", "original_message_at", "original_message_at_exact"])
       .where("parent_key", "=", sourceParentKey(source))
       .executeTakeFirst(),
-  ).toEqual({ status: "deleted" });
+  ).toEqual({
+    status: "deleted",
+    original_message_at: at,
+    original_message_at_exact: "2026-09-29T00:00:00.000000000Z",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_intents")
+      .select(["id", "original_message_at_exact"])
+      .where("id", "=", "op-d")
+      .executeTakeFirst(),
+  ).toEqual({ id: "op-d", original_message_at_exact: null });
 });
 
 test("writer owns the original source change before queueing the caller object", async () => {

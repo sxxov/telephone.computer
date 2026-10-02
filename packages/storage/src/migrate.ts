@@ -8,6 +8,7 @@ import { controlProvisioningClaimMigration } from "../migrations/control/005-pro
 import { controlSuggestionPublicationMigration } from "../migrations/control/006-suggestion-publication.js";
 import { controlSourceCacheBarrierMigration } from "../migrations/control/007-source-cache-barrier.js";
 import { controlIngestDevicesMigration } from "../migrations/control/008-ingest-devices.js";
+import { controlSourceTimePrecisionMigration } from "../migrations/control/009-source-time-precision.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -15,6 +16,7 @@ import { tenantSourceIdentityMigration } from "../migrations/tenant/004-source-i
 import { tenantSourceMessageTimeMigration } from "../migrations/tenant/005-source-message-time.js";
 import { tenantMemoryCalendarMigration } from "../migrations/tenant/006-memory-calendar.js";
 import { tenantProcessingOutcomesMigration } from "../migrations/tenant/007-processing-outcomes.js";
+import { tenantSourceTimePrecisionMigration } from "../migrations/tenant/008-source-time-precision.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -33,6 +35,7 @@ export async function migrateTenant(
           "005-source-message-time": tenantSourceMessageTimeMigration,
           "006-memory-calendar": tenantMemoryCalendarMigration,
           "007-processing-outcomes": tenantProcessingOutcomesMigration,
+          "008-source-time-precision": tenantSourceTimePrecisionMigration,
         };
       },
     },
@@ -56,6 +59,7 @@ export async function migrateControl(
           "006-suggestion-publication": controlSuggestionPublicationMigration,
           "007-source-cache-barrier": controlSourceCacheBarrierMigration,
           "008-ingest-devices": controlIngestDevicesMigration,
+          "009-source-time-precision": controlSourceTimePrecisionMigration,
         };
       },
     },

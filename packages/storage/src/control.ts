@@ -19,6 +19,7 @@ export interface ControlSchema {
     operation_id: string;
     chat_key: string;
     operation_payload: string;
+    original_message_at_exact: string | null;
     state: "pending" | "settled";
     prepared_at: string;
     settled_at: string | null;

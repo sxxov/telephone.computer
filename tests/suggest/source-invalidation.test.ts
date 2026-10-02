@@ -136,6 +136,7 @@ async function openFixture(): Promise<Fixture> {
       revision_id: "source-revision-1",
       changed_at: changedAt,
       original_message_at: changedAt,
+      original_message_at_exact: null,
     })
     .execute();
   expect(
@@ -467,6 +468,314 @@ test("source change barrier replays exactly, blocks cache, and settles on receip
   ).toEqual({ kind: "missing" });
 });
 
+test("prepared barrier replay rejects different nanoseconds in the same millisecond", async () => {
+  const fixture = await openFixture();
+  const exactChange = {
+    ...fixture.change,
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      exactChange,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await prepareSourceCacheBarrier(fixture.control, fixture.tenant, {
+      ...exactChange,
+      originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+});
+
+test("settled source change replay rejects different nanoseconds in the same millisecond", async () => {
+  const fixture = await openFixture();
+  const exactChange = {
+    ...fixture.change,
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  await fixture.tenant
+    .updateTable("source_parent_heads")
+    .set({ original_message_at: "2026-09-29T00:00:00.123Z" })
+    .where("parent_key", "=", sourceParentKey(exactChange.source))
+    .execute();
+
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      exactChange,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      {
+        ...exactChange,
+        originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+      },
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 1 },
+    { id: "group-paused", access_revision: 1 },
+  ]);
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", exactChange.tenantId)
+      .where("operation_id", "=", exactChange.operationId)
+      .executeTakeFirst(),
+  ).toMatchObject({ state: "settled" });
+});
+
+test("settlement rejects a receipt with different exact time and keeps the barrier pending", async () => {
+  const fixture = await openFixture();
+  const barrierChange = {
+    ...fixture.change,
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  await fixture.tenant
+    .updateTable("source_parent_heads")
+    .set({ original_message_at: "2026-09-29T00:00:00.123Z" })
+    .where("parent_key", "=", sourceParentKey(barrierChange.source))
+    .execute();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      barrierChange,
+    ),
+  ).toEqual({ kind: "prepared" });
+  expect(
+    await fixture.writer.commitSourceChange({
+      ...barrierChange,
+      originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+    }),
+  ).toMatchObject({ kind: "committed" });
+
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      barrierChange.tenantId,
+      barrierChange.operationId,
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", barrierChange.tenantId)
+      .where("operation_id", "=", barrierChange.operationId)
+      .executeTakeFirst(),
+  ).toEqual({
+    state: "pending",
+    original_message_at_exact: "2026-09-29T00:00:00.123456789Z",
+  });
+  expect(
+    await fixture.control
+      .selectFrom("paid_groups")
+      .select(["id", "access_revision"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual([
+    { id: "group-active", access_revision: 1 },
+    { id: "group-paused", access_revision: 1 },
+  ]);
+  expect(
+    await fixture.control
+      .selectFrom("group_suggestions")
+      .select("id")
+      .where("group_id", "=", "group-active")
+      .execute(),
+  ).toEqual([]);
+});
+
+test("strict replay rejects a legacy prepared barrier with unknown exact time", async () => {
+  const fixture = await openFixture();
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "prepared" });
+  await fixture.control
+    .updateTable("source_cache_barriers")
+    .set({ original_message_at_exact: null })
+    .where("owner_tenant_id", "=", fixture.change.tenantId)
+    .where("operation_id", "=", fixture.change.operationId)
+    .execute();
+
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "pending", original_message_at_exact: null });
+});
+
+test("settled barrier replay checks exact time before the settled return", async () => {
+  const fixture = await openFixture();
+  const exactChange = {
+    ...fixture.change,
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  await fixture.tenant
+    .updateTable("source_parent_heads")
+    .set({ original_message_at: "2026-09-29T00:00:00.123Z" })
+    .where("parent_key", "=", sourceParentKey(exactChange.source))
+    .execute();
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      exactChange,
+    ),
+  ).toEqual({ kind: "settled" });
+  await fixture.control
+    .updateTable("source_cache_barriers")
+    .set({ original_message_at_exact: null })
+    .where("owner_tenant_id", "=", exactChange.tenantId)
+    .where("operation_id", "=", exactChange.operationId)
+    .execute();
+
+  expect(
+    await settleSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      exactChange.tenantId,
+      exactChange.operationId,
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", exactChange.tenantId)
+      .where("operation_id", "=", exactChange.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "settled", original_message_at_exact: null });
+});
+
+test("strict replay rejects a settled legacy barrier with unknown exact time", async () => {
+  const fixture = await openFixture();
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "settled" });
+  await fixture.control
+    .updateTable("source_cache_barriers")
+    .set({ original_message_at_exact: null })
+    .where("owner_tenant_id", "=", fixture.change.tenantId)
+    .where("operation_id", "=", fixture.change.operationId)
+    .execute();
+
+  expect(
+    await prepareSourceCacheBarrier(
+      fixture.control,
+      fixture.tenant,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .where("operation_id", "=", fixture.change.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "settled", original_message_at_exact: null });
+});
+
+test("NULL exact receipt and barrier settle without promoting legacy time", async () => {
+  const fixture = await openFixture();
+  const legacyChange = { ...fixture.change, originalMessageAt: null };
+
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      legacyChange,
+    ),
+  ).toEqual({ kind: "settled" });
+  expect(
+    await fixture.tenant
+      .selectFrom("source_change_intents")
+      .select("original_message_at_exact")
+      .where("id", "=", legacyChange.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ original_message_at_exact: null });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select(["state", "original_message_at_exact"])
+      .where("owner_tenant_id", "=", legacyChange.tenantId)
+      .where("operation_id", "=", legacyChange.operationId)
+      .executeTakeFirst(),
+  ).toEqual({ state: "settled", original_message_at_exact: null });
+  expect(
+    await fixture.tenant
+      .selectFrom("source_parent_heads")
+      .select(["original_message_at", "original_message_at_exact"])
+      .where("parent_key", "=", sourceParentKey(legacyChange.source))
+      .executeTakeFirst(),
+  ).toEqual({
+    original_message_at: "2026-09-29T00:00:00.000Z",
+    original_message_at_exact: null,
+  });
+});
+
+test("tenant receipt without a control barrier remains a legacy operation", async () => {
+  const fixture = await openFixture();
+  expect(await fixture.writer.commitSourceChange(fixture.change)).toMatchObject(
+    { kind: "committed" },
+  );
+
+  expect(
+    await applyFencedSourceChange(
+      fixture.control,
+      fixture.tenant,
+      fixture.writer,
+      fixture.change,
+    ),
+  ).toEqual({ kind: "legacy_operation" });
+  expect(
+    await fixture.control
+      .selectFrom("source_cache_barriers")
+      .select("operation_id")
+      .where("owner_tenant_id", "=", fixture.change.tenantId)
+      .execute(),
+  ).toEqual([]);
+});
+
 test("caller mutation cannot split source barrier and tenant receipt", async () => {
   const fixture = await openFixture();
   const expected = structuredClone(fixture.change);
@@ -506,6 +815,7 @@ test("caller mutation cannot split source barrier and tenant receipt", async () 
         "operation_id",
         "chat_key",
         "operation_payload",
+        "original_message_at_exact",
         "state",
       ])
       .execute(),
@@ -515,18 +825,26 @@ test("caller mutation cannot split source barrier and tenant receipt", async () 
       operation_id: expected.operationId,
       chat_key: normalizeConditionalSourceChange(expected).chatKey,
       operation_payload: expectedPayload,
+      original_message_at_exact: "2026-09-29T00:00:00.000000000Z",
       state: "settled",
     },
   ]);
   expect(
     await fixture.tenant
       .selectFrom("source_change_intents")
-      .select(["id", "operation_payload", "result_ref_id", "parent_generation"])
+      .select([
+        "id",
+        "operation_payload",
+        "original_message_at_exact",
+        "result_ref_id",
+        "parent_generation",
+      ])
       .execute(),
   ).toEqual([
     {
       id: expected.operationId,
       operation_payload: expectedPayload,
+      original_message_at_exact: "2026-09-29T00:00:00.000000000Z",
       result_ref_id: expected.sourceRefId,
       parent_generation: 2,
     },
@@ -562,13 +880,19 @@ test("caller mutation cannot split source barrier and tenant receipt", async () 
   expect(
     await fixture.tenant
       .selectFrom("source_parent_heads")
-      .select(["parent_key", "generation", "revision_id"])
+      .select([
+        "parent_key",
+        "generation",
+        "revision_id",
+        "original_message_at_exact",
+      ])
       .execute(),
   ).toEqual([
     {
       parent_key: normalizeConditionalSourceChange(expected).parentKey,
       generation: 2,
       revision_id: expected.source.revisionId ?? null,
+      original_message_at_exact: "2026-09-29T00:00:00.000000000Z",
     },
   ]);
   expect(

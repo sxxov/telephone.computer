@@ -159,7 +159,14 @@ test("fresh and repeated migration retain source rows and enforce calendar varia
     .execute();
   const parentHeadRows = await db
     .selectFrom("source_parent_heads")
-    .selectAll()
+    .select([
+      "parent_key",
+      "status",
+      "generation",
+      "revision_id",
+      "changed_at",
+      "original_message_at",
+    ])
     .execute();
   await migrateTenant(db);
   expect(await db.selectFrom("source_refs").selectAll().execute()).toEqual(
@@ -169,8 +176,24 @@ test("fresh and repeated migration retain source rows and enforce calendar varia
     sourceHeadRows,
   );
   expect(
-    await db.selectFrom("source_parent_heads").selectAll().execute(),
+    await db
+      .selectFrom("source_parent_heads")
+      .select([
+        "parent_key",
+        "status",
+        "generation",
+        "revision_id",
+        "changed_at",
+        "original_message_at",
+      ])
+      .execute(),
   ).toEqual(parentHeadRows);
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select("original_message_at_exact")
+      .execute(),
+  ).toEqual([{ original_message_at_exact: null }]);
   await migrateTenant(db);
   expect(await db.selectFrom("source_refs").selectAll().execute()).toEqual(
     sourceRows,
@@ -179,8 +202,24 @@ test("fresh and repeated migration retain source rows and enforce calendar varia
     sourceHeadRows,
   );
   expect(
-    await db.selectFrom("source_parent_heads").selectAll().execute(),
+    await db
+      .selectFrom("source_parent_heads")
+      .select([
+        "parent_key",
+        "status",
+        "generation",
+        "revision_id",
+        "changed_at",
+        "original_message_at",
+      ])
+      .execute(),
   ).toEqual(parentHeadRows);
+  expect(
+    await db
+      .selectFrom("source_parent_heads")
+      .select("original_message_at_exact")
+      .execute(),
+  ).toEqual([{ original_message_at_exact: null }]);
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
   const columns = await sql<{
     name: string;

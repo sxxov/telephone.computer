@@ -142,6 +142,7 @@ test("migration 008 adds ingest devices without changing existing control rows a
     [
       ...historyBefore.rows.map((row: r<{ name: string }>) => row.name),
       "008-ingest-devices",
+      "009-source-time-precision",
     ],
   );
   expect(await db.selectFrom("ingest_devices").selectAll().execute()).toEqual(

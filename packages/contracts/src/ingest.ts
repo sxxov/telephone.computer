@@ -28,7 +28,7 @@ export const UploadBinding = type({
 
 export type UploadBinding = typeof UploadBinding.infer;
 
-const NativeUtcInstant = type("string.date.iso")
+export const NativeUtcInstant = type("string.date.iso")
   .matching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/)
   .narrow(
     (value: r<string>) =>

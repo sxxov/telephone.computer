@@ -67,12 +67,14 @@ export interface TenantSchema {
     revision_id: string | null;
     changed_at: string;
     original_message_at: string | null;
+    original_message_at_exact: string | null;
   };
   source_change_intents: {
     id: string;
     parent_key: string;
     kind: "upsert" | "delete_part" | "delete_message";
     operation_payload: string;
+    original_message_at_exact: string | null;
     result_ref_id: string | null;
     parent_generation: number;
     invalidated_memories: number;

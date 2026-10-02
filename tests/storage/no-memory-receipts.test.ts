@@ -312,7 +312,7 @@ test("schema 6 migration preserves committed history and leaves pending receipts
       memory_id, committed_at, semantic_digest FROM processing_receipts
       ORDER BY job_key`.execute(db),
   ).toEqual(before.receipts);
-  expect(after.migrations.rows).toHaveLength(before.migrations.rows.length + 1);
+  expect(after.migrations.rows).toHaveLength(before.migrations.rows.length + 2);
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
 
   await db.destroy();
@@ -983,7 +983,8 @@ test("source-parent timestamp changes after prepared input reject before receipt
   const { db, writer } = await seededWriter();
   const prepared = noMemoryInput();
   await sql`UPDATE source_parent_heads SET original_message_at =
-    '2026-09-28T00:01:00.000Z' WHERE parent_key =
+    '2026-09-28T00:01:00.000Z',
+    original_message_at_exact = '2026-09-28T00:01:00.000000000Z' WHERE parent_key =
     (SELECT parent_key FROM source_refs WHERE id = 'source-a')`.execute(db);
 
   expect(await writer.commitNoMemory(prepared)).toEqual({
