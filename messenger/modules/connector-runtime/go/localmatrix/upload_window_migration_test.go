@@ -50,7 +50,7 @@ func TestUploadWindowMigrationPreservesSchemaEightRowsAndConstrainsWindows(t *te
 	if store.ConnectionID() != legacyConnectionID {
 		t.Fatalf("connection identity changed: %q", store.ConnectionID())
 	}
-	assertSchemaElevenPreserved(t, ctx, db, before, 0)
+	assertLatestSchemaPreserved(t, ctx, db, before, 0)
 
 	assertUploadWindowConstraints(t, ctx, db)
 	if _, err := db.ExecContext(ctx, `DELETE FROM local_upload_window`); err != nil {
@@ -79,7 +79,7 @@ func TestUploadWindowMigrationPreservesSchemaEightRowsAndConstrainsWindows(t *te
 	if err != nil {
 		t.Fatalf("repeat NewStore after restart: %v", err)
 	}
-	assertSchemaElevenPreserved(t, ctx, db, before, 1)
+	assertLatestSchemaPreserved(t, ctx, db, before, 1)
 	windows, err = store.ListUploadWindows(ctx, "whatsapp", "account-a", 0, 100)
 	if err != nil || len(windows) != 1 || windows[0].ID != windowID {
 		t.Fatalf("recover committed window after restart: windows=%+v err=%v", windows, err)
@@ -195,11 +195,11 @@ func readLegacyRows(t *testing.T, ctx context.Context, db *sql.DB) schemaEightRo
 	return rows
 }
 
-func assertSchemaElevenPreserved(t *testing.T, ctx context.Context, db *sql.DB, before schemaEightRows, expectedWindows int) {
+func assertLatestSchemaPreserved(t *testing.T, ctx context.Context, db *sql.DB, before schemaEightRows, expectedWindows int) {
 	t.Helper()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 11 {
-		t.Fatalf("migrated local schema version = %d, %v; want 11", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 12 {
+		t.Fatalf("migrated local schema version = %d, %v; want 12", version, err)
 	}
 	after := readLegacyRows(t, ctx, db)
 	if after != before {

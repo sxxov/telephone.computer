@@ -47,14 +47,14 @@ func TestPaidChatUploadMigrationPreservesPreparationAndAddsBoundedReplayMetadata
 
 	store, err = NewStore(ctx, db)
 	if err != nil {
-		t.Fatalf("migrate populated schema10 to 11: %v", err)
+		t.Fatalf("migrate populated schema10 to latest: %v", err)
 	}
 	if store.ConnectionID() != legacyConnectionID {
 		t.Fatalf("connection identity changed: %q", store.ConnectionID())
 	}
 	var latest int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&latest); err != nil || latest != 11 {
-		t.Fatalf("migrated schema version=%d, %v; want 11", latest, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&latest); err != nil || latest != 12 {
+		t.Fatalf("migrated schema version=%d, %v; want 12", latest, err)
 	}
 	if rows := readLegacyRows(t, ctx, db); rows != legacyRows {
 		t.Fatalf("owner-local history changed during migration\nbefore: %+v\nafter:  %+v", legacyRows, rows)

@@ -20,10 +20,186 @@ import {
   LocalPaidUploadTransport,
   LocalPaidUploadRecord,
 } from "@telephone/contracts/connector";
-import { OpaqueId, type SourceNetwork } from "@telephone/contracts/source";
+import {
+  OpaqueId,
+  sourcePartKey,
+  type SourceNetwork,
+} from "@telephone/contracts/source";
+import {
+  LocalOwnerContextQuery,
+  LocalOwnerContextResult,
+  type LocalContextChat,
+  type LocalContextSource,
+  type LocalContextFound,
+  type LocalContextDeleted,
+  type LocalContextIdItem,
+  MAX_LOCAL_CONTEXT_REQUEST_BYTES,
+  MAX_LOCAL_CONTEXT_RESULT_BYTES,
+} from "@telephone/contracts/context";
 import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/upload";
 
 import { ConnectorRuntime } from "../../modules/connector-runtime";
+
+function sameContextChat(
+  left: r<LocalContextChat>,
+  right: r<LocalContextChat>,
+): boolean {
+  return (
+    left.network === right.network &&
+    left.accountId === right.accountId &&
+    left.conversationId === right.conversationId
+  );
+}
+
+function sameContextSource(
+  left: r<LocalContextSource>,
+  right: r<LocalContextSource>,
+): boolean {
+  return (
+    sourcePartKey(left) === sourcePartKey(right) &&
+    left.revisionId === right.revisionId
+  );
+}
+
+function validContextRow(
+  row: r<LocalContextFound | LocalContextDeleted>,
+  chat: r<LocalContextChat>,
+  through: string,
+): boolean {
+  return (
+    sameContextChat(row.source.chat, chat) &&
+    BigInt(row.sequence) <= BigInt(through) &&
+    (row.status !== "found" ||
+      row.replyTo === null ||
+      sameContextChat(row.replyTo.chat, chat))
+  );
+}
+
+export async function readLocalConnectorContext(
+  connection: r<LocalConnection>,
+  accountId: string,
+  proposed: r<LocalOwnerContextQuery>,
+): Promise<LocalOwnerContextResult> {
+  const handle = { ...LocalConnection.assert(connection) };
+  const encodedQuery = JSON.stringify(LocalOwnerContextQuery.assert(proposed));
+  if (
+    new TextEncoder().encode(encodedQuery).byteLength >
+    MAX_LOCAL_CONTEXT_REQUEST_BYTES
+  )
+    throw new Error("Local context request exceeds bound");
+  const query = LocalOwnerContextQuery.assert(JSON.parse(encodedQuery));
+  if (
+    query.connectionId !== handle.connectionId ||
+    query.generation !== handle.generation ||
+    query.accountId !== accountId ||
+    (query.kind === "ids"
+      ? query.sources.some(
+          (source: r<LocalContextSource>) =>
+            !sameContextChat(source.chat, query.chat),
+        )
+      : !sameContextChat(query.anchor.chat, query.chat))
+  )
+    throw new Error("Foreign local context request");
+  const raw = await ConnectorRuntime.readLocalContext(
+    handle.network,
+    handle.connectionId,
+    handle.generation,
+    accountId,
+    encodedQuery,
+  );
+  let result: LocalOwnerContextResult;
+  try {
+    if (
+      raw.length > MAX_LOCAL_CONTEXT_RESULT_BYTES ||
+      new TextEncoder().encode(raw).byteLength > MAX_LOCAL_CONTEXT_RESULT_BYTES
+    )
+      throw new Error("Local context result exceeds bound");
+    result = LocalOwnerContextResult.assert(JSON.parse(raw));
+  } catch {
+    throw new Error("Native local context result invalid");
+  }
+  if (
+    result.connectionId !== handle.connectionId ||
+    result.generation !== handle.generation ||
+    result.accountId !== accountId ||
+    !sameContextChat(result.chat, query.chat) ||
+    result.requestedThroughSequence !== query.throughSequence ||
+    result.kind !== query.kind ||
+    (result.kind === "local_neighbors" &&
+      (query.kind !== "local_neighbors" ||
+        !sameContextSource(result.anchor, query.anchor) ||
+        result.direction !== query.direction))
+  )
+    throw new Error("Native local context echo mismatch");
+  const matchesScope =
+    query.chat.network === handle.network && query.chat.accountId === accountId;
+  if (
+    (result.status === "scope_mismatch") === matchesScope ||
+    (result.status === "changed" && query.throughSequence === null)
+  )
+    throw new Error("Native local context scope mismatch");
+  if (result.status !== "ok") return result;
+  if (
+    query.chat.network !== handle.network ||
+    query.chat.accountId !== accountId ||
+    (query.throughSequence !== null &&
+      query.throughSequence !== result.throughSequence)
+  )
+    throw new Error("Native local context scope mismatch");
+  if (result.kind === "ids" && query.kind === "ids") {
+    if (
+      result.items.length !== query.sources.length ||
+      result.items.some((item: r<LocalContextIdItem>, index: number) => {
+        const requested = query.sources[index];
+        if (!requested || !sameContextSource(item.requested, requested))
+          return true;
+        if (
+          (requested.partId === undefined || requested.revisionId === "0") &&
+          item.status !== "unavailable"
+        )
+          return true;
+        if (item.status !== "found" && item.status !== "deleted") return false;
+        if (!validContextRow(item.row, query.chat, result.throughSequence))
+          return true;
+        return item.row.rowKind === "event"
+          ? !sameContextSource(item.row.source, requested)
+          : item.row.source.messageId !== requested.messageId;
+      })
+    )
+      throw new Error("Native local context ID mismatch");
+  } else if (
+    result.kind === "local_neighbors" &&
+    query.kind === "local_neighbors"
+  ) {
+    if (
+      query.anchor.partId === undefined ||
+      query.anchor.revisionId === "0" ||
+      (query.cursorSequence !== null &&
+        BigInt(query.cursorSequence) > BigInt(result.throughSequence))
+    )
+      throw new Error("Native local context anchor mismatch");
+    let previous = query.cursorSequence;
+    for (const row of result.rows) {
+      if (
+        !validContextRow(row, query.chat, result.throughSequence) ||
+        sameContextSource(row.source, query.anchor) ||
+        (previous !== null &&
+          (query.direction === "before"
+            ? BigInt(row.sequence) >= BigInt(previous)
+            : BigInt(row.sequence) <= BigInt(previous)))
+      )
+        throw new Error("Native local context row mismatch");
+      previous = row.sequence;
+    }
+    if (
+      result.rows.length > query.limit ||
+      (result.nextCursorSequence !== null &&
+        (result.rows.length === 0 || result.nextCursorSequence !== previous))
+    )
+      throw new Error("Native local context cursor mismatch");
+  }
+  return result;
+}
 
 function samePreparationScope(
   echo: r<LocalPaidPreparationScope>,

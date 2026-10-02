@@ -51,6 +51,13 @@ class ConnectorRuntimeModule : Module() {
                 runtime?.close()
             }
 
+            AsyncFunction("readLocalContext") { network: String, connectionId: String, generation: String, accountId: String, query: String ->
+                synchronized(runtimes) {
+                    val runtime = requireNotNull(runtimes[network]) { "Local connector is closed" }
+                    runtime.readLocalContext(connectionId, generation, accountId, query)
+                }
+            }
+
             AsyncFunction(
                 "readEvents",
             ) { network: String, connectionId: String, generation: String, accountId: String, after: String, limit: Int ->

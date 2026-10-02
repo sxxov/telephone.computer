@@ -4,6 +4,13 @@ interface ConnectorRuntimeNative {
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;
+  readLocalContext(
+    network: string,
+    connectionId: string,
+    generation: string,
+    accountId: string,
+    query: string,
+  ): Promise<string>;
   readWhatsAppPreparationLink(
     connectionId: string,
     generation: string,

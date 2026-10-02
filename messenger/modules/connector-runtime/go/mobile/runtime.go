@@ -257,8 +257,8 @@ func (runtime *Runtime) Identity() string {
 	return runtime.identityJSON
 }
 
-func (runtime *Runtime) requireLinkedAccount(accountID string) error {
-	login, err := runtime.bridge.GetExistingUserLoginByID(context.Background(), networkid.UserLoginID(accountID))
+func (runtime *Runtime) requireLinkedAccount(ctx context.Context, accountID string) error {
+	login, err := runtime.bridge.GetExistingUserLoginByID(ctx, networkid.UserLoginID(accountID))
 	if err != nil {
 		return fmt.Errorf("verify linked source account: %w", err)
 	}
@@ -317,7 +317,7 @@ func (runtime *Runtime) ReadEvents(connectionID, generation, accountID, after st
 	if err != nil || cursor < 0 {
 		return "", errors.New("invalid local event cursor")
 	}
-	if err := runtime.requireLinkedAccount(accountID); err != nil {
+	if err := runtime.requireLinkedAccount(context.Background(), accountID); err != nil {
 		return "", err
 	}
 	rows, err := runtime.store.ReadEvents(context.Background(), runtime.network, accountID, cursor, limit)
@@ -369,7 +369,7 @@ func (runtime *Runtime) ReadRecentEvents(connectionID, generation, accountID, be
 		}
 		cursor = parsed
 	}
-	if err := runtime.requireLinkedAccount(accountID); err != nil {
+	if err := runtime.requireLinkedAccount(context.Background(), accountID); err != nil {
 		return "", err
 	}
 	rows, err := runtime.store.ReadRecentEvents(context.Background(), runtime.network, accountID, cursor, limit)
