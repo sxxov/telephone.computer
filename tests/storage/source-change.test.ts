@@ -2,11 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type {
-  Kysely,
-  KyselyPlugin,
-  PluginTransformQueryArgs,
-  PluginTransformResultArgs,
+import {
+  sql,
+  type Kysely,
+  type KyselyPlugin,
+  type PluginTransformQueryArgs,
+  type PluginTransformResultArgs,
 } from "kysely";
 import {
   sourceParentKey,
@@ -50,17 +51,19 @@ afterEach(async () => {
 async function setup(): Promise<{
   db: Kysely<TenantSchema>;
   writer: TenantWriter;
+  databasePath: string;
 }> {
   const directory = mkdtempSync(
     join("/private/tmp", "telephone-source-change-"),
   );
   directories.push(directory);
-  const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
+  const databasePath = join(directory, "tenant.db");
+  const db = await openTenantDatabase(`file:${databasePath}`);
   await migrateTenant(db);
   await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
   const writer = new TenantWriter(db);
   writers.push(writer);
-  return { db, writer };
+  return { db, writer, databasePath };
 }
 
 function upsert(
@@ -911,4 +914,365 @@ test("tenant and worker fence mismatches leave no mutation", async () => {
   expect(
     await db.selectFrom("source_change_intents").select("id").execute(),
   ).toEqual([]);
+  expect(
+    await db.selectFrom("source_change_rejections").selectAll().execute(),
+  ).toEqual([]);
+});
+
+async function readSourceMutationState(db: r<Kysely<TenantSchema>>) {
+  return {
+    parentHeads: await db
+      .selectFrom("source_parent_heads")
+      .selectAll()
+      .execute(),
+    partHeads: await db.selectFrom("source_heads").selectAll().execute(),
+    sourceRefs: await db.selectFrom("source_refs").selectAll().execute(),
+    committed: await db
+      .selectFrom("source_change_intents")
+      .selectAll()
+      .execute(),
+    activeMemories: await db.selectFrom("memory_active").selectAll().execute(),
+    invalidations: await db
+      .selectFrom("memory_invalidations")
+      .selectAll()
+      .execute(),
+    replyability: await db
+      .selectFrom("replyable_messages")
+      .selectAll()
+      .execute(),
+  };
+}
+
+async function seedMemoryAndReplyability(
+  db: r<Kysely<TenantSchema>>,
+  writer: r<TenantWriter>,
+  sourceRefId: string,
+  parent: r<SourceMessageRef>,
+): Promise<void> {
+  expect(
+    await writer.commitMemory({
+      jobKey: `job-${sourceRefId}`,
+      receiptId: `receipt-${sourceRefId}`,
+      fundingGroupId: "group-a",
+      workerFence: 0,
+      memory: {
+        id: `memory-${sourceRefId}`,
+        connectionId: "connection-a",
+        network: "whatsapp",
+        accountId: parent.chat.accountId,
+        realmId: null,
+        conversationId: parent.chat.conversationId,
+        content: "Synthetic source-change test memory",
+        recordedAt: at,
+        sourceStartAt: at,
+        sourceEndAt: "2026-09-30T00:00:00.000Z",
+        extractionVersion: "source-change-test-v1",
+      },
+      sourceRefIds: [sourceRefId],
+      calendarEntries: [],
+    }),
+  ).toMatchObject({ kind: "committed" });
+  await sql`INSERT INTO replyable_messages
+    (message_key, classified_source_ref_id, source_timestamp,
+      classification_revision, replyable, classified_at)
+    VALUES (${sourceParentKey(parent)}, ${sourceRefId}, ${at},
+      'replyability-test-v1', 1, ${at})`.execute(db);
+}
+
+test("only monotone parent, part, deletion and immutable-time denials persist exact receipts", async () => {
+  const { db, writer } = await setup();
+  const behind = {
+    ...source,
+    chat: { ...source.chat, conversationId: "behind" },
+  };
+  const partMismatch = {
+    ...source,
+    chat: { ...source.chat, conversationId: "part-mismatch" },
+  };
+  const deleted = {
+    ...source,
+    chat: { ...source.chat, conversationId: "deleted-parent" },
+  };
+  const millisecondTime = {
+    ...source,
+    chat: { ...source.chat, conversationId: "millisecond-time" },
+  };
+  const nanosecondTime = {
+    ...source,
+    chat: { ...source.chat, conversationId: "nanosecond-time" },
+  };
+
+  expect(
+    await writer.commitSourceChange(
+      upsert("receipt-seed-behind", "receipt-ref-behind", 0, null, behind),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  expect(
+    await writer.commitSourceChange(
+      upsert("receipt-seed-part", "receipt-ref-part", 0, null, partMismatch),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  expect(
+    await writer.commitSourceChange({
+      kind: "delete_message",
+      operationId: "receipt-seed-deleted",
+      tenantId: "tenant-a",
+      connectionId: "connection-a",
+      workerFence: 0,
+      source: deleted,
+      expectedParentGeneration: 0,
+      observedAt: at,
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("receipt-seed-ms", "receipt-ref-ms", 0, null, millisecondTime),
+      originalMessageAt: "2026-09-29T00:00:00.123Z",
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  expect(
+    await writer.commitSourceChange({
+      ...upsert("receipt-seed-ns", "receipt-ref-ns", 0, null, nanosecondTime),
+      originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+    }),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  await seedMemoryAndReplyability(
+    db,
+    writer,
+    "receipt-ref-ms",
+    millisecondTime,
+  );
+
+  const before = await readSourceMutationState(db);
+  const rejected = [
+    {
+      change: upsert("receipt-parent-behind", "unused-behind", 0, null, behind),
+      reason: "head_conflict",
+      exact: at.replace(".000Z", ".000000000Z"),
+    },
+    {
+      change: upsert(
+        "receipt-part-mismatch",
+        "unused-part",
+        1,
+        null,
+        partMismatch,
+      ),
+      reason: "head_conflict",
+      exact: at.replace(".000Z", ".000000000Z"),
+    },
+    {
+      change: {
+        ...upsert("receipt-parent-deleted", "unused-deleted", 1, null, deleted),
+        originalMessageAt: null,
+      },
+      reason: "parent_deleted",
+      exact: null,
+    },
+    {
+      change: {
+        ...upsert("receipt-time-ms", "unused-ms", 1, null, {
+          ...millisecondTime,
+          partId: "caption",
+        }),
+        originalMessageAt: "2026-09-29T00:00:00.124Z",
+      },
+      reason: "source_time_conflict",
+      exact: "2026-09-29T00:00:00.124000000Z",
+    },
+    {
+      change: {
+        ...upsert("receipt-time-ns", "unused-ns", 1, null, {
+          ...nanosecondTime,
+          partId: "caption",
+        }),
+        originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+      },
+      reason: "source_time_conflict",
+      exact: "2026-09-29T00:00:00.123456780Z",
+    },
+  ] as const;
+  for (const entry of rejected) {
+    expect(await writer.commitSourceChange(entry.change)).toEqual({
+      kind: entry.reason,
+    });
+  }
+
+  expect(await readSourceMutationState(db)).toEqual(before);
+  expect(
+    await db
+      .selectFrom("source_change_rejections")
+      .select([
+        "id",
+        "operation_payload",
+        "original_message_at_exact",
+        "reason",
+      ])
+      .orderBy("id")
+      .execute(),
+  ).toEqual(
+    rejected
+      .map((entry: r<(typeof rejected)[number]>) => ({
+        id: entry.change.operationId,
+        operation_payload: normalizeConditionalSourceChange(entry.change)
+          .payload,
+        original_message_at_exact: entry.exact,
+        reason: entry.reason,
+      }))
+      .sort((left: r<{ id: string }>, right: r<{ id: string }>) =>
+        left.id.localeCompare(right.id),
+      ),
+  );
+});
+
+test("rejection replay after reopen is exact in payload and nine-digit time", async () => {
+  const { db, writer, databasePath } = await setup();
+  const parent = {
+    ...source,
+    chat: { ...source.chat, conversationId: "replay-rejection" },
+  };
+  expect(
+    await writer.commitSourceChange(
+      upsert("replay-rejection-seed", "replay-rejection-ref", 0, null, parent),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  const rejected = {
+    ...upsert(
+      "replay-rejection-op",
+      "replay-rejection-unused",
+      0,
+      null,
+      parent,
+    ),
+    originalMessageAt: "2026-09-29T00:00:00.123456789Z",
+  };
+  expect(await writer.commitSourceChange(rejected)).toEqual({
+    kind: "head_conflict",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_rejections")
+      .select([
+        "id",
+        "operation_payload",
+        "original_message_at_exact",
+        "reason",
+      ])
+      .where("id", "=", rejected.operationId)
+      .executeTakeFirst(),
+  ).toEqual({
+    id: rejected.operationId,
+    operation_payload: normalizeConditionalSourceChange(rejected).payload,
+    original_message_at_exact: "2026-09-29T00:00:00.123456789Z",
+    reason: "head_conflict",
+  });
+  const beforeReopen = await readSourceMutationState(db);
+
+  await writer.close();
+  const reopened = await openTenantDatabase(`file:${databasePath}`);
+  await migrateTenant(reopened);
+  const reopenedWriter = new TenantWriter(reopened);
+  writers.push(reopenedWriter);
+  expect(await reopenedWriter.commitSourceChange(rejected)).toEqual({
+    kind: "head_conflict",
+  });
+  expect(
+    await reopenedWriter.commitSourceChange({
+      ...rejected,
+      originalMessageAt: "2026-09-29T00:00:00.123456780Z",
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await reopenedWriter.commitSourceChange({
+      ...rejected,
+      originalMessageAt: null,
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await reopenedWriter.commitSourceChange({
+      ...rejected,
+      sourceRefId: "replay-rejection-changed",
+    }),
+  ).toEqual({ kind: "operation_conflict" });
+  expect(
+    await reopened
+      .selectFrom("source_change_rejections")
+      .selectAll()
+      .where("id", "=", rejected.operationId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(await readSourceMutationState(reopened)).toEqual(beforeReopen);
+});
+
+test("a future-generation conflict has no receipt and the exact CAS succeeds after a tenant advance", async () => {
+  const { db, writer } = await setup();
+  expect(
+    await writer.commitSourceChange(
+      upsert("future-seed", "future-ref", 0, null),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  const future = upsert(
+    "future-generation-op",
+    "future-generation-ref",
+    2,
+    null,
+    { ...source, partId: "caption" },
+  );
+  expect(await writer.commitSourceChange(future)).toEqual({
+    kind: "head_conflict",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_rejections")
+      .selectAll()
+      .where("id", "=", future.operationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await writer.commitSourceChange(
+      upsert("future-advance", "future-advance-ref", 1, null, {
+        ...source,
+        partId: "metadata",
+      }),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 2 });
+  expect(await writer.commitSourceChange(future)).toMatchObject({
+    kind: "committed",
+    parentGeneration: 3,
+    sourceRefId: "future-generation-ref",
+  });
+  expect(
+    await db
+      .selectFrom("source_change_rejections")
+      .selectAll()
+      .where("id", "=", future.operationId)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("a failed AFTER INSERT rejection trigger rolls the receipt and source state back", async () => {
+  const { db, writer } = await setup();
+  expect(
+    await writer.commitSourceChange(
+      upsert("rollback-rejection-seed", "rollback-rejection-ref", 0, null),
+    ),
+  ).toMatchObject({ kind: "committed", parentGeneration: 1 });
+  const before = await readSourceMutationState(db);
+  await sql`CREATE TRIGGER fail_after_rejection_insert
+    AFTER INSERT ON source_change_rejections
+    BEGIN SELECT RAISE(ABORT, 'test rejection insert failure'); END`.execute(
+    db,
+  );
+  const rejected = upsert("rollback-rejection-op", "rollback-unused", 0, null);
+  await expect(writer.commitSourceChange(rejected)).rejects.toThrow(
+    "test rejection insert failure",
+  );
+  expect(
+    await db
+      .selectFrom("source_change_rejections")
+      .selectAll()
+      .where("id", "=", rejected.operationId)
+      .execute(),
+  ).toEqual([]);
+  expect(await readSourceMutationState(db)).toEqual(before);
 });

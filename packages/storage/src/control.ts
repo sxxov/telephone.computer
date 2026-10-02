@@ -36,7 +36,7 @@ export interface ControlSchema {
     chat_key: string;
     operation_payload: string;
     original_message_at_exact: string | null;
-    state: "pending" | "settled";
+    state: "pending" | "settled" | "rejected";
     prepared_at: string;
     settled_at: string | null;
   };

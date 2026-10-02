@@ -81,6 +81,13 @@ export interface TenantSchema {
     created_at: string;
     processed_at: string | null;
   };
+  source_change_rejections: {
+    id: string;
+    operation_payload: string;
+    original_message_at_exact: string | null;
+    reason: "head_conflict" | "source_time_conflict" | "parent_deleted";
+    created_at: string;
+  };
   memory_events: {
     id: string;
     connection_id: string;

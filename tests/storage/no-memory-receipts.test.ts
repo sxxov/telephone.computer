@@ -312,7 +312,7 @@ test("schema 6 migration preserves committed history and leaves pending receipts
       memory_id, committed_at, semantic_digest FROM processing_receipts
       ORDER BY job_key`.execute(db),
   ).toEqual(before.receipts);
-  expect(after.migrations.rows).toHaveLength(before.migrations.rows.length + 2);
+  expect(after.migrations.rows).toHaveLength(before.migrations.rows.length + 3);
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
 
   await db.destroy();

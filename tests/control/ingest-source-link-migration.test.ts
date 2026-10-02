@@ -14,6 +14,7 @@ import { controlSourceCacheBarrierMigration } from "../../packages/storage/migra
 import { controlIngestDevicesMigration } from "../../packages/storage/migrations/control/008-ingest-devices.js";
 import { controlSourceTimePrecisionMigration } from "../../packages/storage/migrations/control/009-source-time-precision.js";
 import { controlSourceLinksMigration } from "../../packages/storage/migrations/control/010-source-links.js";
+import { controlSourceCacheRejectionMigration } from "../../packages/storage/migrations/control/011-source-cache-rejection.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -54,6 +55,11 @@ const controlThrough010: Record<string, Migration> = {
   "010-source-links": controlSourceLinksMigration,
 };
 
+const controlThrough011: Record<string, Migration> = {
+  ...controlThrough010,
+  "011-source-cache-rejection": controlSourceCacheRejectionMigration,
+};
+
 async function migrateThrough009(db: wr<Kysely<ControlSchema>>): Promise<void> {
   const result = await new Migrator({
     db,
@@ -71,7 +77,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
     db,
     provider: {
       async getMigrations() {
-        return controlThrough010;
+        return controlThrough011;
       },
     },
   }).migrateDown();
@@ -180,7 +186,11 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     historyBefore.rows,
   );
   expect(historyAfter.rows.map((row: r<{ name: string }>) => row.name)).toEqual(
-    [...Object.keys(controlThrough009), "010-source-links"],
+    [
+      ...Object.keys(controlThrough009),
+      "010-source-links",
+      "011-source-cache-rejection",
+    ],
   );
 
   const connectionValues = [
@@ -287,10 +297,16 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     await sql`SELECT * FROM owner_source_connections ORDER BY id`.execute(db);
   const linksBeforeDown =
     await sql`SELECT * FROM device_source_links ORDER BY id`.execute(db);
-  const historyBeforeDown =
-    await sql`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(
-      db,
-    );
+  const historyBeforeDown = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  await migrateDown(db);
+  const historyAfter011Down = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  expect(historyAfter011Down.rows).toEqual(historyBeforeDown.rows.slice(0, -1));
   const connectionsColumns =
     await sql`PRAGMA table_info(owner_source_connections)`.execute(db);
   const linksColumns =
@@ -315,7 +331,7 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
         db,
       )
     ).rows,
-  ).toEqual(historyBeforeDown.rows);
+  ).toEqual(historyAfter011Down.rows);
 
   await migrateControl(db);
   expect(
@@ -325,11 +341,14 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
   expect(
     (await sql`SELECT * FROM device_source_links ORDER BY id`.execute(db)).rows,
   ).toEqual(linksBeforeDown.rows);
-  expect(
-    (
-      await sql`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(
-        db,
-      )
-    ).rows,
-  ).toEqual(historyBeforeDown.rows);
+  const historyAfterReupgrade = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  expect(historyAfterReupgrade.rows.slice(0, -1)).toEqual(
+    historyAfter011Down.rows,
+  );
+  expect(historyAfterReupgrade.rows.at(-1)?.name).toBe(
+    "011-source-cache-rejection",
+  );
 });

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { Migrator, sql, type Kysely } from "kysely";
+import { Migrator, sql, type Kysely, type Migration } from "kysely";
 
 import { provisionTenant } from "../../packages/control/src/provisioning.js";
 import {
@@ -31,6 +31,7 @@ import {
   migrateTenant,
 } from "../../packages/storage/src/migrate.js";
 import { tenantSourceTimePrecisionMigration } from "../../packages/storage/migrations/tenant/008-source-time-precision.js";
+import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/migrations/tenant/009-source-change-rejections.js";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
@@ -38,6 +39,22 @@ import { tenantSourceIdentityMigration } from "../../packages/storage/migrations
 import { tenantSourceMessageTimeMigration } from "../../packages/storage/migrations/tenant/005-source-message-time.js";
 import { tenantMemoryCalendarMigration } from "../../packages/storage/migrations/tenant/006-memory-calendar.js";
 import { tenantProcessingOutcomesMigration } from "../../packages/storage/migrations/tenant/007-processing-outcomes.js";
+
+const tenantMigrationsThrough008: Record<string, Migration> = {
+  "001-foundation": tenantFoundation,
+  "002-tenant-identity": tenantIdentityMigration,
+  "003-replyability": tenantReplyabilityMigration,
+  "004-source-identity": tenantSourceIdentityMigration,
+  "005-source-message-time": tenantSourceMessageTimeMigration,
+  "006-memory-calendar": tenantMemoryCalendarMigration,
+  "007-processing-outcomes": tenantProcessingOutcomesMigration,
+  "008-source-time-precision": tenantSourceTimePrecisionMigration,
+};
+
+const tenantMigrationsThrough009: Record<string, Migration> = {
+  ...tenantMigrationsThrough008,
+  "009-source-change-rejections": tenantSourceChangeRejectionsMigration,
+};
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
 const tenantDatabases: Kysely<TenantSchema>[] = [];
@@ -184,6 +201,76 @@ function fakeProvider(behavior: r<FakeProviderBehavior>): {
   return { provider, calls };
 }
 
+async function migrateTenantTo008(db: wr<Kysely<TenantSchema>>): Promise<void> {
+  const result = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return tenantMigrationsThrough008;
+      },
+    },
+  }).migrateToLatest();
+  if (result.error !== undefined) throw result.error;
+}
+
+async function seedSourceHistory(db: wr<Kysely<TenantSchema>>): Promise<void> {
+  const exactTime = "2026-09-29T00:00:00.123456789Z";
+  const projectedTime = `${exactTime.slice(0, 23)}Z`;
+  await sql`INSERT INTO source_refs (
+    id, message_key, parent_key, part_present, part_id, status,
+    connection_id, network, account_id, realm_id, conversation_id,
+    message_id, revision_id, observed_at
+  ) VALUES (
+    'source-ref-a', 'message-key-a', 'parent-a', 1, 'part-a', 'present',
+    'connection-a', 'whatsapp', 'account-a', NULL, 'conversation-a',
+    'message-a', 'revision-a', ${now}
+  )`.execute(db);
+  await sql`INSERT INTO source_heads (message_key, current_source_ref_id)
+    VALUES ('message-key-a', 'source-ref-a')`.execute(db);
+  await sql`INSERT INTO source_parent_heads (
+    parent_key, status, generation, revision_id, changed_at,
+    original_message_at, original_message_at_exact
+  ) VALUES (
+    'parent-a', 'active', 1, 'revision-a', ${now},
+    ${projectedTime}, ${exactTime}
+  )`.execute(db);
+  await sql`INSERT INTO source_change_intents (
+    id, parent_key, kind, operation_payload, original_message_at_exact,
+    result_ref_id, parent_generation, invalidated_memories, created_at, processed_at
+  ) VALUES (
+    'intent-a', 'parent-a', 'upsert', '{"source":"preserved"}',
+    ${exactTime}, 'source-ref-a', 1, 0, ${now}, ${now}
+  )`.execute(db);
+}
+
+async function readSourceHistory(db: wr<Kysely<TenantSchema>>): Promise<{
+  refs: Record<string, unknown>[];
+  heads: Record<string, unknown>[];
+  parentHeads: Record<string, unknown>[];
+  intents: Record<string, unknown>[];
+}> {
+  const [refs, heads, parentHeads, intents] = await Promise.all([
+    sql<Record<string, unknown>>`SELECT * FROM source_refs ORDER BY id`.execute(
+      db,
+    ),
+    sql<
+      Record<string, unknown>
+    >`SELECT * FROM source_heads ORDER BY message_key`.execute(db),
+    sql<
+      Record<string, unknown>
+    >`SELECT * FROM source_parent_heads ORDER BY parent_key`.execute(db),
+    sql<
+      Record<string, unknown>
+    >`SELECT * FROM source_change_intents ORDER BY id`.execute(db),
+  ]);
+  return {
+    refs: refs.rows,
+    heads: heads.rows,
+    parentHeads: parentHeads.rows,
+    intents: intents.rows,
+  };
+}
+
 function openLocalTenant(
   directory: r<string>,
   authTokens: wr<string[]>,
@@ -308,6 +395,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       "006-memory-calendar",
       "007-processing-outcomes",
       "008-source-time-precision",
+      "009-source-change-rejections",
     ]);
   } finally {
     await activatedTenant.destroy();
@@ -327,10 +415,10 @@ test("new tenant resource is created, verified, migrated and activated", async (
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 8 });
+  ).toEqual({ schema_version: 9 });
 });
 
-test("seven-migration tenant schema is refused by the real readiness check", async () => {
+test("physical eight-migration tenant is refused until the normal ninth migration runs", async () => {
   const fixture = await openFixture();
   const tenantDb = await openTenantDatabase(
     `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
@@ -338,6 +426,7 @@ test("seven-migration tenant schema is refused by the real readiness check", asy
   tenantDatabases.push(tenantDb);
   await migrateTenant(tenantDb);
   await claimTenantIdentity(tenantDb, "tenant-a", providerDatabase.name);
+  await seedSourceHistory(tenantDb);
 
   const acquired = await claimTenantProvisioning(
     fixture.controlDb,
@@ -374,38 +463,38 @@ test("seven-migration tenant schema is refused by the real readiness check", asy
     throw new Error("Provisioning receipt was not recorded");
   }
 
-  const downgrade = await new Migrator({
+  const emptyRejections = await sql<{ count: number }>`SELECT COUNT(*) AS count
+    FROM source_change_rejections`.execute(tenantDb);
+  expect(emptyRejections.rows[0]?.count).toBe(0);
+
+  const sourceHistoryBefore = await readSourceHistory(tenantDb);
+  const migrationNames = await new Migrator({
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return {
-          "001-foundation": tenantFoundation,
-          "002-tenant-identity": tenantIdentityMigration,
-          "003-replyability": tenantReplyabilityMigration,
-          "004-source-identity": tenantSourceIdentityMigration,
-          "005-source-message-time": tenantSourceMessageTimeMigration,
-          "006-memory-calendar": tenantMemoryCalendarMigration,
-          "007-processing-outcomes": tenantProcessingOutcomesMigration,
-          "008-source-time-precision": tenantSourceTimePrecisionMigration,
-        };
+        return tenantMigrationsThrough009;
       },
     },
   }).migrateDown();
-  if (downgrade.error !== undefined) throw downgrade.error;
+  if (migrationNames.error !== undefined) throw migrationNames.error;
   expect(
     (
       await sql<{ name: string }>`SELECT name FROM kysely_migration
         ORDER BY name`.execute(tenantDb)
     ).rows.map((row: r<{ name: string }>) => row.name),
-  ).toEqual([
-    "001-foundation",
-    "002-tenant-identity",
-    "003-replyability",
-    "004-source-identity",
-    "005-source-message-time",
-    "006-memory-calendar",
-    "007-processing-outcomes",
-  ]);
+  ).toEqual([...Object.keys(tenantMigrationsThrough008)]);
+  expect(await readSourceHistory(tenantDb)).toEqual(sourceHistoryBefore);
+  expect(
+    (
+      await sql<{
+        name: string;
+      }>`SELECT name FROM sqlite_master WHERE type = 'table'
+        AND name = 'source_change_rejections'`.execute(tenantDb)
+    ).rows,
+  ).toEqual([]);
+  expect((await sql`PRAGMA foreign_key_check`.execute(tenantDb)).rows).toEqual(
+    [],
+  );
 
   expect(
     await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
@@ -413,6 +502,7 @@ test("seven-migration tenant schema is refused by the real readiness check", asy
   await expectProvisioningUnchanged(fixture.controlDb);
 
   await migrateTenant(tenantDb);
+  expect(await readSourceHistory(tenantDb)).toEqual(sourceHistoryBefore);
   expect(
     await confirmTenantReady(fixture.controlDb, tenantDb, receipted.claim, now),
   ).toEqual({ kind: "activated", groupCount: 1 });
@@ -422,7 +512,7 @@ test("seven-migration tenant schema is refused by the real readiness check", asy
       .select(["ready", "schema_version"])
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ ready: 1, schema_version: 8 });
+  ).toEqual({ ready: 1, schema_version: 9 });
 });
 
 test("lost create ACK with blank tenant identity remains ambiguous without DDL", async () => {
@@ -475,8 +565,10 @@ test("an existing resource with correct tenant identity is reconciled without cr
     `file:${join(fixture.directory, `${providerDatabase.name}.db`)}`,
   );
   tenantDatabases.push(local);
-  await migrateTenant(local);
+  await migrateTenantTo008(local);
   await claimTenantIdentity(local, "tenant-a", "memory-tenant-a");
+  await seedSourceHistory(local);
+  const sourceHistoryBefore = await readSourceHistory(local);
   const claimed = await claimTenantProvisioning(
     fixture.controlDb,
     "tenant-a",
@@ -532,6 +624,20 @@ test("an existing resource with correct tenant identity is reconciled without cr
     tenantId: "tenant-a",
     databaseName: "memory-tenant-a",
   });
+  expect(await readSourceHistory(local)).toEqual(sourceHistoryBefore);
+  expect(
+    (
+      await sql<{ name: string }>`SELECT name FROM kysely_migration
+        ORDER BY name`.execute(local)
+    ).rows.map((row: r<{ name: string }>) => row.name),
+  ).toEqual([...Object.keys(tenantMigrationsThrough009)]);
+  expect(
+    await fixture.controlDb
+      .selectFrom("tenants")
+      .select("schema_version")
+      .where("tenant_id", "=", "tenant-a")
+      .executeTakeFirst(),
+  ).toEqual({ schema_version: 9 });
 });
 
 test("wrong tenant identity is not activated", async () => {

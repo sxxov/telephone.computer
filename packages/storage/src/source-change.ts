@@ -180,6 +180,14 @@ export async function commitConditionalSourceChange(
     payload,
   } = normalizeConditionalSourceChange(proposed);
   const previous = await readPrior(db, operationId);
+  const previousRejection = await db
+    .selectFrom("source_change_rejections")
+    .select(["operation_payload", "original_message_at_exact", "reason"])
+    .where("id", "=", operationId)
+    .executeTakeFirst();
+  if (previous !== undefined && previousRejection !== undefined) {
+    return { kind: "operation_conflict" };
+  }
   if (previous !== undefined) {
     return previous.operation_payload === payload &&
       previous.original_message_at_exact === originalMessageAtExact
@@ -189,6 +197,12 @@ export async function commitConditionalSourceChange(
           sourceRefId: previous.result_ref_id,
           invalidatedMemories: previous.invalidated_memories,
         }
+      : { kind: "operation_conflict" };
+  }
+  if (previousRejection !== undefined) {
+    return previousRejection.operation_payload === payload &&
+      previousRejection.original_message_at_exact === originalMessageAtExact
+      ? { kind: previousRejection.reason }
       : { kind: "operation_conflict" };
   }
 
@@ -202,6 +216,14 @@ export async function commitConditionalSourceChange(
         .where("generation", "=", workerFence)
         .executeTakeFirst();
       const committed = await readPrior(trx, operationId);
+      const rejected = await trx
+        .selectFrom("source_change_rejections")
+        .select(["operation_payload", "original_message_at_exact", "reason"])
+        .where("id", "=", operationId)
+        .executeTakeFirst();
+      if (committed !== undefined && rejected !== undefined) {
+        return { kind: "operation_conflict" };
+      }
       if (committed !== undefined) {
         return committed.operation_payload === payload &&
           committed.original_message_at_exact === originalMessageAtExact
@@ -211,6 +233,12 @@ export async function commitConditionalSourceChange(
               sourceRefId: committed.result_ref_id,
               invalidatedMemories: committed.invalidated_memories,
             }
+          : { kind: "operation_conflict" };
+      }
+      if (rejected !== undefined) {
+        return rejected.operation_payload === payload &&
+          rejected.original_message_at_exact === originalMessageAtExact
+          ? { kind: rejected.reason }
           : { kind: "operation_conflict" };
       }
       if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
@@ -232,25 +260,54 @@ export async function commitConditionalSourceChange(
         .where("parent_key", "=", parentKey)
         .executeTakeFirst();
       if ((parent?.generation ?? 0) !== expectedParentGeneration) {
+        if ((parent?.generation ?? 0) > expectedParentGeneration) {
+          await trx
+            .insertInto("source_change_rejections")
+            .values({
+              id: operationId,
+              operation_payload: payload,
+              original_message_at_exact: originalMessageAtExact,
+              reason: "head_conflict",
+              created_at: observedAt,
+            })
+            .execute();
+        }
         return { kind: "head_conflict" };
       }
-      if (parent?.status === "deleted") return { kind: "parent_deleted" };
-      if (
-        kind === "upsert" &&
-        originalMessageAt !== null &&
-        parent?.original_message_at !== null &&
-        parent?.original_message_at !== undefined &&
-        parent.original_message_at !== originalMessageAt
-      ) {
-        return { kind: "source_time_conflict" };
+      if (parent?.status === "deleted") {
+        await trx
+          .insertInto("source_change_rejections")
+          .values({
+            id: operationId,
+            operation_payload: payload,
+            original_message_at_exact: originalMessageAtExact,
+            reason: "parent_deleted",
+            created_at: observedAt,
+          })
+          .execute();
+        return { kind: "parent_deleted" };
       }
       if (
         kind === "upsert" &&
-        originalMessageAtExact !== null &&
-        parent?.original_message_at_exact !== null &&
-        parent?.original_message_at_exact !== undefined &&
-        parent.original_message_at_exact !== originalMessageAtExact
+        ((originalMessageAt !== null &&
+          parent?.original_message_at !== null &&
+          parent?.original_message_at !== undefined &&
+          parent.original_message_at !== originalMessageAt) ||
+          (originalMessageAtExact !== null &&
+            parent?.original_message_at_exact !== null &&
+            parent?.original_message_at_exact !== undefined &&
+            parent.original_message_at_exact !== originalMessageAtExact))
       ) {
+        await trx
+          .insertInto("source_change_rejections")
+          .values({
+            id: operationId,
+            operation_payload: payload,
+            original_message_at_exact: originalMessageAtExact,
+            reason: "source_time_conflict",
+            created_at: observedAt,
+          })
+          .execute();
         return { kind: "source_time_conflict" };
       }
       let partHead: { current_source_ref_id: string } | undefined;
@@ -261,6 +318,16 @@ export async function commitConditionalSourceChange(
           .where("message_key", "=", partKey)
           .executeTakeFirst();
         if ((partHead?.current_source_ref_id ?? null) !== expectedPart) {
+          await trx
+            .insertInto("source_change_rejections")
+            .values({
+              id: operationId,
+              operation_payload: payload,
+              original_message_at_exact: originalMessageAtExact,
+              reason: "head_conflict",
+              created_at: observedAt,
+            })
+            .execute();
           return { kind: "head_conflict" };
         }
       }
