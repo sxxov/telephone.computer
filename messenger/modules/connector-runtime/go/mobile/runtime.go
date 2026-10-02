@@ -162,6 +162,13 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	switch network {
 	case "whatsapp":
 		whatsAppSource = newNativeWhatsAppConnector()
+		whatsAppSource.Config.DisplaynameTemplate = `{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)`
+		whatsAppSource.Config.OSName = "Telephone Computer"
+		whatsAppSource.Config.BrowserName = "unknown"
+		whatsAppSource.Config.InitialAutoReconnect = true
+		if err := whatsAppSource.Config.PostProcess(); err != nil {
+			return nil, errors.New("WhatsApp connector configuration unavailable")
+		}
 		source = whatsAppSource
 	case "facebook_messenger":
 		source = &connector.MetaConnector{}

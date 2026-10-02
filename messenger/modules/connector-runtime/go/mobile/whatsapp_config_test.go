@@ -1,0 +1,116 @@
+package mobile
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/whatsmeow/types"
+)
+
+const whatsappDisplaynameTemplate = `{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)`
+
+func TestWhatsAppZeroConfigDisplaynamePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("zero-value WhatsApp config unexpectedly formatted a display name")
+		}
+	}()
+
+	var config wa.Config
+	config.FormatDisplayname(types.JID{}, "", types.ContactInfo{})
+}
+
+func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	config := runtime.whatsAppSource.Config
+	if config.DisplaynameTemplate != whatsappDisplaynameTemplate ||
+		config.OSName != "Telephone Computer" || config.BrowserName != "unknown" ||
+		!config.InitialAutoReconnect {
+		t.Fatalf("WhatsApp runtime configuration = %+v", config)
+	}
+	if got := config.FormatDisplayname(types.JID{}, "", types.ContactInfo{PushName: "Synthetic contact"}); got != "Synthetic contact (WA)" {
+		t.Fatalf("configured display name = %q", got)
+	}
+
+	if runtime.bridge.Config.Backfill.Enabled || runtime.bridge.Config.Backfill.Queue.AnyEnabled() {
+		t.Fatal("WhatsApp bridge unexpectedly enabled backfill")
+	}
+	history := config.HistorySync
+	if history.MaxInitialConversations != 0 || history.RequestFullSync || history.FullSyncConfig.DaysLimit != 0 ||
+		history.FullSyncConfig.SizeLimit != 0 || history.FullSyncConfig.StorageQuota != 0 ||
+		history.MediaRequests.AutoRequestMedia || history.BackwardsOnDemand {
+		t.Fatalf("WhatsApp history configuration unexpectedly enabled work: %+v", history)
+	}
+	if err := config.PostProcess(); err != nil {
+		t.Fatalf("configured WhatsApp display-name template was not processed: %v", err)
+	}
+}
+
+func TestWhatsAppConfigPostProcessRejectsInvalidDisplaynameTemplate(t *testing.T) {
+	config := wa.Config{DisplaynameTemplate: "{{"}
+	if err := config.PostProcess(); err == nil {
+		t.Fatal("invalid display-name template was accepted")
+	}
+}
+
+func TestWhatsAppSavedLoginReopensOfflineWithReconnectAndFreshPairingGuard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Open("whatsapp", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := loadOfflineWhatsAppLogin(t, first, "60000000000")
+	firstClient, ok := login.Client.(*wa.WhatsAppClient)
+	if !ok || firstClient.Client == nil || !firstClient.Client.InitialAutoReconnect {
+		t.Fatalf("offline WhatsApp client did not receive initial reconnect configuration: %T", login.Client)
+	}
+	if firstClient.Client.IsLoggedIn() || firstClient.Client.IsConnected() {
+		t.Fatal("offline fixture unexpectedly has live WhatsApp authentication or transport")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := Open("whatsapp", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := reopened.Close(); err != nil {
+			t.Errorf("close reopened WhatsApp runtime: %v", err)
+		}
+	})
+	var accounts linkedAccountPage
+	encoded, err := reopened.ListLinkedAccounts(reopened.connectionID, reopened.generation, "", 10)
+	decodeErr := json.Unmarshal([]byte(encoded), &accounts)
+	if err != nil || decodeErr != nil || len(accounts.Accounts) != 1 || accounts.Accounts[0].AccountID != "60000000000" {
+		t.Fatalf("saved offline WhatsApp login was not restored: queryErr=%v decodeErr=%t accountCount=%d", err, decodeErr != nil, len(accounts.Accounts))
+	}
+	restored := reopened.bridge.GetCachedUserLoginByID(login.ID)
+	if restored == nil {
+		t.Fatal("saved WhatsApp login was absent from the reopened bridge cache")
+	}
+	restoredClient, ok := restored.Client.(*wa.WhatsAppClient)
+	if !ok || restoredClient.Client == nil || !restoredClient.Client.InitialAutoReconnect ||
+		restoredClient.Client.IsLoggedIn() || restoredClient.Client.IsConnected() {
+		t.Fatalf("reopened WhatsApp client state is not configured and offline: %T", restored.Client)
+	}
+	if _, err := reopened.StartWhatsAppPhoneLogin(reopened.connectionID, reopened.generation); err == nil || err.Error() != "WhatsApp account relinking requires review" {
+		t.Fatalf("fresh pairing did not preserve the saved-account guard: %v", err)
+	}
+}
+
+func TestWhatsAppConfigUsesPublicConnectorMetadata(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	_, data, _ := runtime.whatsAppSource.GetConfig()
+	config, ok := data.(*wa.Config)
+	if !ok || config != &runtime.whatsAppSource.Config || config.DisplaynameTemplate != whatsappDisplaynameTemplate {
+		t.Fatalf("WhatsApp connector config metadata = %T", data)
+	}
+}
