@@ -66,6 +66,9 @@ export default function App() {
   const [localGroupsUnavailable, setLocalGroupsUnavailable] = useState(false);
   const [connectorStatus, setConnectorStatus] = useState("");
   const [inventoryStatus, setInventoryStatus] = useState("Opening connections");
+  const [whatsAppInventory, setWhatsAppInventory] = useState<
+    "loading" | "ready" | "unavailable"
+  >("loading");
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginActive, setLoginActive] = useState(false);
   const [phoneRequired, setPhoneRequired] = useState(false);
@@ -202,6 +205,7 @@ export default function App() {
     setAccountCursors([]);
     setLoadingAccounts(null);
     setInventoryStatus("Opening connections");
+    setWhatsAppInventory("loading");
     void (async () => {
       const unavailable: string[] = [];
       for (const network of [
@@ -222,6 +226,7 @@ export default function App() {
               }),
             ),
           ]);
+          if (network === "whatsapp") setWhatsAppInventory("ready");
           if (page.nextAfterAccountId !== undefined) {
             setAccountCursors((current: r<typeof accountCursors>) => [
               ...current,
@@ -229,6 +234,8 @@ export default function App() {
             ]);
           }
         } catch {
+          if (network === "whatsapp" && inventoryRun.current === run)
+            setWhatsAppInventory("unavailable");
           unavailable.push(network);
         }
       }
@@ -290,6 +297,11 @@ export default function App() {
     }
   }
 
+  const hasSavedWhatsAppAccount = accounts.some(
+    (account: r<LinkedLocalAccount>) =>
+      account.connection.network === "whatsapp",
+  );
+
   const homeProps = {
     groups: localGroups,
     groupsUnavailable: localGroupsUnavailable,
@@ -335,17 +347,33 @@ export default function App() {
             {connectorStatus !== "" && (
               <Text style={styles.status}>{connectorStatus}</Text>
             )}
-            {metaNetwork === null && !loginActive && (
-              <Pressable
-                disabled={loginBusy}
-                onPress={() => void startWhatsAppLogin()}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>
-                  Link WhatsApp with a phone code
-                </Text>
-              </Pressable>
+            {whatsAppInventory === "loading" && (
+              <Text style={styles.status}>Checking saved WhatsApp account</Text>
             )}
+            {whatsAppInventory === "unavailable" && (
+              <Text style={styles.status}>
+                Could not check saved WhatsApp account
+              </Text>
+            )}
+            {whatsAppInventory === "ready" && hasSavedWhatsAppAccount && (
+              <Text style={styles.status}>
+                WhatsApp account saved on this device
+              </Text>
+            )}
+            {metaNetwork === null &&
+              !loginActive &&
+              whatsAppInventory === "ready" &&
+              !hasSavedWhatsAppAccount && (
+                <Pressable
+                  disabled={loginBusy}
+                  onPress={() => void startWhatsAppLogin()}
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>
+                    Link WhatsApp with a phone code
+                  </Text>
+                </Pressable>
+              )}
             {phoneRequired && (
               <>
                 <TextInput
