@@ -7,16 +7,26 @@ Updated 2026-10-03, Asia/Kuala_Lumpur. This is a guide to the implemented test s
 Run from the repository root:
 
 ```sh
-bun run test
-bun run lint
-bun run typecheck
-bun run typecheck:mobile
-bun run format:check
+bun --no-env-file run test
+bun --no-env-file run lint
+bun --no-env-file run typecheck
+bun --no-env-file run typecheck:mobile
+bun --no-env-file run format:check
 ```
 
 The root `test` script explicitly lists its files and does not include the paid OpenAI runner. Use that script for the full local suite. These tests use synthetic fixtures, disposable local databases and fake transports; they do not send source messages or prove hosted-service behavior.
 
-## Current bounded local context checkpoint — Plan035
+## Current owner-context transport checkpoint — Plan036
+
+[Plan036](036-owner-context-read-transport.md#execution-evidence) is implemented and senior-reviewed: separate context-read tickets/calls on the existing reservation, control014 durable finite authority/debits, actual worker TLS request path, and device responder with pre/post cookie/link fences. Raw results remain transient and `local_partial`; this is not a product caller, source-current oracle, job, provider dispatch or terminal ACK.
+
+An isolated official Bun1.4.2 candidate passes worker **10/290**, real authenticated TLS integration **18/573**, control/physical migration **36/1,111**, required lint/root/mobile types/format/builds, lint **6/192**, and built backend/worker SIGTERM/expiry smoke **2/28**. Its one frozen canonical run is **591 passes, one unchanged C88 failure, 7,019 assertions across82 files**. It was not retried. The clean Bun1.3.9 listener-stop reproduction and upstream fix evidence are in [the runtime note](../research/2026-10-03T02-28-10.bun-websocket-stop-lifetime.md); the principal-approved `packageManager` pin is applied as1.4.2. This is version metadata, not a global install. Post-edit validation uses the exact isolated official1.4.2 executable, narrowly scoped PATH and child `process.execPath`; static/build gates and focused worker/TLS/built smoke **30/891** pass. The pre-pin frozen canonical result is preserved without another whole run; libSQL contention remains open. The 15 fresh parser measurements are recorded in Plan036 without claiming exact frame allocation.
+
+A disposable signed iOS26.5 harness proves actual React Native WSS Authorization-header delivery, nonce echo, no Cookie, and wrong-token/untrusted-certificate/wrong-host rejection. The actual native runtime reports zero linked accounts and rejects preparation/context reads for the unlinked fixture. It performs no source login, pairing or message transmission. Mocked positive source reads in the TLS composition remain separate from this native negative evidence. The exact disposable simulator, scoped test CA, private keys and token configuration were removed. The normal Release app rebuilt/installed/launched as PID26860; read-only metadata is native schema/compat12/12, zero logins and upload batches in all three databases. The Mac is locked, so a fresh normal GUI observation is pending.
+
+[Plan037](037-bounded-shared-local-context-tools.md) has principal approval for **offset/date/date-range only**, subject to incorporated before-code refinements and senior review. Search remains deferred, preserving ordinary short Chinese terms as an open design requirement. Source chronology, genuine linked reads, complete inference coverage, funding/work seals, common suggestion production, terminal ACK, C88 and I13 production replacement remain gates. No owner decision blocks independent approved work; no provider/source/cloud/Fly/Android action or spending occurred.
+
+## Historical bounded local context checkpoint — Plan035
 
 [Plan035](035-bounded-owner-chat-context.md#execution-and-evidence--2026-10-03-0056-08) is implemented and senior-reviewed. Strict `ids`/`local_neighbors` contracts, indexed native schema012 reads, bounded JSON and the actual Expo/native/TypeScript wrapper are present. Results are `local_partial` in observation order, with explicit missing/deleted/ambiguous/unavailable/changed outcomes. They do not prove source chronology, full history, fresh source authority or complete inference coverage.
 

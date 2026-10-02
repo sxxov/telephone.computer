@@ -19,7 +19,14 @@ import {
   ReserveIngestResult,
   IssueIngestTicket,
   IssueIngestTicketResult,
+  IssueContextTicket,
+  IssueContextTicketResult,
 } from "@telephone/contracts/control";
+import {
+  ContextCallIdentity,
+  ContextCallAuthorization,
+} from "@telephone/contracts/context";
+import { IngestDenial } from "@telephone/contracts/ingest";
 import { fetch as streamFetch } from "expo/fetch";
 import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
@@ -27,10 +34,56 @@ export interface CookieClient {
   getCookie(): Promise<string>;
 }
 
+async function readControlBody(
+  response: r<Pick<Response, "body">>,
+  limit: number,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (reader === undefined) throw new Error("Control response unavailable");
+  const abort = (): void => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    const bytes = new Uint8Array(limit);
+    let length = 0;
+    for (;;) {
+      if (signal.aborted || !isCurrent())
+        throw new Error("Control request cancelled");
+      const chunk = await reader.read();
+      if (signal.aborted || !isCurrent())
+        throw new Error("Control request cancelled");
+      if (chunk.done) break;
+      if (chunk.value.byteLength > bytes.byteLength - length)
+        throw new Error("Control response exceeds bound");
+      bytes.set(chunk.value, length);
+      length += chunk.value.byteLength;
+    }
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        bytes.subarray(0, length),
+      ),
+    );
+  } finally {
+    signal.removeEventListener("abort", abort);
+    try {
+      await reader.cancel();
+    } finally {
+      reader.releaseLock();
+    }
+  }
+}
+
 async function ingestPost(
   client: r<CookieClient>,
   origin: string,
-  path: "/v1/ingest/reservations" | "/v1/ingest/tickets",
+  path:
+    | "/v1/ingest/reservations"
+    | "/v1/ingest/tickets"
+    | "/v1/ingest/context-tickets"
+    | "/v1/ingest/context-check",
   body: string,
   signal: r<AbortSignal>,
   isCurrent: r<() => boolean>,
@@ -53,7 +106,6 @@ async function ingestPost(
   const abort = (): void => controller.abort();
   signal.addEventListener("abort", abort, { once: true });
   if (signal.aborted) controller.abort();
-  let reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>> | undefined;
   try {
     const cookie = await client.getCookie();
     if (signal.aborted || !isCurrent())
@@ -66,28 +118,18 @@ async function ingestPost(
       body,
       signal: controller.signal,
     });
-    if (signal.aborted || !isCurrent())
-      throw new Error("Control request cancelled");
-    reader = response.body?.getReader();
-    if (reader === undefined) throw new Error("Ingest response unavailable");
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    let encoded = "";
-    let bytes = 0;
-    for (;;) {
-      const chunk = await reader.read();
-      if (signal.aborted || !isCurrent())
-        throw new Error("Control request cancelled");
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > 32768) throw new Error("Ingest response exceeds bound");
-      encoded += decoder.decode(chunk.value, { stream: true });
-    }
-    encoded += decoder.decode();
-    return { status: response.status, payload: JSON.parse(encoded) };
+    return {
+      status: response.status,
+      payload: await readControlBody(
+        response,
+        32768,
+        controller.signal,
+        isCurrent,
+      ),
+    };
   } finally {
     controller.abort();
     signal.removeEventListener("abort", abort);
-    await reader?.cancel();
   }
 }
 
@@ -162,6 +204,75 @@ export async function issuePaidChatUploadTicket(
     !(response.status === 503 && result.kind === "reservation_unavailable")
   )
     throw new Error("Control ticket response mismatch");
+  return result;
+}
+
+export async function issueOwnerContextTicket(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<IssueContextTicket>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<IssueContextTicketResult> {
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/context-tickets",
+    JSON.stringify(IssueContextTicket.assert(input)),
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Context request cancelled");
+  if (response.status === 401) {
+    ControlWriteError.assert(response.payload);
+    throw new Error("Account session changed");
+  }
+  const result = IssueContextTicketResult.assert(response.payload);
+  const status =
+    result.kind === "ticket"
+      ? 200
+      : result.kind === "not_authorized"
+        ? 403
+        : 409;
+  if (
+    response.status !== status &&
+    !(response.status === 503 && result.kind === "reservation_unavailable")
+  )
+    throw new Error("Control context ticket response mismatch");
+  return result;
+}
+
+export async function checkOwnerContextCall(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<ContextCallIdentity>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<ContextCallAuthorization | IngestDenial> {
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/context-check",
+    JSON.stringify(ContextCallIdentity.assert(input)),
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Context request cancelled");
+  if (response.status === 401) {
+    ControlWriteError.assert(response.payload);
+    throw new Error("Account session changed");
+  }
+  const result = ContextCallAuthorization.or(IngestDenial).assert(
+    response.payload,
+  );
+  if (
+    response.status !==
+      (result.kind === "context_call_authorized" ? 200 : 403) &&
+    !(response.status === 503 && result.kind === "reservation_unavailable")
+  )
+    throw new Error("Control context check response mismatch");
   return result;
 }
 
@@ -321,13 +432,15 @@ export async function readControlMe(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401) {
-    ControlReadError.assert(await response.json());
+    ControlReadError.assert(
+      await readControlBody(response, 8192, signal, isCurrent),
+    );
     if (signal.aborted || !isCurrent())
       throw new Error("Control request cancelled");
     return null;
   }
   if (!response.ok) throw new Error("Control account request failed");
-  const payload: unknown = await response.json();
+  const payload = await readControlBody(response, 8192, signal, isCurrent);
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   return ControlMe.assert(payload);

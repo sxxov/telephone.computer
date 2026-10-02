@@ -13,6 +13,7 @@ import { controlSourceLinksMigration } from "../migrations/control/010-source-li
 import { controlSourceCacheRejectionMigration } from "../migrations/control/011-source-cache-rejection.js";
 import { controlIngestReservationsMigration } from "../migrations/control/012-ingest-reservations.js";
 import { controlSourceCacheRevisionMigration } from "../migrations/control/013-source-cache-revision.js";
+import { controlContextReadGrantsMigration } from "../migrations/control/014-context-read-grants.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -76,6 +77,7 @@ export async function migrateControl(
           "011-source-cache-rejection": controlSourceCacheRejectionMigration,
           "012-ingest-reservations": controlIngestReservationsMigration,
           "013-source-cache-revision": controlSourceCacheRevisionMigration,
+          "014-context-read-grants": controlContextReadGrantsMigration,
         };
       },
     },

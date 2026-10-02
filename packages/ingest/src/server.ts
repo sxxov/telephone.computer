@@ -14,14 +14,33 @@ import {
   MAX_SOURCE_ORIGINAL_RESULT_BYTES,
   OriginalMemberResult,
   receivedGrantKey,
+  receivedScopeKey,
   receivedDeclarationKey,
 } from "@telephone/contracts/ingest";
+import {
+  ContextSocketAuthority,
+  ContextCallAuthorization,
+  ContextCallSettlement,
+  ContextClientFrame,
+  ContextServerFrame,
+  ContextSocketSelection,
+  LocalOwnerContextQuery,
+  assertLocalContextResult,
+  sameLocalContextChat,
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_RESULT_BYTES,
+  MAX_CONTEXT_CALL_MS,
+  MAX_CONTEXT_CALLS,
+  type ContextSocketGrant,
+  type LocalOwnerContextResult,
+  type LocalContextSource,
+} from "@telephone/contracts/context";
 import { ingestResourceKey } from "@telephone/contracts/control";
 import type { Database } from "bun:sqlite";
 import type { ServerWebSocket } from "bun";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { timingSafeEqual } from "node:crypto";
+import { timingSafeEqual, createHash } from "node:crypto";
 
 import type { IngestConfig } from "./config.js";
 import { AuthenticatedScratch } from "./chat-leases.js";
@@ -36,7 +55,8 @@ export type IngestRequest = (
   options: re<RequestInit>,
 ) => Promise<Response>;
 
-interface SocketState {
+interface UploadSocketState {
+  purpose: "upload";
   grant: IngestSocketGrant;
   deadline: number;
   timer: ReturnType<typeof setTimeout> | null;
@@ -45,6 +65,37 @@ interface SocketState {
   admission: StageAdmission | null;
   stageDeadline: number;
 }
+
+interface ContextPending {
+  callId: string;
+  ordinal: number | null;
+  deadline: number;
+  deadlineToken: string;
+  requestDigest: string;
+  controller: AbortController;
+  reply: ReturnType<typeof Promise.withResolvers<ContextClientFrame>>;
+  responded: boolean;
+  tasks: Set<Promise<void>>;
+}
+interface ContextSocketState {
+  purpose: "context";
+  grant: ContextSocketGrant;
+  deadline: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  ready: boolean;
+  readiness: ReturnType<typeof Promise.withResolvers<void>>;
+  ending: boolean;
+  pending: ContextPending | null;
+  shutdown: Promise<void> | null;
+  tasks: Set<Promise<void>>;
+}
+type SocketState = UploadSocketState | ContextSocketState;
+export type ContextOwnedResult =
+  | {
+      kind: "local_partial";
+      result: Extract<LocalOwnerContextResult, { status: "ok" }>;
+    }
+  | { kind: "unavailable" | "cancelled" };
 
 async function readJSON(
   source: re<Request | Response>,
@@ -207,7 +258,7 @@ export function createIngestServer(
       socket.close(1013);
   };
 
-  const checkSocket = async (state: r<SocketState>): Promise<boolean> => {
+  const checkSocket = async (state: r<UploadSocketState>): Promise<boolean> => {
     if (!live(state)) return false;
     const result = IngestSocketGrant.or(IngestDenial).assert(
       await rpc("socket", {
@@ -392,6 +443,401 @@ export function createIngestServer(
     void run().then(task.resolve, task.reject);
   };
 
+  const contextTasks = new Set<Promise<void>>();
+  const contextControllers = new Set<AbortController>();
+  const contextSockets = new Map<string, ServerWebSocket<SocketState>>();
+  const contextRequests = new Set<Promise<void>>();
+
+  const contextRPC = async (
+    path: string,
+    body: re<Record<string, unknown>>,
+    deadline: number,
+    signal?: r<AbortSignal>,
+    owned?: wr<Set<Promise<void>>>,
+  ): Promise<unknown> => {
+    const encoded = JSON.stringify(body);
+    if (Buffer.byteLength(encoded, "utf8") > 4096)
+      throw new Error("Context control metadata exceeds limit");
+    const drain = Promise.withResolvers<void>();
+    contextTasks.add(drain.promise);
+    owned?.add(drain.promise);
+    const controller = new AbortController();
+    contextControllers.add(controller);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const abort = (): void => {
+      controller.abort();
+      void reader?.cancel().catch(() => {});
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    const run = async (): Promise<unknown> => {
+      try {
+        if (controller.signal.aborted || performance.now() >= deadline)
+          throw new Error("Context control expired");
+        const response = await request(
+          `${fixed.controlOrigin}/internal/ingest/context-${path}`,
+          {
+            method: "POST",
+            redirect: "error",
+            cache: "no-store",
+            signal: controller.signal,
+            headers: {
+              Authorization: `Bearer ${fixed.credential}`,
+              "Content-Type": "application/json",
+            },
+            body: encoded,
+          },
+        );
+        reader = response.body?.getReader();
+        if (reader === undefined) throw new Error("Missing context metadata");
+        const bytes = new Uint8Array(16384);
+        let length = 0;
+        while (true) {
+          if (controller.signal.aborted || performance.now() >= deadline)
+            throw new Error("Context control expired");
+          const part = await reader.read();
+          if (part.done) break;
+          if (part.value.byteLength > bytes.byteLength - length)
+            throw new Error("Context metadata exceeds limit");
+          bytes.set(part.value, length);
+          length += part.value.byteLength;
+        }
+        if (controller.signal.aborted || performance.now() >= deadline)
+          throw new Error("Context control expired");
+        const decoded: unknown = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(
+            bytes.subarray(0, length),
+          ),
+        );
+        return response.status === 200 ? decoded : IngestDenial.assert(decoded);
+      } finally {
+        try {
+          await reader?.cancel();
+        } finally {
+          reader?.releaseLock();
+          signal?.removeEventListener("abort", abort);
+          contextControllers.delete(controller);
+          contextTasks.delete(drain.promise);
+          owned?.delete(drain.promise);
+          drain.resolve();
+        }
+      }
+    };
+    const work = run();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let rejectAbort: (() => void) | undefined;
+    const expired = new Promise<never>(
+      (
+        _resolve: r<(value: never) => void>,
+        reject: r<(reason: unknown) => void>,
+      ) => {
+        rejectAbort = (): void => {
+          abort();
+          reject(new Error("Context control expired"));
+        };
+        controller.signal.addEventListener(
+          "abort",
+          () => reject(new Error("Context control cancelled")),
+          { once: true },
+        );
+        timer = setTimeout(
+          rejectAbort,
+          Math.max(1, deadline - performance.now()),
+        );
+      },
+    );
+    try {
+      return await Promise.race([work, expired]);
+    } finally {
+      clearTimeout(timer);
+      if (performance.now() >= deadline || signal?.aborted) abort();
+    }
+  };
+
+  const contextKey = (grantId: string, socketId: string): string =>
+    JSON.stringify([grantId, socketId]);
+  const contextSend = (
+    socket: wr<ServerWebSocket<SocketState>>,
+    frame: r<ContextServerFrame>,
+  ): boolean => {
+    if (closed || socket.data.purpose !== "context" || socket.data.ending)
+      return false;
+    const encoded = JSON.stringify(ContextServerFrame.assert(frame));
+    if (Buffer.byteLength(encoded, "utf8") > MAX_CONTEXT_CALL_BYTES)
+      return false;
+    return socket.send(encoded) > 0;
+  };
+
+  const endContext = (
+    socket: wr<ServerWebSocket<SocketState>>,
+  ): Promise<void> => {
+    const state = socket.data;
+    if (state.purpose !== "context") return Promise.resolve();
+    if (state.shutdown !== null) return state.shutdown;
+    state.ending = true;
+    state.ready = false;
+    state.pending?.controller.abort();
+    contextSockets.delete(
+      contextKey(state.grant.grantId, state.grant.socketId),
+    );
+    state.shutdown = (async (): Promise<void> => {
+      try {
+        await contextRPC(
+          "close",
+          {
+            kind: "close_socket",
+            grantId: state.grant.grantId,
+            socketId: state.grant.socketId,
+          },
+          performance.now() + MAX_CONTEXT_CALL_MS,
+          undefined,
+          state.tasks,
+        );
+      } catch {
+        /* Exact authority remains fail-closed until its persisted expiry. */
+      }
+    })();
+    return state.shutdown;
+  };
+
+  const requestOwnerContext = async (
+    proposed: r<ContextSocketSelection>,
+    supplied: r<LocalOwnerContextQuery>,
+    signal: r<AbortSignal>,
+  ): Promise<ContextOwnedResult> => {
+    const selected = ContextSocketSelection.assert(
+      JSON.parse(JSON.stringify(proposed)),
+    );
+    const query = LocalOwnerContextQuery.assert(
+      JSON.parse(JSON.stringify(supplied)),
+    );
+    const socket = contextSockets.get(
+      contextKey(selected.grantId, selected.socketId),
+    );
+    if (socket === undefined || socket.data.purpose !== "context")
+      return { kind: "unavailable" };
+    const state = socket.data;
+    const scope = state.grant.scope;
+    if (
+      !live(state) ||
+      state.ending ||
+      state.pending !== null ||
+      signal.aborted ||
+      receivedScopeKey(scope) !== receivedScopeKey(selected.scope) ||
+      scope.chat.network !== "whatsapp" ||
+      query.connectionId !== scope.connectionId ||
+      query.generation !== scope.connectionGeneration ||
+      query.accountId !== scope.chat.accountId ||
+      !sameLocalContextChat(query.chat, scope.chat) ||
+      (query.kind === "ids"
+        ? query.sources.some(
+            (source: r<LocalContextSource>) =>
+              !sameLocalContextChat(source.chat, scope.chat),
+          )
+        : !sameLocalContextChat(query.anchor.chat, scope.chat))
+    )
+      return { kind: signal.aborted ? "cancelled" : "unavailable" };
+    const drain = Promise.withResolvers<void>();
+    contextRequests.add(drain.promise);
+    const reply = Promise.withResolvers<ContextClientFrame>();
+    const pending: ContextPending = {
+      callId: crypto.randomUUID(),
+      ordinal: null,
+      deadline: Math.min(
+        performance.now() + MAX_CONTEXT_CALL_MS,
+        state.deadline,
+        reservationDeadline,
+      ),
+      deadlineToken: crypto.randomUUID(),
+      requestDigest: createHash("sha256")
+        .update(JSON.stringify(query))
+        .digest("hex"),
+      controller: new AbortController(),
+      reply,
+      responded: false,
+      tasks: new Set<Promise<void>>(),
+    };
+    state.pending = pending;
+    const abort = (): void => pending.controller.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const interrupted = new Promise<never>(
+      (
+        _resolve: r<(value: never) => void>,
+        reject: r<(reason: unknown) => void>,
+      ) => {
+        pending.controller.signal.addEventListener(
+          "abort",
+          () => reject(new Error("Context read cancelled")),
+          { once: true },
+        );
+      },
+    );
+    // Attach the rejection handler before an already-aborted caller can interrupt the operation.
+    void interrupted.catch(() => {});
+    const armExpiry = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(
+        () => pending.controller.abort(),
+        Math.max(1, pending.deadline - performance.now()),
+      );
+    };
+    armExpiry();
+    let accepted = false;
+    const current = (): boolean =>
+      live(state) &&
+      !state.ending &&
+      state.pending === pending &&
+      !pending.controller.signal.aborted &&
+      performance.now() < pending.deadline;
+    const identity = {
+      grantId: state.grant.grantId,
+      socketId: state.grant.socketId,
+      callId: pending.callId,
+    };
+    try {
+      if (!state.ready)
+        await Promise.race([state.readiness.promise, interrupted]);
+      if (!current() || !state.ready) return { kind: "unavailable" };
+      const socketStart = performance.now();
+      const socketAuthority = ContextSocketAuthority.or(IngestDenial).assert(
+        await contextRPC(
+          "socket",
+          { grantId: identity.grantId, socketId: identity.socketId },
+          pending.deadline,
+          pending.controller.signal,
+          pending.tasks,
+        ),
+      );
+      if (
+        socketAuthority.kind !== "context_authorized" ||
+        receivedGrantKey(socketAuthority.grant) !==
+          receivedGrantKey(state.grant)
+      )
+        return { kind: "unavailable" };
+      pending.deadline = Math.min(
+        pending.deadline,
+        socketStart + socketAuthority.remainingMs,
+      );
+      state.deadline = Math.min(
+        state.deadline,
+        socketStart + socketAuthority.remainingMs,
+      );
+      armExpiry();
+      if (!current()) return { kind: "unavailable" };
+      const provisional: Extract<ContextServerFrame, { kind: "context_call" }> =
+        {
+          version: 1,
+          kind: "context_call",
+          ...identity,
+          ordinal: MAX_CONTEXT_CALLS,
+          requestDigest: pending.requestDigest,
+          deadlineToken: pending.deadlineToken,
+          remainingMs: MAX_CONTEXT_CALL_MS,
+          query,
+        };
+      const requestEnvelopeBytes = Buffer.byteLength(
+        JSON.stringify(provisional),
+        "utf8",
+      );
+      if (requestEnvelopeBytes > MAX_CONTEXT_CALL_BYTES)
+        return { kind: "unavailable" };
+      const authorizationStart = performance.now();
+      const authorization = ContextCallAuthorization.or(IngestDenial).assert(
+        await contextRPC(
+          "call",
+          { ...identity, requestEnvelopeBytes },
+          pending.deadline,
+          pending.controller.signal,
+          pending.tasks,
+        ),
+      );
+      if (
+        authorization.kind !== "context_call_authorized" ||
+        authorization.grantId !== identity.grantId ||
+        authorization.socketId !== identity.socketId ||
+        authorization.callId !== identity.callId ||
+        receivedGrantKey(authorization.grant) !== receivedGrantKey(state.grant)
+      )
+        return { kind: "unavailable" };
+      pending.ordinal = authorization.ordinal;
+      pending.deadline = Math.min(
+        pending.deadline,
+        authorizationStart + authorization.remainingMs,
+      );
+      const remainingMs = Math.floor(pending.deadline - performance.now());
+      if (
+        !current() ||
+        remainingMs <= 0 ||
+        !contextSend(socket, {
+          ...provisional,
+          kind: "context_call",
+          ordinal: authorization.ordinal,
+          remainingMs,
+        })
+      )
+        return { kind: "unavailable" };
+      armExpiry();
+      const frame = await Promise.race([reply.promise, interrupted]);
+      if (!current() || frame.kind !== "context_result")
+        return { kind: "unavailable" };
+      const result = assertLocalContextResult(
+        scope.chat.network,
+        query,
+        frame.result,
+      );
+      if (result.status !== "ok") return { kind: "unavailable" };
+      const settleStart = performance.now();
+      const settlement = ContextCallSettlement.or(IngestDenial).assert(
+        await contextRPC(
+          "recheck",
+          { ...identity, ordinal: pending.ordinal },
+          pending.deadline,
+          pending.controller.signal,
+          pending.tasks,
+        ),
+      );
+      if (
+        settlement.kind !== "context_settled" ||
+        settlement.grantId !== identity.grantId ||
+        settlement.socketId !== identity.socketId ||
+        settlement.callId !== identity.callId ||
+        settlement.ordinal !== pending.ordinal ||
+        receivedGrantKey(settlement.grant) !== receivedGrantKey(state.grant)
+      )
+        return { kind: "unavailable" };
+      pending.deadline = Math.min(
+        pending.deadline,
+        settleStart + settlement.remainingMs,
+      );
+      if (!current()) return { kind: "unavailable" };
+      accepted = true;
+      return { kind: "local_partial", result };
+    } catch {
+      return { kind: signal.aborted ? "cancelled" : "unavailable" };
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (!accepted) {
+        if (pending.ordinal !== null && !closed && !state.ending)
+          contextSend(socket, {
+            version: 1,
+            kind: "context_cancel",
+            ...identity,
+            ordinal: pending.ordinal,
+          });
+        pending.controller.abort();
+        socket.close(1000);
+        await endContext(socket);
+      }
+      // Wrapper timeouts do not release the slot while an actual RPC/reader is unsettled.
+      await Promise.allSettled([...pending.tasks, ...state.tasks]);
+      if (state.pending === pending) state.pending = null;
+      contextRequests.delete(drain.promise);
+      drain.resolve();
+    }
+  };
+
   const server = Bun.serve<SocketState>({
     hostname: "0.0.0.0",
     port: fixed.port,
@@ -452,7 +898,8 @@ export function createIngestServer(
         }
         if (
           incoming.method !== "GET" ||
-          url.pathname !== fixed.wssPath ||
+          (url.pathname !== fixed.wssPath &&
+            url.pathname !== `${fixed.wssPath}/context`) ||
           activation === null ||
           scratch === null ||
           sockets.size >= 4 ||
@@ -472,6 +919,56 @@ export function createIngestServer(
           !/^Bearer [0-9a-f]{64}$/u.test(authorization)
         )
           return denial("not_authorized", 401);
+        if (url.pathname === `${fixed.wssPath}/context`) {
+          const before = performance.now();
+          const authority = ContextSocketAuthority.or(IngestDenial).assert(
+            await contextRPC(
+              "redeem",
+              { ticket: authorization.slice(7) },
+              Math.min(before + MAX_CONTEXT_CALL_MS, reservationDeadline),
+            ),
+          );
+          if (
+            authority.kind !== "context_authorized" ||
+            closed ||
+            !matchesActivation(authority.grant) ||
+            sockets.size >= 4
+          )
+            return denial("not_authorized", 401);
+          const deadline = Math.min(
+            before + authority.remainingMs,
+            reservationDeadline,
+          );
+          if (
+            performance.now() >= deadline ||
+            !running.upgrade(incoming, {
+              data: {
+                purpose: "context",
+                grant: authority.grant,
+                deadline,
+                timer: null,
+                ready: false,
+                readiness: Promise.withResolvers<void>(),
+                ending: false,
+                pending: null,
+                shutdown: null,
+                tasks: new Set<Promise<void>>(),
+              },
+            })
+          ) {
+            await contextRPC(
+              "close",
+              {
+                kind: "close_socket",
+                grantId: authority.grant.grantId,
+                socketId: authority.grant.socketId,
+              },
+              performance.now() + MAX_CONTEXT_CALL_MS,
+            );
+            return denial("reservation_unavailable", 409);
+          }
+          return undefined;
+        }
         const before = performance.now();
         const deadline = Math.min(before + 30_000, reservationDeadline);
         const grant = IngestSocketGrant.or(IngestDenial).assert(
@@ -487,6 +984,7 @@ export function createIngestServer(
         if (
           !running.upgrade(incoming, {
             data: {
+              purpose: "upload",
               grant,
               deadline,
               timer: null,
@@ -519,6 +1017,29 @@ export function createIngestServer(
           () => socket.close(1000),
           Math.max(1, socket.data.deadline - performance.now()),
         );
+        if (socket.data.purpose === "context") {
+          contextSockets.set(
+            contextKey(socket.data.grant.grantId, socket.data.grant.socketId),
+            socket,
+          );
+          const remainingMs = Math.floor(
+            socket.data.deadline - performance.now(),
+          );
+          if (
+            remainingMs <= 0 ||
+            !contextSend(socket, {
+              version: 1,
+              kind: "context_connected",
+              authority: {
+                kind: "context_authorized",
+                grant: socket.data.grant,
+                remainingMs,
+              },
+            })
+          )
+            socket.close(1008);
+          return;
+        }
         send(socket, { kind: "connected", grant: socket.data.grant });
       },
       async message(
@@ -526,6 +1047,48 @@ export function createIngestServer(
         message: r<string | Buffer<ArrayBuffer>>,
       ): Promise<void> {
         const state = socket.data;
+        if (state.purpose === "context") {
+          try {
+            if (
+              !live(state) ||
+              state.ending ||
+              typeof message !== "string" ||
+              Buffer.byteLength(message, "utf8") > MAX_CONTEXT_RESULT_BYTES
+            )
+              throw new Error("Invalid context frame");
+            const frame = ContextClientFrame.assert(JSON.parse(message));
+            if (
+              frame.grantId !== state.grant.grantId ||
+              frame.socketId !== state.grant.socketId
+            )
+              throw new Error("Context socket mismatch");
+            if (frame.kind === "context_ready") {
+              if (state.ready) throw new Error("Duplicate context readiness");
+              state.ready = true;
+              state.readiness.resolve();
+              return;
+            }
+            const pending = state.pending;
+            if (
+              pending === null ||
+              pending.responded ||
+              pending.ordinal === null ||
+              pending.callId !== frame.callId ||
+              pending.ordinal !== frame.ordinal ||
+              pending.requestDigest !== frame.requestDigest ||
+              pending.deadlineToken !== frame.deadlineToken ||
+              pending.controller.signal.aborted ||
+              performance.now() >= pending.deadline
+            )
+              throw new Error("Context call mismatch");
+            pending.responded = true;
+            pending.reply.resolve(frame);
+          } catch {
+            socket.close(1008);
+            void endContext(socket);
+          }
+          return;
+        }
         if (!live(state) || state.busy || scratch === null) {
           socket.close(1008);
           return;
@@ -674,6 +1237,10 @@ export function createIngestServer(
       close(socket: wr<ServerWebSocket<SocketState>>): void {
         sockets.delete(socket);
         if (socket.data.timer !== null) clearTimeout(socket.data.timer);
+        if (socket.data.purpose === "context") {
+          void endContext(socket);
+          return;
+        }
         if (socket.data.bodyTimer !== null) clearTimeout(socket.data.bodyTimer);
         socket.data.admission = null;
       },
@@ -686,12 +1253,17 @@ export function createIngestServer(
     const completion = Promise.withResolvers<void>();
     closing = completion.promise;
     if (expiryTimer !== null) clearTimeout(expiryTimer);
+    for (const controller of contextControllers) controller.abort();
     for (const socket of sockets) {
       if (socket.data.timer !== null) clearTimeout(socket.data.timer);
-      if (socket.data.bodyTimer !== null) clearTimeout(socket.data.bodyTimer);
       socket.data.timer = null;
-      socket.data.bodyTimer = null;
-      socket.data.admission = null;
+      if (socket.data.purpose === "context") {
+        void endContext(socket);
+      } else {
+        if (socket.data.bodyTimer !== null) clearTimeout(socket.data.bodyTimer);
+        socket.data.bodyTimer = null;
+        socket.data.admission = null;
+      }
       try {
         socket.terminate();
       } catch {
@@ -699,8 +1271,9 @@ export function createIngestServer(
       }
     }
     sockets.clear();
+    let listenerStop: Promise<void> = Promise.resolve();
     try {
-      void server.stop(true).catch(() => {
+      listenerStop = server.stop(true).catch(() => {
         closeFailure = new Error("Ingest listener shutdown failed");
         console.error("Ingest listener shutdown failed");
         process.exitCode = 1;
@@ -709,7 +1282,10 @@ export function createIngestServer(
       closeFailure = new Error("Ingest listener shutdown failed");
     }
     const drain = async (): Promise<void> => {
-      await Promise.allSettled([...sourceTasks.values()]);
+      await Promise.allSettled([...sourceTasks.values(), ...contextRequests]);
+      while (contextTasks.size !== 0)
+        await Promise.allSettled([...contextTasks]);
+      await listenerStop;
       const owned = db;
       db = null;
       scratch = null;
@@ -736,5 +1312,5 @@ export function createIngestServer(
     void drain().then(completion.resolve, completion.reject);
     return closing;
   }
-  return { server, close };
+  return { server, close, requestOwnerContext };
 }

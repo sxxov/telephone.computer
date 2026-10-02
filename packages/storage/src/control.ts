@@ -2,6 +2,41 @@ import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
 export interface ControlSchema {
+  ingest_context_usage: {
+    reservation_id: string;
+    call_count: Generated<number>;
+    reserved_bytes: Generated<number>;
+    reserved_ms: Generated<number>;
+  };
+  ingest_context_tickets: {
+    id: string;
+    reservation_id: string;
+    actor_id: string;
+    operation_id: string;
+    scope_payload: string;
+    resource_payload: string;
+    worker_fence: number;
+    ticket_digest: string;
+    issued_at: string;
+    expires_at: string;
+    socket_id: string | null;
+    socket_expires_at: string | null;
+    consumed_at: string | null;
+    closed_at: string | null;
+  };
+  ingest_context_calls: {
+    call_id: string;
+    ticket_id: string;
+    reservation_id: string;
+    ordinal: number;
+    request_bytes: number;
+    response_bytes: number;
+    reserved_ms: number;
+    authorized_at: string;
+    expires_at: string;
+    state: "authorized" | "settled" | "cancelled" | "expired";
+    terminal_at: string | null;
+  };
   ingest_worker_slots: {
     id: string;
     worker_id: string;

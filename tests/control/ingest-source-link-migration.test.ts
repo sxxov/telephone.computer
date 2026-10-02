@@ -17,6 +17,7 @@ import { controlSourceLinksMigration } from "../../packages/storage/migrations/c
 import { controlSourceCacheRejectionMigration } from "../../packages/storage/migrations/control/011-source-cache-rejection.js";
 import { controlIngestReservationsMigration } from "../../packages/storage/migrations/control/012-ingest-reservations.js";
 import { controlSourceCacheRevisionMigration } from "../../packages/storage/migrations/control/013-source-cache-revision.js";
+import { controlContextReadGrantsMigration } from "../../packages/storage/migrations/control/014-context-read-grants.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -66,6 +67,11 @@ const controlThrough011: Record<string, Migration> = {
 const controlThrough013: Record<string, Migration> = {
   ...controlThrough011,
   "013-source-cache-revision": controlSourceCacheRevisionMigration,
+};
+
+const controlThrough014: Record<string, Migration> = {
+  ...controlThrough013,
+  "014-context-read-grants": controlContextReadGrantsMigration,
 };
 
 async function migrateThrough009(db: wr<Kysely<ControlSchema>>): Promise<void> {
@@ -224,8 +230,24 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
       "011-source-cache-rejection",
       "012-ingest-reservations",
       "013-source-cache-revision",
+      "014-context-read-grants",
     ],
   );
+  const contextDown = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return controlThrough014;
+      },
+    },
+  }).migrateDown();
+  if (contextDown.error !== undefined) throw contextDown.error;
+  const historyAfterContextDown = await sql<{
+    name: string;
+  }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db);
+  expect(
+    historyAfterContextDown.rows.map((row: r<{ name: string }>) => row.name),
+  ).toEqual([...Object.keys(controlThrough013)]);
 
   const connectionValues = [
     {
@@ -424,16 +446,17 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
-  expect(historyAfterReupgrade.rows.slice(0, -3)).toEqual(
+  expect(historyAfterReupgrade.rows.slice(0, -4)).toEqual(
     historyAfter011Down.rows,
   );
   expect(
     historyAfterReupgrade.rows
-      .slice(-3)
+      .slice(-4)
       .map((row: r<{ name: string }>) => row.name),
   ).toEqual([
     "011-source-cache-rejection",
     "012-ingest-reservations",
     "013-source-cache-revision",
+    "014-context-read-grants",
   ]);
 });

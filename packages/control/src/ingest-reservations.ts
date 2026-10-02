@@ -6,7 +6,23 @@ import {
   type ReserveIngestResult,
   IssueIngestTicket,
   type IssueIngestTicketResult,
+  IssueContextTicket,
+  type IssueContextTicketResult,
 } from "@telephone/contracts/control";
+import {
+  AuthorizeContextCall,
+  ContextCallIdentity,
+  ContextCallAuthorization,
+  ContextCallSettlement,
+  ContextSocketAuthority,
+  ContextSocketGrant,
+  CloseContext,
+  ContextClosed,
+  CONTEXT_CALL_RESERVED_BYTES,
+  MAX_CONTEXT_CALLS,
+  MAX_CONTEXT_CALL_MS,
+  MAX_CONTEXT_RESULT_BYTES,
+} from "@telephone/contracts/context";
 import {
   IngestSocketGrant,
   AdmitFirstOriginal,
@@ -69,6 +85,15 @@ type OwnerDatabase = {
   writes: Set<Promise<void>>;
   retirement: Promise<void> | null;
 };
+type ContextTiming = { deadline: number; measuredAt: number };
+type ContextOperationResult =
+  | IssueContextTicketResult
+  | ContextSocketAuthority
+  | ContextCallAuthorization
+  | ContextCallSettlement
+  | ContextClosed
+  | IngestDenial
+  | { kind: "unauthorized" };
 type ReserveResult = ReserveIngestResult | { kind: "unauthorized" };
 type ReserveSelection =
   | { kind: "candidate"; slot: Slot }
@@ -126,6 +151,8 @@ export class IngestReservationService {
   readonly #starting = new Map<string, Promise<ReserveResult>>();
   readonly #owners = new Map<string, OwnerDatabase>();
   readonly #expiryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #contextTasks = new Set<Promise<void>>();
+  #closing: Promise<void> | null = null;
   #closed = false;
 
   constructor(
@@ -450,7 +477,8 @@ export class IngestReservationService {
     relation:
       | "ingest_reservation_requests"
       | "ingest_tickets"
-      | "ingest_stage_admissions",
+      | "ingest_stage_admissions"
+      | "ingest_context_calls",
     cap: number,
   ): Promise<boolean> {
     const count = await trx
@@ -1235,6 +1263,960 @@ export class IngestReservationService {
       });
   }
 
+  async #contextTask<T extends ContextOperationResult>(
+    work: r<(timing: wr<ContextTiming>) => Promise<T>>,
+  ): Promise<T | { kind: "reservation_unavailable" }> {
+    if (this.#closed) throw new Error("Ingest context service closed");
+    const started = performance.now();
+    const timing = {
+      deadline: started + MAX_CONTEXT_CALL_MS,
+      measuredAt: started,
+    };
+    const drain = Promise.withResolvers<void>();
+    this.#contextTasks.add(drain.promise);
+    try {
+      const result = await work(timing);
+      if (this.#closed || performance.now() >= timing.deadline)
+        return { kind: "reservation_unavailable" };
+      if ("remainingMs" in result) {
+        result.remainingMs = Math.floor(
+          result.remainingMs - (performance.now() - timing.measuredAt),
+        );
+        if (result.remainingMs <= 0) return { kind: "reservation_unavailable" };
+      }
+      return result;
+    } finally {
+      this.#contextTasks.delete(drain.promise);
+      drain.resolve();
+    }
+  }
+
+  async #withContextOwner<T>(
+    reservation: r<Reservation>,
+    timing: r<ContextTiming>,
+    work: r<
+      (owner: wr<OwnerDatabase>, current: r<() => boolean>) => Promise<T>
+    >,
+  ): Promise<T | { kind: "reservation_unavailable" }> {
+    const owner = this.#owners.get(reservation.id);
+    if (
+      owner === undefined ||
+      owner.retiring ||
+      this.#closed ||
+      owner.writes.size >= 64
+    )
+      return { kind: "reservation_unavailable" };
+    const pin = Promise.withResolvers<void>();
+    owner.writes.add(pin.promise);
+    const current = (): boolean =>
+      !this.#closed &&
+      !owner.retiring &&
+      this.#owners.get(reservation.id) === owner &&
+      performance.now() < timing.deadline;
+    try {
+      if (!(await this.#pinnedContextFence(reservation, owner)) || !current())
+        return { kind: "reservation_unavailable" };
+      const result = await work(owner, current);
+      if (
+        !current() ||
+        !(await this.#pinnedContextFence(reservation, owner)) ||
+        !current()
+      )
+        return { kind: "reservation_unavailable" };
+      return result;
+    } finally {
+      owner.writes.delete(pin.promise);
+      pin.resolve();
+    }
+  }
+
+  async #pinnedContextFence(
+    reservation: r<Reservation>,
+    owner: r<OwnerDatabase>,
+  ): Promise<boolean> {
+    if (
+      reservation.worker_fence === null ||
+      this.#closed ||
+      owner.retiring ||
+      this.#owners.get(reservation.id) !== owner
+    )
+      return false;
+    return owner.db
+      .transaction()
+      .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+        const identity = await trx
+          .selectFrom("tenant_identity")
+          .select(["tenant_id", "database_name"])
+          .where("id", "=", 1)
+          .executeTakeFirst();
+        const fence = await trx
+          .selectFrom("worker_fence")
+          .select("generation")
+          .where("id", "=", 1)
+          .executeTakeFirst();
+        const claim = await trx
+          .selectFrom("ingest_fence_claims")
+          .selectAll()
+          .where("reservation_id", "=", reservation.id)
+          .executeTakeFirst();
+        return (
+          !this.#closed &&
+          !owner.retiring &&
+          this.#owners.get(reservation.id) === owner &&
+          identity?.tenant_id === reservation.tenant_id &&
+          identity.database_name === owner.name &&
+          fence?.generation === reservation.worker_fence &&
+          claim?.generation === reservation.worker_fence &&
+          claim.tenant_id === reservation.tenant_id &&
+          claim.database_name === owner.name &&
+          claim.resource_payload === reservation.resource_payload
+        );
+      });
+  }
+
+  async #ticketCounts(
+    trx: wr<Transaction<ControlSchema>>,
+    reservationId: string,
+    now: number,
+  ): Promise<{
+    outstanding: number;
+    liveSockets: number;
+    contextTotal: number;
+  }> {
+    const time = new Date(now).toISOString();
+    const upload = await trx
+      .selectFrom("ingest_tickets")
+      .select([
+        sql<number>`coalesce(sum(case when consumed_at is null and expires_at > ${time} then 1 else 0 end),0)`.as(
+          "outstanding",
+        ),
+        sql<number>`coalesce(sum(case when socket_expires_at > ${time} then 1 else 0 end),0)`.as(
+          "liveSockets",
+        ),
+      ])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow();
+    const context = await trx
+      .selectFrom("ingest_context_tickets")
+      .select([
+        sql<number>`coalesce(sum(case when consumed_at is null and expires_at > ${time} then 1 else 0 end),0)`.as(
+          "outstanding",
+        ),
+        sql<number>`coalesce(sum(case when closed_at is null and socket_expires_at > ${time} then 1 else 0 end),0)`.as(
+          "liveSockets",
+        ),
+        sql<number>`count(*)`.as("total"),
+      ])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow();
+    return {
+      outstanding: upload.outstanding + context.outstanding,
+      liveSockets: upload.liveSockets + context.liveSockets,
+      contextTotal: context.total,
+    };
+  }
+
+  async #contextGrant(
+    trx: wr<Transaction<ControlSchema>>,
+    slot: r<Slot>,
+    reservation: r<Reservation>,
+    owner: r<OwnerDatabase>,
+    grantId: string,
+    socketId: string,
+    timing: wr<ContextTiming>,
+  ): Promise<
+    | { kind: "authorized"; authority: ContextSocketAuthority; until: number }
+    | IngestDenial
+  > {
+    const ticket = await trx
+      .selectFrom("ingest_context_tickets")
+      .selectAll()
+      .where("id", "=", grantId)
+      .where("socket_id", "=", socketId)
+      .where("reservation_id", "=", reservation.id)
+      .executeTakeFirst();
+    const actual = await trx
+      .selectFrom("ingest_reservations")
+      .selectAll()
+      .where("id", "=", reservation.id)
+      .executeTakeFirst();
+    if (
+      ticket === undefined ||
+      ticket.closed_at !== null ||
+      ticket.socket_expires_at === null ||
+      actual?.state !== "active" ||
+      actual.worker_fence !== reservation.worker_fence ||
+      actual.resource_payload !== reservation.resource_payload ||
+      actual.slot_id !== slot.id ||
+      ticket.resource_payload !== actual.resource_payload ||
+      ticket.worker_fence !== actual.worker_fence ||
+      !(await this.#sameSlot(trx, slot, "active")) ||
+      !(await this.#sameOwner(trx, actual.tenant_id, owner))
+    )
+      return { kind: "reservation_unavailable" };
+    const scope = IngestScope.assert(JSON.parse(ticket.scope_payload));
+    if (
+      ticket.actor_id !== actual.tenant_id ||
+      scope.actorId !== actual.tenant_id
+    )
+      return { kind: "not_authorized" };
+    const auth = await this.#scope(
+      trx,
+      scope.actorId,
+      scope.sessionId,
+      scopeRequest(scope, ticket.operation_id),
+    );
+    if (
+      auth.kind !== "authorized" ||
+      JSON.stringify(auth.scope) !== ticket.scope_payload
+    )
+      return { kind: "not_authorized" };
+    const until = Math.min(
+      canonicalMilliseconds(ticket.socket_expires_at),
+      canonicalMilliseconds(actual.expires_at),
+      auth.sessionUntil,
+    );
+    timing.measuredAt = performance.now();
+    const remainingMs = Math.floor(until - Date.now());
+    if (
+      !Number.isFinite(remainingMs) ||
+      remainingMs <= 0 ||
+      this.#closed ||
+      owner.retiring
+    )
+      return { kind: "reservation_unavailable" };
+    return {
+      kind: "authorized",
+      until,
+      authority: ContextSocketAuthority.assert({
+        kind: "context_authorized",
+        remainingMs,
+        grant: {
+          purpose: "context_read",
+          scope: auth.scope,
+          resource: slotResource(slot),
+          reservationId: actual.id,
+          reservationUntil: actual.expires_at,
+          workerFence: actual.worker_fence,
+          grantId,
+          socketId,
+          socketUntil: ticket.socket_expires_at,
+        },
+      }),
+    };
+  }
+
+  async #contextWorker<T>(
+    credential: string,
+    grantId: string,
+    socketId: string,
+    timing: wr<ContextTiming>,
+    work: r<
+      (
+        trx: wr<Transaction<ControlSchema>>,
+        authority: r<ContextSocketAuthority>,
+        current: r<() => boolean>,
+        until: number,
+      ) => Promise<T>
+    >,
+  ): Promise<T | IngestDenial> {
+    const slot = await this.#authenticatedSlot(credential);
+    if (slot === null || slot.state !== "active")
+      return { kind: "reservation_unavailable" };
+    const reservation = await this.#db
+      .selectFrom("ingest_context_tickets as ticket")
+      .innerJoin(
+        "ingest_reservations as reservation",
+        "reservation.id",
+        "ticket.reservation_id",
+      )
+      .selectAll("reservation")
+      .where("ticket.id", "=", grantId)
+      .where("ticket.socket_id", "=", socketId)
+      .where("reservation.slot_id", "=", slot.id)
+      .executeTakeFirst();
+    if (reservation === undefined) return { kind: "not_authorized" };
+    return this.#withContextOwner(
+      reservation,
+      timing,
+      async (owner: wr<OwnerDatabase>, current: r<() => boolean>) =>
+        this.#db
+          .transaction()
+          .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+            const authority = await this.#contextGrant(
+              trx,
+              slot,
+              reservation,
+              owner,
+              grantId,
+              socketId,
+              timing,
+            );
+            if (authority.kind !== "authorized") return authority;
+            if (!current()) return { kind: "reservation_unavailable" } as const;
+            const result = await work(
+              trx,
+              authority.authority,
+              current,
+              authority.until,
+            );
+            if (!current())
+              throw new Error("Ingest context authority expired before commit");
+            return result;
+          }),
+    );
+  }
+
+  issueContextTicket(
+    actorId: string,
+    authenticatedSessionId: string,
+    proposed: r<IssueContextTicket>,
+  ): Promise<IssueContextTicketResult | { kind: "unauthorized" }> {
+    const actor = OpaqueId.assert(actorId);
+    const sessionId = OpaqueId.assert(authenticatedSessionId);
+    const parsed = IssueContextTicket.assert(proposed);
+    const { reservationId, purpose: _purpose, ...rest } = parsed;
+    const input = { ...rest, chat: { ...rest.chat } };
+    return this.#contextTask(async (timing: wr<ContextTiming>) => {
+      const reservation = await this.#db
+        .selectFrom("ingest_reservations")
+        .selectAll()
+        .where("id", "=", reservationId)
+        .where("tenant_id", "=", actor)
+        .executeTakeFirst();
+      if (reservation === undefined)
+        return { kind: "reservation_unavailable" } as const;
+      return this.#withContextOwner(
+        reservation,
+        timing,
+        async (owner: wr<OwnerDatabase>, current: r<() => boolean>) =>
+          this.#db
+            .transaction()
+            .execute(
+              async (
+                trx: wr<Transaction<ControlSchema>>,
+              ): Promise<
+                IssueContextTicketResult | { kind: "unauthorized" }
+              > => {
+                const auth = await this.#scope(trx, actor, sessionId, input);
+                if (auth.kind !== "authorized") return auth;
+                const actual = await trx
+                  .selectFrom("ingest_reservations")
+                  .selectAll()
+                  .where("id", "=", reservation.id)
+                  .executeTakeFirst();
+                if (
+                  actual?.state !== "active" ||
+                  actual.worker_fence === null ||
+                  actual.worker_fence !== reservation.worker_fence ||
+                  actual.resource_payload !== reservation.resource_payload ||
+                  !(await this.#sameOwner(trx, actor, owner))
+                )
+                  return { kind: "reservation_unavailable" };
+                const request = await trx
+                  .selectFrom("ingest_reservation_requests")
+                  .selectAll()
+                  .where("actor_id", "=", actor)
+                  .where("operation_id", "=", input.operationId)
+                  .executeTakeFirst();
+                if (
+                  request?.reservation_id !== reservation.id ||
+                  request.scope_payload !== JSON.stringify(auth.scope)
+                )
+                  return { kind: "operation_conflict" };
+                const slot = await trx
+                  .selectFrom("ingest_worker_slots")
+                  .selectAll()
+                  .where("id", "=", actual.slot_id)
+                  .where("state", "=", "active")
+                  .executeTakeFirst();
+                if (
+                  slot === undefined ||
+                  ingestResourceKey(slotResource(slot)) !==
+                    actual.resource_payload
+                )
+                  return { kind: "reservation_unavailable" };
+                const workerURL = `${this.#workerURL(slot)}/context`;
+                if (
+                  new URL(workerURL).pathname.length > 256 ||
+                  workerURL.length > 512
+                )
+                  return { kind: "reservation_unavailable" };
+                const now = Date.now();
+                const until = Math.min(
+                  now + 30_000,
+                  canonicalMilliseconds(actual.expires_at),
+                  auth.sessionUntil,
+                );
+                if (!Number.isFinite(until) || until <= now || !current())
+                  return { kind: "reservation_unavailable" };
+                const counts = await this.#ticketCounts(trx, actual.id, now);
+                const usage = await trx
+                  .selectFrom("ingest_context_usage")
+                  .select("reservation_id")
+                  .where("reservation_id", "=", actual.id)
+                  .executeTakeFirst();
+                if (counts.outstanding >= 8 || counts.contextTotal >= 8)
+                  return { kind: "attempts_exhausted" };
+                const rows = usage === undefined ? 2 : 1;
+                const metadata = await trx
+                  .updateTable("ingest_reservations")
+                  .set({
+                    metadata_count: sql<number>`metadata_count + ${rows}`,
+                  })
+                  .where("id", "=", actual.id)
+                  .where("metadata_count", "<=", 128 - rows)
+                  .executeTakeFirst();
+                if (metadata.numUpdatedRows !== 1n)
+                  return { kind: "attempts_exhausted" };
+                if (usage === undefined)
+                  await trx
+                    .insertInto("ingest_context_usage")
+                    .values({ reservation_id: actual.id })
+                    .execute();
+                const ticket = randomBytes(32).toString("hex");
+                const grantId = crypto.randomUUID();
+                const ticketUntil = new Date(until).toISOString();
+                await trx
+                  .insertInto("ingest_context_tickets")
+                  .values({
+                    id: grantId,
+                    reservation_id: actual.id,
+                    actor_id: actor,
+                    operation_id: input.operationId,
+                    scope_payload: JSON.stringify(auth.scope),
+                    resource_payload: actual.resource_payload,
+                    worker_fence: actual.worker_fence,
+                    ticket_digest: ingestWorkerCredentialDigest(ticket),
+                    issued_at: new Date(now).toISOString(),
+                    expires_at: ticketUntil,
+                    socket_id: null,
+                    socket_expires_at: null,
+                    consumed_at: null,
+                    closed_at: null,
+                  })
+                  .execute();
+                timing.measuredAt = performance.now();
+                const remainingMs = Math.floor(until - Date.now());
+                if (remainingMs <= 0 || !current())
+                  throw new Error(
+                    "Ingest context ticket expired before commit",
+                  );
+                return {
+                  kind: "ticket",
+                  purpose: "context_read",
+                  grantId,
+                  ticket,
+                  ticketUntil,
+                  remainingMs,
+                  scope: auth.scope,
+                  resource: slotResource(slot),
+                  reservationId: actual.id,
+                  reservationUntil: actual.expires_at,
+                  workerFence: actual.worker_fence,
+                  workerURL,
+                };
+              },
+            ),
+      );
+    });
+  }
+
+  redeemContextTicket(
+    credential: string,
+    ticket: string,
+  ): Promise<ContextSocketAuthority | IngestDenial> {
+    return this.#contextTask(async (timing: wr<ContextTiming>) => {
+      if (!/^[0-9a-f]{64}$/.test(ticket)) return { kind: "not_authorized" };
+      const digest = ingestWorkerCredentialDigest(ticket);
+      const slot = await this.#authenticatedSlot(credential);
+      if (slot === null || slot.state !== "active")
+        return { kind: "reservation_unavailable" };
+      const reservation = await this.#db
+        .selectFrom("ingest_context_tickets as ticket")
+        .innerJoin(
+          "ingest_reservations as reservation",
+          "reservation.id",
+          "ticket.reservation_id",
+        )
+        .selectAll("reservation")
+        .where("ticket.ticket_digest", "=", digest)
+        .where("reservation.slot_id", "=", slot.id)
+        .executeTakeFirst();
+      if (reservation === undefined) return { kind: "not_authorized" };
+      return this.#withContextOwner(
+        reservation,
+        timing,
+        async (owner: wr<OwnerDatabase>, current: r<() => boolean>) =>
+          this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+              const captured = await trx
+                .selectFrom("ingest_context_tickets")
+                .selectAll()
+                .where("ticket_digest", "=", digest)
+                .where("reservation_id", "=", reservation.id)
+                .executeTakeFirst();
+              const actual = await trx
+                .selectFrom("ingest_reservations")
+                .selectAll()
+                .where("id", "=", reservation.id)
+                .executeTakeFirst();
+              if (
+                captured === undefined ||
+                captured.consumed_at !== null ||
+                actual?.state !== "active" ||
+                actual.worker_fence !== captured.worker_fence ||
+                actual.worker_fence !== reservation.worker_fence ||
+                actual.resource_payload !== captured.resource_payload ||
+                actual.resource_payload !==
+                  ingestResourceKey(slotResource(slot)) ||
+                !(await this.#sameSlot(trx, slot, "active")) ||
+                !(await this.#sameOwner(trx, actual.tenant_id, owner))
+              )
+                return { kind: "not_authorized" } as const;
+              const scope = IngestScope.assert(
+                JSON.parse(captured.scope_payload),
+              );
+              if (
+                captured.actor_id !== actual.tenant_id ||
+                scope.actorId !== actual.tenant_id
+              )
+                return { kind: "not_authorized" } as const;
+              const auth = await this.#scope(
+                trx,
+                scope.actorId,
+                scope.sessionId,
+                scopeRequest(scope, captured.operation_id),
+              );
+              if (
+                auth.kind !== "authorized" ||
+                JSON.stringify(auth.scope) !== captured.scope_payload
+              )
+                return { kind: "not_authorized" } as const;
+              const now = Date.now();
+              const until = Math.min(
+                now + 30_000,
+                canonicalMilliseconds(actual.expires_at),
+                auth.sessionUntil,
+              );
+              if (
+                canonicalMilliseconds(captured.expires_at) <= now ||
+                !Number.isFinite(until) ||
+                until <= now ||
+                !current()
+              )
+                return { kind: "not_authorized" } as const;
+              if (
+                (await this.#ticketCounts(trx, actual.id, now)).liveSockets >= 4
+              )
+                return { kind: "attempts_exhausted" } as const;
+              const socketId = crypto.randomUUID();
+              const changed = await trx
+                .updateTable("ingest_context_tickets")
+                .set({
+                  socket_id: socketId,
+                  socket_expires_at: new Date(until).toISOString(),
+                  consumed_at: new Date(now).toISOString(),
+                })
+                .where("id", "=", captured.id)
+                .where("consumed_at", "is", null)
+                .executeTakeFirst();
+              if (
+                changed.numUpdatedRows !== 1n ||
+                !current() ||
+                Date.now() >= until
+              )
+                throw new Error("Ingest context redemption changed");
+              const authority = await this.#contextGrant(
+                trx,
+                slot,
+                actual,
+                owner,
+                captured.id,
+                socketId,
+                timing,
+              );
+              if (authority.kind !== "authorized" || !current())
+                throw new Error("Ingest context redemption authority changed");
+              return authority.authority;
+            }),
+      );
+    });
+  }
+
+  authorizeContextSocket(
+    credential: string,
+    grantId: string,
+    socketId: string,
+  ): Promise<ContextSocketAuthority | IngestDenial> {
+    return this.#contextTask((timing: wr<ContextTiming>) =>
+      this.#contextWorker(
+        credential,
+        grantId,
+        socketId,
+        timing,
+        async (
+          _trx: wr<Transaction<ControlSchema>>,
+          authority: r<ContextSocketAuthority>,
+        ) => ({ ...authority }),
+      ),
+    );
+  }
+
+  authorizeContextCall(
+    credential: string,
+    grantId: string,
+    socketId: string,
+    callId: string,
+    requestEnvelopeBytes: number,
+  ): Promise<ContextCallAuthorization | IngestDenial> {
+    const input = {
+      ...AuthorizeContextCall.assert({
+        grantId,
+        socketId,
+        callId,
+        requestEnvelopeBytes,
+      }),
+    };
+    return this.#contextTask((timing: wr<ContextTiming>) =>
+      this.#contextWorker(
+        credential,
+        input.grantId,
+        input.socketId,
+        timing,
+        async (
+          trx: wr<Transaction<ControlSchema>>,
+          authority: r<ContextSocketAuthority>,
+          current: r<() => boolean>,
+          until: number,
+        ) => {
+          const reservationId = authority.grant.reservationId;
+          const now = Date.now();
+          const time = new Date(now).toISOString();
+          const expiry = new Date(
+            Math.min(
+              now +
+                Math.max(0, Math.floor(timing.deadline - performance.now())),
+              until,
+            ),
+          ).toISOString();
+          const prior = await trx
+            .selectFrom("ingest_context_calls")
+            .select("call_id")
+            .where("call_id", "=", input.callId)
+            .executeTakeFirst();
+          if (prior !== undefined)
+            return { kind: "operation_conflict" } as const;
+          await trx
+            .updateTable("ingest_context_calls")
+            .set({ state: "expired", terminal_at: time })
+            .where("reservation_id", "=", reservationId)
+            .where("state", "=", "authorized")
+            .where("expires_at", "<=", time)
+            .execute();
+          const active = await trx
+            .selectFrom("ingest_context_calls")
+            .select("call_id")
+            .where("reservation_id", "=", reservationId)
+            .where("state", "=", "authorized")
+            .executeTakeFirst();
+          const usage = await trx
+            .selectFrom("ingest_context_usage")
+            .selectAll()
+            .where("reservation_id", "=", reservationId)
+            .executeTakeFirst();
+          if (active !== undefined)
+            return { kind: "operation_conflict" } as const;
+          if (
+            usage === undefined ||
+            usage.call_count >= MAX_CONTEXT_CALLS ||
+            !(await this.#consumeMetadata(
+              trx,
+              reservationId,
+              "ingest_context_calls",
+              MAX_CONTEXT_CALLS,
+            ))
+          )
+            return { kind: "attempts_exhausted" } as const;
+          const ordinal = usage.call_count + 1;
+          const debit = await trx
+            .updateTable("ingest_context_usage")
+            .set({
+              call_count: ordinal,
+              reserved_bytes: ordinal * CONTEXT_CALL_RESERVED_BYTES,
+              reserved_ms: ordinal * MAX_CONTEXT_CALL_MS,
+            })
+            .where("reservation_id", "=", reservationId)
+            .where("call_count", "=", usage.call_count)
+            .executeTakeFirst();
+          if (debit.numUpdatedRows !== 1n)
+            throw new Error("Ingest context debit changed");
+          await trx
+            .insertInto("ingest_context_calls")
+            .values({
+              call_id: input.callId,
+              ticket_id: input.grantId,
+              reservation_id: reservationId,
+              ordinal,
+              request_bytes: input.requestEnvelopeBytes,
+              response_bytes: MAX_CONTEXT_RESULT_BYTES,
+              reserved_ms: MAX_CONTEXT_CALL_MS,
+              authorized_at: time,
+              expires_at: expiry,
+              state: "authorized",
+              terminal_at: null,
+            })
+            .execute();
+          timing.measuredAt = performance.now();
+          const remainingMs = Math.floor(
+            canonicalMilliseconds(expiry) - Date.now(),
+          );
+          if (remainingMs <= 0 || !current())
+            throw new Error("Ingest context call expired before commit");
+          return ContextCallAuthorization.assert({
+            kind: "context_call_authorized",
+            grantId: input.grantId,
+            socketId: input.socketId,
+            callId: input.callId,
+            grant: authority.grant,
+            ordinal,
+            authorizedAt: time,
+            expiresAt: expiry,
+            remainingMs,
+          });
+        },
+      ),
+    );
+  }
+
+  checkContextCall(
+    actorId: string,
+    authenticatedSessionId: string,
+    proposed: r<ContextCallIdentity>,
+  ): Promise<ContextCallAuthorization | IngestDenial> {
+    const actor = OpaqueId.assert(actorId);
+    const sessionId = OpaqueId.assert(authenticatedSessionId);
+    const input = { ...ContextCallIdentity.assert(proposed) };
+    return this.#contextTask(async (timing: wr<ContextTiming>) => {
+      const reservation = await this.#db
+        .selectFrom("ingest_context_tickets as ticket")
+        .innerJoin(
+          "ingest_reservations as reservation",
+          "reservation.id",
+          "ticket.reservation_id",
+        )
+        .selectAll("reservation")
+        .select(["ticket.actor_id", "ticket.scope_payload"])
+        .where("ticket.id", "=", input.grantId)
+        .where("ticket.socket_id", "=", input.socketId)
+        .executeTakeFirst();
+      if (
+        reservation === undefined ||
+        reservation.actor_id !== actor ||
+        IngestScope.assert(JSON.parse(reservation.scope_payload)).sessionId !==
+          sessionId
+      )
+        return { kind: "not_authorized" };
+      const slot = await this.#db
+        .selectFrom("ingest_worker_slots")
+        .selectAll()
+        .where("id", "=", reservation.slot_id)
+        .executeTakeFirst();
+      if (slot === undefined) return { kind: "reservation_unavailable" };
+      return this.#withContextOwner(
+        reservation,
+        timing,
+        async (owner: wr<OwnerDatabase>, current: r<() => boolean>) =>
+          this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+              const authority = await this.#contextGrant(
+                trx,
+                slot,
+                reservation,
+                owner,
+                input.grantId,
+                input.socketId,
+                timing,
+              );
+              if (authority.kind !== "authorized") return authority;
+              const call = await trx
+                .selectFrom("ingest_context_calls")
+                .selectAll()
+                .where("call_id", "=", input.callId)
+                .where("ticket_id", "=", input.grantId)
+                .where("reservation_id", "=", reservation.id)
+                .where("ordinal", "=", input.ordinal)
+                .where("state", "=", "authorized")
+                .executeTakeFirst();
+              timing.measuredAt = performance.now();
+              const remainingMs = Math.floor(
+                Math.min(
+                  call === undefined
+                    ? NaN
+                    : canonicalMilliseconds(call.expires_at),
+                  authority.until,
+                ) - Date.now(),
+              );
+              if (
+                call === undefined ||
+                !Number.isFinite(remainingMs) ||
+                remainingMs <= 0 ||
+                !current()
+              )
+                return { kind: "not_authorized" } as const;
+              return ContextCallAuthorization.assert({
+                kind: "context_call_authorized",
+                ...input,
+                grant: authority.authority.grant,
+                authorizedAt: call.authorized_at,
+                expiresAt: call.expires_at,
+                remainingMs,
+              });
+            }),
+      );
+    });
+  }
+
+  recheckContextCall(
+    credential: string,
+    grantId: string,
+    socketId: string,
+    callId: string,
+    ordinal: number,
+  ): Promise<ContextCallSettlement | IngestDenial> {
+    const input = {
+      ...ContextCallIdentity.assert({ grantId, socketId, callId, ordinal }),
+    };
+    return this.#contextTask((timing: wr<ContextTiming>) =>
+      this.#contextWorker(
+        credential,
+        input.grantId,
+        input.socketId,
+        timing,
+        async (
+          trx: wr<Transaction<ControlSchema>>,
+          authority: r<ContextSocketAuthority>,
+          current: r<() => boolean>,
+          until: number,
+        ) => {
+          const now = Date.now();
+          const call = await trx
+            .selectFrom("ingest_context_calls")
+            .selectAll()
+            .where("call_id", "=", input.callId)
+            .where("ticket_id", "=", input.grantId)
+            .where("reservation_id", "=", authority.grant.reservationId)
+            .where("ordinal", "=", input.ordinal)
+            .where("state", "=", "authorized")
+            .executeTakeFirst();
+          timing.measuredAt = performance.now();
+          const remainingMs = Math.floor(
+            Math.min(
+              call === undefined ? NaN : canonicalMilliseconds(call.expires_at),
+              until,
+            ) - Date.now(),
+          );
+          if (
+            call === undefined ||
+            !Number.isFinite(remainingMs) ||
+            remainingMs <= 0 ||
+            !current()
+          )
+            return { kind: "not_authorized" } as const;
+          const changed = await trx
+            .updateTable("ingest_context_calls")
+            .set({ state: "settled", terminal_at: new Date(now).toISOString() })
+            .where("call_id", "=", input.callId)
+            .where("ticket_id", "=", input.grantId)
+            .where("reservation_id", "=", authority.grant.reservationId)
+            .where("ordinal", "=", input.ordinal)
+            .where("state", "=", "authorized")
+            .where("expires_at", ">", new Date(Date.now()).toISOString())
+            .executeTakeFirst();
+          if (changed.numUpdatedRows !== 1n || !current())
+            throw new Error("Ingest context settlement changed");
+          timing.measuredAt = performance.now();
+          return ContextCallSettlement.assert({
+            kind: "context_settled",
+            ...input,
+            grant: authority.grant,
+            remainingMs: Math.min(
+              remainingMs,
+              Math.floor(canonicalMilliseconds(call.expires_at) - Date.now()),
+            ),
+          });
+        },
+      ),
+    );
+  }
+
+  closeContext(
+    credential: string,
+    proposed: r<CloseContext>,
+  ): Promise<ContextClosed | IngestDenial> {
+    const input = { ...CloseContext.assert(proposed) };
+    return this.#contextTask((timing: wr<ContextTiming>) =>
+      this.#contextWorker(
+        credential,
+        input.grantId,
+        input.socketId,
+        timing,
+        async (
+          trx: wr<Transaction<ControlSchema>>,
+          authority: r<ContextSocketAuthority>,
+        ) => {
+          const now = new Date().toISOString();
+          if (input.kind === "cancel_call") {
+            const changed = await trx
+              .updateTable("ingest_context_calls")
+              .set({ state: "cancelled", terminal_at: now })
+              .where("call_id", "=", input.callId)
+              .where("ticket_id", "=", input.grantId)
+              .where("reservation_id", "=", authority.grant.reservationId)
+              .where("ordinal", "=", input.ordinal)
+              .where("state", "=", "authorized")
+              .where("expires_at", ">", now)
+              .executeTakeFirst();
+            return changed.numUpdatedRows === 1n
+              ? ContextClosed.assert({
+                  ...input,
+                  kind: "context_call_cancelled",
+                })
+              : ({ kind: "not_authorized" } as const);
+          }
+          const changed = await trx
+            .updateTable("ingest_context_tickets")
+            .set({ closed_at: now })
+            .where("id", "=", input.grantId)
+            .where("socket_id", "=", input.socketId)
+            .where("closed_at", "is", null)
+            .executeTakeFirst();
+          if (changed.numUpdatedRows !== 1n)
+            return { kind: "not_authorized" } as const;
+          await trx
+            .updateTable("ingest_context_calls")
+            .set({ state: "expired", terminal_at: now })
+            .where("ticket_id", "=", input.grantId)
+            .where("reservation_id", "=", authority.grant.reservationId)
+            .where("state", "=", "authorized")
+            .where("expires_at", "<=", now)
+            .execute();
+          await trx
+            .updateTable("ingest_context_calls")
+            .set({ state: "cancelled", terminal_at: now })
+            .where("ticket_id", "=", input.grantId)
+            .where("reservation_id", "=", authority.grant.reservationId)
+            .where("state", "=", "authorized")
+            .where("expires_at", ">", now)
+            .execute();
+          return ContextClosed.assert({ ...input, kind: "context_closed" });
+        },
+      ),
+    );
+  }
+
   async issueTicket(
     actorId: string,
     authenticatedSessionId: string,
@@ -1303,15 +2285,9 @@ export class IngestReservationService {
         );
         if (!Number.isFinite(until) || until <= now)
           return { kind: "reservation_unavailable" };
-        const outstanding = await trx
-          .selectFrom("ingest_tickets")
-          .select(sql<number>`count(*)`.as("count"))
-          .where("reservation_id", "=", reservation.id)
-          .where("consumed_at", "is", null)
-          .where("expires_at", ">", new Date(now).toISOString())
-          .executeTakeFirstOrThrow();
+        const counts = await this.#ticketCounts(trx, reservation.id, now);
         if (
-          outstanding.count >= 8 ||
+          counts.outstanding >= 8 ||
           !(await this.#consumeMetadata(
             trx,
             reservation.id,
@@ -1437,13 +2413,8 @@ export class IngestReservationService {
           until <= now
         )
           return { kind: "not_authorized" };
-        const sockets = await trx
-          .selectFrom("ingest_tickets")
-          .select(sql<number>`count(*)`.as("count"))
-          .where("reservation_id", "=", reservation.id)
-          .where("socket_expires_at", ">", new Date(now).toISOString())
-          .executeTakeFirstOrThrow();
-        if (sockets.count >= 4) return { kind: "attempts_exhausted" };
+        const counts = await this.#ticketCounts(trx, reservation.id, now);
+        if (counts.liveSockets >= 4) return { kind: "attempts_exhausted" };
         const socketId = crypto.randomUUID();
         const socketUntil = new Date(until).toISOString();
         const changed = await trx
@@ -2084,22 +3055,30 @@ export class IngestReservationService {
     }
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    if (this.#closing !== null) return this.#closing;
     this.#closed = true;
     for (const timer of this.#expiryTimers.values()) clearTimeout(timer);
     this.#expiryTimers.clear();
-    await Promise.allSettled(this.#activations.values());
     const owners = [...this.#owners.values()];
     for (const owner of owners) owner.retiring = true;
-    const retired = await Promise.allSettled(
-      owners.map((owner: wr<OwnerDatabase>) => this.#retireOwner(owner)),
-    );
-    this.#owners.clear();
-    if (
-      retired.some(
-        (result: r<PromiseSettledResult<void>>) => result.status === "rejected",
+    this.#closing = (async (): Promise<void> => {
+      await Promise.allSettled([
+        ...this.#activations.values(),
+        ...this.#contextTasks,
+      ]);
+      const retired = await Promise.allSettled(
+        owners.map((owner: wr<OwnerDatabase>) => this.#retireOwner(owner)),
+      );
+      this.#owners.clear();
+      if (
+        retired.some(
+          (result: r<PromiseSettledResult<void>>) =>
+            result.status === "rejected",
+        )
       )
-    )
-      throw new Error("Ingest owner retirement failed");
+        throw new Error("Ingest owner retirement failed");
+    })();
+    return this.#closing;
   }
 }

@@ -5,12 +5,24 @@ import { join } from "node:path";
 import {
   CreatePaidGroupResult,
   IngestResource,
+  IssueContextTicket,
+  IssueContextTicketResult,
   IssueIngestTicket,
   ingestResourceKey,
   RegisterIngestDeviceResult,
   RegisterIngestSourceLinkResult,
   ReserveIngest,
 } from "@telephone/contracts/control";
+import {
+  CloseContext,
+  ContextCallAuthorization,
+  ContextCallIdentity,
+  ContextCallSettlement,
+  ContextClosed,
+  ContextSocketAuthority,
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_RESULT_BYTES,
+} from "@telephone/contracts/context";
 import { canonicalChatKey } from "@telephone/contracts/source";
 import {
   IngestActivation,
@@ -573,6 +585,17 @@ function issueBody(
   });
 }
 
+function issueContextBody(
+  scope: r<AcceptedScope>,
+  reservationId: string,
+  operationId = scope.reservationInput.operationId,
+) {
+  return IssueContextTicket.assert({
+    ...issueBody(scope, reservationId, operationId),
+    purpose: "context_read",
+  });
+}
+
 function stageDeclaration(
   operationId: string,
   batchId: string,
@@ -773,6 +796,49 @@ function sourceSettlementGate(): {
   };
 }
 
+function contextResultGate(tableName: string): {
+  entered: Promise<void>;
+  plugin: KyselyPlugin;
+  release(): void;
+  arm(): void;
+} {
+  let resolveEntered: (() => void) | undefined;
+  let releaseGate: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: r<() => void>) => {
+    resolveEntered = resolve;
+  });
+  const gate = new Promise<void>((resolve: r<() => void>) => {
+    releaseGate = resolve;
+  });
+  let armed = false;
+  const gatedQueries = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (armed && JSON.stringify(args.node).includes(tableName))
+        gatedQueries.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedQueries.delete(args.queryId)) {
+        armed = false;
+        resolveEntered?.();
+        await gate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    entered,
+    plugin,
+    arm() {
+      armed = true;
+    },
+    release() {
+      releaseGate?.();
+    },
+  };
+}
+
 function firstOriginalInput(
   manifest: r<RecordReceivedManifestValue>,
   memberIndex = 0,
@@ -835,6 +901,111 @@ async function redeem(
     { ticket },
     { credential },
   );
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function redeemContext(
+  app: r<ReservationFixture>,
+  ticket: string,
+  credential = fixtureSlotCredential,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(
+    app,
+    "/internal/ingest/context-redeem",
+    { ticket },
+    { credential },
+  );
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function authorizeContextSocket(
+  app: r<ReservationFixture>,
+  grant: r<Record<string, unknown>>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(
+    app,
+    "/internal/ingest/context-socket",
+    { grantId: grant.grantId, socketId: grant.socketId },
+    { credential: fixtureSlotCredential },
+  );
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function authorizeContextCall(
+  app: r<ReservationFixture>,
+  grant: r<Record<string, unknown>>,
+  callId = crypto.randomUUID(),
+  requestEnvelopeBytes = 1024,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(
+    app,
+    "/internal/ingest/context-call",
+    {
+      grantId: grant.grantId,
+      socketId: grant.socketId,
+      callId,
+      requestEnvelopeBytes,
+    },
+    { credential: fixtureSlotCredential },
+  );
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function checkContextCall(
+  app: r<ReservationFixture>,
+  scope: r<AcceptedScope>,
+  identity: r<Record<string, unknown>>,
+  cookie = scope.cookie,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(app, "/v1/ingest/context-check", identity, {
+    cookie,
+  });
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function recheckContextCall(
+  app: r<ReservationFixture>,
+  call: r<Record<string, unknown>>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(
+    app,
+    "/internal/ingest/context-recheck",
+    {
+      grantId: call.grantId,
+      socketId: call.socketId,
+      callId: call.callId,
+      ordinal: call.ordinal,
+    },
+    { credential: fixtureSlotCredential },
+  );
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+}
+
+async function closeContext(
+  app: r<ReservationFixture>,
+  body: r<Record<string, unknown>>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const response = await postJSON(app, "/internal/ingest/context-close", body, {
+    credential: fixtureSlotCredential,
+  });
   return {
     status: response.status,
     body: (await response.json()) as Record<string, unknown>,
@@ -2311,6 +2482,760 @@ test("source-original route rejects cookies, malformed private bodies, and overs
   );
   expect(oversized.status).toBe(400);
   expect(await oversized.json()).toEqual({ kind: "invalid_payload" });
+});
+
+test("context tickets are purpose-bound, preserve one-use state on wrong endpoint, and recheck persisted owner", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+
+  const contextIssue = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(contextIssue.status).toBe(200);
+  const contextTicket = IssueContextTicketResult.assert(
+    await contextIssue.json(),
+  );
+  if (contextTicket.kind !== "ticket")
+    throw new Error("Context ticket was not issued");
+  const contextTicketRemaining = contextTicket.remainingMs;
+  expect(contextTicket).toMatchObject({
+    kind: "ticket",
+    purpose: "context_read",
+    reservationId,
+  });
+  if (typeof contextTicketRemaining !== "number")
+    throw new Error("Context ticket remaining duration missing");
+  expect(contextTicketRemaining).toBeGreaterThan(0);
+  expect(contextTicketRemaining).toBeLessThanOrEqual(30_000);
+
+  const uploadIssue = await issueTicket(app, scope, reservationId);
+  expect(uploadIssue.status).toBe(200);
+  const contextGrantId = String(contextTicket.grantId);
+  const uploadGrantId = String(uploadIssue.body.grantId);
+  const contextCredential = String(contextTicket.ticket);
+  const uploadCredential = String(uploadIssue.body.ticket);
+
+  const foreignCookie = await app.signInForeign();
+  const foreignActorQuery = await sql<{ id: string }>`SELECT id FROM "user"
+    WHERE email LIKE 'foreign-%' LIMIT 1`.execute(app.control);
+  const foreignActor = foreignActorQuery.rows[0];
+  if (foreignActor === undefined)
+    throw new Error("Foreign actor fixture missing");
+  const foreignOperation = `foreign-context-${crypto.randomUUID()}`;
+  await app.control
+    .insertInto("ingest_reservation_requests")
+    .values({
+      actor_id: foreignActor.id,
+      operation_id: foreignOperation,
+      reservation_id: reservationId,
+      request_payload: "foreign request fixture",
+      scope_payload: "{}",
+      created_at: new Date().toISOString(),
+    })
+    .execute();
+  await app.control
+    .updateTable("ingest_context_tickets")
+    .set({ actor_id: foreignActor.id, operation_id: foreignOperation })
+    .where("id", "=", contextGrantId)
+    .execute();
+  const persistedOwnerMismatch = await redeemContext(app, contextCredential);
+  expect(persistedOwnerMismatch.status).toBe(403);
+  expect(persistedOwnerMismatch.body.kind).toBe("not_authorized");
+  expect(
+    await app.control
+      .selectFrom("ingest_context_tickets")
+      .select(["consumed_at", "socket_id"])
+      .where("id", "=", contextGrantId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ consumed_at: null, socket_id: null });
+  await app.control
+    .updateTable("ingest_context_tickets")
+    .set({
+      actor_id: scope.actorId,
+      operation_id: scope.reservationInput.operationId,
+    })
+    .where("id", "=", contextGrantId)
+    .execute();
+
+  const contextTicketAtUploadEndpoint = await redeem(app, contextCredential);
+  expect(contextTicketAtUploadEndpoint.status).toBe(403);
+  const uploadTicketAtContextEndpoint = await redeemContext(
+    app,
+    uploadCredential,
+  );
+  expect(uploadTicketAtContextEndpoint.status).toBe(403);
+
+  const redeemedContext = await redeemContext(app, contextCredential);
+  expect(redeemedContext.body).toMatchObject({ kind: "context_authorized" });
+  expect(redeemedContext.status).toBe(200);
+  const authority = ContextSocketAuthority.assert(redeemedContext.body);
+  expect(authority.grant).toMatchObject({
+    grantId: contextGrantId,
+    purpose: "context_read",
+    reservationId,
+    scope: { actorId: scope.actorId, sessionId: scope.sessionId },
+  });
+  expect(authority.remainingMs).toBeGreaterThan(0);
+  expect(authority.remainingMs).toBeLessThanOrEqual(30_000);
+  expect((await redeemContext(app, contextCredential)).status).toBe(403);
+
+  const redeemedUpload = await redeem(app, uploadCredential);
+  expect(redeemedUpload.status).toBe(200);
+  expect(redeemedUpload.body.grantId).toBe(uploadGrantId);
+  expect((await redeem(app, uploadCredential)).status).toBe(403);
+  expect(foreignCookie).toContain("=");
+  const storedContextTicket = await app.control
+    .selectFrom("ingest_context_tickets")
+    .select([
+      "ticket_digest",
+      "scope_payload",
+      "resource_payload",
+      "worker_fence",
+    ])
+    .where("id", "=", contextGrantId)
+    .executeTakeFirstOrThrow();
+  expect(storedContextTicket.ticket_digest).not.toBe(contextCredential);
+  expect(storedContextTicket.scope_payload).toBe(
+    JSON.stringify(contextTicket.scope),
+  );
+  expect(storedContextTicket.resource_payload).toBe(
+    ingestResourceKey(IngestResource.assert(contextTicket.resource)),
+  );
+  expect(storedContextTicket.worker_fence).toBe(contextTicket.workerFence);
+});
+
+test("context admission shares ticket and socket limits with upload and releases only its own socket", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const tickets: Array<{ kind: "context" | "upload"; ticket: string }> = [];
+
+  for (let index = 0; index < 8; index++) {
+    if (index % 2 === 0) {
+      const issued = await postJSON(
+        app,
+        "/v1/ingest/context-tickets",
+        issueContextBody(scope, reservationId),
+        { cookie: scope.cookie },
+      );
+      expect(issued.status).toBe(200);
+      tickets.push({
+        kind: "context",
+        ticket: String(
+          ((await issued.json()) as Record<string, unknown>).ticket,
+        ),
+      });
+    } else {
+      const issued = await issueTicket(app, scope, reservationId);
+      expect(issued.status).toBe(200);
+      tickets.push({ kind: "upload", ticket: String(issued.body.ticket) });
+    }
+  }
+  expect(
+    (
+      await postJSON(
+        app,
+        "/v1/ingest/context-tickets",
+        issueContextBody(scope, reservationId),
+        { cookie: scope.cookie },
+      ).then(async (response: r<Response>) => response.json())
+    ).kind,
+  ).toBe("attempts_exhausted");
+
+  const sockets: Array<{
+    kind: "context" | "upload";
+    grant: Record<string, unknown>;
+  }> = [];
+  for (const item of tickets.slice(0, 4)) {
+    const redeemed =
+      item.kind === "context"
+        ? await redeemContext(app, item.ticket)
+        : await redeem(app, item.ticket);
+    expect(redeemed.status).toBe(200);
+    const grant =
+      item.kind === "context"
+        ? ContextSocketAuthority.assert(redeemed.body).grant
+        : redeemed.body;
+    sockets.push({ kind: item.kind, grant });
+  }
+  const fifthSocket = tickets[4]!;
+  const denied =
+    fifthSocket.kind === "context"
+      ? await redeemContext(app, fifthSocket.ticket)
+      : await redeem(app, fifthSocket.ticket);
+  expect(denied.status).toBe(403);
+  expect(denied.body.kind).toBe("attempts_exhausted");
+
+  const contextSocket = sockets.find(
+    (socket: r<(typeof sockets)[number]>) => socket.kind === "context",
+  )!;
+  const contextAuthority = await authorizeContextSocket(
+    app,
+    contextSocket.grant,
+  );
+  expect(contextAuthority.status).toBe(200);
+  const call = await authorizeContextCall(
+    app,
+    contextSocket.grant,
+    crypto.randomUUID(),
+    1024,
+  );
+  expect(call.status).toBe(200);
+  const assignedCall = ContextCallAuthorization.assert(call.body);
+  const closed = await closeContext(
+    app,
+    CloseContext.assert({
+      grantId: assignedCall.grantId,
+      socketId: assignedCall.socketId,
+      kind: "close_socket",
+    }),
+  );
+  expect(closed.status).toBe(200);
+  expect(ContextClosed.assert(closed.body).kind).toBe("context_closed");
+  expect(
+    await app.control
+      .selectFrom("ingest_context_calls")
+      .select("state")
+      .where("call_id", "=", assignedCall.callId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "cancelled" });
+
+  const pendingContext = tickets[6]!;
+  expect(pendingContext.kind).toBe("context");
+  const replacementSocket = await redeemContext(app, pendingContext.ticket);
+  expect(replacementSocket.status).toBe(200);
+  const uploadSocket = sockets.find(
+    (socket: r<(typeof sockets)[number]>) => socket.kind === "upload",
+  )!;
+  const uploadAdmission = await authorizeStage(
+    app,
+    uploadSocket.grant,
+    stageDeclaration(
+      `context-close-${crypto.randomUUID()}`,
+      `context-close-${crypto.randomUUID()}`,
+    ),
+  );
+  expect(uploadAdmission.status).toBe(200);
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("metadata_count")
+      .where("id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ metadata_count: expect.any(Number) });
+});
+
+test("context calls assign bounded ordinals atomically and never refund failed work", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const issued = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(issued.status).toBe(200);
+  const ticket = (await issued.json()) as Record<string, unknown>;
+  const redeemed = await redeemContext(app, String(ticket.ticket));
+  expect(redeemed.status).toBe(200);
+  const authority = ContextSocketAuthority.assert(redeemed.body);
+  const contextSocket = await authorizeContextSocket(app, authority.grant);
+  expect(contextSocket.status).toBe(200);
+  const socketGrant = ContextSocketAuthority.assert(contextSocket.body).grant;
+
+  const callId = crypto.randomUUID();
+  const admitted = await authorizeContextCall(app, socketGrant, callId, 2048);
+  expect(admitted.status).toBe(200);
+  const call = ContextCallAuthorization.assert(admitted.body);
+  const callRemaining = call.remainingMs;
+  if (typeof callRemaining !== "number" || Number.isNaN(callRemaining))
+    throw new Error("Context call remaining duration is not finite");
+  expect(call).toMatchObject({
+    callId,
+    ordinal: 1,
+  });
+  expect(callRemaining).toBeLessThanOrEqual(5000);
+  const identity = ContextCallIdentity.assert({
+    grantId: call.grantId,
+    socketId: call.socketId,
+    callId: call.callId,
+    ordinal: call.ordinal,
+  });
+  const checked = await checkContextCall(app, scope, identity);
+  expect(checked.status).toBe(200);
+  expect(ContextCallAuthorization.assert(checked.body)).toMatchObject({
+    callId,
+    ordinal: 1,
+    expiresAt: call.expiresAt,
+  });
+  const wrongCookie = await app.signInForeign();
+  expect(
+    (await checkContextCall(app, scope, identity, wrongCookie)).status,
+  ).toBe(403);
+
+  const secondWhileActive = await authorizeContextCall(
+    app,
+    socketGrant,
+    crypto.randomUUID(),
+    100,
+  );
+  expect(secondWhileActive.status).toBe(403);
+  expect(secondWhileActive.body.kind).toBe("operation_conflict");
+  const cancelled = await closeContext(
+    app,
+    CloseContext.assert({ ...identity, kind: "cancel_call" }),
+  );
+  expect(cancelled.status).toBe(200);
+  expect(ContextClosed.assert(cancelled.body).kind).toBe(
+    "context_call_cancelled",
+  );
+  expect((await recheckContextCall(app, call)).status).toBe(403);
+
+  const expiredCallId = crypto.randomUUID();
+  const expired = await authorizeContextCall(app, socketGrant, expiredCallId);
+  expect(expired.status).toBe(200);
+  const expiredCall = ContextCallAuthorization.assert(expired.body);
+  await app.control
+    .updateTable("ingest_context_calls")
+    .set({
+      authorized_at: new Date(Date.now() - 2_000).toISOString(),
+      expires_at: new Date(Date.now() - 1_000).toISOString(),
+    })
+    .where("call_id", "=", expiredCallId)
+    .execute();
+  const nextCallId = crypto.randomUUID();
+  const next = await authorizeContextCall(app, socketGrant, nextCallId);
+  expect(next.status).toBe(200);
+  const nextCall = ContextCallAuthorization.assert(next.body);
+  expect(nextCall.ordinal).toBe(3);
+  expect(
+    await app.control
+      .selectFrom("ingest_context_calls")
+      .select("state")
+      .where("call_id", "=", expiredCallId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "expired" });
+  const usage = await app.control
+    .selectFrom("ingest_context_usage")
+    .select(["call_count", "reserved_bytes", "reserved_ms"])
+    .where("reservation_id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  expect(usage).toEqual({
+    call_count: 3,
+    reserved_bytes: 3 * (MAX_CONTEXT_CALL_BYTES + MAX_CONTEXT_RESULT_BYTES),
+    reserved_ms: 15_000,
+  });
+  const settled = await recheckContextCall(app, nextCall);
+  expect(settled.status).toBe(200);
+  expect(ContextCallSettlement.assert(settled.body).kind).toBe(
+    "context_settled",
+  );
+  expect((await recheckContextCall(app, nextCall)).status).toBe(403);
+
+  let latest = nextCall;
+  for (let ordinal = 4; ordinal <= 8; ordinal++) {
+    const admittedCall = await authorizeContextCall(
+      app,
+      socketGrant,
+      crypto.randomUUID(),
+    );
+    expect(admittedCall.status).toBe(200);
+    latest = ContextCallAuthorization.assert(admittedCall.body);
+    expect(latest.ordinal).toBe(ordinal);
+    expect(
+      (
+        await closeContext(
+          app,
+          CloseContext.assert({
+            grantId: latest.grantId,
+            socketId: latest.socketId,
+            callId: latest.callId,
+            ordinal: latest.ordinal,
+            kind: "cancel_call",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+  }
+  const ninth = await authorizeContextCall(
+    app,
+    socketGrant,
+    crypto.randomUUID(),
+  );
+  expect(ninth.status).toBe(403);
+  expect(ninth.body.kind).toBe("attempts_exhausted");
+  expect((await recheckContextCall(app, latest)).status).toBe(403);
+});
+
+test("context check re-evaluates current session, device, source link, membership, assignment and fence", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const issued = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(issued.status).toBe(200);
+  const ticket = (await issued.json()) as Record<string, unknown>;
+  const redeemed = await redeemContext(app, String(ticket.ticket));
+  expect(redeemed.status).toBe(200);
+  const authority = ContextSocketAuthority.assert(redeemed.body);
+  const admitted = await authorizeContextCall(
+    app,
+    authority.grant,
+    crypto.randomUUID(),
+    512,
+  );
+  expect(admitted.status).toBe(200);
+  const call = ContextCallAuthorization.assert(admitted.body);
+  const identity = ContextCallIdentity.assert({
+    grantId: call.grantId,
+    socketId: call.socketId,
+    callId: call.callId,
+    ordinal: call.ordinal,
+  });
+  expect((await checkContextCall(app, scope, identity)).status).toBe(200);
+
+  const membership = await app.control
+    .selectFrom("memberships")
+    .selectAll()
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+  expect((await checkContextCall(app, scope, identity)).status).toBe(403);
+  await app.control
+    .updateTable("memberships")
+    .set({ active: membership.active })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+
+  const assignment = await app.control
+    .selectFrom("chat_assignments")
+    .selectAll()
+    .where("id", "=", scope.assignmentId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("chat_assignments")
+    .set({ epoch: assignment.epoch + 1 })
+    .where("id", "=", scope.assignmentId)
+    .execute();
+  expect((await checkContextCall(app, scope, identity)).status).toBe(403);
+  await app.control
+    .updateTable("chat_assignments")
+    .set({ epoch: assignment.epoch })
+    .where("id", "=", scope.assignmentId)
+    .execute();
+
+  const device = await app.control
+    .selectFrom("ingest_devices")
+    .selectAll()
+    .where("id", "=", scope.registrationId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("ingest_devices")
+    .set({ revoked_at: new Date().toISOString() })
+    .where("id", "=", scope.registrationId)
+    .execute();
+  expect((await checkContextCall(app, scope, identity)).status).toBe(403);
+  await app.control
+    .updateTable("ingest_devices")
+    .set({ revoked_at: device.revoked_at })
+    .where("id", "=", scope.registrationId)
+    .execute();
+
+  const link = await app.control
+    .selectFrom("device_source_links")
+    .selectAll()
+    .where("id", "=", scope.sourceLinkId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("device_source_links")
+    .set({
+      link_epoch: `${link.link_epoch === "8".repeat(48) ? "9" : "8"}`.repeat(
+        48,
+      ),
+    })
+    .where("id", "=", scope.sourceLinkId)
+    .execute();
+  expect((await checkContextCall(app, scope, identity)).status).toBe(403);
+  await app.control
+    .updateTable("device_source_links")
+    .set({ link_epoch: link.link_epoch })
+    .where("id", "=", scope.sourceLinkId)
+    .execute();
+
+  const session = await app.control
+    .selectFrom("session")
+    .selectAll()
+    .where("id", "=", scope.sessionId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("session")
+    .set({ expiresAt: new Date(0).toISOString() })
+    .where("id", "=", scope.sessionId)
+    .execute();
+  expect(
+    await app.service.checkContextCall(
+      scope.actorId,
+      scope.sessionId,
+      ContextCallIdentity.assert(identity),
+    ),
+  ).toMatchObject({ kind: "not_authorized" });
+  await app.control
+    .updateTable("session")
+    .set({ expiresAt: session.expiresAt })
+    .where("id", "=", scope.sessionId)
+    .execute();
+
+  const reservation = await app.owner
+    .selectFrom("worker_fence")
+    .select("generation")
+    .where("id", "=", 1)
+    .executeTakeFirstOrThrow();
+  await app.owner
+    .updateTable("worker_fence")
+    .set({ generation: reservation.generation + 1 })
+    .where("id", "=", 1)
+    .execute();
+  expect(
+    await app.service.checkContextCall(
+      scope.actorId,
+      scope.sessionId,
+      ContextCallIdentity.assert(identity),
+    ),
+  ).toMatchObject({ kind: "reservation_unavailable" });
+  await app.owner
+    .updateTable("worker_fence")
+    .set({ generation: reservation.generation })
+    .where("id", "=", 1)
+    .execute();
+
+  expect((await recheckContextCall(app, call)).status).toBe(200);
+});
+
+test("context deadlines clip to session and reservation and metadata failure is atomic", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const sessionUntil = new Date(Date.now() + 20_000).toISOString();
+  const reservationUntil = new Date(Date.now() + 25_000).toISOString();
+  await app.control
+    .updateTable("session")
+    .set({ expiresAt: sessionUntil })
+    .where("id", "=", scope.sessionId)
+    .execute();
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ expires_at: reservationUntil })
+    .where("id", "=", reservationId)
+    .execute();
+
+  const sessionTicket = await app.service.issueContextTicket(
+    scope.actorId,
+    scope.sessionId,
+    IssueContextTicket.assert(issueContextBody(scope, reservationId)),
+  );
+  if (sessionTicket.kind !== "ticket")
+    throw new Error("Expected session-clipped context ticket");
+  expect(
+    new Date(String(sessionTicket.ticketUntil)).getTime(),
+  ).toBeLessThanOrEqual(new Date(sessionUntil).getTime());
+  if (typeof sessionTicket.remainingMs !== "number")
+    throw new Error("Session-clipped ticket duration missing");
+  expect(sessionTicket.remainingMs).toBeGreaterThan(0);
+  expect(sessionTicket.remainingMs).toBeLessThanOrEqual(20_000);
+  const sessionSocket = await redeemContext(app, sessionTicket.ticket);
+  expect(sessionSocket.status).toBe(200);
+  const sessionAuthority = ContextSocketAuthority.assert(sessionSocket.body);
+  expect(
+    new Date(sessionAuthority.grant.socketUntil).getTime(),
+  ).toBeLessThanOrEqual(new Date(sessionUntil).getTime());
+  expect(sessionAuthority.remainingMs).toBeGreaterThan(0);
+  expect(sessionAuthority.remainingMs).toBeLessThanOrEqual(20_000);
+
+  const longerSessionUntil = new Date(Date.now() + 25_000).toISOString();
+  const shortReservationUntil = new Date(Date.now() + 10_000).toISOString();
+  await app.control
+    .updateTable("session")
+    .set({ expiresAt: longerSessionUntil })
+    .where("id", "=", scope.sessionId)
+    .execute();
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ expires_at: shortReservationUntil })
+    .where("id", "=", reservationId)
+    .execute();
+  const reservationTicket = await app.service.issueContextTicket(
+    scope.actorId,
+    scope.sessionId,
+    IssueContextTicket.assert(issueContextBody(scope, reservationId)),
+  );
+  expect(reservationTicket.kind).toBe("ticket");
+  if (reservationTicket.kind !== "ticket")
+    throw new Error("Expected context ticket");
+  expect(new Date(reservationTicket.ticketUntil).getTime()).toBeLessThanOrEqual(
+    new Date(shortReservationUntil).getTime(),
+  );
+  expect(reservationTicket.remainingMs).toBeGreaterThan(0);
+  expect(reservationTicket.remainingMs).toBeLessThanOrEqual(10_000);
+
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ metadata_count: 128 })
+    .where("id", "=", reservationId)
+    .execute();
+  const deniedByMetadata = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(deniedByMetadata.status).toBe(409);
+  expect(((await deniedByMetadata.json()) as { kind: string }).kind).toBe(
+    "attempts_exhausted",
+  );
+  expect(
+    await app.control
+      .selectFrom("ingest_context_tickets")
+      .select("id")
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toHaveLength(2);
+  expect(
+    await app.control
+      .selectFrom("ingest_context_usage")
+      .select("reservation_id")
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("metadata_count")
+      .where("id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ metadata_count: 128 });
+
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ metadata_count: 128 })
+    .where("id", "=", reservationId)
+    .execute();
+  const socket = await authorizeContextSocket(app, sessionAuthority.grant);
+  expect(socket.status).toBe(200);
+  const grant = ContextSocketAuthority.assert(socket.body).grant;
+  const deniedCall = await authorizeContextCall(app, grant);
+  expect(deniedCall.status).toBe(403);
+  expect(deniedCall.body.kind).toBe("attempts_exhausted");
+  expect(
+    await app.control
+      .selectFrom("ingest_context_usage")
+      .select(["call_count", "reserved_bytes", "reserved_ms"])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ call_count: 0, reserved_bytes: 0, reserved_ms: 0 });
+  expect(
+    await app.control
+      .selectFrom("ingest_context_calls")
+      .select("call_id")
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toHaveLength(0);
+});
+
+test("context call remaining time includes delayed preflight and final owner fence work", async () => {
+  const gate = contextResultGate("ingest_fence_claims");
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const issued = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(issued.status).toBe(200);
+  const ticket = (await issued.json()) as Record<string, unknown>;
+  const redeemed = await redeemContext(app, String(ticket.ticket));
+  expect(redeemed.status).toBe(200);
+  const authority = ContextSocketAuthority.assert(redeemed.body);
+  const startedSocket = await authorizeContextSocket(app, authority.grant);
+  expect(startedSocket.status).toBe(200);
+  const grant = ContextSocketAuthority.assert(startedSocket.body).grant;
+
+  gate.arm();
+  const started = performance.now();
+  const authorizing = authorizeContextCall(
+    app,
+    grant,
+    crypto.randomUUID(),
+    512,
+  );
+  await gate.entered;
+  await Bun.sleep(150);
+  gate.release();
+  const response = await authorizing;
+  expect(response.status).toBe(200);
+  const call = ContextCallAuthorization.assert(response.body);
+  const elapsed = performance.now() - started;
+  expect(call.remainingMs).toBeGreaterThan(0);
+  expect(call.remainingMs).toBeLessThanOrEqual(Math.floor(5000 - elapsed + 25));
+});
+
+test("context owner pin drains an in-flight fence query before service close", async () => {
+  const gate = contextResultGate("ingest_fence_claims");
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  gate.arm();
+  const issuing = postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, String(reserved.body.reservationId)),
+    { cookie: scope.cookie },
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await Promise.resolve();
+  expect(closed).toBe(false);
+  gate.release();
+  const response = await issuing;
+  await closing;
+  expect(closed).toBe(true);
+  expect(response.status).toBe(409);
+  expect(((await response.json()) as { kind: string }).kind).toBe(
+    "reservation_unavailable",
+  );
 });
 
 const tenantMigrations: Record<string, Migration> = {

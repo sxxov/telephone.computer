@@ -6,6 +6,7 @@ import {
   RegisterChatBindings,
   ReserveIngest,
   IssueIngestTicket,
+  IssueContextTicket,
 } from "@telephone/contracts/control";
 import {
   CheckIngestActivation,
@@ -18,6 +19,12 @@ import {
   MAX_SOURCE_ORIGINAL_RESULT_BYTES,
   MAX_RECEIVED_METADATA_BYTES,
 } from "@telephone/contracts/ingest";
+import {
+  ContextSocketIdentity,
+  ContextCallIdentity,
+  AuthorizeContextCall,
+  CloseContext,
+} from "@telephone/contracts/context";
 import { OpaqueId } from "@telephone/contracts/source";
 import type { Kysely } from "kysely";
 
@@ -121,12 +128,83 @@ export function createControlHandler(
             ? MAX_RECEIVED_METADATA_BYTES
             : url.pathname === "/internal/ingest/source-original"
               ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
-              : 32_768,
+              : url.pathname.startsWith("/internal/ingest/context-")
+                ? 4096
+                : 32_768,
         );
       } catch {
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
       }
       try {
+        if (url.pathname === "/internal/ingest/context-redeem") {
+          if (!RedeemIngestTicket.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const result = await ingest.redeemContextTicket(
+            credential,
+            RedeemIngestTicket.assert(body).ticket,
+          );
+          return Response.json(result, {
+            status: result.kind === "context_authorized" ? 200 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/context-socket") {
+          if (!ContextSocketIdentity.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const input = ContextSocketIdentity.assert(body);
+          const result = await ingest.authorizeContextSocket(
+            credential,
+            input.grantId,
+            input.socketId,
+          );
+          return Response.json(result, {
+            status: result.kind === "context_authorized" ? 200 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/context-call") {
+          if (!AuthorizeContextCall.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const input = AuthorizeContextCall.assert(body);
+          const result = await ingest.authorizeContextCall(
+            credential,
+            input.grantId,
+            input.socketId,
+            input.callId,
+            input.requestEnvelopeBytes,
+          );
+          return Response.json(result, {
+            status: result.kind === "context_call_authorized" ? 200 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/context-recheck") {
+          if (!ContextCallIdentity.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const input = ContextCallIdentity.assert(body);
+          const result = await ingest.recheckContextCall(
+            credential,
+            input.grantId,
+            input.socketId,
+            input.callId,
+            input.ordinal,
+          );
+          return Response.json(result, {
+            status: result.kind === "context_settled" ? 200 : 403,
+          });
+        }
+        if (url.pathname === "/internal/ingest/context-close") {
+          if (!CloseContext.allows(body))
+            return Response.json({ kind: "invalid_payload" }, { status: 400 });
+          const result = await ingest.closeContext(
+            credential,
+            CloseContext.assert(body),
+          );
+          return Response.json(result, {
+            status:
+              result.kind === "context_closed" ||
+              result.kind === "context_call_cancelled"
+                ? 200
+                : 403,
+          });
+        }
         if (url.pathname === "/internal/ingest/activation") {
           const input = CheckIngestActivation.assert(body);
           const result = await ingest.checkActivation(
@@ -267,6 +345,66 @@ export function createControlHandler(
               : result.kind === "not_authorized"
                 ? 403
                 : 409,
+        });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { status: 503 },
+        );
+      }
+    }
+
+    if (
+      url.pathname === "/v1/ingest/context-tickets" &&
+      request.method === "POST"
+    ) {
+      let input: IssueContextTicket;
+      try {
+        input = IssueContextTicket.assert(await readIngestBody(request, 8192));
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        const result = await ingest.issueContextTicket(
+          actor,
+          session.session.id,
+          input,
+        );
+        if (result.kind === "unauthorized")
+          return Response.json({ error: "unauthorized" }, { status: 401 });
+        return Response.json(result, {
+          status:
+            result.kind === "ticket"
+              ? 200
+              : result.kind === "not_authorized"
+                ? 403
+                : 409,
+        });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { status: 503 },
+        );
+      }
+    }
+    if (
+      url.pathname === "/v1/ingest/context-check" &&
+      request.method === "POST"
+    ) {
+      let input: ContextCallIdentity;
+      try {
+        input = ContextCallIdentity.assert(await readIngestBody(request, 4096));
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        const result = await ingest.checkContextCall(
+          actor,
+          session.session.id,
+          input,
+        );
+        return Response.json(result, {
+          status: result.kind === "context_call_authorized" ? 200 : 403,
         });
       } catch {
         return Response.json(

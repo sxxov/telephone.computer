@@ -1,6 +1,14 @@
 import { type } from "arktype";
+import { IngestScope } from "./control.js";
+import { IngestSocketGrant } from "./ingest.js";
+import { HexSha256 } from "./upload.js";
 
-import { LocalSourceInstanceId, SourceNetwork } from "./source.js";
+import {
+  LocalSourceInstanceId,
+  SourceNetwork,
+  sourcePartKey,
+  type SourceNetwork as SourceNetworkValue,
+} from "./source.js";
 
 export const MAX_LOCAL_CONTEXT_ITEMS = 16;
 export const MAX_LOCAL_CONTEXT_REQUEST_BYTES = 8192;
@@ -196,3 +204,260 @@ export const LocalOwnerContextResult = type({
     throughSequence: "null",
   });
 export type LocalOwnerContextResult = typeof LocalOwnerContextResult.infer;
+
+export const MAX_CONTEXT_CALL_BYTES = 16_384;
+export const MAX_CONTEXT_RESULT_BYTES = 81_920;
+export const MAX_CONTEXT_CALLS = 8;
+export const CONTEXT_CALL_RESERVED_BYTES =
+  MAX_CONTEXT_CALL_BYTES + MAX_CONTEXT_RESULT_BYTES;
+export const MAX_CONTEXT_CALL_MS = 5000;
+
+const ContextOrdinal = type("number.integer >= 1").atMost(MAX_CONTEXT_CALLS);
+const SocketRemaining = type("number.integer > 0").atMost(30_000);
+const CallRemaining = type("number.integer > 0").atMost(MAX_CONTEXT_CALL_MS);
+
+export const ContextSocketGrant = IngestSocketGrant.merge({
+  "+": "reject",
+  purpose: "'context_read'",
+});
+export type ContextSocketGrant = typeof ContextSocketGrant.infer;
+export const ContextSocketAuthority = type({
+  "+": "reject",
+  kind: "'context_authorized'",
+  grant: ContextSocketGrant,
+  remainingMs: SocketRemaining,
+});
+export type ContextSocketAuthority = typeof ContextSocketAuthority.infer;
+
+export const ContextSocketIdentity = type({
+  "+": "reject",
+  grantId: ContextId,
+  socketId: ContextId,
+});
+export type ContextSocketIdentity = typeof ContextSocketIdentity.infer;
+export const ContextCallIdentity = ContextSocketIdentity.merge({
+  "+": "reject",
+  callId: ContextId,
+  ordinal: ContextOrdinal,
+});
+export type ContextCallIdentity = typeof ContextCallIdentity.infer;
+export const AuthorizeContextCall = ContextSocketIdentity.merge({
+  "+": "reject",
+  callId: ContextId,
+  requestEnvelopeBytes: type("number.integer > 0").atMost(
+    MAX_CONTEXT_CALL_BYTES,
+  ),
+});
+export type AuthorizeContextCall = typeof AuthorizeContextCall.infer;
+
+export const ContextCallAuthorization = ContextCallIdentity.merge({
+  "+": "reject",
+  kind: "'context_call_authorized'",
+  grant: ContextSocketGrant,
+  authorizedAt: "string.date.iso",
+  expiresAt: "string.date.iso",
+  remainingMs: CallRemaining,
+});
+export type ContextCallAuthorization = typeof ContextCallAuthorization.infer;
+export const ContextCallSettlement = ContextCallIdentity.merge({
+  "+": "reject",
+  kind: "'context_settled'",
+  grant: ContextSocketGrant,
+  remainingMs: CallRemaining,
+});
+export type ContextCallSettlement = typeof ContextCallSettlement.infer;
+
+export const CloseContext = ContextSocketIdentity.merge({
+  "+": "reject",
+  kind: "'close_socket'",
+}).or(ContextCallIdentity.merge({ "+": "reject", kind: "'cancel_call'" }));
+export type CloseContext = typeof CloseContext.infer;
+export const ContextClosed = ContextSocketIdentity.merge({
+  "+": "reject",
+  kind: "'context_closed'",
+}).or(
+  ContextCallIdentity.merge({
+    "+": "reject",
+    kind: "'context_call_cancelled'",
+  }),
+);
+export type ContextClosed = typeof ContextClosed.infer;
+
+const CallEcho = ContextCallIdentity.merge({
+  "+": "reject",
+  requestDigest: HexSha256,
+  deadlineToken: ContextId,
+});
+export const ContextClientFrame = ContextSocketIdentity.merge({
+  "+": "reject",
+  version: "1",
+  kind: "'context_ready'",
+})
+  .or(
+    CallEcho.merge({
+      "+": "reject",
+      version: "1",
+      kind: "'context_result'",
+      result: LocalOwnerContextResult,
+    }),
+  )
+  .or(
+    CallEcho.merge({
+      "+": "reject",
+      version: "1",
+      kind: "'context_cancelled'",
+    }),
+  );
+export type ContextClientFrame = typeof ContextClientFrame.infer;
+export const ContextServerFrame = type({
+  "+": "reject",
+  version: "1",
+  kind: "'context_connected'",
+  authority: ContextSocketAuthority,
+})
+  .or(
+    CallEcho.merge({
+      "+": "reject",
+      version: "1",
+      kind: "'context_call'",
+      remainingMs: CallRemaining,
+      query: LocalOwnerContextQuery,
+    }),
+  )
+  .or(
+    ContextCallIdentity.merge({
+      "+": "reject",
+      version: "1",
+      kind: "'context_cancel'",
+    }),
+  );
+export type ContextServerFrame = typeof ContextServerFrame.infer;
+
+export const ContextSocketSelection = ContextSocketIdentity.merge({
+  "+": "reject",
+  scope: IngestScope,
+});
+export type ContextSocketSelection = typeof ContextSocketSelection.infer;
+
+export function sameLocalContextChat(
+  left: r<LocalContextChat>,
+  right: r<LocalContextChat>,
+): boolean {
+  return (
+    left.network === right.network &&
+    left.accountId === right.accountId &&
+    left.conversationId === right.conversationId
+  );
+}
+
+function sameContextSource(
+  left: r<LocalContextSource>,
+  right: r<LocalContextSource>,
+): boolean {
+  return (
+    sourcePartKey(left) === sourcePartKey(right) &&
+    left.revisionId === right.revisionId
+  );
+}
+
+function validContextRow(
+  row: r<LocalContextFound | LocalContextDeleted>,
+  chat: r<LocalContextChat>,
+  through: string,
+): boolean {
+  return (
+    sameLocalContextChat(row.source.chat, chat) &&
+    BigInt(row.sequence) <= BigInt(through) &&
+    (row.status !== "found" ||
+      row.replyTo === null ||
+      sameLocalContextChat(row.replyTo.chat, chat))
+  );
+}
+
+export function assertLocalContextResult(
+  network: SourceNetworkValue,
+  query: r<LocalOwnerContextQuery>,
+  result: re<LocalOwnerContextResult>,
+): LocalOwnerContextResult {
+  if (
+    result.connectionId !== query.connectionId ||
+    result.generation !== query.generation ||
+    result.accountId !== query.accountId ||
+    !sameLocalContextChat(result.chat, query.chat) ||
+    result.requestedThroughSequence !== query.throughSequence ||
+    result.kind !== query.kind ||
+    (result.kind === "local_neighbors" &&
+      (query.kind !== "local_neighbors" ||
+        !sameContextSource(result.anchor, query.anchor) ||
+        result.direction !== query.direction))
+  )
+    throw new Error("Native local context echo mismatch");
+  const matchesScope =
+    query.chat.network === network && query.chat.accountId === query.accountId;
+  if (
+    (result.status === "scope_mismatch") === matchesScope ||
+    (result.status === "changed" && query.throughSequence === null)
+  )
+    throw new Error("Native local context scope mismatch");
+  if (result.status !== "ok") return result;
+  if (
+    query.chat.network !== network ||
+    query.chat.accountId !== query.accountId ||
+    (query.throughSequence !== null &&
+      query.throughSequence !== result.throughSequence)
+  )
+    throw new Error("Native local context scope mismatch");
+  if (result.kind === "ids" && query.kind === "ids") {
+    if (
+      result.items.length !== query.sources.length ||
+      result.items.some((item: r<LocalContextIdItem>, index: number) => {
+        const requested = query.sources[index];
+        if (!requested || !sameContextSource(item.requested, requested))
+          return true;
+        if (
+          (requested.partId === undefined || requested.revisionId === "0") &&
+          item.status !== "unavailable"
+        )
+          return true;
+        if (item.status !== "found" && item.status !== "deleted") return false;
+        if (!validContextRow(item.row, query.chat, result.throughSequence))
+          return true;
+        return item.row.rowKind === "event"
+          ? !sameContextSource(item.row.source, requested)
+          : item.row.source.messageId !== requested.messageId;
+      })
+    )
+      throw new Error("Native local context ID mismatch");
+  } else if (
+    result.kind === "local_neighbors" &&
+    query.kind === "local_neighbors"
+  ) {
+    if (
+      query.anchor.partId === undefined ||
+      query.anchor.revisionId === "0" ||
+      (query.cursorSequence !== null &&
+        BigInt(query.cursorSequence) > BigInt(result.throughSequence))
+    )
+      throw new Error("Native local context anchor mismatch");
+    let previous = query.cursorSequence;
+    for (const row of result.rows) {
+      if (
+        !validContextRow(row, query.chat, result.throughSequence) ||
+        sameContextSource(row.source, query.anchor) ||
+        (previous !== null &&
+          (query.direction === "before"
+            ? BigInt(row.sequence) >= BigInt(previous)
+            : BigInt(row.sequence) <= BigInt(previous)))
+      )
+        throw new Error("Native local context row mismatch");
+      previous = row.sequence;
+    }
+    if (
+      result.rows.length > query.limit ||
+      (result.nextCursorSequence !== null &&
+        (result.rows.length === 0 || result.nextCursorSequence !== previous))
+    )
+      throw new Error("Native local context cursor mismatch");
+  }
+  return result;
+}

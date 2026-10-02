@@ -22,7 +22,10 @@ import {
   RegisterIngestDeviceResult,
   RegisterIngestSourceLinkResult,
   ReserveIngest,
+  ReserveIngestResult,
+  type IngestScope as IngestScopeValue,
 } from "@telephone/contracts/control";
+import { type LocalOwnerContextQuery } from "@telephone/contracts/context";
 import {
   IngestClientFrame,
   MAX_RECEIVED_METADATA_BYTES,
@@ -166,10 +169,14 @@ interface Fixture {
     operationId?: string,
   ): Promise<{ ticket: string; grantId: string }>;
   closeWorker(): Promise<void>;
+  requestOwnerContext: ReturnType<
+    typeof createIngestServer
+  >["requestOwnerContext"];
 }
 
 interface FixtureOptions {
   beforeControlRPC?: (path: string) => Promise<void>;
+  beforeControlRequest?: (path: string) => Promise<void>;
   ownerPlugin?: KyselyPlugin;
   receivedFailure?: { status: 403; body: string };
 }
@@ -250,6 +257,11 @@ const uploadReactNativeModule = realpathSync(
     join(repository, "messenger/src/data/ingest.ts"),
   ),
 );
+const contextResponderModule = new URL(
+  "../../messenger/src/data/context.ts",
+  import.meta.url,
+).href;
+const contextRawMarker = "synthetic context raw marker 64a94d8d";
 
 afterEach(async () => {
   for (const client of sockets)
@@ -478,6 +490,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     config,
     async (url: string, init: re<RequestInit>) => {
       const path = new URL(url).pathname.split("/").at(-1) ?? "";
+      await options.beforeControlRequest?.(path);
       if (path === "received") {
         const payload = typeof init.body === "string" ? init.body : "";
         receivedMetadataByteLengths.push(Buffer.byteLength(payload, "utf8"));
@@ -833,6 +846,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     request,
     issueTicket,
     closeWorker: worker.close,
+    requestOwnerContext: worker.requestOwnerContext,
   };
 }
 
@@ -1059,6 +1073,297 @@ async function runUploadBuilder(
     rmSync(directory, { recursive: true, force: true });
   }
 }
+
+interface ContextResponderReady {
+  grantId: string;
+  socketId: string;
+  scope: IngestScopeValue;
+}
+
+interface ContextResponderReport {
+  outcome: string | null;
+  contextReads: string[];
+  linkReads: number;
+  clientFrames: string[];
+}
+
+async function runContextResponder(
+  app: r<Fixture>,
+  work: r<(ready: r<ContextResponderReady>) => Promise<unknown[]>>,
+): Promise<{
+  ready: ContextResponderReady;
+  results: unknown[];
+  report: ContextResponderReport;
+}> {
+  const reservationResponse = await reserveResponse(app);
+  expect(reservationResponse.status).toBe(200);
+  const reservation = ReserveIngestResult.assert(
+    await reservationResponse.json(),
+  );
+  if (reservation.kind !== "reserved")
+    throw new Error("Context reservation failed");
+  const directory = mkdtempSync(
+    join("/private/tmp", "telephone-context-responder-"),
+  );
+  const contextPath = join(directory, "context.json");
+  const readyPath = join(directory, "ready.json");
+  const reportPath = join(directory, "report.json");
+  const scriptPath = join(directory, "context-responder.test.ts");
+  writeFileSync(
+    contextPath,
+    JSON.stringify({
+      ca: app.ca,
+      controlOrigin: app.controlOrigin,
+      cookie: app.scope.cookie,
+      reservation,
+      reservationOperationId: app.scope.reservationInput.operationId,
+      account: {
+        accountId: app.scope.chat.accountId,
+        connection: {
+          version: 1,
+          network: "whatsapp",
+          connectionId: app.scope.connectionGeneration,
+          generation: app.scope.connectionGeneration,
+        },
+        linkEpoch: app.scope.linkEpoch,
+      },
+      rawMarker: contextRawMarker,
+    }),
+  );
+  writeFileSync(scriptPath, contextResponderProgram);
+  const child = Bun.spawn([process.execPath, "test", scriptPath], {
+    cwd: repository,
+    env: {
+      ...process.env,
+      CONTEXT_CONTEXT: contextPath,
+      CONTEXT_READY: readyPath,
+      CONTEXT_REPORT: reportPath,
+      CONTEXT_RESPONDER_MODULE: contextResponderModule,
+      CONTEXT_CRYPTO_MODULE: uploadCryptoModule,
+      CONTEXT_NATIVE_MODULE: uploadNativeModule,
+      CONTEXT_FETCH_MODULE: uploadFetchModule,
+      CONTEXT_FETCH_IMPLEMENTATION: uploadFetchImplementation,
+    },
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  directories.push(directory);
+  try {
+    const ready = await within(
+      (async () => {
+        for (;;) {
+          if (existsSync(readyPath))
+            return JSON.parse(
+              readFileSync(readyPath, "utf8"),
+            ) as ContextResponderReady;
+          await delay(10);
+        }
+      })(),
+      "context responder readiness",
+      10_000,
+    );
+    await delay(20);
+    const results = await work(ready);
+    await app.closeWorker();
+    const exitCode = await within(
+      child.exited,
+      "context responder exit",
+      10_000,
+    );
+    if (exitCode !== 0)
+      throw new Error(`isolated context responder failed (${exitCode})`);
+    const report = JSON.parse(
+      readFileSync(reportPath, "utf8"),
+    ) as ContextResponderReport;
+    return { ready, results, report };
+  } finally {
+    await app.closeWorker();
+    await child.exited;
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const contextResponderProgram = String.raw`
+import { mock, test } from "bun:test";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+
+const context = JSON.parse(readFileSync(process.env.CONTEXT_CONTEXT!, "utf8"));
+const readyPath = process.env.CONTEXT_READY!;
+const reportPath = process.env.CONTEXT_REPORT!;
+const responderModule = process.env.CONTEXT_RESPONDER_MODULE!;
+const cryptoModule = process.env.CONTEXT_CRYPTO_MODULE!;
+const nativeModule = process.env.CONTEXT_NATIVE_MODULE!;
+const fetchModule = process.env.CONTEXT_FETCH_MODULE!;
+const fetchImplementation = process.env.CONTEXT_FETCH_IMPLEMENTATION!;
+const contextReads = [];
+const clientFrames = [];
+let linkReads = 0;
+let authority = null;
+const RealWebSocket = globalThis.WebSocket;
+const realFetch = globalThis.fetch.bind(globalThis);
+
+async function digest(value) {
+  const bytes = new Uint8Array(await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  ));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const trustedFetch = (input, init = {}) => realFetch(input, {
+  ...init,
+  tls: { ca: context.ca },
+});
+globalThis.fetch = trustedFetch;
+
+function localRow(source, sequence) {
+  return {
+    status: "found",
+    rowKind: "event",
+    sequence,
+    source: { ...source, partId: source.partId ?? "" },
+    eventSourceTime: "2026-10-03T09:00:00.000Z",
+    observedAt: "2026-10-03T09:00:01.000Z",
+    originalMessageAt: null,
+    text: context.rawMarker,
+    mediaPresent: false,
+    replyTo: null,
+  };
+}
+
+const native = {
+  async readWhatsAppPreparationLink(connectionId, generation, accountId) {
+    linkReads += 1;
+    return JSON.stringify({
+      version: 1,
+      network: "whatsapp",
+      connectionId,
+      generation,
+      accountId,
+      linkEpoch: context.account.linkEpoch,
+    });
+  },
+  async readLocalContext(network, connectionId, generation, accountId, encodedQuery) {
+    const query = JSON.parse(encodedQuery);
+    contextReads.push(query.kind);
+    const common = {
+      version: 1,
+      connectionId,
+      generation,
+      accountId,
+      chat: query.chat,
+      requestedThroughSequence: query.throughSequence,
+      kind: query.kind,
+      status: "ok",
+      throughSequence: query.throughSequence ?? "10",
+      coverage: "local_partial",
+    };
+    if (network !== "whatsapp") throw new Error("Unexpected network");
+    if (query.kind === "ids") {
+      return JSON.stringify({
+        ...common,
+        items: query.sources.map((requested, index) => ({
+          requested,
+          status: "found",
+          row: localRow(requested, String(index + 1)),
+        })),
+      });
+    }
+    return JSON.stringify({
+      ...common,
+      anchor: query.anchor,
+      direction: query.direction,
+      rows: [
+        localRow({ ...query.anchor, messageId: "neighbor-9" }, "9"),
+        localRow({ ...query.anchor, messageId: "neighbor-8" }, "8"),
+      ],
+      nextCursorSequence: "8",
+    });
+  },
+};
+
+mock.module("expo/fetch", () => ({ fetch: trustedFetch }));
+mock.module(fetchModule, () => ({ fetch: trustedFetch }));
+mock.module(fetchImplementation, () => ({ fetch: trustedFetch }));
+mock.module("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_algorithm, value) => digest(value),
+}));
+mock.module(cryptoModule, () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_algorithm, value) => digest(value),
+}));
+mock.module(nativeModule, () => ({ ConnectorRuntime: native }));
+
+class NativeWebSocketTestAdapter {
+  static CONNECTING = RealWebSocket.CONNECTING;
+  static OPEN = RealWebSocket.OPEN;
+  static CLOSING = RealWebSocket.CLOSING;
+  static CLOSED = RealWebSocket.CLOSED;
+  onmessage = null;
+  onerror = null;
+  onclose = null;
+  #socket;
+
+  constructor(url, _protocols, options) {
+    this.#socket = new RealWebSocket(url, {
+      headers: options.headers,
+      tls: { ca: context.ca },
+    });
+    this.#socket.addEventListener("message", (event) => {
+      const frame = typeof event.data === "string" ? JSON.parse(event.data) : null;
+      if (frame?.kind === "context_connected") authority = frame.authority;
+      this.onmessage?.(event);
+    });
+    this.#socket.addEventListener("error", (event) => this.onerror?.(event));
+    this.#socket.addEventListener("close", (event) => this.onclose?.(event));
+  }
+
+  get readyState() { return this.#socket.readyState; }
+
+  send(value) {
+    const frame = JSON.parse(value);
+    clientFrames.push(frame.kind);
+    this.#socket.send(value);
+    if (frame.kind === "context_ready") {
+      if (authority === null) throw new Error("Context authority was not received");
+      const temporaryPath = readyPath + ".tmp";
+      writeFileSync(temporaryPath, JSON.stringify({
+        grantId: frame.grantId,
+        socketId: frame.socketId,
+        scope: authority.grant.scope,
+      }));
+      renameSync(temporaryPath, readyPath);
+    }
+  }
+
+  close() { this.#socket.close(); }
+}
+
+globalThis.WebSocket = NativeWebSocketTestAdapter;
+const { startOwnerContextResponder } = await import(responderModule);
+
+test("real device responder uses the authenticated TLS worker context socket", async () => {
+  let outcome = null;
+  try {
+    await startOwnerContextResponder(
+      { getCookie: async () => context.cookie },
+      {
+        controlOrigin: context.controlOrigin,
+        reservation: context.reservation,
+        reservationOperationId: context.reservationOperationId,
+        account: context.account,
+      },
+      new AbortController().signal,
+      () => true,
+    );
+  } catch (error) {
+    outcome = error instanceof Error ? error.message : String(error);
+  }
+  writeFileSync(reportPath, JSON.stringify({ outcome, contextReads, linkReads, clientFrames }));
+  if (outcome !== null) throw new Error(outcome);
+});
+`;
 
 function leaseFrame(value: unknown): { leaseId: string; generation: number } {
   const frame = IngestServerFrame.assert(value);
@@ -1335,6 +1640,99 @@ function scratchCounts(directory: string): ScratchCounts {
   } finally {
     scratch.close();
   }
+}
+
+function scratchUploadSideEffects(directory: string): {
+  leases: number;
+  admittedBatches: number;
+  stagedPayloads: number;
+} {
+  const scratch = new Database(join(directory, "scratch", "scratch.sqlite"), {
+    readonly: true,
+    strict: true,
+  });
+  try {
+    return {
+      leases:
+        scratch
+          .query<{ count: number }, []>(
+            "SELECT count(*) AS count FROM chat_upload_leases",
+          )
+          .get()?.count ?? -1,
+      admittedBatches:
+        scratch
+          .query<{ count: number }, []>(
+            "SELECT count(*) AS count FROM admitted_batches",
+          )
+          .get()?.count ?? -1,
+      stagedPayloads:
+        scratch
+          .query<{ count: number }, []>(
+            "SELECT count(*) AS count FROM staged_batch_payloads",
+          )
+          .get()?.count ?? -1,
+    };
+  } finally {
+    scratch.close();
+  }
+}
+
+async function assertContextTransportHasNoPersistence(
+  app: r<Fixture>,
+  expectedCalls: number,
+): Promise<void> {
+  const tickets = await app.control
+    .selectFrom("ingest_context_tickets")
+    .selectAll()
+    .execute();
+  const calls = await app.control
+    .selectFrom("ingest_context_calls")
+    .selectAll()
+    .execute();
+  const usage = await app.control
+    .selectFrom("ingest_context_usage")
+    .selectAll()
+    .execute();
+  expect(tickets).toHaveLength(1);
+  expect(calls).toHaveLength(expectedCalls);
+  expect(JSON.stringify({ tickets, calls, usage })).not.toContain(
+    contextRawMarker,
+  );
+
+  const reservationId = tickets[0]!.reservation_id;
+  expect(
+    await app.control
+      .selectFrom("ingest_tickets")
+      .selectAll()
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toHaveLength(0);
+  expect(
+    await app.control
+      .selectFrom("ingest_stage_admissions")
+      .selectAll()
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toHaveLength(0);
+  expect(
+    await app.owner.selectFrom("received_batches").selectAll().execute(),
+  ).toHaveLength(0);
+  expect(
+    await app.owner.selectFrom("memory_events").selectAll().execute(),
+  ).toHaveLength(0);
+  expect(app.receivedMetadataPayloads).toEqual([]);
+  expect(app.sourceOriginalPayloads).toEqual([]);
+  expect(app.controlRPCPaths).toContain("context-socket");
+  expect(app.controlRPCPaths).toContain("context-call");
+  expect(app.controlRPCPaths).toContain("context-recheck");
+  for (const path of ["stage", "received", "source-original"])
+    expect(app.controlRPCPaths).not.toContain(path);
+  expect(scratchUploadSideEffects(app.directory)).toEqual({
+    leases: 0,
+    admittedBatches: 0,
+    stagedPayloads: 0,
+  });
+  expect(scratchCounts(app.directory).claims).toBe(0);
 }
 
 test("trusted control HTTPS and worker WSS reserve, reconnect, lease, and stage only temporary bytes", async () => {
@@ -1759,6 +2157,187 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
   } finally {
     scratch.close();
   }
+}, 30_000);
+
+test("owner context responder serves IDs and neighbors over authenticated TLS without upload persistence", async () => {
+  const app = await fixture();
+  const { ready, results, report } = await runContextResponder(
+    app,
+    async (socket: r<ContextResponderReady>) => {
+      const chat = {
+        network: "whatsapp" as const,
+        accountId: socket.scope.chat.accountId,
+        conversationId: socket.scope.chat.conversationId,
+      };
+      const source = {
+        chat,
+        messageId: "synthetic-context-anchor",
+        partId: "context-part",
+      };
+      const shared = {
+        version: 1 as const,
+        connectionId: socket.scope.connectionId,
+        generation: socket.scope.connectionGeneration,
+        accountId: chat.accountId,
+        chat,
+      };
+      const selection = {
+        grantId: socket.grantId,
+        socketId: socket.socketId,
+        scope: socket.scope,
+      };
+      const requestContext = async (
+        query: r<LocalOwnerContextQuery>,
+        label: string,
+      ): Promise<unknown> => {
+        const controller = new AbortController();
+        try {
+          return await within(
+            app.requestOwnerContext(selection, query, controller.signal),
+            label,
+            7_000,
+          );
+        } catch (error) {
+          controller.abort();
+          throw new Error(
+            `${error instanceof Error ? error.message : String(error)}; worker RPC paths: ${app.controlRPCPaths.join(",")}`,
+          );
+        }
+      };
+      const ids: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: "10",
+        kind: "ids",
+        sources: [source],
+      };
+      const neighbors: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: "10",
+        kind: "local_neighbors",
+        anchor: source,
+        direction: "before",
+        limit: 2,
+        cursorSequence: "10",
+      };
+      const first = await requestContext(ids, "IDs context request");
+      const second = await requestContext(
+        neighbors,
+        "Neighbor context request",
+      );
+      return [first, second];
+    },
+  );
+
+  expect(ready.scope.actorId).toBe(app.scope.actorId);
+  expect(results).toHaveLength(2);
+  expect(results[0]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "ids",
+      status: "ok",
+      coverage: "local_partial",
+      items: [{ status: "found", row: { text: contextRawMarker } }],
+    },
+  });
+  expect(results[1]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "local_neighbors",
+      status: "ok",
+      coverage: "local_partial",
+      rows: [
+        { sequence: "9", text: contextRawMarker },
+        { sequence: "8", text: contextRawMarker },
+      ],
+      nextCursorSequence: "8",
+    },
+  });
+  expect(report).toMatchObject({
+    outcome: null,
+    contextReads: ["ids", "local_neighbors"],
+    clientFrames: ["context_ready", "context_result", "context_result"],
+  });
+  expect(report.linkReads).toBeGreaterThanOrEqual(7);
+  await assertContextTransportHasNoPersistence(app, 2);
+}, 30_000);
+
+test("assignment revocation after the device result prevents worker acceptance", async () => {
+  const recheckGate = gate();
+  let intercepted = false;
+  const app = await fixture({
+    beforeControlRequest(path) {
+      if (path === "context-recheck" && !intercepted) {
+        intercepted = true;
+        return recheckGate.wait();
+      }
+      return Promise.resolve();
+    },
+  });
+  const { results, report } = await runContextResponder(
+    app,
+    async (socket: r<ContextResponderReady>) => {
+      const chat = {
+        network: "whatsapp" as const,
+        accountId: socket.scope.chat.accountId,
+        conversationId: socket.scope.chat.conversationId,
+      };
+      const query: LocalOwnerContextQuery = {
+        version: 1,
+        connectionId: socket.scope.connectionId,
+        generation: socket.scope.connectionGeneration,
+        accountId: chat.accountId,
+        chat,
+        throughSequence: "10",
+        kind: "ids",
+        sources: [
+          {
+            chat,
+            messageId: "synthetic-context-anchor",
+            partId: "context-part",
+          },
+        ],
+      };
+      const pending = app.requestOwnerContext(
+        {
+          grantId: socket.grantId,
+          socketId: socket.socketId,
+          scope: socket.scope,
+        },
+        query,
+        new AbortController().signal,
+      );
+      await within(recheckGate.entered, "worker context recheck gate", 10_000);
+      try {
+        const response = await app.request(
+          `${app.controlOrigin}/v1/groups/${encodeURIComponent(app.scope.groupId)}/selection`,
+          {
+            method: "PATCH",
+            redirect: "error",
+            cache: "no-store",
+            headers: {
+              cookie: app.scope.cookie,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              operationId: `context-revoke-${crypto.randomUUID()}`,
+              expectedRevision: app.scope.ruleRevision,
+              remove: [app.scope.chat],
+            }),
+          },
+        );
+        expect(response.status).toBe(200);
+      } finally {
+        recheckGate.release();
+      }
+      return [await pending];
+    },
+  );
+
+  expect(intercepted).toBe(true);
+  expect(results).toEqual([{ kind: "unavailable" }]);
+  expect(JSON.stringify(results)).not.toContain(contextRawMarker);
+  expect(report).toMatchObject({ outcome: null, contextReads: ["ids"] });
+  await assertContextTransportHasNoPersistence(app, 1);
 }, 30_000);
 
 test("source-original admission remains a bounded private control RPC over TLS", async () => {

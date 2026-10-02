@@ -154,6 +154,25 @@ export const IssueIngestTicketResult = IngestReservation.merge({
 });
 export type IssueIngestTicketResult = typeof IssueIngestTicketResult.infer;
 
+export const IssueContextTicket = IssueIngestTicket.merge({
+  "+": "reject",
+  purpose: "'context_read'",
+});
+export type IssueContextTicket = typeof IssueContextTicket.infer;
+export const IssueContextTicketResult = IngestReservation.merge({
+  "+": "reject",
+  kind: "'ticket'",
+  purpose: "'context_read'",
+  grantId: OpaqueId,
+  ticket: HexSha256,
+  ticketUntil: "string.date.iso",
+  remainingMs: type("number.integer > 0").atMost(30_000),
+}).or({
+  "+": "reject",
+  kind: "'not_authorized' | 'access_changed' | 'operation_conflict' | 'reservation_unavailable' | 'attempts_exhausted'",
+});
+export type IssueContextTicketResult = typeof IssueContextTicketResult.infer;
+
 export const CreatePaidGroup = type({
   "+": "reject",
   operationId: OpaqueId,
