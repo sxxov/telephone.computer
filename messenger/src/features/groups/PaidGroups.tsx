@@ -86,6 +86,7 @@ export function PaidGroups(props: r<PaidGroupsProps>) {
           props.client,
           props.origin,
           controller.signal,
+          () => run.current === generation,
         );
         if (me === null || me.id !== props.userId) {
           if (run.current === generation) setStatus("Session expired");

@@ -2,7 +2,9 @@ import { type } from "arktype";
 
 import {
   CanonicalChatRef,
+  LocalSourceInstanceId,
   OpaqueId,
+  SafeNonnegativeRevision,
   SourceMessageRef,
   SourceNetwork,
 } from "./source.js";
@@ -16,6 +18,85 @@ export const LocalRecentSequence = type("string")
   .narrow(
     (value: r<string>) => value.length < 19 || value <= "9223372036854775807",
   );
+const PreparationSequence = LocalRecentSequence.narrow(
+  (value: r<string>) => value.trim() === value,
+);
+export const LocalPreparationCursor = PreparationSequence.or("'0'");
+
+export const WhatsAppPreparationLink = type({
+  "+": "reject",
+  version: "1",
+  network: "'whatsapp'",
+  connectionId: LocalSourceInstanceId,
+  generation: LocalSourceInstanceId,
+  accountId: OpaqueId,
+  linkEpoch: LocalSourceInstanceId,
+});
+
+export type WhatsAppPreparationLink = typeof WhatsAppPreparationLink.infer;
+
+export const LocalPaidPreparationScope = type({
+  "+": "reject",
+  version: "1",
+  controlOrigin: type("string > 0").atMostLength(512),
+  actorId: OpaqueId,
+  installationId: OpaqueId,
+  registrationId: OpaqueId,
+  sourceLinkId: OpaqueId,
+  ownerConnectionId: OpaqueId,
+  connectionId: LocalSourceInstanceId,
+  network: "'whatsapp'",
+  accountId: OpaqueId,
+  linkEpoch: LocalSourceInstanceId,
+  groupId: OpaqueId,
+  portalId: OpaqueId,
+  accessRevision: SafeNonnegativeRevision,
+  ruleRevision: SafeNonnegativeRevision,
+  selectionMode: "'all' | 'explicit'",
+  assignmentId: OpaqueId,
+  assignmentEpoch: SafeNonnegativeRevision,
+});
+
+export type LocalPaidPreparationScope = typeof LocalPaidPreparationScope.infer;
+
+const PreparationWindow = type({
+  "+": "reject",
+  windowId: PreparationSequence,
+  afterSequence: LocalPreparationCursor,
+  throughSequence: PreparationSequence,
+  count: type("number.integer > 0").atMost(100),
+  identityDigest: type("string")
+    .atMostLength(64)
+    .matching(/^[0-9a-f]{64}$/),
+  selected: type("number.integer >= 0").atMost(100),
+  deferred: type("number.integer >= 0").atMost(100),
+}).narrow(
+  (window: r<{ count: number; selected: number; deferred: number }>) =>
+    window.selected + window.deferred === window.count,
+);
+
+const PreparationResultEnvelope = {
+  version: "1",
+  connectionId: LocalSourceInstanceId,
+  generation: LocalSourceInstanceId,
+  scope: LocalPaidPreparationScope,
+  scopeId: PreparationSequence,
+  cursorSequence: LocalPreparationCursor,
+} as const;
+
+export const LocalPaidPreparationResult = type({
+  "+": "reject",
+  ...PreparationResultEnvelope,
+  kind: "'prepared' | 'replayed'",
+  window: PreparationWindow,
+}).or({
+  "+": "reject",
+  ...PreparationResultEnvelope,
+  kind: "'empty'",
+});
+
+export type LocalPaidPreparationResult =
+  typeof LocalPaidPreparationResult.infer;
 const LocalText = type("string").atMostLength(MAX_LOCAL_TEXT_LENGTH);
 
 export const LocalConnection = type({

@@ -2,6 +2,7 @@ import {
   ChangeChatSelection,
   CreatePaidGroup,
   RegisterIngestDevice,
+  RegisterIngestSourceLink,
   RegisterChatBindings,
 } from "@telephone/contracts/control";
 import { OpaqueId } from "@telephone/contracts/source";
@@ -38,6 +39,49 @@ function pageParameters(
   return { limit, after };
 }
 
+async function readIngestBody(
+  request: r<Request>,
+  limit: number,
+): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (reader === undefined) throw new Error("Missing request body");
+  let cancelled = false;
+  const cancelBody = (): void => {
+    cancelled = true;
+    void reader.cancel().catch(() => {});
+  };
+  request.signal.addEventListener("abort", cancelBody, { once: true });
+  const deadline = setTimeout(cancelBody, 5000);
+  try {
+    const bytes = new Uint8Array(limit);
+    let length = 0;
+    while (true) {
+      if (cancelled || request.signal.aborted)
+        throw new Error("Request cancelled");
+      const part = await reader.read();
+      if (part.done) break;
+      if (part.value.byteLength > bytes.byteLength - length)
+        throw new Error("Body exceeds limit");
+      bytes.set(part.value, length);
+      length += part.value.byteLength;
+    }
+    if (cancelled || request.signal.aborted)
+      throw new Error("Request cancelled");
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(
+        bytes.subarray(0, length),
+      ),
+    );
+  } catch (error: unknown) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    request.signal.removeEventListener("abort", cancelBody);
+    reader.releaseLock();
+  }
+}
+
 export function createControlHandler(
   auth: r<ControlAuthBoundary>,
   db: wr<Kysely<ControlSchema>>,
@@ -56,46 +100,12 @@ export function createControlHandler(
 
     if (url.pathname === "/v1/ingest/devices" && request.method === "POST") {
       let input: RegisterIngestDevice;
-      const reader = request.body?.getReader();
-      if (reader === undefined)
-        return Response.json({ error: "invalid_body" }, { status: 400 });
-      let cancelled = false;
-      const cancelBody = (): void => {
-        cancelled = true;
-        void reader.cancel().catch(() => {});
-      };
-      request.signal.addEventListener("abort", cancelBody, { once: true });
-      const deadline = setTimeout(cancelBody, 5000);
       try {
-        const bytes = new Uint8Array(4096);
-        let length = 0;
-        while (true) {
-          if (cancelled || request.signal.aborted)
-            throw new Error("Request cancelled");
-          const part = await reader.read();
-          if (part.done) break;
-          if (part.value.byteLength > bytes.byteLength - length) {
-            throw new Error("Body exceeds limit");
-          }
-          bytes.set(part.value, length);
-          length += part.value.byteLength;
-        }
-        if (cancelled || request.signal.aborted)
-          throw new Error("Request cancelled");
         input = RegisterIngestDevice.assert(
-          JSON.parse(
-            new TextDecoder("utf-8", { fatal: true }).decode(
-              bytes.subarray(0, length),
-            ),
-          ),
+          await readIngestBody(request, 4096),
         );
       } catch {
-        void reader.cancel().catch(() => {});
         return Response.json({ error: "invalid_body" }, { status: 400 });
-      } finally {
-        clearTimeout(deadline);
-        request.signal.removeEventListener("abort", cancelBody);
-        reader.releaseLock();
       }
       const result = await registerIngestDevice(
         db,
@@ -107,6 +117,35 @@ export function createControlHandler(
         return Response.json({ error: "unauthorized" }, { status: 401 });
       return Response.json(result, {
         status: result.kind === "registered" ? 200 : 409,
+      });
+    }
+
+    if (
+      url.pathname === "/v1/ingest/source-links" &&
+      request.method === "POST"
+    ) {
+      let input: RegisterIngestSourceLink;
+      try {
+        input = RegisterIngestSourceLink.assert(
+          await readIngestBody(request, 8192),
+        );
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      const result = await groups.registerSourceLink(
+        actor,
+        session.session.id,
+        input,
+      );
+      if (result.kind === "unauthorized")
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      return Response.json(result, {
+        status:
+          result.kind === "registered"
+            ? 200
+            : result.kind === "not_authorized"
+              ? 403
+              : 409,
       });
     }
 

@@ -7,8 +7,14 @@ import {
   RegisterIngestDevice,
   RegisterIngestDeviceResult,
   RegisterChatBindingsResult,
+  RegisterIngestSourceLink,
+  RegisterIngestSourceLinkResult,
 } from "@telephone/contracts/control";
-import { canonicalChatKey } from "@telephone/contracts/source";
+import {
+  canonicalChatKey,
+  OpaqueId,
+  SafeNonnegativeRevision,
+} from "@telephone/contracts/source";
 
 test("selection route results accept only their finite response shapes", () => {
   expect(RegisterChatBindingsResult.assert({ kind: "registered" })).toEqual({
@@ -146,4 +152,111 @@ test("ingest device registration results expose only registered ID or conflict",
   expect(RegisterIngestDeviceResult.allows({ kind: "unauthorized" })).toBe(
     false,
   );
+});
+
+test("source-link registration requests require the complete approved snapshot", () => {
+  const request = {
+    registrationId: "registration-a",
+    localConnectionId: "0123456789abcdef0123456789abcdef0123456789abcdef",
+    linkEpoch: "abcdef0123456789abcdef0123456789abcdef0123456789",
+    groupId: "group-a",
+    chat: {
+      network: "whatsapp",
+      accountId: "account-a",
+      conversationId: "conversation-a",
+    },
+    expectedAccessRevision: 0,
+    expectedRuleRevision: Number.MAX_SAFE_INTEGER,
+  } as const;
+  expect(RegisterIngestSourceLink.assert(request)).toEqual(request);
+  expect(
+    RegisterIngestSourceLink.allows({ ...request, sessionId: "stale" }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLink.allows({
+      ...request,
+      expectedAccessRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLink.allows({
+      ...request,
+      expectedRuleRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLink.allows({
+      ...request,
+      localConnectionId: `${request.localConnectionId}\n`,
+    }),
+  ).toBe(false);
+});
+
+test("source-link registration results expose only complete registered identity or finite errors", () => {
+  const result = {
+    kind: "registered",
+    ownerId: "owner-a",
+    groupId: "group-a",
+    chat: {
+      network: "whatsapp",
+      accountId: "account-a",
+      conversationId: "conversation-a",
+    },
+    registrationId: "registration-a",
+    sourceLinkId: "source-link-a",
+    ownerConnectionId: "owner-connection-a",
+    localConnectionId: "0123456789abcdef0123456789abcdef0123456789abcdef",
+    linkEpoch: "abcdef0123456789abcdef0123456789abcdef0123456789",
+    accessRevision: 4,
+    ruleRevision: 8,
+    selectionMode: "explicit",
+    assignmentId: "assignment-a",
+    assignmentEpoch: 2,
+  } as const;
+  expect(RegisterIngestSourceLinkResult.assert(result)).toEqual(result);
+  expect(
+    RegisterIngestSourceLinkResult.allows({ ...result, sessionId: "stale" }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLinkResult.allows({
+      ...result,
+      assignmentEpoch: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLinkResult.allows({
+      ...result,
+      accessRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    RegisterIngestSourceLinkResult.allows({
+      ...result,
+      ruleRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  for (const kind of [
+    "not_authorized",
+    "access_changed",
+    "source_link_conflict",
+  ] as const) {
+    expect(RegisterIngestSourceLinkResult.assert({ kind })).toEqual({ kind });
+  }
+  expect(RegisterIngestSourceLinkResult.allows({ kind: "registered" })).toBe(
+    false,
+  );
+  expect(
+    RegisterIngestSourceLinkResult.allows({ kind: "database_error" }),
+  ).toBe(false);
+});
+
+test("source-link revisions stay safe integers and existing opaque ID bounds remain intact", () => {
+  expect(SafeNonnegativeRevision.assert(Number.MAX_SAFE_INTEGER)).toBe(
+    Number.MAX_SAFE_INTEGER,
+  );
+  expect(SafeNonnegativeRevision.allows(Number.MAX_SAFE_INTEGER + 1)).toBe(
+    false,
+  );
+  expect(OpaqueId.assert("o".repeat(256))).toBe("o".repeat(256));
+  expect(OpaqueId.allows("o".repeat(257))).toBe(false);
 });

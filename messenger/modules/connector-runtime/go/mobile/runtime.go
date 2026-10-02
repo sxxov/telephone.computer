@@ -32,18 +32,19 @@ import (
 )
 
 type Runtime struct {
-	mu           sync.Mutex
-	bridge       *bridgev2.Bridge
-	db           *sql.DB
-	store        *localmatrix.Store
-	network      string
-	connectionID string
-	generation   string
-	identityJSON string
-	closed       bool
-	closeDone    chan struct{}
-	attempt      *whatsAppLoginAttempt
-	metaAttempt  *metaLoginAttempt
+	mu             sync.Mutex
+	bridge         *bridgev2.Bridge
+	db             *sql.DB
+	store          *localmatrix.Store
+	network        string
+	connectionID   string
+	generation     string
+	identityJSON   string
+	closed         bool
+	closeDone      chan struct{}
+	attempt        *whatsAppLoginAttempt
+	metaAttempt    *metaLoginAttempt
+	whatsAppSource *nativeWhatsAppConnector
 }
 
 const maxPageBytes = 1_000_000
@@ -155,9 +156,11 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	}
 
 	var source bridgev2.NetworkConnector
+	var whatsAppSource *nativeWhatsAppConnector
 	switch network {
 	case "whatsapp":
-		source = &wa.WhatsAppConnector{}
+		whatsAppSource = newNativeWhatsAppConnector()
+		source = whatsAppSource
 	case "facebook_messenger":
 		source = &connector.MetaConnector{}
 	case "instagram":
@@ -245,6 +248,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		bridge: bridge, db: db, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
+		whatsAppSource: whatsAppSource,
 	}, nil
 }
 

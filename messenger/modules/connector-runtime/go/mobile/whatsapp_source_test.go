@@ -1,0 +1,276 @@
+package mobile
+
+import (
+	"context"
+	"math"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow/proto/waAdv"
+	"go.mau.fi/whatsmeow/types"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"telephone.computer/connector-runtime/localmatrix"
+)
+
+func openWhatsAppSourceRuntime(t *testing.T) *Runtime {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := Open("whatsapp", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := runtime.Close(); err != nil {
+			t.Errorf("close WhatsApp source runtime: %v", err)
+		}
+	})
+	return runtime
+}
+
+// This uses the pinned public NewLogin path and its default WA loader. The
+// source wrapper must capture the concrete inner client before Connect runs.
+func loadOfflineWhatsAppLogin(t *testing.T, runtime *Runtime, accountID string) *bridgev2.UserLogin {
+	t.Helper()
+	ctx := context.Background()
+	source, ok := runtime.bridge.Network.(*nativeWhatsAppConnector)
+	if !ok {
+		t.Fatalf("WhatsApp connector = %T", runtime.bridge.Network)
+	}
+	client := source.WhatsAppConnector
+	jid := types.NewADJID(accountID, 0, 1)
+	device := client.DeviceStore.NewDevice()
+	device.ID = &jid
+	device.Account = &waAdv.ADVSignedDeviceIdentity{
+		Details: []byte{}, AccountSignature: make([]byte, 64),
+		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64),
+	}
+	if err := device.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := runtime.bridge.GetUserByMXID(ctx, localmatrix.OwnerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := owner.NewLogin(ctx, &database.UserLogin{
+		ID:       networkid.UserLoginID(accountID),
+		Metadata: &waid.UserLoginMetadata{WADeviceID: uint16(jid.Device)},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return login
+}
+
+func TestWhatsAppWrapperCapturesDefaultNewLoginBeforeConnectWithoutClaimingLiveAuth(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456789")
+	source := runtime.whatsAppSource
+	_, err := source.capture(string(login.ID))
+	if err == nil {
+		t.Fatal("offline source unexpectedly passed the live-flag read guard")
+	}
+	source.mu.RLock()
+	owned, ok := source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	inner, okClient := login.Client.(*wa.WhatsAppClient)
+	if !ok || !okClient || owned.login != login || owned.inner == nil || owned.inner != inner.Client ||
+		owned.accountID != string(login.ID) || owned.ownerID != string(localmatrix.OwnerID) || owned.bridgeID != "telephone-whatsapp" || owned.version == 0 {
+		t.Fatalf("default loader did not capture exact login/client before connect: capture=%+v loginClient=%T err=%v", owned, login.Client, err)
+	}
+	if owned.inner.IsLoggedIn() || owned.inner.IsConnected() {
+		t.Fatal("offline fixture unexpectedly has live authentication or transport")
+	}
+}
+
+func TestWhatsAppFailedDelegatedDeviceLoadInvalidatesCapture(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456790")
+	source := runtime.whatsAppSource
+	source.mu.RLock()
+	_, hasCapture := source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	if !hasCapture {
+		t.Fatal("successful default load did not publish capture")
+	}
+	// The actual WA loader must query DeviceStore. Removing its table makes
+	// that delegated SQL load fail after the wrapper has invalidated the old
+	// account capture.
+	if _, err := runtime.db.Exec(`DROP TABLE whatsmeow_device`); err != nil {
+		t.Fatalf("remove fixture device table: %v", err)
+	}
+	err := source.LoadUserLogin(context.Background(), login)
+	if err == nil {
+		t.Fatal("delegated device lookup unexpectedly succeeded without its table")
+	}
+	source.mu.RLock()
+	_, hasCapture = source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	if hasCapture {
+		t.Fatal("failed delegated load retained the previous capture")
+	}
+}
+
+func TestWhatsAppCredentiallessDeviceLoginPublishesNoCapture(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	owner, err := runtime.bridge.GetUserByMXID(context.Background(), localmatrix.OwnerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := owner.NewLogin(context.Background(), &database.UserLogin{
+		ID:       networkid.UserLoginID("60123456794"),
+		Metadata: &waid.UserLoginMetadata{WADeviceID: 0},
+	}, nil)
+	if err != nil {
+		t.Fatalf("credentialless default Bridge load: %v", err)
+	}
+	runtime.whatsAppSource.mu.RLock()
+	_, hasCapture := runtime.whatsAppSource.captures[string(login.ID)]
+	runtime.whatsAppSource.mu.RUnlock()
+	if hasCapture {
+		t.Fatal("credentialless login received a preparation capture")
+	}
+}
+
+func TestWhatsAppCaptureGenerationOverflowFailsClosed(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456791")
+	source := runtime.whatsAppSource
+	source.mu.Lock()
+	source.version = math.MaxUint64
+	source.mu.Unlock()
+	err := source.LoadUserLogin(context.Background(), login)
+	if err == nil || err.Error() != "source capture generation exhausted" {
+		t.Fatalf("overflow load error = %v", err)
+	}
+	source.mu.RLock()
+	_, hasCapture := source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	if hasCapture {
+		t.Fatal("overflow retained an account capture")
+	}
+}
+
+func TestWhatsAppLoadMuSerializesOverlappingActualDelegatedLoads(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456792")
+	source := runtime.whatsAppSource
+	// Keep the sole SQLite connection occupied so the first real WA device
+	// lookup stays inside delegated LoadUserLogin while the second call arrives.
+	txn, err := runtime.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer txn.Rollback()
+	firstDone := make(chan error, 1)
+	secondDone := make(chan error, 1)
+	go func() { firstDone <- source.LoadUserLogin(context.Background(), login) }()
+	waitForWhatsAppLoadLock(t, source)
+	go func() { secondDone <- source.LoadUserLogin(context.Background(), login) }()
+	select {
+	case err := <-firstDone:
+		t.Fatalf("first actual device load escaped the held database connection: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	if source.loadMu.TryLock() {
+		source.loadMu.Unlock()
+		t.Fatal("overlapping second load did not remain behind the global loader mutex")
+	}
+	if err := txn.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for name, done := range map[string]<-chan error{"first": firstDone, "second": secondDone} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s delegated load failed after database release: %v", name, err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s delegated load did not finish after database release", name)
+		}
+	}
+}
+
+func waitForWhatsAppLoadLock(t *testing.T, source *nativeWhatsAppConnector) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if !source.loadMu.TryLock() {
+			return
+		}
+		source.loadMu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("actual loader did not acquire its global mutex")
+}
+
+func TestWhatsAppWrapperPreservesOptionalConnectorInterfaces(t *testing.T) {
+	var _ bridgev2.NetworkConnector = (*nativeWhatsAppConnector)(nil)
+	var _ bridgev2.NetworkResettingNetwork = (*nativeWhatsAppConnector)(nil)
+	var source any = newNativeWhatsAppConnector()
+	if _, ok := source.(bridgev2.NetworkConnector); !ok {
+		t.Fatal("WhatsApp wrapper lost NetworkConnector")
+	}
+	if _, ok := source.(bridgev2.NetworkResettingNetwork); !ok {
+		t.Fatal("WhatsApp wrapper lost optional NetworkResettingNetwork")
+	}
+	// Keep the public load hook in the wrapper method set; embedding preserves
+	// the rest of the pinned WA connector surface and optional interfaces.
+	var _ interface {
+		LoadUserLogin(context.Context, *bridgev2.UserLogin) error
+	} = (*nativeWhatsAppConnector)(nil)
+}
+
+func TestWhatsAppPublicLogoutRacesOnlyWithOwnedFalseFlagObservations(t *testing.T) {
+	runtime := openWhatsAppSourceRuntime(t)
+	login := loadOfflineWhatsAppLogin(t, runtime, "60123456793")
+	waClient := login.Client.(*wa.WhatsAppClient)
+	inner := waClient.Client
+	source := runtime.whatsAppSource
+	source.mu.RLock()
+	capture := source.captures[string(login.ID)]
+	source.mu.RUnlock()
+	if capture.inner != inner {
+		t.Fatal("fixture did not retain the concrete inner client")
+	}
+	var observations atomic.Int64
+	stop := make(chan struct{})
+	var readers sync.WaitGroup
+	for range 4 {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					source.mu.RLock()
+					current := source.current(capture)
+					source.mu.RUnlock()
+					if !current {
+						observations.Add(1)
+					}
+				}
+			}
+		}()
+	}
+	logoutCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	waClient.LogoutRemote(logoutCtx)
+	close(stop)
+	readers.Wait()
+	if observations.Load() == 0 {
+		t.Fatal("no owned false-flag observations overlapped public logout")
+	}
+}

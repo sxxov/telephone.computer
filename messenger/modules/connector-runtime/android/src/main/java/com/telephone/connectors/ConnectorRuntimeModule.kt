@@ -69,6 +69,20 @@ class ConnectorRuntimeModule : Module() {
                 }
             }
 
+            AsyncFunction("readWhatsAppPreparationLink") { connectionId: String, generation: String, accountId: String ->
+                synchronized(runtimes) {
+                    val runtime = requireNotNull(runtimes["whatsapp"]) { "Local connector is closed" }
+                    runtime.readWhatsAppPreparationLink(connectionId, generation, accountId)
+                }
+            }
+
+            AsyncFunction("preparePaidChatWindow") { connectionId: String, generation: String, scope: String, expectedAfterSequence: String ->
+                synchronized(runtimes) {
+                    val runtime = requireNotNull(runtimes["whatsapp"]) { "Local connector is closed" }
+                    runtime.preparePaidChatWindow(connectionId, generation, scope, expectedAfterSequence)
+                }
+            }
+
             AsyncFunction(
                 "listLinkedAccounts",
             ) { network: String, connectionId: String, generation: String, afterAccountId: String, limit: Int ->

@@ -4,6 +4,17 @@ interface ConnectorRuntimeNative {
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;
+  readWhatsAppPreparationLink(
+    connectionId: string,
+    generation: string,
+    accountId: string,
+  ): Promise<string>;
+  preparePaidChatWindow(
+    connectionId: string,
+    generation: string,
+    scope: string,
+    expectedAfterSequence: string,
+  ): Promise<string>;
   readEvents(
     network: string,
     connectionId: string,

@@ -12,6 +12,14 @@ export const OpaqueId = type("string > 0").atMostLength(MAX_OPAQUE_ID_LENGTH);
 
 export type OpaqueId = typeof OpaqueId.infer;
 
+export const LocalSourceInstanceId = type("string")
+  .atMostLength(48)
+  .matching(/^[0-9a-f]{48}$/);
+
+export const SafeNonnegativeRevision = type("number.integer >= 0").atMost(
+  Number.MAX_SAFE_INTEGER,
+);
+
 export const CanonicalChatRef = type({
   "+": "reject",
   network: SourceNetwork,

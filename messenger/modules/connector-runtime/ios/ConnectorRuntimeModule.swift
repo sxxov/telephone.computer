@@ -127,6 +127,32 @@ public class ConnectorRuntimeModule: Module {
       }
     }
 
+    AsyncFunction("readWhatsAppPreparationLink") {
+      (connectionId: String, generation: String, accountId: String) async throws -> String in
+      try self.runtimeQueue.sync {
+        guard let runtime = self.runtimes["whatsapp"] else {
+          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+        }
+        var nativeError: NSError?
+        let result = runtime.readWhatsAppPreparationLink(connectionId, generation: generation, accountID: accountId, error: &nativeError)
+        if let nativeError { throw nativeError }
+        return result
+      }
+    }
+
+    AsyncFunction("preparePaidChatWindow") {
+      (connectionId: String, generation: String, scope: String, expectedAfterSequence: String) async throws -> String in
+      try self.runtimeQueue.sync {
+        guard let runtime = self.runtimes["whatsapp"] else {
+          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+        }
+        var nativeError: NSError?
+        let result = runtime.preparePaidChatWindow(connectionId, generation: generation, encodedScope: scope, expectedAfterSequence: expectedAfterSequence, error: &nativeError)
+        if let nativeError { throw nativeError }
+        return result
+      }
+    }
+
     AsyncFunction("listLinkedAccounts") {
       (
         network: String, connectionId: String, generation: String,

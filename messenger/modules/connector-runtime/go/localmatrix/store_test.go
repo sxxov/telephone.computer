@@ -165,7 +165,7 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 		legacyDB.Close()
 		t.Fatalf("prepare v5 lineage shape: %v", err)
 	}
-	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_upload_window`); err != nil {
+	if _, err := legacyDB.ExecContext(ctx, `DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v5 upload-window shape: %v", err)
 	}
@@ -180,8 +180,8 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 9 {
-		t.Fatalf("migrated local schema version = %d, %v; want 9", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 10 {
+		t.Fatalf("migrated local schema version = %d, %v; want 10", version, err)
 	}
 	var originalMessageAt sql.NullString
 	var migratedSequence int64

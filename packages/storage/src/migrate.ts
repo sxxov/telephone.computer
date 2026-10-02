@@ -9,6 +9,7 @@ import { controlSuggestionPublicationMigration } from "../migrations/control/006
 import { controlSourceCacheBarrierMigration } from "../migrations/control/007-source-cache-barrier.js";
 import { controlIngestDevicesMigration } from "../migrations/control/008-ingest-devices.js";
 import { controlSourceTimePrecisionMigration } from "../migrations/control/009-source-time-precision.js";
+import { controlSourceLinksMigration } from "../migrations/control/010-source-links.js";
 import { tenantFoundation } from "../migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../migrations/tenant/003-replyability.js";
@@ -60,6 +61,7 @@ export async function migrateControl(
           "007-source-cache-barrier": controlSourceCacheBarrierMigration,
           "008-ingest-devices": controlIngestDevicesMigration,
           "009-source-time-precision": controlSourceTimePrecisionMigration,
+          "010-source-links": controlSourceLinksMigration,
         };
       },
     },

@@ -22,6 +22,13 @@ interface RecentConversationProps {
   page: LocalRecentEventPage;
   onClose(): void;
   onRefresh(): void;
+  preparation?: {
+    busy: boolean;
+    status: string;
+    next: boolean;
+    onPrepare(): void;
+    onCancel(): void;
+  };
 }
 
 export function RecentConversation(props: r<RecentConversationProps>) {
@@ -119,6 +126,38 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         page only
       </Text>
       {error !== "" && <Text style={styles.error}>{error}</Text>}
+      {props.preparation !== undefined && (
+        <View>
+          <Pressable
+            accessibilityRole="button"
+            disabled={props.preparation.busy}
+            onPress={props.preparation.onPrepare}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>
+              {props.preparation.busy
+                ? "Preparing…"
+                : props.preparation.next
+                  ? "Prepare next local window"
+                  : "Prepare chat for AI"}
+            </Text>
+          </Pressable>
+          {props.preparation.busy && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={props.preparation.onCancel}
+              style={styles.back}
+            >
+              <Text>Cancel preparation</Text>
+            </Pressable>
+          )}
+          {props.preparation.status !== "" && (
+            <Text accessibilityLiveRegion="polite" style={styles.detail}>
+              {props.preparation.status}
+            </Text>
+          )}
+        </View>
+      )}
       {events.length === 0 && (
         <Text style={styles.detail}>
           No events for this chat on this local page.

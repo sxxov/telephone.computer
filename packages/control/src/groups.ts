@@ -3,12 +3,15 @@ import {
   type CreatePaidGroupResult,
   RegisterChatBindings,
   ChangeChatSelection,
+  RegisterIngestSourceLink,
+  type RegisterIngestSourceLinkResult,
 } from "@telephone/contracts/control";
 import { OpaqueId } from "@telephone/contracts/source";
 import { type Kysely, type Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
 import type { TenantSchema } from "../../storage/src/tenant.js";
+import { registerIngestSourceLink } from "./ingest-source-links.js";
 import {
   changeChatSelection,
   registerChatBindings,
@@ -215,6 +218,20 @@ export class GroupService {
     const actor = OpaqueId.assert(actorTenantId);
     const input = RegisterChatBindings.assert(proposed);
     return this.#enqueue(() => registerChatBindings(this.#db, actor, input));
+  }
+
+  registerSourceLink(
+    actorId: string,
+    authenticatedSessionId: string,
+    proposed: r<RegisterIngestSourceLink>,
+  ): Promise<RegisterIngestSourceLinkResult | { kind: "unauthorized" }> {
+    const actor = OpaqueId.assert(actorId);
+    const sessionId = OpaqueId.assert(authenticatedSessionId);
+    const parsed = RegisterIngestSourceLink.assert(proposed);
+    const input = { ...parsed, chat: { ...parsed.chat } };
+    return this.#enqueue(() =>
+      registerIngestSourceLink(this.#db, actor, sessionId, input),
+    );
   }
 
   tenantOperation(tenantId: string): Promise<TenantOperationResult> {

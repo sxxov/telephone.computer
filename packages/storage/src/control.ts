@@ -14,6 +14,22 @@ export interface ControlSchema {
     created_at: string;
     revoked_at: string | null;
   };
+  owner_source_connections: {
+    id: string;
+    user_id: string;
+    network: "whatsapp";
+    account_id: string;
+  };
+  device_source_links: {
+    id: string;
+    user_id: string;
+    registration_id: string;
+    owner_connection_id: string;
+    network: "whatsapp";
+    account_id: string;
+    local_connection_id: string;
+    link_epoch: string;
+  };
   source_cache_barriers: {
     owner_tenant_id: string;
     operation_id: string;

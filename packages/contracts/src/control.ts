@@ -1,6 +1,12 @@
 import { type } from "arktype";
 
-import { CanonicalChatRef, OpaqueId, SourceNetwork } from "./source.js";
+import {
+  CanonicalChatRef,
+  LocalSourceInstanceId,
+  OpaqueId,
+  SafeNonnegativeRevision,
+  SourceNetwork,
+} from "./source.js";
 
 const GroupName = type("string > 0").atMostLength(120).matching(/\S/);
 const SelectionRevision = type("number.integer >= 0");
@@ -21,6 +27,43 @@ export const RegisterIngestDeviceResult = type({
 
 export type RegisterIngestDeviceResult =
   typeof RegisterIngestDeviceResult.infer;
+
+export const RegisterIngestSourceLink = type({
+  "+": "reject",
+  registrationId: OpaqueId,
+  localConnectionId: LocalSourceInstanceId,
+  linkEpoch: LocalSourceInstanceId,
+  groupId: OpaqueId,
+  chat: CanonicalChatRef,
+  expectedAccessRevision: SafeNonnegativeRevision,
+  expectedRuleRevision: SafeNonnegativeRevision,
+});
+
+export type RegisterIngestSourceLink = typeof RegisterIngestSourceLink.infer;
+
+export const RegisterIngestSourceLinkResult = type({
+  "+": "reject",
+  kind: "'registered'",
+  ownerId: OpaqueId,
+  groupId: OpaqueId,
+  chat: CanonicalChatRef,
+  registrationId: OpaqueId,
+  sourceLinkId: OpaqueId,
+  ownerConnectionId: OpaqueId,
+  localConnectionId: LocalSourceInstanceId,
+  linkEpoch: LocalSourceInstanceId,
+  accessRevision: SafeNonnegativeRevision,
+  ruleRevision: SafeNonnegativeRevision,
+  selectionMode: "'all' | 'explicit'",
+  assignmentId: OpaqueId,
+  assignmentEpoch: SafeNonnegativeRevision,
+}).or({
+  "+": "reject",
+  kind: "'not_authorized' | 'access_changed' | 'source_link_conflict'",
+});
+
+export type RegisterIngestSourceLinkResult =
+  typeof RegisterIngestSourceLinkResult.infer;
 
 export const CreatePaidGroup = type({
   "+": "reject",

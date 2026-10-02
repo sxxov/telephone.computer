@@ -40,6 +40,7 @@ import {
   type RecentChatRow,
 } from "../../data/recent-chats";
 import { RecentConversation } from "../conversation/RecentConversation";
+import { preparePaidChat } from "../../data/ingest";
 
 const LOCAL_PROFILE_ID = "device-local-profile-v1";
 const ACCOUNTS_PER_WINDOW = 6;
@@ -142,6 +143,16 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const openRun = useRef(0);
   const openRequest = useRef<AbortController | null>(null);
   const openInFlight = useRef<number | null>(null);
+  const preparationRun = useRef(0);
+  const preparationRequest = useRef<AbortController | null>(null);
+  const preparationInFlight = useRef<number | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [preparation, setPreparation] = useState<{
+    scope: string;
+    status: string;
+    cursor: string;
+    hasWindow: boolean;
+  } | null>(null);
 
   const paidIdentity =
     props.paid === null
@@ -252,6 +263,26 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     : selectedFilter.name;
   const conversationScope = useRef(scope);
   conversationScope.current = scope;
+  const preparationScope = JSON.stringify([
+    scope,
+    selected?.scope,
+    selected?.key,
+    paidForeground,
+  ]);
+  const preparationScopeRef = useRef(preparationScope);
+  preparationScopeRef.current = preparationScope;
+
+  useLayoutEffect(() => {
+    preparationRun.current++;
+    preparationRequest.current?.abort();
+    preparationInFlight.current = null;
+    setPreparing(false);
+    setPreparation(null);
+    return () => {
+      preparationRun.current++;
+      preparationRequest.current?.abort();
+    };
+  }, [preparationScope]);
 
   useLayoutEffect(() => {
     if (openInFlight.current !== null) setPaidStatus("");
@@ -275,6 +306,8 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         paidRequest.current?.abort();
         openRun.current++;
         openRequest.current?.abort();
+        preparationRun.current++;
+        preparationRequest.current?.abort();
         setPaidForeground(state === "active");
         setPaidRefresh((value: number) => value + 1);
       },
@@ -342,6 +375,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         client,
         identity.origin,
         controller.signal,
+        isCurrent,
       );
       if (!isCurrent()) return;
       if (me?.id !== identity.userId) {
@@ -423,6 +457,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         client,
         identity.origin,
         controller.signal,
+        isCurrent,
       );
       if (!isCurrent()) return;
       if (me?.id !== identity.userId) {
@@ -485,6 +520,125 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     }
   }
 
+  function canPrepareConversation(row: r<RecentChatRow>): boolean {
+    const identity = props.paid;
+    const group = selectedPaidGroup;
+    const assignment = currentAssignments;
+    return (
+      !(
+        identity === null ||
+        group?.status !== "active" ||
+        assignment === null ||
+        !paidForeground ||
+        row.chat.network !== "whatsapp" ||
+        row.chat.realmId !== undefined ||
+        row.account.connection.network !== "whatsapp" ||
+        row.chat.accountId !== row.account.accountId ||
+        included?.has(row.key) !== true ||
+        selected?.key !== row.key ||
+        selected.scope !== scope ||
+        !assignment.page.items.some(
+          (item: r<ChatSelectionPage["items"][number]>) =>
+            item.active === 1 &&
+            item.chat_key === row.key &&
+            item.network === row.chat.network &&
+            item.account_id === row.chat.accountId &&
+            item.realm_id === null &&
+            item.conversation_id === row.chat.conversationId,
+        )
+      ) &&
+      conversationScope.current === scope &&
+      preparationScopeRef.current === preparationScope
+    );
+  }
+
+  async function prepareConversation(row: r<RecentChatRow>): Promise<void> {
+    const identity = props.paid;
+    const group = selectedPaidGroup;
+    const assignment = currentAssignments;
+    if (
+      !canPrepareConversation(row) ||
+      identity === null ||
+      group === undefined ||
+      assignment === null ||
+      preparationInFlight.current !== null
+    )
+      return;
+    const run = ++preparationRun.current;
+    const expectedScope = preparationScope;
+    const expectedAfterSequence =
+      preparation?.scope === expectedScope ? preparation.cursor : "0";
+    const controller = new AbortController();
+    preparationRequest.current = controller;
+    preparationInFlight.current = run;
+    setPreparing(true);
+    setPreparation({
+      scope: expectedScope,
+      status: "Preparing local observations…",
+      cursor: expectedAfterSequence,
+      hasWindow: expectedAfterSequence !== "0",
+    });
+    const isCurrent = (): boolean =>
+      preparationRun.current === run &&
+      preparationScopeRef.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const result = await preparePaidChat(
+        identity.client,
+        {
+          origin: identity.origin,
+          actorId: identity.userId,
+          sessionId: identity.sessionId,
+          account: row.account,
+          chat: row.chat,
+          groupId: group.id,
+          expectedAccessRevision: group.access_revision,
+          expectedRuleRevision: assignment.page.revision,
+          selectionMode: assignment.page.mode,
+          expectedAfterSequence,
+        },
+        controller.signal,
+        isCurrent,
+      );
+      if (!isCurrent()) return;
+      const counts =
+        result.kind === "empty"
+          ? "No new local observations."
+          : `${result.window.selected} selected candidates · ${result.window.deferred} deferred.`;
+      setPreparation({
+        scope: expectedScope,
+        status: `Saved preparation on this device. AI processing is unavailable. ${counts}`,
+        cursor: result.cursorSequence,
+        hasWindow: result.kind !== "empty",
+      });
+    } catch {
+      if (isCurrent())
+        setPreparation({
+          scope: expectedScope,
+          status:
+            "Preparation unavailable; check account and group access, then retry.",
+          cursor: expectedAfterSequence,
+          hasWindow: expectedAfterSequence !== "0",
+        });
+    } finally {
+      if (preparationInFlight.current === run)
+        preparationInFlight.current = null;
+      if (isCurrent()) setPreparing(false);
+    }
+  }
+
+  function cancelPreparation(): void {
+    preparationRun.current++;
+    preparationRequest.current?.abort();
+    preparationInFlight.current = null;
+    setPreparing(false);
+    setPreparation((previous: r<NonNullable<typeof preparation>> | null) =>
+      previous === null
+        ? null
+        : { ...previous, status: "Preparation cancelled" },
+    );
+  }
+
   async function openConversation(row: r<RecentChatRow>) {
     if (conversationScope.current !== scope || included?.has(row.key) !== true)
       return;
@@ -525,6 +679,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         client,
         identity.origin,
         controller.signal,
+        isCurrent,
       );
       if (!isCurrent()) return;
       if (me?.id !== identity.userId) {
@@ -1231,6 +1386,22 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             page={selectedRow.page}
             onClose={() => setSelected(null)}
             onRefresh={refreshSample}
+            {...(canPrepareConversation(selectedRow)
+              ? {
+                  preparation: {
+                    busy: preparing,
+                    status:
+                      preparation?.scope === preparationScope
+                        ? preparation.status
+                        : "",
+                    next:
+                      preparation?.scope === preparationScope &&
+                      preparation.hasWindow,
+                    onPrepare: () => void prepareConversation(selectedRow),
+                    onCancel: cancelPreparation,
+                  },
+                }
+              : {})}
           />
         ) : (
           <>

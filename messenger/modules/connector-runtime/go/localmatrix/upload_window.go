@@ -281,29 +281,32 @@ func (store *Store) OpenUploadWindow(ctx context.Context, network, accountID str
 		return nil, fmt.Errorf("begin local observation window: %w", err)
 	}
 	defer txn.Rollback()
+	window, _, err := store.openUploadWindowTx(ctx, txn, network, accountID, after)
+	if err != nil {
+		return nil, err
+	}
+	if err := txn.Commit(); err != nil {
+		return nil, fmt.Errorf("commit local observation window: %w", err)
+	}
+	return window, nil
+}
+
+func (store *Store) openUploadWindowTx(ctx context.Context, txn *sql.Tx, network, accountID string, after int64) (*UploadWindow, []UploadWindowMember, error) {
 	window, err := scanUploadWindow(txn.QueryRowContext(ctx, `SELECT `+uploadWindowSummaryColumns+`
 		FROM local_upload_window WHERE connection_id=? AND network=? AND account_id=? AND after_sequence=?`,
 		store.connectionID, network, accountID, after))
 	if err == nil {
-		if _, err := verifyUploadWindow(ctx, txn, window); err != nil {
-			return nil, err
-		}
-		if err := txn.Commit(); err != nil {
-			return nil, fmt.Errorf("finish local observation window replay: %w", err)
-		}
-		return &window, nil
+		members, err := verifyUploadWindow(ctx, txn, window)
+		return &window, members, err
 	} else if !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("read prior local observation window: %w", err)
+		return nil, nil, fmt.Errorf("read prior local observation window: %w", err)
 	}
 	members, err := readUploadWindowMembers(ctx, txn, network, accountID, after, math.MaxInt64, MaxPageEvents)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(members) == 0 {
-		if err := txn.Commit(); err != nil {
-			return nil, fmt.Errorf("finish empty local observation window: %w", err)
-		}
-		return nil, nil
+		return nil, nil, nil
 	}
 	epoch := members[0].LinkEpoch
 	for index, member := range members {
@@ -324,19 +327,16 @@ func (store *Store) OpenUploadWindow(ctx context.Context, network, accountID str
 		VALUES (?,?,?,?,?,?,?,?,?)`, window.ConnectionID, window.Network, window.AccountID, window.LinkEpoch,
 		window.AfterSequence, window.ThroughSequence, window.MemberCount, window.IdentityDigest, window.ClosedAt)
 	if err != nil {
-		return nil, fmt.Errorf("persist local observation window: %w", err)
+		return nil, nil, fmt.Errorf("persist local observation window: %w", err)
 	}
 	window.ID, err = result.LastInsertId()
 	if err != nil || window.ID <= 0 {
 		if err != nil {
-			return nil, fmt.Errorf("read local observation window ID: %w", err)
+			return nil, nil, fmt.Errorf("read local observation window ID: %w", err)
 		}
-		return nil, errors.New("invalid allocated local observation window ID")
+		return nil, nil, errors.New("invalid allocated local observation window ID")
 	}
-	if err := txn.Commit(); err != nil {
-		return nil, fmt.Errorf("commit local observation window: %w", err)
-	}
-	return &window, nil
+	return &window, members, nil
 }
 
 func (store *Store) ReadUploadWindow(ctx context.Context, network, accountID string, windowID int64) (UploadWindow, []UploadWindowMember, error) {

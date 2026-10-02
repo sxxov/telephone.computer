@@ -3,6 +3,9 @@ import { expect, test } from "bun:test";
 import {
   LocalConnectorEvent,
   LocalEventPage,
+  LocalPaidPreparationResult,
+  LocalPaidPreparationScope,
+  LocalPreparationCursor,
   LocalRecentEventPage,
   LocalRecentSequence,
   LinkedAccountPage,
@@ -19,9 +22,14 @@ import {
   MAX_META_LOGIN_OPTIONS,
   MAX_META_LOGIN_VALUE_LENGTH,
   WhatsAppLoginStatus,
+  WhatsAppPreparationLink,
   WhatsAppPhoneNumber,
 } from "../../packages/contracts/src/connector";
-import { SourceMessageRef } from "../../packages/contracts/src/source";
+import {
+  LocalSourceInstanceId,
+  OpaqueId,
+  SourceMessageRef,
+} from "../../packages/contracts/src/source";
 
 const chat = {
   network: "whatsapp",
@@ -606,4 +614,222 @@ test("Meta login submissions are attempt and current-step bound and bounded", ()
       fields: [{ id: "password", value: "", extra: "rejected" }],
     }),
   ).toBe(false);
+});
+
+test("local source preparation IDs stay exactly lowercase 48-hex strings", () => {
+  const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
+  expect(LocalSourceInstanceId.assert(localId)).toBe(localId);
+  expect(LocalSourceInstanceId.allows(localId.toUpperCase())).toBe(false);
+  expect(LocalSourceInstanceId.allows(`${localId}\n`)).toBe(false);
+  expect(LocalSourceInstanceId.allows(`${localId.slice(0, 47)}\0`)).toBe(false);
+  expect(OpaqueId.assert("o".repeat(256))).toBe("o".repeat(256));
+  expect(OpaqueId.allows("o".repeat(257))).toBe(false);
+
+  const link = {
+    version: 1,
+    network: "whatsapp",
+    connectionId: localId,
+    generation: localId,
+    accountId: "account-a",
+    linkEpoch: localId,
+  } as const;
+  expect(WhatsAppPreparationLink.assert(link)).toEqual(link);
+  expect(WhatsAppPreparationLink.allows({ ...link, sessionId: "stale" })).toBe(
+    false,
+  );
+  expect(
+    WhatsAppPreparationLink.allows({ ...link, network: "instagram" }),
+  ).toBe(false);
+});
+
+test("local preparation scopes are strict and preserve the assignment snapshot", () => {
+  const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
+  const scope = {
+    version: 1,
+    controlOrigin: "https://control.example.test",
+    actorId: "actor-a",
+    installationId: "installation-a",
+    registrationId: "registration-a",
+    sourceLinkId: "source-link-a",
+    ownerConnectionId: "owner-connection-a",
+    connectionId: localId,
+    network: "whatsapp",
+    accountId: "account-a",
+    linkEpoch: localId,
+    groupId: "group-a",
+    portalId: "portal-a",
+    accessRevision: 0,
+    ruleRevision: Number.MAX_SAFE_INTEGER,
+    selectionMode: "all",
+    assignmentId: "assignment-a",
+    assignmentEpoch: 3,
+  } as const;
+  expect(LocalPaidPreparationScope.assert(scope)).toEqual(scope);
+  expect(
+    LocalPaidPreparationScope.allows({ ...scope, untrusted: "extra" }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationScope.allows({
+      ...scope,
+      assignmentEpoch: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationScope.allows({
+      ...scope,
+      accessRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationScope.allows({
+      ...scope,
+      ruleRevision: Number.MAX_SAFE_INTEGER + 1,
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationScope.allows({
+      ...scope,
+      connectionId: `${localId}\n`,
+    }),
+  ).toBe(false);
+});
+
+test("preparation result variants require bounded windows and lossless sequences", () => {
+  const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
+  const scope = {
+    version: 1,
+    controlOrigin: "https://control.example.test",
+    actorId: "actor-a",
+    installationId: "installation-a",
+    registrationId: "registration-a",
+    sourceLinkId: "source-link-a",
+    ownerConnectionId: "owner-connection-a",
+    connectionId: localId,
+    network: "whatsapp",
+    accountId: "account-a",
+    linkEpoch: localId,
+    groupId: "group-a",
+    portalId: "portal-a",
+    accessRevision: 4,
+    ruleRevision: 8,
+    selectionMode: "explicit",
+    assignmentId: "assignment-a",
+    assignmentEpoch: 2,
+  } as const;
+  const envelope = {
+    version: 1,
+    connectionId: localId,
+    generation: localId,
+    scope,
+    scopeId: "9223372036854775807",
+    cursorSequence: "0",
+  } as const;
+  const window = {
+    windowId: "9223372036854775807",
+    afterSequence: "0",
+    throughSequence: "9223372036854775807",
+    count: 2,
+    identityDigest: "a".repeat(64),
+    selected: 1,
+    deferred: 1,
+  } as const;
+  for (const kind of ["prepared", "replayed"] as const) {
+    const result = { ...envelope, kind, window } as const;
+    expect(LocalPaidPreparationResult.assert(result)).toEqual(result);
+    expect(
+      LocalPaidPreparationResult.allows({ ...result, window: undefined }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, selected: 0 },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, count: "2" },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, selected: "1" },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, deferred: "1" },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, count: 1.5, selected: 1, deferred: 0.5 },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, count: 101, selected: 100, deferred: 1 },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, identityDigest: `${"a".repeat(64)}a` },
+      }),
+    ).toBe(false);
+    expect(
+      LocalPaidPreparationResult.allows({
+        ...result,
+        window: { ...window, identityDigest: `${"a".repeat(63)}\n` },
+      }),
+    ).toBe(false);
+  }
+
+  const empty = { ...envelope, kind: "empty" } as const;
+  expect(LocalPaidPreparationResult.assert(empty)).toEqual(empty);
+  expect(LocalPaidPreparationResult.allows({ ...empty, window })).toBe(false);
+  expect(
+    LocalPaidPreparationResult.allows({
+      ...envelope,
+      kind: "prepared",
+      window: { ...window, windowId: `${window.windowId}\n` },
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationResult.allows({
+      ...envelope,
+      kind: "prepared",
+      window: { ...window, throughSequence: `${window.throughSequence}\n` },
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationResult.allows({
+      ...envelope,
+      kind: "prepared",
+      window: { ...window, afterSequence: "0\n" },
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationResult.allows({
+      ...envelope,
+      kind: "prepared",
+      scopeId: `${envelope.scopeId}\n`,
+      window,
+    }),
+  ).toBe(false);
+  expect(
+    LocalPaidPreparationResult.allows({
+      ...envelope,
+      kind: "prepared",
+      cursorSequence: "9223372036854775808",
+      window,
+    }),
+  ).toBe(false);
+  expect(LocalPreparationCursor.allows("9223372036854775807")).toBe(true);
+  expect(LocalPreparationCursor.allows("9223372036854775808")).toBe(false);
+  expect(LocalPreparationCursor.allows("9223372036854775807\n")).toBe(false);
 });

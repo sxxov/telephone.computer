@@ -12,6 +12,10 @@ import {
   MAX_LINKED_ACCOUNT_PAGE,
   WhatsAppLoginStatus,
   WhatsAppPhoneNumber,
+  WhatsAppPreparationLink,
+  LocalPaidPreparationScope,
+  LocalPaidPreparationResult,
+  LocalPreparationCursor,
 } from "@telephone/contracts/connector";
 import { OpaqueId, type SourceNetwork } from "@telephone/contracts/source";
 
@@ -20,6 +24,98 @@ import { ConnectorRuntime } from "../../modules/connector-runtime";
 export interface LinkedLocalAccount {
   connection: LocalConnection;
   accountId: string;
+}
+
+export async function readWhatsAppPreparationLink(
+  account: r<LinkedLocalAccount>,
+): Promise<WhatsAppPreparationLink> {
+  const { network, connectionId, generation } = account.connection;
+  const accountId = OpaqueId.assert(account.accountId);
+  if (network !== "whatsapp")
+    throw new Error("WhatsApp preparation requires WhatsApp");
+  const link = WhatsAppPreparationLink.assert(
+    JSON.parse(
+      await ConnectorRuntime.readWhatsAppPreparationLink(
+        connectionId,
+        generation,
+        accountId,
+      ),
+    ),
+  );
+  if (
+    link.connectionId !== connectionId ||
+    link.generation !== generation ||
+    link.accountId !== accountId
+  )
+    throw new Error("Native preparation returned a foreign link");
+  return link;
+}
+
+export async function preparePaidChatWindow(
+  connection: r<LocalConnection>,
+  proposed: r<LocalPaidPreparationScope>,
+  expectedAfterSequence: string,
+): Promise<LocalPaidPreparationResult> {
+  const { network, connectionId, generation } = connection;
+  const input = { ...LocalPaidPreparationScope.assert(proposed) };
+  const expected = LocalPreparationCursor.assert(expectedAfterSequence);
+  if (network !== "whatsapp" || input.connectionId !== connectionId)
+    throw new Error("Foreign preparation scope");
+  const encoded = JSON.stringify(input);
+  if (new TextEncoder().encode(encoded).byteLength > 32 * 1024)
+    throw new Error("Preparation scope exceeds native bound");
+  const result = LocalPaidPreparationResult.assert(
+    JSON.parse(
+      await ConnectorRuntime.preparePaidChatWindow(
+        connectionId,
+        generation,
+        encoded,
+        expected,
+      ),
+    ),
+  );
+  const echo = result.scope;
+  if (
+    result.connectionId !== connectionId ||
+    result.generation !== generation ||
+    echo.controlOrigin !== input.controlOrigin ||
+    echo.actorId !== input.actorId ||
+    echo.installationId !== input.installationId ||
+    echo.registrationId !== input.registrationId ||
+    echo.sourceLinkId !== input.sourceLinkId ||
+    echo.ownerConnectionId !== input.ownerConnectionId ||
+    echo.connectionId !== input.connectionId ||
+    echo.network !== input.network ||
+    echo.accountId !== input.accountId ||
+    echo.linkEpoch !== input.linkEpoch ||
+    echo.groupId !== input.groupId ||
+    echo.portalId !== input.portalId ||
+    echo.accessRevision !== input.accessRevision ||
+    echo.ruleRevision !== input.ruleRevision ||
+    echo.selectionMode !== input.selectionMode ||
+    echo.assignmentId !== input.assignmentId ||
+    echo.assignmentEpoch !== input.assignmentEpoch
+  )
+    throw new Error("Native preparation returned a foreign scope");
+  if (result.kind === "empty") {
+    if (result.cursorSequence !== expected)
+      throw new Error("Native empty preparation cursor mismatch");
+  } else {
+    const window = result.window;
+    if (
+      window.afterSequence !== expected ||
+      window.throughSequence.length < expected.length ||
+      (window.throughSequence.length === expected.length &&
+        window.throughSequence <= expected) ||
+      (result.kind === "prepared" &&
+        result.cursorSequence !== window.throughSequence) ||
+      result.cursorSequence.length < window.throughSequence.length ||
+      (result.cursorSequence.length === window.throughSequence.length &&
+        result.cursorSequence < window.throughSequence)
+    )
+      throw new Error("Native preparation window mismatch");
+  }
+  return result;
 }
 
 export async function openConnector(

@@ -13,11 +13,84 @@ import {
   RegisterChatBindingsResult,
   RegisterIngestDevice,
   RegisterIngestDeviceResult,
+  RegisterIngestSourceLink,
+  RegisterIngestSourceLinkResult,
 } from "@telephone/contracts/control";
 import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
 export interface CookieClient {
   getCookie(): Promise<string>;
+}
+
+export async function registerIngestSourceLink(
+  client: r<CookieClient>,
+  origin: string,
+  actorId: string,
+  proposed: r<RegisterIngestSourceLink>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<RegisterIngestSourceLinkResult | { kind: "unauthorized" }> {
+  const url = new URL(origin);
+  if (
+    url.origin !== origin ||
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.protocol !== "https:" &&
+      !(
+        url.protocol === "http:" &&
+        (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+      ))
+  )
+    throw new Error("Invalid control origin");
+  const actor = OpaqueId.assert(actorId);
+  const parsed = RegisterIngestSourceLink.assert(proposed);
+  const body = JSON.stringify(parsed);
+  const input = { ...parsed, chat: { ...parsed.chat } };
+  const cookie = await client.getCookie();
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  const response = await fetch(`${origin}/v1/ingest/source-links`, {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    credentials: "omit",
+    redirect: "error",
+    body,
+    signal,
+  });
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  const payload: unknown = await response.json();
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  if (response.status === 401 || response.status === 400) {
+    const error = ControlWriteError.assert(payload);
+    if (response.status === 401 && error.error === "unauthorized")
+      return { kind: "unauthorized" };
+    throw new Error("Control rejected source link request");
+  }
+  const result = RegisterIngestSourceLinkResult.assert(payload);
+  if (response.status === 200 && result.kind === "registered") {
+    if (
+      result.ownerId !== actor ||
+      result.groupId !== input.groupId ||
+      canonicalChatKey(result.chat) !== canonicalChatKey(input.chat) ||
+      result.registrationId !== input.registrationId ||
+      result.localConnectionId !== input.localConnectionId ||
+      result.linkEpoch !== input.linkEpoch ||
+      result.accessRevision !== input.expectedAccessRevision ||
+      result.ruleRevision !== input.expectedRuleRevision
+    )
+      throw new Error("Control source link response mismatch");
+    return result;
+  }
+  if (
+    (response.status === 403 && result.kind === "not_authorized") ||
+    (response.status === 409 &&
+      (result.kind === "access_changed" ||
+        result.kind === "source_link_conflict"))
+  )
+    return result;
+  throw new Error("Control source link response mismatch");
 }
 
 export async function registerIngestDevice(
@@ -77,12 +150,15 @@ async function authorizedGet(
   client: r<CookieClient>,
   url: string,
   signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
 ): Promise<Response> {
   const cookie = await client.getCookie();
-  if (signal.aborted) throw new Error("Control request cancelled");
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
   return fetch(url, {
     headers: { Cookie: cookie },
     credentials: "omit",
+    redirect: "error",
     signal,
   });
 }
@@ -91,14 +167,27 @@ export async function readControlMe(
   client: r<CookieClient>,
   origin: string,
   signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
 ): Promise<ControlMe | null> {
-  const response = await authorizedGet(client, `${origin}/v1/me`, signal);
+  const response = await authorizedGet(
+    client,
+    `${origin}/v1/me`,
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
   if (response.status === 401) {
     ControlReadError.assert(await response.json());
+    if (signal.aborted || !isCurrent())
+      throw new Error("Control request cancelled");
     return null;
   }
   if (!response.ok) throw new Error("Control account request failed");
-  return ControlMe.assert(await response.json());
+  const payload: unknown = await response.json();
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  return ControlMe.assert(payload);
 }
 
 export async function readPaidGroups(
@@ -110,7 +199,12 @@ export async function readPaidGroups(
   const url = new URL("/v1/groups", origin);
   url.searchParams.set("limit", "50");
   if (after !== null) url.searchParams.set("after", after);
-  const response = await authorizedGet(client, url.href, signal);
+  const response = await authorizedGet(
+    client,
+    url.href,
+    signal,
+    () => !signal.aborted,
+  );
   if (response.status === 401) {
     ControlReadError.assert(await response.json());
     return null;
