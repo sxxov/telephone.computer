@@ -471,6 +471,9 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 	if _, err := db.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN link_epoch; DROP TABLE local_account_lineage`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.ExecContext(ctx, `DROP TABLE local_upload_window`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=6`); err != nil {
 		t.Fatal(err)
 	}
@@ -483,8 +486,8 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 		t.Fatalf("v6 migration cursor=%d, want sqlite_sequence high-water 3", got)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 8 {
-		t.Fatalf("migrated schema version=%d, %v; want 8", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 9 {
+		t.Fatalf("migrated schema version=%d, %v; want 9", version, err)
 	}
 	newMessage := removalTestMessage("high-water-4", "owner-a", "chat-a", "", "four")
 	newID, err := store.SaveInbound(ctx, newMessage)
