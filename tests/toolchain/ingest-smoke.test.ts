@@ -165,6 +165,7 @@ test("built ingest worker starts from its packaged migrations and denies unauthe
         INGEST_WORKER_CREDENTIAL: workerCredential,
         NODE_EXTRA_CA_CERTS: tlsCertPath,
         INGEST_CONTROL_ORIGIN: controlOrigin,
+        INGEST_BIND_HOST: "127.0.0.1",
         INGEST_ORIGIN: workerOrigin,
         INGEST_WSS_PATH: "/internal/ingest/socket",
         INGEST_SCRATCH_DIRECTORY: scratchDirectory,

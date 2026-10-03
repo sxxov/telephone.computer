@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { NativeUtcInstant } from "@telephone/contracts/ingest";
+import {
+  NativeUtcInstant,
+  isOrdinaryOriginal,
+} from "@telephone/contracts/ingest";
 import { OpaqueId, SourceMessageRef } from "@telephone/contracts/source";
 
 export const MAX_SOURCE_ORIGINAL_KEY_BYTES = 16384;
@@ -64,16 +67,7 @@ export function firstOriginalSemanticDigest(
     import("@telephone/contracts/ingest").UploadObservationBody["observations"][number]
   >,
 ): string | null {
-  if (
-    member.kind !== "message" ||
-    member.source.chat.network !== "whatsapp" ||
-    member.source.chat.realmId !== undefined ||
-    member.source.partId === undefined ||
-    member.originalMessageAt === null ||
-    member.observedAt === null ||
-    member.originalMessageAt !== member.sourceTimestamp ||
-    member.mediaHandle !== undefined
-  )
+  if (!isOrdinaryOriginal(member) || member.originalMessageAt === null)
     return null;
   const identity = firstOriginalIdentity(
     ownerConnectionId,

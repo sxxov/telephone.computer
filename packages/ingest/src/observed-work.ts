@@ -1,0 +1,449 @@
+import { createHash } from "node:crypto";
+import {
+  ObservedAttemptResult,
+  ObservedClassificationResult,
+  ObservedEffectResult,
+  ObservedPriorHeads,
+  ObservedWorkStep,
+  SealedObservedWork,
+  ObservedGroupMaterial,
+  ObservedSuggestionAttempt,
+  AcceptedPaidChatTerminal,
+} from "@telephone/contracts/observed-work";
+import {
+  IngestDenial,
+  type RecordReceivedManifest,
+  type UploadObservationBody,
+} from "@telephone/contracts/ingest";
+import { sourcePartKey } from "@telephone/contracts/source";
+import { admitMemoryExtractionPacket } from "../../memory/src/extraction-packet.js";
+import {
+  buildOpenAIMemoryRequest,
+  extractOpenAIMemory,
+} from "../../memory/src/openai-extraction.js";
+import {
+  buildOpenAIReplyabilityRequest,
+  classifyOpenAIReplyability,
+  OPENAI_REPLYABILITY_PROMPT,
+} from "../../suggest/src/openai-replyability.js";
+import {
+  buildOpenAISuggestionRequest,
+  generateOpenAISuggestion,
+  type OpenAIRequest,
+} from "../../suggest/src/openai-responses.js";
+import { assembleSuggestionContext } from "../../suggest/src/context.js";
+import {
+  firstOriginalSemanticDigest,
+  exactOriginalInstant,
+} from "../../storage/src/source-original-identity.js";
+import type { ContextOwnedResult } from "./server.js";
+
+export interface ObservedWorkerJob {
+  manifest: RecordReceivedManifest;
+  body: UploadObservationBody;
+  eligibleMemberIndices: readonly number[];
+  deadline: number;
+}
+
+export async function processObservedWork(
+  job: r<ObservedWorkerJob>,
+  apiKey: string,
+  request: r<OpenAIRequest>,
+  providerTasks: wr<Set<Promise<void>>>,
+  rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
+  readContext: r<() => Promise<ContextOwnedResult>>,
+  current: r<() => boolean>,
+): Promise<void> {
+  if (!current() || apiKey.length === 0) return;
+  const memberIndex = job.eligibleMemberIndices[0];
+  if (memberIndex === undefined) return;
+  const member = job.body.observations[memberIndex];
+  if (
+    member === undefined ||
+    member.kind !== "message" ||
+    member.originalMessageAt === null
+  )
+    return;
+  const semanticDigest = firstOriginalSemanticDigest(
+    job.manifest.grant.scope.ownerConnectionId,
+    member,
+  );
+  if (semanticDigest === null || !current()) return;
+  const context = await readContext();
+  if (
+    !current() ||
+    context.kind !== "local_partial" ||
+    context.result.kind !== "ids" ||
+    context.result.items.length !== 1
+  )
+    return;
+  const item = context.result.items[0];
+  if (item === undefined || item.status !== "found") return;
+  const row = item.row;
+  if (
+    sourcePartKey(row.source) !== sourcePartKey(member.source) ||
+    row.source.revisionId !== undefined ||
+    row.sequence !== member.sequence ||
+    row.text !== member.text ||
+    row.mediaPresent ||
+    row.originalMessageAt === null ||
+    exactOriginalInstant(row.originalMessageAt) !==
+      exactOriginalInstant(member.originalMessageAt) ||
+    exactOriginalInstant(row.eventSourceTime) !==
+      exactOriginalInstant(member.sourceTimestamp) ||
+    (row.replyTo === null
+      ? member.replyTo !== undefined
+      : member.replyTo === undefined ||
+        sourcePartKey(row.replyTo) !== sourcePartKey(member.replyTo) ||
+        row.replyTo.revisionId !== member.replyTo.revisionId)
+  )
+    return;
+  const identity = {
+    reservationId: job.manifest.grant.reservationId,
+    grantId: job.manifest.grant.grantId,
+    socketId: job.manifest.grant.socketId,
+    claimId: job.manifest.claimId,
+    batchId: job.manifest.declaration.batchId,
+    memberIndex,
+    digestVersion: 1 as const,
+    semanticDigest,
+  };
+  const sealed = SealedObservedWork.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(
+      await rpc({
+        ...identity,
+        kind: "seal",
+        eligibleMemberIndices: [...job.eligibleMemberIndices],
+        context: context.proof,
+      }),
+    );
+  if (
+    !("workKey" in sealed) ||
+    !current() ||
+    sealed.semanticDigest !== semanticDigest ||
+    sealed.originalMessageAtExact !==
+      exactOriginalInstant(member.originalMessageAt)
+  )
+    return;
+  const work = { ...identity, workKey: sealed.workKey };
+  if (sealed.kind !== "reused_complete") {
+    const prior = ObservedPriorHeads.or(IngestDenial)
+      .or({ kind: "'pending' | 'conflict'" })
+      .assert(await rpc({ ...work, kind: "prior_heads" }));
+    if (
+      prior.kind !== "prior_heads" ||
+      prior.workKey !== work.workKey ||
+      !current()
+    )
+      return;
+    const source = {
+      sourceRefId: sealed.sourceRefId,
+      connectionId: job.manifest.grant.scope.ownerConnectionId,
+      chat: job.manifest.grant.scope.chat,
+      occurredAt: sealed.occurredAt,
+      primary: true,
+    };
+    const admitted = admitMemoryExtractionPacket(
+      {
+        connectionId: source.connectionId,
+        chat: source.chat,
+        sourceStartAt: sealed.sourceStartAt,
+        sourceEndAt: sealed.sourceEndAt,
+        admittedEvidence: [source],
+        supersedableMemories: prior.memories.map(
+          (head: r<(typeof prior.memories)[number]>) => ({
+            id: head.id,
+            connectionId: head.connectionId,
+            chat: head.chat,
+          }),
+        ),
+        admittedCalendarEntries: prior.calendarEntries.map(
+          (head: r<(typeof prior.calendarEntries)[number]>) => ({
+            id: head.id,
+            memoryId: head.memoryId,
+            connectionId: head.connectionId,
+            chat: head.chat,
+          }),
+        ),
+      },
+      {
+        completeForJob: true,
+        sources: [{ ...source, normalizedText: row.text }],
+        memories: prior.memories,
+        calendarEntries: prior.calendarEntries,
+      },
+    );
+    if (admitted.kind !== "ready") return;
+    const built = buildOpenAIMemoryRequest(admitted.packet);
+    if (built.kind !== "ready" || !current()) return;
+    const inputDigest = createHash("sha256")
+      .update(JSON.stringify(built.request))
+      .digest("hex");
+    const attempt = ObservedAttemptResult.or(IngestDenial).assert(
+      await rpc({
+        ...work,
+        kind: "reserve_extraction",
+        inputDigest,
+        deadlineAt: new Date(
+          Date.now() +
+            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+        ).toISOString(),
+      }),
+    );
+    if (attempt.kind !== "reused_complete") {
+      if (attempt.kind !== "reserved" || !current()) return;
+      const result = await extractOpenAIMemory(
+        admitted.packet,
+        apiKey,
+        request,
+        providerTasks,
+      );
+      const settlement = ObservedEffectResult.or(IngestDenial).assert(
+        await rpc({
+          ...work,
+          kind: "settle_extraction",
+          attemptId: attempt.attemptId,
+          inputDigest,
+          resultKind: result.kind,
+          usage: result.usage,
+        }),
+      );
+      if (
+        settlement.kind !== "settled" ||
+        !current() ||
+        (result.kind !== "candidate" && result.kind !== "no_candidate")
+      )
+        return;
+      const committed = ObservedEffectResult.or(IngestDenial).assert(
+        await rpc({
+          ...work,
+          kind: "commit_extraction",
+          attemptId: attempt.attemptId,
+          inputDigest,
+          candidate: result.kind === "candidate" ? result.candidate : null,
+        }),
+      );
+      if (committed.kind !== "committed" || !current()) return;
+    }
+  }
+  const window = { targetText: row.text, precedingTexts: [] };
+  const classifier = buildOpenAIReplyabilityRequest(window);
+  if (classifier.kind !== "ready" || !current()) return;
+  const inputDigest = createHash("sha256")
+    .update(JSON.stringify(classifier.request))
+    .digest("hex");
+  const classificationRevision = createHash("sha256")
+    .update("telephone.observed-classification.v1\0")
+    .update(
+      JSON.stringify([
+        sealed.sourceRefId,
+        OPENAI_REPLYABILITY_PROMPT,
+        inputDigest,
+      ]),
+    )
+    .digest("hex");
+  const attempt = ObservedAttemptResult.or(ObservedClassificationResult)
+    .or(IngestDenial)
+    .assert(
+      await rpc({
+        ...work,
+        kind: "reserve_classification",
+        classificationRevision,
+        inputDigest,
+        deadlineAt: new Date(
+          Date.now() +
+            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+        ).toISOString(),
+      }),
+    );
+  let classification: ObservedClassificationResult;
+  if (attempt.kind === "classified") classification = attempt;
+  else {
+    if (attempt.kind !== "reserved" || !current()) return;
+    const completion = Promise.withResolvers<void>();
+    providerTasks.add(completion.promise);
+    const actual = classifyOpenAIReplyability(window, apiKey, request);
+    const finish = (): void => {
+      providerTasks.delete(completion.promise);
+      completion.resolve();
+    };
+    void actual.then(finish, finish);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      actual,
+      new Promise<{ kind: "transport_error"; usage: { kind: "unknown" } }>(
+        (
+          resolve: r<
+            (
+              value: r<{ kind: "transport_error"; usage: { kind: "unknown" } }>,
+            ) => void
+          >,
+        ) => {
+          timer = setTimeout(
+            () =>
+              resolve({ kind: "transport_error", usage: { kind: "unknown" } }),
+            Math.max(1, Math.min(20_000, job.deadline - performance.now())),
+          );
+        },
+      ),
+    ]).finally(() => clearTimeout(timer));
+    const settlement = ObservedEffectResult.or(IngestDenial).assert(
+      await rpc({
+        ...work,
+        kind: "settle_classification",
+        attemptId: attempt.attemptId,
+        inputDigest,
+        resultKind: result.kind,
+        usage: result.usage,
+      }),
+    );
+    if (settlement.kind !== "settled" || !current() || result.kind !== "ready")
+      return;
+    const committed = ObservedClassificationResult.or(IngestDenial).assert(
+      await rpc({
+        ...work,
+        kind: "commit_classification",
+        attemptId: attempt.attemptId,
+        inputDigest,
+        classificationRevision,
+        replyable: result.replyable,
+      }),
+    );
+    if (committed.kind !== "classified") return;
+    classification = committed;
+  }
+  if (classification.kind !== "classified" || !current()) return;
+  const material = ObservedGroupMaterial.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(
+      await rpc({
+        ...work,
+        kind: "group_material",
+        classificationReceiptId: classification.receiptId,
+      }),
+    );
+  if (
+    material.kind !== "group_material" ||
+    material.workKey !== work.workKey ||
+    material.classificationReceiptId !== classification.receiptId ||
+    material.effectiveReplyable !== classification.effectiveReplyable ||
+    !current()
+  )
+    return;
+  const assembled = assembleSuggestionContext(
+    material.target,
+    material.window,
+    {
+      actorTenantId: job.manifest.grant.scope.actorId,
+      groupId: job.manifest.grant.scope.groupId,
+      accessRevision: job.manifest.grant.scope.accessRevision,
+      ownerTenantId: job.manifest.grant.scope.actorId,
+      sourceRefId: sealed.sourceRefId,
+      targetKey: material.target.targetKey,
+      target: member.source,
+      sourceRevision: material.target.sourceRevision,
+      contextRevision: material.target.contextRevision,
+      requestId: job.manifest.claimId,
+      reservationId: job.manifest.grant.reservationId,
+      workerFence: String(job.manifest.grant.workerFence),
+      deadlineAtMs: Date.now() + job.deadline - performance.now(),
+      sourceStatus: "active",
+      observedAt: row.eventSourceTime,
+      text: row.text,
+      replies: [],
+    },
+    Date.now(),
+  );
+  if (assembled.kind !== "assembled" || !current()) return;
+  const built = material.effectiveReplyable
+    ? buildOpenAISuggestionRequest(assembled.packet)
+    : null;
+  if (built !== null && built.kind !== "ready") return;
+  const suggestionInputDigest = createHash("sha256")
+    .update(
+      material.effectiveReplyable
+        ? JSON.stringify(built?.kind === "ready" ? built.request : null)
+        : JSON.stringify(["no_suggestion", classification.receiptId]),
+    )
+    .digest("hex");
+  const suggestion = ObservedSuggestionAttempt.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(
+      await rpc({
+        ...work,
+        kind: "reserve_suggestion",
+        classificationReceiptId: classification.receiptId,
+        materialDigest: material.materialDigest,
+        inputDigest: suggestionInputDigest,
+        deadlineAt: new Date(
+          Date.now() +
+            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+        ).toISOString(),
+      }),
+    );
+  if (
+    !("attemptId" in suggestion) ||
+    suggestion.inputDigest !== suggestionInputDigest ||
+    !current()
+  )
+    return;
+  if (suggestion.kind === "existing_pending") return;
+  let text: string | null = null;
+  if (material.effectiveReplyable && suggestion.kind === "reserved") {
+    const completion = Promise.withResolvers<void>();
+    providerTasks.add(completion.promise);
+    const actual = generateOpenAISuggestion(assembled.packet, apiKey, request);
+    const finish = (): void => {
+      providerTasks.delete(completion.promise);
+      completion.resolve();
+    };
+    void actual.then(finish, finish);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const result = await Promise.race([
+      actual,
+      new Promise<{ kind: "transport_error"; usage: { kind: "unknown" } }>(
+        (
+          resolve: r<
+            (
+              value: r<{ kind: "transport_error"; usage: { kind: "unknown" } }>,
+            ) => void
+          >,
+        ) => {
+          timer = setTimeout(
+            () =>
+              resolve({ kind: "transport_error", usage: { kind: "unknown" } }),
+            Math.max(1, Math.min(20_000, job.deadline - performance.now())),
+          );
+        },
+      ),
+    ]).finally(() => clearTimeout(timer));
+    const settlement = ObservedEffectResult.or(IngestDenial).assert(
+      await rpc({
+        ...work,
+        kind: "settle_suggestion",
+        attemptId: suggestion.attemptId,
+        inputDigest: suggestionInputDigest,
+        resultKind: result.kind,
+        usage: result.usage,
+      }),
+    );
+    if (settlement.kind !== "settled" || result.kind !== "ready" || !current())
+      return;
+    text = result.text;
+  }
+  if (!current()) return;
+  AcceptedPaidChatTerminal.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(
+      await rpc({
+        ...work,
+        kind: "finalize",
+        classificationReceiptId: classification.receiptId,
+        materialDigest: material.materialDigest,
+        attemptId: suggestion.attemptId,
+        inputDigest: suggestionInputDigest,
+        text,
+      }),
+    );
+}

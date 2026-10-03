@@ -1,7 +1,13 @@
 import { type } from "arktype";
 
 import { LocalRecentSequence } from "./connector.js";
-import { CanonicalUtcInstant } from "./memory.js";
+import {
+  CalendarCandidate,
+  CanonicalUtcInstant,
+  MemoryExtractionCandidate,
+} from "./memory.js";
+import { CanonicalChatRef } from "./source.js";
+import { LocalContextTimeOrder, MAX_CONTEXT_CALLS } from "./context.js";
 import { LocalSourceInstanceId, OpaqueId, SourceMessageRef } from "./source.js";
 import { HexSha256 } from "./upload.js";
 
@@ -89,3 +95,316 @@ export const ReadCommonSuggestionResult =
   );
 export type ReadCommonSuggestionResult =
   typeof ReadCommonSuggestionResult.infer;
+
+const WorkMember = {
+  reservationId: OpaqueId,
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  claimId: OpaqueId,
+  batchId: OpaqueId,
+  memberIndex: type("number.integer >= 0").atMost(99),
+  digestVersion: "1",
+  semanticDigest: HexSha256,
+} as const;
+const Work = { ...WorkMember, workKey: HexSha256 } as const;
+const Usage = type({
+  "+": "reject",
+  kind: "'known'",
+  inputTokens: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+  outputTokens: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+  totalTokens: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+})
+  .narrow(
+    (
+      usage: r<{
+        inputTokens: number;
+        outputTokens: number;
+        totalTokens: number;
+      }>,
+    ) =>
+      Number.isSafeInteger(usage.inputTokens + usage.outputTokens) &&
+      usage.inputTokens + usage.outputTokens === usage.totalTokens,
+  )
+  .or({ "+": "reject", kind: "'unknown' | 'not_requested'" });
+const Settlement = {
+  ...Work,
+  attemptId: HexSha256,
+  inputDigest: HexSha256,
+  resultKind: type("string").matching(/^[a-z_]{1,64}$/u),
+  usage: Usage,
+} as const;
+const ObservedWorkStepShape = type({
+  "+": "reject",
+  ...WorkMember,
+  kind: "'seal'",
+  eligibleMemberIndices: type("number.integer >= 0")
+    .atMost(99)
+    .array()
+    .atLeastLength(1)
+    .atMostLength(100),
+  context: {
+    "+": "reject",
+    grantId: OpaqueId,
+    socketId: OpaqueId,
+    callId: OpaqueId,
+    ordinal: type("number.integer > 0").atMost(MAX_CONTEXT_CALLS),
+    requestDigest: HexSha256,
+    resultDigest: HexSha256,
+  },
+})
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'prior_heads'",
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'reserve_extraction'",
+    inputDigest: HexSha256,
+    deadlineAt: CanonicalUtcInstant,
+  })
+  .or({
+    "+": "reject",
+    ...Settlement,
+    kind: "'settle_extraction' | 'settle_classification'",
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'commit_extraction'",
+    attemptId: HexSha256,
+    inputDigest: HexSha256,
+    candidate: MemoryExtractionCandidate.or("null"),
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'reserve_classification'",
+    classificationRevision: OpaqueId,
+    inputDigest: HexSha256,
+    deadlineAt: CanonicalUtcInstant,
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'commit_classification'",
+    attemptId: HexSha256,
+    inputDigest: HexSha256,
+    classificationRevision: OpaqueId,
+    replyable: "boolean",
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'group_material'",
+    classificationReceiptId: HexSha256,
+  })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'reserve_suggestion'",
+    classificationReceiptId: HexSha256,
+    materialDigest: HexSha256,
+    inputDigest: HexSha256,
+    deadlineAt: CanonicalUtcInstant,
+  })
+  .or({ "+": "reject", ...Settlement, kind: "'settle_suggestion'" })
+  .or({
+    "+": "reject",
+    ...Work,
+    kind: "'finalize'",
+    classificationReceiptId: HexSha256,
+    materialDigest: HexSha256,
+    attemptId: HexSha256,
+    inputDigest: HexSha256,
+    text: type("string > 0").atMostLength(4000).or("null"),
+  });
+export const ObservedWorkStep = ObservedWorkStepShape.narrow(
+  (input: r<typeof ObservedWorkStepShape.infer>) =>
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+    MAX_OBSERVED_STEP_BYTES,
+);
+export type ObservedWorkStep = typeof ObservedWorkStep.infer;
+
+export const SealedObservedWork = type({
+  "+": "reject",
+  kind: "'new_sealed' | 'existing_pending' | 'reused_complete'",
+  workKey: HexSha256,
+  snapshotId: HexSha256,
+  sourceRefId: OpaqueId,
+  semanticDigest: HexSha256,
+  parentGeneration: "number.integer >= 1",
+  originalMessageAtExact: LocalContextTimeOrder,
+  occurredAt: CanonicalUtcInstant,
+  sourceStartAt: CanonicalUtcInstant,
+  sourceEndAt: CanonicalUtcInstant,
+  fundingClaimId: HexSha256,
+});
+export type SealedObservedWork = typeof SealedObservedWork.infer;
+export const ObservedAttemptResult = type({
+  "+": "reject",
+  kind: "'reserved' | 'existing_pending'",
+  attemptId: HexSha256,
+  workKey: HexSha256,
+  fundingClaimId: HexSha256,
+  inputDigest: HexSha256,
+})
+  .or({
+    "+": "reject",
+    kind: "'reused_complete'",
+    attemptId: HexSha256,
+    receiptId: OpaqueId,
+  })
+  .or({ "+": "reject", kind: "'pending' | 'conflict'" });
+export type ObservedAttemptResult = typeof ObservedAttemptResult.infer;
+export const ObservedClassificationResult = type({
+  "+": "reject",
+  kind: "'classified'",
+  receiptId: HexSha256,
+  effectiveReplyable: "boolean",
+}).or({ "+": "reject", kind: "'pending' | 'conflict'" });
+export type ObservedClassificationResult =
+  typeof ObservedClassificationResult.infer;
+export const ObservedEffectResult = type({
+  "+": "reject",
+  kind: "'committed'",
+  receiptId: OpaqueId,
+}).or({ "+": "reject", kind: "'settled' | 'pending' | 'conflict'" });
+export type ObservedEffectResult = typeof ObservedEffectResult.infer;
+
+const PriorMemoryHead = type({
+  "+": "reject",
+  id: OpaqueId,
+  connectionId: OpaqueId,
+  chat: CanonicalChatRef,
+  content: "string",
+  recordedAt: CanonicalUtcInstant,
+  sourceStartAt: CanonicalUtcInstant,
+  sourceEndAt: CanonicalUtcInstant,
+  extractionVersion: OpaqueId,
+  sourceRefIds: OpaqueId.array().atLeastLength(1).atMostLength(100),
+  calendarHeadIds: OpaqueId.array().atMostLength(100),
+  superseded: "false",
+  sourceInvalid: "false",
+});
+export const ObservedPriorHeads = type({
+  "+": "reject",
+  kind: "'prior_heads'",
+  workKey: HexSha256,
+  memories: PriorMemoryHead.array().atMostLength(100),
+  calendarEntries: type({
+    "+": "reject",
+    id: OpaqueId,
+    memoryId: OpaqueId,
+    connectionId: OpaqueId,
+    chat: CanonicalChatRef,
+    value: CalendarCandidate,
+  })
+    .array()
+    .atMostLength(100),
+}).narrow(
+  (input: r<{ memories: object[]; calendarEntries: object[] }>) =>
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <= 256 * 1024,
+);
+export type ObservedPriorHeads = typeof ObservedPriorHeads.infer;
+const Revision = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
+const GroupMemory = type({
+  "+": "reject",
+  id: OpaqueId,
+  content: "string",
+  recordedAt: CanonicalUtcInstant,
+  sourceStartAt: CanonicalUtcInstant,
+  sourceEndAt: CanonicalUtcInstant,
+  extractionVersion: OpaqueId,
+  sourceRefIds: OpaqueId.array().atLeastLength(1).atMostLength(8),
+});
+export const ObservedGroupMaterial = type({
+  "+": "reject",
+  kind: "'group_material'",
+  workKey: HexSha256,
+  classificationReceiptId: HexSha256,
+  effectiveReplyable: "boolean",
+  materialDigest: HexSha256,
+  target: {
+    "+": "reject",
+    groupId: OpaqueId,
+    targetKey: type("string > 0").atMostLength(2048),
+    mappings: type({
+      "+": "reject",
+      ownerTenantId: OpaqueId,
+      chatKey: type("string > 0").atMostLength(2048),
+      sourceRefId: OpaqueId,
+    })
+      .array()
+      .exactlyLength(1),
+    sourceRevision: OpaqueId,
+    contextRevision: OpaqueId,
+    memoryRevision: OpaqueId,
+    modelRevision: OpaqueId,
+    promptRevision: OpaqueId,
+    replyLanguage: type("string > 0").atMostLength(64),
+  },
+  window: {
+    "+": "reject",
+    kind: "'candidates'",
+    scope: {
+      "+": "reject",
+      actorId: OpaqueId,
+      groupId: OpaqueId,
+      accessRevision: Revision,
+    },
+    candidates: type({
+      "+": "reject",
+      assignmentId: OpaqueId,
+      assignmentEpoch: Revision,
+      ownerTenantId: OpaqueId,
+      chat: CanonicalChatRef,
+      memory: GroupMemory,
+    })
+      .array()
+      .atMostLength(8),
+    coverage: {
+      "+": "reject",
+      knownChats: Revision,
+      readyChats: Revision,
+      visitedChats: Revision,
+      readChats: Revision,
+      unavailableChats: "0",
+      unvisitedChats: "0",
+      furtherMemoryPages: "0",
+      overBudgetChats: "0",
+    },
+    next: "null",
+  },
+  heads: type({
+    "+": "reject",
+    chat: CanonicalChatRef,
+    memoryId: OpaqueId.or("null"),
+    headDigest: HexSha256.or("null"),
+  })
+    .array()
+    .atLeastLength(1)
+    .atMostLength(8),
+}).narrow(
+  (input: r<object>) =>
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+    MAX_OBSERVED_READ_BYTES,
+);
+export type ObservedGroupMaterial = typeof ObservedGroupMaterial.infer;
+export const ObservedSuggestionAttempt = type({
+  "+": "reject",
+  kind: "'reserved' | 'existing_pending' | 'group_complete'",
+  attemptId: HexSha256,
+  inputDigest: HexSha256,
+});
+export type ObservedSuggestionAttempt = typeof ObservedSuggestionAttempt.infer;
+export type ObservedWorkStepResult =
+  | SealedObservedWork
+  | ObservedAttemptResult
+  | ObservedClassificationResult
+  | ObservedEffectResult
+  | ObservedPriorHeads
+  | ObservedGroupMaterial
+  | ObservedSuggestionAttempt
+  | AcceptedPaidChatTerminal;

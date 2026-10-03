@@ -165,12 +165,17 @@ import {
   OpaqueId,
   SourceNetwork,
   canonicalChatKey,
-  type CanonicalChatRef,
+  CanonicalChatRef,
 } from "@telephone/contracts/source";
 import { HexSha256 } from "@telephone/contracts/upload";
 import { IngestScope } from "@telephone/contracts/control";
 import { receivedScopeKey } from "@telephone/contracts/ingest";
 import { MAX_CONTEXT_CALLS } from "@telephone/contracts/context";
+import {
+  ObservedPriorHeads,
+  type AcceptedPaidChatTerminal,
+} from "@telephone/contracts/observed-work";
+import { CalendarCandidate } from "@telephone/contracts/memory";
 import { MAX_EXTRACTION_PACKET_BYTES } from "../../memory/src/extraction-packet.js";
 import type {
   TenantSchema,
@@ -185,6 +190,556 @@ export interface ObservedContextProof {
   ordinal: number;
   requestDigest: string;
   resultDigest: string;
+}
+
+export interface ObservedChatMemoryHead {
+  chat: CanonicalChatRef;
+  memoryId: string | null;
+  headDigest: string | null;
+}
+export interface FinalizeObservedWorkInput {
+  tenantId: string;
+  databaseName: string;
+  batchId: string;
+  memberIndex: number;
+  workKey: string;
+  workerFence: number;
+  classificationReceiptId: string;
+  heads: readonly ObservedChatMemoryHead[];
+}
+export interface ObservedFinalProof {
+  workKey: string;
+  sourceRefId: string;
+  extractionReceiptId: string;
+  classificationReceiptId: string;
+  effectiveReplyable: boolean;
+  snapshotId: string;
+}
+export interface ObservedGroupReceipt {
+  kind: "group_receipt";
+  receiptId: string;
+  attemptId: string;
+  disposition: "published" | "no_suggestion";
+  resultDigest: string;
+}
+export interface ObservedTerminalCandidate {
+  candidate: ObservedWorkTables["batch_terminals"];
+  batch: TenantSchema["received_batches"];
+  members: TenantSchema["received_batch_members"][];
+  observationTerminals: ObservedWorkTables["observation_terminals"][];
+}
+
+// The first group window admits one current memory per owned chat. More pages
+// remain unavailable; a missing chat is never represented as an empty head.
+export async function readObservedChatMemoryHeads(
+  db: r<Kysely<TenantSchema> | Transaction<TenantSchema>>,
+  chats: r<readonly CanonicalChatRef[]>,
+): Promise<ObservedChatMemoryHead[] | null> {
+  if (
+    chats.length < 1 ||
+    chats.length > 8 ||
+    new Set(chats.map((chat: r<CanonicalChatRef>) => canonicalChatKey(chat)))
+      .size !== chats.length
+  )
+    return null;
+  const result: ObservedChatMemoryHead[] = [];
+  for (const proposed of chats) {
+    const chat = CanonicalChatRef.assert(proposed);
+    const memories = await db
+      .selectFrom("memory_events as memory")
+      .innerJoin("memory_active as active", "active.memory_id", "memory.id")
+      .selectAll("memory")
+      .where("memory.network", "=", chat.network)
+      .where("memory.account_id", "=", chat.accountId)
+      .where("memory.realm_id", "is", chat.realmId ?? null)
+      .where("memory.conversation_id", "=", chat.conversationId)
+      .where(
+        sql<boolean>`NOT EXISTS (
+        SELECT 1 FROM memory_citations AS citation
+        JOIN source_refs AS source ON source.id=citation.source_ref_id
+        LEFT JOIN source_heads AS head ON head.message_key=source.message_key
+        LEFT JOIN source_parent_heads AS parent ON parent.parent_key=source.parent_key
+        WHERE citation.memory_id=memory.id AND
+          (parent.status IS NOT 'active' OR source.status IS NOT 'present'
+           OR head.current_source_ref_id IS NOT citation.source_ref_id)
+      )`,
+      )
+      .orderBy("memory.id")
+      .limit(2)
+      .execute();
+    if (memories.length > 1) return null;
+    const memory = memories[0];
+    if (memory === undefined) {
+      result.push({ chat: { ...chat }, memoryId: null, headDigest: null });
+      continue;
+    }
+    const citations = await db
+      .selectFrom("memory_citations")
+      .select("source_ref_id")
+      .where("memory_id", "=", memory.id)
+      .orderBy("source_ref_id")
+      .limit(9)
+      .execute();
+    if (citations.length < 1 || citations.length > 8) return null;
+    const calendars = await db
+      .selectFrom("calendar_entries as calendar")
+      .selectAll("calendar")
+      .where("calendar.memory_id", "=", memory.id)
+      .where(
+        sql<boolean>`NOT EXISTS(SELECT 1 FROM calendar_entries AS successor WHERE successor.previous_entry_id=calendar.id)`,
+      )
+      .orderBy("calendar.id")
+      .limit(101)
+      .execute();
+    if (calendars.length > 100) return null;
+    const headDigest = observedDigest(
+      "telephone.observed-chat-memory-head.v1",
+      [
+        memory.id,
+        memory.connection_id,
+        canonicalChatKey(chat),
+        memory.content,
+        memory.recorded_at,
+        memory.source_start_at,
+        memory.source_end_at,
+        memory.extraction_version,
+        citations
+          .map(
+            (citation: r<(typeof citations)[number]>) => citation.source_ref_id,
+          )
+          .sort(utf8Order),
+        calendars.map((calendar: r<(typeof calendars)[number]>) => [
+          calendar.id,
+          calendar.memory_id,
+          calendar.previous_entry_id,
+          calendar.connection_id,
+          calendar.chat_key,
+          calendar.recorded_at,
+          calendar.kind,
+          calendar.from_at,
+          calendar.to_at,
+          calendar.from_date,
+          calendar.to_date,
+          calendar.time_zone,
+          calendar.time_zone_source_ref_id,
+        ]),
+      ],
+    );
+    result.push({ chat: { ...chat }, memoryId: memory.id, headDigest });
+  }
+  return result;
+}
+
+export function validateObservedFinalization(
+  input: r<FinalizeObservedWorkInput>,
+): void {
+  OpaqueId.assert(input.tenantId);
+  OpaqueId.assert(input.batchId);
+  HexSha256.assert(input.workKey);
+  HexSha256.assert(input.classificationReceiptId);
+  if (
+    input.databaseName.length < 1 ||
+    input.databaseName.length > 64 ||
+    !Number.isSafeInteger(input.workerFence) ||
+    input.workerFence < 1 ||
+    !Number.isInteger(input.memberIndex) ||
+    input.memberIndex < 0 ||
+    input.memberIndex >= 100 ||
+    input.heads.length < 1 ||
+    input.heads.length > 8
+  )
+    throw new Error("Invalid observed finalization");
+  const chats = new Set<string>();
+  for (const head of input.heads) {
+    CanonicalChatRef.assert(head.chat);
+    const key = canonicalChatKey(head.chat);
+    if (
+      chats.has(key) ||
+      (head.memoryId === null) !== (head.headDigest === null)
+    )
+      throw new Error("Invalid observed finalization heads");
+    chats.add(key);
+    if (head.memoryId !== null) OpaqueId.assert(head.memoryId);
+    if (head.headDigest !== null) HexSha256.assert(head.headDigest);
+  }
+  if (Buffer.byteLength(JSON.stringify(input), "utf8") > 8192)
+    throw new Error("Observed finalization exceeds limit");
+}
+
+async function readObservedFinalProof(
+  trx: wr<Transaction<TenantSchema>>,
+  input: r<FinalizeObservedWorkInput>,
+): Promise<ObservedFinalProof | null> {
+  if (!(await checkObservedWorkSources(trx, input.workKey, input.workerFence)))
+    return null;
+  const use = await trx
+    .selectFrom("snapshot_work_uses")
+    .selectAll()
+    .where("tenant_id", "=", input.tenantId)
+    .where("database_name", "=", input.databaseName)
+    .where("batch_id", "=", input.batchId)
+    .where("member_index", "=", input.memberIndex)
+    .where("work_key", "=", input.workKey)
+    .executeTakeFirst();
+  if (use === undefined) return null;
+  const admitted = await trx
+    .selectFrom("observed_snapshot_admitted_sources")
+    .selectAll()
+    .where("snapshot_id", "=", use.snapshot_id)
+    .where("ordinal", "=", use.snapshot_ordinal)
+    .executeTakeFirst();
+  if (admitted === undefined) return null;
+  const outcome = await readVerifiedExtractionOutcome(trx, input.workKey);
+  if (outcome.kind !== "complete") return null;
+  const receipt = await trx
+    .selectFrom("classification_receipts as receipt")
+    .innerJoin(
+      "classification_attempts as attempt",
+      "attempt.attempt_id",
+      "receipt.attempt_id",
+    )
+    .selectAll("receipt")
+    .where("receipt.receipt_id", "=", input.classificationReceiptId)
+    .where("receipt.source_ref_id", "=", admitted.source_ref_id)
+    .where("attempt.state", "=", "known")
+    .where("attempt.result_kind", "=", "ready")
+    .whereRef("receipt.source_ref_id", "=", "attempt.source_ref_id")
+    .whereRef(
+      "receipt.classification_revision",
+      "=",
+      "attempt.classification_revision",
+    )
+    .whereRef("receipt.model_revision", "=", "attempt.model_revision")
+    .whereRef("receipt.prompt_revision", "=", "attempt.prompt_revision")
+    .whereRef("receipt.input_digest", "=", "attempt.input_digest")
+    .executeTakeFirst();
+  if (receipt === undefined) return null;
+  const tuple = [
+    receipt.source_ref_id,
+    receipt.classification_revision,
+    receipt.model_revision,
+    receipt.prompt_revision,
+    receipt.input_digest,
+  ];
+  if (
+    createHash("sha256")
+      .update("telephone.classification-receipt.v1\0")
+      .update(JSON.stringify(tuple))
+      .digest("hex") !== receipt.receipt_id ||
+    createHash("sha256")
+      .update("telephone.classification-output.v1\0")
+      .update(JSON.stringify([...tuple, receipt.replyable === 1]))
+      .digest("hex") !== receipt.output_digest
+  )
+    return null;
+  const effective = await trx
+    .selectFrom("replyable_messages as replyable")
+    .innerJoin(
+      "source_refs as source",
+      "source.parent_key",
+      "replyable.message_key",
+    )
+    .select("replyable.replyable")
+    .where("source.id", "=", admitted.source_ref_id)
+    .executeTakeFirst();
+  if (effective === undefined) return null;
+  const heads = await readObservedChatMemoryHeads(
+    trx,
+    input.heads.map((head: r<ObservedChatMemoryHead>) => head.chat),
+  );
+  if (
+    heads === null ||
+    heads.length !== input.heads.length ||
+    heads.some(
+      (head: r<ObservedChatMemoryHead>, index: number) =>
+        head.memoryId !== input.heads[index]?.memoryId ||
+        head.headDigest !== input.heads[index]?.headDigest,
+    )
+  )
+    return null;
+  return {
+    workKey: input.workKey,
+    sourceRefId: admitted.source_ref_id,
+    extractionReceiptId: outcome.outcome.processing_receipt_id,
+    classificationReceiptId: receipt.receipt_id,
+    effectiveReplyable: effective.replyable === 1,
+    snapshotId: use.snapshot_id,
+  };
+}
+
+export async function finalizeObservedWork(
+  db: wr<Kysely<TenantSchema>>,
+  input: r<FinalizeObservedWorkInput>,
+  publish: r<
+    (
+      proof: r<ObservedFinalProof>,
+    ) => Promise<ObservedGroupReceipt | { kind: "pending" }>
+  >,
+  accept: r<
+    (
+      candidate: r<ObservedTerminalCandidate>,
+      receipt: r<ObservedGroupReceipt>,
+    ) => Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }>
+  >,
+): Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }> {
+  const proof = await db
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      readObservedFinalProof(trx, input),
+    );
+  if (proof === null) return { kind: "pending" };
+  const group = await publish(proof);
+  if (group.kind !== "group_receipt") return { kind: "pending" };
+  HexSha256.assert(group.receiptId);
+  HexSha256.assert(group.attemptId);
+  HexSha256.assert(group.resultDigest);
+  if (
+    group.disposition !== "published" &&
+    group.disposition !== "no_suggestion"
+  )
+    return { kind: "conflict" };
+  if (!proof.effectiveReplyable && group.disposition !== "no_suggestion")
+    return { kind: "conflict" };
+  if (proof.effectiveReplyable && group.disposition !== "published")
+    return { kind: "conflict" };
+  const candidate = await db
+    .transaction()
+    .execute(
+      async (
+        trx: wr<Transaction<TenantSchema>>,
+      ): Promise<ObservedTerminalCandidate | null> => {
+        const checked = await readObservedFinalProof(trx, input);
+        if (
+          checked === null ||
+          JSON.stringify(checked) !== JSON.stringify(proof)
+        )
+          return null;
+        const terminalDigest = observedDigest(
+          "telephone.observation-terminal.v1",
+          [
+            input.tenantId,
+            input.databaseName,
+            input.batchId,
+            input.memberIndex,
+            input.workKey,
+            proof.sourceRefId,
+            proof.extractionReceiptId,
+            proof.classificationReceiptId,
+            group.receiptId,
+            group.attemptId,
+            group.disposition,
+            group.resultDigest,
+          ],
+        );
+        const terminalId = observedDigest("telephone.observation-terminal.v1", [
+          terminalDigest,
+        ]);
+        const prior = await trx
+          .selectFrom("observation_terminals")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .where("member_index", "=", input.memberIndex)
+          .executeTakeFirst();
+        if (
+          prior !== undefined &&
+          (prior.terminal_id !== terminalId ||
+            prior.terminal_digest !== terminalDigest ||
+            prior.work_key !== input.workKey ||
+            prior.classification_receipt_id !== proof.classificationReceiptId ||
+            prior.group_receipt_id !== group.receiptId ||
+            prior.disposition !== group.disposition)
+        )
+          return null;
+        if (prior === undefined)
+          await trx
+            .insertInto("observation_terminals")
+            .values({
+              terminal_id: terminalId,
+              tenant_id: input.tenantId,
+              database_name: input.databaseName,
+              batch_id: input.batchId,
+              member_index: input.memberIndex,
+              work_key: input.workKey,
+              classification_receipt_id: proof.classificationReceiptId,
+              group_receipt_id: group.receiptId,
+              disposition: group.disposition,
+              terminal_digest: terminalDigest,
+              created_at: new Date().toISOString(),
+            })
+            .execute();
+        const batch = await trx
+          .selectFrom("received_batches")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .executeTakeFirst();
+        const snapshot = await trx
+          .selectFrom("observed_snapshots")
+          .selectAll()
+          .where("snapshot_id", "=", proof.snapshotId)
+          .executeTakeFirst();
+        if (
+          batch === undefined ||
+          snapshot === undefined ||
+          snapshot.member_count !== batch.observation_count
+        )
+          return null;
+        const members = await trx
+          .selectFrom("received_batch_members")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .orderBy("member_index")
+          .limit(101)
+          .execute();
+        const snapshotMembers = await trx
+          .selectFrom("observed_snapshot_members")
+          .selectAll()
+          .where("snapshot_id", "=", snapshot.snapshot_id)
+          .orderBy("ordinal")
+          .limit(101)
+          .execute();
+        const terminals = await trx
+          .selectFrom("observation_terminals")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .orderBy("member_index")
+          .limit(101)
+          .execute();
+        if (
+          members.length !== batch.observation_count ||
+          snapshotMembers.length !== members.length ||
+          terminals.length !== members.length ||
+          members.some(
+            (member: r<(typeof members)[number]>, index: number) =>
+              member.member_index !== index ||
+              snapshotMembers[index]?.ordinal !== index ||
+              snapshotMembers[index]?.member_index !== index ||
+              snapshotMembers[index]?.item_disposition !== "admitted" ||
+              terminals[index]?.member_index !== index,
+          )
+        )
+          return null;
+        for (const terminal of terminals) {
+          const use = await trx
+            .selectFrom("snapshot_work_uses")
+            .selectAll()
+            .where("tenant_id", "=", input.tenantId)
+            .where("database_name", "=", input.databaseName)
+            .where("batch_id", "=", input.batchId)
+            .where("member_index", "=", terminal.member_index)
+            .executeTakeFirst();
+          if (
+            use === undefined ||
+            use.snapshot_id !== snapshot.snapshot_id ||
+            use.snapshot_ordinal !== terminal.member_index ||
+            use.work_key !== terminal.work_key
+          )
+            return null;
+          if (
+            !(await checkObservedWorkSources(
+              trx,
+              terminal.work_key,
+              input.workerFence,
+            ))
+          )
+            return null;
+          const completed = await readVerifiedExtractionOutcome(
+            trx,
+            terminal.work_key,
+          );
+          if (completed.kind !== "complete") return null;
+          const siblingProof = await readObservedFinalProof(trx, {
+            ...input,
+            memberIndex: terminal.member_index,
+            workKey: terminal.work_key,
+            classificationReceiptId: terminal.classification_receipt_id,
+          });
+          if (
+            siblingProof === null ||
+            siblingProof.snapshotId !== snapshot.snapshot_id ||
+            (siblingProof.effectiveReplyable
+              ? "published"
+              : "no_suggestion") !== terminal.disposition
+          )
+            return null;
+        }
+        const candidateDigest = observedDigest(
+          "telephone.batch-terminal-candidate.v1",
+          [
+            input.tenantId,
+            input.databaseName,
+            input.batchId,
+            snapshot.snapshot_id,
+            snapshot.member_digest,
+            snapshot.source_head_digest,
+            batch.scope_payload,
+            batch.body_sha256,
+            batch.observation_count,
+            terminals.map((terminal: r<(typeof terminals)[number]>) => [
+              terminal.member_index,
+              terminal.terminal_id,
+              terminal.terminal_digest,
+            ]),
+          ],
+        );
+        const candidateId = observedDigest(
+          "telephone.batch-terminal-candidate.v1",
+          [candidateDigest],
+        );
+        let saved = await trx
+          .selectFrom("batch_terminals")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .executeTakeFirst();
+        if (
+          saved !== undefined &&
+          (saved.candidate_id !== candidateId ||
+            saved.candidate_digest !== candidateDigest ||
+            saved.snapshot_id !== snapshot.snapshot_id ||
+            saved.member_digest !== snapshot.member_digest ||
+            saved.member_count !== members.length)
+        )
+          return null;
+        if (saved === undefined) {
+          saved = {
+            candidate_id: candidateId,
+            tenant_id: input.tenantId,
+            database_name: input.databaseName,
+            batch_id: input.batchId,
+            snapshot_id: snapshot.snapshot_id,
+            candidate_digest: candidateDigest,
+            member_digest: snapshot.member_digest,
+            member_count: members.length,
+            created_at: new Date().toISOString(),
+          };
+          await trx.insertInto("batch_terminals").values(saved).execute();
+        }
+        return {
+          candidate: saved,
+          batch,
+          members,
+          observationTerminals: terminals,
+        };
+      },
+    );
+  if (candidate === null) return { kind: "pending" };
+  const checked = await db
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      readObservedFinalProof(trx, input),
+    );
+  if (checked === null || JSON.stringify(checked) !== JSON.stringify(proof))
+    return { kind: "pending" };
+  return accept(candidate, group);
 }
 export interface ResolveRequiredWorkInput {
   tenantId: string;
@@ -222,7 +777,10 @@ type ObservedDigestDomain =
   | "telephone.extraction-prior-heads.v1"
   | "telephone.extraction-memory-head.v1"
   | "telephone.extraction-calendar-head.v1"
-  | "telephone.extraction-context.v1";
+  | "telephone.extraction-context.v1"
+  | "telephone.observed-chat-memory-head.v1"
+  | "telephone.observation-terminal.v1"
+  | "telephone.batch-terminal-candidate.v1";
 type DigestValue = string | number | boolean | null | readonly DigestValue[];
 
 function observedDigest(
@@ -237,6 +795,200 @@ function observedDigest(
 }
 function utf8Order(left: string, right: string): number {
   return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
+}
+
+export async function readSealedPriorHeads(
+  db: wr<Kysely<TenantSchema>>,
+  workKey: string,
+  workerFence: number,
+  proposedChat: r<CanonicalChatRef>,
+): Promise<ObservedPriorHeads | { kind: "pending" }> {
+  const chat = CanonicalChatRef.assert(proposedChat);
+  return db
+    .transaction()
+    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+      if (!(await checkObservedWorkSources(trx, workKey, workerFence)))
+        return { kind: "pending" };
+      const work = await trx
+        .selectFrom("extraction_work_seals")
+        .selectAll()
+        .where("work_key", "=", workKey)
+        .executeTakeFirstOrThrow();
+      if (canonicalChatKey(chat) !== work.chat_key) return { kind: "pending" };
+      const heads = await trx
+        .selectFrom("extraction_work_heads")
+        .selectAll()
+        .where("work_key", "=", workKey)
+        .orderBy("ordinal")
+        .limit(201)
+        .execute();
+      if (heads.length > 200) return { kind: "pending" };
+      if (
+        heads.some(
+          (head: r<(typeof heads)[number]>, ordinal: number) =>
+            head.ordinal !== ordinal,
+        ) ||
+        observedDigest(
+          "telephone.extraction-prior-heads.v1",
+          heads.map((head: r<(typeof heads)[number]>) => [
+            head.kind,
+            head.head_id,
+            head.head_digest,
+          ]),
+        ) !== work.prior_head_digest
+      )
+        return { kind: "pending" };
+      const result: ObservedPriorHeads = {
+        kind: "prior_heads",
+        workKey,
+        memories: [],
+        calendarEntries: [],
+      };
+      for (const head of heads) {
+        if (head.kind !== "calendar") continue;
+        const row = await trx
+          .selectFrom("calendar_entries")
+          .selectAll()
+          .where("id", "=", head.head_id)
+          .executeTakeFirst();
+        if (
+          row === undefined ||
+          head.calendar_id !== row.id ||
+          head.memory_id !== null ||
+          row.connection_id !== work.owner_connection_id ||
+          row.chat_key !== work.chat_key
+        )
+          return { kind: "pending" };
+        if (
+          observedDigest("telephone.extraction-calendar-head.v1", [
+            row.id,
+            row.memory_id,
+            row.previous_entry_id === null ? [0] : [1, row.previous_entry_id],
+            row.connection_id,
+            row.chat_key,
+            row.recorded_at,
+            row.kind,
+            row.from_at === null ? [0] : [1, row.from_at],
+            row.to_at === null ? [0] : [1, row.to_at],
+            row.from_date === null ? [0] : [1, row.from_date],
+            row.to_date === null ? [0] : [1, row.to_date],
+            row.time_zone === null ? [0] : [1, row.time_zone],
+            row.time_zone_source_ref_id === null
+              ? [0]
+              : [1, row.time_zone_source_ref_id],
+          ]) !== head.head_digest
+        )
+          return { kind: "pending" };
+        const successor = await trx
+          .selectFrom("calendar_entries")
+          .select("id")
+          .where("previous_entry_id", "=", row.id)
+          .executeTakeFirst();
+        if (successor !== undefined) return { kind: "pending" };
+        const value = CalendarCandidate.assert({
+          kind: row.kind,
+          previousEntryId: row.previous_entry_id,
+          ...(row.kind === "date"
+            ? { fromDate: row.from_date, toDate: row.to_date }
+            : row.kind === "cancel"
+              ? {}
+              : {
+                  fromAt: row.from_at,
+                  toAt: row.to_at,
+                  timeZone: row.time_zone,
+                  timeZoneSourceRefId: row.time_zone_source_ref_id,
+                }),
+        });
+        result.calendarEntries.push({
+          id: row.id,
+          memoryId: row.memory_id,
+          connectionId: row.connection_id,
+          chat: { ...chat },
+          value,
+        });
+      }
+      for (const head of heads) {
+        if (head.kind !== "memory") continue;
+        const row = await trx
+          .selectFrom("memory_events as memory")
+          .innerJoin("memory_active as active", "active.memory_id", "memory.id")
+          .selectAll("memory")
+          .where("memory.id", "=", head.head_id)
+          .where(
+            sql<boolean>`NOT EXISTS (
+            SELECT 1 FROM memory_citations AS citation
+            JOIN source_refs AS source ON source.id=citation.source_ref_id
+            LEFT JOIN source_heads AS source_head ON source_head.message_key=source.message_key
+            LEFT JOIN source_parent_heads AS parent ON parent.parent_key=source.parent_key
+            WHERE citation.memory_id=memory.id AND
+              (parent.status IS NOT 'active' OR source.status IS NOT 'present'
+               OR source_head.current_source_ref_id IS NOT citation.source_ref_id)
+          )`,
+          )
+          .executeTakeFirst();
+        if (
+          row === undefined ||
+          head.memory_id !== row.id ||
+          head.calendar_id !== null ||
+          row.connection_id !== work.owner_connection_id ||
+          row.network !== chat.network ||
+          row.account_id !== chat.accountId ||
+          row.realm_id !== (chat.realmId ?? null) ||
+          row.conversation_id !== chat.conversationId
+        )
+          return { kind: "pending" };
+        const citations = await trx
+          .selectFrom("memory_citations")
+          .select("source_ref_id")
+          .where("memory_id", "=", row.id)
+          .limit(101)
+          .execute();
+        if (citations.length === 0 || citations.length > 100)
+          return { kind: "pending" };
+        const sources = citations
+          .map(
+            (citation: r<(typeof citations)[number]>) => citation.source_ref_id,
+          )
+          .sort(utf8Order);
+        if (
+          observedDigest("telephone.extraction-memory-head.v1", [
+            row.id,
+            work.owner_connection_id,
+            work.chat_key,
+            row.content,
+            row.recorded_at,
+            row.source_start_at,
+            row.source_end_at,
+            row.extraction_version,
+            sources,
+          ]) !== head.head_digest
+        )
+          return { kind: "pending" };
+        result.memories.push({
+          id: row.id,
+          connectionId: row.connection_id,
+          chat: { ...chat },
+          content: row.content,
+          recordedAt: row.recorded_at,
+          sourceStartAt: row.source_start_at,
+          sourceEndAt: row.source_end_at,
+          extractionVersion: row.extraction_version,
+          sourceRefIds: sources,
+          superseded: false,
+          sourceInvalid: false,
+          calendarHeadIds: result.calendarEntries
+            .filter(
+              (entry: r<ObservedPriorHeads["calendarEntries"][number]>) =>
+                entry.memoryId === row.id,
+            )
+            .map(
+              (entry: r<ObservedPriorHeads["calendarEntries"][number]>) =>
+                entry.id,
+            ),
+        });
+      }
+      return ObservedPriorHeads.assert(result);
+    });
 }
 
 interface ObservedAdmittedSource {
@@ -1489,7 +2241,11 @@ export async function checkSealedExtractionInput(
   const sources = await trx
     .selectFrom("extraction_work_sources as sealed")
     .innerJoin("source_refs as source", "source.id", "sealed.source_ref_id")
-    .innerJoin("source_parent_heads as parent", "parent.parent_key", "source.parent_key")
+    .innerJoin(
+      "source_parent_heads as parent",
+      "parent.parent_key",
+      "source.parent_key",
+    )
     .select([
       "sealed.source_ref_id",
       "sealed.role",

@@ -13,6 +13,7 @@ const local = {
   INGEST_ORIGIN: "https://worker.example.test",
   INGEST_WSS_PATH: "/internal/ingest/socket",
   INGEST_SCRATCH_DIRECTORY: "/private/tmp/telephone-ingest-scratch",
+  INGEST_BIND_HOST: "127.0.0.1",
   INGEST_TLS_CERT_PATH: "/private/tmp/telephone-ingest-tls/cert.pem",
   INGEST_TLS_KEY_PATH: "/private/tmp/telephone-ingest-tls/key.pem",
   PORT: "0",
@@ -32,6 +33,7 @@ test("worker config returns exact synthetic resource and private transport setti
     workerOrigin: "https://worker.example.test",
     wssPath: "/internal/ingest/socket",
     scratchDirectory: "/private/tmp/telephone-ingest-scratch",
+    bindHost: "127.0.0.1",
     tlsCertPath: "/private/tmp/telephone-ingest-tls/cert.pem",
     tlsKeyPath: "/private/tmp/telephone-ingest-tls/key.pem",
     port: 0,
@@ -41,6 +43,30 @@ test("worker config returns exact synthetic resource and private transport setti
     readIngestConfig({ ...local, INGEST_WSS_PATH: `/${"a".repeat(255)}` })
       .wssPath,
   ).toHaveLength(256);
+});
+
+test("bind host is required and accepts only the two deployment values", () => {
+  expect(
+    readIngestConfig({ ...local, INGEST_BIND_HOST: "127.0.0.1" }).bindHost,
+  ).toBe("127.0.0.1");
+  expect(
+    readIngestConfig({ ...local, INGEST_BIND_HOST: "0.0.0.0" }).bindHost,
+  ).toBe("0.0.0.0");
+
+  const missing = { ...local };
+  Reflect.deleteProperty(missing, "INGEST_BIND_HOST");
+  for (const env of [
+    missing,
+    { ...local, INGEST_BIND_HOST: undefined },
+    { ...local, INGEST_BIND_HOST: "" },
+    { ...local, INGEST_BIND_HOST: " " },
+    { ...local, INGEST_BIND_HOST: "\t" },
+    { ...local, INGEST_BIND_HOST: "localhost" },
+    { ...local, INGEST_BIND_HOST: "::1" },
+    { ...local, INGEST_BIND_HOST: "127.0.0.2" },
+  ]) {
+    expect(() => readIngestConfig(env)).toThrow("Invalid INGEST_BIND_HOST");
+  }
 });
 
 test("worker config requires every deployment-owned setting", () => {

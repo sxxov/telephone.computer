@@ -31,8 +31,98 @@ import {
   MAX_LOCAL_CONTEXT_RESULT_BYTES,
 } from "@telephone/contracts/context";
 import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/upload";
+import {
+  AcceptedPaidChatTerminal,
+  LookupIngestTerminal,
+} from "@telephone/contracts/observed-work";
 
 import { ConnectorRuntime } from "../../modules/connector-runtime";
+
+export async function listPendingPaidChatTerminals(
+  connection: r<LocalConnection>,
+  scope: r<{ controlOrigin: string; actorId: string; installationId: string }>,
+  afterBatchId: string,
+  limit: number,
+): Promise<LookupIngestTerminal[]> {
+  const handle = { ...LocalConnection.assert(connection) };
+  const origin = new URL(scope.controlOrigin);
+  const actorId = OpaqueId.assert(scope.actorId);
+  const installationId = OpaqueId.assert(scope.installationId);
+  if (
+    handle.network !== "whatsapp" ||
+    origin.origin !== scope.controlOrigin ||
+    origin.username !== "" ||
+    origin.password !== "" ||
+    (origin.protocol !== "https:" &&
+      !(
+        origin.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(origin.hostname)
+      )) ||
+    (afterBatchId !== "" && !HexSha256.allows(afterBatchId)) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 10
+  )
+    throw new Error("Terminal recovery scope unavailable");
+  const raw = await ConnectorRuntime.listPendingPaidChatTerminals(
+    handle.connectionId,
+    handle.generation,
+    origin.origin,
+    actorId,
+    installationId,
+    afterBatchId,
+    limit,
+  );
+  if (new TextEncoder().encode(raw).byteLength > 40 * 1024)
+    throw new Error("Terminal listing exceeds bound");
+  const items = LookupIngestTerminal.array()
+    .atMostLength(10)
+    .assert(JSON.parse(raw));
+  let previous = afterBatchId;
+  for (const item of items) {
+    if (
+      item.localConnectionId !== handle.connectionId ||
+      item.batchId <= previous
+    )
+      throw new Error("Native terminal listing changed");
+    previous = item.batchId;
+  }
+  return items;
+}
+
+export async function recordPaidChatTerminal(
+  connection: r<LocalConnection>,
+  scope: r<{ controlOrigin: string; actorId: string; installationId: string }>,
+  proposed: r<LookupIngestTerminal>,
+  accepted: r<AcceptedPaidChatTerminal>,
+): Promise<void> {
+  const handle = { ...LocalConnection.assert(connection) };
+  const input = LookupIngestTerminal.assert(proposed);
+  const terminal = AcceptedPaidChatTerminal.assert(accepted);
+  const origin = new URL(scope.controlOrigin);
+  if (
+    handle.network !== "whatsapp" ||
+    input.localConnectionId !== handle.connectionId ||
+    origin.origin !== scope.controlOrigin ||
+    origin.username !== "" ||
+    origin.password !== "" ||
+    (origin.protocol !== "https:" &&
+      !(
+        origin.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(origin.hostname)
+      ))
+  )
+    throw new Error("Terminal recording scope unavailable");
+  await ConnectorRuntime.recordPaidChatTerminal(
+    handle.connectionId,
+    handle.generation,
+    origin.origin,
+    OpaqueId.assert(scope.actorId),
+    OpaqueId.assert(scope.installationId),
+    JSON.stringify(input),
+    JSON.stringify(terminal),
+  );
+}
 
 export async function readLocalConnectorContext(
   connection: r<LocalConnection>,

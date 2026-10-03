@@ -33,19 +33,69 @@ import {
   RecordReceivedManifest,
   receivedGrantKey,
   receivedDeclarationKey,
+  receivedScopeKey,
   MAX_RECEIVED_METADATA_BYTES,
   type RecordedReceivedManifest,
   type IngestActivation,
   type StageAdmission,
   type IngestDenial,
 } from "@telephone/contracts/ingest";
-import { OpaqueId, canonicalChatKey } from "@telephone/contracts/source";
-import { randomBytes } from "node:crypto";
+import {
+  OpaqueId,
+  CanonicalChatRef,
+  canonicalChatKey,
+} from "@telephone/contracts/source";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  ObservedWorkStep,
+  SealedObservedWork,
+  ObservedGroupMaterial,
+  AcceptedPaidChatTerminal,
+  LookupIngestTerminal,
+  LookupIngestTerminalResult,
+  ReadCommonSuggestion,
+  ReadCommonSuggestionResult,
+  type ObservedWorkStepResult,
+} from "@telephone/contracts/observed-work";
+import {
+  OPENAI_EXTRACTION_MODEL,
+  OPENAI_EXTRACTION_PROMPT,
+} from "../../memory/src/openai-extraction.js";
+import {
+  OPENAI_REPLYABILITY_MODEL,
+  OPENAI_REPLYABILITY_PROMPT,
+} from "../../suggest/src/openai-replyability.js";
+import {
+  validateMemoryCandidate,
+  type MemoryCandidateJob,
+} from "../../memory/src/validate.js";
 import { sql, type Kysely, type Selectable, type Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
 import { TenantWriter, type TenantSchema } from "../../storage/src/tenant.js";
 import { readSourceChangeOutcome } from "../../storage/src/source-change.js";
+import {
+  checkObservedWorkSources,
+  readVerifiedExtractionOutcome,
+  readObservedChatMemoryHeads,
+  type ObservedGroupReceipt,
+} from "../../storage/src/observed-work.js";
+import {
+  terminalBindingBytes,
+  terminalLookupBytes,
+  terminalMemberBytes,
+  terminalReceivedMember,
+} from "../../contracts/src/terminal-binding.js";
+import { readGroupCandidateWindow } from "../../memory/src/retrieve.js";
+import {
+  OPENAI_SUGGESTION_MODEL,
+  OPENAI_SUGGESTION_PROMPT,
+} from "../../suggest/src/openai-responses.js";
+import {
+  reserveSuggestionInTransaction,
+  publishSuggestionInTransaction,
+  readSuggestion,
+} from "../../suggest/src/cache.js";
 import {
   prepareSourceCacheBarrier,
   settleSourceCacheBarrier,
@@ -464,6 +514,727 @@ export class IngestReservationService {
     } finally {
       // Failed or late resolution cannot retain the temporary SQL capability.
       if (!retained) await db.destroy();
+    }
+  }
+
+  async #openObservedRead(
+    tenantId: string,
+    current: r<() => boolean>,
+  ): Promise<{
+    db: Kysely<TenantSchema>;
+    name: string;
+    registryPayload: string;
+  } | null> {
+    if (!current()) return null;
+    const registry = await this.#ownerRegistry(this.#db, tenantId);
+    if (registry === null || !current()) return null;
+    const database = await this.#provider.inspect(registry.database.name);
+    if (
+      !current() ||
+      database === null ||
+      database.id !== registry.database.id ||
+      database.name !== registry.database.name ||
+      database.hostname !== registry.database.hostname ||
+      database.group !== this.#turso.group ||
+      !/^[a-z0-9-]+\.turso\.io$/.test(database.hostname)
+    )
+      return null;
+    const token = await this.#provider.mint(registry.database.name);
+    if (!current()) return null;
+    const db = await this.#open(database, token);
+    let retained = false;
+    try {
+      if (!current()) return null;
+      const identity = await db
+        .selectFrom("tenant_identity")
+        .select(["tenant_id", "database_name"])
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        !current() ||
+        identity?.tenant_id !== tenantId ||
+        identity.database_name !== database.name ||
+        !(await hasCurrentTenantManifest(db)) ||
+        !current()
+      )
+        return null;
+      retained = true;
+      return { db, name: database.name, registryPayload: registry.payload };
+    } finally {
+      if (!retained) await db.destroy();
+    }
+  }
+
+  async lookupIngestTerminal(
+    actor: string,
+    sessionId: string,
+    proposed: r<LookupIngestTerminal>,
+  ): Promise<LookupIngestTerminalResult> {
+    const input = LookupIngestTerminal.assert(
+      JSON.parse(JSON.stringify(proposed)),
+    );
+    const echo = { batchId: input.batchId, bodySha256: input.bodySha256 };
+    const deadline = performance.now() + 5000;
+    const current = (): boolean =>
+      !this.#closed && performance.now() < deadline;
+    if (!current()) return { kind: "unavailable", ...echo };
+    const pin = Promise.withResolvers<void>();
+    this.#controlOperations.add(pin.promise);
+    let opened: {
+      db: Kysely<TenantSchema>;
+      name: string;
+      registryPayload: string;
+    } | null = null;
+    try {
+      const authorized = async (): Promise<boolean> => {
+        if (!current()) return false;
+        const row = await this.#db
+          .selectFrom("device_source_links as link")
+          .innerJoin(
+            "ingest_devices as device",
+            "device.id",
+            "link.registration_id",
+          )
+          .innerJoin(
+            "owner_source_connections as connection",
+            "connection.id",
+            "link.owner_connection_id",
+          )
+          .innerJoin("session", "session.userId", "link.user_id")
+          .select("link.id")
+          .where("session.id", "=", sessionId)
+          .where("session.userId", "=", actor)
+          .where("session.expiresAt", ">", new Date().toISOString())
+          .where("link.id", "=", input.sourceLinkId)
+          .where("link.user_id", "=", actor)
+          .where("link.registration_id", "=", input.registrationId)
+          .where("link.owner_connection_id", "=", input.ownerConnectionId)
+          .where("link.local_connection_id", "=", input.localConnectionId)
+          .where("link.link_epoch", "=", input.linkEpoch)
+          .where("device.user_id", "=", actor)
+          .where("device.revoked_at", "is", null)
+          .where("connection.user_id", "=", actor)
+          .whereRef("link.network", "=", "connection.network")
+          .whereRef("link.account_id", "=", "connection.account_id")
+          .executeTakeFirst();
+        return row !== undefined && current();
+      };
+      if (!(await authorized())) return { kind: "not_authorized", ...echo };
+      const accepted = await this.#db
+        .selectFrom("batch_terminal_acceptances")
+        .selectAll()
+        .where("owner_tenant_id", "=", actor)
+        .where("batch_id", "=", input.batchId)
+        .executeTakeFirst();
+      if (accepted === undefined) return { kind: "pending", ...echo };
+      if (
+        accepted.registration_id !== input.registrationId ||
+        accepted.source_link_id !== input.sourceLinkId ||
+        accepted.owner_connection_id !== input.ownerConnectionId ||
+        accepted.local_connection_id !== input.localConnectionId ||
+        accepted.connection_generation !== input.connectionGeneration ||
+        accepted.link_epoch !== input.linkEpoch
+      )
+        return { kind: "conflict", ...echo };
+      opened = await this.#openObservedRead(actor, current);
+      if (opened === null || opened.name !== accepted.database_name)
+        return { kind: "unavailable", ...echo };
+      const db = opened.db;
+      const batch = await db
+        .selectFrom("received_batches")
+        .selectAll()
+        .where("tenant_id", "=", actor)
+        .where("database_name", "=", opened.name)
+        .where("batch_id", "=", input.batchId)
+        .executeTakeFirst();
+      const candidate = await db
+        .selectFrom("batch_terminals")
+        .selectAll()
+        .where("tenant_id", "=", actor)
+        .where("database_name", "=", opened.name)
+        .where("batch_id", "=", input.batchId)
+        .executeTakeFirst();
+      if (batch === undefined || candidate === undefined)
+        return { kind: "pending", ...echo };
+      const snapshot = await db
+        .selectFrom("observed_snapshots")
+        .selectAll()
+        .where("snapshot_id", "=", candidate.snapshot_id)
+        .executeTakeFirst();
+      const stage = await db
+        .selectFrom("received_stage_attempts")
+        .selectAll()
+        .where("tenant_id", "=", actor)
+        .where("database_name", "=", opened.name)
+        .where("batch_id", "=", input.batchId)
+        .orderBy("claim_id")
+        .limit(1)
+        .executeTakeFirst();
+      const members = await db
+        .selectFrom("received_batch_members")
+        .selectAll()
+        .where("tenant_id", "=", actor)
+        .where("database_name", "=", opened.name)
+        .where("batch_id", "=", input.batchId)
+        .orderBy("member_index")
+        .limit(101)
+        .execute();
+      const terminals = await db
+        .selectFrom("observation_terminals")
+        .selectAll()
+        .where("tenant_id", "=", actor)
+        .where("database_name", "=", opened.name)
+        .where("batch_id", "=", input.batchId)
+        .orderBy("member_index")
+        .limit(101)
+        .execute();
+      if (
+        !current() ||
+        snapshot === undefined ||
+        stage === undefined ||
+        batch.observation_count < 1 ||
+        batch.observation_count > 100 ||
+        members.length !== batch.observation_count ||
+        terminals.length !== members.length ||
+        candidate.member_count !== members.length ||
+        snapshot.member_count !== members.length ||
+        candidate.member_digest !== snapshot.member_digest ||
+        members.some(
+          (member: r<(typeof members)[number]>, index: number) =>
+            member.member_index !== index ||
+            terminals[index]?.member_index !== index,
+        ) ||
+        stage.grant_payload.length > 65536
+      )
+        return { kind: "conflict", ...echo };
+      const admission = await this.#db
+        .selectFrom("ingest_stage_admissions")
+        .selectAll()
+        .where("id", "=", stage.claim_id)
+        .where("reservation_id", "=", batch.reservation_id)
+        .executeTakeFirst();
+      if (
+        !current() ||
+        admission === undefined ||
+        admission.grant_payload.length > 65536 ||
+        admission.declaration_payload.length > 8192
+      )
+        return { kind: "conflict", ...echo };
+      const grant = IngestSocketGrant.assert(
+        JSON.parse(admission.grant_payload),
+      );
+      const declaration = StageDeclaration.assert(
+        JSON.parse(admission.declaration_payload),
+      );
+      if (
+        receivedGrantKey(grant) !== stage.grant_payload ||
+        receivedDeclarationKey(declaration) !== stage.declaration_payload ||
+        admission.ticket_id !== grant.grantId ||
+        admission.operation_id !== declaration.operationId ||
+        stage.grant_id !== grant.grantId ||
+        stage.socket_id !== grant.socketId ||
+        stage.operation_id !== declaration.operationId ||
+        declaration.batchId !== batch.batch_id
+      )
+        return { kind: "conflict", ...echo };
+      const scope = grant.scope;
+      const savedLookup = LookupIngestTerminal.assert({
+        registrationId: scope.registrationId,
+        sourceLinkId: scope.sourceLinkId,
+        ownerConnectionId: scope.ownerConnectionId,
+        localConnectionId: scope.connectionId,
+        connectionGeneration: scope.connectionGeneration,
+        linkEpoch: scope.linkEpoch,
+        batchId: batch.batch_id,
+        windowId: batch.window_id,
+        windowIdentityDigest: batch.window_identity_digest,
+        bodySha256: batch.body_sha256,
+      });
+      if (
+        !Buffer.from(terminalLookupBytes(savedLookup)).equals(
+          Buffer.from(terminalLookupBytes(input)),
+        ) ||
+        scope.actorId !== actor ||
+        batch.scope_payload !== receivedScopeKey(scope) ||
+        batch.reservation_id !== accepted.reservation_id ||
+        batch.worker_fence !== accepted.worker_fence ||
+        batch.resource_payload !== accepted.resource_payload ||
+        grant.reservationId !== batch.reservation_id ||
+        grant.workerFence !== batch.worker_fence ||
+        ingestResourceKey(grant.resource) !== batch.resource_payload ||
+        scope.groupId !== accepted.group_id ||
+        scope.assignmentId !== accepted.assignment_id ||
+        scope.assignmentEpoch !== accepted.assignment_epoch ||
+        scope.accessRevision !== accepted.access_revision ||
+        scope.ruleRevision !== accepted.rule_revision ||
+        scope.chat.network !== "whatsapp" ||
+        scope.chat.realmId !== undefined
+      )
+        return { kind: "conflict", ...echo };
+      const lineage = await this.#db
+        .selectFrom("device_source_links as link")
+        .innerJoin(
+          "owner_source_connections as connection",
+          "connection.id",
+          "link.owner_connection_id",
+        )
+        .select("link.id")
+        .where("link.id", "=", input.sourceLinkId)
+        .where("link.network", "=", scope.chat.network)
+        .where("link.account_id", "=", scope.chat.accountId)
+        .where("connection.network", "=", scope.chat.network)
+        .where("connection.account_id", "=", scope.chat.accountId)
+        .executeTakeFirst();
+      if (lineage === undefined) return { kind: "conflict", ...echo };
+      for (const terminal of terminals) {
+        const use = await db
+          .selectFrom("snapshot_work_uses")
+          .selectAll()
+          .where("tenant_id", "=", actor)
+          .where("database_name", "=", opened.name)
+          .where("batch_id", "=", batch.batch_id)
+          .where("member_index", "=", terminal.member_index)
+          .executeTakeFirst();
+        const source = await db
+          .selectFrom("extraction_work_sources")
+          .select("source_ref_id")
+          .where("work_key", "=", terminal.work_key)
+          .where("role", "=", "source")
+          .orderBy("ordinal")
+          .limit(1)
+          .executeTakeFirst();
+        const outcome = await db
+          .selectFrom("extraction_outcomes")
+          .select("processing_receipt_id")
+          .where("work_key", "=", terminal.work_key)
+          .executeTakeFirst();
+        const classifier = await db
+          .selectFrom("classification_receipts")
+          .select("receipt_id")
+          .where("receipt_id", "=", terminal.classification_receipt_id)
+          .executeTakeFirst();
+        const group = await this.#db
+          .selectFrom("group_suggestion_receipts as receipt")
+          .innerJoin(
+            "group_work_attempts as attempt",
+            "attempt.attempt_id",
+            "receipt.attempt_id",
+          )
+          .selectAll("receipt")
+          .where("receipt.receipt_id", "=", terminal.group_receipt_id)
+          .where("attempt.owner_tenant_id", "=", actor)
+          .where("attempt.work_key", "=", terminal.work_key)
+          .where("attempt.group_id", "=", accepted.group_id)
+          .where("attempt.assignment_id", "=", accepted.assignment_id)
+          .where("attempt.assignment_epoch", "=", accepted.assignment_epoch)
+          .where("attempt.access_revision", "=", accepted.access_revision)
+          .where("attempt.rule_revision", "=", accepted.rule_revision)
+          .where(
+            "attempt.source_cache_revision",
+            "=",
+            accepted.source_cache_revision,
+          )
+          .executeTakeFirst();
+        if (
+          !current() ||
+          use?.snapshot_id !== snapshot.snapshot_id ||
+          use.snapshot_ordinal !== terminal.member_index ||
+          use.work_key !== terminal.work_key ||
+          source === undefined ||
+          outcome === undefined ||
+          classifier === undefined ||
+          group === undefined ||
+          group.disposition !== terminal.disposition
+        )
+          return { kind: "conflict", ...echo };
+        const digest = createHash("sha256")
+          .update("telephone.observation-terminal.v1\0")
+          .update(
+            JSON.stringify([
+              actor,
+              opened.name,
+              batch.batch_id,
+              terminal.member_index,
+              terminal.work_key,
+              source.source_ref_id,
+              outcome.processing_receipt_id,
+              terminal.classification_receipt_id,
+              group.receipt_id,
+              group.attempt_id,
+              group.disposition,
+              group.result_digest,
+            ]),
+          )
+          .digest("hex");
+        if (
+          digest !== terminal.terminal_digest ||
+          createHash("sha256")
+            .update("telephone.observation-terminal.v1\0")
+            .update(JSON.stringify([digest]))
+            .digest("hex") !== terminal.terminal_id
+        )
+          return { kind: "conflict", ...echo };
+      }
+      const candidateDigest = createHash("sha256")
+        .update("telephone.batch-terminal-candidate.v1\0")
+        .update(
+          JSON.stringify([
+            actor,
+            opened.name,
+            batch.batch_id,
+            snapshot.snapshot_id,
+            snapshot.member_digest,
+            snapshot.source_head_digest,
+            batch.scope_payload,
+            batch.body_sha256,
+            batch.observation_count,
+            terminals.map((terminal: r<(typeof terminals)[number]>) => [
+              terminal.member_index,
+              terminal.terminal_id,
+              terminal.terminal_digest,
+            ]),
+          ]),
+        )
+        .digest("hex");
+      if (
+        candidateDigest !== candidate.candidate_digest ||
+        createHash("sha256")
+          .update("telephone.batch-terminal-candidate.v1\0")
+          .update(JSON.stringify([candidateDigest]))
+          .digest("hex") !== candidate.candidate_id ||
+        accepted.candidate_id !== candidate.candidate_id ||
+        accepted.candidate_digest !== candidateDigest
+      )
+        return { kind: "conflict", ...echo };
+      const terminal = AcceptedPaidChatTerminal.assert(
+        JSON.parse(accepted.terminal_payload),
+      );
+      const lookupDigest = createHash("sha256")
+        .update(terminalLookupBytes(input))
+        .digest("hex");
+      const bindingDigest = createHash("sha256")
+        .update(
+          terminalBindingBytes({
+            scope,
+            reservationId: batch.reservation_id,
+            workerFence: batch.worker_fence,
+            declaration: StageDeclaration.omit(
+              "version",
+              "kind",
+              "operationId",
+            ).assert({
+              scopeId: batch.scope_id,
+              batchId: batch.batch_id,
+              windowId: batch.window_id,
+              windowAfter: batch.window_after,
+              windowThrough: batch.window_through,
+              windowIdentityDigest: batch.window_identity_digest,
+              subsetAfter: batch.subset_after,
+              subsetThrough: batch.subset_through,
+              encoderVersion: batch.encoder_version,
+              bodySha256: batch.body_sha256,
+              bodyBytes: batch.body_bytes,
+              observationCount: batch.observation_count,
+              leaseId: batch.lease_id,
+              leaseGeneration: batch.lease_generation,
+            }),
+          }),
+        )
+        .digest("hex");
+      const memberDigest = createHash("sha256")
+        .update(
+          terminalMemberBytes(
+            members.map((member: r<(typeof members)[number]>) =>
+              terminalReceivedMember(member),
+            ),
+          ),
+        )
+        .digest("hex");
+      const matches = terminals.filter(
+        (selected: r<(typeof terminals)[number]>) =>
+          createHash("sha256")
+            .update("telephone.observed-batch-acceptance.v1\0")
+            .update(
+              JSON.stringify([
+                actor,
+                batch.database_name,
+                batch.batch_id,
+                candidate.candidate_id,
+                candidateDigest,
+                lookupDigest,
+                bindingDigest,
+                memberDigest,
+                batch.observation_count,
+                accepted.group_id,
+                accepted.assignment_id,
+                accepted.assignment_epoch,
+                accepted.access_revision,
+                accepted.rule_revision,
+                accepted.source_cache_revision,
+                batch.reservation_id,
+                batch.resource_payload,
+                batch.worker_fence,
+                terminals.map(
+                  (row: r<(typeof terminals)[number]>) => row.group_receipt_id,
+                ),
+                selected.group_receipt_id,
+                "complete_for_job",
+                "local_partial",
+              ]),
+            )
+            .digest("hex") === accepted.acceptance_digest,
+      );
+      if (
+        matches.length !== 1 ||
+        terminal.lookupDigest !== lookupDigest ||
+        terminal.bindingDigest !== bindingDigest ||
+        terminal.memberDigest !== memberDigest ||
+        terminal.observationCount !== members.length ||
+        terminal.candidateId !== candidate.candidate_id ||
+        terminal.candidateDigest !== candidateDigest ||
+        terminal.acceptanceDigest !== accepted.acceptance_digest ||
+        terminal.acceptanceId !== accepted.acceptance_id ||
+        terminal.acceptedAt !== accepted.accepted_at ||
+        createHash("sha256")
+          .update("telephone.observed-batch-acceptance-id.v1\0")
+          .update(accepted.acceptance_digest)
+          .digest("hex") !== accepted.acceptance_id ||
+        (await this.#ownerRegistry(this.#db, actor))?.payload !==
+          opened.registryPayload ||
+        !(await authorized())
+      )
+        return { kind: "conflict", ...echo };
+      return terminal;
+    } finally {
+      try {
+        if (opened != null) await opened.db.destroy();
+      } finally {
+        this.#controlOperations.delete(pin.promise);
+        pin.resolve();
+      }
+    }
+  }
+
+  async readCommonSuggestion(
+    actor: string,
+    sessionId: string,
+    proposed: r<ReadCommonSuggestion>,
+  ): Promise<ReadCommonSuggestionResult> {
+    const input = ReadCommonSuggestion.assert(
+      JSON.parse(JSON.stringify(proposed)),
+    );
+    const deadline = performance.now() + 5000;
+    const current = (): boolean =>
+      !this.#closed && performance.now() < deadline;
+    const fallback: ReadCommonSuggestionResult = {
+      kind: "unavailable",
+      request: input,
+    };
+    if (!current()) return fallback;
+    const pin = Promise.withResolvers<void>();
+    this.#controlOperations.add(pin.promise);
+    const handles = new Map<
+      string,
+      { db: Kysely<TenantSchema>; name: string; registryPayload: string }
+    >();
+    try {
+      const authorized = async (): Promise<boolean> => {
+        const row = await this.#db
+          .selectFrom("session")
+          .innerJoin(
+            "memberships as member",
+            "member.tenant_id",
+            "session.userId",
+          )
+          .innerJoin("paid_groups as group", "group.id", "member.group_id")
+          .innerJoin(
+            "group_entitlements as entitlement",
+            "entitlement.group_id",
+            "group.id",
+          )
+          .select("session.id")
+          .where("session.id", "=", sessionId)
+          .where("session.userId", "=", actor)
+          .where("session.expiresAt", ">", new Date().toISOString())
+          .where("member.group_id", "=", input.groupId)
+          .where("member.active", "=", 1)
+          .where("group.status", "=", "active")
+          .where("entitlement.active", "=", 1)
+          .executeTakeFirst();
+        return row !== undefined && current();
+      };
+      if (!(await authorized()))
+        return { kind: "not_authorized", request: input };
+      if (
+        input.source.chat.network !== "whatsapp" ||
+        input.source.chat.realmId !== undefined
+      )
+        return fallback;
+      const mapping = await this.#db
+        .selectFrom("owner_source_connections as connection")
+        .innerJoin(
+          "owner_chat_bindings as chat",
+          "chat.owner_tenant_id",
+          "connection.user_id",
+        )
+        .innerJoin(
+          "chat_assignments as assignment",
+          "assignment.chat_key",
+          "chat.chat_key",
+        )
+        .select(["connection.user_id", "assignment.id"])
+        .where("connection.id", "=", input.ownerConnectionId)
+        .where("assignment.group_id", "=", input.groupId)
+        .where("assignment.active", "=", 1)
+        .whereRef("chat.network", "=", "connection.network")
+        .whereRef("chat.account_id", "=", "connection.account_id")
+        .whereRef("assignment.owner_tenant_id", "=", "connection.user_id")
+        .whereRef("chat.owner_tenant_id", "=", "connection.user_id")
+        .where("chat.chat_key", "=", canonicalChatKey(input.source.chat))
+        .where("chat.network", "=", input.source.chat.network)
+        .where("chat.account_id", "=", input.source.chat.accountId)
+        .where("chat.realm_id", "is", input.source.chat.realmId ?? null)
+        .where("chat.conversation_id", "=", input.source.chat.conversationId)
+        .where("connection.network", "=", input.source.chat.network)
+        .where("connection.account_id", "=", input.source.chat.accountId)
+        .limit(2)
+        .execute();
+      const owner = mapping[0];
+      if (mapping.length !== 1 || owner === undefined) return fallback;
+      const opened = await this.#openObservedRead(owner.user_id, current);
+      if (opened === null) return fallback;
+      handles.set(owner.user_id, opened);
+      const source = await opened.db
+        .selectFrom("source_refs as source")
+        .innerJoin(
+          "source_heads as head",
+          "head.message_key",
+          "source.message_key",
+        )
+        .innerJoin(
+          "source_parent_heads as parent",
+          "parent.parent_key",
+          "source.parent_key",
+        )
+        .select("source.id")
+        .where("source.connection_id", "=", input.ownerConnectionId)
+        .where("source.network", "=", input.source.chat.network)
+        .where("source.account_id", "=", input.source.chat.accountId)
+        .where("source.realm_id", "is", input.source.chat.realmId ?? null)
+        .where("source.conversation_id", "=", input.source.chat.conversationId)
+        .where("source.message_id", "=", input.source.messageId)
+        .where("source.part_id", "is", input.source.partId ?? null)
+        .where("source.revision_id", "is", input.source.revisionId ?? null)
+        .where("source.status", "=", "present")
+        .where("parent.status", "=", "active")
+        .whereRef("head.current_source_ref_id", "=", "source.id")
+        .limit(2)
+        .execute();
+      if (source.length !== 1 || source[0] === undefined || !current())
+        return { kind: "missing", request: input };
+      const sourceRefId = source[0].id;
+      const targetKey = `v1:${createHash("sha256")
+        .update("telephone.group-target.v1\0")
+        .update(
+          JSON.stringify([
+            input.groupId,
+            owner.user_id,
+            canonicalChatKey(input.source.chat),
+            sourceRefId,
+          ]),
+        )
+        .digest("hex")}`;
+      const publication = await this.#db
+        .selectFrom("group_suggestions as suggestion")
+        .innerJoin(
+          "suggestion_publications as publication",
+          "publication.suggestion_id",
+          "suggestion.id",
+        )
+        .selectAll("publication")
+        .where("suggestion.group_id", "=", input.groupId)
+        .where("suggestion.target_key", "=", targetKey)
+        .limit(2)
+        .execute();
+      if (publication.length !== 1 || publication[0] === undefined)
+        return { kind: "missing", request: input };
+      const saved = publication[0];
+      const result = await readSuggestion(
+        this.#db,
+        async (
+          tenantId: string,
+          databaseName: string,
+        ): Promise<Kysely<TenantSchema>> => {
+          if (!current()) throw new Error("Suggestion read expired");
+          const prior = handles.get(tenantId);
+          if (prior !== undefined) {
+            if (prior.name !== databaseName)
+              throw new Error("Suggestion tenant changed");
+            return prior.db;
+          }
+          if (handles.size >= 33)
+            throw new Error("Suggestion read exceeds budget");
+          const db = await this.#openObservedRead(tenantId, current);
+          if (db === null) throw new Error("Suggestion tenant unavailable");
+          handles.set(tenantId, db);
+          if (db.name !== databaseName || !current())
+            throw new Error("Suggestion tenant changed");
+          return db.db;
+        },
+        actor,
+        {
+          groupId: input.groupId,
+          targetKey,
+          mappings: [
+            {
+              ownerTenantId: owner.user_id,
+              chatKey: canonicalChatKey(input.source.chat),
+              sourceRefId,
+            },
+          ],
+          sourceRevision: saved.source_revision,
+          contextRevision: saved.context_revision,
+          memoryRevision: saved.memory_revision,
+          modelRevision: saved.model_revision,
+          promptRevision: saved.prompt_revision,
+          replyLanguage: saved.reply_language,
+        },
+      );
+      if (!current() || !(await authorized())) return fallback;
+      for (const [tenantId, handle] of handles)
+        if (
+          (await this.#ownerRegistry(this.#db, tenantId))?.payload !==
+          handle.registryPayload
+        )
+          return fallback;
+      const output = { ...result, request: input };
+      return ReadCommonSuggestionResult.allows(output)
+        ? ReadCommonSuggestionResult.assert(output)
+        : fallback;
+    } finally {
+      try {
+        const closed = await Promise.allSettled(
+          [...handles.values()].map(
+            (
+              handle: r<{
+                db: Kysely<TenantSchema>;
+                name: string;
+                registryPayload: string;
+              }>,
+            ) => handle.db.destroy(),
+          ),
+        );
+        if (
+          closed.some(
+            (result: r<PromiseSettledResult<void>>) =>
+              result.status === "rejected",
+          )
+        )
+          throw new Error("Suggestion read handle could not close");
+      } finally {
+        this.#controlOperations.delete(pin.promise);
+        pin.resolve();
+      }
     }
   }
 
@@ -3104,6 +3875,1918 @@ export class IngestReservationService {
             barrier: "pending",
           });
         return { kind: "operation_conflict" };
+      } finally {
+        owner.operations.delete(pin.promise);
+        pin.resolve();
+      }
+    } finally {
+      this.#controlOperations.delete(controlPin.promise);
+      controlPin.resolve();
+    }
+  }
+
+  async #observedGroupMaterial(
+    owner: wr<OwnerDatabase>,
+    grant: r<IngestSocketGrant>,
+    workKey: string,
+    classificationReceiptId: string,
+  ): Promise<ObservedGroupMaterial | null> {
+    const work = await owner.db
+      .selectFrom("extraction_work_seals")
+      .selectAll()
+      .where("work_key", "=", workKey)
+      .executeTakeFirst();
+    if (
+      work === undefined ||
+      work.tenant_id !== grant.scope.actorId ||
+      work.database_name !== owner.name
+    )
+      return null;
+    const verified = await owner.db
+      .transaction()
+      .execute(
+        async (trx: wr<Transaction<TenantSchema>>) =>
+          (await checkObservedWorkSources(trx, workKey, grant.workerFence)) &&
+          (await readVerifiedExtractionOutcome(trx, workKey)).kind ===
+            "complete",
+      );
+    if (!verified) return null;
+    const source = await owner.db
+      .selectFrom("extraction_work_sources as work_source")
+      .innerJoin(
+        "source_refs as source",
+        "source.id",
+        "work_source.source_ref_id",
+      )
+      .innerJoin(
+        "source_heads as head",
+        "head.message_key",
+        "source.message_key",
+      )
+      .innerJoin(
+        "source_parent_heads as parent",
+        "parent.parent_key",
+        "source.parent_key",
+      )
+      .innerJoin(
+        "replyable_messages as replyable",
+        "replyable.message_key",
+        "source.parent_key",
+      )
+      .select([
+        "source.id",
+        "replyable.replyable",
+        "work_source.parent_generation",
+        "work_source.normalized_content_digest",
+      ])
+      .where("work_source.work_key", "=", workKey)
+      .where("work_source.role", "=", "source")
+      .where("source.status", "=", "present")
+      .where("parent.status", "=", "active")
+      .whereRef("head.current_source_ref_id", "=", "source.id")
+      .whereRef("parent.generation", "=", "work_source.parent_generation")
+      .executeTakeFirst();
+    if (source === undefined) return null;
+    const classified = await owner.db
+      .selectFrom("classification_receipts as receipt")
+      .innerJoin(
+        "classification_attempts as attempt",
+        "attempt.attempt_id",
+        "receipt.attempt_id",
+      )
+      .select("receipt.receipt_id")
+      .where("receipt.receipt_id", "=", classificationReceiptId)
+      .where("receipt.source_ref_id", "=", source.id)
+      .where("attempt.state", "=", "known")
+      .where("attempt.result_kind", "=", "ready")
+      .whereRef("receipt.source_ref_id", "=", "attempt.source_ref_id")
+      .whereRef(
+        "receipt.classification_revision",
+        "=",
+        "attempt.classification_revision",
+      )
+      .whereRef("receipt.model_revision", "=", "attempt.model_revision")
+      .whereRef("receipt.prompt_revision", "=", "attempt.prompt_revision")
+      .whereRef("receipt.input_digest", "=", "attempt.input_digest")
+      .executeTakeFirst();
+    if (classified === undefined) return null;
+    const assignments = await this.#db
+      .selectFrom("chat_assignments as assignment")
+      .innerJoin(
+        "owner_chat_bindings as chat",
+        "chat.chat_key",
+        "assignment.chat_key",
+      )
+      .select([
+        "assignment.id",
+        "assignment.owner_tenant_id",
+        "assignment.epoch",
+        "assignment.chat_key",
+        "chat.network",
+        "chat.account_id",
+        "chat.realm_id",
+        "chat.conversation_id",
+      ])
+      .where("assignment.group_id", "=", grant.scope.groupId)
+      .where("assignment.active", "=", 1)
+      .whereRef("chat.owner_tenant_id", "=", "assignment.owner_tenant_id")
+      .orderBy("assignment.id")
+      .limit(9)
+      .execute();
+    if (
+      assignments.length < 1 ||
+      assignments.length > 8 ||
+      assignments.some(
+        (assignment: r<(typeof assignments)[number]>) =>
+          assignment.owner_tenant_id !== grant.scope.actorId,
+      )
+    )
+      return null;
+    const reads = new Set<Promise<void>>();
+    let window: Awaited<ReturnType<typeof readGroupCandidateWindow>>;
+    try {
+      window = await readGroupCandidateWindow(
+        this.#db,
+        async (
+          tenantId: string,
+          databaseName: string,
+        ): Promise<Kysely<TenantSchema>> => {
+          if (
+            tenantId !== grant.scope.actorId ||
+            databaseName !== owner.name ||
+            owner.retiring ||
+            this.#closed
+          )
+            throw new Error("Observed group owner unavailable");
+          return owner.db;
+        },
+        grant.scope.actorId,
+        grant.scope.groupId,
+        null,
+        Date.now() + 5000,
+        reads,
+      );
+    } finally {
+      while (reads.size !== 0) await Promise.allSettled([...reads]);
+    }
+    if (
+      window.kind !== "candidates" ||
+      window.next !== null ||
+      window.scope.accessRevision !== grant.scope.accessRevision ||
+      window.coverage.knownChats !== assignments.length ||
+      window.coverage.readyChats !== assignments.length ||
+      window.coverage.visitedChats !== assignments.length ||
+      window.coverage.readChats !== assignments.length ||
+      window.coverage.unavailableChats !== 0 ||
+      window.coverage.unvisitedChats !== 0 ||
+      window.coverage.furtherMemoryPages !== 0 ||
+      window.coverage.overBudgetChats !== 0
+    )
+      return null;
+    const chats = assignments.map(
+      (assignment: r<(typeof assignments)[number]>) =>
+        CanonicalChatRef.assert({
+          network: assignment.network,
+          accountId: assignment.account_id,
+          conversationId: assignment.conversation_id,
+          ...(assignment.realm_id === null
+            ? {}
+            : { realmId: assignment.realm_id }),
+        }),
+    );
+    const heads = await readObservedChatMemoryHeads(owner.db, chats);
+    if (
+      heads === null ||
+      heads.some((head: r<(typeof heads)[number]>, index: number) => {
+        const assignment = assignments[index];
+        const candidate = window.candidates.find(
+          (item: r<(typeof window.candidates)[number]>) =>
+            item.assignmentId === assignment?.id,
+        );
+        return (
+          head.memoryId !== (candidate?.memory.id ?? null) ||
+          (candidate !== undefined &&
+            candidate.assignmentEpoch !== assignment?.epoch)
+        );
+      })
+    )
+      return null;
+    const target = {
+      groupId: grant.scope.groupId,
+      targetKey: `v1:${createHash("sha256")
+        .update("telephone.group-target.v1\0")
+        .update(
+          JSON.stringify([
+            grant.scope.groupId,
+            grant.scope.actorId,
+            canonicalChatKey(grant.scope.chat),
+            source.id,
+          ]),
+        )
+        .digest("hex")}`,
+      mappings: [
+        {
+          ownerTenantId: grant.scope.actorId,
+          chatKey: canonicalChatKey(grant.scope.chat),
+          sourceRefId: source.id,
+        },
+      ],
+      sourceRevision: createHash("sha256")
+        .update("telephone.observed-suggestion-source.v1\0")
+        .update(
+          JSON.stringify([
+            source.id,
+            source.parent_generation,
+            source.normalized_content_digest,
+          ]),
+        )
+        .digest("hex"),
+      contextRevision: work.context_material_digest,
+      memoryRevision: createHash("sha256")
+        .update("telephone.observed-suggestion-memory.v1\0")
+        .update(
+          JSON.stringify(
+            heads.map((head: r<(typeof heads)[number]>) => [
+              canonicalChatKey(head.chat),
+              head.memoryId === null ? [0] : [1, head.memoryId],
+              head.headDigest === null ? [0] : [1, head.headDigest],
+            ]),
+          ),
+        )
+        .digest("hex"),
+      modelRevision: OPENAI_SUGGESTION_MODEL,
+      promptRevision: OPENAI_SUGGESTION_PROMPT,
+      replyLanguage: "the language of the target message",
+    };
+    const materialDigest = createHash("sha256")
+      .update("telephone.observed-group-material.v1\0")
+      .update(
+        JSON.stringify([
+          workKey,
+          classificationReceiptId,
+          source.replyable === 1,
+          [
+            target.groupId,
+            target.targetKey,
+            target.mappings.map(
+              (mapping: r<(typeof target.mappings)[number]>) => [
+                mapping.ownerTenantId,
+                mapping.chatKey,
+                mapping.sourceRefId,
+              ],
+            ),
+            target.sourceRevision,
+            target.contextRevision,
+            target.memoryRevision,
+            target.modelRevision,
+            target.promptRevision,
+            target.replyLanguage,
+          ],
+          [
+            window.scope.actorId,
+            window.scope.groupId,
+            window.scope.accessRevision,
+            window.candidates.map(
+              (candidate: r<(typeof window.candidates)[number]>) => [
+                candidate.assignmentId,
+                candidate.assignmentEpoch,
+                candidate.ownerTenantId,
+                canonicalChatKey(candidate.chat),
+                candidate.memory.id,
+                candidate.memory.content,
+                candidate.memory.recordedAt,
+                candidate.memory.sourceStartAt,
+                candidate.memory.sourceEndAt,
+                candidate.memory.extractionVersion,
+                [...candidate.memory.sourceRefIds].sort(
+                  (left: string, right: string) =>
+                    Buffer.compare(Buffer.from(left), Buffer.from(right)),
+                ),
+              ],
+            ),
+            window.coverage.knownChats,
+            window.coverage.readyChats,
+            window.coverage.visitedChats,
+            window.coverage.readChats,
+            window.coverage.unavailableChats,
+            window.coverage.unvisitedChats,
+            window.coverage.furtherMemoryPages,
+            window.coverage.overBudgetChats,
+          ],
+          heads.map((head: r<(typeof heads)[number]>) => [
+            canonicalChatKey(head.chat),
+            head.memoryId === null ? [0] : [1, head.memoryId],
+            head.headDigest === null ? [0] : [1, head.headDigest],
+          ]),
+        ]),
+      )
+      .digest("hex");
+    const result = {
+      kind: "group_material",
+      workKey,
+      classificationReceiptId,
+      effectiveReplyable: source.replyable === 1,
+      materialDigest,
+      target,
+      window,
+      heads,
+    };
+    return ObservedGroupMaterial.allows(result)
+      ? ObservedGroupMaterial.assert(result)
+      : null;
+  }
+
+  async observedWorkStep(
+    credential: string,
+    proposed: r<ObservedWorkStep>,
+  ): Promise<ObservedWorkStepResult | IngestDenial> {
+    if (this.#closed) return { kind: "reservation_unavailable" };
+    const controlPin = Promise.withResolvers<void>();
+    this.#controlOperations.add(controlPin.promise);
+    try {
+      const input = ObservedWorkStep.assert(
+        JSON.parse(JSON.stringify(proposed)),
+      );
+      const owner = this.#owners.get(input.reservationId);
+      if (owner === undefined || owner.retiring || owner.operations.size >= 64)
+        return { kind: "reservation_unavailable" };
+      const pin = Promise.withResolvers<void>();
+      owner.operations.add(pin.promise);
+      const deadline = performance.now() + 5000;
+      try {
+        const slot = await this.#authenticatedSlot(credential);
+        if (slot === null || slot.state !== "active")
+          return { kind: "reservation_unavailable" };
+        const auth = await this.#db
+          .transaction()
+          .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+            if (
+              input.kind !== "settle_extraction" &&
+              input.kind !== "settle_classification" &&
+              input.kind !== "settle_suggestion"
+            )
+              return this.#firstOriginalGrant(trx, slot, input);
+            // Usage settlement authenticates an already dispatched attempt. Current
+            // group/source authority remains mandatory for every derived commit.
+            const stage = await trx
+              .selectFrom("ingest_stage_admissions")
+              .selectAll()
+              .where("id", "=", input.claimId)
+              .where("reservation_id", "=", input.reservationId)
+              .where("ticket_id", "=", input.grantId)
+              .executeTakeFirst();
+            const reservation = await trx
+              .selectFrom("ingest_reservations")
+              .selectAll()
+              .where("id", "=", input.reservationId)
+              .where("slot_id", "=", slot.id)
+              .executeTakeFirst();
+            if (
+              stage === undefined ||
+              reservation === undefined ||
+              reservation.state !== "active" ||
+              !(await this.#sameSlot(trx, slot, "active")) ||
+              !(await this.#sameOwner(trx, reservation.tenant_id, owner))
+            )
+              return { kind: "reservation_unavailable" } as const;
+            const saved = IngestSocketGrant.assert(
+              JSON.parse(stage.grant_payload),
+            );
+            const declaration = StageDeclaration.assert(
+              JSON.parse(stage.declaration_payload),
+            );
+            if (
+              saved.reservationId !== reservation.id ||
+              saved.grantId !== input.grantId ||
+              saved.socketId !== input.socketId ||
+              saved.scope.actorId !== reservation.tenant_id ||
+              saved.workerFence !== reservation.worker_fence ||
+              ingestResourceKey(saved.resource) !==
+                reservation.resource_payload ||
+              reservation.resource_payload !==
+                ingestResourceKey(slotResource(slot)) ||
+              declaration.batchId !== input.batchId ||
+              declaration.operationId !== stage.operation_id ||
+              input.memberIndex >= declaration.observationCount
+            )
+              return { kind: "batch_conflict" } as const;
+            if (
+              !(await this.#pinnedContextFence(reservation, owner)) ||
+              owner.retiring ||
+              this.#closed
+            )
+              return { kind: "reservation_unavailable" } as const;
+            return {
+              kind: "authorized",
+              grant: saved,
+              sessionUntil: 0,
+            } as const;
+          });
+        if (auth.kind !== "authorized") return auth;
+        const grant = auth.grant;
+        const current = async (): Promise<boolean> => {
+          if (
+            this.#closed ||
+            owner.retiring ||
+            this.#owners.get(input.reservationId) !== owner ||
+            performance.now() >= deadline
+          )
+            return false;
+          const checked = await this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) =>
+              this.#firstOriginalGrant(trx, slot, input),
+            );
+          const reservation = await this.#db
+            .selectFrom("ingest_reservations")
+            .selectAll()
+            .where("id", "=", input.reservationId)
+            .executeTakeFirst();
+          return (
+            checked.kind === "authorized" &&
+            receivedGrantKey(checked.grant) === receivedGrantKey(grant) &&
+            reservation !== undefined &&
+            (await this.#pinnedContextFence(reservation, owner)) &&
+            !this.#closed &&
+            !owner.retiring &&
+            performance.now() < deadline
+          );
+        };
+        if (
+          input.kind !== "settle_extraction" &&
+          input.kind !== "settle_classification" &&
+          input.kind !== "settle_suggestion" &&
+          !(await current())
+        )
+          return { kind: "pending" };
+        if (input.kind === "seal") {
+          const proof = await this.#db
+            .selectFrom("ingest_context_calls as call")
+            .innerJoin(
+              "ingest_context_tickets as ticket",
+              "ticket.id",
+              "call.ticket_id",
+            )
+            .select([
+              "call.state",
+              "call.ordinal",
+              "call.expires_at",
+              "ticket.scope_payload",
+              "ticket.resource_payload",
+              "ticket.worker_fence",
+              "ticket.socket_id",
+            ])
+            .where("call.call_id", "=", input.context.callId)
+            .where("call.ticket_id", "=", input.context.grantId)
+            .where("call.reservation_id", "=", input.reservationId)
+            .executeTakeFirst();
+          if (
+            proof === undefined ||
+            proof.state !== "settled" ||
+            proof.ordinal !== input.context.ordinal ||
+            proof.socket_id !== input.context.socketId ||
+            proof.expires_at <= new Date().toISOString() ||
+            receivedScopeKey(
+              IngestScope.assert(JSON.parse(proof.scope_payload)),
+            ) !== receivedScopeKey(grant.scope) ||
+            proof.resource_payload !== ingestResourceKey(grant.resource) ||
+            proof.worker_fence !== grant.workerFence
+          )
+            return { kind: "pending" };
+          const sealed = await owner.writer.resolveOrSealRequiredWork({
+            tenantId: grant.scope.actorId,
+            databaseName: owner.name,
+            reservationId: input.reservationId,
+            resourcePayload: ingestResourceKey(grant.resource),
+            workerFence: grant.workerFence,
+            batchId: input.batchId,
+            memberIndex: input.memberIndex,
+            eligibleMemberIndices: input.eligibleMemberIndices,
+            scope: grant.scope,
+            context: input.context,
+            modelRevision: OPENAI_EXTRACTION_MODEL,
+            promptRevision: OPENAI_EXTRACTION_PROMPT,
+            extractionVersion: "observed-extraction-v1",
+          });
+          if (!("work" in sealed))
+            return {
+              kind: sealed.kind === "conflict" ? "conflict" : "pending",
+            };
+          if (sealed.semanticDigest !== input.semanticDigest)
+            return { kind: "conflict" };
+          if (!(await current())) return { kind: "pending" };
+          const claim = await this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+              const checked = await this.#firstOriginalGrant(trx, slot, input);
+              if (
+                checked.kind !== "authorized" ||
+                receivedGrantKey(checked.grant) !== receivedGrantKey(grant)
+              )
+                return null;
+              const prior = await trx
+                .selectFrom("first_funding_claims")
+                .selectAll()
+                .where("owner_tenant_id", "=", grant.scope.actorId)
+                .where("work_key", "=", sealed.work.work_key)
+                .executeTakeFirst();
+              if (prior !== undefined)
+                return prior.owner_connection_id ===
+                  grant.scope.ownerConnectionId &&
+                  prior.chat_key === canonicalChatKey(grant.scope.chat)
+                  ? prior
+                  : null;
+              const claimId = createHash("sha256")
+                .update("telephone.first-funding-claim.v1\0")
+                .update(
+                  JSON.stringify([
+                    grant.scope.actorId,
+                    sealed.work.work_key,
+                    grant.scope.groupId,
+                    grant.scope.assignmentId,
+                    grant.scope.assignmentEpoch,
+                    grant.scope.accessRevision,
+                    grant.scope.ruleRevision,
+                  ]),
+                )
+                .digest("hex");
+              const row = {
+                claim_id: claimId,
+                owner_tenant_id: grant.scope.actorId,
+                work_key: sealed.work.work_key,
+                group_id: grant.scope.groupId,
+                assignment_id: grant.scope.assignmentId,
+                assignment_epoch: grant.scope.assignmentEpoch,
+                access_revision: grant.scope.accessRevision,
+                rule_revision: grant.scope.ruleRevision,
+                owner_connection_id: grant.scope.ownerConnectionId,
+                chat_key: canonicalChatKey(grant.scope.chat),
+                request_operation_id: input.claimId,
+                reservation_id: input.reservationId,
+                resource_payload: ingestResourceKey(grant.resource),
+                worker_fence: grant.workerFence,
+                created_at: new Date().toISOString(),
+              };
+              await trx
+                .insertInto("first_funding_claims")
+                .values(row)
+                .execute();
+              return row;
+            });
+          if (claim === null || !(await current())) return { kind: "pending" };
+          return SealedObservedWork.assert({
+            kind: sealed.kind,
+            workKey: sealed.work.work_key,
+            snapshotId: sealed.snapshotId,
+            sourceRefId: sealed.sourceRefId,
+            semanticDigest: sealed.semanticDigest,
+            parentGeneration: sealed.parentGeneration,
+            originalMessageAtExact: sealed.originalMessageAtExact,
+            occurredAt: new Date(sealed.originalMessageAtExact).toISOString(),
+            sourceStartAt: sealed.work.source_start_at,
+            sourceEndAt: sealed.work.source_end_at,
+            fundingClaimId: claim.claim_id,
+          });
+        }
+        const use = await owner.db
+          .selectFrom("snapshot_work_uses as use")
+          .innerJoin(
+            "observed_snapshot_admitted_sources as source",
+            (
+              join: r<
+                import("kysely").JoinBuilder<
+                  TenantSchema & { use: TenantSchema["snapshot_work_uses"] } & {
+                    source: TenantSchema["observed_snapshot_admitted_sources"];
+                  },
+                  "use" | "source"
+                >
+              >,
+            ) =>
+              join
+                .onRef("source.snapshot_id", "=", "use.snapshot_id")
+                .onRef("source.ordinal", "=", "use.snapshot_ordinal"),
+          )
+          .innerJoin(
+            "extraction_work_seals as work",
+            "work.work_key",
+            "use.work_key",
+          )
+          .selectAll("work")
+          .select([
+            "source.source_ref_id",
+            "source.semantic_digest",
+            "source.original_message_at_exact",
+          ])
+          .where("use.tenant_id", "=", grant.scope.actorId)
+          .where("use.database_name", "=", owner.name)
+          .where("use.batch_id", "=", input.batchId)
+          .where("use.member_index", "=", input.memberIndex)
+          .where("use.work_key", "=", input.workKey)
+          .executeTakeFirst();
+        if (
+          use === undefined ||
+          use.semantic_digest !== input.semanticDigest ||
+          use.owner_connection_id !== grant.scope.ownerConnectionId ||
+          use.chat_key !== canonicalChatKey(grant.scope.chat)
+        )
+          return { kind: "conflict" };
+        const funding = await this.#db
+          .selectFrom("first_funding_claims")
+          .selectAll()
+          .where("owner_tenant_id", "=", grant.scope.actorId)
+          .where("work_key", "=", input.workKey)
+          .executeTakeFirst();
+        if (
+          funding === undefined ||
+          funding.owner_connection_id !== use.owner_connection_id ||
+          funding.chat_key !== use.chat_key
+        )
+          return { kind: "pending" };
+        if (input.kind === "settle_suggestion") {
+          const values =
+            input.usage.kind === "known"
+              ? {
+                  state: "known" as const,
+                  input_tokens: input.usage.inputTokens,
+                  output_tokens: input.usage.outputTokens,
+                  total_tokens: input.usage.totalTokens,
+                }
+              : {
+                  state:
+                    input.usage.kind === "unknown"
+                      ? ("unknown" as const)
+                      : ("failed" as const),
+                  input_tokens: null,
+                  output_tokens: null,
+                  total_tokens: null,
+                };
+          return this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+              const attempt = await trx
+                .selectFrom("group_work_attempts")
+                .selectAll()
+                .where("attempt_id", "=", input.attemptId)
+                .where("owner_tenant_id", "=", grant.scope.actorId)
+                .where("work_key", "=", input.workKey)
+                .where("funding_claim_id", "=", funding.claim_id)
+                .where("group_id", "=", grant.scope.groupId)
+                .where("assignment_id", "=", grant.scope.assignmentId)
+                .where("assignment_epoch", "=", grant.scope.assignmentEpoch)
+                .where("input_digest", "=", input.inputDigest)
+                .where("provider", "=", "openai")
+                .executeTakeFirst();
+              if (
+                attempt === undefined ||
+                this.#closed ||
+                owner.retiring ||
+                performance.now() >= deadline
+              )
+                return { kind: "pending" };
+              if (attempt.state !== "reserved")
+                return attempt.state === values.state &&
+                  attempt.input_tokens === values.input_tokens &&
+                  attempt.output_tokens === values.output_tokens &&
+                  attempt.total_tokens === values.total_tokens &&
+                  attempt.result_kind === input.resultKind
+                  ? { kind: "settled" }
+                  : { kind: "conflict" };
+              await trx
+                .updateTable("group_work_attempts")
+                .set({
+                  ...values,
+                  result_kind: input.resultKind,
+                  settled_at: new Date().toISOString(),
+                })
+                .where("attempt_id", "=", input.attemptId)
+                .where("state", "=", "reserved")
+                .executeTakeFirstOrThrow();
+              return { kind: "settled" };
+            });
+        }
+        if (
+          input.kind === "group_material" ||
+          input.kind === "reserve_suggestion"
+        ) {
+          const material = await this.#observedGroupMaterial(
+            owner,
+            grant,
+            input.workKey,
+            input.classificationReceiptId,
+          );
+          if (material === null || !(await current()))
+            return { kind: "pending" };
+          if (input.kind === "group_material") return material;
+          if (material.materialDigest !== input.materialDigest)
+            return { kind: "conflict" };
+          const group = await this.#db
+            .selectFrom("paid_groups")
+            .select("source_cache_revision")
+            .where("id", "=", grant.scope.groupId)
+            .executeTakeFirst();
+          if (group === undefined) return { kind: "pending" };
+          const attemptId = createHash("sha256")
+            .update("telephone.observed-group-attempt.v1\0")
+            .update(
+              JSON.stringify([
+                grant.scope.actorId,
+                input.workKey,
+                grant.scope.groupId,
+                grant.scope.assignmentId,
+                grant.scope.assignmentEpoch,
+                grant.scope.accessRevision,
+                grant.scope.ruleRevision,
+                group.source_cache_revision,
+                input.materialDigest,
+                input.inputDigest,
+              ]),
+            )
+            .digest("hex");
+          const reservedAt = new Date().toISOString();
+          return this.#db
+            .transaction()
+            .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+              const checked = await this.#firstOriginalGrant(trx, slot, input);
+              if (
+                checked.kind !== "authorized" ||
+                receivedGrantKey(checked.grant) !== receivedGrantKey(grant) ||
+                this.#closed ||
+                owner.retiring ||
+                performance.now() >= deadline
+              )
+                return { kind: "pending" };
+              const currentGroup = await trx
+                .selectFrom("paid_groups")
+                .select("source_cache_revision")
+                .where("id", "=", grant.scope.groupId)
+                .executeTakeFirst();
+              const barrier = await trx
+                .selectFrom("source_cache_barriers as barrier")
+                .innerJoin(
+                  "chat_assignments as assignment",
+                  "assignment.owner_tenant_id",
+                  "barrier.owner_tenant_id",
+                )
+                .select("barrier.operation_id")
+                .where("assignment.group_id", "=", grant.scope.groupId)
+                .where("assignment.active", "=", 1)
+                .whereRef("assignment.chat_key", "=", "barrier.chat_key")
+                .where("barrier.state", "=", "pending")
+                .limit(1)
+                .executeTakeFirst();
+              if (
+                currentGroup?.source_cache_revision !==
+                  group.source_cache_revision ||
+                barrier !== undefined
+              )
+                return { kind: "pending" };
+              const prior = await trx
+                .selectFrom("group_work_attempts")
+                .selectAll()
+                .where("attempt_id", "=", attemptId)
+                .executeTakeFirst();
+              if (prior !== undefined) {
+                if (
+                  prior.owner_tenant_id !== grant.scope.actorId ||
+                  prior.work_key !== input.workKey ||
+                  prior.group_id !== grant.scope.groupId ||
+                  prior.assignment_id !== grant.scope.assignmentId ||
+                  prior.assignment_epoch !== grant.scope.assignmentEpoch ||
+                  prior.access_revision !== grant.scope.accessRevision ||
+                  prior.rule_revision !== grant.scope.ruleRevision ||
+                  prior.source_cache_revision !== group.source_cache_revision ||
+                  prior.funding_claim_id !== funding.claim_id ||
+                  prior.input_digest !== input.inputDigest ||
+                  prior.target_key !== material.target.targetKey ||
+                  prior.source_revision !== material.target.sourceRevision ||
+                  prior.context_revision !== material.target.contextRevision ||
+                  prior.memory_revision !== material.target.memoryRevision ||
+                  prior.model_revision !== material.target.modelRevision ||
+                  prior.prompt_revision !== material.target.promptRevision ||
+                  prior.reply_language !== material.target.replyLanguage ||
+                  prior.provider !==
+                    (material.effectiveReplyable ? "openai" : null) ||
+                  (!material.effectiveReplyable &&
+                    (prior.state !== "not_requested" ||
+                      prior.result_kind !== "no_suggestion" ||
+                      prior.cache_revision !== 0))
+                )
+                  return { kind: "conflict" };
+                const receipt = await trx
+                  .selectFrom("group_suggestion_receipts")
+                  .select("receipt_id")
+                  .where("attempt_id", "=", attemptId)
+                  .executeTakeFirst();
+                return {
+                  kind:
+                    receipt !== undefined
+                      ? "group_complete"
+                      : prior.state === "not_requested"
+                        ? "reserved"
+                        : "existing_pending",
+                  attemptId,
+                  inputDigest: input.inputDigest,
+                };
+              }
+              if (
+                input.deadlineAt <= reservedAt ||
+                Date.parse(input.deadlineAt) - Date.parse(reservedAt) > 20_000
+              )
+                return { kind: "conflict" };
+              const reserved = material.effectiveReplyable
+                ? await reserveSuggestionInTransaction(
+                    trx,
+                    grant.scope.actorId,
+                    material.target,
+                  )
+                : null;
+              if (reserved !== null && reserved.kind !== "reserved")
+                return { kind: "pending" };
+              const reservation =
+                reserved?.kind === "reserved" ? reserved.reservation : null;
+              if (
+                reservation !== null &&
+                (reservation.accessRevision !== grant.scope.accessRevision ||
+                  reservation.sourceCacheRevision !==
+                    group.source_cache_revision ||
+                  reservation.assignmentId !== grant.scope.assignmentId ||
+                  reservation.assignmentEpoch !== grant.scope.assignmentEpoch)
+              )
+                throw new Error("Observed reservation authority changed");
+              if (
+                this.#closed ||
+                owner.retiring ||
+                performance.now() >= deadline
+              )
+                throw new Error("Observed reservation expired");
+              await trx
+                .insertInto("group_work_attempts")
+                .values({
+                  attempt_id: attemptId,
+                  owner_tenant_id: grant.scope.actorId,
+                  work_key: input.workKey,
+                  group_id: grant.scope.groupId,
+                  assignment_id: grant.scope.assignmentId,
+                  assignment_epoch: grant.scope.assignmentEpoch,
+                  access_revision: grant.scope.accessRevision,
+                  rule_revision: grant.scope.ruleRevision,
+                  funding_claim_id: funding.claim_id,
+                  target_key: material.target.targetKey,
+                  cache_revision: reservation?.generation ?? 0,
+                  source_cache_revision: group.source_cache_revision,
+                  source_revision: material.target.sourceRevision,
+                  context_revision: material.target.contextRevision,
+                  memory_revision: material.target.memoryRevision,
+                  model_revision: material.target.modelRevision,
+                  prompt_revision: material.target.promptRevision,
+                  reply_language: material.target.replyLanguage,
+                  provider: material.effectiveReplyable ? "openai" : null,
+                  input_digest: input.inputDigest,
+                  reserved_at: reservedAt,
+                  deadline_at: input.deadlineAt,
+                  state: material.effectiveReplyable
+                    ? "reserved"
+                    : "not_requested",
+                  input_tokens: null,
+                  output_tokens: null,
+                  total_tokens: null,
+                  result_kind: material.effectiveReplyable
+                    ? null
+                    : "no_suggestion",
+                  settled_at: material.effectiveReplyable ? null : reservedAt,
+                })
+                .execute();
+              return {
+                kind: "reserved",
+                attemptId,
+                inputDigest: input.inputDigest,
+              };
+            });
+        }
+        if (input.kind === "finalize") {
+          const material = await this.#observedGroupMaterial(
+            owner,
+            grant,
+            input.workKey,
+            input.classificationReceiptId,
+          );
+          if (
+            material === null ||
+            material.materialDigest !== input.materialDigest ||
+            !(await current())
+          )
+            return { kind: "pending" };
+          const attempt = await this.#db
+            .selectFrom("group_work_attempts")
+            .selectAll()
+            .where("attempt_id", "=", input.attemptId)
+            .executeTakeFirst();
+          if (
+            attempt === undefined ||
+            attempt.work_key !== input.workKey ||
+            attempt.owner_tenant_id !== grant.scope.actorId ||
+            attempt.group_id !== grant.scope.groupId ||
+            attempt.assignment_id !== grant.scope.assignmentId ||
+            attempt.assignment_epoch !== grant.scope.assignmentEpoch ||
+            attempt.access_revision !== grant.scope.accessRevision ||
+            attempt.rule_revision !== grant.scope.ruleRevision ||
+            attempt.funding_claim_id !== funding.claim_id ||
+            attempt.input_digest !== input.inputDigest ||
+            attempt.target_key !== material.target.targetKey ||
+            attempt.source_revision !== material.target.sourceRevision ||
+            attempt.context_revision !== material.target.contextRevision ||
+            attempt.memory_revision !== material.target.memoryRevision ||
+            attempt.model_revision !== material.target.modelRevision ||
+            attempt.prompt_revision !== material.target.promptRevision ||
+            attempt.reply_language !== material.target.replyLanguage ||
+            (material.effectiveReplyable
+              ? attempt.state !== "known" ||
+                attempt.result_kind !== "ready" ||
+                attempt.provider !== "openai"
+              : attempt.state !== "not_requested" ||
+                attempt.result_kind !== "no_suggestion" ||
+                attempt.provider !== null)
+          )
+            return { kind: "pending" };
+          const controlCurrent = async (
+            trx: wr<Transaction<ControlSchema>>,
+          ): Promise<boolean> => {
+            if (
+              this.#closed ||
+              owner.retiring ||
+              this.#owners.get(input.reservationId) !== owner ||
+              performance.now() >= deadline
+            )
+              return false;
+            const auth = await this.#firstOriginalGrant(trx, slot, input);
+            const group = await trx
+              .selectFrom("paid_groups")
+              .select("source_cache_revision")
+              .where("id", "=", grant.scope.groupId)
+              .executeTakeFirst();
+            const barrier = await trx
+              .selectFrom("source_cache_barriers as barrier")
+              .innerJoin(
+                "chat_assignments as assignment",
+                "assignment.owner_tenant_id",
+                "barrier.owner_tenant_id",
+              )
+              .select("barrier.operation_id")
+              .where("assignment.group_id", "=", grant.scope.groupId)
+              .where("assignment.active", "=", 1)
+              .whereRef("assignment.chat_key", "=", "barrier.chat_key")
+              .where("barrier.state", "=", "pending")
+              .limit(1)
+              .executeTakeFirst();
+            return (
+              auth.kind === "authorized" &&
+              receivedGrantKey(auth.grant) === receivedGrantKey(grant) &&
+              group?.source_cache_revision === attempt.source_cache_revision &&
+              barrier === undefined &&
+              !this.#closed &&
+              !owner.retiring &&
+              performance.now() < deadline
+            );
+          };
+          const dependencies = material.window.candidates.map(
+            (candidate: r<(typeof material.window.candidates)[number]>) => ({
+              ownerTenantId: candidate.ownerTenantId,
+              memoryId: candidate.memory.id,
+            }),
+          );
+          return owner.writer.finalizeObservedWork(
+            {
+              tenantId: grant.scope.actorId,
+              databaseName: owner.name,
+              batchId: input.batchId,
+              memberIndex: input.memberIndex,
+              workKey: input.workKey,
+              workerFence: grant.workerFence,
+              classificationReceiptId: input.classificationReceiptId,
+              heads: material.heads,
+            },
+            async (
+              proof: r<
+                import("../../storage/src/observed-work.js").ObservedFinalProof
+              >,
+            ): Promise<ObservedGroupReceipt | { kind: "pending" }> => {
+              if (
+                proof.sourceRefId !== use.source_ref_id ||
+                proof.classificationReceiptId !==
+                  input.classificationReceiptId ||
+                proof.effectiveReplyable !== material.effectiveReplyable
+              )
+                return { kind: "pending" };
+              return this.#db
+                .transaction()
+                .execute(
+                  async (
+                    trx: wr<Transaction<ControlSchema>>,
+                  ): Promise<ObservedGroupReceipt | { kind: "pending" }> => {
+                    if (!(await controlCurrent(trx)))
+                      return { kind: "pending" };
+                    const prior = await trx
+                      .selectFrom("group_suggestion_receipts")
+                      .selectAll()
+                      .where("attempt_id", "=", attempt.attempt_id)
+                      .executeTakeFirst();
+                    if (prior !== undefined) {
+                      if (
+                        prior.disposition !==
+                        (material.effectiveReplyable
+                          ? "published"
+                          : "no_suggestion")
+                      )
+                        return { kind: "pending" };
+                      if (prior.disposition === "published") {
+                        const publication = await trx
+                          .selectFrom("group_suggestions as suggestion")
+                          .innerJoin(
+                            "suggestion_publications as publication",
+                            "publication.suggestion_id",
+                            "suggestion.id",
+                          )
+                          .innerJoin(
+                            "suggestion_slot_generations as slot",
+                            "slot.group_id",
+                            "suggestion.group_id",
+                          )
+                          .select([
+                            "suggestion.id",
+                            "suggestion.text",
+                            "publication.slot_generation",
+                          ])
+                          .where(
+                            "suggestion.id",
+                            "=",
+                            prior.publication_id ?? "",
+                          )
+                          .where(
+                            "suggestion.group_id",
+                            "=",
+                            grant.scope.groupId,
+                          )
+                          .where(
+                            "suggestion.target_key",
+                            "=",
+                            material.target.targetKey,
+                          )
+                          .whereRef(
+                            "slot.target_key",
+                            "=",
+                            "suggestion.target_key",
+                          )
+                          .whereRef(
+                            "slot.generation",
+                            "=",
+                            "publication.slot_generation",
+                          )
+                          .where(
+                            "publication.slot_generation",
+                            "=",
+                            attempt.cache_revision,
+                          )
+                          .where(
+                            "suggestion.assignment_id",
+                            "=",
+                            grant.scope.assignmentId,
+                          )
+                          .where(
+                            "suggestion.assignment_epoch",
+                            "=",
+                            grant.scope.assignmentEpoch,
+                          )
+                          .where(
+                            "suggestion.group_access_revision",
+                            "=",
+                            grant.scope.accessRevision,
+                          )
+                          .where(
+                            "suggestion.group_source_cache_revision",
+                            "=",
+                            attempt.source_cache_revision,
+                          )
+                          .where(
+                            "publication.source_revision",
+                            "=",
+                            material.target.sourceRevision,
+                          )
+                          .where(
+                            "publication.context_revision",
+                            "=",
+                            material.target.contextRevision,
+                          )
+                          .where(
+                            "publication.memory_revision",
+                            "=",
+                            material.target.memoryRevision,
+                          )
+                          .where(
+                            "publication.model_revision",
+                            "=",
+                            material.target.modelRevision,
+                          )
+                          .where(
+                            "publication.prompt_revision",
+                            "=",
+                            material.target.promptRevision,
+                          )
+                          .where(
+                            "publication.reply_language",
+                            "=",
+                            material.target.replyLanguage,
+                          )
+                          .executeTakeFirst();
+                        if (
+                          publication === undefined ||
+                          prior.slot_generation !==
+                            publication.slot_generation ||
+                          (input.text !== null &&
+                            input.text !== publication.text)
+                        )
+                          return { kind: "pending" };
+                        const savedDependencies = await trx
+                          .selectFrom("suggestion_dependencies")
+                          .select(["owner_tenant_id", "memory_id"])
+                          .where("suggestion_id", "=", publication.id)
+                          .orderBy("owner_tenant_id")
+                          .orderBy("memory_id")
+                          .limit(33)
+                          .execute();
+                        const expected = dependencies
+                          .map(
+                            (dependency: r<(typeof dependencies)[number]>) => [
+                              dependency.ownerTenantId,
+                              dependency.memoryId,
+                            ],
+                          )
+                          .sort((left: r<string[]>, right: r<string[]>) =>
+                            Buffer.compare(
+                              Buffer.from(JSON.stringify(left)),
+                              Buffer.from(JSON.stringify(right)),
+                            ),
+                          );
+                        if (
+                          JSON.stringify(
+                            savedDependencies.map(
+                              (
+                                dependency: r<
+                                  (typeof savedDependencies)[number]
+                                >,
+                              ) => [
+                                dependency.owner_tenant_id,
+                                dependency.memory_id,
+                              ],
+                            ),
+                          ) !== JSON.stringify(expected)
+                        )
+                          return { kind: "pending" };
+                        const digest = createHash("sha256")
+                          .update("telephone.observed-group-result.v1\0")
+                          .update(
+                            JSON.stringify([
+                              attempt.attempt_id,
+                              publication.id,
+                              publication.slot_generation,
+                              publication.text,
+                              expected,
+                            ]),
+                          )
+                          .digest("hex");
+                        if (digest !== prior.result_digest)
+                          return { kind: "pending" };
+                      } else {
+                        const digest = createHash("sha256")
+                          .update("telephone.observed-group-result.v1\0")
+                          .update(
+                            JSON.stringify([
+                              attempt.attempt_id,
+                              "no_suggestion",
+                              input.classificationReceiptId,
+                              false,
+                            ]),
+                          )
+                          .digest("hex");
+                        if (
+                          prior.publication_id !== null ||
+                          prior.slot_generation !== null ||
+                          prior.result_digest !== digest
+                        )
+                          return { kind: "pending" };
+                      }
+                      return {
+                        kind: "group_receipt",
+                        receiptId: prior.receipt_id,
+                        attemptId: attempt.attempt_id,
+                        disposition: prior.disposition,
+                        resultDigest: prior.result_digest,
+                      };
+                    }
+                    let publicationId: string | null = null;
+                    let slotGeneration: number | null = null;
+                    let resultDigest: string;
+                    if (material.effectiveReplyable) {
+                      if (input.text === null) return { kind: "pending" };
+                      const published = await publishSuggestionInTransaction(
+                        trx,
+                        {
+                          actorTenantId: grant.scope.actorId,
+                          target: material.target,
+                          generation: attempt.cache_revision,
+                          accessRevision: grant.scope.accessRevision,
+                          sourceCacheRevision: attempt.source_cache_revision,
+                          assignmentId: grant.scope.assignmentId,
+                          assignmentEpoch: grant.scope.assignmentEpoch,
+                        },
+                        { text: input.text, dependencies },
+                      );
+                      if (published.kind !== "published")
+                        return { kind: "pending" };
+                      publicationId = published.publicationId;
+                      slotGeneration = published.slotGeneration;
+                      const sorted = dependencies
+                        .map((dependency: r<(typeof dependencies)[number]>) => [
+                          dependency.ownerTenantId,
+                          dependency.memoryId,
+                        ])
+                        .sort((left: r<string[]>, right: r<string[]>) =>
+                          Buffer.compare(
+                            Buffer.from(JSON.stringify(left)),
+                            Buffer.from(JSON.stringify(right)),
+                          ),
+                        );
+                      resultDigest = createHash("sha256")
+                        .update("telephone.observed-group-result.v1\0")
+                        .update(
+                          JSON.stringify([
+                            attempt.attempt_id,
+                            publicationId,
+                            slotGeneration,
+                            input.text,
+                            sorted,
+                          ]),
+                        )
+                        .digest("hex");
+                    } else
+                      resultDigest = createHash("sha256")
+                        .update("telephone.observed-group-result.v1\0")
+                        .update(
+                          JSON.stringify([
+                            attempt.attempt_id,
+                            "no_suggestion",
+                            input.classificationReceiptId,
+                            false,
+                          ]),
+                        )
+                        .digest("hex");
+                    if (!(await controlCurrent(trx)))
+                      throw new Error("Observed publication authority changed");
+                    const receiptId = createHash("sha256")
+                      .update("telephone.observed-group-receipt.v1\0")
+                      .update(
+                        JSON.stringify([attempt.attempt_id, resultDigest]),
+                      )
+                      .digest("hex");
+                    await trx
+                      .insertInto("group_suggestion_receipts")
+                      .values({
+                        receipt_id: receiptId,
+                        attempt_id: attempt.attempt_id,
+                        disposition: material.effectiveReplyable
+                          ? "published"
+                          : "no_suggestion",
+                        publication_id: publicationId,
+                        slot_generation: slotGeneration,
+                        result_digest: resultDigest,
+                        created_at: new Date().toISOString(),
+                      })
+                      .execute();
+                    return {
+                      kind: "group_receipt",
+                      receiptId,
+                      attemptId: attempt.attempt_id,
+                      disposition: material.effectiveReplyable
+                        ? "published"
+                        : "no_suggestion",
+                      resultDigest,
+                    };
+                  },
+                );
+            },
+            async (
+              candidate: r<
+                import("../../storage/src/observed-work.js").ObservedTerminalCandidate
+              >,
+              groupReceipt: r<ObservedGroupReceipt>,
+            ) =>
+              this.#db
+                .transaction()
+                .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+                  if (!(await controlCurrent(trx)))
+                    return { kind: "pending" } as const;
+                  for (const obligation of candidate.observationTerminals) {
+                    const row = await trx
+                      .selectFrom("group_suggestion_receipts as receipt")
+                      .innerJoin(
+                        "group_work_attempts as attempt",
+                        "attempt.attempt_id",
+                        "receipt.attempt_id",
+                      )
+                      .selectAll("receipt")
+                      .select([
+                        "attempt.target_key",
+                        "attempt.cache_revision",
+                        "attempt.source_cache_revision",
+                        "attempt.state",
+                        "attempt.result_kind",
+                        "attempt.source_revision",
+                        "attempt.context_revision",
+                        "attempt.memory_revision",
+                        "attempt.model_revision",
+                        "attempt.prompt_revision",
+                        "attempt.reply_language",
+                      ])
+                      .where(
+                        "receipt.receipt_id",
+                        "=",
+                        obligation.group_receipt_id,
+                      )
+                      .where("attempt.work_key", "=", obligation.work_key)
+                      .where(
+                        "attempt.owner_tenant_id",
+                        "=",
+                        grant.scope.actorId,
+                      )
+                      .where("attempt.group_id", "=", grant.scope.groupId)
+                      .where(
+                        "attempt.assignment_id",
+                        "=",
+                        grant.scope.assignmentId,
+                      )
+                      .where(
+                        "attempt.assignment_epoch",
+                        "=",
+                        grant.scope.assignmentEpoch,
+                      )
+                      .where(
+                        "attempt.access_revision",
+                        "=",
+                        grant.scope.accessRevision,
+                      )
+                      .where(
+                        "attempt.rule_revision",
+                        "=",
+                        grant.scope.ruleRevision,
+                      )
+                      .where(
+                        "attempt.source_cache_revision",
+                        "=",
+                        attempt.source_cache_revision,
+                      )
+                      .executeTakeFirst();
+                    if (
+                      row === undefined ||
+                      row.disposition !== obligation.disposition
+                    )
+                      return { kind: "pending" } as const;
+                    if (row.disposition === "published") {
+                      const slot = await trx
+                        .selectFrom("suggestion_slot_generations")
+                        .select("generation")
+                        .where("group_id", "=", grant.scope.groupId)
+                        .where("target_key", "=", row.target_key)
+                        .executeTakeFirst();
+                      const publication = await trx
+                        .selectFrom("group_suggestions as suggestion")
+                        .innerJoin(
+                          "suggestion_publications as publication",
+                          "publication.suggestion_id",
+                          "suggestion.id",
+                        )
+                        .select("suggestion.id")
+                        .where("suggestion.id", "=", row.publication_id ?? "")
+                        .where(
+                          "publication.slot_generation",
+                          "=",
+                          row.cache_revision,
+                        )
+                        .where("suggestion.group_id", "=", grant.scope.groupId)
+                        .where("suggestion.target_key", "=", row.target_key)
+                        .where(
+                          "suggestion.assignment_id",
+                          "=",
+                          grant.scope.assignmentId,
+                        )
+                        .where(
+                          "suggestion.assignment_epoch",
+                          "=",
+                          grant.scope.assignmentEpoch,
+                        )
+                        .where(
+                          "suggestion.group_access_revision",
+                          "=",
+                          grant.scope.accessRevision,
+                        )
+                        .where(
+                          "suggestion.group_source_cache_revision",
+                          "=",
+                          row.source_cache_revision,
+                        )
+                        .where(
+                          "publication.source_revision",
+                          "=",
+                          row.source_revision,
+                        )
+                        .where(
+                          "publication.context_revision",
+                          "=",
+                          row.context_revision,
+                        )
+                        .where(
+                          "publication.memory_revision",
+                          "=",
+                          row.memory_revision,
+                        )
+                        .where(
+                          "publication.model_revision",
+                          "=",
+                          row.model_revision,
+                        )
+                        .where(
+                          "publication.prompt_revision",
+                          "=",
+                          row.prompt_revision,
+                        )
+                        .where(
+                          "publication.reply_language",
+                          "=",
+                          row.reply_language,
+                        )
+                        .executeTakeFirst();
+                      if (
+                        row.state !== "known" ||
+                        row.result_kind !== "ready" ||
+                        row.slot_generation !== row.cache_revision ||
+                        slot?.generation !== row.cache_revision ||
+                        publication === undefined
+                      )
+                        return { kind: "pending" } as const;
+                    } else if (
+                      row.state !== "not_requested" ||
+                      row.result_kind !== "no_suggestion" ||
+                      row.publication_id !== null ||
+                      row.slot_generation !== null
+                    )
+                      return { kind: "pending" } as const;
+                  }
+                  const batch = candidate.batch;
+                  if (
+                    batch.reservation_id !== grant.reservationId ||
+                    batch.worker_fence !== grant.workerFence ||
+                    batch.resource_payload !==
+                      ingestResourceKey(grant.resource) ||
+                    batch.scope_payload !== receivedScopeKey(grant.scope)
+                  )
+                    return { kind: "conflict" } as const;
+                  const lookup = LookupIngestTerminal.assert({
+                    registrationId: grant.scope.registrationId,
+                    sourceLinkId: grant.scope.sourceLinkId,
+                    ownerConnectionId: grant.scope.ownerConnectionId,
+                    localConnectionId: grant.scope.connectionId,
+                    connectionGeneration: grant.scope.connectionGeneration,
+                    linkEpoch: grant.scope.linkEpoch,
+                    batchId: batch.batch_id,
+                    windowId: batch.window_id,
+                    windowIdentityDigest: batch.window_identity_digest,
+                    bodySha256: batch.body_sha256,
+                  });
+                  const lookupDigest = createHash("sha256")
+                    .update(terminalLookupBytes(lookup))
+                    .digest("hex");
+                  const bindingDigest = createHash("sha256")
+                    .update(
+                      terminalBindingBytes({
+                        scope: grant.scope,
+                        reservationId: grant.reservationId,
+                        workerFence: grant.workerFence,
+                        declaration: StageDeclaration.omit(
+                          "version",
+                          "kind",
+                          "operationId",
+                        ).assert({
+                          scopeId: batch.scope_id,
+                          batchId: batch.batch_id,
+                          windowId: batch.window_id,
+                          windowAfter: batch.window_after,
+                          windowThrough: batch.window_through,
+                          windowIdentityDigest: batch.window_identity_digest,
+                          subsetAfter: batch.subset_after,
+                          subsetThrough: batch.subset_through,
+                          encoderVersion: batch.encoder_version,
+                          bodySha256: batch.body_sha256,
+                          bodyBytes: batch.body_bytes,
+                          observationCount: batch.observation_count,
+                          leaseId: batch.lease_id,
+                          leaseGeneration: batch.lease_generation,
+                        }),
+                      }),
+                    )
+                    .digest("hex");
+                  const memberDigest = createHash("sha256")
+                    .update(
+                      terminalMemberBytes(
+                        candidate.members.map(
+                          (member: r<(typeof candidate.members)[number]>) =>
+                            terminalReceivedMember(member),
+                        ),
+                      ),
+                    )
+                    .digest("hex");
+                  const acceptanceDigest = createHash("sha256")
+                    .update("telephone.observed-batch-acceptance.v1\0")
+                    .update(
+                      JSON.stringify([
+                        grant.scope.actorId,
+                        owner.name,
+                        batch.batch_id,
+                        candidate.candidate.candidate_id,
+                        candidate.candidate.candidate_digest,
+                        lookupDigest,
+                        bindingDigest,
+                        memberDigest,
+                        batch.observation_count,
+                        grant.scope.groupId,
+                        grant.scope.assignmentId,
+                        grant.scope.assignmentEpoch,
+                        grant.scope.accessRevision,
+                        grant.scope.ruleRevision,
+                        attempt.source_cache_revision,
+                        grant.reservationId,
+                        ingestResourceKey(grant.resource),
+                        grant.workerFence,
+                        candidate.observationTerminals.map(
+                          (
+                            obligation: r<
+                              (typeof candidate.observationTerminals)[number]
+                            >,
+                          ) => obligation.group_receipt_id,
+                        ),
+                        groupReceipt.receiptId,
+                        "complete_for_job",
+                        "local_partial",
+                      ]),
+                    )
+                    .digest("hex");
+                  const acceptanceId = createHash("sha256")
+                    .update("telephone.observed-batch-acceptance-id.v1\0")
+                    .update(acceptanceDigest)
+                    .digest("hex");
+                  const prior = await trx
+                    .selectFrom("batch_terminal_acceptances")
+                    .selectAll()
+                    .where("owner_tenant_id", "=", grant.scope.actorId)
+                    .where("batch_id", "=", batch.batch_id)
+                    .executeTakeFirst();
+                  if (prior !== undefined)
+                    return prior.acceptance_id === acceptanceId &&
+                      prior.acceptance_digest === acceptanceDigest &&
+                      prior.candidate_id === candidate.candidate.candidate_id &&
+                      prior.candidate_digest ===
+                        candidate.candidate.candidate_digest
+                      ? AcceptedPaidChatTerminal.assert(
+                          JSON.parse(prior.terminal_payload),
+                        )
+                      : ({ kind: "conflict" } as const);
+                  const acceptedAt = new Date().toISOString();
+                  const accepted = AcceptedPaidChatTerminal.assert({
+                    version: 1,
+                    kind: "committed",
+                    disposition: "complete_for_job",
+                    historyCoverage: "local_partial",
+                    lookupDigest,
+                    bindingDigest,
+                    memberDigest,
+                    observationCount: batch.observation_count,
+                    candidateId: candidate.candidate.candidate_id,
+                    candidateDigest: candidate.candidate.candidate_digest,
+                    acceptanceId,
+                    acceptanceDigest,
+                    acceptedAt,
+                  });
+                  if (!(await controlCurrent(trx)))
+                    return { kind: "pending" } as const;
+                  await trx
+                    .insertInto("batch_terminal_acceptances")
+                    .values({
+                      acceptance_id: acceptanceId,
+                      owner_tenant_id: grant.scope.actorId,
+                      database_name: owner.name,
+                      batch_id: batch.batch_id,
+                      candidate_id: candidate.candidate.candidate_id,
+                      candidate_digest: candidate.candidate.candidate_digest,
+                      acceptance_digest: acceptanceDigest,
+                      registration_id: grant.scope.registrationId,
+                      source_link_id: grant.scope.sourceLinkId,
+                      owner_connection_id: grant.scope.ownerConnectionId,
+                      local_connection_id: grant.scope.connectionId,
+                      connection_generation: grant.scope.connectionGeneration,
+                      link_epoch: grant.scope.linkEpoch,
+                      group_id: grant.scope.groupId,
+                      assignment_id: grant.scope.assignmentId,
+                      assignment_epoch: grant.scope.assignmentEpoch,
+                      access_revision: grant.scope.accessRevision,
+                      rule_revision: grant.scope.ruleRevision,
+                      source_cache_revision: attempt.source_cache_revision,
+                      reservation_id: grant.reservationId,
+                      resource_payload: ingestResourceKey(grant.resource),
+                      worker_fence: grant.workerFence,
+                      terminal_payload: JSON.stringify(accepted),
+                      accepted_at: acceptedAt,
+                    })
+                    .execute();
+                  return accepted;
+                }),
+          );
+        }
+        if (input.kind === "prior_heads") {
+          const result = await owner.writer.readSealedPriorHeads(
+            input.workKey,
+            grant.workerFence,
+            grant.scope.chat,
+          );
+          return (await current()) ? result : { kind: "pending" };
+        }
+        if (
+          input.kind === "reserve_extraction" ||
+          input.kind === "reserve_classification"
+        ) {
+          const base = {
+            workKey: input.workKey,
+            fundingClaimId: funding.claim_id,
+            workerFence: grant.workerFence,
+            inputDigest: input.inputDigest,
+            deadlineAt: input.deadlineAt,
+          };
+          const result =
+            input.kind === "reserve_extraction"
+              ? await owner.writer.reserveExtractionAttempt({
+                  ...base,
+                  modelRevision: OPENAI_EXTRACTION_MODEL,
+                  promptRevision: OPENAI_EXTRACTION_PROMPT,
+                })
+              : await owner.writer.reserveClassificationAttempt({
+                  ...base,
+                  sourceRefId: use.source_ref_id,
+                  classificationRevision: input.classificationRevision,
+                  modelRevision: OPENAI_REPLYABILITY_MODEL,
+                  promptRevision: OPENAI_REPLYABILITY_PROMPT,
+                });
+          if (!(await current())) return { kind: "pending" };
+          if (result.kind === "reserved" || result.kind === "existing_pending")
+            return {
+              kind: result.kind,
+              attemptId: result.attemptId,
+              workKey: input.workKey,
+              fundingClaimId: funding.claim_id,
+              inputDigest: input.inputDigest,
+            };
+          if (result.kind === "reused_complete") {
+            if (input.kind === "reserve_extraction") return result;
+            const receipt = await owner.db
+              .selectFrom("classification_receipts")
+              .selectAll()
+              .where("receipt_id", "=", result.receiptId)
+              .executeTakeFirst();
+            if (receipt === undefined) return { kind: "conflict" };
+            const checked = await owner.writer.recordClassificationReceipt(
+              { tenantId: grant.scope.actorId, workerFence: grant.workerFence },
+              {
+                workKey: input.workKey,
+                attemptId: result.attemptId,
+                inputDigest: input.inputDigest,
+                modelRevision: OPENAI_REPLYABILITY_MODEL,
+                promptRevision: OPENAI_REPLYABILITY_PROMPT,
+              },
+              {
+                sourceRefId: use.source_ref_id,
+                classificationRevision: input.classificationRevision,
+                replyable: receipt.replyable === 1,
+              },
+            );
+            if (!(await current())) return { kind: "pending" };
+            return "receiptId" in checked
+              ? {
+                  kind: "classified",
+                  receiptId: checked.receiptId,
+                  effectiveReplyable: checked.effectiveReplyable,
+                }
+              : { kind: "pending" };
+          }
+          return { kind: result.kind === "conflict" ? "conflict" : "pending" };
+        }
+        if (
+          input.kind === "settle_extraction" ||
+          input.kind === "settle_classification"
+        ) {
+          const settled = {
+            attemptId: input.attemptId,
+            workKey: input.workKey,
+            fundingClaimId: funding.claim_id,
+            inputDigest: input.inputDigest,
+            resultKind: input.resultKind,
+            usage: input.usage,
+          };
+          const result =
+            input.kind === "settle_extraction"
+              ? await owner.writer.settleExtractionAttempt(settled)
+              : await owner.writer.settleClassificationAttempt(settled);
+          return result === "conflict"
+            ? { kind: "conflict" }
+            : { kind: "settled" };
+        }
+        if (input.kind === "commit_classification") {
+          const result = await owner.writer.recordClassificationReceipt(
+            { tenantId: grant.scope.actorId, workerFence: grant.workerFence },
+            {
+              workKey: input.workKey,
+              attemptId: input.attemptId,
+              inputDigest: input.inputDigest,
+              modelRevision: OPENAI_REPLYABILITY_MODEL,
+              promptRevision: OPENAI_REPLYABILITY_PROMPT,
+            },
+            {
+              sourceRefId: use.source_ref_id,
+              classificationRevision: input.classificationRevision,
+              replyable: input.replyable,
+            },
+          );
+          if (!(await current())) return { kind: "pending" };
+          return "receiptId" in result
+            ? {
+                kind: "classified",
+                receiptId: result.receiptId,
+                effectiveReplyable: result.effectiveReplyable,
+              }
+            : { kind: result.kind === "conflict" ? "conflict" : "pending" };
+        }
+        if (input.kind !== "commit_extraction") return { kind: "conflict" };
+        const attempt = await owner.db
+          .selectFrom("extraction_attempts")
+          .selectAll()
+          .where("attempt_id", "=", input.attemptId)
+          .where("work_key", "=", input.workKey)
+          .executeTakeFirst();
+        if (
+          attempt === undefined ||
+          attempt.funding_claim_id !== funding.claim_id ||
+          attempt.input_digest !== input.inputDigest ||
+          attempt.state !== "known" ||
+          attempt.model_revision !== use.model_revision ||
+          attempt.prompt_revision !== use.prompt_revision ||
+          attempt.settled_at === null
+        )
+          return { kind: "pending" };
+        const parsedResultDigest = createHash("sha256")
+          .update("telephone.observed-extraction-result.v1\0")
+          .update(
+            JSON.stringify(
+              input.candidate === null
+                ? ["no_candidate"]
+                : [
+                    "candidate",
+                    input.candidate.content,
+                    [...input.candidate.sourceRefIds].sort(
+                      (left: string, right: string) =>
+                        Buffer.compare(Buffer.from(left), Buffer.from(right)),
+                    ),
+                    [...input.candidate.supersedesIds].sort(
+                      (left: string, right: string) =>
+                        Buffer.compare(Buffer.from(left), Buffer.from(right)),
+                    ),
+                    input.candidate.calendar.map(
+                      (entry: r<(typeof input.candidate.calendar)[number]>) =>
+                        entry.kind === "cancel"
+                          ? [entry.kind, [1, entry.previousEntryId]]
+                          : entry.kind === "date"
+                            ? [
+                                entry.kind,
+                                entry.previousEntryId === null
+                                  ? [0]
+                                  : [1, entry.previousEntryId],
+                                entry.fromDate,
+                                entry.toDate,
+                              ]
+                            : [
+                                entry.kind,
+                                entry.previousEntryId === null
+                                  ? [0]
+                                  : [1, entry.previousEntryId],
+                                entry.fromAt,
+                                entry.toAt,
+                                entry.timeZone,
+                                entry.timeZoneSourceRefId,
+                              ],
+                    ),
+                  ],
+            ),
+          )
+          .digest("hex");
+        const receiptId = createHash("sha256")
+          .update("telephone.observed-extraction-receipt.v1\0")
+          .update(JSON.stringify([input.workKey, parsedResultDigest]))
+          .digest("hex");
+        const source = {
+          sourceRefId: use.source_ref_id,
+          occurredAt: new Date(use.original_message_at_exact).toISOString(),
+          primary: true,
+        };
+        const outcome = {
+          workKey: input.workKey,
+          attemptId: input.attemptId,
+          parsedResultDigest,
+        };
+        if (input.candidate === null) {
+          const result = await owner.writer.commitNoMemoryOutcome(
+            {
+              jobKey: input.workKey,
+              receiptId,
+              fundingGroupId: funding.group_id,
+              workerFence: grant.workerFence,
+              connectionId: grant.scope.ownerConnectionId,
+              chat: grant.scope.chat,
+              sourceStartAt: use.source_start_at,
+              sourceEndAt: use.source_end_at,
+              sources: [source],
+              model: use.model_revision,
+              promptVersion: use.prompt_revision,
+              extractionVersion: use.extraction_version,
+              completedAt: attempt.settled_at,
+            },
+            outcome,
+          );
+          return "receiptId" in result && (await current())
+            ? { kind: "committed", receiptId: result.receiptId }
+            : { kind: "pending" };
+        }
+        const prior = await owner.writer.readSealedPriorHeads(
+          input.workKey,
+          grant.workerFence,
+          grant.scope.chat,
+        );
+        if (prior.kind !== "prior_heads") return { kind: "pending" };
+        const job: MemoryCandidateJob = {
+          connectionId: grant.scope.ownerConnectionId,
+          chat: grant.scope.chat,
+          sourceStartAt: use.source_start_at,
+          sourceEndAt: use.source_end_at,
+          admittedEvidence: [
+            {
+              ...source,
+              connectionId: grant.scope.ownerConnectionId,
+              chat: grant.scope.chat,
+            },
+          ],
+          supersedableMemories: prior.memories.map(
+            (head: r<(typeof prior.memories)[number]>) => ({
+              id: head.id,
+              connectionId: head.connectionId,
+              chat: head.chat,
+            }),
+          ),
+          admittedCalendarEntries: prior.calendarEntries.map(
+            (head: r<(typeof prior.calendarEntries)[number]>) => ({
+              id: head.id,
+              memoryId: head.memoryId,
+              connectionId: head.connectionId,
+              chat: head.chat,
+            }),
+          ),
+        };
+        const candidate = input.candidate;
+        const validated = validateMemoryCandidate(candidate, job, {
+          jobKey: input.workKey,
+          receiptId,
+          fundingGroupId: funding.group_id,
+          workerFence: grant.workerFence,
+          memoryId: receiptId,
+          calendarEntryIds: candidate.calendar.map(
+            (_value: r<(typeof candidate.calendar)[number]>, index: number) =>
+              createHash("sha256")
+                .update("telephone.observed-calendar-id.v1\0")
+                .update(JSON.stringify([receiptId, index]))
+                .digest("hex"),
+          ),
+          recordedAt: attempt.settled_at,
+          extractionVersion: use.extraction_version,
+        });
+        if (validated.kind !== "valid") return { kind: "conflict" };
+        const result = await owner.writer.commitMemoryOutcome(
+          validated.input,
+          outcome,
+        );
+        return "receiptId" in result && (await current())
+          ? { kind: "committed", receiptId: result.receiptId }
+          : { kind: "pending" };
       } finally {
         owner.operations.delete(pin.promise);
         pin.resolve();

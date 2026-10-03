@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test, vi } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -574,16 +574,24 @@ test("candidate fan-out returns access_changed when group access is revoked mid-
 
 test("candidate window refuses an expired deadline before reading", async () => {
   const fixture = await openFixture();
+  let resolverCalls = 0;
+  const inFlight = new Set<Promise<void>>();
   expect(
     await readGroupCandidateWindow(
       fixture.controlDb,
-      fixture.resolveTenant,
+      async () => {
+        resolverCalls++;
+        throw new Error("Expired deadline must not resolve tenant");
+      },
       "reader-a",
       "group-a",
       null,
       Date.now() - 1,
+      inFlight,
     ),
   ).toEqual({ kind: "deadline" });
+  expect(resolverCalls).toBe(0);
+  expect(inFlight.size).toBe(0);
 });
 
 test("readiness revision invalidates a continuation before a later chat is read", async () => {
@@ -632,7 +640,7 @@ test("readiness revision invalidates a continuation before a later chat is read"
   ).toEqual({ kind: "access_changed" });
 });
 
-test("late tenant resolution cannot add a candidate after the deadline", async () => {
+test("late tenant resolution and owner read stay tracked after the outward deadline", async () => {
   const fixture = await openFixture();
   const owner = await addOwner(fixture, "owner-a");
   const assignment = assignmentSet(1)[0];
@@ -640,27 +648,121 @@ test("late tenant resolution cannot add a candidate after the deadline", async (
   await seedGroup(fixture, [assignment]);
   await addMemory(owner, assignment.chatId, "memory-a", 1);
   const gate = Promise.withResolvers<void>();
-  let resolverEntered = false;
+  const entered = Promise.withResolvers<void>();
+  const inFlight = new Set<Promise<void>>();
   const resolver = async (
     tenantId: r<string>,
     databaseName: r<string>,
   ): Promise<Kysely<TenantSchema>> => {
-    resolverEntered = true;
+    entered.resolve();
     await gate.promise;
     return fixture.resolveTenant(tenantId, databaseName);
   };
-  const result = await readGroupCandidateWindow(
+  vi.useFakeTimers();
+  try {
+    const resultPromise = readGroupCandidateWindow(
+      fixture.controlDb,
+      resolver,
+      "reader-a",
+      "group-a",
+      null,
+      Date.now() + 100,
+      inFlight,
+    );
+    await entered.promise;
+    expect(inFlight.size).toBe(1);
+    const [completion] = inFlight;
+    expect(completion).toBeDefined();
+    vi.advanceTimersByTime(100);
+    await expect(resultPromise).resolves.toEqual({ kind: "deadline" });
+    expect(inFlight.has(completion!)).toBe(true);
+    gate.resolve();
+    await completion;
+    expect(inFlight.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("concurrent candidate reads share and drain the in-flight set", async () => {
+  const fixture = await openFixture();
+  const owner = await addOwner(fixture, "owner-a");
+  const assignment = assignmentSet(1)[0];
+  if (assignment === undefined) throw new Error("Assignment fixture missing");
+  await seedGroup(fixture, [assignment]);
+  await addMemory(owner, assignment.chatId, "memory-a", 1);
+
+  const gate = Promise.withResolvers<void>();
+  const bothEntered = Promise.withResolvers<void>();
+  let resolverCalls = 0;
+  const resolver = async (
+    tenantId: r<string>,
+    databaseName: r<string>,
+  ): Promise<Kysely<TenantSchema>> => {
+    resolverCalls++;
+    if (resolverCalls === 2) bothEntered.resolve();
+    await gate.promise;
+    return fixture.resolveTenant(tenantId, databaseName);
+  };
+  const inFlight = new Set<Promise<void>>();
+  const first = readGroupCandidateWindow(
     fixture.controlDb,
     resolver,
     "reader-a",
     "group-a",
     null,
-    Date.now() + 500,
+    Date.now() + 5_000,
+    inFlight,
   );
-  expect(result).toEqual({ kind: "deadline" });
-  expect(resolverEntered).toBe(true);
+  const second = readGroupCandidateWindow(
+    fixture.controlDb,
+    resolver,
+    "reader-a",
+    "group-a",
+    null,
+    Date.now() + 5_000,
+    inFlight,
+  );
+  await bothEntered.promise;
+  expect(resolverCalls).toBe(2);
+  expect(inFlight.size).toBe(2);
+  const completions = [...inFlight];
   gate.resolve();
-  expect(result).toEqual({ kind: "deadline" });
+  const results = await Promise.all([first, second]);
+  expect(
+    results.map((result: r<(typeof results)[number]>) => result.kind),
+  ).toEqual(["candidates", "candidates"]);
+  await Promise.all(completions);
+  expect(inFlight.size).toBe(0);
+});
+
+test("resolver rejection becomes unavailable without exposing its error", async () => {
+  const fixture = await openFixture();
+  const owner = await addOwner(fixture, "owner-a");
+  const assignment = assignmentSet(1)[0];
+  if (assignment === undefined) throw new Error("Assignment fixture missing");
+  await seedGroup(fixture, [assignment]);
+  await addMemory(owner, assignment.chatId, "memory-a", 1);
+  const inFlight = new Set<Promise<void>>();
+  const result = await readGroupCandidateWindow(
+    fixture.controlDb,
+    async () => {
+      throw new Error("private-tenant-resolution-sentinel");
+    },
+    "reader-a",
+    "group-a",
+    null,
+    Date.now() + 5_000,
+    inFlight,
+  );
+  expect(result).toMatchObject({
+    kind: "candidates",
+    coverage: { readChats: 0, unavailableChats: 1 },
+  });
+  expect(JSON.stringify(result)).not.toContain(
+    "private-tenant-resolution-sentinel",
+  );
+  expect(inFlight.size).toBe(0);
 });
 
 test("oversize evidence consumes one visit without displacing another chat", async () => {

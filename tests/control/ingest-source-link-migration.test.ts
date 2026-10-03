@@ -18,6 +18,7 @@ import { controlSourceCacheRejectionMigration } from "../../packages/storage/mig
 import { controlIngestReservationsMigration } from "../../packages/storage/migrations/control/012-ingest-reservations.js";
 import { controlSourceCacheRevisionMigration } from "../../packages/storage/migrations/control/013-source-cache-revision.js";
 import { controlContextReadGrantsMigration } from "../../packages/storage/migrations/control/014-context-read-grants.js";
+import { controlObservedWorkMigration } from "../../packages/storage/migrations/control/015-observed-work-saga.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -74,6 +75,11 @@ const controlThrough014: Record<string, Migration> = {
   "014-context-read-grants": controlContextReadGrantsMigration,
 };
 
+const controlThrough015: Record<string, Migration> = {
+  ...controlThrough014,
+  "015-observed-work-saga": controlObservedWorkMigration,
+};
+
 async function migrateThrough009(db: wr<Kysely<ControlSchema>>): Promise<void> {
   const result = await new Migrator({
     db,
@@ -91,7 +97,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
     db,
     provider: {
       async getMigrations() {
-        return controlThrough013;
+        return controlThrough015;
       },
     },
   }).migrateDown();
@@ -231,13 +237,14 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
       "012-ingest-reservations",
       "013-source-cache-revision",
       "014-context-read-grants",
+      "015-observed-work-saga",
     ],
   );
   const contextDown = await new Migrator({
     db,
     provider: {
       async getMigrations() {
-        return controlThrough014;
+        return controlThrough015;
       },
     },
   }).migrateDown();
@@ -247,7 +254,7 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
   }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db);
   expect(
     historyAfterContextDown.rows.map((row: r<{ name: string }>) => row.name),
-  ).toEqual([...Object.keys(controlThrough013)]);
+  ).toEqual([...Object.keys(controlThrough014)]);
 
   const connectionValues = [
     {
@@ -358,11 +365,26 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
   await migrateDown(db);
+  const historyAfter014Down = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  expect(historyAfter014Down.rows).toEqual(historyBeforeDown.rows.slice(0, -1));
+  expect(
+    (
+      await sql<{
+        name: string;
+      }>`SELECT name FROM pragma_table_info('paid_groups')`.execute(db)
+    ).rows.map((row: r<{ name: string }>) => row.name),
+  ).toContain("source_cache_revision");
+  await migrateDown(db);
   const historyAfter013Down = await sql<{
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
-  expect(historyAfter013Down.rows).toEqual(historyBeforeDown.rows.slice(0, -1));
+  expect(historyAfter013Down.rows).toEqual(
+    historyAfter014Down.rows.slice(0, -1),
+  );
   expect(
     (
       await sql<{
@@ -446,17 +468,18 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
-  expect(historyAfterReupgrade.rows.slice(0, -4)).toEqual(
+  expect(historyAfterReupgrade.rows.slice(0, -5)).toEqual(
     historyAfter011Down.rows,
   );
   expect(
     historyAfterReupgrade.rows
-      .slice(-4)
+      .slice(-5)
       .map((row: r<{ name: string }>) => row.name),
   ).toEqual([
     "011-source-cache-rejection",
     "012-ingest-reservations",
     "013-source-cache-revision",
     "014-context-read-grants",
+    "015-observed-work-saga",
   ]);
 });

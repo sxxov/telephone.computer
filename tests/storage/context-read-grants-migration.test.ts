@@ -18,6 +18,7 @@ import { controlSourceCacheRejectionMigration } from "../../packages/storage/mig
 import { controlIngestReservationsMigration } from "../../packages/storage/migrations/control/012-ingest-reservations.js";
 import { controlSourceCacheRevisionMigration } from "../../packages/storage/migrations/control/013-source-cache-revision.js";
 import { controlContextReadGrantsMigration } from "../../packages/storage/migrations/control/014-context-read-grants.js";
+import { controlObservedWorkMigration } from "../../packages/storage/migrations/control/015-observed-work-saga.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -61,6 +62,10 @@ const through014: Record<string, Migration> = {
   ...through013,
   "014-context-read-grants": controlContextReadGrantsMigration,
 };
+const through015: Record<string, Migration> = {
+  ...through014,
+  "015-observed-work-saga": controlObservedWorkMigration,
+};
 
 async function migrate(
   db: wr<Kysely<ControlSchema>>,
@@ -82,7 +87,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
     db,
     provider: {
       async getMigrations() {
-        return through014;
+        return through015;
       },
     },
   }).migrateDown();
@@ -199,7 +204,7 @@ test("physical control 013 to 014 preserves every old row and reservation metada
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
 });
 
-test("latest registry opens and repeats control 014, and empty 014 down/up is safe", async () => {
+test("latest registry opens and repeats control 015, and empty 015 down/up is safe", async () => {
   const path = `file:${join(tempDir("telephone-context-latest-"), "control.db")}`;
   let db = await openControlDatabase(path);
   databases.push(db);
@@ -211,7 +216,7 @@ test("latest registry opens and repeats control 014, and empty 014 down/up is sa
         name: string;
       }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
     ).rows.at(-1)?.name,
-  ).toBe("014-context-read-grants");
+  ).toBe("015-observed-work-saga");
   expect(
     (await sql`PRAGMA table_info(ingest_context_calls)`.execute(db)).rows
       .length,
@@ -227,7 +232,7 @@ test("latest registry opens and repeats control 014, and empty 014 down/up is sa
         name: string;
       }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
     ).rows.at(-1)?.name,
-  ).toBe("014-context-read-grants");
+  ).toBe("015-observed-work-saga");
   await migrateDown(db);
   expect(
     (
@@ -235,16 +240,16 @@ test("latest registry opens and repeats control 014, and empty 014 down/up is sa
         name: string;
       }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
     ).rows.at(-1)?.name,
-  ).toBe("013-source-cache-revision");
-  await migrate(db, through014);
-  await migrate(db, through014);
+  ).toBe("014-context-read-grants");
+  await migrate(db, through015);
+  await migrate(db, through015);
   expect(
     (
       await sql<{
         name: string;
       }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
     ).rows.at(-1)?.name,
-  ).toBe("014-context-read-grants");
+  ).toBe("015-observed-work-saga");
 });
 
 test("014 binds request, reservation resource and call ticket lineage with physical uniqueness and state checks", async () => {

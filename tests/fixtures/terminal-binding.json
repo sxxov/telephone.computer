@@ -1,0 +1,248 @@
+{
+  "format": "terminal-fields-lp1",
+  "vectors": [
+    {
+      "name": "lookup ordered identity",
+      "purpose": "lookup",
+      "input": {
+        "registrationId": "reg-'\"\\<&> é/é 中文🪁  ",
+        "sourceLinkId": "link-source",
+        "ownerConnectionId": "owner-café",
+        "localConnectionId": "111111111111111111111111111111111111111111111111",
+        "connectionGeneration": "222222222222222222222222222222222222222222222222",
+        "linkEpoch": "333333333333333333333333333333333333333333333333",
+        "batchId": "batch-7",
+        "windowId": "9223372036854775807",
+        "windowIdentityDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bodySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "domain": "telephone.terminal-lookup.lp1",
+      "fields": [
+        "reg-'\"\\<&> é/é 中文🪁  ",
+        "link-source",
+        "owner-café",
+        "111111111111111111111111111111111111111111111111",
+        "222222222222222222222222222222222222222222222222",
+        "333333333333333333333333333333333333333333333333",
+        "batch-7",
+        "9223372036854775807",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d6c6f6f6b75702e6c7031000000000a000000227265672d27225c3c263e2065cc812fc3a920e4b8ade69687f09faa81e280a8e280a90000000b6c696e6b2d736f757263650000000b6f776e65722d636166c3a90000003031313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313100000030323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232000000303333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333330000000762617463682d37000000133932323333373230333638353437373538303700000040616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161610000004062626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262",
+      "sha256": "e60cfcad3ae341e85b23bc51a4a8c982e58454f93f8215507db80a30bc280409"
+    },
+    {
+      "name": "binding exact scope and safe metadata",
+      "purpose": "binding",
+      "input": {
+        "scope": {
+          "actorId": "actor-中文",
+          "sessionId": "session-é-é",
+          "registrationId": "reg-'\"\\<&> é/é 中文🪁  ",
+          "sourceLinkId": "link-source",
+          "ownerConnectionId": "owner-café",
+          "connectionId": "111111111111111111111111111111111111111111111111",
+          "connectionGeneration": "222222222222222222222222222222222222222222222222",
+          "linkEpoch": "333333333333333333333333333333333333333333333333",
+          "groupId": "group-\"\\<b>🪁",
+          "chat": {
+            "network": "whatsapp",
+            "accountId": "acct-'\"\\<&>🪁  ",
+            "conversationId": "chat-café"
+          },
+          "accessRevision": 9007199254740991,
+          "ruleRevision": 0,
+          "assignmentId": "assignment-0",
+          "assignmentEpoch": 9007199254740991
+        },
+        "declaration": {
+          "batchId": "batch-7",
+          "leaseId": "lease-中文\\<>&",
+          "leaseGeneration": 9007199254740991,
+          "scopeId": "9223372036854775807",
+          "windowId": "9223372036854775807",
+          "windowAfter": "9223372036854775806",
+          "windowThrough": "9223372036854775807",
+          "windowIdentityDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "subsetAfter": "0",
+          "subsetThrough": "9223372036854775807",
+          "encoderVersion": 1,
+          "bodySha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "bodyBytes": 1048576,
+          "observationCount": 100
+        },
+        "reservationId": "reservation-\"'\\<html>🪁",
+        "workerFence": 9007199254740991
+      },
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "actor-中文",
+        "session-é-é",
+        "reg-'\"\\<&> é/é 中文🪁  ",
+        "link-source",
+        "owner-café",
+        "111111111111111111111111111111111111111111111111",
+        "222222222222222222222222222222222222222222222222",
+        "333333333333333333333333333333333333333333333333",
+        "group-\"\\<b>🪁",
+        "whatsapp",
+        "acct-'\"\\<&>🪁  ",
+        "0",
+        "",
+        "chat-café",
+        "9007199254740991",
+        "0",
+        "assignment-0",
+        "9007199254740991",
+        "9223372036854775807",
+        "batch-7",
+        "9223372036854775807",
+        "9223372036854775806",
+        "9223372036854775807",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "0",
+        "9223372036854775807",
+        "1",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "1048576",
+        "100",
+        "reservation-\"'\\<html>🪁",
+        "9007199254740991",
+        "lease-中文\\<>&",
+        "9007199254740991"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c703100000000220000000c6163746f722de4b8ade696870000000e73657373696f6e2d65cc812dc3a9000000227265672d27225c3c263e2065cc812fc3a920e4b8ade69687f09faa81e280a8e280a90000000b6c696e6b2d736f757263650000000b6f776e65722d636166c3a90000003031313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313100000030323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232000000303333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333330000000f67726f75702d225c3c623ef09faa8100000008776861747361707000000015616363742d27225c3c263ef09faa81e280a8e280a90000000130000000000000000a636861742d636166c3a9000000103930303731393932353437343039393100000001300000000c61737369676e6d656e742d30000000103930303731393932353437343039393100000013393232333337323033363835343737353830370000000762617463682d3700000013393232333337323033363835343737353830370000001339323233333732303336383534373735383036000000133932323333373230333638353437373538303700000040636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363630000000130000000133932323333373230333638353437373538303700000001310000004064646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464646464000000073130343835373600000003313030000000197265736572766174696f6e2d22275c3c68746d6c3ef09faa810000001039303037313939323534373430393931000000106c656173652de4b8ade696875c3c3e260000001039303037313939323534373430393931",
+      "sha256": "b1c05052e682878ca8299826c6c2ddfd31417d1d52bab081540b768da9bd00db"
+    },
+    {
+      "name": "ordered members and optional tags",
+      "purpose": "members",
+      "input": [
+        {
+          "sequence": "9223372036854775806",
+          "kind": "message",
+          "eventId": "event-一-'\"\\<&>🪁",
+          "source": {
+            "chat": {
+              "network": "whatsapp",
+              "accountId": "acct-é-é 中文🪁",
+              "conversationId": "chat- line paragraph"
+            },
+            "messageId": "msg-<b>&'\"\\"
+          }
+        },
+        {
+          "sequence": "9223372036854775807",
+          "kind": "message",
+          "eventId": "event-two",
+          "source": {
+            "chat": {
+              "network": "instagram",
+              "accountId": "acct-two",
+              "realmId": "realm-0",
+              "conversationId": "chat-two"
+            },
+            "messageId": "msg-two",
+            "partId": "",
+            "revisionId": "0"
+          }
+        }
+      ],
+      "domain": "telephone.terminal-members.lp1",
+      "fields": [
+        "2",
+        "0",
+        "9223372036854775806",
+        "message",
+        "event-一-'\"\\<&>🪁",
+        "whatsapp",
+        "acct-é-é 中文🪁",
+        "0",
+        "",
+        "chat- line paragraph",
+        "msg-<b>&'\"\\",
+        "0",
+        "",
+        "0",
+        "",
+        "1",
+        "9223372036854775807",
+        "message",
+        "event-two",
+        "instagram",
+        "acct-two",
+        "1",
+        "realm-0",
+        "chat-two",
+        "msg-two",
+        "1",
+        "",
+        "1",
+        "0"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d6d656d626572732e6c7031000000001d000000013200000001300000001339323233333732303336383534373735383036000000076d657373616765000000146576656e742de4b8802d27225c3c263ef09faa8100000008776861747361707000000016616363742d65cc812dc3a920e4b8ade69687f09faa8100000001300000000000000018636861742de280a86c696e65e280a97061726167726170680000000b6d73672d3c623e2627225c00000001300000000000000001300000000000000001310000001339323233333732303336383534373735383037000000076d657373616765000000096576656e742d74776f00000009696e7374616772616d00000008616363742d74776f0000000131000000077265616c6d2d3000000008636861742d74776f000000076d73672d74776f00000001310000000000000001310000000130",
+      "sha256": "cf6b1f53986f9cf844eabbf0b99729455a3fa187f88768d28ca12573c15635df"
+    }
+  ],
+  "framingCases": [
+    {
+      "name": "unicode-and-opaque-timestamps",
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "2026-10-03T01:02:03.123Z",
+        "2026-10-03T01:02:03.123456789Z",
+        "LS PS  Chinese 中文 astral 🪁 composed é decomposed é",
+        "quotes '\" backslash \\ html <tag>&"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c7031000000000400000018323032362d31302d30335430313a30323a30332e3132335a0000001e323032362d31302d30335430313a30323a30332e3132333435363738395a000000404c53e280a85053e280a9204368696e65736520e4b8ade696872061737472616c20f09faa8120636f6d706f73656420c3a9206465636f6d706f7365642065cc810000002171756f746573202722206261636b736c617368205c2068746d6c203c7461673e26",
+      "sha256": "a5e0a6ae857b9e971fabcf3449ee78644d7134226878b28f0dc1ef12376e55ec"
+    },
+    {
+      "name": "boundary-collision-left",
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "ab",
+        "c"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c703100000000020000000261620000000163",
+      "sha256": "bf1d1879947ce4f1c403a736d59e3afae18bcc89810037bfb936c079996e243c"
+    },
+    {
+      "name": "boundary-collision-right",
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "a",
+        "bc"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c703100000000020000000161000000026263",
+      "sha256": "5616b0104a57b0db18692676f8fc9dde19d519e5d166ac8fdcedeb4338155a67"
+    },
+    {
+      "name": "ordered-fields",
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "a",
+        "bc"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c703100000000020000000161000000026263",
+      "sha256": "5616b0104a57b0db18692676f8fc9dde19d519e5d166ac8fdcedeb4338155a67"
+    },
+    {
+      "name": "reordered-fields",
+      "domain": "telephone.terminal-binding.lp1",
+      "fields": [
+        "bc",
+        "a"
+      ],
+      "hex": "74656c6570686f6e652e7465726d696e616c2d62696e64696e672e6c703100000000020000000262630000000161",
+      "sha256": "9caca70481fe7883652114214ab345b6aa3a0169c3c02287dcce8d68f231d3f3"
+    }
+  ],
+  "limits": {
+    "fields": 1401,
+    "fieldBytes": 4096,
+    "totalBytes": 262144,
+    "members": 100
+  }
+}

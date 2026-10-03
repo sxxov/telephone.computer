@@ -419,48 +419,71 @@ export async function reserveSuggestion(
   actorTenantId: string,
   target: r<ResolvedSuggestionTarget>,
 ): Promise<SuggestionReserveResult> {
-  if (!validTarget(target) || !bounded(actorTenantId, 256)) {
-    return { kind: "unavailable" };
-  }
   return db
     .transaction()
-    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-      const revision = await groupRevisions(trx, actorTenantId, target.groupId);
-      if (revision === null) return { kind: "not_authorized" };
-      if (await groupHasPendingSourceChange(trx, target.groupId)) {
-        return { kind: "unavailable" };
-      }
-      const assignments = await targetAssignments(trx, target);
-      const primary = assignments?.[0];
-      if (primary === undefined) return { kind: "not_authorized" };
-      await sql`INSERT OR IGNORE INTO suggestion_slot_generations
-      (group_id, target_key, generation)
-      VALUES (${target.groupId}, ${target.targetKey}, 0)`.execute(trx);
-      await trx
-        .updateTable("suggestion_slot_generations")
-        .set({ generation: sql<number>`generation + 1` })
-        .where("group_id", "=", target.groupId)
-        .where("target_key", "=", target.targetKey)
-        .execute();
-      const slot = await trx
-        .selectFrom("suggestion_slot_generations")
-        .select("generation")
-        .where("group_id", "=", target.groupId)
-        .where("target_key", "=", target.targetKey)
-        .executeTakeFirstOrThrow();
-      return {
-        kind: "reserved",
-        reservation: {
-          actorTenantId,
-          target,
-          generation: slot.generation,
-          accessRevision: revision.accessRevision,
-          sourceCacheRevision: revision.sourceCacheRevision,
-          assignmentId: primary.assignmentId,
-          assignmentEpoch: primary.epoch,
-        },
-      };
-    });
+    .execute((trx: wr<Transaction<ControlSchema>>) =>
+      reserveSuggestionInTransaction(trx, actorTenantId, target),
+    );
+}
+
+export async function reserveSuggestionInTransaction(
+  trx: wr<Transaction<ControlSchema>>,
+  actorTenantId: string,
+  target: r<ResolvedSuggestionTarget>,
+): Promise<SuggestionReserveResult> {
+  if (!validTarget(target) || !bounded(actorTenantId, 256))
+    return { kind: "unavailable" };
+  const revision = await groupRevisions(trx, actorTenantId, target.groupId);
+  if (revision === null) return { kind: "not_authorized" };
+  if (await groupHasPendingSourceChange(trx, target.groupId))
+    return { kind: "unavailable" };
+  const assignments = await targetAssignments(trx, target);
+  const primary = assignments?.[0];
+  if (primary === undefined) return { kind: "not_authorized" };
+  const prior = await trx
+    .selectFrom("suggestion_slot_generations")
+    .select("generation")
+    .where("group_id", "=", target.groupId)
+    .where("target_key", "=", target.targetKey)
+    .executeTakeFirst();
+  if (
+    prior !== undefined &&
+    (!Number.isSafeInteger(prior.generation) ||
+      prior.generation < 0 ||
+      prior.generation >= Number.MAX_SAFE_INTEGER)
+  )
+    return { kind: "unavailable" };
+  await sql`INSERT OR IGNORE INTO suggestion_slot_generations
+    (group_id,target_key,generation) VALUES (${target.groupId},${target.targetKey},0)`.execute(
+    trx,
+  );
+  await trx
+    .updateTable("suggestion_slot_generations")
+    .set({ generation: sql<number>`generation + 1` })
+    .where("group_id", "=", target.groupId)
+    .where("target_key", "=", target.targetKey)
+    .where("generation", "<", Number.MAX_SAFE_INTEGER)
+    .executeTakeFirstOrThrow();
+  const slot = await trx
+    .selectFrom("suggestion_slot_generations")
+    .select("generation")
+    .where("group_id", "=", target.groupId)
+    .where("target_key", "=", target.targetKey)
+    .executeTakeFirstOrThrow();
+  if (!Number.isSafeInteger(slot.generation) || slot.generation < 1)
+    throw new Error("Invalid suggestion generation");
+  return {
+    kind: "reserved",
+    reservation: {
+      actorTenantId,
+      target,
+      generation: slot.generation,
+      accessRevision: revision.accessRevision,
+      sourceCacheRevision: revision.sourceCacheRevision,
+      assignmentId: primary.assignmentId,
+      assignmentEpoch: primary.epoch,
+    },
+  };
 }
 
 export async function publishSuggestion(
@@ -495,83 +518,114 @@ export async function publishSuggestion(
   ) {
     return { kind: "unavailable" };
   }
-  return db
+  const result = await db
     .transaction()
-    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
-      const revision = await groupRevisions(
-        trx,
-        reservation.actorTenantId,
-        reservation.target.groupId,
-      );
-      if (revision === null) return { kind: "not_authorized" };
-      if (await groupHasPendingSourceChange(trx, reservation.target.groupId)) {
-        return { kind: "unavailable" };
-      }
-      if (
-        revision.accessRevision !== expectedAccessRevision ||
-        revision.sourceCacheRevision !== expectedSourceCacheRevision
-      )
-        return { kind: "stale" };
-      const assignments = await targetAssignments(trx, reservation.target);
-      const primary = assignments?.[0];
-      if (primary === undefined) return { kind: "not_authorized" };
-      if (
-        primary.assignmentId !== reservation.assignmentId ||
-        primary.epoch !== reservation.assignmentEpoch
-      ) {
-        return { kind: "stale" };
-      }
-      const slot = await trx
-        .selectFrom("suggestion_slot_generations")
-        .select("generation")
-        .where("group_id", "=", reservation.target.groupId)
-        .where("target_key", "=", reservation.target.targetKey)
-        .executeTakeFirst();
-      if (slot?.generation !== reservation.generation) return { kind: "stale" };
-      await trx
-        .deleteFrom("group_suggestions")
-        .where("group_id", "=", reservation.target.groupId)
-        .where("target_key", "=", reservation.target.targetKey)
-        .execute();
-      const suggestionId = crypto.randomUUID();
-      await trx
-        .insertInto("group_suggestions")
-        .values({
-          id: suggestionId,
-          group_id: reservation.target.groupId,
-          assignment_id: primary.assignmentId,
-          target_key: reservation.target.targetKey,
-          text: candidate.text,
-          assignment_epoch: primary.epoch,
-          group_access_revision: expectedAccessRevision,
-          group_source_cache_revision: expectedSourceCacheRevision,
-        })
-        .execute();
-      await trx
-        .insertInto("suggestion_publications")
-        .values({
-          suggestion_id: suggestionId,
-          slot_generation: reservation.generation,
-          source_revision: reservation.target.sourceRevision,
-          context_revision: reservation.target.contextRevision,
-          memory_revision: reservation.target.memoryRevision,
-          model_revision: reservation.target.modelRevision,
-          prompt_revision: reservation.target.promptRevision,
-          reply_language: reservation.target.replyLanguage,
-        })
-        .execute();
-      for (const dependency of candidate.dependencies) {
-        await trx
-          .insertInto("suggestion_dependencies")
-          .values({
-            suggestion_id: suggestionId,
-            owner_tenant_id: dependency.ownerTenantId,
-            memory_id: dependency.memoryId,
-          })
-          .execute();
-      }
-      return { kind: "published" };
-    });
+    .execute((trx: wr<Transaction<ControlSchema>>) =>
+      publishSuggestionInTransaction(trx, reservation, candidate),
+    );
+  return result.kind === "published" ? { kind: "published" } : result;
+}
+
+// The caller must validate tenant evidence before entering this control-only
+// kernel. Plan038 callers hold the owner writer sequence through this cut.
+export async function publishSuggestionInTransaction(
+  trx: wr<Transaction<ControlSchema>>,
+  reservation: r<SuggestionReservation>,
+  candidate: r<{ text: string; dependencies: readonly SuggestionDependency[] }>,
+): Promise<
+  | { kind: "published"; publicationId: string; slotGeneration: number }
+  | { kind: "stale" | "not_authorized" | "unavailable" }
+> {
+  const expectedAccessRevision = reservation.accessRevision;
+  const expectedSourceCacheRevision = reservation.sourceCacheRevision;
+  if (
+    !validTarget(reservation.target) ||
+    !Number.isSafeInteger(expectedAccessRevision) ||
+    expectedAccessRevision < 0 ||
+    !Number.isSafeInteger(expectedSourceCacheRevision) ||
+    expectedSourceCacheRevision < 0 ||
+    !bounded(candidate.text, 4000) ||
+    candidate.dependencies.length > 32
+  )
+    return { kind: "unavailable" };
+
+  const revision = await groupRevisions(
+    trx,
+    reservation.actorTenantId,
+    reservation.target.groupId,
+  );
+  if (revision === null) return { kind: "not_authorized" };
+  if (await groupHasPendingSourceChange(trx, reservation.target.groupId)) {
+    return { kind: "unavailable" };
+  }
+  if (
+    revision.accessRevision !== expectedAccessRevision ||
+    revision.sourceCacheRevision !== expectedSourceCacheRevision
+  )
+    return { kind: "stale" };
+  const assignments = await targetAssignments(trx, reservation.target);
+  const primary = assignments?.[0];
+  if (primary === undefined) return { kind: "not_authorized" };
+  if (
+    primary.assignmentId !== reservation.assignmentId ||
+    primary.epoch !== reservation.assignmentEpoch
+  ) {
+    return { kind: "stale" };
+  }
+  const slot = await trx
+    .selectFrom("suggestion_slot_generations")
+    .select("generation")
+    .where("group_id", "=", reservation.target.groupId)
+    .where("target_key", "=", reservation.target.targetKey)
+    .executeTakeFirst();
+  if (slot?.generation !== reservation.generation) return { kind: "stale" };
+  await trx
+    .deleteFrom("group_suggestions")
+    .where("group_id", "=", reservation.target.groupId)
+    .where("target_key", "=", reservation.target.targetKey)
+    .execute();
+  const suggestionId = crypto.randomUUID();
+  await trx
+    .insertInto("group_suggestions")
+    .values({
+      id: suggestionId,
+      group_id: reservation.target.groupId,
+      assignment_id: primary.assignmentId,
+      target_key: reservation.target.targetKey,
+      text: candidate.text,
+      assignment_epoch: primary.epoch,
+      group_access_revision: expectedAccessRevision,
+      group_source_cache_revision: expectedSourceCacheRevision,
+    })
+    .execute();
+  await trx
+    .insertInto("suggestion_publications")
+    .values({
+      suggestion_id: suggestionId,
+      slot_generation: reservation.generation,
+      source_revision: reservation.target.sourceRevision,
+      context_revision: reservation.target.contextRevision,
+      memory_revision: reservation.target.memoryRevision,
+      model_revision: reservation.target.modelRevision,
+      prompt_revision: reservation.target.promptRevision,
+      reply_language: reservation.target.replyLanguage,
+    })
+    .execute();
+  for (const dependency of candidate.dependencies) {
+    await trx
+      .insertInto("suggestion_dependencies")
+      .values({
+        suggestion_id: suggestionId,
+        owner_tenant_id: dependency.ownerTenantId,
+        memory_id: dependency.memoryId,
+      })
+      .execute();
+  }
+  return {
+    kind: "published",
+    publicationId: suggestionId,
+    slotGeneration: reservation.generation,
+  };
 }
 
 async function publishedSnapshot(

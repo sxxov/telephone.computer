@@ -109,6 +109,26 @@ export const UploadObservationBody = type({
 
 export type UploadObservationBody = typeof UploadObservationBody.infer;
 
+// The caller validates the upload body first; source admission and hashing stay server-side.
+export function isOrdinaryOriginal(
+  member: r<UploadObservationBody["observations"][number]>,
+): member is Extract<
+  UploadObservationBody["observations"][number],
+  { kind: "message" }
+> {
+  return (
+    member.kind === "message" &&
+    member.source.chat.network === "whatsapp" &&
+    member.source.chat.realmId === undefined &&
+    member.source.partId !== undefined &&
+    !("revisionId" in member.source) &&
+    member.originalMessageAt !== null &&
+    member.observedAt !== null &&
+    member.originalMessageAt === member.sourceTimestamp &&
+    member.mediaHandle === undefined
+  );
+}
+
 export const IngestReceipt = type({
   "+": "reject",
   kind: "'received'",

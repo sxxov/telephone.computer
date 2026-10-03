@@ -106,11 +106,26 @@ interface CandidateAssignmentRow {
 }
 
 async function beforeCandidateDeadline<T>(
-  pending: r<Promise<T>>,
+  start: r<() => Promise<T>>,
   deadlineAtMs: number,
+  inFlight?: wr<Set<Promise<void>>>,
 ): Promise<T | typeof deadlineReached> {
   const remainingMs = deadlineAtMs - Date.now();
   if (remainingMs <= 0) return deadlineReached;
+  const completion = Promise.withResolvers<void>();
+  inFlight?.add(completion.promise);
+  const finish = (): void => {
+    inFlight?.delete(completion.promise);
+    completion.resolve();
+  };
+  let pending: Promise<T>;
+  try {
+    pending = start();
+  } catch (error: unknown) {
+    finish();
+    throw error;
+  }
+  void pending.then(finish, finish);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -343,6 +358,7 @@ export async function readGroupCandidateWindow(
   groupId: string,
   cursor: r<GroupCandidateCursor> | null = null,
   deadlineAtMs: number = Date.now() + DEFAULT_CANDIDATE_DEADLINE_MS,
+  inFlight?: wr<Set<Promise<void>>>,
 ): Promise<GroupCandidateResult> {
   const nowMs = Date.now();
   if (!Number.isFinite(deadlineAtMs) || deadlineAtMs <= nowMs) {
@@ -353,8 +369,9 @@ export async function readGroupCandidateWindow(
     nowMs + DEFAULT_CANDIDATE_DEADLINE_MS,
   );
   const scope = await beforeCandidateDeadline(
-    readScope(db, actor, groupId),
+    () => readScope(db, actor, groupId),
     deadline,
+    inFlight,
   );
   if (scope === deadlineReached) return { kind: "deadline" };
   if (scope === null) return { kind: "not_authorized" };
@@ -372,14 +389,16 @@ export async function readGroupCandidateWindow(
       return { kind: "access_changed" };
     }
     const previous = await beforeCandidateDeadline(
-      db
-        .selectFrom("chat_assignments")
-        .select("id")
-        .where("id", "=", cursor.afterAssignmentId)
-        .where("group_id", "=", groupId)
-        .where("active", "=", 1)
-        .executeTakeFirst(),
+      () =>
+        db
+          .selectFrom("chat_assignments")
+          .select("id")
+          .where("id", "=", cursor.afterAssignmentId)
+          .where("group_id", "=", groupId)
+          .where("active", "=", 1)
+          .executeTakeFirst(),
       deadline,
+      inFlight,
     );
     if (previous === deadlineReached) return { kind: "deadline" };
     if (previous === undefined) return { kind: "invalid_cursor" };
@@ -387,7 +406,8 @@ export async function readGroupCandidateWindow(
 
   const afterId = cursor?.afterAssignmentId ?? "";
   const summary = await beforeCandidateDeadline(
-    sql<{ total: number; ready: number; remaining: number }>`
+    () =>
+      sql<{ total: number; ready: number; remaining: number }>`
       SELECT COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN owner.active = 1 AND tenant.ready = 1
           AND chat.chat_key IS NOT NULL THEN 1 ELSE 0 END), 0) AS ready,
@@ -405,6 +425,7 @@ export async function readGroupCandidateWindow(
       WHERE assignment.group_id = ${groupId} AND assignment.active = 1
     `.execute(db),
     deadline,
+    inFlight,
   );
   if (summary === deadlineReached) return { kind: "deadline" };
   const counts = summary.rows[0];
@@ -412,7 +433,8 @@ export async function readGroupCandidateWindow(
     throw new Error("Candidate coverage query returned no row");
 
   const roster = await beforeCandidateDeadline(
-    sql<CandidateAssignmentRow>`
+    () =>
+      sql<CandidateAssignmentRow>`
       SELECT assignment.id, assignment.owner_tenant_id, assignment.epoch,
         owner.active AS owner_active, tenant.database_name,
         tenant.ready AS tenant_ready, chat.network, chat.account_id,
@@ -432,6 +454,7 @@ export async function readGroupCandidateWindow(
       LIMIT ${CANDIDATE_WINDOW_VISITS}
     `.execute(db),
     deadline,
+    inFlight,
   );
   if (roster === deadlineReached) return { kind: "deadline" };
 
@@ -468,7 +491,7 @@ export async function readGroupCandidateWindow(
         };
     try {
       observation = await beforeCandidateDeadline(
-        (async () => {
+        async () => {
           const tenantDb = await resolveTenant(
             assignment.owner_tenant_id,
             databaseName,
@@ -488,8 +511,9 @@ export async function readGroupCandidateWindow(
             kind: "page" as const,
             page: await readOwnerActiveMemories(tenantDb, chat, 1),
           };
-        })(),
+        },
         deadline,
+        inFlight,
       );
     } catch {
       unavailableChats++;
@@ -522,42 +546,45 @@ export async function readGroupCandidateWindow(
 
   for (const candidate of candidates) {
     const stillAssigned = await beforeCandidateDeadline(
-      db
-        .selectFrom("chat_assignments as assignment")
-        .innerJoin(
-          "memberships as owner",
-          "owner.group_id",
-          "assignment.group_id",
-        )
-        .innerJoin(
-          "tenants as tenant",
-          "tenant.tenant_id",
-          "assignment.owner_tenant_id",
-        )
-        .innerJoin(
-          "owner_chat_bindings as chat",
-          "chat.chat_key",
-          "assignment.chat_key",
-        )
-        .select("assignment.id")
-        .where("assignment.id", "=", candidate.assignmentId)
-        .where("assignment.group_id", "=", groupId)
-        .where("assignment.owner_tenant_id", "=", candidate.ownerTenantId)
-        .where("assignment.epoch", "=", candidate.assignmentEpoch)
-        .where("assignment.active", "=", 1)
-        .whereRef("owner.tenant_id", "=", "assignment.owner_tenant_id")
-        .where("owner.active", "=", 1)
-        .where("tenant.ready", "=", 1)
-        .whereRef("chat.owner_tenant_id", "=", "assignment.owner_tenant_id")
-        .executeTakeFirst(),
+      () =>
+        db
+          .selectFrom("chat_assignments as assignment")
+          .innerJoin(
+            "memberships as owner",
+            "owner.group_id",
+            "assignment.group_id",
+          )
+          .innerJoin(
+            "tenants as tenant",
+            "tenant.tenant_id",
+            "assignment.owner_tenant_id",
+          )
+          .innerJoin(
+            "owner_chat_bindings as chat",
+            "chat.chat_key",
+            "assignment.chat_key",
+          )
+          .select("assignment.id")
+          .where("assignment.id", "=", candidate.assignmentId)
+          .where("assignment.group_id", "=", groupId)
+          .where("assignment.owner_tenant_id", "=", candidate.ownerTenantId)
+          .where("assignment.epoch", "=", candidate.assignmentEpoch)
+          .where("assignment.active", "=", 1)
+          .whereRef("owner.tenant_id", "=", "assignment.owner_tenant_id")
+          .where("owner.active", "=", 1)
+          .where("tenant.ready", "=", 1)
+          .whereRef("chat.owner_tenant_id", "=", "assignment.owner_tenant_id")
+          .executeTakeFirst(),
       deadline,
+      inFlight,
     );
     if (stillAssigned === deadlineReached) return { kind: "deadline" };
     if (stillAssigned === undefined) return { kind: "access_changed" };
   }
   const current = await beforeCandidateDeadline(
-    readScope(db, actor, groupId),
+    () => readScope(db, actor, groupId),
     deadline,
+    inFlight,
   );
   if (current === deadlineReached) return { kind: "deadline" };
   if (current?.accessRevision !== scope.accessRevision) {

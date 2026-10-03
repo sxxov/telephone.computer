@@ -6,6 +6,7 @@ import {
   canonicalChatKey,
   sourcePartKey,
   type CanonicalChatRef,
+  type SourceMessageRef,
 } from "@telephone/contracts/source";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -15,11 +16,32 @@ import {
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { groupExplicitReplies } from "../../data/reply-groups";
+import { readCommonSuggestion, type CookieClient } from "../../data/control";
+import { DraftStore, type ComposerDraft } from "../../data/drafts";
+import type { SuggestionState } from "@telephone/contracts/suggestions";
+import { SuggestionSlot } from "./SuggestionSlot";
+import { Composer } from "../composer/Composer";
 
 interface RecentConversationProps {
   account: LinkedLocalAccount;
   chat: CanonicalChatRef;
   page: LocalRecentEventPage;
+  drafts: wr<DraftStore>;
+  activeGroupId: string | null;
+  suggestion?: {
+    client: CookieClient;
+    origin: string;
+    actorId: string;
+    sessionId: string;
+    groupId: string;
+    accessRevision: number;
+    ownerConnectionId: string;
+    source: SourceMessageRef;
+    batchId: string;
+    bodySha256: string;
+    subsetAfter: string;
+    subsetThrough: string;
+  };
   onClose(): void;
   onRefresh(): void;
   preparation?: {
@@ -31,12 +53,22 @@ interface RecentConversationProps {
     onUpload(): void;
     onCancel(): void;
   };
+  terminalRecovery?: { busy: boolean; status: string; onRecover(): void };
 }
 
 export function RecentConversation(props: r<RecentConversationProps>) {
   const [olderPage, setOlderPage] = useState<LocalRecentEventPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [draft, setDraft] = useState<ComposerDraft>(() =>
+    props.drafts.read(props.account.connection.connectionId, props.chat),
+  );
+  const [suggestion, setSuggestion] = useState<{
+    binding: string;
+    state: SuggestionState;
+  } | null>(null);
+  const [suggestionRefresh, setSuggestionRefresh] = useState(0);
+  const suggestionRun = useRef(0);
   const generation = useRef(0);
   const inFlight = useRef<number | null>(null);
   const [selection, setSelection] = useState({
@@ -82,6 +114,133 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     [chatKey, page],
   );
   const replies = useMemo(() => groupExplicitReplies(events), [events]);
+  const proposed = props.suggestion;
+  const visibleTarget =
+    proposed === undefined
+      ? undefined
+      : events.find(
+          (event: r<(typeof events)[number]>) =>
+            event.kind === "message" &&
+            sourcePartKey(event.source) === sourcePartKey(proposed.source) &&
+            event.source.revisionId === proposed.source.revisionId &&
+            event.generation === props.account.connection.generation,
+        );
+  const changedTarget =
+    proposed !== undefined &&
+    [...events, ...props.page.events].some(
+      (event: r<LocalConnectorEvent>) =>
+        event.kind === "message_changed" &&
+        event.source.messageId === proposed.source.messageId &&
+        canonicalChatKey(event.source.chat) ===
+          canonicalChatKey(proposed.source.chat) &&
+        (event.source.partId === undefined ||
+          event.source.partId === proposed.source.partId),
+    );
+  const suggestionBinding =
+    proposed === undefined ||
+    visibleTarget === undefined ||
+    changedTarget ||
+    props.activeGroupId !== proposed.groupId
+      ? null
+      : JSON.stringify([
+          proposed.actorId,
+          proposed.sessionId,
+          proposed.origin,
+          proposed.groupId,
+          proposed.accessRevision,
+          props.account.connection.connectionId,
+          props.account.connection.generation,
+          proposed.ownerConnectionId,
+          sourcePartKey(proposed.source),
+          proposed.source.revisionId ?? null,
+          proposed.batchId,
+          proposed.bodySha256,
+          proposed.subsetAfter,
+          proposed.subsetThrough,
+          visibleTarget.sequence,
+          visibleTarget.text,
+        ]);
+  const bindingRef = useRef(suggestionBinding);
+  bindingRef.current = suggestionBinding;
+
+  useEffect(() => {
+    setDraft(
+      props.drafts.selectGroup(
+        props.account.connection.connectionId,
+        props.chat,
+        props.activeGroupId,
+      ),
+    );
+  }, [
+    props.drafts,
+    props.account.connection.connectionId,
+    props.chat,
+    props.activeGroupId,
+  ]);
+
+  useEffect(() => {
+    const run = ++suggestionRun.current;
+    setSuggestion(null);
+    if (suggestionBinding === null || proposed === undefined) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const binding = suggestionBinding;
+    const request = {
+      groupId: proposed.groupId,
+      ownerConnectionId: proposed.ownerConnectionId,
+      source: proposed.source,
+    };
+    const current = (): boolean =>
+      !controller.signal.aborted &&
+      suggestionRun.current === run &&
+      bindingRef.current === binding;
+    void readCommonSuggestion(
+      proposed.client,
+      proposed.origin,
+      request,
+      controller.signal,
+      current,
+    )
+      .then(
+        (result: r<Awaited<ReturnType<typeof readCommonSuggestion>>>) => {
+          if (!current()) return;
+          const target = { groupId: request.groupId, source: request.source };
+          setSuggestion({
+            binding,
+            state:
+              result.kind === "ready"
+                ? {
+                    kind: "ready",
+                    target,
+                    suggestionId: result.suggestionId,
+                    text: result.text,
+                  }
+                : {
+                    kind: "unavailable",
+                    target,
+                    retryable: result.kind !== "not_authorized",
+                  },
+          });
+        },
+        () => {
+          if (current())
+            setSuggestion({
+              binding,
+              state: {
+                kind: "unavailable",
+                target: { groupId: request.groupId, source: request.source },
+                retryable: true,
+              },
+            });
+        },
+      )
+      .finally(() => clearTimeout(timer));
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      if (suggestionRun.current === run) suggestionRun.current++;
+    };
+  }, [suggestionBinding, suggestionRefresh, proposed?.client]);
 
   async function loadOlderPage(): Promise<void> {
     const cursor = page.nextOlderThan;
@@ -170,6 +329,26 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           )}
         </View>
       )}
+      {props.terminalRecovery !== undefined && (
+        <View>
+          <Pressable
+            accessibilityRole="button"
+            disabled={props.terminalRecovery.busy}
+            onPress={props.terminalRecovery.onRecover}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>
+              Check saved completion receipts
+            </Text>
+          </Pressable>
+          {props.preparation === undefined &&
+            props.terminalRecovery.status !== "" && (
+              <Text accessibilityLiveRegion="polite" style={styles.detail}>
+                {props.terminalRecovery.status}
+              </Text>
+            )}
+        </View>
+      )}
       {events.length === 0 && (
         <Text style={styles.detail}>
           No events for this chat on this local page.
@@ -220,9 +399,68 @@ export function RecentConversation(props: r<RecentConversationProps>) {
                 )}
               </View>
             )}
+            {suggestionBinding !== null &&
+              proposed !== undefined &&
+              sourcePartKey(event.source) === sourcePartKey(proposed.source) &&
+              event.source.revisionId === proposed.source.revisionId && (
+                <View>
+                  <SuggestionSlot
+                    state={
+                      suggestion?.binding === suggestionBinding
+                        ? suggestion.state
+                        : null
+                    }
+                    onAccept={(
+                      ready: r<Extract<SuggestionState, { kind: "ready" }>>,
+                    ) => {
+                      if (
+                        bindingRef.current !== suggestionBinding ||
+                        props.activeGroupId !== ready.target.groupId
+                      )
+                        return;
+                      const ticket = props.drafts.beginSuggestion(
+                        props.account.connection.connectionId,
+                        props.chat,
+                      );
+                      if (
+                        ticket === null ||
+                        ticket.groupId !== ready.target.groupId
+                      )
+                        return;
+                      const applied = props.drafts.applySuggestion(
+                        ticket,
+                        ready.text,
+                      );
+                      if (applied !== null) setDraft(applied);
+                    }}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() =>
+                      setSuggestionRefresh((value: number) => value + 1)
+                    }
+                    style={styles.action}
+                  >
+                    <Text style={styles.actionText}>Refresh suggestion</Text>
+                  </Pressable>
+                </View>
+              )}
           </View>
         );
       })}
+      <Composer
+        text={draft.text}
+        onChangeText={(text: string) =>
+          setDraft(
+            props.drafts.setText(
+              props.account.connection.connectionId,
+              props.chat,
+              text,
+            ),
+          )
+        }
+        onSend={null}
+      />
       {page.nextOlderThan !== undefined && (
         <Pressable
           accessibilityRole="button"

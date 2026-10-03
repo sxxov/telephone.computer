@@ -245,7 +245,9 @@ function localQuery(overrides: r<Partial<LocalQuery>> = {}): LocalQuery {
   });
 }
 
-function localResult(query: r<LocalQuery>): LocalOwnerContextResult {
+function localResult(
+  query: r<LocalQuery>,
+): Extract<LocalOwnerContextResult, { kind: "ids"; status: "ok" }> {
   if (query.kind !== "ids") throw new Error("Test query must request IDs");
   return {
     version: 1,
@@ -293,6 +295,7 @@ beforeEach(async () => {
     workerOrigin: fixture.origin,
     wssPath: "/upload",
     scratchDirectory,
+    bindHost: "127.0.0.1",
     tlsCertPath,
     tlsKeyPath,
     port,
@@ -641,10 +644,23 @@ test("worker TLS context round trip owns one exact partial result without upload
   expect(authorization?.body.requestEnvelopeBytes).toBeLessThanOrEqual(
     MAX_CONTEXT_CALL_BYTES,
   );
-  sendResult(connection, call, query);
-  await expect(operation).resolves.toMatchObject({
+  const validatedResult = localResult(call.query);
+  sendResult(connection, call, call.query, { result: validatedResult });
+  expect(await operation).toEqual({
     kind: "local_partial",
-    result: { coverage: "local_partial", status: "ok" },
+    result: validatedResult,
+    proof: {
+      grantId: call.grantId,
+      socketId: call.socketId,
+      callId: call.callId,
+      ordinal: call.ordinal,
+      requestDigest: createHash("sha256")
+        .update(JSON.stringify(call.query))
+        .digest("hex"),
+      resultDigest: createHash("sha256")
+        .update(JSON.stringify(validatedResult))
+        .digest("hex"),
+    },
   });
   expect(fixture.calls.map((entry: r<RpcCall>) => entry.path)).toContain(
     "context-recheck",

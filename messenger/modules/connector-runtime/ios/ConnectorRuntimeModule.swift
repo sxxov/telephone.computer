@@ -191,6 +191,31 @@ public class ConnectorRuntimeModule: Module {
       try runtime.recordPaidChatUploadResult(connectionId, generation: generation, encodedScope: scope, batchID: batchId, bodySHA256: bodySha256, encodedTransport: transport, encodedResult: result)
     }
 
+    AsyncFunction("listPendingPaidChatTerminals") {
+      (connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, afterBatchId: String, limit: Int) async throws -> String in
+      let runtime = try self.runtimeQueue.sync {
+        guard let runtime = self.runtimes["whatsapp"] else {
+          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+        }
+        return runtime
+      }
+      var nativeError: NSError?
+      let result = runtime.listPendingPaidChatTerminals(connectionId, generation: generation, controlOrigin: controlOrigin, actorID: actorId, installationID: installationId, afterBatchID: afterBatchId, limit: limit, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
+    }
+
+    AsyncFunction("recordPaidChatTerminal") {
+      (connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, lookup: String, terminal: String) async throws in
+      let runtime = try self.runtimeQueue.sync {
+        guard let runtime = self.runtimes["whatsapp"] else {
+          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+        }
+        return runtime
+      }
+      try runtime.recordPaidChatTerminal(connectionId, generation: generation, controlOrigin: controlOrigin, actorID: actorId, installationID: installationId, encodedLookup: lookup, encodedTerminal: terminal)
+    }
+
     AsyncFunction("listLinkedAccounts") {
       (
         network: String, connectionId: String, generation: String,

@@ -39,6 +39,24 @@ interface ConnectorRuntimeNative {
     transport: string,
     result: string,
   ): Promise<void>;
+  listPendingPaidChatTerminals(
+    connectionId: string,
+    generation: string,
+    controlOrigin: string,
+    actorId: string,
+    installationId: string,
+    afterBatchId: string,
+    limit: number,
+  ): Promise<string>;
+  recordPaidChatTerminal(
+    connectionId: string,
+    generation: string,
+    controlOrigin: string,
+    actorId: string,
+    installationId: string,
+    lookup: string,
+    terminal: string,
+  ): Promise<void>;
   readEvents(
     network: string,
     connectionId: string,

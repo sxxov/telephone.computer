@@ -13,6 +13,7 @@ import {
   IngestServerFrame,
   StageDeclaration,
   UploadObservationBody,
+  isOrdinaryOriginal,
   type IngestLease,
   type IngestDenial,
   type IngestSocketGrant,
@@ -23,6 +24,7 @@ import {
   canonicalChatKey,
   OpaqueId,
   SafeNonnegativeRevision,
+  type SourceMessageRef,
 } from "@telephone/contracts/source";
 
 import {
@@ -31,6 +33,8 @@ import {
   type LinkedLocalAccount,
   readPaidChatUpload,
   recordPaidChatUploadResult,
+  recordPaidChatTerminal,
+  listPendingPaidChatTerminals,
 } from "../connectors/runtime";
 import {
   readControlMe,
@@ -39,8 +43,11 @@ import {
   type CookieClient,
   reservePaidChatUpload,
   issuePaidChatUploadTicket,
+  lookupIngestTerminal,
 } from "./control";
 import { getInstallationId } from "./installation";
+import { startOwnerContextResponder } from "./context";
+import { LookupIngestTerminal } from "@telephone/contracts/observed-work";
 
 export interface PaidChatUploadRecovery {
   identity: string;
@@ -54,10 +61,13 @@ export interface PaidChatUploadRecovery {
 
 export type PaidChatUploadResult =
   | {
-      kind: "received";
+      kind: "received" | "committed";
       subsetThrough: string;
       pending: number;
       deferred: number;
+      selectedTarget: SourceMessageRef | null;
+      batchId: string;
+      bodySha256: string;
     }
   | { kind: "empty" | "unreplayable"; pending: number; deferred: number }
   | IngestDenial
@@ -163,6 +173,13 @@ export async function uploadPaidChat(
   const active: { socket: WebSocket | null; grant: IngestSocketGrant | null } =
     { socket: null, grant: null };
   let socketDeadline = 0;
+  const connection = {
+    version: 1,
+    network: "whatsapp",
+    connectionId: preparation.connectionId,
+    generation: preparation.generation,
+  } as const;
+  let responder: Promise<void> | null = null;
 
   let queued: IngestServerFrame | null = null;
   let failed = false;
@@ -230,6 +247,10 @@ export async function uploadPaidChat(
   );
   const work = (async (): Promise<PaidChatUploadResult> => {
     check();
+    const installationId = await getInstallationId();
+    check();
+    if (installationId !== local.installationId)
+      throw new Error("Upload installation changed");
     const request = {
       operationId: recovery.reservationOperationId,
       registrationId: scope.registrationId,
@@ -286,6 +307,17 @@ export async function uploadPaidChat(
     }
     if (performance.now() >= recovery.reservationDeadline)
       throw new Error("Reservation expired");
+    responder = startOwnerContextResponder(
+      client,
+      {
+        controlOrigin: local.controlOrigin,
+        reservation: reserved,
+        reservationOperationId: recovery.reservationOperationId,
+        account: { connection, accountId: local.accountId },
+      },
+      controller.signal,
+      current,
+    ).catch(() => {});
     const ticket = await issuePaidChatUploadTicket(
       client,
       local.controlOrigin,
@@ -407,12 +439,6 @@ export async function uploadPaidChat(
       leaseGeneration: acquired.lease.generation,
       workerFence: active.grant.workerFence,
     });
-    const connection = {
-      version: 1,
-      network: "whatsapp",
-      connectionId: preparation.connectionId,
-      generation: preparation.generation,
-    } as const;
     const native = await readPaidChatUpload(
       connection,
       preparation,
@@ -474,6 +500,11 @@ export async function uploadPaidChat(
       performance.now() >= recovery.leaseDeadline
     )
       throw new Error("Native upload digest or lease mismatch");
+    const selected = body.observations.find(isOrdinaryOriginal);
+    const selectedTarget =
+      selected === undefined
+        ? null
+        : { ...selected.source, chat: { ...selected.source.chat } };
     const declaration = StageDeclaration.assert({
       version: 1,
       kind: "declare",
@@ -576,11 +607,80 @@ export async function uploadPaidChat(
       { kind: "received" },
     );
     check();
+    const lookup = LookupIngestTerminal.assert({
+      registrationId: scope.registrationId,
+      sourceLinkId: scope.sourceLinkId,
+      ownerConnectionId: scope.ownerConnectionId,
+      localConnectionId: scope.connectionId,
+      connectionGeneration: scope.connectionGeneration,
+      linkEpoch: scope.linkEpoch,
+      batchId: native.batchId,
+      windowId: native.windowId,
+      windowIdentityDigest: native.windowIdentityDigest,
+      bodySha256: native.bodySha256,
+    });
+    const terminalDeadline = Math.min(
+      performance.now() + 30_000,
+      recovery.reservationDeadline,
+    );
+    for (
+      let attempt = 0;
+      attempt < 10 && current() && performance.now() < terminalDeadline;
+      attempt++
+    ) {
+      const result = await lookupIngestTerminal(
+        client,
+        local.controlOrigin,
+        lookup,
+        controller.signal,
+        () => current() && performance.now() < terminalDeadline,
+      );
+      check();
+      if (result.kind === "committed") {
+        await recordPaidChatTerminal(
+          connection,
+          {
+            controlOrigin: local.controlOrigin,
+            actorId: scope.actorId,
+            installationId,
+          },
+          lookup,
+          result,
+        );
+        check();
+        return {
+          kind: "committed",
+          subsetThrough: native.subsetThrough,
+          pending: native.pending,
+          deferred: native.deferred,
+          selectedTarget,
+          batchId: native.batchId,
+          bodySha256: native.bodySha256,
+        };
+      }
+      if (result.kind !== "pending") break;
+      await new Promise<void>((resolve: r<() => void>) => {
+        const finish = (): void => {
+          clearTimeout(delay);
+          controller.signal.removeEventListener("abort", finish);
+          resolve();
+        };
+        const delay = setTimeout(
+          finish,
+          Math.max(1, Math.min(1500, terminalDeadline - performance.now())),
+        );
+        controller.signal.addEventListener("abort", finish, { once: true });
+        if (controller.signal.aborted) finish();
+      });
+    }
     return {
       kind: "received",
       subsetThrough: native.subsetThrough,
       pending: native.pending,
       deferred: native.deferred,
+      selectedTarget,
+      batchId: native.batchId,
+      bodySha256: native.bodySha256,
     };
   })();
   try {
@@ -619,8 +719,69 @@ export async function uploadPaidChat(
         active.socket = null;
         active.grant = null;
         controller.abort("finished");
+        await work.catch(() => {});
+        if (responder !== null) await responder;
       }
     }
+  }
+}
+
+export async function recoverPaidChatTerminals(
+  client: r<CookieClient>,
+  origin: string,
+  actorId: string,
+  account: r<LinkedLocalAccount>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<{ recorded: number; pending: number }> {
+  const controller = new AbortController();
+  const abort = (): void => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) abort();
+  const deadline = performance.now() + 30_000;
+  const timer = setTimeout(abort, 30_000);
+  const current = (): boolean =>
+    !controller.signal.aborted && isCurrent() && performance.now() < deadline;
+  const check = (): void => {
+    if (!current()) throw new Error("Terminal recovery cancelled");
+  };
+  let recorded = 0;
+  try {
+    check();
+    const installationId = await getInstallationId();
+    check();
+    const me = await readControlMe(client, origin, controller.signal, current);
+    check();
+    if (me?.id !== actorId) throw new Error("Terminal recovery actor changed");
+    const scope = { controlOrigin: origin, actorId, installationId };
+    const items = await listPendingPaidChatTerminals(
+      account.connection,
+      scope,
+      "",
+      10,
+    );
+    check();
+    for (const lookup of items) {
+      check();
+      const result = await lookupIngestTerminal(
+        client,
+        origin,
+        lookup,
+        controller.signal,
+        current,
+      );
+      check();
+      if (result.kind === "committed") {
+        await recordPaidChatTerminal(account.connection, scope, lookup, result);
+        check();
+        recorded++;
+      }
+    }
+    return { recorded, pending: items.length - recorded };
+  } finally {
+    controller.abort();
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
   }
 }
 

@@ -53,8 +53,8 @@ func TestPaidChatUploadMigrationPreservesPreparationAndAddsBoundedReplayMetadata
 		t.Fatalf("connection identity changed: %q", store.ConnectionID())
 	}
 	var latest int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&latest); err != nil || latest != 13 {
-		t.Fatalf("migrated schema version=%d, %v; want 13", latest, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&latest); err != nil || latest != 14 {
+		t.Fatalf("migrated schema version=%d, %v; want 14", latest, err)
 	}
 	if rows := readLegacyRows(t, ctx, db); rows != legacyRows {
 		t.Fatalf("owner-local history changed during migration\nbefore: %+v\nafter:  %+v", legacyRows, rows)
@@ -67,6 +67,128 @@ func TestPaidChatUploadMigrationPreservesPreparationAndAddsBoundedReplayMetadata
 		t.Fatalf("new upload disposition=%+v, %v; want NULL for existing member", uploadDisposition, err)
 	}
 	assertPaidUploadSchema(t, ctx, db, scopeID, window.ID)
+}
+
+func TestPaidChatTerminalMigrationPreservesPendingUploadAndMakesAcceptanceImmutable(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "paid-chat-terminal-migration.db")
+	db, err := sql.Open("sqlite3", path+"?_foreign_keys=on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer func() { _ = db.Close() }()
+	createNativeBaseForUpgradeTest(t, ctx, db)
+	wrapper, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wrapper.Child("local_schema_version", localUpgrades[:13], nil).Upgrade(ctx); err != nil {
+		t.Fatalf("apply actual embedded upgrades 001-013: %v", err)
+	}
+	seedSchemaEightRows(t, ctx, db)
+	store := &Store{db: db, connectionID: legacyConnectionID}
+	window, err := store.OpenUploadWindow(ctx, "whatsapp", "account-a", 0)
+	if err != nil || window == nil {
+		t.Fatalf("create v13 upload window: window=%+v err=%v", window, err)
+	}
+	scopeID, err := insertPaidPreparationFixture(ctx, db, window.ID)
+	if err != nil {
+		t.Fatalf("seed v13 paid preparation: %v", err)
+	}
+	const batchID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	const batchInsert = `INSERT INTO local_paid_upload_batch(batch_id,scope_id,window_id,subset_after,subset_through,encoder_version,
+		connection_generation,session_id,reservation_id,worker_fence,lease_id,lease_generation,body_sha256,body_bytes,observation_count,state)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'received')`
+	if _, err := db.ExecContext(ctx, batchInsert, batchID, scopeID, window.ID, int64(0), int64(3), 1,
+		legacyConnectionID, "session-retained", "reservation-retained", int64(7), "lease-retained", int64(2), legacyDigest, int64(64), int64(1)); err != nil {
+		t.Fatalf("seed pending historical upload obligation: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO local_paid_upload_member(batch_id,sequence,kind,event_id) VALUES(?,3,'event','legacy-event-a')`, batchID); err != nil {
+		t.Fatalf("seed uploaded member identity: %v", err)
+	}
+	before := readPaidBatchMetadata(t, ctx, db, batchID)
+	if err := wrapper.Child("local_schema_version", localUpgrades, nil).Upgrade(ctx); err != nil {
+		t.Fatalf("apply migration 014 to existing v13 upload: %v", err)
+	}
+	if got := readPaidBatchMetadata(t, ctx, db, batchID); !reflect.DeepEqual(got, before) {
+		t.Fatalf("migration 014 changed existing upload obligation\nbefore: %+v\nafter:  %+v", before, got)
+	}
+	assertPaidTerminalSchema(t, ctx, db, batchID)
+}
+
+func readPaidBatchMetadata(t *testing.T, ctx context.Context, db *sql.DB, batchID string) []map[string]any {
+	t.Helper()
+	var rows *sql.Rows
+	var err error
+	rows, err = db.QueryContext(ctx, `SELECT * FROM local_paid_upload_batch WHERE batch_id=?`, batchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows.Next() {
+		t.Fatalf("upload batch %q missing: %v", batchID, rows.Err())
+	}
+	values := make([]any, len(columns))
+	pointers := make([]any, len(columns))
+	for index := range values {
+		pointers[index] = &values[index]
+	}
+	if err := rows.Scan(pointers...); err != nil {
+		t.Fatal(err)
+	}
+	row := make(map[string]any, len(columns))
+	for index, column := range columns {
+		row[column] = values[index]
+	}
+	if rows.Next() {
+		t.Fatalf("duplicate batch %q", batchID)
+	}
+	return []map[string]any{row}
+}
+
+func assertPaidTerminalSchema(t *testing.T, ctx context.Context, db *sql.DB, batchID string) {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `PRAGMA table_info(local_paid_upload_terminal)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var columns []string
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, declaredType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &declaredType, &notNull, &defaultValue, &primaryKey); err != nil {
+			rows.Close()
+			t.Fatal(err)
+		}
+		columns = append(columns, name)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"batch_id", "lookup_binding", "upload_binding", "member_binding", "terminal_payload", "acceptance_id", "acceptance_digest"}
+	if !reflect.DeepEqual(columns, want) {
+		t.Fatalf("terminal columns=%v, want %v", columns, want)
+	}
+	var foreignParent string
+	if err := db.QueryRowContext(ctx, `SELECT "table" FROM pragma_foreign_key_list('local_paid_upload_terminal') WHERE "from"='batch_id'`).Scan(&foreignParent); err != nil || foreignParent != "local_paid_upload_batch" {
+		t.Fatalf("terminal batch parent=%q, %v", foreignParent, err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO local_paid_upload_terminal
+		(batch_id,lookup_binding,upload_binding,member_binding,terminal_payload,acceptance_id,acceptance_digest)
+		VALUES(?,x'01',x'02',x'03','{}',?,?)`, batchID,
+		"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+		"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"); err != nil {
+		t.Fatalf("insert exact accepted metadata: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE local_paid_upload_terminal SET terminal_payload='{}' WHERE batch_id=?`, batchID); err == nil {
+		t.Fatal("accepted terminal history update was allowed")
+	}
 }
 
 func insertPaidPreparationFixture(ctx context.Context, db *sql.DB, windowID int64) (int64, error) {

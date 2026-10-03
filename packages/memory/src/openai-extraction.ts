@@ -382,6 +382,7 @@ export async function extractOpenAIMemory(
   packet: r<MemoryExtractionPacket>,
   apiKey: string,
   request: r<OpenAIRequest> = fetch,
+  inFlight?: wr<Set<Promise<void>>>,
 ): Promise<OpenAIMemoryExtractionResult> {
   const built = buildOpenAIMemoryRequest(packet);
   if (built.kind !== "ready")
@@ -390,8 +391,26 @@ export async function extractOpenAIMemory(
     return { kind: "invalid_configuration", usage: { kind: "not_requested" } };
 
   const controller = new AbortController();
+  const completion = Promise.withResolvers<void>();
+  inFlight?.add(completion.promise);
   let deadlineHit = false;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let body: ReadableStream<Uint8Array> | null = null;
+  let cancellation: Promise<void> | null = null;
+  const cancelOwnedBody = (): void => {
+    if (cancellation !== null) return;
+    const capturedReader = reader;
+    const capturedBody = body;
+    if (capturedReader === null && capturedBody === null) return;
+    cancellation = Promise.resolve().then(async (): Promise<void> => {
+      try {
+        if (capturedReader !== null) await capturedReader.cancel();
+        else await capturedBody?.cancel();
+      } catch {
+        // Cancellation failure remains content-free; actual exchange still drains.
+      }
+    });
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutResult = {
     kind: "deadline_exceeded",
@@ -402,7 +421,7 @@ export async function extractOpenAIMemory(
       timer = setTimeout(() => {
         deadlineHit = true;
         controller.abort();
-        if (reader !== null) void reader.cancel().catch(() => {});
+        cancelOwnedBody();
         resolve(timeoutResult);
       }, EXTRACTION_DEADLINE_MS);
     },
@@ -420,12 +439,13 @@ export async function extractOpenAIMemory(
         cache: "no-store",
         signal: controller.signal,
       });
+      body = response.body;
       if (deadlineHit) {
-        if (response.body !== null) void response.body.cancel().catch(() => {});
+        cancelOwnedBody();
         return { kind: "deadline_exceeded", usage: { kind: "unknown" } };
       }
       if (response.status !== 200) {
-        if (response.body !== null) void response.body.cancel().catch(() => {});
+        cancelOwnedBody();
         return {
           kind: "http_error",
           status: response.status,
@@ -444,7 +464,7 @@ export async function extractOpenAIMemory(
         if (part.done) break;
         if (part.value.byteLength > MAX_EXTRACTION_RESPONSE_BYTES - total) {
           controller.abort();
-          void reader.cancel().catch(() => {});
+          cancelOwnedBody();
           return { kind: "response_too_large", usage: { kind: "unknown" } };
         }
         bytes.set(part.value, total);
@@ -462,16 +482,25 @@ export async function extractOpenAIMemory(
       }
       return parseOpenAIMemoryResponse(proposed, built.job);
     } catch {
+      cancelOwnedBody();
       return {
         kind: deadlineHit ? "deadline_exceeded" : "transport_error",
         usage: { kind: "unknown" },
       };
     } finally {
+      if (cancellation !== null) await cancellation;
       if (reader !== null) reader.releaseLock();
     }
   };
+  // Register before dispatch; deadline results do not relinquish the exchange.
+  const actual = exchange();
+  const finish = (): void => {
+    inFlight?.delete(completion.promise);
+    completion.resolve();
+  };
+  void actual.then(finish, finish);
   try {
-    return await Promise.race([exchange(), deadline]);
+    return await Promise.race([actual, deadline]);
   } finally {
     clearTimeout(timer);
   }

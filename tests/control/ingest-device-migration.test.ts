@@ -172,6 +172,7 @@ test("migration 008 adds ingest devices without changing existing control rows a
       "012-ingest-reservations",
       "013-source-cache-revision",
       "014-context-read-grants",
+      "015-observed-work-saga",
     ],
   );
   expect(await db.selectFrom("ingest_devices").selectAll().execute()).toEqual(

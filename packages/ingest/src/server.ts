@@ -49,6 +49,9 @@ import {
   firstOriginalIdentity,
   firstOriginalSemanticDigest,
 } from "../../storage/src/source-original-identity.js";
+import { processObservedWork } from "./observed-work.js";
+import type { OpenAIRequest } from "../../suggest/src/openai-responses.js";
+import { MAX_OBSERVED_STEP_BYTES } from "@telephone/contracts/observed-work";
 
 export type IngestRequest = (
   url: string,
@@ -94,6 +97,7 @@ export type ContextOwnedResult =
   | {
       kind: "local_partial";
       result: Extract<LocalOwnerContextResult, { status: "ok" }>;
+      proof: import("../../storage/src/observed-work.js").ObservedContextProof;
     }
   | { kind: "unavailable" | "cancelled" };
 
@@ -145,6 +149,7 @@ async function readJSON(
 export function createIngestServer(
   config: r<IngestConfig>,
   request: r<IngestRequest>,
+  providerRequest: r<OpenAIRequest> = fetch,
 ) {
   const fixed = { ...config, resource: { ...config.resource } };
   const resourcePayload = ingestResourceKey(fixed.resource);
@@ -153,6 +158,7 @@ export function createIngestServer(
   let closeFailure: Error | null = null;
   let closing: Promise<void> | null = null;
   const sourceTasks = new Map<string, Promise<void>>();
+  const providerTasks = new Set<Promise<void>>();
   let db: Database | null = null;
   let scratch: AuthenticatedScratch | null = null;
   let activation: IngestActivation | null = null;
@@ -173,67 +179,7 @@ export function createIngestServer(
   const rpc = async (
     path: string,
     body: re<Record<string, unknown>>,
-  ): Promise<unknown> => {
-    const encoded = JSON.stringify(body);
-    if (
-      Buffer.byteLength(encoded, "utf8") >
-      (path === "received"
-        ? MAX_RECEIVED_METADATA_BYTES
-        : path === "source-original"
-          ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
-          : 32768)
-    )
-      throw new Error("Ingest control metadata exceeds limit");
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const work = async (): Promise<unknown> => {
-      const response = await request(
-        `${fixed.controlOrigin}/internal/ingest/${path}`,
-        {
-          method: "POST",
-          redirect: "error",
-          cache: "no-store",
-          signal: controller.signal,
-          headers: {
-            Authorization: `Bearer ${fixed.credential}`,
-            "Content-Type": "application/json",
-          },
-          body: encoded,
-        },
-      );
-      if (
-        response.status !== 200 &&
-        !(
-          (path === "received" || path === "source-original") &&
-          response.status === 403
-        )
-      )
-        return { kind: "reservation_unavailable" };
-      const decoded = await readJSON(
-        response,
-        path === "source-original" ? MAX_SOURCE_ORIGINAL_RESULT_BYTES : 32768,
-      );
-      return response.status === 403 ? IngestDenial.assert(decoded) : decoded;
-    };
-    try {
-      return await Promise.race([
-        work(),
-        new Promise<never>(
-          (
-            _resolve: r<(value: never) => void>,
-            reject: r<(reason: unknown) => void>,
-          ) => {
-            timer = setTimeout(() => {
-              controller.abort();
-              reject(new Error("Ingest control RPC expired"));
-            }, 5000);
-          },
-        ),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  ): Promise<unknown> => contextRPC(path, body, performance.now() + 5000);
 
   const matchesActivation = (grant: r<IngestSocketGrant>): boolean =>
     activation !== null &&
@@ -422,7 +368,11 @@ export function createIngestServer(
             result.semanticDigest !== semanticDigest
           )
             return;
-          if (result.kind === "source_pending") return;
+          if (
+            result.kind === "source_pending" ||
+            result.kind === "source_rejected"
+          )
+            return;
           if (
             result.kind === "historical_admitted" ||
             result.kind === "historical_replay"
@@ -434,6 +384,92 @@ export function createIngestServer(
               return;
           }
         }
+        if (fixed.openAIKey === undefined) return;
+        const eligibleMemberIndices: number[] = [];
+        for (const [index, member] of body.observations.entries())
+          if (
+            firstOriginalSemanticDigest(
+              manifest.grant.scope.ownerConnectionId,
+              member,
+            ) !== null
+          )
+            eligibleMemberIndices.push(index);
+        const memberIndex = eligibleMemberIndices[0];
+        const member =
+          memberIndex === undefined
+            ? undefined
+            : body.observations[memberIndex];
+        if (member === undefined) return;
+        const current = (): boolean =>
+          !closed &&
+          performance.now() < deadline &&
+          captured.leaseRemaining(
+            manifest.grant,
+            manifest.declaration.leaseId,
+            manifest.declaration.leaseGeneration,
+            socketDeadline,
+          ) > 0;
+        const readyUntil = Math.min(deadline, performance.now() + 5000);
+        let selection: ContextSocketSelection | null = null;
+        while (current() && performance.now() < readyUntil) {
+          for (const socket of contextSockets.values()) {
+            if (
+              socket.data.purpose === "context" &&
+              !socket.data.ending &&
+              receivedScopeKey(socket.data.grant.scope) ===
+                receivedScopeKey(manifest.grant.scope)
+            ) {
+              selection = {
+                grantId: socket.data.grant.grantId,
+                socketId: socket.data.grant.socketId,
+                scope: socket.data.grant.scope,
+              };
+              break;
+            }
+          }
+          if (selection !== null) break;
+          await new Promise<void>((resolve: r<() => void>) =>
+            setTimeout(resolve, 10),
+          );
+        }
+        if (selection === null || !current()) return;
+        const selected = selection;
+        const controller = new AbortController();
+        await processObservedWork(
+          { manifest, body, eligibleMemberIndices, deadline },
+          fixed.openAIKey,
+          providerRequest,
+          providerTasks,
+          async (
+            step: r<
+              import("@telephone/contracts/observed-work").ObservedWorkStep
+            >,
+          ) =>
+            contextRPC(
+              "observed-work",
+              step,
+              Math.min(deadline, performance.now() + 5000),
+            ),
+          async (): Promise<ContextOwnedResult> => {
+            if (!current()) return { kind: "unavailable" };
+            const result = await requestOwnerContext(
+              selected,
+              LocalOwnerContextQuery.assert({
+                version: 1,
+                kind: "ids",
+                connectionId: manifest.grant.scope.connectionId,
+                generation: manifest.grant.scope.connectionGeneration,
+                accountId: manifest.grant.scope.chat.accountId,
+                chat: manifest.grant.scope.chat,
+                throughSequence: null,
+                sources: [member.source],
+              }),
+              controller.signal,
+            );
+            return current() ? result : { kind: "unavailable" };
+          },
+          current,
+        );
       } catch {
         console.error("Ingest source admission failed");
       } finally {
@@ -455,8 +491,19 @@ export function createIngestServer(
     signal?: r<AbortSignal>,
     owned?: wr<Set<Promise<void>>>,
   ): Promise<unknown> => {
+    if (closed) throw new Error("Ingest control closed");
     const encoded = JSON.stringify(body);
-    if (Buffer.byteLength(encoded, "utf8") > 4096)
+    const requestLimit =
+      path === "observed-work"
+        ? MAX_OBSERVED_STEP_BYTES
+        : path === "received"
+          ? MAX_RECEIVED_METADATA_BYTES
+          : path === "source-original"
+            ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+            : path.startsWith("context-")
+              ? 4096
+              : 32768;
+    if (Buffer.byteLength(encoded, "utf8") > requestLimit)
       throw new Error("Context control metadata exceeds limit");
     const drain = Promise.withResolvers<void>();
     contextTasks.add(drain.promise);
@@ -475,7 +522,7 @@ export function createIngestServer(
         if (controller.signal.aborted || performance.now() >= deadline)
           throw new Error("Context control expired");
         const response = await request(
-          `${fixed.controlOrigin}/internal/ingest/context-${path}`,
+          `${fixed.controlOrigin}/internal/ingest/${path}`,
           {
             method: "POST",
             redirect: "error",
@@ -490,7 +537,17 @@ export function createIngestServer(
         );
         reader = response.body?.getReader();
         if (reader === undefined) throw new Error("Missing context metadata");
-        const bytes = new Uint8Array(16384);
+        const responseLimit =
+          path === "observed-work"
+            ? body.kind === "prior_heads"
+              ? 256 * 1024
+              : 4096
+            : path === "source-original"
+              ? MAX_SOURCE_ORIGINAL_RESULT_BYTES
+              : path.startsWith("context-")
+                ? 16384
+                : 32768;
+        const bytes = new Uint8Array(responseLimit);
         let length = 0;
         while (true) {
           if (controller.signal.aborted || performance.now() >= deadline)
@@ -583,7 +640,7 @@ export function createIngestServer(
     state.shutdown = (async (): Promise<void> => {
       try {
         await contextRPC(
-          "close",
+          "context-close",
           {
             kind: "close_socket",
             grantId: state.grant.grantId,
@@ -703,7 +760,7 @@ export function createIngestServer(
       const socketStart = performance.now();
       const socketAuthority = ContextSocketAuthority.or(IngestDenial).assert(
         await contextRPC(
-          "socket",
+          "context-socket",
           { grantId: identity.grantId, socketId: identity.socketId },
           pending.deadline,
           pending.controller.signal,
@@ -746,7 +803,7 @@ export function createIngestServer(
       const authorizationStart = performance.now();
       const authorization = ContextCallAuthorization.or(IngestDenial).assert(
         await contextRPC(
-          "call",
+          "context-call",
           { ...identity, requestEnvelopeBytes },
           pending.deadline,
           pending.controller.signal,
@@ -791,7 +848,7 @@ export function createIngestServer(
       const settleStart = performance.now();
       const settlement = ContextCallSettlement.or(IngestDenial).assert(
         await contextRPC(
-          "recheck",
+          "context-recheck",
           { ...identity, ordinal: pending.ordinal },
           pending.deadline,
           pending.controller.signal,
@@ -813,7 +870,18 @@ export function createIngestServer(
       );
       if (!current()) return { kind: "unavailable" };
       accepted = true;
-      return { kind: "local_partial", result };
+      return {
+        kind: "local_partial",
+        result,
+        proof: {
+          ...identity,
+          ordinal: pending.ordinal,
+          requestDigest: pending.requestDigest,
+          resultDigest: createHash("sha256")
+            .update(JSON.stringify(result))
+            .digest("hex"),
+        },
+      };
     } catch {
       return { kind: signal.aborted ? "cancelled" : "unavailable" };
     } finally {
@@ -840,7 +908,7 @@ export function createIngestServer(
   };
 
   const server = Bun.serve<SocketState>({
-    hostname: "0.0.0.0",
+    hostname: fixed.bindHost,
     port: fixed.port,
     tls: { cert: Bun.file(fixed.tlsCertPath), key: Bun.file(fixed.tlsKeyPath) },
     async fetch(
@@ -924,7 +992,7 @@ export function createIngestServer(
           const before = performance.now();
           const authority = ContextSocketAuthority.or(IngestDenial).assert(
             await contextRPC(
-              "redeem",
+              "context-redeem",
               { ticket: authorization.slice(7) },
               Math.min(before + MAX_CONTEXT_CALL_MS, reservationDeadline),
             ),
@@ -958,7 +1026,7 @@ export function createIngestServer(
             })
           ) {
             await contextRPC(
-              "close",
+              "context-close",
               {
                 kind: "close_socket",
                 grantId: authority.grant.grantId,
@@ -1284,6 +1352,8 @@ export function createIngestServer(
     }
     const drain = async (): Promise<void> => {
       await Promise.allSettled([...sourceTasks.values(), ...contextRequests]);
+      while (providerTasks.size !== 0)
+        await Promise.allSettled([...providerTasks]);
       while (contextTasks.size !== 0)
         await Promise.allSettled([...contextTasks]);
       await listenerStop;

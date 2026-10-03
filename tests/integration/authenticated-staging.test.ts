@@ -472,6 +472,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     INGEST_RESOURCE_GENERATION: String(resource.resourceGeneration),
     INGEST_WORKER_CREDENTIAL: credential,
     INGEST_CONTROL_ORIGIN: controlOrigin,
+    INGEST_BIND_HOST: "127.0.0.1",
     INGEST_ORIGIN: workerOrigin,
     INGEST_WSS_PATH: "/upload",
     INGEST_SCRATCH_DIRECTORY: scratchDirectory,
@@ -719,7 +720,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     ])
     .where("paid_groups.id", "=", created.groupId)
     .executeTakeFirstOrThrow();
-  const installationId = `installation-${crypto.randomUUID()}`;
+  const installationId = crypto.randomUUID();
   const deviceResponse = await handleAuth(
     new Request(`${controlOrigin}/v1/ingest/devices`, {
       method: "POST",
@@ -1475,6 +1476,7 @@ let socketsAfterFirst = 0;
 let current = true;
 let dropped = false;
 let signalNativeRead;
+let protectedInstallationId = context.preparation.scope.installationId;
 const nativeReadStarted = new Promise((resolve) => { signalNativeRead = resolve; });
 const RealWebSocket = globalThis.WebSocket;
 globalThis.__DEV__ = false;
@@ -1537,6 +1539,13 @@ const common = (subsetAfter) => ({
   windowIdentityDigest: prep.window.identityDigest, subsetAfter,
 });
 const native = {
+  async readWhatsAppPreparationLink(connectionId, generation, accountId) {
+    nativeCalls.push({ method: "readWhatsAppPreparationLink", args: [connectionId, generation, accountId] });
+    return JSON.stringify({
+      version: 1, network: "whatsapp", connectionId, generation, accountId,
+      linkEpoch: context.preparation.scope.linkEpoch,
+    });
+  },
   async readPaidChatUpload(connectionId, generation, encodedScope, windowId, subsetAfter, encodedTransport) {
     const receivedScope = JSON.parse(encodedScope);
     const transport = JSON.parse(encodedTransport);
@@ -1570,12 +1579,14 @@ const native = {
   },
 };
 
+const realFetch = globalThis.fetch;
+globalThis.fetch = (input, init = {}) => realFetch(input, {
+  ...init,
+  tls: { ca: context.ca },
+});
 const trustedFetch = () => ({
   fetch: async (input, init) => {
-    const response = await globalThis.fetch(input, {
-      ...init,
-      tls: { ca: context.ca },
-    });
+    const response = await globalThis.fetch(input, init);
     events.push("http:" + new URL(String(input)).pathname + ":" + response.status);
     return response;
   },
@@ -1592,8 +1603,8 @@ mock.module("expo-crypto", bunCrypto);
 mock.module(cryptoModule, bunCrypto);
 mock.module(secureStoreModule, () => ({
   isAvailableAsync: async () => true,
-  getItemAsync: async () => null,
-  setItemAsync: async () => {},
+  getItemAsync: async () => protectedInstallationId,
+  setItemAsync: async (_key, value) => { protectedInstallationId = value; },
 }));
 mock.module(nativeModule, () => ({ ConnectorRuntime: native }));
 mock.module(expoModule, () => ({ requireNativeModule: () => native }));
@@ -1606,7 +1617,6 @@ const testReactNative = {
 };
 mock.module("react-native", () => testReactNative);
 mock.module(reactNativeModule, () => testReactNative);
-
 class NativeWebSocketTestAdapter {
   static CONNECTING = RealWebSocket.CONNECTING;
   static OPEN = RealWebSocket.OPEN;
@@ -1616,10 +1626,10 @@ class NativeWebSocketTestAdapter {
   onerror = null;
   onclose = null;
   #socket;
-  #index;
+  #isUploadSocket;
   constructor(url, _protocols, options) {
     connectedSockets += 1;
-    this.#index = connectedSockets;
+    this.#isUploadSocket = new URL(String(url)).pathname.endsWith("/upload");
     this.#socket = new RealWebSocket(url, {
       headers: options.headers,
       tls: { ca: context.ca },
@@ -1627,7 +1637,7 @@ class NativeWebSocketTestAdapter {
     this.#socket.addEventListener("message", (event) => {
       const frame = typeof event.data === "string" ? JSON.parse(event.data) : null;
       events.push(frame === null ? "server:binary" : "server:" + frame.kind);
-      if (!dropped && this.#index === 1 && frame?.kind === context.dropPhase) {
+      if (!dropped && this.#isUploadSocket && frame?.kind === context.dropPhase) {
         dropped = true;
         this.#socket.close();
         return;
@@ -1680,7 +1690,7 @@ test("builder drives authenticated TLS and WSS upload", async () => {
   }
   if (context.scenario === "cancel") await new Promise((resolve) => setTimeout(resolve, 80));
   writeFileSync(reportPath, JSON.stringify({ results, errors, events, nativeCalls, connectedSockets, socketsAfterFirst }));
-});
+}, 20_000);
 `;
 
 function scratchCounts(directory: string): ScratchCounts {
@@ -2128,8 +2138,29 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
     subsetThrough: "1",
     pending: 0,
     deferred: 0,
+    selectedTarget: {
+      chat: app.scope.chat,
+      messageId: "builder-message-1",
+      partId: "",
+    },
+    batchId: "builder-batch-1",
+    bodySha256: expect.any(String),
   });
-  expect(report.connectedSockets).toBe(1);
+  expect(report.connectedSockets).toBe(2);
+  expect(report.events).toContain("http:/v1/ingest/context-tickets:200");
+  expect(report.events).toContain("server:context_connected");
+  expect(report.events).toContain("client:context_ready");
+  expect(
+    report.nativeCalls.some(
+      (call: r<BuilderReport["nativeCalls"][number]>) =>
+        call.method === "readWhatsAppPreparationLink",
+    ),
+  ).toBe(true);
+  expect(
+    report.events.filter((event: string) =>
+      event.startsWith("http:/v1/ingest/terminals/lookup:"),
+    ),
+  ).toHaveLength(10);
   expect(
     report.events.some((event) => event.startsWith("client:declare:")),
   ).toBe(true);
@@ -2140,12 +2171,22 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
   expect(report.events).toContain("client:binary");
   expect(report.events).toContain("server:received");
   expect(
-    report.nativeCalls.map(
-      (call: r<BuilderReport["nativeCalls"][number]>) => call.method,
-    ),
+    report.nativeCalls
+      .filter((call: r<BuilderReport["nativeCalls"][number]>) =>
+        ["readPaidChatUpload", "recordPaidChatUploadResult"].includes(
+          call.method,
+        ),
+      )
+      .map((call: r<BuilderReport["nativeCalls"][number]>) => call.method),
   ).toEqual(["readPaidChatUpload", "recordPaidChatUploadResult"]);
-  const uploadRead = report.nativeCalls[0];
-  const uploadWriteback = report.nativeCalls[1];
+  const uploadRead = report.nativeCalls.find(
+    (call: r<BuilderReport["nativeCalls"][number]>) =>
+      call.method === "readPaidChatUpload",
+  );
+  const uploadWriteback = report.nativeCalls.find(
+    (call: r<BuilderReport["nativeCalls"][number]>) =>
+      call.method === "recordPaidChatUploadResult",
+  );
   expect(uploadRead?.args.slice(0, 2)).toEqual([
     app.scope.connectionGeneration,
     app.scope.connectionGeneration,
@@ -2183,7 +2224,7 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
   expect(uploadWriteback?.args[2]).toEqual(uploadRead?.args[2]);
   expect(uploadWriteback?.args[3]).toBe("builder-batch-1");
   expect(uploadWriteback?.args[5]).toEqual(uploadRead?.args[5]);
-  expect(report.nativeCalls[1]?.args.at(-1)).toEqual({ kind: "received" });
+  expect(uploadWriteback?.args.at(-1)).toEqual({ kind: "received" });
   expect(
     await app.control
       .selectFrom("ingest_reservations")
@@ -2651,7 +2692,7 @@ test("TLS and WSS admit two source originals under the unchanged frozen scope", 
     .executeTakeFirstOrThrow();
   expect(revisions.access_revision).toBe(app.scope.accessRevision);
   expect(revisions.source_cache_revision).toBe(2);
-});
+}, 30_000);
 
 test("TLS and WSS persist member 99 from a qualified 100-member batch", async () => {
   const app = await fixture();
@@ -2702,32 +2743,123 @@ test("TLS and WSS persist member 99 from a qualified 100-member batch", async ()
       .select("state")
       .execute(),
   ).toHaveLength(100);
-});
+}, 30_000);
 
 test("worker close waits for the outstanding source admission task", async () => {
   const pending = gate();
+  let sourceAdmissionCalls = 0;
   const app = await fixture({
     beforeControlRPC(path: string): Promise<void> {
-      return path === "source-original" ? pending.wait() : Promise.resolve();
+      if (path !== "source-original") return Promise.resolve();
+      sourceAdmissionCalls += 1;
+      return sourceAdmissionCalls === 1 ? pending.wait() : Promise.resolve();
     },
   });
-  const report = await runUploadBuilder(app, "two-originals");
-  expect(report.results[0]).toMatchObject({ kind: "received" });
-  await pending.entered;
-  let closed = false;
-  const closing = app.closeWorker().then(() => {
-    closed = true;
-  });
-  const repeatedClose = app.closeWorker();
-  await Promise.resolve();
-  expect(closed).toBe(false);
-  pending.release();
-  await Promise.all([closing, repeatedClose]);
-  expect(closed).toBe(true);
-  expect(app.sourceOriginalPayloads).toHaveLength(1);
-  expect(
-    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
-  ).toHaveLength(1);
+  const reservationId = await reserveOverControl(app);
+  const ticket = await app.issueTicket(reservationId);
+  const client = tlsServerSocket(
+    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+    ticket.ticket,
+    app.ca,
+  );
+  let closing: Promise<void> | null = null;
+  let repeatedClose: Promise<void> | null = null;
+  try {
+    await openSocket(client);
+    expect(IngestServerFrame.assert(await nextFrame(client)).kind).toBe(
+      "connected",
+    );
+    const leaseResult = nextFrame(client);
+    client.socket.send(
+      JSON.stringify(
+        IngestClientFrame.assert({
+          kind: "lease",
+          operationId: "held-source-task-lease",
+        }),
+      ),
+    );
+    const lease = leaseFrame(await leaseResult);
+    const observations = [1, 2].map((sequence) => ({
+      kind: "message",
+      sequence: String(sequence),
+      eventId: `event-held-source-${sequence}`,
+      source: {
+        chat: app.scope.chat,
+        messageId: `message-held-source-${sequence}`,
+        partId: "",
+      },
+      senderId: "held-source-sender",
+      sourceTimestamp: "2026-10-02T11:00:00.000Z",
+      originalMessageAt: "2026-10-02T11:00:00.000Z",
+      observedAt: "2026-10-02T11:00:01.000Z",
+      text: "held source admission fixture",
+    }));
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({
+        version: 2,
+        connectionId: app.scope.connectionGeneration,
+        connectionGeneration: app.scope.connectionGeneration,
+        chat: app.scope.chat,
+        after: "0",
+        through: "2",
+        observations,
+      }),
+    );
+    const bodySha256 = [
+      ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    ]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    const declaration = StageDeclaration.assert({
+      version: 1,
+      kind: "declare",
+      operationId: "held-source-task-operation",
+      batchId: "held-source-task-batch",
+      leaseId: lease.leaseId,
+      leaseGeneration: lease.generation,
+      scopeId: "1",
+      windowId: "1",
+      windowAfter: "0",
+      windowThrough: "2",
+      windowIdentityDigest: "b".repeat(64),
+      subsetAfter: "0",
+      subsetThrough: "2",
+      encoderVersion: 1,
+      bodySha256,
+      bodyBytes: bytes.byteLength,
+      observationCount: 2,
+    });
+    const ready = nextFrame(client);
+    client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+    expect(IngestServerFrame.assert(await ready).kind).toBe("ready_for_body");
+    const received = nextFrame(client);
+    client.socket.send(bytes);
+    expect(IngestServerFrame.assert(await received).kind).toBe("received");
+    await pending.entered;
+
+    let closed = false;
+    closing = app.closeWorker().then(() => {
+      closed = true;
+    });
+    repeatedClose = app.closeWorker();
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    pending.release();
+    await Promise.all([closing, repeatedClose]);
+    expect(closed).toBe(true);
+    expect(sourceAdmissionCalls).toBe(1);
+    expect(app.sourceOriginalPayloads).toHaveLength(1);
+    expect(
+      await app.owner
+        .selectFrom("source_revision_claims")
+        .selectAll()
+        .execute(),
+    ).toHaveLength(1);
+  } finally {
+    pending.release();
+    await closeSocket(client);
+    await app.closeWorker();
+  }
 });
 
 test("worker coalesces duplicate batches and caps live source tasks at four", async () => {
@@ -2752,56 +2884,60 @@ test("worker coalesces duplicate batches and caps live source tasks at four", as
     ticket.ticket,
     app.ca,
   );
-  await openSocket(client);
-  expect(IngestServerFrame.assert(await nextFrame(client)).kind).toBe(
-    "connected",
-  );
-  const leaseResult = nextFrame(client);
-  client.socket.send(
-    JSON.stringify(
-      IngestClientFrame.assert({
-        kind: "lease",
-        operationId: "bounded-source-task-lease",
-      }),
-    ),
-  );
-  const lease = leaseFrame(await leaseResult);
+  try {
+    await openSocket(client);
+    expect(IngestServerFrame.assert(await nextFrame(client)).kind).toBe(
+      "connected",
+    );
+    const leaseResult = nextFrame(client);
+    client.socket.send(
+      JSON.stringify(
+        IngestClientFrame.assert({
+          kind: "lease",
+          operationId: "bounded-source-task-lease",
+        }),
+      ),
+    );
+    const lease = leaseFrame(await leaseResult);
 
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
-  while (app.sourceOriginalPayloads.length < 1) await delay(10);
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-2");
-  while (app.sourceOriginalPayloads.length < 2) await delay(10);
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-3");
-  while (app.sourceOriginalPayloads.length < 3) await delay(10);
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-4");
-  await fourEntered;
-  await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-5");
-  await delay(20);
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
+    while (app.sourceOriginalPayloads.length < 1) await delay(10);
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-1");
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-2");
+    while (app.sourceOriginalPayloads.length < 2) await delay(10);
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-3");
+    while (app.sourceOriginalPayloads.length < 3) await delay(10);
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-4");
+    await fourEntered;
+    await sendQualifiedBatch(client, app.scope, lease, "bounded-source-task-5");
+    await delay(20);
 
-  expect(enteredCount).toBe(4);
-  expect(app.sourceOriginalPayloads).toHaveLength(4);
-  expect(JSON.stringify(app.sourceOriginalPayloads)).not.toContain(
-    "bounded synthetic source admission body",
-  );
-  pending.release();
-  await within(
-    (async () => {
-      while (
-        app.controlRPCPaths.filter((path) => path === "source-original")
-          .length < 4 ||
-        (
-          await app.owner
-            .selectFrom("source_revision_claims")
-            .selectAll()
-            .execute()
-        ).length < 4
-      )
-        await delay(10);
-    })(),
-    "four source tasks to drain",
-  );
-  await closeSocket(client);
+    expect(enteredCount).toBe(4);
+    expect(app.sourceOriginalPayloads).toHaveLength(4);
+    expect(JSON.stringify(app.sourceOriginalPayloads)).not.toContain(
+      "bounded synthetic source admission body",
+    );
+    pending.release();
+    await within(
+      (async () => {
+        while (
+          app.controlRPCPaths.filter((path) => path === "source-original")
+            .length < 4 ||
+          (
+            await app.owner
+              .selectFrom("source_revision_claims")
+              .selectAll()
+              .execute()
+          ).length < 4
+        )
+          await delay(10);
+      })(),
+      "four source tasks to drain",
+    );
+    await closeSocket(client);
+  } finally {
+    pending.release();
+  }
 });
 
 test("source admission RPC expiry leaves the pending driver call fenced from publication", async () => {
@@ -2813,87 +2949,97 @@ test("source admission RPC expiry leaves the pending driver call fenced from pub
       return Promise.resolve();
     },
   });
-  const reservationId = await reserveOverControl(app);
-  const ticket = await app.issueTicket(reservationId);
-  const client = tlsServerSocket(
-    `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
-    ticket.ticket,
-    app.ca,
-  );
-  await openSocket(client);
-  const connected = IngestServerFrame.assert(await nextFrame(client));
-  if (connected.kind !== "connected") throw new Error("WSS did not connect");
-  const leaseResult = nextFrame(client);
-  client.socket.send(
-    JSON.stringify(
-      IngestClientFrame.assert({
-        kind: "lease",
-        operationId: "timeout-source-lease",
-      }),
-    ),
-  );
-  const lease = leaseFrame(await leaseResult);
-  const bytes = bodyFor(app.scope);
-  const declaration = StageDeclaration.assert({
-    version: 1,
-    kind: "declare",
-    operationId: "timeout-source-operation",
-    batchId: "timeout-source-batch",
-    leaseId: lease.leaseId,
-    leaseGeneration: lease.generation,
-    scopeId: "1",
-    windowId: "1",
-    windowAfter: "0",
-    windowThrough: "1",
-    windowIdentityDigest: "f".repeat(64),
-    subsetAfter: "0",
-    subsetThrough: "1",
-    encoderVersion: 1,
-    bodySha256: await crypto.subtle
-      .digest("SHA-256", bytes)
-      .then((digest: r<ArrayBuffer>) =>
-        [...new Uint8Array(digest)]
-          .map((byte) => byte.toString(16).padStart(2, "0"))
-          .join(""),
+  try {
+    const reservationId = await reserveOverControl(app);
+    const ticket = await app.issueTicket(reservationId);
+    const client = tlsServerSocket(
+      `wss://127.0.0.1:${new URL(app.workerOrigin).port}/upload`,
+      ticket.ticket,
+      app.ca,
+    );
+    await openSocket(client);
+    const connected = IngestServerFrame.assert(await nextFrame(client));
+    if (connected.kind !== "connected") throw new Error("WSS did not connect");
+    const leaseResult = nextFrame(client);
+    client.socket.send(
+      JSON.stringify(
+        IngestClientFrame.assert({
+          kind: "lease",
+          operationId: "timeout-source-lease",
+        }),
       ),
-    bodyBytes: bytes.byteLength,
-    observationCount: 1,
-  });
-  const ready = nextFrame(client);
-  client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
-  expect(IngestServerFrame.assert(await ready).kind).toBe("ready_for_body");
-  const received = nextFrame(client);
-  client.socket.send(bytes);
-  expect(IngestServerFrame.assert(await received).kind).toBe("received");
-  await pending.entered;
-  await delay(5100);
-  pending.release();
+    );
+    const lease = leaseFrame(await leaseResult);
+    const bytes = bodyFor(app.scope);
+    const declaration = StageDeclaration.assert({
+      version: 1,
+      kind: "declare",
+      operationId: "timeout-source-operation",
+      batchId: "timeout-source-batch",
+      leaseId: lease.leaseId,
+      leaseGeneration: lease.generation,
+      scopeId: "1",
+      windowId: "1",
+      windowAfter: "0",
+      windowThrough: "1",
+      windowIdentityDigest: "f".repeat(64),
+      subsetAfter: "0",
+      subsetThrough: "1",
+      encoderVersion: 1,
+      bodySha256: await crypto.subtle
+        .digest("SHA-256", bytes)
+        .then((digest: r<ArrayBuffer>) =>
+          [...new Uint8Array(digest)]
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join(""),
+        ),
+      bodyBytes: bytes.byteLength,
+      observationCount: 1,
+    });
+    const ready = nextFrame(client);
+    client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+    expect(IngestServerFrame.assert(await ready).kind).toBe("ready_for_body");
+    const received = nextFrame(client);
+    client.socket.send(bytes);
+    expect(IngestServerFrame.assert(await received).kind).toBe("received");
+    await pending.entered;
+    await delay(5100);
+    pending.release();
 
-  await within(
-    (async () => {
-      while (
-        (
-          await app.owner
-            .selectFrom("source_admission_proposals")
-            .selectAll()
-            .execute()
-        ).length === 0
-      )
-        await delay(10);
-    })(),
-    "pending source proposal completion",
-  );
-  expect(app.controlRPCPaths).not.toContain("source-original");
-  expect(
-    await app.owner.selectFrom("source_revision_claims").selectAll().execute(),
-  ).toEqual([]);
-  expect(
-    await app.owner.selectFrom("source_change_intents").selectAll().execute(),
-  ).toEqual([]);
-  expect(
-    await app.control.selectFrom("source_cache_barriers").selectAll().execute(),
-  ).toEqual([]);
-  await app.closeWorker();
+    await within(
+      (async () => {
+        while (
+          (
+            await app.owner
+              .selectFrom("source_admission_proposals")
+              .selectAll()
+              .execute()
+          ).length === 0
+        )
+          await delay(10);
+      })(),
+      "pending source proposal completion",
+    );
+    expect(app.controlRPCPaths).not.toContain("source-original");
+    expect(
+      await app.owner
+        .selectFrom("source_revision_claims")
+        .selectAll()
+        .execute(),
+    ).toEqual([]);
+    expect(
+      await app.owner.selectFrom("source_change_intents").selectAll().execute(),
+    ).toEqual([]);
+    expect(
+      await app.control
+        .selectFrom("source_cache_barriers")
+        .selectAll()
+        .execute(),
+    ).toEqual([]);
+    await app.closeWorker();
+  } finally {
+    pending.release();
+  }
 }, 15_000);
 
 test("uploadPaidChat stops empty and exhausted native inventories before staging", async () => {
@@ -2901,15 +3047,18 @@ test("uploadPaidChat stops empty and exhausted native inventories before staging
     const app = await fixture();
     const report = await runUploadBuilder(app, scenario);
     expect(report.errors).toEqual([null]);
-    expect(report.connectedSockets).toBe(1);
+    expect(report.connectedSockets).toBe(2);
     expect(
       report.events.some((event) => event.startsWith("client:declare:")),
     ).toBe(false);
     expect(report.events).not.toContain("client:binary");
     expect(
-      report.nativeCalls.map(
-        (call: r<BuilderReport["nativeCalls"][number]>) => call.method,
-      ),
+      report.nativeCalls
+        .filter(
+          (call: r<BuilderReport["nativeCalls"][number]>) =>
+            call.method === "readPaidChatUpload",
+        )
+        .map((call: r<BuilderReport["nativeCalls"][number]>) => call.method),
     ).toEqual(["readPaidChatUpload"]);
     expect(scratchCounts(app.directory)).toMatchObject({
       payloads: 0,
@@ -2932,8 +3081,8 @@ test("uploadPaidChat reconnects explicitly with the original lease operation and
     expect(report.errors).toHaveLength(2);
     expect(report.errors[0]).not.toBeNull();
     expect(report.errors[1]).toBeNull();
-    expect(report.socketsAfterFirst).toBe(1);
-    expect(report.connectedSockets).toBe(2);
+    expect(report.socketsAfterFirst).toBe(2);
+    expect(report.connectedSockets).toBe(4);
     expect(report.results[1]).toMatchObject({
       kind: "received",
       subsetThrough: "1",
@@ -2975,7 +3124,7 @@ test("uploadPaidChat reconnects explicitly with the original lease operation and
         .execute(),
     ).toHaveLength(scenario === "lost-received" ? 2 : 1);
   }
-}, 30_000);
+}, 60_000);
 
 test("uploadPaidChat cancellation and late local mismatches do not stage or write back", async () => {
   for (const scenario of ["cancel", "late-invalidated", "mismatch"]) {
@@ -3196,20 +3345,30 @@ test("worker close rejects late activation, redeem, and stage callbacks", async 
       },
     });
     const reserve = reserveResponse(app);
-    await activation.entered;
-    await app.closeWorker();
-    activation.release();
-    const response = await reserve;
-    expect(response.status).not.toBe(200);
-    expect(existsSync(join(app.directory, "scratch", "scratch.sqlite"))).toBe(
-      false,
-    );
-    expect(
-      await app.control
-        .selectFrom("ingest_reservations")
-        .select("state")
-        .executeTakeFirstOrThrow(),
-    ).not.toMatchObject({ state: "active" });
+    try {
+      await activation.entered;
+      let closed = false;
+      const closing = app.closeWorker().then(() => {
+        closed = true;
+      });
+      await Promise.resolve();
+      expect(closed).toBe(false);
+      activation.release();
+      await closing;
+      const response = await reserve;
+      expect(response.status).not.toBe(200);
+      expect(existsSync(join(app.directory, "scratch", "scratch.sqlite"))).toBe(
+        false,
+      );
+      expect(
+        await app.control
+          .selectFrom("ingest_reservations")
+          .select("state")
+          .executeTakeFirstOrThrow(),
+      ).not.toMatchObject({ state: "active" });
+    } finally {
+      activation.release();
+    }
   }
 
   {
@@ -3227,19 +3386,29 @@ test("worker close rejects late activation, redeem, and stage callbacks", async 
       app.ca,
     );
     const opening = openSocket(client);
-    await redeem.entered;
-    await app.closeWorker();
-    redeem.release();
-    await expect(opening).rejects.toThrow("WSS handshake failed");
-    await delay(25);
-    expect(client.queued).not.toContainEqual(
-      expect.objectContaining({ kind: "connected" }),
-    );
-    expect(scratchCounts(app.directory)).toEqual({
-      payloads: 0,
-      claims: 0,
-      state: "terminal",
-    });
+    try {
+      await redeem.entered;
+      let closed = false;
+      const closing = app.closeWorker().then(() => {
+        closed = true;
+      });
+      await Promise.resolve();
+      expect(closed).toBe(false);
+      redeem.release();
+      await closing;
+      await expect(opening).rejects.toThrow("WSS handshake failed");
+      await delay(25);
+      expect(client.queued).not.toContainEqual(
+        expect.objectContaining({ kind: "connected" }),
+      );
+      expect(scratchCounts(app.directory)).toEqual({
+        payloads: 0,
+        claims: 0,
+        state: "terminal",
+      });
+    } finally {
+      redeem.release();
+    }
   }
 
   {
@@ -3256,63 +3425,74 @@ test("worker close rejects late activation, redeem, and stage callbacks", async 
       ticket.ticket,
       app.ca,
     );
-    await openSocket(client);
-    const connected = IngestServerFrame.assert(await nextFrame(client));
-    if (connected.kind !== "connected") throw new Error("WSS did not connect");
-    const leaseResult = nextFrame(client);
-    client.socket.send(
-      JSON.stringify(
-        IngestClientFrame.assert({
-          kind: "lease",
-          operationId: "close-race-lease-operation",
-        }),
-      ),
-    );
-    const lease = leaseFrame(await leaseResult);
-    const bytes = bodyFor(app.scope);
-    const declaration = StageDeclaration.assert({
-      version: 1,
-      kind: "declare",
-      operationId: "close-race-stage-operation",
-      batchId: "close-race-stage-batch",
-      leaseId: lease.leaseId,
-      leaseGeneration: lease.generation,
-      scopeId: "1",
-      windowId: "1",
-      windowAfter: "0",
-      windowThrough: "1",
-      windowIdentityDigest: "b".repeat(64),
-      subsetAfter: "0",
-      subsetThrough: "1",
-      encoderVersion: 1,
-      bodySha256: "0".repeat(64),
-      bodyBytes: bytes.byteLength,
-      observationCount: 1,
-    });
-    client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
-    await staging.entered;
-    await app.closeWorker();
-    staging.release();
-    await closeSocket(client);
-    await delay(25);
-    expect(client.queued).not.toContainEqual(
-      expect.objectContaining({ kind: "ready_for_body" }),
-    );
-    expect(client.queued).not.toContainEqual(
-      expect.objectContaining({ kind: "received" }),
-    );
-    expect(app.controlRPCPaths).not.toContain("received");
-    expect(
-      await app.owner
-        .selectFrom("received_batches")
-        .select("batch_id")
-        .execute(),
-    ).toHaveLength(0);
-    expect(scratchCounts(app.directory)).toEqual({
-      payloads: 0,
-      claims: 0,
-      state: "terminal",
-    });
+    try {
+      await openSocket(client);
+      const connected = IngestServerFrame.assert(await nextFrame(client));
+      if (connected.kind !== "connected")
+        throw new Error("WSS did not connect");
+      const leaseResult = nextFrame(client);
+      client.socket.send(
+        JSON.stringify(
+          IngestClientFrame.assert({
+            kind: "lease",
+            operationId: "close-race-lease-operation",
+          }),
+        ),
+      );
+      const lease = leaseFrame(await leaseResult);
+      const bytes = bodyFor(app.scope);
+      const declaration = StageDeclaration.assert({
+        version: 1,
+        kind: "declare",
+        operationId: "close-race-stage-operation",
+        batchId: "close-race-stage-batch",
+        leaseId: lease.leaseId,
+        leaseGeneration: lease.generation,
+        scopeId: "1",
+        windowId: "1",
+        windowAfter: "0",
+        windowThrough: "1",
+        windowIdentityDigest: "b".repeat(64),
+        subsetAfter: "0",
+        subsetThrough: "1",
+        encoderVersion: 1,
+        bodySha256: "0".repeat(64),
+        bodyBytes: bytes.byteLength,
+        observationCount: 1,
+      });
+      client.socket.send(JSON.stringify(IngestClientFrame.assert(declaration)));
+      await staging.entered;
+      let closed = false;
+      const closing = app.closeWorker().then(() => {
+        closed = true;
+      });
+      await Promise.resolve();
+      expect(closed).toBe(false);
+      staging.release();
+      await closing;
+      await closeSocket(client);
+      await delay(25);
+      expect(client.queued).not.toContainEqual(
+        expect.objectContaining({ kind: "ready_for_body" }),
+      );
+      expect(client.queued).not.toContainEqual(
+        expect.objectContaining({ kind: "received" }),
+      );
+      expect(app.controlRPCPaths).not.toContain("received");
+      expect(
+        await app.owner
+          .selectFrom("received_batches")
+          .select("batch_id")
+          .execute(),
+      ).toHaveLength(0);
+      expect(scratchCounts(app.directory)).toEqual({
+        payloads: 0,
+        claims: 0,
+        state: "terminal",
+      });
+    } finally {
+      staging.release();
+    }
   }
 }, 30_000);
 
@@ -3449,19 +3629,29 @@ test("worker close after owner commit preserves inert metadata without a receive
     await app.owner.selectFrom("received_batches").select("batch_id").execute(),
   ).toHaveLength(1);
 
-  await app.closeWorker();
-  publication.release();
-  await closeSocket(client);
-  await delay(25);
-  expect(client.queued).not.toContainEqual(
-    expect.objectContaining({ kind: "received" }),
-  );
-  expect(app.controlRPCPaths).toContain("received");
-  expect(scratchCounts(app.directory).state).toBe("terminal");
-  expect(
-    await app.owner
-      .selectFrom("received_stage_attempts")
-      .select("claim_id")
-      .execute(),
-  ).toHaveLength(1);
+  try {
+    let closed = false;
+    const closing = app.closeWorker().then(() => {
+      closed = true;
+    });
+    await Promise.resolve();
+    expect(closed).toBe(false);
+    publication.release();
+    await closing;
+    await closeSocket(client);
+    await delay(25);
+    expect(client.queued).not.toContainEqual(
+      expect.objectContaining({ kind: "received" }),
+    );
+    expect(app.controlRPCPaths).toContain("received");
+    expect(scratchCounts(app.directory).state).toBe("terminal");
+    expect(
+      await app.owner
+        .selectFrom("received_stage_attempts")
+        .select("claim_id")
+        .execute(),
+    ).toHaveLength(1);
+  } finally {
+    publication.release();
+  }
 }, 30_000);

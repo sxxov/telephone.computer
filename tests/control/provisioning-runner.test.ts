@@ -35,6 +35,7 @@ import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/mi
 import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
 import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
 import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
+import { tenantObservedWorkMigration } from "../../packages/storage/migrations/tenant/013-observed-work-receipts.js";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
@@ -72,6 +73,11 @@ const tenantMigrationsThrough011: Record<string, Migration> = {
 const tenantMigrationsThrough012: Record<string, Migration> = {
   ...tenantMigrationsThrough011,
   "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
+};
+
+const tenantMigrationsThrough013: Record<string, Migration> = {
+  ...tenantMigrationsThrough012,
+  "013-observed-work-receipts": tenantObservedWorkMigration,
 };
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
@@ -417,6 +423,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       "010-ingest-fence-claims",
       "011-received-manifests",
       "012-source-revision-claims",
+      "013-observed-work-receipts",
     ]);
   } finally {
     await activatedTenant.destroy();
@@ -436,7 +443,7 @@ test("new tenant resource is created, verified, migrated and activated", async (
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 12 });
+  ).toEqual({ schema_version: 13 });
 });
 
 test("physical eight-migration tenant is refused until the current migration manifest runs", async () => {
@@ -493,7 +500,7 @@ test("physical eight-migration tenant is refused until the current migration man
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
@@ -502,7 +509,7 @@ test("physical eight-migration tenant is refused until the current migration man
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
@@ -511,7 +518,7 @@ test("physical eight-migration tenant is refused until the current migration man
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
@@ -520,11 +527,20 @@ test("physical eight-migration tenant is refused until the current migration man
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
   if (eighthDown.error !== undefined) throw eighthDown.error;
+  const eighthMigrationDown = await new Migrator({
+    db: tenantDb,
+    provider: {
+      async getMigrations() {
+        return tenantMigrationsThrough013;
+      },
+    },
+  }).migrateDown();
+  if (eighthMigrationDown.error !== undefined) throw eighthMigrationDown.error;
   expect(
     (
       await sql<{ name: string }>`SELECT name FROM kysely_migration
@@ -560,7 +576,7 @@ test("physical eight-migration tenant is refused until the current migration man
       .select(["ready", "schema_version"])
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ ready: 1, schema_version: 12 });
+  ).toEqual({ ready: 1, schema_version: 13 });
 });
 
 test("physical nine-migration tenant is refused until current migrations run", async () => {
@@ -611,7 +627,7 @@ test("physical nine-migration tenant is refused until current migrations run", a
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
@@ -620,7 +636,7 @@ test("physical nine-migration tenant is refused until current migrations run", a
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
@@ -629,11 +645,20 @@ test("physical nine-migration tenant is refused until current migrations run", a
     db: tenantDb,
     provider: {
       async getMigrations() {
-        return tenantMigrationsThrough012;
+        return tenantMigrationsThrough013;
       },
     },
   }).migrateDown();
   if (tenthDown.error !== undefined) throw tenthDown.error;
+  const ninthMigrationDown = await new Migrator({
+    db: tenantDb,
+    provider: {
+      async getMigrations() {
+        return tenantMigrationsThrough013;
+      },
+    },
+  }).migrateDown();
+  if (ninthMigrationDown.error !== undefined) throw ninthMigrationDown.error;
   expect(
     (
       await sql<{ name: string }>`SELECT name FROM kysely_migration
@@ -658,7 +683,7 @@ test("physical nine-migration tenant is refused until current migrations run", a
       await sql<{ name: string }>`SELECT name FROM kysely_migration
         ORDER BY name`.execute(tenantDb)
     ).rows.map((row: r<{ name: string }>) => row.name),
-  ).toEqual([...Object.keys(tenantMigrationsThrough012)]);
+  ).toEqual([...Object.keys(tenantMigrationsThrough013)]);
   expect(
     (
       await sql<{ name: string }>`SELECT name FROM sqlite_master
@@ -674,7 +699,7 @@ test("physical nine-migration tenant is refused until current migrations run", a
       .select(["ready", "schema_version"])
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ ready: 1, schema_version: 12 });
+  ).toEqual({ ready: 1, schema_version: 13 });
 });
 
 test("readiness rejects missing or physically incompatible ingest fence claims", async () => {
@@ -988,14 +1013,14 @@ test("an existing resource with correct tenant identity is reconciled without cr
       await sql<{ name: string }>`SELECT name FROM kysely_migration
         ORDER BY name`.execute(local)
     ).rows.map((row: r<{ name: string }>) => row.name),
-  ).toEqual([...Object.keys(tenantMigrationsThrough012)]);
+  ).toEqual([...Object.keys(tenantMigrationsThrough013)]);
   expect(
     await fixture.controlDb
       .selectFrom("tenants")
       .select("schema_version")
       .where("tenant_id", "=", "tenant-a")
       .executeTakeFirst(),
-  ).toEqual({ schema_version: 12 });
+  ).toEqual({ schema_version: 13 });
 });
 
 test("wrong tenant identity is not activated", async () => {

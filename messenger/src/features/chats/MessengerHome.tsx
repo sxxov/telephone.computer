@@ -43,9 +43,12 @@ import { RecentConversation } from "../conversation/RecentConversation";
 import {
   preparePaidChat,
   uploadPaidChat,
+  recoverPaidChatTerminals,
   type PaidChatUploadRecovery,
 } from "../../data/ingest";
 import type { LocalPaidPreparationResult } from "@telephone/contracts/connector";
+import type { DraftStore } from "../../data/drafts";
+import type { SourceMessageRef } from "@telephone/contracts/source";
 
 const LOCAL_PROFILE_ID = "device-local-profile-v1";
 const ACCOUNTS_PER_WINDOW = 6;
@@ -53,6 +56,7 @@ const EVENTS_PER_ACCOUNT = 40;
 const CHATS_PER_PAGE = 60;
 
 export interface MessengerHomeProps {
+  drafts: DraftStore;
   linkedAccounts: readonly LinkedLocalAccount[];
   inventoryStatus: string;
   inventoryHasMore: boolean;
@@ -160,6 +164,13 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     hasWindow: boolean;
     result: Exclude<LocalPaidPreparationResult, { kind: "empty" }> | null;
     subsetAfter: string | null;
+    suggestionBinding?: {
+      batchId: string;
+      bodySha256: string;
+      subsetAfter: string;
+      subsetThrough: string;
+      target: SourceMessageRef | null;
+    };
   } | null>(null);
 
   const paidIdentity =
@@ -619,7 +630,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           : `${result.window.selected} selected candidates · ${result.window.deferred} deferred.`;
       setPreparation({
         scope: expectedScope,
-        status: `Saved preparation on this device. AI processing is unavailable. ${counts}`,
+        status: `Saved preparation on this device. Upload the prepared subset to request AI processing. ${counts}`,
         cursor: result.cursorSequence,
         hasWindow: result.kind !== "empty",
         result: result.kind === "empty" ? null : result,
@@ -663,6 +674,67 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     );
   }
 
+  async function recoverConversation(row: r<RecentChatRow>): Promise<void> {
+    const identity = props.paid;
+    if (
+      identity === null ||
+      !paidForeground ||
+      row.account.connection.network !== "whatsapp" ||
+      selected?.key !== row.key ||
+      selected.scope !== scope ||
+      preparationInFlight.current !== null
+    )
+      return;
+    const run = ++preparationRun.current;
+    const expectedScope = preparationScope;
+    const controller = new AbortController();
+    preparationRequest.current = controller;
+    preparationInFlight.current = run;
+    setPreparing(true);
+    const prior =
+      preparation?.scope === expectedScope
+        ? preparation
+        : {
+            scope: expectedScope,
+            status: "",
+            cursor: "0",
+            hasWindow: false,
+            result: null,
+            subsetAfter: null,
+          };
+    setPreparation({ ...prior, status: "Checking saved completion receipts…" });
+    const isCurrent = (): boolean =>
+      preparationRun.current === run &&
+      preparationScopeRef.current === expectedScope &&
+      !controller.signal.aborted;
+    try {
+      const result = await recoverPaidChatTerminals(
+        identity.client,
+        identity.origin,
+        identity.userId,
+        row.account,
+        controller.signal,
+        isCurrent,
+      );
+      if (isCurrent())
+        setPreparation({
+          ...prior,
+          status: `Recorded ${result.recorded} completion receipts. ${result.pending} checked uploads remain pending.`,
+        });
+    } catch {
+      if (isCurrent())
+        setPreparation({
+          ...prior,
+          status:
+            "Could not finish receipt recovery; saved uploads remain available for another check.",
+        });
+    } finally {
+      if (preparationInFlight.current === run)
+        preparationInFlight.current = null;
+      if (isCurrent()) setPreparing(false);
+    }
+  }
+
   async function uploadConversation(row: r<RecentChatRow>): Promise<void> {
     const identity = props.paid;
     const prepared = preparation;
@@ -700,8 +772,11 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       );
       if (!isCurrent()) return;
       let status: string;
-      if (result.kind === "received")
-        status = `Temporary upload received. ${result.pending} pending · ${result.deferred} deferred. AI processing is unavailable.`;
+      if (result.kind === "committed")
+        status = `AI processing complete for this subset. ${result.pending} pending · ${result.deferred} deferred.`;
+      else if (result.kind === "received")
+        status =
+          "Upload received; AI processing is pending. Saved upload still needs its completion receipt.";
       else if (result.kind === "empty")
         status = `No eligible upload subset. ${result.pending} pending · ${result.deferred} deferred.`;
       else if (result.kind === "unreplayable")
@@ -718,8 +793,19 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       setPreparation({
         ...prepared,
         status,
+        ...(result.kind === "received" || result.kind === "committed"
+          ? {
+              suggestionBinding: {
+                batchId: result.batchId,
+                bodySha256: result.bodySha256,
+                subsetAfter: prepared.subsetAfter,
+                subsetThrough: result.subsetThrough,
+                target: result.selectedTarget,
+              },
+            }
+          : {}),
         subsetAfter:
-          result.kind === "received"
+          result.kind === "committed"
             ? result.pending > 0
               ? result.subsetThrough
               : null
@@ -1486,6 +1572,44 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             account={selectedRow.account}
             chat={selectedRow.chat}
             page={selectedRow.page}
+            drafts={props.drafts}
+            {...(props.paid !== null &&
+            selectedPaidGroup?.status === "active" &&
+            preparation?.scope === preparationScope &&
+            preparation.result !== null &&
+            preparation.suggestionBinding?.target != null
+              ? {
+                  suggestion: {
+                    client: props.paid.client,
+                    origin: props.paid.origin,
+                    actorId: props.paid.userId,
+                    sessionId: props.paid.sessionId,
+                    groupId: selectedPaidGroup.id,
+                    accessRevision: selectedPaidGroup.access_revision,
+                    ownerConnectionId:
+                      preparation.result.scope.ownerConnectionId,
+                    source: preparation.suggestionBinding.target,
+                    batchId: preparation.suggestionBinding.batchId,
+                    bodySha256: preparation.suggestionBinding.bodySha256,
+                    subsetAfter: preparation.suggestionBinding.subsetAfter,
+                    subsetThrough: preparation.suggestionBinding.subsetThrough,
+                  },
+                }
+              : {})}
+            activeGroupId={paidView ? (selectedPaidGroup?.id ?? null) : null}
+            {...(props.paid !== null &&
+            selectedRow.account.connection.network === "whatsapp"
+              ? {
+                  terminalRecovery: {
+                    busy: preparing,
+                    status:
+                      preparation?.scope === preparationScope
+                        ? preparation.status
+                        : "",
+                    onRecover: () => void recoverConversation(selectedRow),
+                  },
+                }
+              : {})}
             onClose={() => setSelected(null)}
             onRefresh={refreshSample}
             {...(canPrepareConversation(selectedRow)

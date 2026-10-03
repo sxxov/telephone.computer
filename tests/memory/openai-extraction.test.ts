@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, vi } from "bun:test";
 import {
   CALENDAR_TIME_ZONE_PATTERN,
   MAX_MEMORY_CANDIDATE_BYTES,
@@ -1060,89 +1060,263 @@ test("snapshots packet before pending transport and validates with the owned job
   expect(JSON.stringify(result)).not.toContain("mutated private source");
 });
 
-test(
-  "enforces one fixed deadline across fetch, body read, and late response cleanup",
-  async () => {
-    const never = new Promise<never>(() => {});
-    const captures: { fetchSignal?: AbortSignal; stalledSignal?: AbortSignal } =
-      {};
-    let stalledCanceled = false;
-    let lateCanceled = false;
-    let fetchCalls = 0;
-    let stalledCalls = 0;
-    const stalled: { body: ReadableStream<Uint8Array> | null } = {
-      body: null,
-    };
-    let lateCalls = 0;
-    let resolveLateCanceled: (() => void) | undefined;
-    const lateCanceledPromise = new Promise<void>((resolve: wr<() => void>) => {
-      resolveLateCanceled = resolve;
+test("tracks preflight, live, concurrent, and completed exchanges in the owned set", async () => {
+  const inFlight = new Set<Promise<void>>();
+  let calls = 0;
+  const validPacket = packet();
+  const invalidPacket = {
+    ...validPacket,
+    coverage: {
+      ...validPacket.coverage,
+      sourceCount: validPacket.coverage.sourceCount + 1,
+    },
+  };
+  await extractOpenAIMemory(
+    invalidPacket,
+    "key",
+    async () => {
+      calls++;
+      return fakeResponse("");
+    },
+    inFlight,
+  );
+  await extractOpenAIMemory(
+    packet(),
+    "",
+    async () => {
+      calls++;
+      return fakeResponse("");
+    },
+    inFlight,
+  );
+  expect(calls).toBe(0);
+  expect(inFlight.size).toBe(0);
+
+  const resolvers: Array<(value: r<Response>) => void> = [];
+  const request = async (_url: r<string>, _options: re<RequestInit>) => {
+    calls++;
+    expect(inFlight.size).toBe(calls);
+    return await new Promise<Response>(
+      (resolve: wr<(value: r<Response>) => void>) => {
+        resolvers.push(resolve);
+      },
+    );
+  };
+  const first = extractOpenAIMemory(packet(), "key", request, inFlight);
+  const second = extractOpenAIMemory(packet(), "key", request, inFlight);
+  expect(calls).toBe(2);
+  expect(inFlight.size).toBe(2);
+  resolvers[0]?.(fakeResponse(JSON.stringify(response(output(candidate)))));
+  resolvers[1]?.(fakeResponse(JSON.stringify(response(output(candidate)))));
+  await Promise.all([first, second]);
+  await Promise.all([...inFlight]);
+  expect(inFlight.size).toBe(0);
+});
+
+test("deadline retains a held fetch until its late body cancellation settles", async () => {
+  vi.useFakeTimers();
+  const inFlight = new Set<Promise<void>>();
+  let resolveResponse: ((value: r<Response>) => void) | undefined;
+  let resolveCancel: (() => void) | undefined;
+  let cancelEntered: (() => void) | undefined;
+  const captured: { signal: AbortSignal | null } = { signal: null };
+  const cancelStarted = new Promise<void>((resolve: wr<() => void>) => {
+    cancelEntered = resolve;
+  });
+  const cancellation = new Promise<void>((resolve: wr<() => void>) => {
+    resolveCancel = resolve;
+  });
+  try {
+    const result = extractOpenAIMemory(
+      packet(),
+      "key",
+      async (_url: r<string>, options: re<RequestInit>) => {
+        captured.signal = options.signal ?? null;
+        expect(inFlight.size).toBe(1);
+        return await new Promise<Response>(
+          (resolve: wr<(value: r<Response>) => void>) => {
+            resolveResponse = resolve;
+          },
+        );
+      },
+      inFlight,
+    );
+    const [completion] = inFlight;
+    expect(completion).toBeDefined();
+    vi.advanceTimersByTime(EXTRACTION_DEADLINE_MS);
+    await expect(result).resolves.toMatchObject({
+      kind: "deadline_exceeded",
+      usage: { kind: "unknown" },
     });
-    const fetchNever = extractOpenAIMemory(
-      packet(),
-      "key",
-      async (_url: r<string>, options: re<RequestInit>) => {
-        fetchCalls++;
-        if (options.signal !== null && options.signal !== undefined) {
-          captures.fetchSignal = options.signal;
-        }
-        return await never;
-      },
-    );
-    const bodyStalls = extractOpenAIMemory(
-      packet(),
-      "key",
-      async (_url: r<string>, options: re<RequestInit>) => {
-        stalledCalls++;
-        if (options.signal !== null && options.signal !== undefined) {
-          captures.stalledSignal = options.signal;
-        }
-        stalled.body = new ReadableStream<Uint8Array>({
-          pull() {
-            return new Promise<void>(() => {});
-          },
-          cancel() {
-            stalledCanceled = true;
-            return never;
-          },
-        });
-        return new Response(stalled.body);
-      },
-    );
-    const lateResponse = extractOpenAIMemory(packet(), "key", async () => {
-      lateCalls++;
-      await new Promise<void>((resolve: wr<() => void>) => {
-        setTimeout(resolve, EXTRACTION_DEADLINE_MS + 20);
-      });
-      return new Response(
+    expect(captured.signal?.aborted).toBe(true);
+    expect(inFlight.size).toBe(1);
+    resolveResponse?.(
+      new Response(
         new ReadableStream<Uint8Array>({
           cancel() {
-            lateCanceled = true;
-            resolveLateCanceled?.();
+            cancelEntered?.();
+            return cancellation;
           },
         }),
-      );
+      ),
+    );
+    await cancelStarted;
+    expect(inFlight.has(completion!)).toBe(true);
+    resolveCancel?.();
+    await completion;
+    expect(inFlight.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("deadline retains a stalled body read until reader cancellation settles", async () => {
+  vi.useFakeTimers();
+  const inFlight = new Set<Promise<void>>();
+  let cancelEntered: (() => void) | undefined;
+  let resolveCancel: (() => void) | undefined;
+  const cancelStarted = new Promise<void>((resolve: wr<() => void>) => {
+    cancelEntered = resolve;
+  });
+  const cancellation = new Promise<void>((resolve: wr<() => void>) => {
+    resolveCancel = resolve;
+  });
+  let cancelled = false;
+  try {
+    const result = extractOpenAIMemory(
+      packet(),
+      "key",
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull() {
+              return new Promise<void>(() => {});
+            },
+            cancel() {
+              cancelled = true;
+              cancelEntered?.();
+              return cancellation;
+            },
+          }),
+        ),
+      inFlight,
+    );
+    const [completion] = inFlight;
+    expect(completion).toBeDefined();
+    vi.advanceTimersByTime(EXTRACTION_DEADLINE_MS);
+    await expect(result).resolves.toMatchObject({ kind: "deadline_exceeded" });
+    await cancelStarted;
+    expect(cancelled).toBe(true);
+    expect(inFlight.has(completion!)).toBe(true);
+    resolveCancel?.();
+    await completion;
+    expect(inFlight.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("non-200 and oversized bodies keep the marker through owned cancellation", async () => {
+  for (const mode of ["http", "oversized"] as const) {
+    const inFlight = new Set<Promise<void>>();
+    let resolveCancel: (() => void) | undefined;
+    let cancelEntered: (() => void) | undefined;
+    const cancelStarted = new Promise<void>((resolve: wr<() => void>) => {
+      cancelEntered = resolve;
     });
-    const [fetchResult, bodyResult, lateResult] = await Promise.all([
-      fetchNever,
-      bodyStalls,
-      lateResponse,
-    ]);
-    expect(fetchResult.kind).toBe("deadline_exceeded");
-    expect(bodyResult.kind).toBe("deadline_exceeded");
-    expect(lateResult.kind).toBe("deadline_exceeded");
-    expect(fetchResult.usage).toEqual({ kind: "unknown" });
-    expect(bodyResult.usage).toEqual({ kind: "unknown" });
-    expect(lateResult.usage).toEqual({ kind: "unknown" });
-    expect(fetchCalls).toBe(1);
-    expect(stalledCalls).toBe(1);
-    expect(lateCalls).toBe(1);
-    expect(captures.fetchSignal?.aborted).toBe(true);
-    expect(captures.stalledSignal?.aborted).toBe(true);
-    expect(stalledCanceled).toBe(true);
-    expect(stalled.body?.locked).toBe(false);
-    await lateCanceledPromise;
-    expect(lateCanceled).toBe(true);
-  },
-  EXTRACTION_DEADLINE_MS + 5_000,
-);
+    const cancellation = new Promise<void>((resolve: wr<() => void>) => {
+      resolveCancel = resolve;
+    });
+    const result = extractOpenAIMemory(
+      packet(),
+      "key",
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller: wr<ReadableStreamDefaultController<Uint8Array>>) {
+              if (mode === "oversized") {
+                controller.enqueue(
+                  new Uint8Array(MAX_EXTRACTION_RESPONSE_BYTES + 1),
+                );
+              }
+            },
+            cancel() {
+              cancelEntered?.();
+              return cancellation;
+            },
+          }),
+          { status: mode === "http" ? 429 : 200 },
+        ),
+      inFlight,
+    );
+    const [completion] = inFlight;
+    expect(completion).toBeDefined();
+    await cancelStarted;
+    expect(inFlight.has(completion!)).toBe(true);
+    resolveCancel?.();
+    const settled = await result;
+    expect(settled.kind).toBe(
+      mode === "http" ? "http_error" : "response_too_large",
+    );
+    await completion;
+    expect(inFlight.size).toBe(0);
+  }
+});
+
+test("rejected body cancellation still drains the owned marker", async () => {
+  for (const status of [200, 429]) {
+    const inFlight = new Set<Promise<void>>();
+    const result = await extractOpenAIMemory(
+      packet(),
+      "key",
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller: wr<ReadableStreamDefaultController<Uint8Array>>) {
+              if (status === 200) {
+                controller.enqueue(
+                  new Uint8Array(MAX_EXTRACTION_RESPONSE_BYTES + 1),
+                );
+              }
+            },
+            cancel() {
+              return Promise.reject(new Error("private-cancel-rejection"));
+            },
+          }),
+          { status },
+        ),
+      inFlight,
+    );
+    expect(result.kind).toBe(
+      status === 200 ? "response_too_large" : "http_error",
+    );
+    expect(inFlight.size).toBe(0);
+    expect(JSON.stringify(result)).not.toContain("private-cancel-rejection");
+  }
+});
+
+test("request and body-read failures remove markers after actual cleanup", async () => {
+  for (const request of [
+    async () => {
+      throw new Error("private-request-error");
+    },
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller: wr<ReadableStreamDefaultController<Uint8Array>>) {
+            controller.error(new Error("private-read-error"));
+          },
+        }),
+      ),
+  ]) {
+    const inFlight = new Set<Promise<void>>();
+    const result = await extractOpenAIMemory(
+      packet(),
+      "key",
+      request,
+      inFlight,
+    );
+    expect(result.kind).toBe("transport_error");
+    expect(inFlight.size).toBe(0);
+  }
+});

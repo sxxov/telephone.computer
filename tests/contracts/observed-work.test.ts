@@ -5,10 +5,20 @@ import {
   LookupIngestTerminal,
   LookupIngestTerminalResult,
   MAX_OBSERVED_READ_BYTES,
+  MAX_OBSERVED_STEP_BYTES,
+  ObservedAttemptResult,
+  ObservedClassificationResult,
+  ObservedEffectResult,
+  ObservedGroupMaterial,
+  ObservedPriorHeads,
+  ObservedSuggestionAttempt,
+  ObservedWorkStep,
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
+  SealedObservedWork,
   type LookupIngestTerminal as Lookup,
 } from "../../packages/contracts/src/observed-work.js";
+import { MemoryExtractionCandidate } from "../../packages/contracts/src/memory.js";
 import type { SourceMessageRef } from "../../packages/contracts/src/source.js";
 
 const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -292,4 +302,710 @@ test("maximum valid request IDs fit a compact terminal and UTF-8 bounds stay enf
     text: "界".repeat(256),
   };
   expect(ReadCommonSuggestionResult.allows(maxText)).toBe(true);
+});
+
+const workIdentity = {
+  reservationId: "reservation-a",
+  grantId: "grant-a",
+  socketId: "socket-a",
+  claimId: "claim-a",
+  batchId: "batch-a",
+  memberIndex: 0,
+  digestVersion: 1,
+  semanticDigest: "a".repeat(64),
+  workKey: "b".repeat(64),
+};
+const extractionCandidate = {
+  content: "A short, synthetic memory.",
+  sourceRefIds: ["source-a"],
+  supersedesIds: [],
+  calendar: [],
+};
+const sealStep = {
+  reservationId: workIdentity.reservationId,
+  grantId: workIdentity.grantId,
+  socketId: workIdentity.socketId,
+  claimId: workIdentity.claimId,
+  batchId: workIdentity.batchId,
+  memberIndex: workIdentity.memberIndex,
+  digestVersion: workIdentity.digestVersion,
+  semanticDigest: workIdentity.semanticDigest,
+  kind: "seal",
+  eligibleMemberIndices: [0, 2],
+  context: {
+    grantId: workIdentity.grantId,
+    socketId: workIdentity.socketId,
+    callId: "call-a",
+    ordinal: 1,
+    requestDigest: "c".repeat(64),
+    resultDigest: "d".repeat(64),
+  },
+};
+
+test("observed-work step union accepts its exact variants and rejects untagged data", () => {
+  const deadlineAt = "2026-10-03T01:02:03.123Z";
+  const attempt = "e".repeat(64);
+  const input = "f".repeat(64);
+  const validSteps = [
+    sealStep,
+    { ...workIdentity, kind: "prior_heads" },
+    {
+      ...workIdentity,
+      kind: "reserve_extraction",
+      inputDigest: input,
+      deadlineAt,
+    },
+    {
+      ...workIdentity,
+      kind: "settle_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      resultKind: "candidate",
+      usage: {
+        kind: "known",
+        inputTokens: 4,
+        outputTokens: 6,
+        totalTokens: 10,
+      },
+    },
+    {
+      ...workIdentity,
+      kind: "settle_classification",
+      attemptId: attempt,
+      inputDigest: input,
+      resultKind: "classified",
+      usage: { kind: "not_requested" },
+    },
+    {
+      ...workIdentity,
+      kind: "commit_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      candidate: extractionCandidate,
+    },
+    {
+      ...workIdentity,
+      kind: "commit_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      candidate: null,
+    },
+    {
+      ...workIdentity,
+      kind: "reserve_classification",
+      classificationRevision: "revision-a",
+      inputDigest: input,
+      deadlineAt,
+    },
+    {
+      ...workIdentity,
+      kind: "commit_classification",
+      attemptId: attempt,
+      inputDigest: input,
+      classificationRevision: "revision-a",
+      replyable: false,
+    },
+  ];
+  for (const step of validSteps)
+    expect(ObservedWorkStep.allows(step)).toBe(true);
+
+  expect(ObservedWorkStep.allows({ ...sealStep, unexpected: true })).toBe(
+    false,
+  );
+  expect(ObservedWorkStep.allows({ ...sealStep, rawMessage: "private" })).toBe(
+    false,
+  );
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "commit_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "commit_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      candidate: null,
+      rawMessage: "private",
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "settle_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      resultKind: "candidate",
+      usage: {
+        kind: "known",
+        inputTokens: 4,
+        outputTokens: 6,
+        totalTokens: 11,
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "settle_extraction",
+      attemptId: attempt,
+      inputDigest: input,
+      resultKind: "candidate",
+      usage: {
+        kind: "known",
+        inputTokens: Number.MAX_SAFE_INTEGER,
+        outputTokens: 1,
+        totalTokens: Number.MAX_SAFE_INTEGER,
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "prior_heads",
+      attemptId: attempt,
+    }),
+  ).toBe(false);
+});
+
+test("observed-work step enforces member counts and the outer UTF-8 byte cap", () => {
+  expect(
+    ObservedWorkStep.allows({ ...sealStep, eligibleMemberIndices: [] }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...sealStep,
+      eligibleMemberIndices: Array(101).fill(0),
+    }),
+  ).toBe(false);
+  expect(ObservedWorkStep.allows({ ...sealStep, memberIndex: 100 })).toBe(
+    false,
+  );
+
+  const boundaryCandidate = {
+    ...extractionCandidate,
+    content: "x".repeat(8192),
+  };
+  expect(MemoryExtractionCandidate.allows(boundaryCandidate)).toBe(true);
+  const oversizedStep = {
+    ...workIdentity,
+    kind: "commit_extraction",
+    attemptId: "e".repeat(64),
+    inputDigest: "f".repeat(64),
+    candidate: boundaryCandidate,
+  };
+  expect(ObservedWorkStep.allows(oversizedStep)).toBe(false);
+
+  const maximumSources = {
+    ...extractionCandidate,
+    sourceRefIds: Array.from(
+      { length: 100 },
+      (_unused, index) => `source-${index}`,
+    ),
+  };
+  expect(MemoryExtractionCandidate.allows(maximumSources)).toBe(true);
+  expect(
+    MemoryExtractionCandidate.allows({
+      ...maximumSources,
+      sourceRefIds: [...maximumSources.sourceRefIds, "source-over-limit"],
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...workIdentity,
+      kind: "commit_extraction",
+      attemptId: "e".repeat(64),
+      inputDigest: "f".repeat(64),
+      candidate: maximumSources,
+    }),
+  ).toBe(true);
+
+  const stepWithoutContent = {
+    ...workIdentity,
+    kind: "commit_extraction",
+    attemptId: "e".repeat(64),
+    inputDigest: "f".repeat(64),
+    candidate: { ...extractionCandidate, content: "" },
+  };
+  const contentAtStepLimit = {
+    ...stepWithoutContent,
+    candidate: {
+      ...stepWithoutContent.candidate,
+      content: "x".repeat(
+        MAX_OBSERVED_STEP_BYTES -
+          new TextEncoder().encode(JSON.stringify(stepWithoutContent))
+            .byteLength,
+      ),
+    },
+  };
+  expect(
+    new TextEncoder().encode(JSON.stringify(contentAtStepLimit)).byteLength,
+  ).toBe(MAX_OBSERVED_STEP_BYTES);
+  expect(ObservedWorkStep.allows(contentAtStepLimit)).toBe(true);
+  expect(
+    ObservedWorkStep.allows({
+      ...contentAtStepLimit,
+      candidate: {
+        ...contentAtStepLimit.candidate,
+        content: `${contentAtStepLimit.candidate.content}x`,
+      },
+    }),
+  ).toBe(false);
+});
+
+test("observed work results keep sealed identity and outcome metadata strict", () => {
+  const sealed = {
+    kind: "new_sealed",
+    workKey: "a".repeat(64),
+    snapshotId: "b".repeat(64),
+    sourceRefId: "source-a",
+    semanticDigest: "c".repeat(64),
+    parentGeneration: 1,
+    originalMessageAtExact: "2026-10-03T01:02:03.000000001Z",
+    occurredAt: "2026-10-03T01:02:03.123Z",
+    sourceStartAt: "2026-10-03T01:00:00.000Z",
+    sourceEndAt: "2026-10-03T02:00:00.000Z",
+    fundingClaimId: "d".repeat(64),
+  };
+  expect(SealedObservedWork.allows(sealed)).toBe(true);
+  expect(
+    SealedObservedWork.allows({
+      ...sealed,
+      kind: "reused_complete",
+      rawMessage: "private",
+    }),
+  ).toBe(false);
+  expect(SealedObservedWork.allows({ ...sealed, sourceRefId: "" })).toBe(false);
+
+  const attempt = "e".repeat(64);
+  const key = "f".repeat(64);
+  const digestValue = "0".repeat(64);
+  expect(
+    ObservedAttemptResult.allows({
+      kind: "reserved",
+      attemptId: attempt,
+      workKey: key,
+      fundingClaimId: digestValue,
+      inputDigest: digestValue,
+    }),
+  ).toBe(true);
+  expect(
+    ObservedAttemptResult.allows({
+      kind: "existing_pending",
+      attemptId: attempt,
+      workKey: key,
+      fundingClaimId: digestValue,
+      inputDigest: digestValue,
+    }),
+  ).toBe(true);
+  expect(
+    ObservedAttemptResult.allows({
+      kind: "reused_complete",
+      attemptId: attempt,
+      receiptId: "receipt-a",
+    }),
+  ).toBe(true);
+  expect(ObservedAttemptResult.allows({ kind: "pending" })).toBe(true);
+  expect(ObservedAttemptResult.allows({ kind: "pending", workKey: key })).toBe(
+    false,
+  );
+  expect(
+    ObservedAttemptResult.allows({
+      kind: "reserved",
+      attemptId: attempt,
+      workKey: key,
+      fundingClaimId: digestValue,
+      inputDigest: digestValue,
+      rawMessage: "private",
+    }),
+  ).toBe(false);
+
+  expect(
+    ObservedClassificationResult.allows({
+      kind: "classified",
+      receiptId: attempt,
+      effectiveReplyable: true,
+    }),
+  ).toBe(true);
+  expect(
+    ObservedClassificationResult.allows({
+      kind: "classified",
+      receiptId: "receipt-a",
+      effectiveReplyable: true,
+    }),
+  ).toBe(false);
+  expect(ObservedClassificationResult.allows({ kind: "conflict" })).toBe(true);
+  expect(
+    ObservedClassificationResult.allows({
+      kind: "pending",
+      receiptId: attempt,
+    }),
+  ).toBe(false);
+
+  expect(
+    ObservedEffectResult.allows({ kind: "committed", receiptId: "receipt-a" }),
+  ).toBe(true);
+  expect(ObservedEffectResult.allows({ kind: "settled" })).toBe(true);
+  expect(
+    ObservedEffectResult.allows({ kind: "committed", receiptId: attempt }),
+  ).toBe(true);
+  expect(
+    ObservedEffectResult.allows({ kind: "committed", receiptId: "" }),
+  ).toBe(false);
+});
+
+test("prior heads enforce source references, member bounds, strict fields, and 256 KiB", () => {
+  const prior = {
+    kind: "prior_heads",
+    workKey: "a".repeat(64),
+    memories: [],
+    calendarEntries: [],
+  };
+  expect(ObservedPriorHeads.allows(prior)).toBe(true);
+  expect(ObservedPriorHeads.allows({ ...prior, rawMessage: "private" })).toBe(
+    false,
+  );
+
+  const memory = {
+    id: "memory-a",
+    connectionId: "connection-a",
+    chat,
+    content: "prior memory",
+    recordedAt: "2026-10-03T01:02:03.123Z",
+    sourceStartAt: "2026-10-03T01:00:00.000Z",
+    sourceEndAt: "2026-10-03T02:00:00.000Z",
+    extractionVersion: "extract-v1",
+    sourceRefIds: ["source-a"],
+    calendarHeadIds: [],
+    superseded: false,
+    sourceInvalid: false,
+  };
+  expect(
+    ObservedPriorHeads.allows({
+      ...prior,
+      memories: [{ ...memory, sourceRefIds: [] }],
+    }),
+  ).toBe(false);
+  expect(
+    ObservedPriorHeads.allows({
+      ...prior,
+      memories: [{ ...memory, sourceRefIds: Array(101).fill("source-a") }],
+    }),
+  ).toBe(false);
+  expect(
+    ObservedPriorHeads.allows({ ...prior, memories: Array(101).fill(memory) }),
+  ).toBe(false);
+
+  const eligibleAtLimit = {
+    ...sealStep,
+    eligibleMemberIndices: Array.from(
+      { length: 100 },
+      (_unused, index) => index,
+    ),
+  };
+  expect(ObservedWorkStep.allows(eligibleAtLimit)).toBe(true);
+
+  const baseMemory = { ...memory, content: "" };
+  const basePayload = { ...prior, memories: [baseMemory] };
+  const baseBytes = new TextEncoder().encode(
+    JSON.stringify(basePayload),
+  ).byteLength;
+  const exactBudget = {
+    ...prior,
+    memories: [{ ...memory, content: "x".repeat(256 * 1024 - baseBytes) }],
+  };
+  expect(ObservedPriorHeads.allows(exactBudget)).toBe(true);
+  expect(
+    ObservedPriorHeads.allows({
+      ...prior,
+      memories: [
+        { ...memory, content: `${exactBudget.memories[0]!.content}x` },
+      ],
+    }),
+  ).toBe(false);
+});
+
+test("suggestion work steps accept exact variants and validate known usage sums", () => {
+  const attempt = "b".repeat(64);
+  const input = "c".repeat(64);
+  const classificationReceiptId = "d".repeat(64);
+  const materialDigest = "e".repeat(64);
+  const common = {
+    ...workIdentity,
+    classificationReceiptId,
+  };
+  const settled = {
+    ...workIdentity,
+    attemptId: attempt,
+    inputDigest: input,
+    resultKind: "ready",
+  };
+  const validSteps = [
+    { ...common, kind: "group_material" },
+    {
+      ...common,
+      kind: "reserve_suggestion",
+      materialDigest,
+      inputDigest: input,
+      deadlineAt: "2026-10-03T01:02:03.123Z",
+    },
+    {
+      ...settled,
+      kind: "settle_suggestion",
+      usage: {
+        kind: "known",
+        inputTokens: 12,
+        outputTokens: 8,
+        totalTokens: 20,
+      },
+    },
+    {
+      ...common,
+      kind: "finalize",
+      materialDigest,
+      attemptId: attempt,
+      inputDigest: input,
+      text: "Synthetic reply suggestion",
+    },
+    {
+      ...common,
+      kind: "finalize",
+      materialDigest,
+      attemptId: attempt,
+      inputDigest: input,
+      text: null,
+    },
+  ];
+  for (const step of validSteps)
+    expect(ObservedWorkStep.allows(step)).toBe(true);
+
+  expect(ObservedWorkStep.allows({ ...validSteps[0], unexpected: true })).toBe(
+    false,
+  );
+  expect(
+    ObservedWorkStep.allows({
+      ...validSteps[1],
+      unsupportedCoverage: "unavailable",
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...validSteps[2],
+      usage: {
+        kind: "known",
+        inputTokens: 12,
+        outputTokens: 8,
+        totalTokens: 21,
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedWorkStep.allows({
+      ...validSteps[2],
+      usage: {
+        kind: "known",
+        inputTokens: Number.MAX_SAFE_INTEGER,
+        outputTokens: 1,
+        totalTokens: Number.MAX_SAFE_INTEGER,
+      },
+    }),
+  ).toBe(false);
+  expect(ObservedWorkStep.allows({ ...validSteps[3], text: "" })).toBe(false);
+  expect(
+    ObservedWorkStep.allows({ ...validSteps[3], classificationReceiptId: "" }),
+  ).toBe(false);
+});
+
+test("group material is strict, bounded, and reports unsupported coverage as zero", () => {
+  const material = {
+    kind: "group_material",
+    workKey: "a".repeat(64),
+    classificationReceiptId: "b".repeat(64),
+    effectiveReplyable: true,
+    materialDigest: "c".repeat(64),
+    target: {
+      groupId: "group-a",
+      targetKey: "target-a",
+      mappings: [
+        {
+          ownerTenantId: "owner-a",
+          chatKey: "chat-key-a",
+          sourceRefId: "source-a",
+        },
+      ],
+      sourceRevision: "source-v1",
+      contextRevision: "context-v1",
+      memoryRevision: "memory-v1",
+      modelRevision: "model-v1",
+      promptRevision: "prompt-v1",
+      replyLanguage: "en",
+    },
+    window: {
+      kind: "candidates",
+      scope: { actorId: "member-a", groupId: "group-a", accessRevision: 1 },
+      candidates: [
+        {
+          assignmentId: "assignment-a",
+          assignmentEpoch: 1,
+          ownerTenantId: "owner-a",
+          chat,
+          memory: {
+            id: "memory-a",
+            content: "Short shared memory",
+            recordedAt: "2026-10-03T01:02:03.123Z",
+            sourceStartAt: "2026-10-03T01:00:00.000Z",
+            sourceEndAt: "2026-10-03T02:00:00.000Z",
+            extractionVersion: "extract-v1",
+            sourceRefIds: ["source-a"],
+          },
+        },
+      ],
+      coverage: {
+        knownChats: 1,
+        readyChats: 1,
+        visitedChats: 1,
+        readChats: 1,
+        unavailableChats: 0,
+        unvisitedChats: 0,
+        furtherMemoryPages: 0,
+        overBudgetChats: 0,
+      },
+      next: null,
+    },
+    heads: [{ chat, memoryId: "memory-a", headDigest: "d".repeat(64) }],
+  };
+  expect(ObservedGroupMaterial.allows(material)).toBe(true);
+  expect(
+    ObservedGroupMaterial.allows({ ...material, untrusted: "private" }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      window: {
+        ...material.window,
+        coverage: { ...material.window.coverage, unavailableChats: 1 },
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      window: {
+        ...material.window,
+        coverage: { ...material.window.coverage, unvisitedChats: 1 },
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      window: {
+        ...material.window,
+        coverage: { ...material.window.coverage, furtherMemoryPages: 1 },
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      window: {
+        ...material.window,
+        coverage: { ...material.window.coverage, overBudgetChats: 1 },
+      },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      window: { ...material.window, extra: true },
+    }),
+  ).toBe(false);
+
+  const candidate = material.window.candidates[0]!;
+  const emptyText = {
+    ...material,
+    window: {
+      ...material.window,
+      candidates: [
+        { ...candidate, memory: { ...candidate.memory, content: "" } },
+      ],
+    },
+  };
+  const overhead = new TextEncoder().encode(
+    JSON.stringify(emptyText),
+  ).byteLength;
+  const exactLimit = {
+    ...material,
+    window: {
+      ...material.window,
+      candidates: [
+        {
+          ...candidate,
+          memory: {
+            ...candidate.memory,
+            content: "x".repeat(MAX_OBSERVED_READ_BYTES - overhead),
+          },
+        },
+      ],
+    },
+  };
+  expect(ObservedGroupMaterial.allows(exactLimit)).toBe(true);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...exactLimit,
+      window: {
+        ...exactLimit.window,
+        candidates: [
+          {
+            ...exactLimit.window.candidates[0]!,
+            memory: {
+              ...exactLimit.window.candidates[0]!.memory,
+              content: `${exactLimit.window.candidates[0]!.memory.content}x`,
+            },
+          },
+        ],
+      },
+    }),
+  ).toBe(false);
+});
+
+test("suggestion attempt results expose only strict statuses and identities", () => {
+  for (const kind of [
+    "reserved",
+    "existing_pending",
+    "group_complete",
+  ] as const) {
+    expect(
+      ObservedSuggestionAttempt.allows({
+        kind,
+        attemptId: "a".repeat(64),
+        inputDigest: "b".repeat(64),
+      }),
+    ).toBe(true);
+  }
+  expect(
+    ObservedSuggestionAttempt.allows({
+      kind: "reserved",
+      attemptId: "a".repeat(64),
+      inputDigest: "b".repeat(64),
+      publicationId: "published-id",
+    }),
+  ).toBe(false);
+  expect(
+    ObservedSuggestionAttempt.allows({
+      kind: "group_complete",
+      attemptId: "a".repeat(64),
+    }),
+  ).toBe(false);
+  expect(
+    ObservedSuggestionAttempt.allows({
+      kind: "unknown",
+      attemptId: "a".repeat(64),
+      inputDigest: "b".repeat(64),
+    }),
+  ).toBe(false);
 });

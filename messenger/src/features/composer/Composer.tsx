@@ -3,11 +3,15 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 interface ComposerProps {
   text: string;
   onChangeText(text: string): void;
-  onSend(text: string): void;
+  onSend: ((text: string) => void) | null;
   disabled?: boolean;
 }
 
 export function Composer(props: r<ComposerProps>) {
+  const sendDisabled =
+    props.onSend === null ||
+    props.disabled === true ||
+    props.text.trim() === "";
   return (
     <View style={styles.composer}>
       <TextInput
@@ -20,13 +24,11 @@ export function Composer(props: r<ComposerProps>) {
       />
       <Pressable
         accessibilityRole="button"
-        disabled={props.disabled === true || props.text.trim() === ""}
-        onPress={() => props.onSend(props.text)}
-        style={[
-          styles.send,
-          (props.disabled === true || props.text.trim() === "") &&
-            styles.sendDisabled,
-        ]}
+        disabled={sendDisabled}
+        onPress={() => {
+          if (!sendDisabled && props.onSend !== null) props.onSend(props.text);
+        }}
+        style={[styles.send, sendDisabled && styles.sendDisabled]}
       >
         <Text style={styles.sendText}>Send</Text>
       </Pressable>

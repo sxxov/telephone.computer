@@ -20,12 +20,12 @@ export interface DraftTicket {
 export class DraftStore {
   #drafts = new Map<string, ComposerDraft>();
 
-  #key(ownerTenantId: string, chat: r<CanonicalChatRef>): string {
-    return JSON.stringify([ownerTenantId, canonicalChatKey(chat)]);
+  #key(localOwnerKey: string, chat: r<CanonicalChatRef>): string {
+    return JSON.stringify([localOwnerKey, canonicalChatKey(chat)]);
   }
 
-  read(ownerTenantId: string, chat: r<CanonicalChatRef>): ComposerDraft {
-    const draft = this.#drafts.get(this.#key(ownerTenantId, chat));
+  read(localOwnerKey: string, chat: r<CanonicalChatRef>): ComposerDraft {
+    const draft = this.#drafts.get(this.#key(localOwnerKey, chat));
     return draft === undefined
       ? {
           text: "",
@@ -37,12 +37,12 @@ export class DraftStore {
   }
 
   selectGroup(
-    ownerTenantId: string,
+    localOwnerKey: string,
     chat: r<CanonicalChatRef>,
     groupId: string | null,
   ): ComposerDraft {
-    const key = this.#key(ownerTenantId, chat);
-    const current = this.read(ownerTenantId, chat);
+    const key = this.#key(localOwnerKey, chat);
+    const current = this.read(localOwnerKey, chat);
     if (current.activeGroupId === groupId) return current;
     const next = {
       ...current,
@@ -54,25 +54,25 @@ export class DraftStore {
   }
 
   setText(
-    ownerTenantId: string,
+    localOwnerKey: string,
     chat: r<CanonicalChatRef>,
     text: string,
   ): ComposerDraft {
-    const key = this.#key(ownerTenantId, chat);
-    const current = this.read(ownerTenantId, chat);
+    const key = this.#key(localOwnerKey, chat);
+    const current = this.read(localOwnerKey, chat);
     const next = { ...current, text, revision: current.revision + 1 };
     this.#drafts.set(key, next);
     return next;
   }
 
   beginSuggestion(
-    ownerTenantId: string,
+    localOwnerKey: string,
     chat: r<CanonicalChatRef>,
   ): DraftTicket | null {
-    const current = this.read(ownerTenantId, chat);
+    const current = this.read(localOwnerKey, chat);
     if (current.activeGroupId === null) return null;
     return {
-      draftKey: this.#key(ownerTenantId, chat),
+      draftKey: this.#key(localOwnerKey, chat),
       groupId: current.activeGroupId,
       draftRevision: current.revision,
       viewRevision: current.viewRevision,
@@ -94,10 +94,10 @@ export class DraftStore {
   }
 
   beginRefinement(
-    ownerTenantId: string,
+    localOwnerKey: string,
     chat: r<CanonicalChatRef>,
   ): DraftTicket | null {
-    return this.beginSuggestion(ownerTenantId, chat);
+    return this.beginSuggestion(localOwnerKey, chat);
   }
 
   applyRefinement(ticket: r<DraftTicket>, text: string): ComposerDraft | null {

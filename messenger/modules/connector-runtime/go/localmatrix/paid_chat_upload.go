@@ -223,6 +223,15 @@ func (store *Store) ReadPaidChatUpload(ctx context.Context, txn *sql.Tx, scope P
 		return result, err
 	}
 	hasPrior := err == nil
+	if hasPrior {
+		var accepted bool
+		if err := txn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_paid_upload_terminal WHERE batch_id=?)`, priorID).Scan(&accepted); err != nil {
+			return result, err
+		}
+		if accepted {
+			return result, nil
+		}
+	}
 	if !hasPrior {
 		var count int64
 		if err := txn.QueryRowContext(ctx, `SELECT count(*) FROM local_paid_upload_batch WHERE reservation_id=?`, transport.ReservationID).Scan(&count); err != nil {

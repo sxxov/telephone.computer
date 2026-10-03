@@ -9,9 +9,11 @@ export interface IngestConfig {
   workerOrigin: string;
   wssPath: string;
   scratchDirectory: string;
+  bindHost: "127.0.0.1" | "0.0.0.0";
   tlsCertPath: string;
   tlsKeyPath: string;
   port: number;
+  openAIKey?: string;
 }
 
 export function readIngestConfig(
@@ -72,6 +74,9 @@ export function readIngestConfig(
   if (!/^\/[a-z0-9/-]+$/u.test(wssPath) || wssPath.length > 256)
     throw new Error("Invalid INGEST_WSS_PATH");
   const rawPort = required("PORT");
+  const bindHost = required("INGEST_BIND_HOST");
+  if (bindHost !== "127.0.0.1" && bindHost !== "0.0.0.0")
+    throw new Error("Invalid INGEST_BIND_HOST");
   if (!/^(?:0|[1-9][0-9]*)$/u.test(rawPort)) throw new Error("Invalid PORT");
   const port = Number(rawPort);
   if (!Number.isInteger(port) || port > 65535) throw new Error("Invalid PORT");
@@ -82,8 +87,12 @@ export function readIngestConfig(
     workerOrigin,
     wssPath,
     scratchDirectory: path("INGEST_SCRATCH_DIRECTORY"),
+    bindHost,
     tlsCertPath: path("INGEST_TLS_CERT_PATH"),
     tlsKeyPath: path("INGEST_TLS_KEY_PATH"),
     port,
+    ...(env.OPENAI_API_KEY === undefined
+      ? {}
+      : { openAIKey: required("OPENAI_API_KEY") }),
   };
 }

@@ -2,12 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { Kysely } from "kysely";
+import { Kysely, sql, type Transaction } from "kysely";
 
 import {
   publishSuggestion,
+  publishSuggestionInTransaction,
   readSuggestion,
   reserveSuggestion,
+  reserveSuggestionInTransaction,
   type ResolvedSuggestionTarget,
 } from "../../packages/suggest/src/cache.js";
 import {
@@ -250,6 +252,299 @@ async function openFixture(): Promise<CacheFixture> {
     },
   };
 }
+
+async function seedSuggestionAttempt(fixture: r<CacheFixture>): Promise<void> {
+  const workKey = "a".repeat(64);
+  const claimId = "b".repeat(64);
+  const attemptId = "c".repeat(64);
+  await fixture.controlDb
+    .insertInto("first_funding_claims")
+    .values({
+      claim_id: claimId,
+      owner_tenant_id: "owner-a",
+      work_key: workKey,
+      group_id: fixture.target.groupId,
+      assignment_id: "assignment-a",
+      assignment_epoch: 1,
+      access_revision: 0,
+      rule_revision: 0,
+      owner_connection_id: "connection-a",
+      chat_key: "chat-key-a",
+      request_operation_id: "request-a",
+      reservation_id: "reservation-a",
+      resource_payload: "synthetic-resource",
+      worker_fence: 1,
+      created_at: "2026-10-03T00:00:00.000Z",
+    })
+    .execute();
+  await fixture.controlDb
+    .insertInto("group_work_attempts")
+    .values({
+      attempt_id: attemptId,
+      owner_tenant_id: "owner-a",
+      work_key: workKey,
+      group_id: fixture.target.groupId,
+      assignment_id: "assignment-a",
+      assignment_epoch: 1,
+      access_revision: 0,
+      rule_revision: 0,
+      funding_claim_id: claimId,
+      target_key: fixture.target.targetKey,
+      cache_revision: 0,
+      source_cache_revision: 0,
+      source_revision: fixture.target.sourceRevision,
+      context_revision: fixture.target.contextRevision,
+      memory_revision: fixture.target.memoryRevision,
+      model_revision: fixture.target.modelRevision,
+      prompt_revision: fixture.target.promptRevision,
+      reply_language: fixture.target.replyLanguage,
+      provider: "openai",
+      input_digest: "d".repeat(64),
+      reserved_at: "2026-10-03T00:00:00.000Z",
+      deadline_at: "2026-10-03T00:01:00.000Z",
+      state: "reserved",
+      input_tokens: null,
+      output_tokens: null,
+      total_tokens: null,
+      result_kind: null,
+      settled_at: null,
+    })
+    .execute();
+}
+
+test("transaction publication and immutable receipt commit together", async () => {
+  const fixture = await openFixture();
+  await seedSuggestionAttempt(fixture);
+  const reserved = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  if (reserved.kind !== "reserved") throw new Error("Suggestion not reserved");
+
+  const published = await fixture.controlDb
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      const result = await publishSuggestionInTransaction(
+        trx,
+        reserved.reservation,
+        {
+          text: "Synthetic transactional publication",
+          dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+        },
+      );
+      if (result.kind !== "published")
+        throw new Error("Suggestion not published");
+      await trx
+        .insertInto("group_suggestion_receipts")
+        .values({
+          receipt_id: "e".repeat(64),
+          attempt_id: "c".repeat(64),
+          disposition: "published",
+          publication_id: result.publicationId,
+          slot_generation: result.slotGeneration,
+          result_digest: "f".repeat(64),
+          created_at: "2026-10-03T00:02:00.000Z",
+        })
+        .execute();
+      return result;
+    });
+
+  expect(published.slotGeneration).toBe(reserved.reservation.generation);
+  expect(published.publicationId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(
+    await fixture.controlDb
+      .selectFrom("group_suggestion_receipts")
+      .select(["publication_id", "slot_generation"])
+      .where("receipt_id", "=", "e".repeat(64))
+      .executeTakeFirst(),
+  ).toEqual({
+    publication_id: published.publicationId,
+    slot_generation: published.slotGeneration,
+  });
+  expect(
+    await readSuggestion(
+      fixture.controlDb,
+      fixture.resolveTenant,
+      "member-b",
+      fixture.target,
+    ),
+  ).toEqual({
+    kind: "ready",
+    text: "Synthetic transactional publication",
+    suggestionId: published.publicationId,
+  });
+  await expect(
+    fixture.controlDb
+      .updateTable("group_suggestion_receipts")
+      .set({ result_digest: "0".repeat(64) })
+      .where("receipt_id", "=", "e".repeat(64))
+      .execute(),
+  ).rejects.toThrow("Observed saga history is immutable");
+});
+
+test("receipt insertion failure rolls back the cache publication", async () => {
+  const fixture = await openFixture();
+  await seedSuggestionAttempt(fixture);
+  const reserved = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  if (reserved.kind !== "reserved") throw new Error("Suggestion not reserved");
+  await sql`CREATE TRIGGER reject_test_suggestion_receipt
+    BEFORE INSERT ON group_suggestion_receipts
+    BEGIN SELECT RAISE(ABORT, 'synthetic receipt insert failure'); END`.execute(
+    fixture.controlDb,
+  );
+
+  await expect(
+    fixture.controlDb
+      .transaction()
+      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+        const published = await publishSuggestionInTransaction(
+          trx,
+          reserved.reservation,
+          {
+            text: "Must roll back with its receipt",
+            dependencies: [{ ownerTenantId: "owner-a", memoryId: "memory-a" }],
+          },
+        );
+        if (published.kind !== "published")
+          throw new Error("Suggestion not published");
+        await trx
+          .insertInto("group_suggestion_receipts")
+          .values({
+            receipt_id: "1".repeat(64),
+            attempt_id: "c".repeat(64),
+            disposition: "published",
+            publication_id: published.publicationId,
+            slot_generation: published.slotGeneration,
+            result_digest: "2".repeat(64),
+            created_at: "2026-10-03T00:02:00.000Z",
+          })
+          .execute();
+      }),
+  ).rejects.toThrow("synthetic receipt insert failure");
+
+  expect(
+    await fixture.controlDb
+      .selectFrom("group_suggestions")
+      .select("id")
+      .where("group_id", "=", fixture.target.groupId)
+      .where("target_key", "=", fixture.target.targetKey)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await fixture.controlDb
+      .selectFrom("suggestion_publications")
+      .select("suggestion_id")
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await fixture.controlDb
+      .selectFrom("group_suggestion_receipts")
+      .select("receipt_id")
+      .execute(),
+  ).toEqual([]);
+});
+
+test("slot reservation rolls back with its caller transaction", async () => {
+  const fixture = await openFixture();
+  const first = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  if (first.kind !== "reserved") throw new Error("Suggestion not reserved");
+  expect(first.reservation.generation).toBe(1);
+
+  await expect(
+    fixture.controlDb
+      .transaction()
+      .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+        const second = await reserveSuggestionInTransaction(
+          trx,
+          "member-b",
+          fixture.target,
+        );
+        expect(second.kind).toBe("reserved");
+        if (second.kind !== "reserved") return;
+        expect(second.reservation.generation).toBe(2);
+        throw new Error("rollback caller transaction");
+      }),
+  ).rejects.toThrow("rollback caller transaction");
+
+  expect(
+    await fixture.controlDb
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", fixture.target.groupId)
+      .where("target_key", "=", fixture.target.targetKey)
+      .executeTakeFirst(),
+  ).toEqual({ generation: 1 });
+  const afterRollback = await reserveSuggestion(
+    fixture.controlDb,
+    "member-b",
+    fixture.target,
+  );
+  if (afterRollback.kind !== "reserved")
+    throw new Error("Suggestion not reserved after rollback");
+  expect(afterRollback.reservation.generation).toBe(2);
+});
+
+test("generation exhaustion refuses reservation without changing the slot", async () => {
+  const fixture = await openFixture();
+  const reserved = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  if (reserved.kind !== "reserved") throw new Error("Suggestion not reserved");
+  await fixture.controlDb
+    .updateTable("suggestion_slot_generations")
+    .set({ generation: Number.MAX_SAFE_INTEGER })
+    .where("group_id", "=", fixture.target.groupId)
+    .where("target_key", "=", fixture.target.targetKey)
+    .execute();
+
+  expect(
+    await reserveSuggestion(fixture.controlDb, "member-b", fixture.target),
+  ).toEqual({ kind: "unavailable" });
+  expect(
+    await fixture.controlDb
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", fixture.target.groupId)
+      .where("target_key", "=", fixture.target.targetKey)
+      .executeTakeFirst(),
+  ).toEqual({ generation: Number.MAX_SAFE_INTEGER });
+});
+
+test("separate authorized callers receive increasing reservations through the wrapper", async () => {
+  const fixture = await openFixture();
+  const first = await reserveSuggestion(
+    fixture.controlDb,
+    "member-a",
+    fixture.target,
+  );
+  const second = await reserveSuggestion(
+    fixture.controlDb,
+    "member-b",
+    fixture.target,
+  );
+  expect(first.kind).toBe("reserved");
+  expect(second.kind).toBe("reserved");
+  if (first.kind !== "reserved" || second.kind !== "reserved") return;
+  expect(first.reservation.generation).toBe(1);
+  expect(second.reservation.generation).toBe(2);
+  expect(second.reservation).toMatchObject({
+    actorTenantId: "member-b",
+    target: fixture.target,
+    assignmentId: "assignment-a",
+    assignmentEpoch: 1,
+  });
+});
 
 test("one publication is shared by authorized group members", async () => {
   const fixture = await openFixture();

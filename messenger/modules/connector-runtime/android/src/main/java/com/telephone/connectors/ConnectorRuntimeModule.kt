@@ -100,6 +100,16 @@ class ConnectorRuntimeModule : Module() {
                 runtime.recordPaidChatUploadResult(connectionId, generation, scope, batchId, bodySha256, transport, result)
             }
 
+            AsyncFunction("listPendingPaidChatTerminals") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, afterBatchId: String, limit: Int ->
+                val runtime = synchronized(runtimes) { requireNotNull(runtimes["whatsapp"]) { "Local connector is closed" } }
+                runtime.listPendingPaidChatTerminals(connectionId, generation, controlOrigin, actorId, installationId, afterBatchId, limit.toLong())
+            }
+
+            AsyncFunction("recordPaidChatTerminal") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, lookup: String, terminal: String ->
+                val runtime = synchronized(runtimes) { requireNotNull(runtimes["whatsapp"]) { "Local connector is closed" } }
+                runtime.recordPaidChatTerminal(connectionId, generation, controlOrigin, actorId, installationId, lookup, terminal)
+            }
+
             AsyncFunction(
                 "listLinkedAccounts",
             ) { network: String, connectionId: String, generation: String, afterAccountId: String, limit: Int ->

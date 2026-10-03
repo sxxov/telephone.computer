@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -23,7 +24,14 @@ import {
   MAX_CONTEXT_CALL_BYTES,
   MAX_CONTEXT_RESULT_BYTES,
 } from "@telephone/contracts/context";
-import { canonicalChatKey } from "@telephone/contracts/source";
+import {
+  MAX_OBSERVED_STEP_BYTES,
+  LookupIngestTerminal,
+  ObservedWorkStep,
+  ReadCommonSuggestion,
+  SealedObservedWork,
+} from "@telephone/contracts/observed-work";
+import { canonicalChatKey, SourceNetwork } from "@telephone/contracts/source";
 import {
   IngestActivation,
   AdmitFirstOriginal,
@@ -57,6 +65,7 @@ import {
   type IngestOwnerOpener,
 } from "../../packages/control/src/ingest-reservations.js";
 import { firstOriginalIdentity } from "../../packages/storage/src/source-original-identity.js";
+import { commitConditionalSourceChange } from "../../packages/storage/src/source-change.js";
 import { settleSourceCacheBarrier } from "../../packages/suggest/src/source-invalidation.js";
 import {
   deriveIngestWorkerCredential,
@@ -98,6 +107,7 @@ import { tenantSourceChangeRejectionsMigration } from "../../packages/storage/mi
 import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrations/tenant/010-ingest-fence-claims.js";
 import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
 import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
+import { tenantObservedWorkMigration } from "../../packages/storage/migrations/tenant/013-observed-work-receipts.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -143,8 +153,10 @@ interface ReservationFixture {
   ownerDestroyCount(): number;
   ownerQueriesAfterDestroy(): number;
   providerCounts: { create: number; inspect: number; mint: number };
+  reopenHandle(): Promise<(request: r<Request>) => Promise<Response>>;
   scopes: AcceptedScope[];
   service: IngestReservationService;
+  signInOwner(): Promise<string>;
   signInForeign(): Promise<string>;
 }
 
@@ -569,6 +581,22 @@ async function fixture(
     providerCounts,
     scopes,
     service,
+    async reopenHandle(): Promise<(request: r<Request>) => Promise<Response>> {
+      const reopened = new IngestReservationService(
+        control,
+        provider,
+        tursoConfig,
+        rpcSecret,
+        open,
+        workerRequest,
+        authOrigin,
+      );
+      services.push(reopened);
+      return createControlHandler(auth, control, groups, reopened);
+    },
+    async signInOwner(): Promise<string> {
+      return signIn(ownerEmail);
+    },
     async signInForeign(): Promise<string> {
       const email = `foreign-${crypto.randomUUID()}@example.test`;
       await signUp(email);
@@ -938,6 +966,364 @@ function firstOriginalInput(
   });
 }
 
+async function observedWorkBasis(
+  app: r<ReservationFixture>,
+  scope: r<AcceptedScope>,
+) {
+  const declaration = stageDeclaration(
+    `observed-op-${crypto.randomUUID()}`,
+    `observed-batch-${crypto.randomUUID()}`,
+  );
+  const manifest = await admittedManifest(app, scope, declaration);
+  expect(
+    await app.service.recordReceivedManifest(fixtureSlotCredential, manifest),
+  ).toMatchObject({ kind: "recorded" });
+  const admitted = await app.service.admitFirstOriginal(
+    fixtureSlotCredential,
+    firstOriginalInput(manifest),
+  );
+  expect(admitted).toMatchObject({ kind: "historical_admitted" });
+
+  const issued = await postJSON(
+    app,
+    "/v1/ingest/context-tickets",
+    issueContextBody(scope, manifest.grant.reservationId),
+    { cookie: scope.cookie },
+  );
+  expect(issued.status).toBe(200);
+  const ticket = IssueContextTicketResult.assert(await issued.json());
+  if (ticket.kind !== "ticket") throw new Error("Context ticket missing");
+  const redeemed = await redeemContext(app, ticket.ticket);
+  expect(redeemed.status).toBe(200);
+  const initialAuthority = ContextSocketAuthority.assert(redeemed.body);
+  const authorizedSocket = await authorizeContextSocket(
+    app,
+    initialAuthority.grant,
+  );
+  expect(authorizedSocket.status).toBe(200);
+  const authority = ContextSocketAuthority.assert(authorizedSocket.body);
+  const authorizedCall = await authorizeContextCall(
+    app,
+    authority.grant,
+    crypto.randomUUID(),
+    MAX_CONTEXT_CALL_BYTES,
+  );
+  expect(authorizedCall.status).toBe(200);
+  const call = ContextCallAuthorization.assert(authorizedCall.body);
+  const settled = await recheckContextCall(app, call);
+  expect(settled.status).toBe(200);
+  expect(ContextCallSettlement.assert(settled.body).kind).toBe(
+    "context_settled",
+  );
+
+  return { manifest, authority, call };
+}
+
+function observedWorkRequest(
+  manifest: r<RecordReceivedManifestValue>,
+  authority: r<ContextSocketAuthority>,
+  call: r<ContextCallAuthorization>,
+) {
+  const member = manifest.members[0];
+  if (member?.kind !== "message")
+    throw new Error("Expected an admitted ordinary message");
+  return {
+    reservationId: manifest.grant.reservationId,
+    grantId: manifest.grant.grantId,
+    socketId: manifest.grant.socketId,
+    claimId: manifest.claimId,
+    batchId: manifest.declaration.batchId,
+    memberIndex: 0,
+    digestVersion: 1 as const,
+    semanticDigest: "c".repeat(64),
+    context: {
+      grantId: authority.grant.grantId,
+      socketId: authority.grant.socketId,
+      callId: call.callId,
+      ordinal: call.ordinal,
+      requestDigest: "e".repeat(64),
+      resultDigest: "f".repeat(64),
+    },
+  };
+}
+
+async function observedWorkPost(
+  app: r<ReservationFixture>,
+  body: r<Record<string, unknown>>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  expect(Buffer.byteLength(JSON.stringify(body), "utf8")).toBeLessThanOrEqual(
+    MAX_OBSERVED_STEP_BYTES,
+  );
+  const response = await postJSON(app, "/internal/ingest/observed-work", body, {
+    credential: fixtureSlotCredential,
+  });
+  const result = {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
+  expect(
+    Buffer.byteLength(JSON.stringify(result.body), "utf8"),
+  ).toBeLessThanOrEqual(body.kind === "prior_heads" ? 256 * 1024 : 4096);
+  return result;
+}
+
+async function observedReplyableWork(
+  app: r<ReservationFixture>,
+  replyable = true,
+) {
+  const basis = await observedWorkBasis(app, app.scopes[0]!);
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  const sealed = SealedObservedWork.assert(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...base,
+          kind: "seal",
+          eligibleMemberIndices: [0],
+        }),
+      )
+    ).body,
+  );
+  const work = {
+    reservationId: base.reservationId,
+    grantId: base.grantId,
+    socketId: base.socketId,
+    claimId: base.claimId,
+    batchId: base.batchId,
+    memberIndex: base.memberIndex,
+    digestVersion: base.digestVersion,
+    semanticDigest: sealed.semanticDigest,
+    workKey: sealed.workKey,
+  };
+  const extractionDigest = "4".repeat(64);
+  const extraction = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "reserve_extraction",
+      inputDigest: extractionDigest,
+      deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+    }),
+  );
+  expect(extraction.body.kind).toBe("reserved");
+  const extractionAttemptId = String(extraction.body.attemptId);
+  expect(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...work,
+          kind: "settle_extraction",
+          attemptId: extractionAttemptId,
+          inputDigest: extractionDigest,
+          resultKind: "no_candidate",
+          usage: {
+            kind: "known",
+            inputTokens: 2,
+            outputTokens: 0,
+            totalTokens: 2,
+          },
+        }),
+      )
+    ).body.kind,
+  ).toBe("settled");
+  const extractionCommit = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "commit_extraction",
+      attemptId: extractionAttemptId,
+      inputDigest: extractionDigest,
+      candidate: null,
+    }),
+  );
+  expect(extractionCommit.body.kind).toBe("committed");
+
+  const classificationDigest = "5".repeat(64);
+  const classificationRevision = "replyability-revision-fixture";
+  const classification = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "reserve_classification",
+      classificationRevision,
+      inputDigest: classificationDigest,
+      deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+    }),
+  );
+  expect(classification.body.kind).toBe("reserved");
+  const classificationAttemptId = String(classification.body.attemptId);
+  expect(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...work,
+          kind: "settle_classification",
+          attemptId: classificationAttemptId,
+          inputDigest: classificationDigest,
+          resultKind: "ready",
+          usage: {
+            kind: "known",
+            inputTokens: 2,
+            outputTokens: 1,
+            totalTokens: 3,
+          },
+        }),
+      )
+    ).body.kind,
+  ).toBe("settled");
+  const classified = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "commit_classification",
+      attemptId: classificationAttemptId,
+      inputDigest: classificationDigest,
+      classificationRevision,
+      replyable,
+    }),
+  );
+  expect(classified.body).toMatchObject({
+    kind: "classified",
+    effectiveReplyable: replyable,
+  });
+  return { basis, work, classificationReceiptId: classified.body.receiptId };
+}
+
+async function finalizeObservedSuggestion(
+  app: r<ReservationFixture>,
+  replyable = true,
+) {
+  const prepared = await observedReplyableWork(app, replyable);
+  const { basis, work, classificationReceiptId } = prepared;
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  const inputDigest = "c".repeat(64);
+  const reserveRequest = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    inputDigest,
+    deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+  });
+  const reserved = await observedWorkPost(app, reserveRequest);
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  if (replyable) {
+    expect(
+      (
+        await observedWorkPost(
+          app,
+          ObservedWorkStep.assert({
+            ...work,
+            kind: "settle_suggestion",
+            attemptId,
+            inputDigest,
+            resultKind: "ready",
+            usage: {
+              kind: "known",
+              inputTokens: 2,
+              outputTokens: 1,
+              totalTokens: 3,
+            },
+          }),
+        )
+      ).body.kind,
+    ).toBe("settled");
+  }
+  const finalize = ObservedWorkStep.assert({
+    ...work,
+    kind: "finalize",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    attemptId,
+    inputDigest,
+    text: replyable ? "A saved, synthetic group suggestion." : null,
+  });
+  const completed = await observedWorkPost(app, finalize);
+  expect(completed.body.kind).toBe("committed");
+  const lookupRow = await app.control
+    .selectFrom("batch_terminal_acceptances")
+    .selectAll()
+    .where("owner_tenant_id", "=", basis.manifest.grant.scope.actorId)
+    .where("batch_id", "=", work.batchId)
+    .executeTakeFirstOrThrow();
+  const received = await app.owner
+    .selectFrom("received_batches")
+    .select(["window_id", "window_identity_digest", "body_sha256"])
+    .where("tenant_id", "=", basis.manifest.grant.scope.actorId)
+    .where("batch_id", "=", work.batchId)
+    .executeTakeFirstOrThrow();
+  const lookup = LookupIngestTerminal.assert({
+    registrationId: lookupRow.registration_id,
+    sourceLinkId: lookupRow.source_link_id,
+    ownerConnectionId: lookupRow.owner_connection_id,
+    localConnectionId: lookupRow.local_connection_id,
+    connectionGeneration: lookupRow.connection_generation,
+    linkEpoch: lookupRow.link_epoch,
+    batchId: work.batchId,
+    windowId: received.window_id,
+    windowIdentityDigest: received.window_identity_digest,
+    bodySha256: received.body_sha256,
+  });
+  const sourceLink = await app.control
+    .selectFrom("device_source_links")
+    .select("owner_connection_id")
+    .where("id", "=", basis.manifest.grant.scope.sourceLinkId)
+    .executeTakeFirstOrThrow();
+  const source = await app.owner
+    .selectFrom("source_refs")
+    .select([
+      "message_id",
+      "part_id",
+      "revision_id",
+      "network",
+      "account_id",
+      "realm_id",
+      "conversation_id",
+    ])
+    .where("connection_id", "=", sourceLink.owner_connection_id)
+    .where(
+      "conversation_id",
+      "=",
+      basis.manifest.grant.scope.chat.conversationId,
+    )
+    .executeTakeFirstOrThrow();
+  const suggestionRead = ReadCommonSuggestion.assert({
+    groupId: basis.manifest.grant.scope.groupId,
+    ownerConnectionId: sourceLink.owner_connection_id,
+    source: {
+      chat: {
+        network: source.network,
+        accountId: source.account_id,
+        conversationId: source.conversation_id,
+        ...(source.realm_id === null ? {} : { realmId: source.realm_id }),
+      },
+      messageId: source.message_id,
+      ...(source.part_id === null ? {} : { partId: source.part_id }),
+      ...(source.revision_id === null
+        ? {}
+        : { revisionId: source.revision_id }),
+    },
+  });
+  return {
+    basis,
+    completed,
+    lookup,
+    suggestionRead,
+    attemptId,
+  };
+}
+
 async function reserve(
   app: r<ReservationFixture>,
   scope: r<AcceptedScope>,
@@ -1124,7 +1510,7 @@ async function admittedManifest(
   declaration: r<StageDeclarationValue>,
 ): Promise<RecordReceivedManifestValue> {
   const reserved = await reserve(app, scope);
-  expect(reserved.status).toBe(200);
+  expect(reserved).toMatchObject({ status: 200 });
   const reservationId = String(reserved.body.reservationId);
   const ticket = await issueTicket(app, scope, reservationId);
   expect(ticket.status).toBe(200);
@@ -3427,6 +3813,1174 @@ test("context owner pin drains an in-flight fence query before service close", a
   );
 });
 
+test("observed work seals admitted evidence, funds one extraction, and replays a no-memory receipt", async () => {
+  const app = await fixture({ seedSlot: true });
+  const basis = await observedWorkBasis(app, app.scopes[0]!);
+  const providerCounts = { ...app.providerCounts };
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  const seal = ObservedWorkStep.assert({
+    ...base,
+    kind: "seal",
+    eligibleMemberIndices: [0],
+  });
+  expect(Buffer.byteLength(JSON.stringify(seal))).toBeLessThanOrEqual(
+    MAX_OBSERVED_STEP_BYTES,
+  );
+  const sealed = await observedWorkPost(app, seal);
+  expect(sealed.status).toBe(200);
+  const work = SealedObservedWork.assert(sealed.body);
+  expect(work.kind).toBe("new_sealed");
+  expect(work.semanticDigest).toBe(base.semanticDigest);
+
+  const common = {
+    reservationId: base.reservationId,
+    grantId: base.grantId,
+    socketId: base.socketId,
+    claimId: base.claimId,
+    batchId: base.batchId,
+    memberIndex: base.memberIndex,
+    digestVersion: base.digestVersion,
+    semanticDigest: work.semanticDigest,
+    workKey: work.workKey,
+  };
+  const priorRequest = ObservedWorkStep.assert({
+    ...common,
+    kind: "prior_heads",
+  });
+  const workRow = await app.owner
+    .selectFrom("extraction_work_seals")
+    .selectAll()
+    .where("work_key", "=", work.workKey)
+    .executeTakeFirstOrThrow();
+  const workSources = await app.owner
+    .selectFrom("extraction_work_sources")
+    .selectAll()
+    .where("work_key", "=", work.workKey)
+    .orderBy("ordinal")
+    .execute();
+  expect(workSources.length).toBeGreaterThan(0);
+  expect(workSources[0]?.role).toBe("source");
+  for (const source of workSources) {
+    const currentSource = await app.owner
+      .selectFrom("source_refs as source")
+      .innerJoin(
+        "source_heads as head",
+        "head.message_key",
+        "source.message_key",
+      )
+      .innerJoin(
+        "source_parent_heads as parent",
+        "parent.parent_key",
+        "source.parent_key",
+      )
+      .select([
+        "source.connection_id as connectionId",
+        "source.network as network",
+        "source.account_id as accountId",
+        "source.realm_id as realmId",
+        "source.conversation_id as conversationId",
+        "source.status as sourceStatus",
+        "source.revision_id as revisionId",
+        "head.current_source_ref_id as currentSourceRefId",
+        "parent.status as parentStatus",
+        "parent.generation as currentGeneration",
+      ])
+      .where("source.id", "=", source.source_ref_id)
+      .where("source.message_key", "=", source.message_key)
+      .executeTakeFirstOrThrow();
+    expect(currentSource).toMatchObject({
+      connectionId: workRow.owner_connection_id,
+      sourceStatus: "present",
+      revisionId: source.revision_id,
+      currentSourceRefId: source.source_ref_id,
+      parentStatus: "active",
+      currentGeneration: source.parent_generation,
+    });
+    expect(
+      canonicalChatKey({
+        network: SourceNetwork.assert(currentSource.network),
+        accountId: currentSource.accountId,
+        conversationId: currentSource.conversationId,
+        ...(currentSource.realmId === null
+          ? {}
+          : { realmId: currentSource.realmId }),
+      }),
+    ).toBe(workRow.chat_key);
+    expect(source.revision_id).toBe(currentSource.revisionId);
+    expect(source.parent_generation).toBe(currentSource.currentGeneration);
+  }
+  expect(
+    await app.owner
+      .selectFrom("worker_fence")
+      .select("generation")
+      .where("id", "=", 1)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ generation: basis.manifest.grant.workerFence });
+  const priorRows = await app.owner
+    .selectFrom("extraction_work_heads")
+    .selectAll()
+    .where("work_key", "=", work.workKey)
+    .orderBy("ordinal")
+    .execute();
+  expect(
+    createHash("sha256")
+      .update("telephone.extraction-prior-heads.v1\0")
+      .update(
+        JSON.stringify(
+          priorRows.map((head: r<(typeof priorRows)[number]>) => [
+            head.kind,
+            head.head_id,
+            head.head_digest,
+          ]),
+        ),
+      )
+      .digest("hex"),
+  ).toBe(workRow.prior_head_digest);
+  const prior = await observedWorkPost(app, priorRequest);
+  expect(prior.status).toBe(200);
+  expect(prior.body.kind).toBe("prior_heads");
+  expect(Buffer.byteLength(JSON.stringify(prior.body))).toBeLessThanOrEqual(
+    256 * 1024,
+  );
+  const sealReplay = await observedWorkPost(app, seal);
+  expect(SealedObservedWork.assert(sealReplay.body)).toMatchObject({
+    workKey: work.workKey,
+    fundingClaimId: work.fundingClaimId,
+  });
+  expect(
+    await app.control
+      .selectFrom("first_funding_claims")
+      .select("claim_id")
+      .where("owner_tenant_id", "=", app.scopes[0]!.actorId)
+      .where("work_key", "=", work.workKey)
+      .execute(),
+  ).toHaveLength(1);
+  const replayedHeads = await observedWorkPost(app, priorRequest);
+  expect(replayedHeads.body.kind).toBe("prior_heads");
+
+  const inputDigest = "1".repeat(64);
+  const deadlineAt = new Date(Date.now() + 19_000).toISOString();
+  const reserved = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "reserve_extraction",
+      inputDigest,
+      deadlineAt,
+    }),
+  );
+  expect(reserved).toMatchObject({ status: 200 });
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  const settlement = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "settle_extraction",
+      attemptId,
+      inputDigest,
+      resultKind: "no_candidate",
+      usage: { kind: "known", inputTokens: 3, outputTokens: 0, totalTokens: 3 },
+    }),
+  );
+  expect(settlement.body.kind).toBe("settled");
+  const commit = ObservedWorkStep.assert({
+    ...common,
+    kind: "commit_extraction",
+    attemptId,
+    inputDigest,
+    candidate: null,
+  });
+  const committed = await observedWorkPost(app, commit);
+  expect(committed.body.kind).toBe("committed");
+  const replay = await observedWorkPost(app, commit);
+  expect(replay.body).toEqual(committed.body);
+  expect(app.providerCounts).toEqual(providerCounts);
+});
+
+test("observed work classification uses the same sealed member and records a stable replyability receipt", async () => {
+  const app = await fixture({ seedSlot: true });
+  const basis = await observedWorkBasis(app, app.scopes[0]!);
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  const sealResponse = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+    }),
+  );
+  const sealed = SealedObservedWork.assert(sealResponse.body);
+  const common = {
+    reservationId: base.reservationId,
+    grantId: base.grantId,
+    socketId: base.socketId,
+    claimId: base.claimId,
+    batchId: base.batchId,
+    memberIndex: base.memberIndex,
+    digestVersion: base.digestVersion,
+    semanticDigest: sealed.semanticDigest,
+    workKey: sealed.workKey,
+  };
+  const inputDigest = "2".repeat(64);
+  const classificationRevision = "replyability-revision-fixture";
+  const reserved = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "reserve_classification",
+      classificationRevision,
+      inputDigest,
+      deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+    }),
+  );
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  expect(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...common,
+          kind: "settle_classification",
+          attemptId,
+          inputDigest,
+          resultKind: "ready",
+          usage: {
+            kind: "known",
+            inputTokens: 2,
+            outputTokens: 1,
+            totalTokens: 3,
+          },
+        }),
+      )
+    ).body.kind,
+  ).toBe("settled");
+  const commit = ObservedWorkStep.assert({
+    ...common,
+    kind: "commit_classification",
+    attemptId,
+    inputDigest,
+    classificationRevision,
+    replyable: false,
+  });
+  const committed = await observedWorkPost(app, commit);
+  expect(committed.body.kind).toBe("classified");
+  expect(committed.body.effectiveReplyable).toBe(false);
+  expect(await observedWorkPost(app, commit)).toEqual(committed);
+});
+
+test("observed work settles known usage after group access is revoked but denies the derived commit", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const basis = await observedWorkBasis(app, scope);
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  const sealResponse = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+    }),
+  );
+  const sealed = SealedObservedWork.assert(sealResponse.body);
+  const common = {
+    reservationId: base.reservationId,
+    grantId: base.grantId,
+    socketId: base.socketId,
+    claimId: base.claimId,
+    batchId: base.batchId,
+    memberIndex: base.memberIndex,
+    digestVersion: base.digestVersion,
+    semanticDigest: sealed.semanticDigest,
+    workKey: sealed.workKey,
+  };
+  const inputDigest = "3".repeat(64);
+  const reserved = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "reserve_extraction",
+      inputDigest,
+      deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+    }),
+  );
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", scope.groupId)
+    .where("tenant_id", "=", scope.actorId)
+    .execute();
+
+  const settled = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "settle_extraction",
+      attemptId,
+      inputDigest,
+      resultKind: "no_candidate",
+      usage: { kind: "known", inputTokens: 4, outputTokens: 0, totalTokens: 4 },
+    }),
+  );
+  expect(settled.body.kind).toBe("settled");
+  expect(
+    await app.owner
+      .selectFrom("extraction_attempts")
+      .select(["state", "result_kind", "input_tokens", "total_tokens"])
+      .where("attempt_id", "=", attemptId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    state: "known",
+    result_kind: "no_candidate",
+    input_tokens: 4,
+    total_tokens: 4,
+  });
+
+  const commit = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...common,
+      kind: "commit_extraction",
+      attemptId,
+      inputDigest,
+      candidate: null,
+    }),
+  );
+  expect(commit.body.kind).toBe("not_authorized");
+  expect(
+    await app.owner
+      .selectFrom("processing_receipts")
+      .select("receipt_id")
+      .where("job_key", "=", sealed.workKey)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("observed work rejects foreign context proof, scope, semantic digest, and unadmitted member", async () => {
+  const app = await fixture({ seedSlot: true });
+  const basis = await observedWorkBasis(app, app.scopes[0]!);
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  const wrongGrant = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+      context: { ...base.context, grantId: "foreign-context-grant" },
+    }),
+  );
+  expect(wrongGrant.body.kind).toBe("pending");
+
+  const wrongMember = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      memberIndex: 1,
+      eligibleMemberIndices: [1],
+    }),
+  );
+  expect(wrongMember.body.kind).toBe("batch_conflict");
+  const wrongSemanticSeal = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+      semanticDigest: "9".repeat(64),
+    }),
+  );
+  expect(wrongSemanticSeal.body.kind).toBe("conflict");
+
+  const contextTicket = await app.control
+    .selectFrom("ingest_context_tickets")
+    .select("scope_payload")
+    .where("id", "=", basis.authority.grant.grantId)
+    .executeTakeFirstOrThrow();
+  await app.control
+    .updateTable("ingest_context_tickets")
+    .set({
+      scope_payload: JSON.stringify({
+        ...basis.authority.grant.scope,
+        accessRevision: basis.authority.grant.scope.accessRevision + 1,
+      }),
+    })
+    .where("id", "=", basis.authority.grant.grantId)
+    .execute();
+  const wrongScope = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+    }),
+  );
+  expect(wrongScope.body.kind).toBe("pending");
+
+  await app.control
+    .updateTable("ingest_context_tickets")
+    .set({ scope_payload: contextTicket.scope_payload })
+    .where("id", "=", basis.authority.grant.grantId)
+    .execute();
+  const validSeal = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+    }),
+  );
+  const sealed = SealedObservedWork.assert(validSeal.body);
+  const sealedWork = {
+    reservationId: base.reservationId,
+    grantId: base.grantId,
+    socketId: base.socketId,
+    claimId: base.claimId,
+    batchId: base.batchId,
+    memberIndex: base.memberIndex,
+    digestVersion: base.digestVersion,
+    semanticDigest: "9".repeat(64),
+    workKey: sealed.workKey,
+  };
+  const wrongSemantic = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...sealedWork,
+      kind: "prior_heads",
+    }),
+  );
+  expect(wrongSemantic.body.kind).toBe("conflict");
+});
+
+test("observed work owner query pin drains through close and retires the owner once", async () => {
+  const gate = contextResultGate("extraction_work_seals");
+  const app = await fixture({ seedSlot: true, ownerPlugin: gate.plugin });
+  const basis = await observedWorkBasis(app, app.scopes[0]!);
+  const base = observedWorkRequest(basis.manifest, basis.authority, basis.call);
+  gate.arm();
+  const operation = observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...base,
+      kind: "seal",
+      eligibleMemberIndices: [0],
+    }),
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  expect(app.ownerDestroyCount()).toBe(0);
+  gate.release();
+  await operation;
+  await closing;
+  expect(closed).toBe(true);
+  expect(app.ownerDestroyCount()).toBe(1);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+});
+
+test("group suggestion uses saved replyability, stays pending until settled, and replays its exact publication receipt", async () => {
+  const app = await fixture({ seedSlot: true });
+  const prepared = await observedReplyableWork(app);
+  const { work, classificationReceiptId } = prepared;
+  const materialRequest = ObservedWorkStep.assert({
+    ...work,
+    kind: "group_material",
+    classificationReceiptId,
+  });
+  const materialResponse = await observedWorkPost(app, materialRequest);
+  expect(materialResponse.body.kind).toBe("group_material");
+  expect(materialResponse.body.effectiveReplyable).toBe(true);
+  const materialDigest = String(materialResponse.body.materialDigest);
+  const inputDigest = "6".repeat(64);
+  const reserveRequest = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest,
+    inputDigest,
+    deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+  });
+  const reservation = await observedWorkPost(app, reserveRequest);
+  expect(reservation.body.kind).toBe("reserved");
+  const attemptId = String(reservation.body.attemptId);
+  expect(await observedWorkPost(app, reserveRequest)).toMatchObject({
+    status: 200,
+    body: { kind: "existing_pending", attemptId, inputDigest },
+  });
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select("attempt_id")
+      .where("attempt_id", "=", attemptId)
+      .execute(),
+  ).toHaveLength(1);
+
+  const finalize = ObservedWorkStep.assert({
+    ...work,
+    kind: "finalize",
+    classificationReceiptId,
+    materialDigest,
+    attemptId,
+    inputDigest,
+    text: "A saved, synthetic group suggestion.",
+  });
+  expect((await observedWorkPost(app, finalize)).body.kind).toBe("pending");
+  expect(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...work,
+          kind: "settle_suggestion",
+          attemptId,
+          inputDigest,
+          resultKind: "ready",
+          usage: {
+            kind: "known",
+            inputTokens: 2,
+            outputTokens: 1,
+            totalTokens: 3,
+          },
+        }),
+      )
+    ).body.kind,
+  ).toBe("settled");
+  expect(await observedWorkPost(app, reserveRequest)).toMatchObject({
+    status: 200,
+    body: { kind: "existing_pending", attemptId, inputDigest },
+  });
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select("attempt_id")
+      .where("attempt_id", "=", attemptId)
+      .execute(),
+  ).toHaveLength(1);
+
+  const completed = await observedWorkPost(app, finalize);
+  expect(completed.status).toBe(200);
+  expect(completed.body.kind).toBe("committed");
+  const receipt = await app.control
+    .selectFrom("group_suggestion_receipts")
+    .selectAll()
+    .where("attempt_id", "=", attemptId)
+    .executeTakeFirstOrThrow();
+  expect(receipt.disposition).toBe("published");
+  expect(receipt.publication_id).toEqual(expect.any(String));
+  expect(receipt.slot_generation).toEqual(expect.any(Number));
+  const publicationCount = await app.control
+    .selectFrom("suggestion_publications")
+    .select("suggestion_id")
+    .where("suggestion_id", "=", receipt.publication_id!)
+    .execute();
+  expect(publicationCount).toHaveLength(1);
+  expect(await observedWorkPost(app, finalize)).toEqual(completed);
+  expect(
+    await app.control
+      .selectFrom("group_suggestion_receipts")
+      .select("receipt_id")
+      .where("attempt_id", "=", attemptId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control
+      .selectFrom("suggestion_publications")
+      .select("suggestion_id")
+      .where("suggestion_id", "=", receipt.publication_id!)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control
+      .selectFrom("batch_terminal_acceptances")
+      .select(["acceptance_id", "candidate_id"])
+      .where("owner_tenant_id", "=", app.scopes[0]!.actorId)
+      .where("batch_id", "=", work.batchId)
+      .execute(),
+  ).toHaveLength(1);
+});
+
+test("group suggestion retains known usage after membership loss and blocks finalization", async () => {
+  const app = await fixture({ seedSlot: true });
+  const { work, classificationReceiptId } = await observedReplyableWork(app);
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  const inputDigest = "7".repeat(64);
+  const reserved = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "reserve_suggestion",
+      classificationReceiptId,
+      materialDigest: String(material.body.materialDigest),
+      inputDigest,
+      deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+    }),
+  );
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", app.scopes[0]!.groupId)
+    .where("tenant_id", "=", app.scopes[0]!.actorId)
+    .execute();
+
+  expect(
+    (
+      await observedWorkPost(
+        app,
+        ObservedWorkStep.assert({
+          ...work,
+          kind: "settle_suggestion",
+          attemptId,
+          inputDigest,
+          resultKind: "ready",
+          usage: {
+            kind: "known",
+            inputTokens: 5,
+            outputTokens: 2,
+            totalTokens: 7,
+          },
+        }),
+      )
+    ).body.kind,
+  ).toBe("settled");
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select(["state", "input_tokens", "output_tokens", "total_tokens"])
+      .where("attempt_id", "=", attemptId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    state: "known",
+    input_tokens: 5,
+    output_tokens: 2,
+    total_tokens: 7,
+  });
+  const denied = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "finalize",
+      classificationReceiptId,
+      materialDigest: String(material.body.materialDigest),
+      attemptId,
+      inputDigest,
+      text: "Must not publish after membership loss.",
+    }),
+  );
+  expect(denied.body.kind).toBe("not_authorized");
+  expect(
+    await app.control
+      .selectFrom("group_suggestion_receipts")
+      .select("receipt_id")
+      .where("attempt_id", "=", attemptId)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("identical suggestion replay advances one slot and keeps its saved deadline", async () => {
+  const app = await fixture({ seedSlot: true });
+  const { work, classificationReceiptId } = await observedReplyableWork(app);
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  const targetKey = String(
+    (material.body.target as Record<string, unknown>).targetKey,
+  );
+  const before = await app.control
+    .selectFrom("suggestion_slot_generations")
+    .selectAll()
+    .where("group_id", "=", app.scopes[0]!.groupId)
+    .where("target_key", "=", targetKey)
+    .executeTakeFirst();
+  expect(before).toBeUndefined();
+  const deadlineAt = new Date(Date.now() + 19_000).toISOString();
+  const request = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    inputDigest: "8".repeat(64),
+    deadlineAt,
+  });
+  const first = await observedWorkPost(app, request);
+  const replay = await observedWorkPost(app, request);
+  expect(first.body.kind).toBe("reserved");
+  expect(replay.body.kind).toBe("existing_pending");
+  expect(first.body.attemptId).toBe(replay.body.attemptId);
+  const attemptId = String(first.body.attemptId);
+  const saved = await app.control
+    .selectFrom("group_work_attempts")
+    .selectAll()
+    .where("attempt_id", "=", attemptId)
+    .executeTakeFirstOrThrow();
+  expect(saved.state).toBe("reserved");
+  expect(saved.deadline_at).toBe(deadlineAt);
+  expect(saved.cache_revision).toBe(1);
+  const slot = await app.control
+    .selectFrom("suggestion_slot_generations")
+    .select("generation")
+    .where("group_id", "=", app.scopes[0]!.groupId)
+    .where("target_key", "=", targetKey)
+    .executeTakeFirstOrThrow();
+  expect(slot.generation).toBe(1);
+  const replayed = await app.control
+    .selectFrom("group_work_attempts")
+    .select(["deadline_at", "cache_revision"])
+    .where("attempt_id", "=", attemptId)
+    .executeTakeFirstOrThrow();
+  expect(replayed).toEqual({
+    deadline_at: saved.deadline_at,
+    cache_revision: saved.cache_revision,
+  });
+  expect(
+    await app.control
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", app.scopes[0]!.groupId)
+      .where("target_key", "=", targetKey)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ generation: 1 });
+  await sql
+    .raw('DROP TRIGGER "group_work_attempts_settlement"')
+    .execute(app.control);
+  await app.control
+    .updateTable("group_work_attempts")
+    .set({ source_revision: "different-saved-source-revision" })
+    .where("attempt_id", "=", attemptId)
+    .execute();
+  expect((await observedWorkPost(app, request)).body.kind).toBe("conflict");
+  expect(
+    await app.control
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", app.scopes[0]!.groupId)
+      .where("target_key", "=", targetKey)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ generation: 1 });
+});
+
+test("not-requested suggestions use no slot and can finalize and replay", async () => {
+  const app = await fixture({ seedSlot: true });
+  const { work, classificationReceiptId } = await observedReplyableWork(
+    app,
+    false,
+  );
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  expect(material.body.effectiveReplyable).toBe(false);
+  const inputDigest = "9".repeat(64);
+  const request = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    inputDigest,
+    deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+  });
+  const reserved = await observedWorkPost(app, request);
+  expect(reserved.body.kind).toBe("reserved");
+  const attemptId = String(reserved.body.attemptId);
+  expect((await observedWorkPost(app, request)).body.kind).toBe("reserved");
+  const attempt = await app.control
+    .selectFrom("group_work_attempts")
+    .select(["state", "provider", "cache_revision", "result_kind"])
+    .where("attempt_id", "=", attemptId)
+    .executeTakeFirstOrThrow();
+  expect(attempt).toEqual({
+    state: "not_requested",
+    provider: null,
+    cache_revision: 0,
+    result_kind: "no_suggestion",
+  });
+  expect(
+    await app.control
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", app.scopes[0]!.groupId)
+      .execute(),
+  ).toEqual([]);
+  const finalize = ObservedWorkStep.assert({
+    ...work,
+    kind: "finalize",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    attemptId,
+    inputDigest,
+    text: null,
+  });
+  const completed = await observedWorkPost(app, finalize);
+  expect(completed.body.kind).toBe("committed");
+  expect(await observedWorkPost(app, finalize)).toEqual(completed);
+  expect(
+    await app.control
+      .selectFrom("group_suggestion_receipts")
+      .select(["disposition", "publication_id", "slot_generation"])
+      .where("attempt_id", "=", attemptId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    disposition: "no_suggestion",
+    publication_id: null,
+    slot_generation: null,
+  });
+});
+
+test("suggestion reservation rolls back its slot when attempt insertion fails", async () => {
+  const app = await fixture({ seedSlot: true });
+  const { work, classificationReceiptId } = await observedReplyableWork(app);
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  const targetKey = String(
+    (material.body.target as Record<string, unknown>).targetKey,
+  );
+  await sql
+    .raw(
+      "CREATE TRIGGER reject_observed_group_attempt BEFORE INSERT ON group_work_attempts BEGIN SELECT RAISE(ABORT, 'test attempt insert failure'); END",
+    )
+    .execute(app.control);
+  const request = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    inputDigest: "a".repeat(64),
+    deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+  });
+  await expect(
+    app.service.observedWorkStep(fixtureSlotCredential, request),
+  ).rejects.toThrow("test attempt insert failure");
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select("attempt_id")
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.control
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", app.scopes[0]!.groupId)
+      .where("target_key", "=", targetKey)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("suggestion reservation rechecks authority and barriers before changing the slot", async () => {
+  const app = await fixture({ seedSlot: true });
+  const { work, classificationReceiptId } = await observedReplyableWork(app);
+  const material = await observedWorkPost(
+    app,
+    ObservedWorkStep.assert({
+      ...work,
+      kind: "group_material",
+      classificationReceiptId,
+    }),
+  );
+  const targetKey = String(
+    (material.body.target as Record<string, unknown>).targetKey,
+  );
+  const sourceBarrier = await app.control
+    .selectFrom("source_cache_barriers")
+    .select(["owner_tenant_id", "chat_key"])
+    .where("state", "=", "settled")
+    .executeTakeFirstOrThrow();
+  const operationId = `suggestion-blocker-${crypto.randomUUID()}`;
+  await app.control
+    .insertInto("source_cache_barriers")
+    .values({
+      owner_tenant_id: sourceBarrier.owner_tenant_id,
+      operation_id: operationId,
+      chat_key: sourceBarrier.chat_key,
+      operation_payload: "test pending barrier",
+      original_message_at_exact: null,
+      state: "pending",
+      prepared_at: new Date().toISOString(),
+      settled_at: null,
+    })
+    .execute();
+  const request = ObservedWorkStep.assert({
+    ...work,
+    kind: "reserve_suggestion",
+    classificationReceiptId,
+    materialDigest: String(material.body.materialDigest),
+    inputDigest: "b".repeat(64),
+    deadlineAt: new Date(Date.now() + 19_000).toISOString(),
+  });
+  expect((await observedWorkPost(app, request)).body.kind).toBe("pending");
+  await app.control
+    .deleteFrom("source_cache_barriers")
+    .where("operation_id", "=", operationId)
+    .execute();
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", app.scopes[0]!.groupId)
+    .where("tenant_id", "=", app.scopes[0]!.actorId)
+    .execute();
+  expect((await observedWorkPost(app, request)).body.kind).toBe(
+    "not_authorized",
+  );
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select("attempt_id")
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.control
+      .selectFrom("suggestion_slot_generations")
+      .select("generation")
+      .where("group_id", "=", app.scopes[0]!.groupId)
+      .where("target_key", "=", targetKey)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("terminal acknowledgements survive reopen and group revocation while common suggestion reads require membership", async () => {
+  const app = await fixture({ seedSlot: true });
+  const completed = await finalizeObservedSuggestion(app);
+  const readTerminal = async (
+    handle: r<(request: r<Request>) => Promise<Response>>,
+    cookie: string,
+    lookup: r<typeof completed.lookup> = completed.lookup,
+  ) => {
+    const response = await handle(
+      new Request(`${app.authOrigin}/v1/ingest/terminals/lookup`, {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(lookup),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  const readSuggestion = async (
+    handle: r<(request: r<Request>) => Promise<Response>>,
+    cookie: string,
+  ) => {
+    const response = await handle(
+      new Request(`${app.authOrigin}/v1/groups/suggestions/read`, {
+        method: "POST",
+        headers: {
+          cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(completed.suggestionRead),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  expect(
+    (await readSuggestion(app.handle, app.scopes[0]!.cookie)).body,
+  ).toMatchObject({
+    kind: "ready",
+    text: "A saved, synthetic group suggestion.",
+  });
+  expect(await readTerminal(app.handle, app.scopes[0]!.cookie)).toMatchObject({
+    status: 200,
+    body: { kind: "committed" },
+  });
+  const scope = completed.basis.manifest.grant.scope;
+  const source = await app.owner
+    .selectFrom("source_refs as source")
+    .innerJoin("source_heads as head", "head.message_key", "source.message_key")
+    .innerJoin(
+      "source_parent_heads as parent",
+      "parent.parent_key",
+      "source.parent_key",
+    )
+    .select([
+      "source.id as sourceRefId",
+      "source.message_id as messageId",
+      "parent.generation as parentGeneration",
+      "parent.original_message_at as originalMessageAt",
+      "parent.original_message_at_exact as originalMessageAtExact",
+    ])
+    .where("source.connection_id", "=", scope.ownerConnectionId)
+    .where("source.conversation_id", "=", scope.chat.conversationId)
+    .whereRef("head.current_source_ref_id", "=", "source.id")
+    .executeTakeFirstOrThrow();
+  expect(
+    await commitConditionalSourceChange(app.owner, {
+      kind: "upsert",
+      operationId: `source-edit-${crypto.randomUUID()}`,
+      tenantId: scope.actorId,
+      connectionId: scope.ownerConnectionId,
+      workerFence: completed.basis.manifest.grant.workerFence,
+      source: {
+        chat: scope.chat,
+        messageId: source.messageId,
+        partId: "",
+        revisionId: `revision-${crypto.randomUUID()}`,
+      },
+      expectedParentGeneration: source.parentGeneration,
+      expectedPartSourceRefId: source.sourceRefId,
+      sourceRefId: `source-ref-edit-${crypto.randomUUID()}`,
+      observedAt: new Date(Date.now() + 1000).toISOString(),
+      originalMessageAt: source.originalMessageAtExact,
+    }),
+  ).toMatchObject({ kind: "committed" });
+
+  await app.control
+    .updateTable("session")
+    .set({ expiresAt: new Date(0).toISOString() })
+    .where("id", "=", scope.sessionId)
+    .execute();
+  await app.service.close();
+  const reopened = await app.reopenHandle();
+  const newSession = await app.signInOwner();
+  const historical = await readTerminal(reopened, newSession);
+  expect(historical.status).toBe(200);
+  expect(historical.body).toEqual(completed.completed.body);
+
+  expect(await readTerminal(reopened, await app.signInForeign())).toMatchObject(
+    {
+      status: 403,
+      body: { kind: "not_authorized" },
+    },
+  );
+  expect(
+    await readTerminal(reopened, newSession, {
+      ...completed.lookup,
+      sourceLinkId: `foreign-${crypto.randomUUID()}`,
+    }),
+  ).toMatchObject({ status: 403, body: { kind: "not_authorized" } });
+  expect(
+    await readTerminal(reopened, newSession, {
+      ...completed.lookup,
+      bodySha256: "d".repeat(64),
+    }),
+  ).toMatchObject({ status: 200, body: { kind: "conflict" } });
+  await app.control
+    .updateTable("ingest_devices")
+    .set({ revoked_at: new Date().toISOString() })
+    .where("id", "=", app.scopes[0]!.registrationId)
+    .execute();
+  expect(await readTerminal(reopened, newSession)).toMatchObject({
+    status: 403,
+    body: { kind: "not_authorized" },
+  });
+  await app.control
+    .updateTable("ingest_devices")
+    .set({ revoked_at: null })
+    .where("id", "=", app.scopes[0]!.registrationId)
+    .execute();
+
+  await app.control
+    .updateTable("memberships")
+    .set({ active: 0 })
+    .where("group_id", "=", completed.basis.manifest.grant.scope.groupId)
+    .where("tenant_id", "=", completed.basis.manifest.grant.scope.actorId)
+    .execute();
+  expect(await readTerminal(reopened, newSession)).toMatchObject({
+    status: 200,
+    body: { kind: "committed" },
+  });
+  expect(await readSuggestion(reopened, newSession)).toMatchObject({
+    status: 403,
+    body: { kind: "not_authorized" },
+  });
+});
+
+test("service close drains an owned public suggestion read handle before destroy", async () => {
+  const entered = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  let armed = false;
+  const app = await fixture({
+    seedSlot: true,
+    afterOwnerOpen: async () => {
+      if (!armed) return;
+      armed = false;
+      entered.resolve();
+      await held.promise;
+    },
+  });
+  const completed = await finalizeObservedSuggestion(app);
+  armed = true;
+  const reading = postJSON(
+    app,
+    "/v1/groups/suggestions/read",
+    completed.suggestionRead,
+    { cookie: app.scopes[0]!.cookie },
+  );
+  await entered.promise;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  expect(app.ownerDestroyCount()).toBe(0);
+  held.resolve();
+  const response = await reading;
+  await closing;
+  expect(closed).toBe(true);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ kind: "unavailable" });
+  expect(app.ownerDestroyCount()).toBe(2);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+});
+
+test("terminal lookup fails closed when its saved tenant admission is missing", async () => {
+  const app = await fixture({ seedSlot: true });
+  const completed = await finalizeObservedSuggestion(app);
+  await app.service.close();
+  const reopened = await app.reopenHandle();
+  await sql
+    .raw('DROP TRIGGER "received_stage_attempts_immutable"')
+    .execute(app.owner);
+  await app.owner
+    .deleteFrom("received_stage_attempts")
+    .where("claim_id", "=", completed.basis.manifest.claimId)
+    .execute();
+  const response = await reopened(
+    new Request(`${app.authOrigin}/v1/ingest/terminals/lookup`, {
+      method: "POST",
+      headers: {
+        cookie: await app.signInOwner(),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(completed.lookup),
+    }),
+  );
+  expect(response.status).toBe(200);
+  const result = (await response.json()) as { kind: string };
+  expect(["conflict", "unavailable"]).toContain(result.kind);
+});
+
 const tenantMigrations: Record<string, Migration> = {
   "001-foundation": tenantFoundation,
   "002-tenant-identity": tenantIdentityMigration,
@@ -3440,4 +4994,5 @@ const tenantMigrations: Record<string, Migration> = {
   "010-ingest-fence-claims": tenantIngestFenceClaimsMigration,
   "011-received-manifests": tenantReceivedManifestsMigration,
   "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
+  "013-observed-work-receipts": tenantObservedWorkMigration,
 };

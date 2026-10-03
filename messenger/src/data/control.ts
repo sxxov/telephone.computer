@@ -27,6 +27,12 @@ import {
   ContextCallAuthorization,
 } from "@telephone/contracts/context";
 import { IngestDenial } from "@telephone/contracts/ingest";
+import {
+  ReadCommonSuggestion,
+  ReadCommonSuggestionResult,
+  LookupIngestTerminal,
+  LookupIngestTerminalResult,
+} from "@telephone/contracts/observed-work";
 import { fetch as streamFetch } from "expo/fetch";
 import { canonicalChatKey, OpaqueId } from "@telephone/contracts/source";
 
@@ -83,7 +89,9 @@ async function ingestPost(
     | "/v1/ingest/reservations"
     | "/v1/ingest/tickets"
     | "/v1/ingest/context-tickets"
-    | "/v1/ingest/context-check",
+    | "/v1/ingest/context-check"
+    | "/v1/ingest/terminals/lookup"
+    | "/v1/groups/suggestions/read",
   body: string,
   signal: r<AbortSignal>,
   isCurrent: r<() => boolean>,
@@ -100,7 +108,10 @@ async function ingestPost(
       ))
   )
     throw new Error("Invalid control origin");
-  if (new TextEncoder().encode(body).byteLength > 8192)
+  const observedRead =
+    path === "/v1/ingest/terminals/lookup" ||
+    path === "/v1/groups/suggestions/read";
+  if (new TextEncoder().encode(body).byteLength > (observedRead ? 4096 : 8192))
     throw new Error("Ingest request exceeds bound");
   const controller = new AbortController();
   const abort = (): void => controller.abort();
@@ -122,7 +133,7 @@ async function ingestPost(
       status: response.status,
       payload: await readControlBody(
         response,
-        32768,
+        observedRead ? 4096 : 32768,
         controller.signal,
         isCurrent,
       ),
@@ -131,6 +142,60 @@ async function ingestPost(
     controller.abort();
     signal.removeEventListener("abort", abort);
   }
+}
+
+export async function lookupIngestTerminal(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<LookupIngestTerminal>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<LookupIngestTerminalResult> {
+  const frozen = LookupIngestTerminal.assert(JSON.parse(JSON.stringify(input)));
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/terminals/lookup",
+    JSON.stringify(frozen),
+    signal,
+    isCurrent,
+  );
+  const result = LookupIngestTerminalResult.assert(response.payload);
+  if (
+    (response.status !== 200 && response.status !== 403) ||
+    (result.kind !== "committed" &&
+      (result.batchId !== frozen.batchId ||
+        result.bodySha256 !== frozen.bodySha256))
+  )
+    throw new Error("Terminal lookup identity changed");
+  return result;
+}
+
+export async function readCommonSuggestion(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<ReadCommonSuggestion>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<ReadCommonSuggestionResult> {
+  const frozen = ReadCommonSuggestion.assert(JSON.parse(JSON.stringify(input)));
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/groups/suggestions/read",
+    JSON.stringify(frozen),
+    signal,
+    isCurrent,
+  );
+  const result = ReadCommonSuggestionResult.assert(response.payload);
+  if (
+    (response.status !== 200 && response.status !== 403) ||
+    result.request.groupId !== frozen.groupId ||
+    result.request.ownerConnectionId !== frozen.ownerConnectionId ||
+    JSON.stringify(result.request.source) !== JSON.stringify(frozen.source)
+  )
+    throw new Error("Suggestion read identity changed");
+  return result;
 }
 
 export async function reservePaidChatUpload(

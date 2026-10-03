@@ -25,6 +25,7 @@ import {
   type ConfiguredAuthClient,
 } from "./src/auth/client";
 import { LocalGroups } from "./src/data/groups";
+import { DraftStore } from "./src/data/drafts";
 import { AccountPanel } from "./src/features/account/AccountPanel";
 import {
   MessengerHome,
@@ -61,6 +62,7 @@ function AuthenticatedChats({
 }
 
 export default function App() {
+  const [drafts] = useState(() => new DraftStore());
   const [screen, setScreen] = useState<"chats" | "connections">("chats");
   const [localGroups, setLocalGroups] = useState<LocalGroups | null>(null);
   const [localGroupsUnavailable, setLocalGroupsUnavailable] = useState(false);
@@ -303,6 +305,7 @@ export default function App() {
   );
 
   const homeProps = {
+    drafts,
     groups: localGroups,
     groupsUnavailable: localGroupsUnavailable,
     linkedAccounts: accounts,

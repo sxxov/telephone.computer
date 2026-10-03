@@ -9,6 +9,13 @@ import {
   checkExtractionOutcomeCommit,
   checkSealedExtractionInput,
   recordClassificationReceipt,
+  readSealedPriorHeads,
+  finalizeObservedWork,
+  validateObservedFinalization,
+  type FinalizeObservedWorkInput,
+  type ObservedFinalProof,
+  type ObservedGroupReceipt,
+  type ObservedTerminalCandidate,
   type ClassificationReceiptInput,
   type ClassificationReceiptResult,
   type ExtractionOutcomeInput,
@@ -39,6 +46,7 @@ import {
   SafeNonnegativeRevision,
 } from "@telephone/contracts/source";
 import { RecordReceivedManifest } from "@telephone/contracts/ingest";
+import type { AcceptedPaidChatTerminal } from "@telephone/contracts/observed-work";
 import {
   IngestResource,
   ingestResourceKey,
@@ -1339,6 +1347,46 @@ export class TenantWriter {
         capturedInput,
         capturedClassification,
       ),
+    );
+  }
+
+  finalizeObservedWork(
+    input: r<FinalizeObservedWorkInput>,
+    publish: r<
+      (
+        proof: r<ObservedFinalProof>,
+      ) => Promise<ObservedGroupReceipt | { kind: "pending" }>
+    >,
+    accept: r<
+      (
+        candidate: r<ObservedTerminalCandidate>,
+        receipt: r<ObservedGroupReceipt>,
+      ) => Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }>
+    >,
+  ): ReturnType<typeof finalizeObservedWork> {
+    validateObservedFinalization(input);
+    const owned: FinalizeObservedWorkInput = {
+      ...input,
+      heads: input.heads.map(
+        (head: r<FinalizeObservedWorkInput["heads"][number]>) => ({
+          ...head,
+          chat: { ...head.chat },
+        }),
+      ),
+    };
+    return this.#enqueue(() =>
+      finalizeObservedWork(this.#db, owned, publish, accept),
+    );
+  }
+
+  readSealedPriorHeads(
+    workKey: string,
+    workerFence: number,
+    chat: r<CanonicalChatRef>,
+  ): ReturnType<typeof readSealedPriorHeads> {
+    const captured = { ...chat };
+    return this.#enqueue(() =>
+      readSealedPriorHeads(this.#db, workKey, workerFence, captured),
     );
   }
 

@@ -26,6 +26,12 @@ import {
   CloseContext,
 } from "@telephone/contracts/context";
 import { OpaqueId } from "@telephone/contracts/source";
+import {
+  ObservedWorkStep,
+  MAX_OBSERVED_STEP_BYTES,
+  LookupIngestTerminal,
+  ReadCommonSuggestion,
+} from "@telephone/contracts/observed-work";
 import type { Kysely } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";
@@ -130,12 +136,33 @@ export function createControlHandler(
               ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
               : url.pathname.startsWith("/internal/ingest/context-")
                 ? 4096
-                : 32_768,
+                : url.pathname === "/internal/ingest/observed-work"
+                  ? MAX_OBSERVED_STEP_BYTES
+                  : 32_768,
         );
       } catch {
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
       }
       try {
+        if (url.pathname === "/internal/ingest/observed-work") {
+          const input = ObservedWorkStep.assert(body);
+          const result = await ingest.observedWorkStep(credential, input);
+          const encoded = JSON.stringify(result);
+          if (
+            Buffer.byteLength(encoded, "utf8") >
+            (input.kind === "prior_heads" ? 256 * 1024 : 4096)
+          )
+            return Response.json(
+              { kind: "pending" },
+              { headers: { "Cache-Control": "no-store" } },
+            );
+          return new Response(encoded, {
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          });
+        }
         if (url.pathname === "/internal/ingest/context-redeem") {
           if (!RedeemIngestTicket.allows(body))
             return Response.json({ kind: "invalid_payload" }, { status: 400 });
@@ -291,6 +318,65 @@ export function createControlHandler(
     if (session === null)
       return Response.json({ error: "unauthorized" }, { status: 401 });
     const actor = session.user.id;
+
+    if (
+      (url.pathname === "/v1/ingest/terminals/lookup" ||
+        url.pathname === "/v1/groups/suggestions/read") &&
+      request.method === "POST"
+    ) {
+      let body: unknown;
+      try {
+        body = await readIngestBody(request, 4096);
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        if (url.pathname === "/v1/ingest/terminals/lookup") {
+          const input = LookupIngestTerminal.assert(body);
+          const result = await ingest.lookupIngestTerminal(
+            actor,
+            session.session.id,
+            input,
+          );
+          return Response.json(result, {
+            headers: { "Cache-Control": "no-store" },
+            status: result.kind === "not_authorized" ? 403 : 200,
+          });
+        }
+        const input = ReadCommonSuggestion.assert(body);
+        const result = await ingest.readCommonSuggestion(
+          actor,
+          session.session.id,
+          input,
+        );
+        return Response.json(result, {
+          headers: { "Cache-Control": "no-store" },
+          status: result.kind === "not_authorized" ? 403 : 200,
+        });
+      } catch {
+        if (
+          url.pathname === "/v1/ingest/terminals/lookup" &&
+          LookupIngestTerminal.allows(body)
+        )
+          return Response.json(
+            {
+              kind: "unavailable",
+              batchId: body.batchId,
+              bodySha256: body.bodySha256,
+            },
+            { headers: { "Cache-Control": "no-store" } },
+          );
+        if (
+          url.pathname === "/v1/groups/suggestions/read" &&
+          ReadCommonSuggestion.allows(body)
+        )
+          return Response.json(
+            { kind: "unavailable", request: body },
+            { headers: { "Cache-Control": "no-store" } },
+          );
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+    }
 
     if (
       url.pathname === "/v1/ingest/reservations" &&

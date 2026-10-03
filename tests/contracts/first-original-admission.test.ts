@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 
 import {
   AdmitFirstOriginal,
+  isOrdinaryOriginal,
   OriginalMemberResult,
+  UploadObservationBody as StrictUploadBody,
   type UploadObservationBody,
 } from "../../packages/contracts/src/ingest.js";
 import type { SourceMessageRef } from "../../packages/contracts/src/source.js";
@@ -13,6 +15,177 @@ import {
 } from "../../packages/storage/src/source-original-identity.js";
 
 const semanticDigest = "a".repeat(64);
+
+test("strict upload selection and server digest share ordinary-original eligibility", () => {
+  const ordinary = {
+    kind: "message",
+    sequence: "1",
+    eventId: "event-empty-part",
+    observedAt: "2026-09-30T08:00:02.000Z",
+    source: {
+      chat: {
+        network: "whatsapp" as const,
+        accountId: "account-a",
+        conversationId: "chat-a",
+      },
+      messageId: "message-a",
+    },
+    senderId: "sender-a",
+    sourceTimestamp: "2026-09-30T08:00:00.000Z",
+    originalMessageAt: "2026-09-30T08:00:00.000Z",
+    text: "original text",
+  };
+  const emptyPart = { ...ordinary, source: { ...ordinary.source, partId: "" } };
+  const regularPart = {
+    ...ordinary,
+    eventId: "event-regular-part",
+    source: { ...ordinary.source, partId: "part-a" },
+  };
+  const absentPart = { ...ordinary, eventId: "event-absent-part" };
+  const instagram = {
+    ...regularPart,
+    eventId: "event-instagram",
+    originalMessageAt: null,
+    source: {
+      ...regularPart.source,
+      chat: { ...regularPart.source.chat, network: "instagram" as const },
+    },
+  };
+  const realm = {
+    ...regularPart,
+    eventId: "event-realm",
+    source: {
+      ...regularPart.source,
+      chat: { ...regularPart.source.chat, realmId: "realm-a" },
+    },
+  };
+  const media = {
+    ...regularPart,
+    eventId: "event-media",
+    mediaHandle: "media-a",
+  };
+  const unqualifiedDate = {
+    ...regularPart,
+    eventId: "event-unqualified-date",
+    originalMessageAt: null,
+  };
+  const unobserved = {
+    ...regularPart,
+    eventId: "event-unobserved",
+    observedAt: null,
+  };
+  const edit = {
+    kind: "edit",
+    sequence: "9",
+    eventId: "event-edit",
+    observedAt: "2026-09-30T08:00:02.000Z",
+    source: { ...regularPart.source, revisionId: "revision-a" },
+  };
+  const observations = [
+    absentPart,
+    emptyPart,
+    instagram,
+    realm,
+    media,
+    unqualifiedDate,
+    unobserved,
+    edit,
+    regularPart,
+  ];
+  const body = {
+    version: 2,
+    connectionId: "connection-a",
+    connectionGeneration: "generation-a",
+    chat: ordinary.source.chat,
+    after: "0",
+    through: "9",
+    observations,
+  };
+  expect(StrictUploadBody.allows(body)).toBe(true);
+  const validatedBody = StrictUploadBody.assert(body);
+  const selected = validatedBody.observations.find(isOrdinaryOriginal);
+  expect(selected?.eventId).toBe("event-empty-part");
+  for (const member of validatedBody.observations) {
+    const eligible = isOrdinaryOriginal(member);
+    expect(firstOriginalSemanticDigest("owner-a", member) !== null).toBe(
+      eligible,
+    );
+  }
+  const regular = validatedBody.observations[8];
+  if (selected === undefined || regular === undefined)
+    throw new Error("Expected qualified source parts");
+  expect(firstOriginalSemanticDigest("owner-a", selected)).not.toBe(
+    firstOriginalSemanticDigest("owner-a", regular),
+  );
+  const absent = validatedBody.observations[0];
+  const revisionedEdit = validatedBody.observations[7];
+  if (absent === undefined || revisionedEdit === undefined)
+    throw new Error("Expected ineligible source rows");
+  expect(firstOriginalSemanticDigest("owner-a", absent)).toBeNull();
+  expect(firstOriginalSemanticDigest("owner-a", revisionedEdit)).toBeNull();
+});
+
+test("malformed source revisions are rejected before ordinary-original selection", () => {
+  const malformedMessage = {
+    kind: "message",
+    sequence: "1",
+    eventId: "event-revision",
+    observedAt: "2026-09-30T08:00:02.000Z",
+    source: {
+      chat: {
+        network: "whatsapp",
+        accountId: "account-a",
+        conversationId: "chat-a",
+      },
+      messageId: "message-a",
+      partId: "part-a",
+      revisionId: "revision-a",
+    },
+    senderId: "sender-a",
+    sourceTimestamp: "2026-09-30T08:00:00.000Z",
+    originalMessageAt: "2026-09-30T08:00:00.000Z",
+    text: "edited source must not be original admission",
+  };
+  const malformedEdit = {
+    kind: "edit",
+    sequence: "1",
+    eventId: "event-revision-edit",
+    observedAt: "2026-09-30T08:00:02.000Z",
+    source: { ...malformedMessage.source, revisionId: "" },
+  };
+  const body = {
+    version: 2,
+    connectionId: "connection-a",
+    connectionGeneration: "generation-a",
+    chat: {
+      network: "whatsapp",
+      accountId: "account-a",
+      conversationId: "chat-a",
+    },
+    after: "0",
+    through: "1",
+    observations: [malformedMessage],
+  };
+  expect(StrictUploadBody.allows(body)).toBe(false);
+  expect(
+    StrictUploadBody.allows({ ...body, observations: [malformedEdit] }),
+  ).toBe(false);
+  const validEdit = {
+    kind: "edit",
+    sequence: "1",
+    eventId: "event-valid-edit",
+    observedAt: "2026-09-30T08:00:02.000Z",
+    source: { ...malformedMessage.source, revisionId: "revision-a" },
+    text: "edited text",
+  };
+  const validBody = { ...body, observations: [validEdit] };
+  expect(StrictUploadBody.allows(validBody)).toBe(true);
+  const validatedBody = StrictUploadBody.assert(validBody);
+  expect(validatedBody.observations.find(isOrdinaryOriginal)).toBeUndefined();
+  const revisionedEdit = validatedBody.observations[0];
+  if (revisionedEdit === undefined) throw new Error("Expected revisioned edit");
+  expect(firstOriginalSemanticDigest("owner-a", revisionedEdit)).toBeNull();
+});
 
 test("first-original RPC contracts are strict across terminal outcomes", () => {
   const request = {
