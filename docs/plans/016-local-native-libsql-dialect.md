@@ -135,3 +135,7 @@ Remote factory construction remains on the current dialect, with no dispatch in 
 ## Former owner decision request — withdrawn
 
 The earlier recommendation to approve this adapter is withdrawn after the owner's correction. Engineering consensus did not substitute for causal diagnosis or owner approval. Prefer a verified supported upstream repair in the existing client lane; none is established by the focused audit. Keep plan014's strict test open. This historical proposal is not implementation authorization.
+
+## Additional limitation — 2026-10-05
+
+[The renewed repair review](../research/2026-10-05T01-51-13.libsql-and-messenger-repair-review.md) identifies a remaining gap in this historical proposal: native exec transaction boundaries bypass failed prepared BEGIN, while ordinary prepared statements still use the pinned binding's execution/error path. The separate deferred read → failed INSERT → reported rollback control already leaves blocking state. That interaction's internal VM state has not been independently proved, but the observed behavior is sufficient to withhold a general repair claim from BEGIN-only controls. Senior and principal agree that failed DML, rollback, independent commit/retry and unchanged strict receipt races are required before accepting any candidate. This proposal remains withdrawn. The selected next step is a bounded investigation of an exact source-supported upstream cleanup candidate, not an adapter implementation or application dependency change.
