@@ -5,6 +5,7 @@
     "": {
       "name": "telephone.computer",
       "devDependencies": {
+        "@libsql/client": "0.15.14",
         "@telephone/contracts": "workspace:*",
         "@types/bun": "1.4.2",
         "@types/node": "26.6.3",
@@ -90,6 +91,7 @@
   },
   "patchedDependencies": {
     "@ark/schema@0.56.4": "patches/@ark%2Fschema@0.56.4.patch",
+    "@libsql/client@0.15.14": "patches/@libsql%2Fclient@0.15.14.patch",
   },
   "packages": {
     "@ark/schema": ["@ark/schema@0.56.4", "", { "dependencies": { "@ark/util": "0.56.4" } }, "sha512-nd4OqaWdKZJeGF5zNmZysDQO7NyyJ1ycl4S7i16Hj1VxqL+x72Z66lOn7ErpsoMUZtCtslAMHMjqJhuQSxciyw=="],
