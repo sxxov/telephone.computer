@@ -4,6 +4,8 @@ Updated 2026-10-05, Asia/Kuala_Lumpur. This is a guide to the implemented test s
 
 ## Repair priority — 2026-10-05
 
+The owner now defers Messenger until a tested upstream fix. [The expanded public-report search](../research/2026-10-05T02-06-28.public-libsql-statement-cleanup-reports.md) found client352 and independent comments directly matching failed-BEGIN poisoning and the native reset control; earlier missing-public-report impressions are corrected. Native0.6.0-pre.43 has a reported native control success and client compatibility failures, with no local adoption/test here. C88 and the strict receipt race remain open.
+
 [The current review](../research/2026-10-05T01-51-13.libsql-and-messenger-repair-review.md) reproduces failed-BEGIN poisoning on exact Bun1.4.2 and independently corroborates the Messenger Lite abort with upstream issue373. Plan016 is not a sufficient general repair while ordinary prepared-DML error cleanup remains unresolved. Meta/Instagram config initialization is a separate setup omission, not the initial Bloks cause. No application repair, native login, trust installation or spending occurred; C88 and Messenger linking remain open. The principal received senior-reviewed issues and pickable proposals.
 
 ## Local checks without provider spending
