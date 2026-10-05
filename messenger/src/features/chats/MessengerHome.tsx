@@ -1364,10 +1364,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       </View>
       {drawerOpen && (
         <View accessibilityLabel="Chat groups" style={styles.drawer}>
-          <Text style={styles.sectionTitle}>Local filters</Text>
-          <Text style={styles.detail}>
-            Filters stay on this device when you sign in or out.
-          </Text>
           <ScrollView
             nestedScrollEnabled
             style={[
@@ -1375,38 +1371,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
               { maxHeight: Math.max(96, height * 0.3) },
             ]}
           >
-            {filters.map((filter: r<LocalChatFilter>) => (
-              <View key={filter.id} style={styles.filterRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    selected: !paidView && filter.id === selectedFilterId,
-                  }}
-                  disabled={busy}
-                  onPress={() => {
-                    invalidateOlder();
-                    setSelectedFilterId(filter.id);
-                    setPaidChoice(null);
-                    setEditingFilter(false);
-                    setDrawerOpen(false);
-                  }}
-                  style={styles.filterButton}
-                >
-                  <Text style={styles.filterText}>{filter.name}</Text>
-                </Pressable>
-                {filter.kind === "filter" && (
-                  <Pressable
-                    accessibilityLabel={`Delete ${filter.name}`}
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => void deleteFilter(filter.id)}
-                    style={styles.deleteButton}
-                  >
-                    <Text style={styles.deleteText}>Delete</Text>
-                  </Pressable>
-                )}
-              </View>
-            ))}
             <Text style={styles.sectionTitle}>Paid groups</Text>
             {props.paid === null ? (
               <Text style={styles.detail}>
@@ -1449,6 +1413,42 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                 ))}
               </>
             )}
+            <Text style={styles.sectionTitle}>Local filters</Text>
+            <Text style={styles.detail}>
+              Filters stay on this device when you sign in or out.
+            </Text>
+            {filters.map((filter: r<LocalChatFilter>) => (
+              <View key={filter.id} style={styles.filterRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    selected: !paidView && filter.id === selectedFilterId,
+                  }}
+                  disabled={busy}
+                  onPress={() => {
+                    invalidateOlder();
+                    setSelectedFilterId(filter.id);
+                    setPaidChoice(null);
+                    setEditingFilter(false);
+                    setDrawerOpen(false);
+                  }}
+                  style={styles.filterButton}
+                >
+                  <Text style={styles.filterText}>{filter.name}</Text>
+                </Pressable>
+                {filter.kind === "filter" && (
+                  <Pressable
+                    accessibilityLabel={`Delete ${filter.name}`}
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => void deleteFilter(filter.id)}
+                    style={styles.deleteButton}
+                  >
+                    <Text style={styles.deleteText}>Delete</Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
           </ScrollView>
           {props.paid !== null && (
             <>

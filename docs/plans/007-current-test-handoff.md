@@ -1,10 +1,16 @@
 # Current test handoff
 
+## Practical engineering UI and native preparation — 2026-10-05
+
+The owner defers XCTest and selects [Plan045](045-practical-engineering-group-picker.md). `MessengerHome` now presents paid groups first in its existing bounded picker. Sol's actual-diff review confirms a JSX reorder only; lint, root/mobile typechecks and six lint fixtures/192 assertions pass. The signed iOS26.5 native014 build passes and updates the paired app in place as PID57954. The active synthetic paid group is visible and selected with one tap; one genuinely registered assigned chat opens without scrolling or a manual handoff. Its native preparation saves two selected candidates with zero deferred.
+
+The first Upload is denied `ingest_pool_exhausted`: the ignored local harness starts its worker but omits the fixed pool slot. Read-only control counts are slots0/reservations0/requests0; fake-provider calls remain0. The principal selected the senior-reviewed correction and approved the existing integration seed reference. Exact trusted TLS leaves were staged privately, the old services stopped/drained and all three listeners were verified absent. The corrected ignored fixture starts fresh state on the same origins/identities, with one authenticated available slot, empty scratch and zero reservations/requests/model calls. Sol's actual-source review passes. No raw/source/work/terminal injection or native reset occurred. CUA now reports a locked Mac and failed automatic unlock; owner unlock is pending before fresh synthetic sign-in and reprepare. Ordinary upload/terminal/common-read/draft-tap remain unproved; exact profile/listener/normal-origin cleanup remains required.
+
 ## Repeatable iOS UI validation checkpoint — 2026-10-05
 
 [Plan044](044-repeatable-ios-simulator-ui-validation.md#implementation-and-compile-checkpoint--2026-10-05) implements the principal-selected standalone XCTest project under `tests/ios-ui/`. Its final runner-only build passes and Sol finds no remaining source blocker. The first test creates exactly five synthetic filters through the ordinary UI, resets the selected view to All Chats, then requires a native swipe before selecting and verifying the initially offscreen last filter. It refuses a nonempty account/filter fixture and uses unique exact selectors. The generated test manifest contains only the runner and no tested-app product, launch argument or fallback installation. Existing product code and ignored native projects are unchanged.
 
-Execution awaits the owner's explicit XCTest driver authorization for the exact new empty iOS26.5 device; this is a computer-use route gate, not a failed test. No UI test has run and no scroll proof is claimed. Retained-account navigation and whole-flow extensions remain deferred for separate review. Android and physical-device proofs remain deferred.
+The owner subsequently defers this route in favor of the practical test-UI change above. Its earlier driver-authorization question is superseded, and no XCTest execution is requested or needed for the current flow. No UI test ran and no native-swipe proof is claimed. Retained-account XCTest extensions, Android and physical-device proofs remain deferred.
 
 ## Current history observer and native TLS checkpoint — 2026-10-05
 
