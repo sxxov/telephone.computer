@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Bounded multi-member implementation proposal — 2026-10-05
+
+The principal selects direction A for design only. Root/Sol/Luna source audits resolve [Plan046](046-bounded-multi-member-observed-work.md): one immutable first-member root, additive tenant014 child proofs bound to exact seven-column uses, conservative real legacy backfill/downgrade, singleton-v1/multi-v2 candidate bindings, extraction/classification barrier before group publication, explicit cross-day first-only limit, private durable-member result and required monotonic extraction deadline. Existing eight-context-call/original-reservation bounds remain; no new grant, retry of unknown work, prefix lookup or obligation transplant is proposed. The full file/schema/digest/API/test plan is awaiting final senior/principal implementation review; no application/schema edits are made. The continuation checkpoint is refreshed against current evidence. No owner policy decision, unlock or cleanup handoff is blocking; production/deferred proofs remain open.
+
 ## Practical engineering UI and native preparation — 2026-10-05
 
 The owner defers XCTest and directs practical test-UI simplification. [Plan045](045-practical-engineering-group-picker.md) moves existing paid-group JSX ahead of local filters, retaining all handlers/state/authorization/list bounds and avoiding a new driver, flag or API. Sol's actual-diff review passes; lint/root-mobile types and six lint fixtures/192 assertions pass. Signed iOS26.5 Release build/update/restart preserves native014 and launches PID57954. The active synthetic paid group is directly visible/tappable, its one registered assigned chat opens, and native Prepare saves two genuine candidates/zero deferred without scrolling or an owner handoff.
