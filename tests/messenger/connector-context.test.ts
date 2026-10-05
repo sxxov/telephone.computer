@@ -807,6 +807,71 @@ test("all result echoes and the current scope are checked for successful respons
   }
 });
 
+test("local search preserves literal query binding and content-free failures", async () => {
+  const query: LocalOwnerContextQuery = {
+    ...scope,
+    throughSequence: null,
+    kind: "local_search",
+    term: "明",
+    matchVersion: "literal_utf8_v1",
+    limit: 2,
+    cursor: null,
+  };
+  const nextCursor = {
+    chat,
+    term: query.term,
+    matchVersion: query.matchVersion,
+    fromInclusive: null,
+    toExclusive: null,
+    throughSequence: "10",
+    order: "sequence" as const,
+    lastSequence: "3",
+    lastSourceTimeOrder: null,
+  };
+  const result: LocalOwnerContextResult = {
+    ...scope,
+    requestedThroughSequence: null,
+    kind: "local_search",
+    status: "ok",
+    throughSequence: "10",
+    coverage: "local_partial",
+    term: query.term,
+    matchVersion: query.matchVersion,
+    limit: query.limit,
+    requestedCursor: null,
+    scannedCandidateCount: 3,
+    scanComplete: false,
+    nextCursor,
+    hits: [{ ...row, sequence: "2", text: "明天 meeting" }],
+  };
+  nativeState.response = JSON.stringify(result);
+  const actual = await readLocalConnectorContext(
+    connection,
+    "account-a",
+    query,
+  );
+  expect(actual).toEqual(result);
+
+  const failure = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    accountId: "account-a",
+    chat,
+    requestedThroughSequence: null,
+    kind: "local_search",
+    status: "budget_exceeded",
+    throughSequence: null,
+  } as const;
+  nativeState.response = JSON.stringify(failure);
+  await expect(
+    readLocalConnectorContext(connection, "account-a", query),
+  ).resolves.toEqual(failure);
+  expect(JSON.stringify(failure)).not.toContain(query.term);
+  expect("hits" in failure).toBe(false);
+  expect("requestedCursor" in failure).toBe(false);
+});
+
 test("raw oversized native response is rejected before JSON parsing", async () => {
   const oversized = "😀".repeat(16_385);
   expect(oversized.length).toBeLessThanOrEqual(MAX_LOCAL_CONTEXT_RESULT_BYTES);

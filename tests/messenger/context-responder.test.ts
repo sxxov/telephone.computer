@@ -205,6 +205,63 @@ const temporalResult: LocalOwnerContextResultType =
     ],
     nextCursor: null,
   });
+const searchQuery = LocalOwnerContextQuery.assert({
+  version: 1,
+  connectionId,
+  generation,
+  accountId,
+  chat,
+  throughSequence: null,
+  kind: "local_search",
+  term: "明",
+  matchVersion: "literal_utf8_v1",
+  limit: 1,
+  cursor: null,
+});
+const searchResult: LocalOwnerContextResultType =
+  LocalOwnerContextResult.assert({
+    version: 1,
+    connectionId,
+    generation,
+    accountId,
+    chat,
+    requestedThroughSequence: null,
+    kind: "local_search",
+    status: "ok",
+    throughSequence: "8",
+    coverage: "local_partial",
+    term: "明",
+    matchVersion: "literal_utf8_v1",
+    limit: 1,
+    requestedCursor: null,
+    scannedCandidateCount: 2,
+    scanComplete: false,
+    nextCursor: {
+      chat,
+      term: "明",
+      matchVersion: "literal_utf8_v1",
+      fromInclusive: null,
+      toExclusive: null,
+      throughSequence: "8",
+      order: "sequence",
+      lastSequence: "7",
+      lastSourceTimeOrder: null,
+    },
+    hits: [
+      {
+        status: "found",
+        rowKind: "event",
+        sequence: "6",
+        source: { chat, messageId: "message-search", partId: "part-search" },
+        eventSourceTime: "2026-10-02T05:00:00.123456789Z",
+        observedAt: null,
+        originalMessageAt: null,
+        text: "明天 is literal",
+        mediaPresent: false,
+        replyTo: null,
+      },
+    ],
+  });
 const grant: ContextSocketGrant = {
   scope,
   resource,
@@ -521,6 +578,47 @@ test("owner responder returns a temporal page only after the connector wrapper v
     result: {
       kind: "local_date_range",
       rows: [{ sourceTimeOrder: "2026-10-02T05:00:00.123456789Z" }],
+    },
+  });
+  expect(nativeState.reads).toBe(1);
+  controller.abort();
+  await pending;
+});
+
+test("owner responder passes local search through the authorized context call", async () => {
+  reset();
+  nativeState.nativeResult = Promise.resolve(JSON.stringify(searchResult));
+  const controller = new AbortController();
+  const pending = startOwnerContextResponder(
+    client,
+    {
+      controlOrigin: "https://control.example.test",
+      reservation,
+      reservationOperationId: "operation-a",
+      account,
+    },
+    controller.signal,
+    isCurrent,
+  );
+  const socket = await waitForSocket();
+  connect(socket);
+  const digest = await sha256(JSON.stringify(searchQuery));
+  socket.receive({ ...frameWithDigest(searchQuery), requestDigest: digest });
+  for (let attempt = 0; attempt < 100 && socket.sent.length < 2; attempt++)
+    await new Promise<void>((resolve: r<() => void>) => setTimeout(resolve, 1));
+  const resultFrame = ContextClientFrame.assert(
+    JSON.parse(socket.sent[1] ?? "null"),
+  );
+  expect(resultFrame).toMatchObject({
+    kind: "context_result",
+    requestDigest: digest,
+    result: {
+      kind: "local_search",
+      term: "明",
+      matchVersion: "literal_utf8_v1",
+      scannedCandidateCount: 2,
+      scanComplete: false,
+      hits: [{ sequence: "6", text: "明天 is literal" }],
     },
   });
   expect(nativeState.reads).toBe(1);

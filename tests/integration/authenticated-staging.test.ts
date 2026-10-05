@@ -1311,6 +1311,45 @@ const native = {
       eventSourceTime: "2026-10-03T09:00:00.000000001Z",
       sourceTimeOrder,
     };
+    if (query.kind === "local_search") {
+      const hit = {
+        ...localRow({ chat: query.chat, messageId: "search-context", partId: "context-part" }, "7"),
+        text: "明天 is a literal match",
+      };
+      const fromInclusive = query.fromInclusive === undefined
+        ? null
+        : "2026-10-03T00:00:00.000000000Z";
+      const toExclusive = query.toExclusive === undefined
+        ? null
+        : "2026-10-04T00:00:00.000000000Z";
+      return JSON.stringify({
+        ...common,
+        term: query.term,
+        matchVersion: query.matchVersion,
+        ...(query.fromInclusive === undefined ? {} : {
+          fromInclusive: query.fromInclusive,
+          toExclusive: query.toExclusive,
+        }),
+        limit: query.limit,
+        requestedCursor: query.cursor,
+        scannedCandidateCount: 2,
+        scanComplete: false,
+        nextCursor: {
+          chat: query.chat,
+          term: query.term,
+          matchVersion: query.matchVersion,
+          fromInclusive,
+          toExclusive,
+          throughSequence: query.throughSequence ?? "10",
+          order: fromInclusive === null ? "sequence" : "source_time_sequence",
+          lastSequence: "8",
+          lastSourceTimeOrder: fromInclusive === null ? null : sourceTimeOrder,
+        },
+        hits: [
+          fromInclusive === null ? hit : { ...hit, sourceTimeOrder },
+        ],
+      });
+    }
     if (query.kind === "local_date") {
       return JSON.stringify({
         ...common,
@@ -2370,6 +2409,16 @@ test("owner context responder serves bounded query kinds over authenticated TLS 
         dateRange,
         "Date-range context request",
       );
+      const search: LocalOwnerContextQuery = {
+        ...shared,
+        throughSequence: null,
+        kind: "local_search",
+        term: "明",
+        matchVersion: "literal_utf8_v1",
+        limit: 1,
+        cursor: null,
+      };
+      const sixth = await requestContext(search, "Literal-search request");
       const rangeResult =
         fifth.kind === "local_partial" &&
         fifth.result.kind === "local_date_range"
@@ -2387,12 +2436,12 @@ test("owner context responder serves bounded query kinds over authenticated TLS 
           "Wrong-bound date-range continuation",
         );
       }
-      return [first, second, third, fourth, fifth, rejected];
+      return [first, second, third, fourth, fifth, sixth, rejected];
     },
   );
 
   expect(ready.scope.actorId).toBe(app.scope.actorId);
-  expect(results).toHaveLength(6);
+  expect(results).toHaveLength(7);
   expect(results[0]).toMatchObject({
     kind: "local_partial",
     result: {
@@ -2451,7 +2500,19 @@ test("owner context responder serves bounded query kinds over authenticated TLS 
       },
     },
   });
-  expect(results[5]).toEqual({ kind: "unavailable" });
+  expect(results[5]).toMatchObject({
+    kind: "local_partial",
+    result: {
+      kind: "local_search",
+      status: "ok",
+      term: "明",
+      matchVersion: "literal_utf8_v1",
+      scannedCandidateCount: 2,
+      scanComplete: false,
+      hits: [{ sequence: "7", text: "明天 is a literal match" }],
+    },
+  });
+  expect(results[6]).toEqual({ kind: "unavailable" });
   expect(report).toMatchObject({
     outcome: null,
     contextReads: [
@@ -2460,6 +2521,7 @@ test("owner context responder serves bounded query kinds over authenticated TLS 
       "local_offset",
       "local_date",
       "local_date_range",
+      "local_search",
       "local_date_range",
     ],
     clientFrames: [
@@ -2469,10 +2531,11 @@ test("owner context responder serves bounded query kinds over authenticated TLS 
       "context_result",
       "context_result",
       "context_result",
+      "context_result",
     ],
   });
   expect(report.linkReads).toBeGreaterThanOrEqual(7);
-  await assertContextTransportHasNoPersistence(app, 6);
+  await assertContextTransportHasNoPersistence(app, 7);
 }, 30_000);
 
 test("assignment revocation after the device result prevents worker acceptance", async () => {

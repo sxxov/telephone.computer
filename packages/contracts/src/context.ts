@@ -24,6 +24,7 @@ const ContextString = type("string")
       new TextDecoder().decode(new TextEncoder().encode(value)) === value,
   );
 const ContextId = ContextString.atLeastLength(1);
+const LocalContextSearchTerm = ContextId;
 
 export const LocalContextChat = type({
   "+": "reject",
@@ -75,6 +76,43 @@ export const LocalContextTimeOrder = type("string").narrow(
     contextTimeOrderPattern.test(value) &&
     CalendarDate.allows(value.slice(0, 10)),
 );
+export const LocalContextSearchCursor = type({
+  "+": "reject",
+  chat: LocalContextChat,
+  term: LocalContextSearchTerm,
+  matchVersion: "'literal_utf8_v1'",
+  fromInclusive: LocalContextTimeOrder.or("null"),
+  toExclusive: LocalContextTimeOrder.or("null"),
+  throughSequence: LocalContextSequence,
+  order: "'sequence' | 'source_time_sequence'",
+  lastSequence: LocalContextSequence,
+  lastSourceTimeOrder: LocalContextTimeOrder.or("null"),
+}).narrow(
+  (
+    cursor: r<{
+      fromInclusive: string | null;
+      toExclusive: string | null;
+      throughSequence: string;
+      lastSequence: string;
+      order: "sequence" | "source_time_sequence";
+      lastSourceTimeOrder: string | null;
+    }>,
+  ) => {
+    const from = cursor.fromInclusive;
+    const to = cursor.toExclusive;
+    return (
+      (from !== null) === (to !== null) &&
+      BigInt(cursor.lastSequence) <= BigInt(cursor.throughSequence) &&
+      (from !== null && to !== null
+        ? cursor.order === "source_time_sequence" &&
+          cursor.lastSourceTimeOrder !== null &&
+          cursor.lastSourceTimeOrder >= from &&
+          cursor.lastSourceTimeOrder < to
+        : cursor.order === "sequence" && cursor.lastSourceTimeOrder === null)
+    );
+  },
+);
+export type LocalContextSearchCursor = typeof LocalContextSearchCursor.infer;
 
 export function localContextTimeOrder(value: r<string>): string {
   const instant = LocalContextUtcInstant.assert(value);
@@ -201,6 +239,63 @@ const DateRangeQuery = type({
     );
   },
 );
+const SearchQuery = type({
+  "+": "reject",
+  ...QueryScope,
+  kind: "'local_search'",
+  term: LocalContextSearchTerm,
+  matchVersion: "'literal_utf8_v1'",
+  "fromInclusive?": LocalContextUtcInstant,
+  "toExclusive?": LocalContextUtcInstant,
+  limit: type("number.integer >= 1").atMost(16),
+  cursor: LocalContextSearchCursor.or("null"),
+}).narrow(
+  (
+    query: r<{
+      chat: LocalContextChat;
+      throughSequence: string | null;
+      term: string;
+      matchVersion: "literal_utf8_v1";
+      fromInclusive?: string;
+      toExclusive?: string;
+      cursor: LocalContextSearchCursor | null;
+    }>,
+  ) => {
+    const hasRange = query.fromInclusive !== undefined;
+    const cursor = query.cursor;
+    if (
+      hasRange !== (query.toExclusive !== undefined) ||
+      (query.throughSequence === null) !== (cursor === null)
+    )
+      return false;
+    if (hasRange) {
+      const from = query.fromInclusive;
+      const to = query.toExclusive;
+      if (from === undefined || to === undefined) return false;
+      const elapsed =
+        contextInstantNanoseconds(to) - contextInstantNanoseconds(from);
+      if (elapsed <= 0n || elapsed > 31n * 86400n * 1000000000n) return false;
+    }
+    return (
+      cursor === null ||
+      (cursor.chat.network === query.chat.network &&
+        cursor.chat.accountId === query.chat.accountId &&
+        cursor.chat.conversationId === query.chat.conversationId &&
+        cursor.term === query.term &&
+        cursor.matchVersion === query.matchVersion &&
+        cursor.throughSequence === query.throughSequence &&
+        cursor.fromInclusive ===
+          (query.fromInclusive === undefined
+            ? null
+            : localContextTimeOrder(query.fromInclusive)) &&
+        cursor.toExclusive ===
+          (query.toExclusive === undefined
+            ? null
+            : localContextTimeOrder(query.toExclusive)) &&
+        cursor.order === (hasRange ? "source_time_sequence" : "sequence"))
+    );
+  },
+);
 
 export const LocalOwnerContextQuery = type({
   "+": "reject",
@@ -228,7 +323,8 @@ export const LocalOwnerContextQuery = type({
   )
   .or(OffsetQuery)
   .or(DateQuery)
-  .or(DateRangeQuery);
+  .or(DateRangeQuery)
+  .or(SearchQuery);
 export type LocalOwnerContextQuery = typeof LocalOwnerContextQuery.infer;
 
 const Instant = type("string.date.iso").matching(
@@ -332,6 +428,36 @@ const DateRangeEcho = {
   toExclusive: LocalContextUtcInstant,
   limit: type("number.integer >= 1").atMost(16),
 } as const;
+const SearchEcho = {
+  ...Echo,
+  kind: "'local_search'",
+} as const;
+const SearchSuccessBase = {
+  "+": "reject",
+  ...SearchEcho,
+  status: "'ok'",
+  throughSequence: LocalContextWatermark,
+  coverage: "'local_partial'",
+  term: LocalContextSearchTerm,
+  matchVersion: "'literal_utf8_v1'",
+  limit: type("number.integer >= 1").atMost(16),
+  requestedCursor: LocalContextSearchCursor.or("null"),
+  scannedCandidateCount: type("number.integer >= 0").atMost(256),
+  scanComplete: "boolean",
+  nextCursor: LocalContextSearchCursor.or("null"),
+} as const;
+const SearchSequenceSuccess = type({
+  ...SearchSuccessBase,
+  hits: LocalContextFound.array().atMostLength(16),
+});
+const SearchTimeSuccess = type({
+  ...SearchSuccessBase,
+  fromInclusive: LocalContextUtcInstant,
+  toExclusive: LocalContextUtcInstant,
+  hits: LocalContextFound.merge({ sourceTimeOrder: LocalContextTimeOrder })
+    .array()
+    .atMostLength(16),
+});
 const TimePage = {
   status: "'ok'",
   throughSequence: LocalContextWatermark,
@@ -426,6 +552,15 @@ export const LocalOwnerContextResult = type({
     kind: "'local_date_range'",
     status:
       "'changed' | 'scope_mismatch' | 'source_time_unavailable' | 'index_incomplete' | 'budget_exceeded'",
+    throughSequence: "null",
+  })
+  .or(SearchSequenceSuccess)
+  .or(SearchTimeSuccess)
+  .or({
+    "+": "reject",
+    ...SearchEcho,
+    status:
+      "'changed' | 'scope_mismatch' | 'index_incomplete' | 'source_time_unavailable' | 'budget_exceeded'",
     throughSequence: "null",
   });
 export type LocalOwnerContextResult = typeof LocalOwnerContextResult.infer;
@@ -585,6 +720,23 @@ function sameContextSource(
   );
 }
 
+function sameSearchCursor(
+  left: r<LocalContextSearchCursor>,
+  right: r<LocalContextSearchCursor>,
+): boolean {
+  return (
+    sameLocalContextChat(left.chat, right.chat) &&
+    left.term === right.term &&
+    left.matchVersion === right.matchVersion &&
+    left.fromInclusive === right.fromInclusive &&
+    left.toExclusive === right.toExclusive &&
+    left.throughSequence === right.throughSequence &&
+    left.order === right.order &&
+    left.lastSequence === right.lastSequence &&
+    left.lastSourceTimeOrder === right.lastSourceTimeOrder
+  );
+}
+
 function validContextRow(
   row: r<LocalContextFound | LocalContextDeleted>,
   chat: r<LocalContextChat>,
@@ -629,7 +781,24 @@ export function assertLocalContextResult(
       (query.kind !== "local_date_range" ||
         result.fromInclusive !== query.fromInclusive ||
         result.toExclusive !== query.toExclusive ||
-        result.limit !== query.limit))
+        result.limit !== query.limit)) ||
+    (result.kind === "local_search" &&
+      result.status === "ok" &&
+      (query.kind !== "local_search" ||
+        result.term !== query.term ||
+        result.matchVersion !== query.matchVersion ||
+        result.limit !== query.limit ||
+        !(
+          (result.requestedCursor === null && query.cursor === null) ||
+          (result.requestedCursor !== null &&
+            query.cursor !== null &&
+            sameSearchCursor(result.requestedCursor, query.cursor))
+        ) ||
+        "fromInclusive" in result !== (query.fromInclusive !== undefined) ||
+        "toExclusive" in result !== (query.toExclusive !== undefined) ||
+        ("fromInclusive" in result &&
+          result.fromInclusive !== query.fromInclusive) ||
+        ("toExclusive" in result && result.toExclusive !== query.toExclusive)))
   )
     throw new Error("Native local context echo mismatch");
   const matchesScope =
@@ -647,7 +816,115 @@ export function assertLocalContextResult(
       query.throughSequence !== result.throughSequence)
   )
     throw new Error("Native local context scope mismatch");
-  if (result.kind === "ids" && query.kind === "ids") {
+  if (result.kind === "local_search" && query.kind === "local_search") {
+    const hasRange = query.fromInclusive !== undefined;
+    const from =
+      query.fromInclusive === undefined
+        ? null
+        : localContextTimeOrder(query.fromInclusive);
+    const to =
+      query.toExclusive === undefined
+        ? null
+        : localContextTimeOrder(query.toExclusive);
+    if (
+      hasRange !== (from !== null) ||
+      hasRange !== (to !== null) ||
+      result.scannedCandidateCount < result.hits.length ||
+      result.hits.length > query.limit ||
+      result.scannedCandidateCount > 256 ||
+      result.scanComplete !== (result.nextCursor === null) ||
+      (!result.scanComplete && result.scannedCandidateCount === 0) ||
+      (result.throughSequence === "0" &&
+        (result.scannedCandidateCount !== 0 || result.hits.length !== 0)) ||
+      !(
+        (result.requestedCursor === null && query.cursor === null) ||
+        (result.requestedCursor !== null &&
+          query.cursor !== null &&
+          sameSearchCursor(result.requestedCursor, query.cursor))
+      ) ||
+      (query.cursor !== null &&
+        query.cursor.throughSequence !== result.throughSequence)
+    )
+      throw new Error("Native local context search progress mismatch");
+
+    const requested = query.cursor;
+    let previousSequence = requested?.lastSequence ?? "0";
+    let previousTime = requested?.lastSourceTimeOrder ?? null;
+    const sequences = new Set<string>();
+    if (requested !== null) sequences.add(requested.lastSequence);
+    for (const hit of result.hits) {
+      if (
+        !validContextRow(hit, query.chat, result.throughSequence) ||
+        hit.status !== "found" ||
+        !hit.text.includes(query.term) ||
+        sequences.has(hit.sequence)
+      )
+        throw new Error("Native local context search hit mismatch");
+      if (hasRange) {
+        if (
+          result.kind !== "local_search" ||
+          from === null ||
+          to === null ||
+          !("sourceTimeOrder" in hit) ||
+          hit.sourceTimeOrder !== localContextTimeOrder(hit.eventSourceTime) ||
+          hit.sourceTimeOrder < from ||
+          hit.sourceTimeOrder >= to ||
+          (previousTime !== null &&
+            (hit.sourceTimeOrder < previousTime ||
+              (hit.sourceTimeOrder === previousTime &&
+                BigInt(hit.sequence) <= BigInt(previousSequence))))
+        )
+          throw new Error("Native local context search order mismatch");
+        previousTime = hit.sourceTimeOrder;
+      } else if (BigInt(hit.sequence) <= BigInt(previousSequence)) {
+        throw new Error("Native local context search order mismatch");
+      }
+      previousSequence = hit.sequence;
+      sequences.add(hit.sequence);
+    }
+
+    const next = result.nextCursor;
+    if (next !== null) {
+      const nextTime = next.lastSourceTimeOrder;
+      const requestedTime = requested?.lastSourceTimeOrder ?? null;
+      const advancesRequest = hasRange
+        ? nextTime !== null &&
+          (requestedTime === null ||
+            nextTime > requestedTime ||
+            (nextTime === requestedTime &&
+              requested !== null &&
+              BigInt(next.lastSequence) > BigInt(requested.lastSequence)))
+        : requested === null ||
+          BigInt(next.lastSequence) > BigInt(requested.lastSequence);
+      const notBeforeLastHit =
+        result.hits.length === 0 ||
+        (hasRange
+          ? nextTime !== null &&
+            previousTime !== null &&
+            (nextTime > previousTime ||
+              (nextTime === previousTime &&
+                BigInt(next.lastSequence) >= BigInt(previousSequence)))
+          : BigInt(next.lastSequence) >= BigInt(previousSequence));
+      if (
+        !sameLocalContextChat(next.chat, query.chat) ||
+        next.term !== query.term ||
+        next.matchVersion !== query.matchVersion ||
+        next.fromInclusive !== from ||
+        next.toExclusive !== to ||
+        next.throughSequence !== result.throughSequence ||
+        next.order !== (hasRange ? "source_time_sequence" : "sequence") ||
+        (hasRange &&
+          (from === null ||
+            to === null ||
+            nextTime === null ||
+            nextTime < from ||
+            nextTime >= to)) ||
+        !advancesRequest ||
+        !notBeforeLastHit
+      )
+        throw new Error("Native local context search cursor mismatch");
+    }
+  } else if (result.kind === "ids" && query.kind === "ids") {
     if (
       result.items.length !== query.sources.length ||
       result.items.some((item: r<LocalContextIdItem>, index: number) => {

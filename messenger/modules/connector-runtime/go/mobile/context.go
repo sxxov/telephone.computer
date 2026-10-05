@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -81,12 +82,102 @@ type localContextDateRangeRequest struct {
 	Limit         int                     `json:"limit"`
 	Cursor        *localContextTimeCursor `json:"cursor"`
 }
+type localContextSearchCursor struct {
+	Chat                chatRef `json:"chat"`
+	Term                string  `json:"term"`
+	MatchVersion        string  `json:"matchVersion"`
+	FromInclusive       *string `json:"fromInclusive"`
+	ToExclusive         *string `json:"toExclusive"`
+	ThroughSequence     string  `json:"throughSequence"`
+	Order               string  `json:"order"`
+	LastSequence        string  `json:"lastSequence"`
+	LastSourceTimeOrder *string `json:"lastSourceTimeOrder"`
+}
+type localContextSearchRequest struct {
+	localContextScope
+	Kind          string                    `json:"kind"`
+	Term          string                    `json:"term"`
+	MatchVersion  string                    `json:"matchVersion"`
+	FromInclusive *string                   `json:"fromInclusive,omitempty"`
+	ToExclusive   *string                   `json:"toExclusive,omitempty"`
+	Limit         int                       `json:"limit"`
+	Cursor        *localContextSearchCursor `json:"cursor"`
+}
 
 func (localContextIDsRequest) contextRequest()       {}
 func (localContextNeighborsRequest) contextRequest() {}
 func (localContextOffsetRequest) contextRequest()    {}
 func (localContextDateRequest) contextRequest()      {}
 func (localContextDateRangeRequest) contextRequest() {}
+func (localContextSearchRequest) contextRequest()    {}
+
+func validLocalContextSearchTermToken(raw json.RawMessage) bool {
+	token := bytes.TrimSpace(raw)
+	if len(token) < 2 || token[0] != '"' || token[len(token)-1] != '"' {
+		return false
+	}
+	for index := 1; index < len(token)-1; index++ {
+		if token[index] != '\\' {
+			continue
+		}
+		if index+1 >= len(token)-1 {
+			return false
+		}
+		if token[index+1] != 'u' {
+			index++
+			continue
+		}
+		if index+5 >= len(token)-1 {
+			return false
+		}
+		unit, err := strconv.ParseUint(string(token[index+2:index+6]), 16, 16)
+		if err != nil {
+			return false
+		}
+		switch {
+		case unit >= 0xD800 && unit <= 0xDBFF:
+			next := index + 6
+			if next+5 >= len(token)-1 || token[next] != '\\' || token[next+1] != 'u' {
+				return false
+			}
+			low, err := strconv.ParseUint(string(token[next+2:next+6]), 16, 16)
+			if err != nil || low < 0xDC00 || low > 0xDFFF {
+				return false
+			}
+			index = next + 5
+		case unit >= 0xDC00 && unit <= 0xDFFF:
+			return false
+		default:
+			index += 5
+		}
+	}
+	return true
+}
+
+func validateLocalContextSearchTermTokens(object map[string]json.RawMessage) error {
+	term, present := object["term"]
+	if !present || !validLocalContextSearchTermToken(term) {
+		return errLocalContextRequest
+	}
+	cursor, present := object["cursor"]
+	if !present {
+		return errLocalContextRequest
+	}
+	if bytes.Equal(bytes.TrimSpace(cursor), []byte("null")) {
+		return nil
+	}
+	cursorObject, err := contextObject(cursor, []string{
+		"chat", "term", "matchVersion", "fromInclusive", "toExclusive", "throughSequence", "order", "lastSequence", "lastSourceTimeOrder",
+	})
+	if err != nil {
+		return errLocalContextRequest
+	}
+	cursorTerm, present := cursorObject["term"]
+	if !present || !validLocalContextSearchTermToken(cursorTerm) {
+		return errLocalContextRequest
+	}
+	return nil
+}
 
 func contextObject(raw []byte, fields []string) (map[string]json.RawMessage, error) {
 	var object map[string]json.RawMessage
@@ -177,12 +268,17 @@ func decodeLocalContextQuery(encoded string) (localContextScope, localContextReq
 		fields = append(fields, "date", "timeZone", "limit", "cursor")
 	case "local_date_range":
 		fields = append(fields, "fromInclusive", "toExclusive", "limit", "cursor")
+	case "local_search":
+		fields = append(fields, "term", "matchVersion", "fromInclusive", "toExclusive", "limit", "cursor")
 	default:
 		return scope, nil, nil, errLocalContextRequest
 	}
 	object, err := contextObject([]byte(encoded), fields)
 	if err != nil {
 		return scope, nil, nil, err
+	}
+	if discriminator.Kind == "local_search" && validateLocalContextSearchTermTokens(object) != nil {
+		return scope, nil, nil, errLocalContextRequest
 	}
 	if _, present := object["throughSequence"]; !present {
 		return scope, nil, nil, errLocalContextRequest
@@ -241,6 +337,99 @@ func decodeLocalContextQuery(encoded string) (localContextScope, localContextReq
 			return scope, nil, nil, err
 		}
 		return scope, input, localmatrix.ContextOffsetQuery{ContextScope: storeScope, Anchor: contextStoreSource(input.Anchor), Offset: input.Offset, Limit: input.Limit, CursorSequence: cursor}, nil
+	}
+	if discriminator.Kind == "local_search" {
+		_, hasFrom := object["fromInclusive"]
+		_, hasTo := object["toExclusive"]
+		if hasFrom != hasTo {
+			return scope, nil, nil, errLocalContextRequest
+		}
+		if hasFrom && (bytes.Equal(bytes.TrimSpace(object["fromInclusive"]), []byte("null")) || bytes.Equal(bytes.TrimSpace(object["toExclusive"]), []byte("null"))) {
+			return scope, nil, nil, errLocalContextRequest
+		}
+		if _, present := object["cursor"]; !present {
+			return scope, nil, nil, errLocalContextRequest
+		}
+		var cursorObject map[string]json.RawMessage
+		if !bytes.Equal(bytes.TrimSpace(object["cursor"]), []byte("null")) {
+			cursorObject, err = contextObject(object["cursor"], []string{
+				"chat", "term", "matchVersion", "fromInclusive", "toExclusive", "throughSequence", "order", "lastSequence", "lastSourceTimeOrder",
+			})
+			if err != nil || len(cursorObject) != 9 {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			if _, err = contextObject(cursorObject["chat"], []string{"network", "accountId", "conversationId"}); err != nil {
+				return scope, nil, nil, errLocalContextRequest
+			}
+		}
+		var input localContextSearchRequest
+		if json.Unmarshal([]byte(encoded), &input) != nil || !localContextID(input.Term, false) || input.MatchVersion != "literal_utf8_v1" || input.Limit < 1 || input.Limit > 16 ||
+			(input.Cursor == nil) != (scope.ThroughSequence == nil) {
+			return scope, nil, nil, errLocalContextRequest
+		}
+		var from, to *time.Time
+		var fromOrder, toOrder string
+		if input.FromInclusive != nil {
+			fromValue, parseErr := parseContextInstant(*input.FromInclusive)
+			if parseErr != nil {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			toValue, parseErr := parseContextInstant(*input.ToExclusive)
+			if parseErr != nil || !fromValue.Before(toValue) || toValue.Sub(fromValue) > 31*24*time.Hour {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			from, to = &fromValue, &toValue
+			fromOrder = fromValue.UTC().Format(contextTimeOrderLayout)
+			toOrder = toValue.UTC().Format(contextTimeOrderLayout)
+		}
+		if through != nil && input.Cursor == nil {
+			return scope, nil, nil, errLocalContextRequest
+		}
+		query := localmatrix.ContextSearchQuery{
+			ContextScope: storeScope, Term: input.Term, MatchVersion: input.MatchVersion,
+			FromInclusive: from, ToExclusive: to, Limit: input.Limit,
+		}
+		if input.Cursor != nil {
+			cursor := input.Cursor
+			cursorThrough, parseErr := contextSequence(&cursor.ThroughSequence, false)
+			lastSequence, lastErr := contextSequence(&cursor.LastSequence, false)
+			if parseErr != nil || cursorThrough == nil || lastErr != nil || lastSequence == nil ||
+				cursor.Chat != scope.Chat || cursor.Term != input.Term || cursor.MatchVersion != input.MatchVersion || *cursorThrough != *through ||
+				(cursor.FromInclusive == nil) != (input.FromInclusive == nil) || (cursor.ToExclusive == nil) != (input.ToExclusive == nil) ||
+				(cursor.FromInclusive == nil) != (cursor.ToExclusive == nil) {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			order := "sequence"
+			if from != nil {
+				order = "source_time_sequence"
+				if *cursor.FromInclusive != fromOrder || *cursor.ToExclusive != toOrder {
+					return scope, nil, nil, errLocalContextRequest
+				}
+			} else if cursor.FromInclusive != nil {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			if cursor.Order != order || cursorThrough == nil || *lastSequence > *cursorThrough {
+				return scope, nil, nil, errLocalContextRequest
+			}
+			lastSourceTimeOrder := ""
+			if order == "sequence" {
+				if cursor.LastSourceTimeOrder != nil {
+					return scope, nil, nil, errLocalContextRequest
+				}
+			} else {
+				if cursor.LastSourceTimeOrder == nil || !validLocalContextTimeOrder(*cursor.LastSourceTimeOrder) ||
+					*cursor.LastSourceTimeOrder < fromOrder || *cursor.LastSourceTimeOrder >= toOrder {
+					return scope, nil, nil, errLocalContextRequest
+				}
+				lastSourceTimeOrder = *cursor.LastSourceTimeOrder
+			}
+			query.Cursor = &localmatrix.ContextSearchCursor{
+				Network: scope.Chat.Network, AccountID: scope.Chat.AccountID, PortalID: scope.Chat.ConversationID,
+				Term: cursor.Term, MatchVersion: cursor.MatchVersion, FromInclusive: fromOrder, ToExclusive: toOrder,
+				ThroughSequence: *cursorThrough, LastSequence: *lastSequence, Order: cursor.Order, LastSourceTimeOrder: lastSourceTimeOrder,
+			}
+		}
+		return scope, input, query, nil
 	}
 	if discriminator.Kind == "local_date" || discriminator.Kind == "local_date_range" {
 		if _, present := object["cursor"]; !present {
@@ -556,6 +745,51 @@ type localContextTimeResult struct {
 	Rows            []localContextTimedFoundRow `json:"rows"`
 	NextCursor      any                         `json:"nextCursor"`
 }
+type localContextSearchFailure struct {
+	localContextEcho
+	Kind            string  `json:"kind"`
+	Status          string  `json:"status"`
+	ThroughSequence *string `json:"throughSequence"`
+}
+type localContextSearchHit struct {
+	localContextFoundRow
+	SourceTimeOrder *string `json:"sourceTimeOrder,omitempty"`
+}
+type localContextSearchResult struct {
+	localContextEcho
+	Kind                  string                    `json:"kind"`
+	Status                string                    `json:"status"`
+	ThroughSequence       string                    `json:"throughSequence"`
+	Coverage              string                    `json:"coverage"`
+	Term                  string                    `json:"term"`
+	MatchVersion          string                    `json:"matchVersion"`
+	FromInclusive         *string                   `json:"fromInclusive,omitempty"`
+	ToExclusive           *string                   `json:"toExclusive,omitempty"`
+	Limit                 int                       `json:"limit"`
+	RequestedCursor       *localContextSearchCursor `json:"requestedCursor"`
+	Hits                  []localContextSearchHit   `json:"hits"`
+	ScannedCandidateCount int                       `json:"scannedCandidateCount"`
+	ScanComplete          bool                      `json:"scanComplete"`
+	NextCursor            *localContextSearchCursor `json:"nextCursor"`
+}
+
+func projectLocalContextSearchCursor(chat chatRef, cursor *localmatrix.ContextSearchCursor) *localContextSearchCursor {
+	if cursor == nil {
+		return nil
+	}
+	var from, to, sourceTime *string
+	if cursor.FromInclusive != "" {
+		from, to = &cursor.FromInclusive, &cursor.ToExclusive
+	}
+	if cursor.LastSourceTimeOrder != "" {
+		sourceTime = &cursor.LastSourceTimeOrder
+	}
+	return &localContextSearchCursor{
+		Chat: chat, Term: cursor.Term, MatchVersion: cursor.MatchVersion,
+		FromInclusive: from, ToExclusive: to, ThroughSequence: strconv.FormatInt(cursor.ThroughSequence, 10),
+		Order: cursor.Order, LastSequence: strconv.FormatInt(cursor.LastSequence, 10), LastSourceTimeOrder: sourceTime,
+	}
+}
 
 func projectContextRow(chat chatRef, row localmatrix.ContextRow) any {
 	message := row.Message
@@ -600,6 +834,8 @@ func contextFailure(scope localContextScope, input localContextRequest, status s
 	case localContextDateRangeRequest:
 		failure.Kind = "local_date_range"
 		return localContextDateRangeFailure{failure, request.FromInclusive, request.ToExclusive, request.Limit}
+	case localContextSearchRequest:
+		return localContextSearchFailure{failure.localContextEcho, "local_search", status, nil}
 	}
 	return failure
 }
@@ -746,6 +982,129 @@ func encodeLocalContext(scope localContextScope, input localContextRequest, resu
 		if output == nil {
 			output = page
 		}
+	case localmatrix.ContextSearchResult:
+		request, ok := input.(localContextSearchRequest)
+		if !ok || saved.ThroughSequence < 0 || saved.ScannedCandidateCount < 0 || saved.ScannedCandidateCount > 256 ||
+			len(saved.Rows) > request.Limit || len(saved.Rows) > saved.ScannedCandidateCount || saved.ScanComplete != (saved.NextCursor == nil) ||
+			(!saved.ScanComplete && (saved.ScannedCandidateCount == 0 || saved.NextCursor == nil)) {
+			return "", localmatrix.ErrLocalContext
+		}
+		if saved.ThroughSequence == 0 && (len(saved.Rows) != 0 || saved.ScannedCandidateCount != 0 || !saved.ScanComplete || saved.NextCursor != nil) {
+			return "", localmatrix.ErrLocalContext
+		}
+		if scope.ThroughSequence != nil {
+			requestedThrough, err := contextSequence(scope.ThroughSequence, false)
+			if err != nil || requestedThrough == nil || *requestedThrough != saved.ThroughSequence {
+				return "", localmatrix.ErrLocalContext
+			}
+		}
+		fromOrder, toOrder := "", ""
+		order := "sequence"
+		if request.FromInclusive != nil {
+			from, err := parseContextInstant(*request.FromInclusive)
+			if err != nil || request.ToExclusive == nil {
+				return "", localmatrix.ErrLocalContext
+			}
+			to, err := parseContextInstant(*request.ToExclusive)
+			if err != nil || !from.Before(to) || to.Sub(from) > 31*24*time.Hour {
+				return "", localmatrix.ErrLocalContext
+			}
+			fromOrder = from.UTC().Format(contextTimeOrderLayout)
+			toOrder = to.UTC().Format(contextTimeOrderLayout)
+			order = "source_time_sequence"
+		} else if request.ToExclusive != nil {
+			return "", localmatrix.ErrLocalContext
+		}
+		page := localContextSearchResult{
+			localContextEcho: echo, Kind: "local_search", Status: "ok", ThroughSequence: strconv.FormatInt(saved.ThroughSequence, 10),
+			Coverage: "local_partial", Term: request.Term, MatchVersion: request.MatchVersion,
+			FromInclusive: request.FromInclusive, ToExclusive: request.ToExclusive, Limit: request.Limit,
+			RequestedCursor: request.Cursor, Hits: make([]localContextSearchHit, 0, len(saved.Rows)),
+			ScannedCandidateCount: saved.ScannedCandidateCount, ScanComplete: saved.ScanComplete,
+		}
+		previousSequence := int64(0)
+		previousSourceTime := ""
+		if request.Cursor != nil {
+			parsed, err := contextSequence(&request.Cursor.LastSequence, false)
+			if err != nil || parsed == nil {
+				return "", localmatrix.ErrLocalContext
+			}
+			previousSequence = *parsed
+			if request.Cursor.LastSourceTimeOrder != nil {
+				previousSourceTime = *request.Cursor.LastSourceTimeOrder
+			}
+		}
+		requestedSequence, requestedSourceTime := previousSequence, previousSourceTime
+		for _, row := range saved.Rows {
+			message := row.Message
+			if row.RowKind != "event" || message.Removed || message.Network != scope.Chat.Network || message.AccountID != scope.Chat.AccountID || message.PortalID != scope.Chat.ConversationID ||
+				message.Sequence <= 0 || message.Sequence > saved.ThroughSequence || !localContextID(message.MessageID, false) || len(message.Text) > 32000 ||
+				!utf8.ValidString(message.Text) || !strings.Contains(message.Text, request.Term) {
+				return "", localmatrix.ErrLocalContext
+			}
+			if order == "sequence" {
+				if message.Sequence <= previousSequence {
+					return "", localmatrix.ErrLocalContext
+				}
+			} else {
+				if !validLocalContextTimeOrder(row.SourceTimeOrder) || row.SourceTimeOrder < fromOrder || row.SourceTimeOrder >= toOrder ||
+					(row.SourceTimeOrder < previousSourceTime || (row.SourceTimeOrder == previousSourceTime && message.Sequence <= previousSequence)) {
+					return "", localmatrix.ErrLocalContext
+				}
+			}
+			found, ok := projectContextRow(scope.Chat, row).(localContextFoundRow)
+			if !ok {
+				return "", localmatrix.ErrLocalContext
+			}
+			hit := localContextSearchHit{localContextFoundRow: found}
+			if order == "source_time_sequence" {
+				sourceTimeOrder := row.SourceTimeOrder
+				hit.SourceTimeOrder = &sourceTimeOrder
+				previousSourceTime = row.SourceTimeOrder
+			}
+			previousSequence = message.Sequence
+			page.Hits = append(page.Hits, hit)
+		}
+		if saved.NextCursor != nil {
+			cursor := saved.NextCursor
+			if cursor.Network != scope.Chat.Network || cursor.AccountID != scope.Chat.AccountID || cursor.PortalID != scope.Chat.ConversationID ||
+				cursor.Term != request.Term || cursor.MatchVersion != request.MatchVersion || cursor.FromInclusive != fromOrder || cursor.ToExclusive != toOrder ||
+				cursor.ThroughSequence != saved.ThroughSequence || cursor.Order != order || cursor.LastSequence <= 0 || cursor.LastSequence > saved.ThroughSequence {
+				return "", localmatrix.ErrLocalContext
+			}
+			if order == "sequence" {
+				if cursor.LastSourceTimeOrder != "" || cursor.LastSequence <= requestedSequence {
+					return "", localmatrix.ErrLocalContext
+				}
+			} else {
+				if !validLocalContextTimeOrder(cursor.LastSourceTimeOrder) || cursor.LastSourceTimeOrder < fromOrder || cursor.LastSourceTimeOrder >= toOrder ||
+					(cursor.LastSourceTimeOrder < requestedSourceTime || (cursor.LastSourceTimeOrder == requestedSourceTime && cursor.LastSequence <= requestedSequence)) {
+					return "", localmatrix.ErrLocalContext
+				}
+			}
+			page.NextCursor = projectLocalContextSearchCursor(scope.Chat, cursor)
+		}
+		if outputCursor := page.NextCursor; outputCursor != nil {
+			outputSequence, err := contextSequence(&outputCursor.LastSequence, false)
+			if err != nil || outputSequence == nil {
+				return "", localmatrix.ErrLocalContext
+			}
+			for _, hit := range page.Hits {
+				sequence, err := contextSequence(&hit.Sequence, false)
+				if err != nil || sequence == nil {
+					return "", localmatrix.ErrLocalContext
+				}
+				if order == "sequence" && *outputSequence < *sequence {
+					return "", localmatrix.ErrLocalContext
+				}
+				if order == "source_time_sequence" && hit.SourceTimeOrder != nil &&
+					(outputCursor.LastSourceTimeOrder == nil || *outputCursor.LastSourceTimeOrder < *hit.SourceTimeOrder ||
+						(*outputCursor.LastSourceTimeOrder == *hit.SourceTimeOrder && *outputSequence < *sequence)) {
+					return "", localmatrix.ErrLocalContext
+				}
+			}
+		}
+		output = page
 	default:
 		return "", localmatrix.ErrLocalContext
 	}
