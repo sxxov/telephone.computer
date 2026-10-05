@@ -23,24 +23,39 @@ type whatsAppCapture struct {
 
 type nativeWhatsAppConnector struct {
 	*wa.WhatsAppConnector
-	loadMu   sync.Mutex
-	mu       sync.RWMutex
-	version  uint64
-	captures map[string]whatsAppCapture
-	seen     map[string]struct{}
+	loadMu        sync.Mutex
+	mu            sync.RWMutex
+	version       uint64
+	captures      map[string]whatsAppCapture
+	seen          map[string]struct{}
+	historyStore  *localmatrix.Store
+	historyCtx    context.Context
+	historyClosed bool
+	observers     map[string]*whatsAppHistoryObserver
 }
 
 func newNativeWhatsAppConnector() *nativeWhatsAppConnector {
-	return &nativeWhatsAppConnector{WhatsAppConnector: &wa.WhatsAppConnector{}, captures: make(map[string]whatsAppCapture), seen: make(map[string]struct{})}
+	return &nativeWhatsAppConnector{WhatsAppConnector: &wa.WhatsAppConnector{}, captures: make(map[string]whatsAppCapture), seen: make(map[string]struct{}), observers: make(map[string]*whatsAppHistoryObserver)}
 }
 
 func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLogin) error {
 	source.loadMu.Lock()
-	defer source.loadMu.Unlock()
+	var detach []*whatsAppHistoryObserver
+	defer func() {
+		source.loadMu.Unlock()
+		for _, observer := range detach {
+			observer.capture.inner.RemoveEventHandler(observer.handlerID)
+			observer.active.Wait()
+		}
+	}()
 	if login == nil || login.UserLogin == nil {
 		return errors.New("invalid source login load")
 	}
 	accountID, ownerID, bridgeID := string(login.ID), string(login.UserMXID), string(login.BridgeID)
+	if old := source.observers[accountID]; old != nil {
+		old.cancel()
+		detach = append(detach, old)
+	}
 	_, seen := source.seen[accountID]
 	source.seen[accountID] = struct{}{}
 	first := !seen && login.Client == nil
@@ -54,6 +69,11 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 	}
 	source.mu.Lock()
 	delete(source.captures, accountID)
+	delete(source.observers, accountID)
+	if source.historyClosed {
+		source.mu.Unlock()
+		return errors.New("source runtime closed")
+	}
 	if source.version == math.MaxUint64 {
 		clear(source.captures)
 		source.mu.Unlock()
@@ -85,12 +105,41 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		return errors.New("source device identity unavailable")
 	}
 	capture := whatsAppCapture{login: login, inner: client.Client, accountID: accountID, ownerID: ownerID, bridgeID: bridgeID, version: version, deviceID: deviceID}
+	var observer *whatsAppHistoryObserver
+	if version <= math.MaxInt64 && source.historyStore != nil && source.historyCtx.Err() == nil {
+		readCtx, cancel := context.WithTimeout(source.historyCtx, whatsAppHistoryCallbackLimit)
+		epoch, err := source.historyStore.ReadWhatsAppHistoryEpoch(readCtx, accountID)
+		cancel()
+		if err == nil {
+			observerCtx, observerCancel := context.WithCancel(source.historyCtx)
+			observer = &whatsAppHistoryObserver{
+				capture: capture, scope: localmatrix.WhatsAppHistoryScope{AccountID: accountID, LinkEpoch: epoch, CaptureGeneration: int64(version)},
+				self: expected.ToNonAD(), ctx: observerCtx, cancel: observerCancel,
+			}
+			observer.handlerID = capture.inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
+				_ = source.handleWhatsAppHistoryEvent(observer, raw)
+				return true
+			})
+		}
+	}
 	source.mu.Lock()
 	defer source.mu.Unlock()
-	if source.version != version {
+	if source.version != version || source.historyClosed {
+		if observer != nil {
+			observer.cancel()
+			detach = append(detach, observer)
+		}
 		return errors.New("source login load superseded")
 	}
 	source.captures[accountID] = capture
+	if observer != nil {
+		if observer.ctx.Err() == nil {
+			source.observers[accountID] = observer
+		} else {
+			observer.cancel()
+			detach = append(detach, observer)
+		}
+	}
 	return nil
 }
 

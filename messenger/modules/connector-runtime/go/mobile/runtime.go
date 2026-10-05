@@ -47,6 +47,7 @@ type Runtime struct {
 	attempt        *whatsAppLoginAttempt
 	metaAttempt    *metaLoginAttempt
 	whatsAppSource *nativeWhatsAppConnector
+	observerCancel context.CancelFunc
 }
 
 const maxPageBytes = 1_000_000
@@ -229,41 +230,34 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		},
 		matrix, source, commands.NewProcessor,
 	)
-	if err := bridge.Start(context.Background()); err != nil {
-		bridge.StopWithTimeout(5 * time.Second)
-		db.Close()
-		return nil, fmt.Errorf("start local %s connector: %w", network, err)
-	}
-	userIDs, err := bridge.DB.UserLogin.GetAllUserIDsWithLogins(context.Background())
-	if err != nil {
-		bridge.StopWithTimeout(5 * time.Second)
-		db.Close()
-		return nil, fmt.Errorf("verify local source logins: %w", err)
-	}
-	for _, userID := range userIDs {
-		if userID != localmatrix.OwnerID {
-			bridge.StopWithTimeout(5 * time.Second)
-			db.Close()
-			return nil, errors.New("connector database contains a foreign local owner login")
-		}
-	}
-	storedLogins, err := bridge.DB.UserLogin.GetAllForUser(context.Background(), localmatrix.OwnerID)
-	if err != nil || len(storedLogins) != len(bridge.GetAllCachedUserLogins()) {
-		bridge.StopWithTimeout(5 * time.Second)
-		db.Close()
-		return nil, errors.New("connector could not restore every protected source login")
-	}
 	result := &Runtime{
 		bridge: bridge, db: db, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource,
 	}
+	if whatsAppSource != nil {
+		whatsAppSource.historyStore = store
+		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())
+	}
+	if err := bridge.Start(context.Background()); err != nil {
+		return nil, errors.Join(fmt.Errorf("start local %s connector: %w", network, err), result.Close())
+	}
+	userIDs, err := bridge.DB.UserLogin.GetAllUserIDsWithLogins(context.Background())
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("verify local source logins: %w", err), result.Close())
+	}
+	for _, userID := range userIDs {
+		if userID != localmatrix.OwnerID {
+			return nil, errors.Join(errors.New("connector database contains a foreign local owner login"), result.Close())
+		}
+	}
+	storedLogins, err := bridge.DB.UserLogin.GetAllForUser(context.Background(), localmatrix.OwnerID)
+	if err != nil || len(storedLogins) != len(bridge.GetAllCachedUserLogins()) {
+		return nil, errors.Join(errors.New("connector could not restore every protected source login"), result.Close())
+	}
 	if err := store.StartContextTimeIndex(context.Background()); err != nil {
-		bridge.StopWithTimeout(5 * time.Second)
-		_ = store.CloseContextTimeIndex()
-		_ = db.Close()
-		return nil, fmt.Errorf("start local context index: %w", err)
+		return nil, errors.Join(fmt.Errorf("start local context index: %w", err), result.Close())
 	}
 	return result, nil
 }
@@ -799,41 +793,55 @@ func (runtime *Runtime) CancelWhatsAppPhoneLogin(connectionID, generation, attem
 
 func (runtime *Runtime) Close() error {
 	runtime.mu.Lock()
-	if runtime.closed {
-		done := runtime.closeDone
-		runtime.mu.Unlock()
-		<-done
+	if !runtime.closed {
+		runtime.closed = true
+		attempt := runtime.attempt
+		if attempt != nil {
+			attempt.cancel()
+		}
+		metaAttempt := runtime.metaAttempt
+		if metaAttempt != nil {
+			metaAttempt.cancel()
+		}
+		runtime.metaAttempt = nil
+		if runtime.observerCancel != nil {
+			runtime.observerCancel()
+		}
+		go func() {
+			if attempt != nil {
+				<-attempt.done
+				runtime.mu.Lock()
+				if runtime.attempt == attempt {
+					runtime.attempt = nil
+				}
+				runtime.mu.Unlock()
+			}
+			if metaAttempt != nil {
+				<-metaAttempt.done
+			}
+			if runtime.whatsAppSource != nil {
+				runtime.whatsAppSource.closeWhatsAppHistoryObservers()
+			}
+			indexErr := runtime.store.CloseContextTimeIndex()
+			runtime.bridge.StopWithTimeout(5 * time.Second)
+			err := errors.Join(indexErr, runtime.db.Close())
+			runtime.mu.Lock()
+			runtime.closeErr = err
+			close(runtime.closeDone)
+			runtime.mu.Unlock()
+		}()
+	}
+	done := runtime.closeDone
+	runtime.mu.Unlock()
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-done:
 		runtime.mu.Lock()
 		err := runtime.closeErr
 		runtime.mu.Unlock()
 		return err
+	case <-timer.C:
+		return errors.New("connector close pending drain")
 	}
-	runtime.closed = true
-	attempt := runtime.attempt
-	if attempt != nil {
-		attempt.cancel()
-	}
-	metaAttempt := runtime.metaAttempt
-	runtime.metaAttempt = nil
-	runtime.mu.Unlock()
-	if attempt != nil {
-		<-attempt.done
-		runtime.mu.Lock()
-		if runtime.attempt == attempt {
-			runtime.attempt = nil
-		}
-		runtime.mu.Unlock()
-	}
-	if metaAttempt != nil {
-		metaAttempt.cancel()
-		<-metaAttempt.done
-	}
-	indexErr := runtime.store.CloseContextTimeIndex()
-	runtime.bridge.StopWithTimeout(5 * time.Second)
-	err := errors.Join(indexErr, runtime.db.Close())
-	runtime.mu.Lock()
-	runtime.closeErr = err
-	close(runtime.closeDone)
-	runtime.mu.Unlock()
-	return err
 }
