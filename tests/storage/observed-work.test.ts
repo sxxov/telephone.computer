@@ -322,6 +322,83 @@ async function admitCaptured(
   };
 }
 
+async function admitAllMembers(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  batch: r<Awaited<ReturnType<typeof received>>>,
+  memberCount: number,
+): Promise<FirstOriginalInput[]> {
+  const inputs: FirstOriginalInput[] = [];
+  for (let memberIndex = 0; memberIndex < memberCount; memberIndex += 1) {
+    const input = {
+      ...batch.input,
+      memberIndex,
+      semanticDigest: createHash("sha256")
+        .update(`${batch.input.batchId}:${memberIndex}`)
+        .digest("hex"),
+    };
+    await admit(f.db, input);
+    inputs.push(input);
+  }
+  return inputs;
+}
+
+function contextProofForMember(memberIndex: number) {
+  return {
+    ...contextProof,
+    callId: `context-call-member-${memberIndex}`,
+    ordinal: memberIndex + 1,
+    requestDigest: createHash("sha256")
+      .update(`request:${memberIndex}`)
+      .digest("hex"),
+    resultDigest: createHash("sha256")
+      .update(`result:${memberIndex}`)
+      .digest("hex"),
+  };
+}
+
+async function receiveTwoMemberSameDay(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  batchId: string,
+  secondOriginalAt = originalAt,
+) {
+  const chat = {
+    network: "whatsapp",
+    accountId: "account-a",
+    conversationId: "chat-a",
+  } as const;
+  const members: ReceivedMember[] = [
+    {
+      kind: "message",
+      sequence: "1",
+      eventId: `event-${batchId}-a`,
+      observedAt,
+      source: {
+        chat,
+        messageId: `message-${batchId}-a`,
+        partId: `part-${batchId}-a`,
+      },
+      sourceTimestamp: originalAt,
+      originalMessageAt: originalAt,
+    },
+    {
+      kind: "message",
+      sequence: "2",
+      eventId: `event-${batchId}-b`,
+      observedAt,
+      source: {
+        chat,
+        messageId: `message-${batchId}-b`,
+        partId: `part-${batchId}-b`,
+      },
+      sourceTimestamp: secondOriginalAt,
+      originalMessageAt: secondOriginalAt,
+    },
+  ];
+  const batch = await received(f, { batchId, device: "a", members });
+  const inputs = await admitAllMembers(f, batch, members.length);
+  return { batch, inputs, members };
+}
+
 async function prepareFinalization(
   f: wr<Awaited<ReturnType<typeof fixture>>>,
   batchId: string,
@@ -700,12 +777,12 @@ test("a batch snapshot preserves unsupported and admitted member dispositions", 
   };
   await admit(f.db, input);
   await admit(f.db, secondInput);
-  await expect(
-    f.writer.resolveOrSealRequiredWork({
+  expect(
+    await f.writer.resolveOrSealRequiredWork({
       ...resolveInput(f, input.batchId, batch.grant.scope, 2),
       eligibleMemberIndices: [1, 2],
     }),
-  ).rejects.toThrow("Invalid observed work identity");
+  ).toEqual({ kind: "conflict" });
   const result = await f.writer.resolveOrSealRequiredWork({
     ...resolveInput(f, input.batchId, batch.grant.scope, 1),
     eligibleMemberIndices: [1, 2],
@@ -1338,6 +1415,149 @@ test("sealed prior memory and calendar material is immutable across work replay"
   expect(after).toEqual(before);
 });
 
+test("same-day members share one snapshot root and retain immutable member proofs on replay", async () => {
+  const f = await fixture();
+  const { batch } = await receiveTwoMemberSameDay(f, "batch-two-member-proof");
+  const root = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope),
+    eligibleMemberIndices: [0, 1],
+    context: contextProofForMember(0),
+  });
+  if (root.kind !== "new_sealed")
+    throw new Error(`Expected root seal, got ${root.kind}`);
+  const child = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope, 1),
+    eligibleMemberIndices: [0, 1],
+    context: contextProofForMember(1),
+  });
+  expect(child.kind).toBe("new_sealed");
+  if (child.kind !== "new_sealed") throw new Error("Expected child seal");
+  const before = await f.db
+    .selectFrom("observed_snapshot_context_proofs")
+    .selectAll()
+    .where("batch_id", "=", batch.input.batchId)
+    .orderBy("member_index")
+    .execute();
+  expect(before).toHaveLength(2);
+  expect(
+    before.map((proof: r<(typeof before)[number]>) => proof.proof_payload),
+  ).toEqual([
+    JSON.stringify([
+      contextProofForMember(0).grantId,
+      contextProofForMember(0).socketId,
+      contextProofForMember(0).callId,
+      contextProofForMember(0).ordinal,
+      contextProofForMember(0).requestDigest,
+      contextProofForMember(0).resultDigest,
+    ]),
+    JSON.stringify([
+      contextProofForMember(1).grantId,
+      contextProofForMember(1).socketId,
+      contextProofForMember(1).callId,
+      contextProofForMember(1).ordinal,
+      contextProofForMember(1).requestDigest,
+      contextProofForMember(1).resultDigest,
+    ]),
+  ]);
+  expect(before[0]?.snapshot_id).toBe(before[1]?.snapshot_id);
+  expect(child.work.work_key).not.toBe(root.work.work_key);
+
+  const replay = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope, 1),
+    eligibleMemberIndices: [0, 1],
+    context: {
+      ...contextProofForMember(1),
+      callId: "fresh-replay-call",
+      ordinal: 3,
+      resultDigest: "c".repeat(64),
+    },
+  });
+  expect(replay.kind).toBe("existing_pending");
+  if (replay.kind !== "existing_pending")
+    throw new Error("Expected immutable work replay");
+  expect(replay.work).toEqual(child.work);
+  expect(
+    await f.db
+      .selectFrom("observed_snapshot_context_proofs")
+      .selectAll()
+      .where("batch_id", "=", batch.input.batchId)
+      .orderBy("member_index")
+      .execute(),
+  ).toEqual(before);
+  expect(
+    await f.db
+      .selectFrom("extraction_work_seals")
+      .selectAll()
+      .where("tenant_id", "=", tenantId)
+      .execute(),
+  ).toHaveLength(2);
+
+  const snapshot = await f.db
+    .selectFrom("observed_snapshots")
+    .selectAll()
+    .where("snapshot_id", "=", root.snapshotId)
+    .executeTakeFirstOrThrow();
+  await expect(
+    f.db
+      .insertInto("observed_snapshots")
+      .values({ ...snapshot, snapshot_id: "9".repeat(64) })
+      .execute(),
+  ).rejects.toThrow();
+  expect(
+    f.db
+      .updateTable("observed_snapshot_context_proofs")
+      .set({ proof_payload: before[0]!.proof_payload })
+      .where("batch_id", "=", batch.input.batchId)
+      .where("member_index", "=", 1)
+      .execute(),
+  ).rejects.toThrow("Observed work history is immutable");
+  expect(
+    await f.db
+      .selectFrom("observed_snapshot_context_proofs")
+      .selectAll()
+      .where("batch_id", "=", batch.input.batchId)
+      .orderBy("member_index")
+      .execute(),
+  ).toEqual(before);
+});
+
+test("cross-day multi-member proof attachment leaves no child seal or proof", async () => {
+  const f = await fixture();
+  const { batch } = await receiveTwoMemberSameDay(
+    f,
+    "batch-cross-day-proof",
+    "2026-10-03T05:00:00.123456789Z",
+  );
+  const root = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope),
+    eligibleMemberIndices: [0, 1],
+    context: contextProofForMember(0),
+  });
+  if (root.kind !== "new_sealed")
+    throw new Error(`Expected first member seal, got ${root.kind}`);
+  const before = await f.db
+    .selectFrom("extraction_work_seals")
+    .selectAll()
+    .execute();
+  expect(
+    await f.writer.resolveOrSealRequiredWork({
+      ...resolveInput(f, batch.input.batchId, batch.grant.scope, 1),
+      eligibleMemberIndices: [0, 1],
+      context: contextProofForMember(1),
+    }),
+  ).toEqual({ kind: "conflict" });
+  expect(
+    await f.db.selectFrom("extraction_work_seals").selectAll().execute(),
+  ).toEqual(before);
+  expect(
+    await f.db
+      .selectFrom("observed_snapshot_context_proofs")
+      .selectAll()
+      .where("batch_id", "=", batch.input.batchId)
+      .execute(),
+  ).toHaveLength(1);
+});
+
 test("sealed prior-head reader enforces current source and worker fence", async () => {
   const f = await fixture();
   const admitted = await admitCaptured(f, "batch-prior-heads-stale");
@@ -1607,514 +1827,207 @@ test("no-suggestion finalization commits and exact replay reuses one batch termi
   ).toHaveLength(1);
 });
 
-test("multi-member batch stays pending until each admitted member has a terminal", async () => {
+test("multi-member finalization commits a member prefix then accepts the v2 candidate", async () => {
   const f = await fixture();
-  const chat = {
-    network: "whatsapp",
-    accountId: "account-a",
-    conversationId: "chat-a",
-  } as const;
-  const batch = await received(f, {
-    batchId: "batch-final-two-members",
-    device: "a",
-    members: [
-      {
-        kind: "message",
-        sequence: "1",
-        eventId: "member-a",
-        observedAt,
-        source: { chat, messageId: "message-a", partId: "part-a" },
-        sourceTimestamp: originalAt,
-        originalMessageAt: originalAt,
-      },
-      {
-        kind: "message",
-        sequence: "2",
-        eventId: "member-b",
-        observedAt,
-        source: { chat, messageId: "message-b", partId: "part-b" },
-        sourceTimestamp: originalAt,
-        originalMessageAt: originalAt,
-      },
-    ],
-  });
-  const firstInput = { ...batch.input, memberIndex: 0 };
-  const secondInput = {
-    ...batch.input,
-    memberIndex: 1,
-    semanticDigest: "f".repeat(64),
-  };
-  const firstProposal = await freezeFirstOriginalProposal(f.db, firstInput);
-  const secondProposal = await freezeFirstOriginalProposal(f.db, secondInput);
-  if (firstProposal.kind !== "frozen" || secondProposal.kind !== "frozen")
-    throw new Error("Expected both source proposals");
-  expect((await commitClaimedFirstOriginal(f.db, firstProposal)).kind).toBe(
-    "committed",
-  );
-  expect((await commitClaimedFirstOriginal(f.db, secondProposal)).kind).toBe(
-    "committed",
-  );
-  const resolved = await f.writer.resolveOrSealRequiredWork({
-    ...resolveInput(f, firstInput.batchId, batch.grant.scope),
-    eligibleMemberIndices: [0, 1],
-  });
-  if (resolved.kind !== "new_sealed")
-    throw new Error(`Expected first work seal, got ${resolved.kind}`);
-  const extraction = await f.writer.reserveExtractionAttempt(
-    extractionAttempt(resolved.work.work_key),
-  );
-  if (extraction.kind !== "reserved")
-    throw new Error(`Expected extraction attempt, got ${extraction.kind}`);
-  expect(
-    await f.writer.settleExtractionAttempt(
-      settlement(extraction.attemptId, resolved.work.work_key, "no_candidate", {
-        kind: "known",
-        inputTokens: 2,
-        outputTokens: 1,
-        totalTokens: 3,
-      }),
-    ),
-  ).toBe("settled");
-  const exactSourceTime = await f.db
-    .selectFrom("source_parent_heads")
-    .select("original_message_at")
-    .where("generation", "=", 1)
-    .executeTakeFirstOrThrow();
-  if (exactSourceTime.original_message_at === null)
-    throw new Error("Expected source timestamp");
-  const noMemory = noMemoryOutcomeInput(
-    resolved.work.work_key,
-    resolved.sourceRefId,
-    exactSourceTime.original_message_at,
-  );
-  expect(
-    await f.writer.commitNoMemoryOutcome(noMemory, {
-      workKey: resolved.work.work_key,
-      attemptId: extraction.attemptId,
-      parsedResultDigest: "a".repeat(64),
-    }),
-  ).toMatchObject({ kind: "committed" });
-  const digest = "b".repeat(64);
-  const revision = "class-batch-final-member-a";
-  const classificationAttempt = await f.writer.reserveClassificationAttempt({
-    ...extractionAttempt(resolved.work.work_key, digest),
-    sourceRefId: resolved.sourceRefId,
-    classificationRevision: revision,
-  });
-  if (classificationAttempt.kind !== "reserved")
-    throw new Error(
-      `Expected classifier attempt, got ${classificationAttempt.kind}`,
+  const { batch } = await receiveTwoMemberSameDay(f, "batch-final-two-members");
+  const works: Array<{
+    workKey: string;
+    sourceRefId: string;
+    receiptId: string;
+  }> = [];
+  for (let memberIndex = 0; memberIndex < 2; memberIndex += 1) {
+    const resolved = await f.writer.resolveOrSealRequiredWork({
+      ...resolveInput(f, batch.input.batchId, batch.grant.scope, memberIndex),
+      eligibleMemberIndices: [0, 1],
+      context: contextProofForMember(memberIndex),
+    });
+    if (resolved.kind !== "new_sealed")
+      throw new Error(`Expected member seal, got ${resolved.kind}`);
+    const extraction = await f.writer.reserveExtractionAttempt(
+      extractionAttempt(resolved.work.work_key),
     );
-  expect(
-    await f.writer.settleClassificationAttempt(
-      settlement(
-        classificationAttempt.attemptId,
+    if (extraction.kind !== "reserved")
+      throw new Error(`Expected extraction attempt, got ${extraction.kind}`);
+    expect(
+      await f.writer.settleExtractionAttempt(
+        settlement(
+          extraction.attemptId,
+          resolved.work.work_key,
+          "no_candidate",
+          {
+            kind: "known",
+            inputTokens: 2,
+            outputTokens: 1,
+            totalTokens: 3,
+          },
+        ),
+      ),
+    ).toBe("settled");
+    const parent = await f.db
+      .selectFrom("source_parent_heads")
+      .select("original_message_at")
+      .where("generation", "=", 1)
+      .executeTakeFirstOrThrow();
+    if (parent.original_message_at === null)
+      throw new Error("Expected source timestamp");
+    const outcome = {
+      ...noMemoryOutcomeInput(
         resolved.work.work_key,
-        "ready",
-        { kind: "known", inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-        digest,
+        resolved.sourceRefId,
+        parent.original_message_at,
       ),
-    ),
-  ).toBe("settled");
-  const classificationReceipt = await f.writer.recordClassificationReceipt(
-    { tenantId, workerFence: 1 },
-    {
-      workKey: resolved.work.work_key,
-      attemptId: classificationAttempt.attemptId,
-      inputDigest: digest,
-      modelRevision: "gpt-6-luna-v1",
-      promptRevision: "prompt-v1",
-    },
-    {
+      receiptId: `no-memory-member-${memberIndex}`,
+    };
+    expect(
+      await f.writer.commitNoMemoryOutcome(outcome, {
+        workKey: resolved.work.work_key,
+        attemptId: extraction.attemptId,
+        parsedResultDigest: (memberIndex + 1).toString().repeat(64),
+      }),
+    ).toMatchObject({ kind: "committed" });
+    const inputDigest = (memberIndex + 3).toString().repeat(64);
+    const classificationRevision = `class-member-${memberIndex}`;
+    const classification = await f.writer.reserveClassificationAttempt({
+      ...extractionAttempt(resolved.work.work_key, inputDigest),
       sourceRefId: resolved.sourceRefId,
-      classificationRevision: revision,
-      replyable: false,
-    },
-  );
-  if (classificationReceipt.kind !== "recorded")
-    throw new Error(
-      `Expected classification receipt, got ${classificationReceipt.kind}`,
+      classificationRevision,
+    });
+    if (classification.kind !== "reserved")
+      throw new Error(
+        `Expected classification attempt, got ${classification.kind}`,
+      );
+    expect(
+      await f.writer.settleClassificationAttempt(
+        settlement(
+          classification.attemptId,
+          resolved.work.work_key,
+          "ready",
+          { kind: "known", inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          inputDigest,
+        ),
+      ),
+    ).toBe("settled");
+    const receipt = await f.writer.recordClassificationReceipt(
+      { tenantId, workerFence: f.workerFence },
+      {
+        workKey: resolved.work.work_key,
+        attemptId: classification.attemptId,
+        inputDigest,
+        modelRevision: "gpt-6-luna-v1",
+        promptRevision: "prompt-v1",
+      },
+      {
+        sourceRefId: resolved.sourceRefId,
+        classificationRevision,
+        replyable: false,
+      },
     );
-  const heads = await readObservedChatMemoryHeads(f.db, [chat]);
-  if (heads === null) throw new Error("Expected chat head result");
-  let acceptedCalls = 0;
-  const pending = await f.writer.finalizeObservedWork(
-    {
-      tenantId,
-      databaseName,
-      batchId: firstInput.batchId,
-      memberIndex: 0,
+    if (receipt.kind !== "recorded")
+      throw new Error(`Expected classification receipt, got ${receipt.kind}`);
+    works.push({
       workKey: resolved.work.work_key,
-      workerFence: 1,
-      classificationReceiptId: classificationReceipt.receiptId,
-      heads,
-    },
-    async (_proof: r<ObservedFinalProof>) => ({
-      kind: "group_receipt",
-      receiptId: "c".repeat(64),
-      attemptId: "d".repeat(64),
-      disposition: "no_suggestion",
-      resultDigest: "e".repeat(64),
-    }),
-    async (candidate: r<ObservedTerminalCandidate>) => {
-      acceptedCalls++;
-      return accepted(candidate);
-    },
-  );
-  expect(pending).toEqual({ kind: "pending" });
-  expect(acceptedCalls).toBe(0);
-  expect(
-    await f.db
-      .selectFrom("observation_terminals")
-      .selectAll()
-      .where("batch_id", "=", firstInput.batchId)
-      .execute(),
-  ).toHaveLength(1);
-  expect(
-    await f.db
-      .selectFrom("batch_terminals")
-      .selectAll()
-      .where("batch_id", "=", firstInput.batchId)
-      .execute(),
-  ).toEqual([]);
-});
-
-test("multi-member finalization rejects sibling terminals from mixed snapshots", async () => {
-  const f = await fixture();
-  const chat = {
-    network: "whatsapp",
-    accountId: "account-a",
-    conversationId: "chat-a",
-  } as const;
-  const batch = await received(f, {
-    batchId: "batch-final-mixed-snapshots",
-    device: "a",
-    members: [
-      {
-        kind: "message",
-        sequence: "1",
-        eventId: "mixed-a",
-        observedAt,
-        source: { chat, messageId: "message-a", partId: "part-a" },
-        sourceTimestamp: originalAt,
-        originalMessageAt: originalAt,
-      },
-      {
-        kind: "message",
-        sequence: "2",
-        eventId: "mixed-b",
-        observedAt,
-        source: { chat, messageId: "message-b", partId: "part-b" },
-        sourceTimestamp: originalAt,
-        originalMessageAt: originalAt,
-      },
-    ],
-  });
-  const firstInput = { ...batch.input, memberIndex: 0 };
-  const secondInput = {
-    ...batch.input,
-    memberIndex: 1,
-    semanticDigest: "f".repeat(64),
-  };
-  const firstProposal = await freezeFirstOriginalProposal(f.db, firstInput);
-  const secondProposal = await freezeFirstOriginalProposal(f.db, secondInput);
-  if (firstProposal.kind !== "frozen" || secondProposal.kind !== "frozen")
-    throw new Error("Expected both proposals");
-  expect((await commitClaimedFirstOriginal(f.db, firstProposal)).kind).toBe(
-    "committed",
-  );
-  expect((await commitClaimedFirstOriginal(f.db, secondProposal)).kind).toBe(
-    "committed",
-  );
-  const firstWork = await f.writer.resolveOrSealRequiredWork({
-    ...resolveInput(f, firstInput.batchId, batch.grant.scope),
-    eligibleMemberIndices: [0, 1],
-  });
-  if (firstWork.kind !== "new_sealed")
-    throw new Error(`Expected first work seal, got ${firstWork.kind}`);
-  const firstAttempt = await f.writer.reserveExtractionAttempt(
-    extractionAttempt(firstWork.work.work_key),
-  );
-  if (firstAttempt.kind !== "reserved")
-    throw new Error(`Expected first attempt, got ${firstAttempt.kind}`);
-  expect(
-    await f.writer.settleExtractionAttempt(
-      settlement(
-        firstAttempt.attemptId,
-        firstWork.work.work_key,
-        "no_candidate",
-        { kind: "known", inputTokens: 2, outputTokens: 1, totalTokens: 3 },
-      ),
-    ),
-  ).toBe("settled");
-  const exactTime = await f.db
-    .selectFrom("source_parent_heads")
-    .select("original_message_at")
-    .where("generation", "=", 1)
-    .executeTakeFirstOrThrow();
-  if (exactTime.original_message_at === null)
-    throw new Error("Expected first source time");
-  const noMemory = noMemoryOutcomeInput(
-    firstWork.work.work_key,
-    firstWork.sourceRefId,
-    exactTime.original_message_at,
-  );
-  expect(
-    await f.writer.commitNoMemoryOutcome(noMemory, {
-      workKey: firstWork.work.work_key,
-      attemptId: firstAttempt.attemptId,
-      parsedResultDigest: "a".repeat(64),
-    }),
-  ).toMatchObject({ kind: "committed" });
-  const digestA = "b".repeat(64);
-  const revisionA = "class-mixed-member-a";
-  const classificationA = await f.writer.reserveClassificationAttempt({
-    ...extractionAttempt(firstWork.work.work_key, digestA),
-    sourceRefId: firstWork.sourceRefId,
-    classificationRevision: revisionA,
-  });
-  if (classificationA.kind !== "reserved")
-    throw new Error(`Expected classifier A, got ${classificationA.kind}`);
-  expect(
-    await f.writer.settleClassificationAttempt(
-      settlement(
-        classificationA.attemptId,
-        firstWork.work.work_key,
-        "ready",
-        { kind: "known", inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-        digestA,
-      ),
-    ),
-  ).toBe("settled");
-  const receiptA = await f.writer.recordClassificationReceipt(
-    { tenantId, workerFence: 1 },
-    {
-      workKey: firstWork.work.work_key,
-      attemptId: classificationA.attemptId,
-      inputDigest: digestA,
-      modelRevision: "gpt-6-luna-v1",
-      promptRevision: "prompt-v1",
-    },
-    {
-      sourceRefId: firstWork.sourceRefId,
-      classificationRevision: revisionA,
-      replyable: false,
-    },
-  );
-  if (receiptA.kind !== "recorded")
-    throw new Error(`Expected receipt A, got ${receiptA.kind}`);
-  const heads = await readObservedChatMemoryHeads(f.db, [chat]);
-  if (heads === null) throw new Error("Expected memory heads");
-  const publishA = async (_proof: r<ObservedFinalProof>) => ({
+      sourceRefId: resolved.sourceRefId,
+      receiptId: receipt.receiptId,
+    });
+  }
+  const heads = await readObservedChatMemoryHeads(f.db, [
+    batch.grant.scope.chat,
+  ]);
+  if (heads === null) throw new Error("Expected chat memory heads");
+  let acceptCalls = 0;
+  const publish = async (_proof: r<ObservedFinalProof>) => ({
     kind: "group_receipt" as const,
     receiptId: "c".repeat(64),
     attemptId: "d".repeat(64),
     disposition: "no_suggestion" as const,
     resultDigest: "e".repeat(64),
   });
-  const inputA: FinalizeObservedWorkInput = {
-    tenantId,
-    databaseName,
-    batchId: firstInput.batchId,
-    memberIndex: 0,
-    workKey: firstWork.work.work_key,
-    workerFence: 1,
-    classificationReceiptId: receiptA.receiptId,
-    heads,
+  const accept = async (candidate: r<ObservedTerminalCandidate>) => {
+    acceptCalls += 1;
+    expect(candidate.contextProofs).toHaveLength(2);
+    expect(candidate.snapshot.member_count).toBe(2);
+    return accepted(candidate);
   };
-  expect(
-    await f.writer.finalizeObservedWork(
-      inputA,
-      publishA,
-      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
-    ),
-  ).toEqual({ kind: "pending" });
-
-  const secondBatch = await received(f, {
-    batchId: "batch-final-member-b",
-    device: "b",
-    members: [
-      {
-        kind: "message",
-        sequence: "9",
-        eventId: "member-b-replay",
-        observedAt,
-        source: { chat, messageId: "message-b", partId: "part-b" },
-        sourceTimestamp: originalAt,
-        originalMessageAt: originalAt,
-      },
-    ],
-  });
-  const secondBatchInput = {
-    ...secondBatch.input,
-    semanticDigest: "f".repeat(64),
-  };
-  const replayProposal = await freezeFirstOriginalProposal(
-    f.db,
-    secondBatchInput,
-  );
-  if (replayProposal.kind !== "frozen")
-    throw new Error(
-      `Expected source replay proposal, got ${replayProposal.kind}`,
-    );
-  expect((await commitClaimedFirstOriginal(f.db, replayProposal)).kind).toBe(
-    "referenced_replay",
-  );
-  const secondWork = await f.writer.resolveOrSealRequiredWork(
-    resolveInput(f, secondBatchInput.batchId, secondBatch.grant.scope),
-  );
-  if (secondWork.kind !== "new_sealed")
-    throw new Error(`Expected second work seal, got ${secondWork.kind}`);
-  const secondAttempt = await f.writer.reserveExtractionAttempt(
-    extractionAttempt(secondWork.work.work_key),
-  );
-  if (secondAttempt.kind !== "reserved")
-    throw new Error(`Expected second attempt, got ${secondAttempt.kind}`);
-  expect(
-    await f.writer.settleExtractionAttempt(
-      settlement(
-        secondAttempt.attemptId,
-        secondWork.work.work_key,
-        "no_candidate",
-        { kind: "known", inputTokens: 2, outputTokens: 1, totalTokens: 3 },
-      ),
-    ),
-  ).toBe("settled");
-  const noMemoryB = {
-    ...noMemoryOutcomeInput(
-      secondWork.work.work_key,
-      secondWork.sourceRefId,
-      exactTime.original_message_at,
-    ),
-    receiptId: "no-memory-receipt-b",
-  };
-  expect(
-    await f.writer.commitNoMemoryOutcome(noMemoryB, {
-      workKey: secondWork.work.work_key,
-      attemptId: secondAttempt.attemptId,
-      parsedResultDigest: "1".repeat(64),
-    }),
-  ).toMatchObject({ kind: "committed" });
-  const digestB = "2".repeat(64);
-  const revisionB = "class-mixed-member-b";
-  const classificationB = await f.writer.reserveClassificationAttempt({
-    ...extractionAttempt(secondWork.work.work_key, digestB),
-    sourceRefId: secondWork.sourceRefId,
-    classificationRevision: revisionB,
-  });
-  if (classificationB.kind !== "reserved")
-    throw new Error(`Expected classifier B, got ${classificationB.kind}`);
-  expect(
-    await f.writer.settleClassificationAttempt(
-      settlement(
-        classificationB.attemptId,
-        secondWork.work.work_key,
-        "ready",
-        { kind: "known", inputTokens: 1, outputTokens: 1, totalTokens: 2 },
-        digestB,
-      ),
-    ),
-  ).toBe("settled");
-  const receiptB = await f.writer.recordClassificationReceipt(
-    { tenantId, workerFence: 1 },
+  const first = await f.writer.finalizeObservedWork(
     {
-      workKey: secondWork.work.work_key,
-      attemptId: classificationB.attemptId,
-      inputDigest: digestB,
-      modelRevision: "gpt-6-luna-v1",
-      promptRevision: "prompt-v1",
+      tenantId,
+      databaseName,
+      batchId: batch.input.batchId,
+      memberIndex: 0,
+      workKey: works[0]!.workKey,
+      workerFence: f.workerFence,
+      classificationReceiptId: works[0]!.receiptId,
+      heads,
     },
-    {
-      sourceRefId: secondWork.sourceRefId,
-      classificationRevision: revisionB,
-      replyable: false,
-    },
+    publish,
+    accept,
   );
-  if (receiptB.kind !== "recorded")
-    throw new Error(`Expected receipt B, got ${receiptB.kind}`);
-
-  const useA = await f.db
-    .selectFrom("snapshot_work_uses")
-    .selectAll()
-    .where("batch_id", "=", firstInput.batchId)
-    .where("member_index", "=", 0)
-    .executeTakeFirstOrThrow();
-  const snapshot = await f.db
-    .selectFrom("observed_snapshots")
-    .selectAll()
-    .where("snapshot_id", "=", useA.snapshot_id)
-    .executeTakeFirstOrThrow();
-  const siblings = await f.db
-    .selectFrom("observed_snapshot_members")
-    .selectAll()
-    .where("snapshot_id", "=", useA.snapshot_id)
-    .execute();
-  const admitted = await f.db
-    .selectFrom("observed_snapshot_admitted_sources")
-    .selectAll()
-    .where("snapshot_id", "=", useA.snapshot_id)
-    .execute();
-  const secondSnapshotId = "8".repeat(64);
-  await f.db
-    .insertInto("observed_snapshots")
-    .values({ ...snapshot, snapshot_id: secondSnapshotId })
-    .execute();
-  for (const row of siblings)
-    await f.db
-      .insertInto("observed_snapshot_members")
-      .values({ ...row, snapshot_id: secondSnapshotId })
-      .execute();
-  for (const row of admitted)
-    await f.db
-      .insertInto("observed_snapshot_admitted_sources")
-      .values({ ...row, snapshot_id: secondSnapshotId })
-      .execute();
-  await f.db
-    .insertInto("snapshot_work_uses")
-    .values({
-      tenant_id: tenantId,
-      database_name: databaseName,
-      batch_id: firstInput.batchId,
-      member_index: 1,
-      snapshot_id: secondSnapshotId,
-      snapshot_ordinal: 1,
-      work_key: secondWork.work.work_key,
-    })
-    .execute();
-  const inputB: FinalizeObservedWorkInput = {
-    tenantId,
-    databaseName,
-    batchId: firstInput.batchId,
-    memberIndex: 1,
-    workKey: secondWork.work.work_key,
-    workerFence: 1,
-    classificationReceiptId: receiptB.receiptId,
-    heads,
-  };
-  let acceptedCalls = 0;
-  expect(
-    await f.writer.finalizeObservedWork(
-      inputB,
-      publishA,
-      async (candidate: r<ObservedTerminalCandidate>) => {
-        acceptedCalls++;
-        return accepted(candidate);
-      },
-    ),
-  ).toEqual({ kind: "pending" });
-  expect(acceptedCalls).toBe(0);
-  expect(
-    await f.db
-      .selectFrom("observation_terminals")
-      .selectAll()
-      .where("batch_id", "=", firstInput.batchId)
-      .execute(),
-  ).toHaveLength(2);
+  expect(first.kind).toBe("member_committed");
+  expect(acceptCalls).toBe(0);
+  const final = await f.writer.finalizeObservedWork(
+    {
+      tenantId,
+      databaseName,
+      batchId: batch.input.batchId,
+      memberIndex: 1,
+      workKey: works[1]!.workKey,
+      workerFence: f.workerFence,
+      classificationReceiptId: works[1]!.receiptId,
+      heads,
+    },
+    publish,
+    accept,
+  );
+  expect(final).toMatchObject({ kind: "committed", observationCount: 2 });
+  expect(acceptCalls).toBe(1);
   expect(
     await f.db
       .selectFrom("batch_terminals")
       .selectAll()
-      .where("batch_id", "=", firstInput.batchId)
+      .where("batch_id", "=", batch.input.batchId)
+      .execute(),
+  ).toHaveLength(1);
+});
+
+test("multi-member child proof cannot be spliced after it is sealed", async () => {
+  const f = await fixture();
+  const { batch } = await receiveTwoMemberSameDay(
+    f,
+    "batch-final-spliced-proof",
+  );
+  const root = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope),
+    eligibleMemberIndices: [0, 1],
+    context: contextProofForMember(0),
+  });
+  if (root.kind !== "new_sealed")
+    throw new Error(`Expected root seal, got ${root.kind}`);
+  const child = await f.writer.resolveOrSealRequiredWork({
+    ...resolveInput(f, batch.input.batchId, batch.grant.scope, 1),
+    eligibleMemberIndices: [0, 1],
+    context: contextProofForMember(1),
+  });
+  if (child.kind !== "new_sealed")
+    throw new Error(`Expected child seal, got ${child.kind}`);
+  const rootProof = await f.db
+    .selectFrom("observed_snapshot_context_proofs")
+    .select("proof_payload")
+    .where("batch_id", "=", batch.input.batchId)
+    .where("member_index", "=", 0)
+    .executeTakeFirstOrThrow();
+  await expect(
+    f.db
+      .updateTable("observed_snapshot_context_proofs")
+      .set({ proof_payload: rootProof.proof_payload })
+      .where("batch_id", "=", batch.input.batchId)
+      .where("member_index", "=", 1)
+      .execute(),
+  ).rejects.toThrow("Observed work history is immutable");
+  expect(
+    await f.db
+      .selectFrom("observation_terminals")
+      .selectAll()
+      .where("batch_id", "=", batch.input.batchId)
       .execute(),
   ).toEqual([]);
 });

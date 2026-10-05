@@ -381,6 +381,7 @@ export function parseOpenAIMemoryResponse(
 export async function extractOpenAIMemory(
   packet: r<MemoryExtractionPacket>,
   apiKey: string,
+  deadlineAt: number,
   request: r<OpenAIRequest> = fetch,
   inFlight?: wr<Set<Promise<void>>>,
 ): Promise<OpenAIMemoryExtractionResult> {
@@ -390,9 +391,17 @@ export async function extractOpenAIMemory(
   if (apiKey.length === 0 || /[\r\n]/u.test(apiKey))
     return { kind: "invalid_configuration", usage: { kind: "not_requested" } };
 
+  if (!Number.isFinite(deadlineAt))
+    return { kind: "invalid_configuration", usage: { kind: "not_requested" } };
+  const requestBody = JSON.stringify(built.request);
+  const remaining = Math.min(
+    EXTRACTION_DEADLINE_MS,
+    deadlineAt - performance.now(),
+  );
+  if (remaining <= 0)
+    return { kind: "deadline_exceeded", usage: { kind: "not_requested" } };
   const controller = new AbortController();
   const completion = Promise.withResolvers<void>();
-  inFlight?.add(completion.promise);
   let deadlineHit = false;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let body: ReadableStream<Uint8Array> | null = null;
@@ -423,18 +432,21 @@ export async function extractOpenAIMemory(
         controller.abort();
         cancelOwnedBody();
         resolve(timeoutResult);
-      }, EXTRACTION_DEADLINE_MS);
+      }, remaining);
     },
   );
   const exchange = async (): Promise<OpenAIMemoryExtractionResult> => {
     try {
+      if (performance.now() >= deadlineAt)
+        return { kind: "deadline_exceeded", usage: { kind: "not_requested" } };
+      inFlight?.add(completion.promise);
       const response = await request("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(built.request),
+        body: requestBody,
         redirect: "error",
         cache: "no-store",
         signal: controller.signal,

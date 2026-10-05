@@ -1,3 +1,4 @@
+import { observedContextProofSetDigest } from "../../storage/src/observed-context-proof.js";
 import {
   IngestResource,
   IngestScope,
@@ -875,8 +876,39 @@ export class IngestReservationService {
         )
           return { kind: "conflict", ...echo };
       }
+      const contextProofs = await db
+        .selectFrom("observed_snapshot_context_proofs")
+        .selectAll()
+        .where("snapshot_id", "=", snapshot.snapshot_id)
+        .orderBy("member_index")
+        .limit(101)
+        .execute();
+      const workUses = await db
+        .selectFrom("snapshot_work_uses")
+        .selectAll()
+        .where("snapshot_id", "=", snapshot.snapshot_id)
+        .orderBy("member_index")
+        .limit(101)
+        .execute();
+      const proofSetDigest = observedContextProofSetDigest(
+        {
+          tenantId: actor,
+          databaseName: opened.name,
+          batchId: batch.batch_id,
+          snapshotId: snapshot.snapshot_id,
+        },
+        batch.observation_count,
+        snapshot.context_proof_payload,
+        workUses,
+        contextProofs,
+      );
+      if (proofSetDigest === null) return { kind: "conflict", ...echo };
+      const candidateDomain =
+        batch.observation_count === 1
+          ? "telephone.batch-terminal-candidate.v1\0"
+          : "telephone.batch-terminal-candidate.v2\0";
       const candidateDigest = createHash("sha256")
-        .update("telephone.batch-terminal-candidate.v1\0")
+        .update(candidateDomain)
         .update(
           JSON.stringify([
             actor,
@@ -893,13 +925,14 @@ export class IngestReservationService {
               terminal.terminal_id,
               terminal.terminal_digest,
             ]),
+            ...(batch.observation_count === 1 ? [] : [proofSetDigest]),
           ]),
         )
         .digest("hex");
       if (
         candidateDigest !== candidate.candidate_digest ||
         createHash("sha256")
-          .update("telephone.batch-terminal-candidate.v1\0")
+          .update(candidateDomain)
           .update(JSON.stringify([candidateDigest]))
           .digest("hex") !== candidate.candidate_id ||
         accepted.candidate_id !== candidate.candidate_id ||
@@ -4854,7 +4887,7 @@ export class IngestReservationService {
               memoryId: candidate.memory.id,
             }),
           );
-          return owner.writer.finalizeObservedWork(
+          const finalized = await owner.writer.finalizeObservedWork(
             {
               tenantId: grant.scope.actorId,
               databaseName: owner.name,
@@ -5184,6 +5217,101 @@ export class IngestReservationService {
                 .execute(async (trx: wr<Transaction<ControlSchema>>) => {
                   if (!(await controlCurrent(trx)))
                     return { kind: "pending" } as const;
+                  const snapshot = candidate.snapshot;
+                  const batchProof = candidate.batch;
+                  if (
+                    snapshot.tenant_id !== grant.scope.actorId ||
+                    snapshot.database_name !== owner.name ||
+                    snapshot.batch_id !== input.batchId ||
+                    snapshot.snapshot_id !== candidate.candidate.snapshot_id ||
+                    snapshot.member_count !== batchProof.observation_count ||
+                    snapshot.member_digest !==
+                      candidate.candidate.member_digest ||
+                    candidate.members.length !== batchProof.observation_count ||
+                    candidate.observationTerminals.length !==
+                      batchProof.observation_count ||
+                    candidate.members.some(
+                      (
+                        member: r<(typeof candidate.members)[number]>,
+                        index: number,
+                      ) =>
+                        member.member_index !== index ||
+                        candidate.observationTerminals[index]?.member_index !==
+                          index,
+                    )
+                  )
+                    return { kind: "conflict" } as const;
+                  const proofUses = candidate.observationTerminals.map(
+                    (
+                      terminal: r<
+                        (typeof candidate.observationTerminals)[number]
+                      >,
+                    ) => ({
+                      tenant_id: grant.scope.actorId,
+                      database_name: owner.name,
+                      batch_id: input.batchId,
+                      member_index: terminal.member_index,
+                      snapshot_id: snapshot.snapshot_id,
+                      snapshot_ordinal: terminal.member_index,
+                      work_key: terminal.work_key,
+                    }),
+                  );
+                  const proofSetDigest = observedContextProofSetDigest(
+                    {
+                      tenantId: grant.scope.actorId,
+                      databaseName: owner.name,
+                      batchId: input.batchId,
+                      snapshotId: snapshot.snapshot_id,
+                    },
+                    batchProof.observation_count,
+                    snapshot.context_proof_payload,
+                    proofUses,
+                    candidate.contextProofs,
+                  );
+                  if (proofSetDigest === null)
+                    return { kind: "conflict" } as const;
+                  const candidateDomain =
+                    batchProof.observation_count === 1
+                      ? "telephone.batch-terminal-candidate.v1\0"
+                      : "telephone.batch-terminal-candidate.v2\0";
+                  const candidateDigest = createHash("sha256")
+                    .update(candidateDomain)
+                    .update(
+                      JSON.stringify([
+                        grant.scope.actorId,
+                        owner.name,
+                        input.batchId,
+                        snapshot.snapshot_id,
+                        snapshot.member_digest,
+                        snapshot.source_head_digest,
+                        batchProof.scope_payload,
+                        batchProof.body_sha256,
+                        batchProof.observation_count,
+                        candidate.observationTerminals.map(
+                          (
+                            terminal: r<
+                              (typeof candidate.observationTerminals)[number]
+                            >,
+                          ) => [
+                            terminal.member_index,
+                            terminal.terminal_id,
+                            terminal.terminal_digest,
+                          ],
+                        ),
+                        ...(batchProof.observation_count === 1
+                          ? []
+                          : [proofSetDigest]),
+                      ]),
+                    )
+                    .digest("hex");
+                  if (
+                    candidateDigest !== candidate.candidate.candidate_digest ||
+                    createHash("sha256")
+                      .update(candidateDomain)
+                      .update(JSON.stringify([candidateDigest]))
+                      .digest("hex") !== candidate.candidate.candidate_id
+                  )
+                    return { kind: "conflict" } as const;
                   for (const obligation of candidate.observationTerminals) {
                     const row = await trx
                       .selectFrom("group_suggestion_receipts as receipt")
@@ -5507,6 +5635,16 @@ export class IngestReservationService {
                   return accepted;
                 }),
           );
+          if (
+            finalized.kind === "member_committed" &&
+            !(await this.#db
+              .transaction()
+              .execute((trx: wr<Transaction<ControlSchema>>) =>
+                controlCurrent(trx),
+              ))
+          )
+            return { kind: "pending" };
+          return finalized;
         }
         if (input.kind === "prior_heads") {
           const result = await owner.writer.readSealedPriorHeads(

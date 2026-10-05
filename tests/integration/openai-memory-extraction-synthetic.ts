@@ -9,6 +9,7 @@ import {
   type MemoryExtractionPacket,
 } from "../../packages/memory/src/extraction-packet.js";
 import {
+  EXTRACTION_DEADLINE_MS,
   buildOpenAIMemoryRequest,
   extractOpenAIMemory,
   OPENAI_EXTRACTION_MODEL,
@@ -446,7 +447,12 @@ export async function runSyntheticMemoryExtractionProbe(
     dispatch,
   );
   const startedAt = performance.now();
-  const result = await extractOpenAIMemory(prepared.packet, apiKey, guarded);
+  const result = await extractOpenAIMemory(
+    prepared.packet,
+    apiKey,
+    performance.now() + EXTRACTION_DEADLINE_MS,
+    guarded,
+  );
   return {
     kind: "ready",
     run: {

@@ -27,6 +27,7 @@ interface ObservedMember extends ObservedOwner {
 }
 
 export interface ObservedWorkTables {
+  observed_snapshot_context_proofs: StoredObservedContextProof;
   observed_snapshots: ObservedOwner & {
     snapshot_id: string;
     owner_connection_id: string;
@@ -174,6 +175,8 @@ import { MAX_CONTEXT_CALLS } from "@telephone/contracts/context";
 import {
   ObservedPriorHeads,
   type AcceptedPaidChatTerminal,
+  type ObservedMemberCommitted,
+  type ObservedContextProof,
 } from "@telephone/contracts/observed-work";
 import { CalendarCandidate } from "@telephone/contracts/memory";
 import { MAX_EXTRACTION_PACKET_BYTES } from "../../memory/src/extraction-packet.js";
@@ -183,14 +186,14 @@ import type {
   CommitNoMemoryInput,
 } from "./tenant.js";
 
-export interface ObservedContextProof {
-  grantId: string;
-  socketId: string;
-  callId: string;
-  ordinal: number;
-  requestDigest: string;
-  resultDigest: string;
-}
+export type { ObservedContextProof } from "@telephone/contracts/observed-work";
+import {
+  observedContextProofPayload,
+  readObservedContextProof,
+  observedContextProofDigest,
+  observedContextProofSetDigest,
+  type StoredObservedContextProof,
+} from "./observed-context-proof.js";
 
 export interface ObservedChatMemoryHead {
   chat: CanonicalChatRef;
@@ -224,6 +227,8 @@ export interface ObservedGroupReceipt {
 }
 export interface ObservedTerminalCandidate {
   candidate: ObservedWorkTables["batch_terminals"];
+  snapshot: ObservedWorkTables["observed_snapshots"];
+  contextProofs: StoredObservedContextProof[];
   batch: TenantSchema["received_batches"];
   members: TenantSchema["received_batch_members"][];
   observationTerminals: ObservedWorkTables["observation_terminals"][];
@@ -389,6 +394,59 @@ async function readObservedFinalProof(
     .where("ordinal", "=", use.snapshot_ordinal)
     .executeTakeFirst();
   if (admitted === undefined) return null;
+  const snapshot = await trx
+    .selectFrom("observed_snapshots")
+    .selectAll()
+    .where("snapshot_id", "=", use.snapshot_id)
+    .executeTakeFirst();
+  const saved = await trx
+    .selectFrom("observed_snapshot_context_proofs")
+    .selectAll()
+    .where("tenant_id", "=", input.tenantId)
+    .where("database_name", "=", input.databaseName)
+    .where("batch_id", "=", input.batchId)
+    .where("member_index", "=", input.memberIndex)
+    .executeTakeFirst();
+  const anchor = await trx
+    .selectFrom("observed_snapshot_context_proofs")
+    .selectAll()
+    .where("snapshot_id", "=", use.snapshot_id)
+    .orderBy("member_index")
+    .limit(1)
+    .executeTakeFirst();
+  const firstAdmitted = await trx
+    .selectFrom("observed_snapshot_admitted_sources")
+    .select("member_index")
+    .where("snapshot_id", "=", use.snapshot_id)
+    .orderBy("member_index")
+    .limit(1)
+    .executeTakeFirst();
+  const context =
+    saved === undefined ? null : readObservedContextProof(saved.proof_payload);
+  if (
+    snapshot === undefined ||
+    saved === undefined ||
+    context === null ||
+    anchor?.proof_payload !== snapshot.context_proof_payload ||
+    anchor.member_index !== firstAdmitted?.member_index ||
+    readObservedContextProof(snapshot.context_proof_payload) === null ||
+    saved.snapshot_id !== use.snapshot_id ||
+    saved.snapshot_ordinal !== use.snapshot_ordinal ||
+    saved.work_key !== input.workKey ||
+    saved.proof_digest !==
+      observedContextProofDigest(
+        {
+          tenantId: input.tenantId,
+          databaseName: input.databaseName,
+          batchId: input.batchId,
+          snapshotId: use.snapshot_id,
+        },
+        input.memberIndex,
+        input.workKey,
+        context,
+      )
+  )
+    return null;
   const outcome = await readVerifiedExtractionOutcome(trx, input.workKey);
   if (outcome.kind !== "complete") return null;
   const receipt = await trx
@@ -481,7 +539,11 @@ export async function finalizeObservedWork(
       receipt: r<ObservedGroupReceipt>,
     ) => Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }>
   >,
-): Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }> {
+): Promise<
+  | AcceptedPaidChatTerminal
+  | ObservedMemberCommitted
+  | { kind: "pending" | "conflict" }
+> {
   const proof = await db
     .transaction()
     .execute((trx: wr<Transaction<TenantSchema>>) =>
@@ -502,38 +564,37 @@ export async function finalizeObservedWork(
     return { kind: "conflict" };
   if (proof.effectiveReplyable && group.disposition !== "published")
     return { kind: "conflict" };
+  const terminalDigest = observedDigest("telephone.observation-terminal.v1", [
+    input.tenantId,
+    input.databaseName,
+    input.batchId,
+    input.memberIndex,
+    input.workKey,
+    proof.sourceRefId,
+    proof.extractionReceiptId,
+    proof.classificationReceiptId,
+    group.receiptId,
+    group.attemptId,
+    group.disposition,
+    group.resultDigest,
+  ]);
+  const terminalId = observedDigest("telephone.observation-terminal.v1", [
+    terminalDigest,
+  ]);
   const candidate = await db
     .transaction()
     .execute(
       async (
         trx: wr<Transaction<TenantSchema>>,
-      ): Promise<ObservedTerminalCandidate | null> => {
+      ): Promise<
+        ObservedTerminalCandidate | ObservedMemberCommitted | null
+      > => {
         const checked = await readObservedFinalProof(trx, input);
         if (
           checked === null ||
           JSON.stringify(checked) !== JSON.stringify(proof)
         )
           return null;
-        const terminalDigest = observedDigest(
-          "telephone.observation-terminal.v1",
-          [
-            input.tenantId,
-            input.databaseName,
-            input.batchId,
-            input.memberIndex,
-            input.workKey,
-            proof.sourceRefId,
-            proof.extractionReceiptId,
-            proof.classificationReceiptId,
-            group.receiptId,
-            group.attemptId,
-            group.disposition,
-            group.resultDigest,
-          ],
-        );
-        const terminalId = observedDigest("telephone.observation-terminal.v1", [
-          terminalDigest,
-        ]);
         const prior = await trx
           .selectFrom("observation_terminals")
           .selectAll()
@@ -603,6 +664,73 @@ export async function finalizeObservedWork(
           .orderBy("ordinal")
           .limit(101)
           .execute();
+        const uses = await trx
+          .selectFrom("snapshot_work_uses")
+          .selectAll()
+          .where("snapshot_id", "=", snapshot.snapshot_id)
+          .orderBy("member_index")
+          .limit(101)
+          .execute();
+        const contextProofs = await trx
+          .selectFrom("observed_snapshot_context_proofs")
+          .selectAll()
+          .where("snapshot_id", "=", snapshot.snapshot_id)
+          .orderBy("member_index")
+          .limit(101)
+          .execute();
+        const proofSetDigest = observedContextProofSetDigest(
+          {
+            tenantId: input.tenantId,
+            databaseName: input.databaseName,
+            batchId: input.batchId,
+            snapshotId: snapshot.snapshot_id,
+          },
+          members.length,
+          snapshot.context_proof_payload,
+          uses,
+          contextProofs,
+        );
+        const admitted = await trx
+          .selectFrom("observed_snapshot_admitted_sources")
+          .selectAll()
+          .where("snapshot_id", "=", snapshot.snapshot_id)
+          .orderBy("member_index")
+          .limit(101)
+          .execute();
+        if (
+          proofSetDigest === null ||
+          admitted.length !== members.length ||
+          admitted.some(
+            (source: r<(typeof admitted)[number]>, index: number) =>
+              source.member_index !== index ||
+              source.original_message_at_exact.slice(0, 10) !==
+                snapshot.source_day,
+          )
+        )
+          return null;
+        for (const use of uses) {
+          const work = await trx
+            .selectFrom("extraction_work_seals")
+            .selectAll()
+            .where("work_key", "=", use.work_key)
+            .executeTakeFirst();
+          if (
+            work === undefined ||
+            work.source_start_at !== `${snapshot.source_day}T00:00:00.000Z` ||
+            work.source_end_at !==
+              new Date(
+                Date.parse(work.source_start_at) + 86_400_000,
+              ).toISOString() ||
+            !(await checkObservedWorkSources(
+              trx,
+              use.work_key,
+              input.workerFence,
+            )) ||
+            (await readVerifiedExtractionOutcome(trx, use.work_key)).kind !==
+              "complete"
+          )
+            return null;
+        }
         const terminals = await trx
           .selectFrom("observation_terminals")
           .selectAll()
@@ -612,17 +740,26 @@ export async function finalizeObservedWork(
           .orderBy("member_index")
           .limit(101)
           .execute();
+        const selectedTerminal = terminals.find(
+          (terminal: r<(typeof terminals)[number]>) =>
+            terminal.member_index === input.memberIndex,
+        );
         if (
+          selectedTerminal?.terminal_id !== terminalId ||
+          selectedTerminal.terminal_digest !== terminalDigest ||
+          selectedTerminal.work_key !== input.workKey ||
+          selectedTerminal.classification_receipt_id !==
+            proof.classificationReceiptId ||
+          selectedTerminal.group_receipt_id !== group.receiptId ||
           members.length !== batch.observation_count ||
           snapshotMembers.length !== members.length ||
-          terminals.length !== members.length ||
+          terminals.length > members.length ||
           members.some(
             (member: r<(typeof members)[number]>, index: number) =>
               member.member_index !== index ||
               snapshotMembers[index]?.ordinal !== index ||
               snapshotMembers[index]?.member_index !== index ||
-              snapshotMembers[index]?.item_disposition !== "admitted" ||
-              terminals[index]?.member_index !== index,
+              snapshotMembers[index]?.item_disposition !== "admitted",
           )
         )
           return null;
@@ -670,29 +807,44 @@ export async function finalizeObservedWork(
           )
             return null;
         }
-        const candidateDigest = observedDigest(
-          "telephone.batch-terminal-candidate.v1",
-          [
-            input.tenantId,
-            input.databaseName,
-            input.batchId,
-            snapshot.snapshot_id,
-            snapshot.member_digest,
-            snapshot.source_head_digest,
-            batch.scope_payload,
-            batch.body_sha256,
-            batch.observation_count,
-            terminals.map((terminal: r<(typeof terminals)[number]>) => [
-              terminal.member_index,
-              terminal.terminal_id,
-              terminal.terminal_digest,
-            ]),
-          ],
-        );
-        const candidateId = observedDigest(
-          "telephone.batch-terminal-candidate.v1",
-          [candidateDigest],
-        );
+        if (terminals.length < members.length)
+          return {
+            kind: "member_committed",
+            batchId: input.batchId,
+            memberIndex: input.memberIndex,
+            workKey: input.workKey,
+            snapshotId: snapshot.snapshot_id,
+            terminalId,
+          };
+        if (
+          terminals.some(
+            (terminal: r<(typeof terminals)[number]>, index: number) =>
+              terminal.member_index !== index,
+          )
+        )
+          return null;
+        const candidateDomain =
+          members.length === 1
+            ? "telephone.batch-terminal-candidate.v1"
+            : "telephone.batch-terminal-candidate.v2";
+        const candidateDigest = observedDigest(candidateDomain, [
+          input.tenantId,
+          input.databaseName,
+          input.batchId,
+          snapshot.snapshot_id,
+          snapshot.member_digest,
+          snapshot.source_head_digest,
+          batch.scope_payload,
+          batch.body_sha256,
+          batch.observation_count,
+          terminals.map((terminal: r<(typeof terminals)[number]>) => [
+            terminal.member_index,
+            terminal.terminal_id,
+            terminal.terminal_digest,
+          ]),
+          ...(members.length === 1 ? [] : [proofSetDigest]),
+        ]);
+        const candidateId = observedDigest(candidateDomain, [candidateDigest]);
         let saved = await trx
           .selectFrom("batch_terminals")
           .selectAll()
@@ -725,6 +877,8 @@ export async function finalizeObservedWork(
         }
         return {
           candidate: saved,
+          snapshot,
+          contextProofs,
           batch,
           members,
           observationTerminals: terminals,
@@ -739,6 +893,26 @@ export async function finalizeObservedWork(
     );
   if (checked === null || JSON.stringify(checked) !== JSON.stringify(proof))
     return { kind: "pending" };
+  if ("kind" in candidate) {
+    const terminal = await db
+      .selectFrom("observation_terminals")
+      .selectAll()
+      .where("tenant_id", "=", input.tenantId)
+      .where("database_name", "=", input.databaseName)
+      .where("batch_id", "=", input.batchId)
+      .where("member_index", "=", input.memberIndex)
+      .executeTakeFirst();
+    if (
+      terminal?.terminal_id !== terminalId ||
+      terminal.terminal_digest !== terminalDigest ||
+      terminal.work_key !== input.workKey ||
+      terminal.classification_receipt_id !== proof.classificationReceiptId ||
+      terminal.group_receipt_id !== group.receiptId ||
+      terminal.disposition !== group.disposition
+    )
+      return { kind: "pending" };
+    return candidate;
+  }
   return accept(candidate, group);
 }
 export interface ResolveRequiredWorkInput {
@@ -780,7 +954,8 @@ type ObservedDigestDomain =
   | "telephone.extraction-context.v1"
   | "telephone.observed-chat-memory-head.v1"
   | "telephone.observation-terminal.v1"
-  | "telephone.batch-terminal-candidate.v1";
+  | "telephone.batch-terminal-candidate.v1"
+  | "telephone.batch-terminal-candidate.v2";
 type DigestValue = string | number | boolean | null | readonly DigestValue[];
 
 function observedDigest(
@@ -1197,7 +1372,7 @@ export async function resolveOrSealRequiredWork(
         (index > 0 &&
           ordinal <= (input.eligibleMemberIndices[index - 1] ?? -1)),
     ) ||
-    input.eligibleMemberIndices[0] !== input.memberIndex ||
+    !input.eligibleMemberIndices.includes(input.memberIndex) ||
     !Number.isInteger(input.memberIndex) ||
     input.memberIndex < 0 ||
     input.memberIndex > 99
@@ -1300,6 +1475,151 @@ export async function resolveOrSealRequiredWork(
           )
         )
           return { kind: "conflict" };
+        const memberTuple = members.map(
+          (member: r<TenantSchema["received_batch_members"]>) => {
+            const source = admitted.rows.find(
+              (admission: r<ObservedAdmittedSource>) =>
+                admission.member_index === member.member_index,
+            );
+            return [
+              member.member_index,
+              member.sequence,
+              member.kind,
+              member.event_id,
+              member.source_payload,
+              source === undefined
+                ? [0, "unsupported"]
+                : [
+                    1,
+                    source.operation_id,
+                    source.claim_id,
+                    source.winning_operation_id,
+                    source.source_ref_id,
+                    source.parent_generation,
+                    source.semantic_digest,
+                  ],
+            ];
+          },
+        );
+        const memberDigest = observedDigest(
+          "telephone.observed-members.v1",
+          memberTuple,
+        );
+        const sourceHeadDigest = observedDigest(
+          "telephone.observed-source-heads.v1",
+          admitted.rows.map((source: r<ObservedAdmittedSource>) => [
+            source.member_index,
+            source.source_ref_id,
+            source.parent_generation,
+            source.revision_id === null ? [0] : [1, source.revision_id],
+            source.semantic_digest,
+          ]),
+        );
+        const root = await trx
+          .selectFrom("observed_snapshots")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .executeTakeFirst();
+        let capturedContext = input.context;
+        if (root === undefined) {
+          if (input.memberIndex !== input.eligibleMemberIndices[0])
+            return { kind: "conflict" };
+        } else {
+          const anchor = readObservedContextProof(root.context_proof_payload);
+          if (
+            anchor === null ||
+            root.member_digest !== memberDigest ||
+            root.source_head_digest !== sourceHeadDigest ||
+            root.member_count !== members.length ||
+            root.owner_connection_id !== scope.ownerConnectionId ||
+            root.link_epoch !== scope.linkEpoch ||
+            root.chat_key !== canonicalChatKey(scope.chat) ||
+            root.scope_id !== batch.scope_id ||
+            root.window_id !== batch.window_id ||
+            root.window_identity_digest !== batch.window_identity_digest ||
+            root.body_sha256 !== batch.body_sha256 ||
+            root.source_day !==
+              admitted.rows[0]?.original_message_at_exact.slice(0, 10)
+          )
+            return { kind: "conflict" };
+          const anchorUse = await trx
+            .selectFrom("snapshot_work_uses")
+            .selectAll()
+            .where("snapshot_id", "=", root.snapshot_id)
+            .where("member_index", "=", input.eligibleMemberIndices[0] ?? -1)
+            .executeTakeFirst();
+          const anchorProof = await trx
+            .selectFrom("observed_snapshot_context_proofs")
+            .selectAll()
+            .where("snapshot_id", "=", root.snapshot_id)
+            .where("member_index", "=", input.eligibleMemberIndices[0] ?? -1)
+            .executeTakeFirst();
+          if (
+            anchorUse === undefined ||
+            anchorProof === undefined ||
+            anchorProof.proof_payload !== root.context_proof_payload ||
+            anchorProof.work_key !== anchorUse.work_key ||
+            anchorProof.snapshot_ordinal !== anchorUse.snapshot_ordinal ||
+            anchorProof.proof_digest !==
+              observedContextProofDigest(
+                {
+                  tenantId: input.tenantId,
+                  databaseName: input.databaseName,
+                  batchId: input.batchId,
+                  snapshotId: root.snapshot_id,
+                },
+                anchorUse.member_index,
+                anchorUse.work_key,
+                anchor,
+              )
+          )
+            return { kind: "conflict" };
+          if (
+            input.memberIndex !== input.eligibleMemberIndices[0] &&
+            (admitted.rows.length !== members.length ||
+              admitted.rows.some(
+                (source: r<ObservedAdmittedSource>) =>
+                  source.original_message_at_exact.slice(0, 10) !==
+                  root.source_day,
+              ))
+          )
+            return { kind: "conflict" };
+          capturedContext = anchor;
+        }
+        const capturedProof: DigestValue[] = [
+          capturedContext.grantId,
+          capturedContext.socketId,
+          capturedContext.callId,
+          capturedContext.ordinal,
+          capturedContext.requestDigest,
+          capturedContext.resultDigest,
+        ];
+        const snapshotId = observedDigest("telephone.observed-snapshot.v1", [
+          input.tenantId,
+          input.databaseName,
+          batch.batch_id,
+          scope.ownerConnectionId,
+          scope.registrationId,
+          scope.sourceLinkId,
+          scope.connectionId,
+          scope.connectionGeneration,
+          scope.linkEpoch,
+          canonicalChatKey(scope.chat),
+          batch.scope_id,
+          batch.window_id,
+          batch.window_after,
+          batch.window_through,
+          batch.window_identity_digest,
+          batch.subset_after,
+          batch.subset_through,
+          batch.body_sha256,
+          memberTuple,
+          capturedProof,
+        ]);
+        if (root !== undefined && root.snapshot_id !== snapshotId)
+          return { kind: "conflict" };
         const sourceDay = selected.original_message_at_exact.slice(0, 10);
         const sourceStart = `${sourceDay}T00:00:00.000Z`;
         const sourceEnd = new Date(
@@ -1372,6 +1692,42 @@ export async function resolveOrSealRequiredWork(
           .executeTakeFirst();
         if (oldUse !== undefined && oldUse.work_key !== work?.work_key)
           return { kind: "conflict" };
+        const savedContext = await trx
+          .selectFrom("observed_snapshot_context_proofs")
+          .selectAll()
+          .where("tenant_id", "=", input.tenantId)
+          .where("database_name", "=", input.databaseName)
+          .where("batch_id", "=", input.batchId)
+          .where("member_index", "=", input.memberIndex)
+          .executeTakeFirst();
+        if (oldUse !== undefined) {
+          const savedProof =
+            savedContext === undefined
+              ? null
+              : readObservedContextProof(savedContext.proof_payload);
+          if (
+            savedContext === undefined ||
+            savedProof === null ||
+            oldUse.snapshot_id !== snapshotId ||
+            oldUse.snapshot_ordinal !== input.memberIndex ||
+            savedContext.snapshot_id !== snapshotId ||
+            savedContext.snapshot_ordinal !== input.memberIndex ||
+            savedContext.work_key !== oldUse.work_key ||
+            savedContext.proof_digest !==
+              observedContextProofDigest(
+                {
+                  tenantId: input.tenantId,
+                  databaseName: input.databaseName,
+                  batchId: input.batchId,
+                  snapshotId,
+                },
+                input.memberIndex,
+                oldUse.work_key,
+                savedProof,
+              )
+          )
+            return { kind: "conflict" };
+        } else if (savedContext !== undefined) return { kind: "conflict" };
         if (work === undefined) {
           const prior = await freezePriorWorkHeads(
             trx,
@@ -1505,107 +1861,6 @@ export async function resolveOrSealRequiredWork(
           ]) !== work.work_key
         )
           throw new Error("Observed work seal conflict");
-        const memberTuple = members.map(
-          (member: r<TenantSchema["received_batch_members"]>) => {
-            const source = admitted.rows.find(
-              (admission: r<ObservedAdmittedSource>) =>
-                admission.member_index === member.member_index,
-            );
-            return [
-              member.member_index,
-              member.sequence,
-              member.kind,
-              member.event_id,
-              member.source_payload,
-              source === undefined
-                ? [0, "unsupported"]
-                : [
-                    1,
-                    source.operation_id,
-                    source.claim_id,
-                    source.winning_operation_id,
-                    source.source_ref_id,
-                    source.parent_generation,
-                    source.semantic_digest,
-                  ],
-            ];
-          },
-        );
-        const memberDigest = observedDigest(
-          "telephone.observed-members.v1",
-          memberTuple,
-        );
-        let capturedProof: DigestValue[] = [
-          input.context.grantId,
-          input.context.socketId,
-          input.context.callId,
-          input.context.ordinal,
-          input.context.requestDigest,
-          input.context.resultDigest,
-        ];
-        if (oldUse !== undefined) {
-          const oldSnapshot = await trx
-            .selectFrom("observed_snapshots")
-            .selectAll()
-            .where("snapshot_id", "=", oldUse.snapshot_id)
-            .executeTakeFirst();
-          if (
-            oldSnapshot === undefined ||
-            oldSnapshot.tenant_id !== input.tenantId ||
-            oldSnapshot.database_name !== input.databaseName ||
-            oldSnapshot.batch_id !== batch.batch_id ||
-            oldSnapshot.member_digest !== memberDigest ||
-            oldSnapshot.member_count !== members.length ||
-            oldSnapshot.owner_connection_id !== scope.ownerConnectionId ||
-            oldSnapshot.link_epoch !== scope.linkEpoch ||
-            oldSnapshot.chat_key !== canonicalChatKey(scope.chat) ||
-            oldSnapshot.scope_id !== batch.scope_id ||
-            oldSnapshot.window_id !== batch.window_id ||
-            oldSnapshot.window_identity_digest !==
-              batch.window_identity_digest ||
-            oldSnapshot.body_sha256 !== batch.body_sha256
-          )
-            return { kind: "conflict" };
-          const proof: unknown = JSON.parse(oldSnapshot.context_proof_payload);
-          if (
-            !Array.isArray(proof) ||
-            proof.length !== 6 ||
-            !Number.isInteger(proof[3]) ||
-            proof[3] < 1 ||
-            proof[3] > MAX_CONTEXT_CALLS
-          )
-            return { kind: "conflict" };
-          capturedProof = [
-            OpaqueId.assert(proof[0]),
-            OpaqueId.assert(proof[1]),
-            OpaqueId.assert(proof[2]),
-            proof[3],
-            HexSha256.assert(proof[4]),
-            HexSha256.assert(proof[5]),
-          ];
-        }
-        const snapshotId = observedDigest("telephone.observed-snapshot.v1", [
-          input.tenantId,
-          input.databaseName,
-          batch.batch_id,
-          scope.ownerConnectionId,
-          scope.registrationId,
-          scope.sourceLinkId,
-          scope.connectionId,
-          scope.connectionGeneration,
-          scope.linkEpoch,
-          canonicalChatKey(scope.chat),
-          batch.scope_id,
-          batch.window_id,
-          batch.window_after,
-          batch.window_through,
-          batch.window_identity_digest,
-          batch.subset_after,
-          batch.subset_through,
-          batch.body_sha256,
-          memberTuple,
-          capturedProof,
-        ]);
         if (oldUse !== undefined) {
           if (
             oldUse.work_key !== work.work_key ||
@@ -1613,91 +1868,84 @@ export async function resolveOrSealRequiredWork(
           )
             return { kind: "conflict" };
         } else {
-          await trx
-            .insertInto("observed_snapshots")
-            .values({
-              snapshot_id: snapshotId,
-              tenant_id: input.tenantId,
-              database_name: input.databaseName,
-              owner_connection_id: scope.ownerConnectionId,
-              link_epoch: scope.linkEpoch,
-              chat_key: canonicalChatKey(scope.chat),
-              source_day: sourceDay,
-              scope_id: batch.scope_id,
-              window_id: batch.window_id,
-              window_identity_digest: batch.window_identity_digest,
-              batch_id: batch.batch_id,
-              body_sha256: batch.body_sha256,
-              member_count: members.length,
-              member_digest: memberDigest,
-              source_head_digest: observedDigest(
-                "telephone.observed-source-heads.v1",
-                admitted.rows.map((source: r<ObservedAdmittedSource>) => [
-                  source.member_index,
-                  source.source_ref_id,
-                  source.parent_generation,
-                  source.revision_id === null ? [0] : [1, source.revision_id],
-                  source.semantic_digest,
-                ]),
-              ),
-              context_proof_payload: JSON.stringify(capturedProof),
-              created_at: new Date().toISOString(),
-            })
-            .execute();
-          for (const member of members) {
-            const source = admitted.rows.find(
-              (admission: r<ObservedAdmittedSource>) =>
-                admission.member_index === member.member_index,
-            );
-            const disposition =
-              source === undefined ? "unsupported" : "admitted";
+          if (root === undefined) {
             await trx
-              .insertInto("observed_snapshot_members")
+              .insertInto("observed_snapshots")
               .values({
                 snapshot_id: snapshotId,
-                ordinal: member.member_index,
                 tenant_id: input.tenantId,
                 database_name: input.databaseName,
-                batch_id: input.batchId,
-                member_index: member.member_index,
-                item_disposition: disposition,
+                owner_connection_id: scope.ownerConnectionId,
+                link_epoch: scope.linkEpoch,
+                chat_key: canonicalChatKey(scope.chat),
+                source_day: sourceDay,
+                scope_id: batch.scope_id,
+                window_id: batch.window_id,
+                window_identity_digest: batch.window_identity_digest,
+                batch_id: batch.batch_id,
+                body_sha256: batch.body_sha256,
+                member_count: members.length,
+                member_digest: memberDigest,
+                source_head_digest: sourceHeadDigest,
+                context_proof_payload: JSON.stringify(capturedProof),
+                created_at: new Date().toISOString(),
               })
               .execute();
-            if (source !== undefined)
+            for (const member of members) {
+              const source = admitted.rows.find(
+                (admission: r<ObservedAdmittedSource>) =>
+                  admission.member_index === member.member_index,
+              );
+              const disposition =
+                source === undefined ? "unsupported" : "admitted";
               await trx
-                .insertInto("observed_snapshot_admitted_sources")
+                .insertInto("observed_snapshot_members")
                 .values({
-                  member_index: source.member_index,
-                  operation_id: source.operation_id,
-                  claim_id: source.claim_id,
-                  winning_operation_id: source.winning_operation_id,
-                  source_ref_id: source.source_ref_id,
-                  semantic_digest: source.semantic_digest,
-                  parent_generation: source.parent_generation,
-                  original_message_at_exact: source.original_message_at_exact,
-                  message_key: source.message_key,
                   snapshot_id: snapshotId,
                   ordinal: member.member_index,
-                  item_disposition: "admitted",
                   tenant_id: input.tenantId,
                   database_name: input.databaseName,
                   batch_id: input.batchId,
+                  member_index: member.member_index,
+                  item_disposition: disposition,
                 })
                 .execute();
-            else
-              await trx
-                .insertInto("observed_snapshot_gaps")
-                .values({
-                  snapshot_id: snapshotId,
-                  gap_ordinal: member.member_index,
-                  member_ordinal: member.member_index,
-                  reason:
-                    disposition === "unsupported"
-                      ? "unsupported"
-                      : "unavailable",
-                  blocks_job: 0,
-                })
-                .execute();
+              if (source !== undefined)
+                await trx
+                  .insertInto("observed_snapshot_admitted_sources")
+                  .values({
+                    member_index: source.member_index,
+                    operation_id: source.operation_id,
+                    claim_id: source.claim_id,
+                    winning_operation_id: source.winning_operation_id,
+                    source_ref_id: source.source_ref_id,
+                    semantic_digest: source.semantic_digest,
+                    parent_generation: source.parent_generation,
+                    original_message_at_exact: source.original_message_at_exact,
+                    message_key: source.message_key,
+                    snapshot_id: snapshotId,
+                    ordinal: member.member_index,
+                    item_disposition: "admitted",
+                    tenant_id: input.tenantId,
+                    database_name: input.databaseName,
+                    batch_id: input.batchId,
+                  })
+                  .execute();
+              else
+                await trx
+                  .insertInto("observed_snapshot_gaps")
+                  .values({
+                    snapshot_id: snapshotId,
+                    gap_ordinal: member.member_index,
+                    member_ordinal: member.member_index,
+                    reason:
+                      disposition === "unsupported"
+                        ? "unsupported"
+                        : "unavailable",
+                    blocks_job: 0,
+                  })
+                  .execute();
+            }
           }
           await trx
             .insertInto("snapshot_work_uses")
@@ -1712,6 +1960,32 @@ export async function resolveOrSealRequiredWork(
             })
             .execute();
         }
+        if (oldUse === undefined)
+          await trx
+            .insertInto("observed_snapshot_context_proofs")
+            .values({
+              tenant_id: input.tenantId,
+              database_name: input.databaseName,
+              batch_id: input.batchId,
+              member_index: input.memberIndex,
+              snapshot_id: snapshotId,
+              snapshot_ordinal: input.memberIndex,
+              work_key: work.work_key,
+              proof_payload: observedContextProofPayload(input.context),
+              proof_digest: observedContextProofDigest(
+                {
+                  tenantId: input.tenantId,
+                  databaseName: input.databaseName,
+                  batchId: input.batchId,
+                  snapshotId,
+                },
+                input.memberIndex,
+                work.work_key,
+                input.context,
+              ),
+              created_at: new Date().toISOString(),
+            })
+            .execute();
         const outcome = await readVerifiedExtractionOutcome(trx, work.work_key);
         if (outcome.kind === "conflict")
           throw new Error("Observed extraction receipt conflict");

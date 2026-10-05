@@ -440,6 +440,6 @@ Estimate total recurring cost as: active Machine time + scratch storage + Turso 
 
 ## Current ledger and readiness
 
-This page remains the architecture backlog. S1-01 passed local acceptance; later local database, native iOS 26.5 and disposable hosted Turso proofs are recorded in the [ledger](ledger.md). The current execution scope and open gates are in [plan 006](006-sprint-continuation-to-suggestions.md). No real source account or Fly deployment has been proved.
+This page remains the architecture backlog. S1-01 passed local acceptance; later local database, native iOS 26.5 and disposable hosted Turso proofs are recorded in the [ledger](ledger.md). Plans040/042 verify saved WhatsApp restoration and naturally arriving messages; Plan045 verifies the retained Simulator's first common fake-model suggestion and explicit draft fill. [Plan046](046-bounded-multi-member-observed-work.md) completes the approved bounded local multi-member continuation with736 canonical passes/zero failures. The current execution scope and remaining proof boundaries are in [plan 006](006-sprint-continuation-to-suggestions.md) and [the test handoff](007-current-test-handoff.md). Fly deployment and full product acceptance remain deferred or unproved.
 
 Review [open decisions](../requirements/decisions.md), the original [Sprint 1](003-sprint-1-foundation-and-feasibility.md) gates and the later continuation plan. Do not create flags or fallback architectures to make unresolved gates appear passed.

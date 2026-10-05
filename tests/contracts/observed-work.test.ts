@@ -10,6 +10,7 @@ import {
   ObservedClassificationResult,
   ObservedEffectResult,
   ObservedGroupMaterial,
+  ObservedMemberCommitted,
   ObservedPriorHeads,
   ObservedSuggestionAttempt,
   ObservedWorkStep,
@@ -246,6 +247,48 @@ test("compact committed terminal has exact disposition and separate coverage", (
     LookupIngestTerminalResult.allows({
       kind: "pending",
       batchId: lookup.batchId,
+    }),
+  ).toBe(false);
+});
+
+test("internal member completion is bounded and cannot be a public terminal", () => {
+  const member = {
+    kind: "member_committed",
+    batchId: "batch-a",
+    memberIndex: 0,
+    workKey: "a".repeat(64),
+    snapshotId: "b".repeat(64),
+    terminalId: "c".repeat(64),
+  };
+
+  expect(ObservedMemberCommitted.allows(member)).toBe(true);
+  expect(ObservedMemberCommitted.allows({ ...member, memberIndex: 99 })).toBe(
+    true,
+  );
+  for (const memberIndex of [-1, 100, 1.5, Number.NaN])
+    expect(ObservedMemberCommitted.allows({ ...member, memberIndex })).toBe(
+      false,
+    );
+  expect(ObservedMemberCommitted.allows({ ...member, batchId: "" })).toBe(
+    false,
+  );
+  for (const field of ["workKey", "snapshotId", "terminalId"] as const)
+    expect(
+      ObservedMemberCommitted.allows({ ...member, [field]: "g".repeat(64) }),
+    ).toBe(false);
+  expect(ObservedMemberCommitted.allows({ ...member, unexpected: true })).toBe(
+    false,
+  );
+
+  expect(AcceptedPaidChatTerminal.allows(terminal)).toBe(true);
+  expect(terminal.version).toBe(1);
+  expect(AcceptedPaidChatTerminal.allows({ ...member, version: 1 })).toBe(
+    false,
+  );
+  expect(
+    LookupIngestTerminalResult.allows({
+      ...member,
+      bodySha256: digest,
     }),
   ).toBe(false);
 });

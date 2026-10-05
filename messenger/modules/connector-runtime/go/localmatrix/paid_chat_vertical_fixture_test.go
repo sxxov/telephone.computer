@@ -26,9 +26,12 @@ type observedWorkFixtureRequest struct {
 	Path           string                 `json:"path"`
 	Scope          PaidPreparationScope   `json:"scope,omitempty"`
 	WindowID       int64                  `json:"windowId,omitempty"`
+	AfterSequence  int64                  `json:"afterSequence,omitempty"`
 	SubsetAfter    int64                  `json:"subsetAfter,omitempty"`
 	AfterBatchID   string                 `json:"afterBatchId,omitempty"`
 	Limit          int                    `json:"limit,omitempty"`
+	MemberCount    int                    `json:"memberCount,omitempty"`
+	MessageTexts   []string               `json:"messageTexts,omitempty"`
 	ControlOrigin  string                 `json:"controlOrigin,omitempty"`
 	ActorID        string                 `json:"actorId,omitempty"`
 	InstallationID string                 `json:"installationId,omitempty"`
@@ -124,13 +127,39 @@ func TestObservedWorkPathFixture(t *testing.T) {
 			}
 		}
 		scope := request.Scope
-		message := lineageTestMessage(scope.AccountID, "ordinary-source-message")
-		message.PortalID = scope.PortalID
-		message.Text = "ordinary source message"
-		original := message.SourceTime
-		message.OriginalMessageAt = &original
-		if _, err := store.SaveInbound(ctx, message); err != nil {
-			t.Fatal(err)
+		memberCount := request.MemberCount
+		if memberCount == 0 {
+			memberCount = 1
+		}
+		if memberCount < 1 || memberCount > 100 {
+			t.Fatalf("invalid fixture member count %d", memberCount)
+		}
+		if len(request.MessageTexts) != 0 && len(request.MessageTexts) != memberCount {
+			t.Fatalf("fixture message text count %d does not match member count %d", len(request.MessageTexts), memberCount)
+		}
+		for index := 0; index < memberCount; index++ {
+			messageID := "ordinary-source-message"
+			if index > 0 {
+				messageID = fmt.Sprintf("ordinary-source-message-%d", index+1)
+			}
+			message := lineageTestMessage(scope.AccountID, messageID)
+			message.PortalID = scope.PortalID
+			message.SourceTime = time.Date(2026, 10, 2, 11, 0, index, 0, time.UTC)
+			message.Text = "ordinary source message"
+			if index > 0 {
+				message.Text = fmt.Sprintf("ordinary source message %d", index+1)
+			}
+			if len(request.MessageTexts) != 0 {
+				message.Text = request.MessageTexts[index]
+			}
+			if len(message.Text) == 0 || len(message.Text) > 4096 {
+				t.Fatalf("invalid fixture message text at member %d", index)
+			}
+			original := message.SourceTime
+			message.OriginalMessageAt = &original
+			if _, err := store.SaveInbound(ctx, message); err != nil {
+				t.Fatal(err)
+			}
 		}
 		txn, err := db.BeginTx(ctx, nil)
 		if err != nil {
@@ -167,7 +196,7 @@ func TestObservedWorkPathFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		prepared, err := store.PreparePaidChatWindow(ctx, txn, request.Scope, 0)
+		prepared, err := store.PreparePaidChatWindow(ctx, txn, request.Scope, request.AfterSequence)
 		if err != nil {
 			_ = txn.Rollback()
 			t.Fatal(err)
@@ -190,6 +219,53 @@ func TestObservedWorkPathFixture(t *testing.T) {
 				},
 			},
 		}
+	case "append_prepare":
+		if request.Scope.Validate() != nil || len(request.MessageTexts) != 1 || len(request.MessageTexts[0]) == 0 || len(request.MessageTexts[0]) > 4096 {
+			t.Fatal("invalid appended fixture message")
+		}
+		message := lineageTestMessage(request.Scope.AccountID, "available-next-batch-message")
+		message.PortalID = request.Scope.PortalID
+		message.SourceTime = time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
+		message.Text = request.MessageTexts[0]
+		original := message.SourceTime
+		message.OriginalMessageAt = &original
+		if _, err := store.SaveInbound(ctx, message); err != nil {
+			t.Fatal(err)
+		}
+		txn, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cursorSequence int64
+		if err := txn.QueryRowContext(ctx, `SELECT cursor_sequence FROM local_paid_prep_scope WHERE local_connection_id=? AND account_id=? AND portal_id=? ORDER BY scope_id DESC LIMIT 1`, request.Scope.ConnectionID, request.Scope.AccountID, request.Scope.PortalID).Scan(&cursorSequence); err != nil {
+			_ = txn.Rollback()
+			t.Fatal(err)
+		}
+		prepared, err := store.PreparePaidChatWindow(ctx, txn, request.Scope, cursorSequence)
+		if err != nil {
+			_ = txn.Rollback()
+			t.Fatal(err)
+		}
+		if err := txn.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if (prepared.Kind != "prepared" && prepared.Kind != "replayed") || prepared.Window == nil || prepared.Window.Window.MemberCount != 1 {
+			t.Fatalf("appended preparation = %+v", prepared)
+		}
+		window := prepared.Window.Window
+		result = map[string]any{
+			"preparation": map[string]any{
+				"kind":           prepared.Kind,
+				"cursorSequence": strconv.FormatInt(prepared.CursorSequence, 10),
+				"window": map[string]any{
+					"windowId":        strconv.FormatInt(window.ID, 10),
+					"afterSequence":   strconv.FormatInt(window.AfterSequence, 10),
+					"throughSequence": strconv.FormatInt(window.ThroughSequence, 10),
+					"count":           window.MemberCount,
+					"identityDigest":  window.IdentityDigest,
+				},
+			},
+		}
 	case "read":
 		if request.Scope.Validate() != nil || request.Transport.Validate() != nil || request.WindowID <= 0 || request.Generation == "" {
 			t.Fatal("invalid read scope or runtime transport")
@@ -206,7 +282,7 @@ func TestObservedWorkPathFixture(t *testing.T) {
 		if err := txn.Commit(); err != nil {
 			t.Fatal(err)
 		}
-		if upload.Kind != "ready" || upload.ObservationCount != 1 {
+		if request.MemberCount < 1 || request.MemberCount > 100 || upload.Kind != "ready" || upload.ObservationCount != int64(request.MemberCount) {
 			t.Fatalf("upload = %+v", upload)
 		}
 		result = map[string]any{"upload": map[string]any{

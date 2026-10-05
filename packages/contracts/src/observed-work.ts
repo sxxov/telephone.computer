@@ -133,6 +133,25 @@ const Settlement = {
   resultKind: type("string").matching(/^[a-z_]{1,64}$/u),
   usage: Usage,
 } as const;
+export const ObservedContextProof = type({
+  "+": "reject",
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  callId: OpaqueId,
+  ordinal: type("number.integer > 0").atMost(MAX_CONTEXT_CALLS),
+  requestDigest: HexSha256,
+  resultDigest: HexSha256,
+});
+export type ObservedContextProof = typeof ObservedContextProof.infer;
+export const ObservedContextProofTuple = type([
+  OpaqueId,
+  OpaqueId,
+  OpaqueId,
+  type("number.integer > 0").atMost(MAX_CONTEXT_CALLS),
+  HexSha256,
+  HexSha256,
+]);
+
 const ObservedWorkStepShape = type({
   "+": "reject",
   ...WorkMember,
@@ -142,15 +161,7 @@ const ObservedWorkStepShape = type({
     .array()
     .atLeastLength(1)
     .atMostLength(100),
-  context: {
-    "+": "reject",
-    grantId: OpaqueId,
-    socketId: OpaqueId,
-    callId: OpaqueId,
-    ordinal: type("number.integer > 0").atMost(MAX_CONTEXT_CALLS),
-    requestDigest: HexSha256,
-    resultDigest: HexSha256,
-  },
+  context: ObservedContextProof,
 })
   .or({
     "+": "reject",
@@ -399,6 +410,16 @@ export const ObservedSuggestionAttempt = type({
   inputDigest: HexSha256,
 });
 export type ObservedSuggestionAttempt = typeof ObservedSuggestionAttempt.infer;
+export const ObservedMemberCommitted = type({
+  "+": "reject",
+  kind: "'member_committed'",
+  batchId: OpaqueId,
+  memberIndex: type("number.integer >= 0").atMost(99),
+  workKey: HexSha256,
+  snapshotId: HexSha256,
+  terminalId: HexSha256,
+});
+export type ObservedMemberCommitted = typeof ObservedMemberCommitted.infer;
 export type ObservedWorkStepResult =
   | SealedObservedWork
   | ObservedAttemptResult
@@ -407,4 +428,5 @@ export type ObservedWorkStepResult =
   | ObservedPriorHeads
   | ObservedGroupMaterial
   | ObservedSuggestionAttempt
+  | ObservedMemberCommitted
   | AcceptedPaidChatTerminal;

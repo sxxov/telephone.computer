@@ -10,7 +10,6 @@ import {
   UploadObservationBody,
 } from "@telephone/contracts/ingest";
 import {
-  AcceptedPaidChatTerminal,
   ObservedAttemptResult,
   ObservedClassificationResult,
   ObservedEffectResult,
@@ -42,6 +41,11 @@ const source: LocalContextSource = {
   chat,
   messageId: "message-a",
   partId: "part-a",
+};
+const sourceB: LocalContextSource = {
+  chat,
+  messageId: "message-b",
+  partId: "part-b",
 };
 const localConnectionId = "0123456789abcdef0123456789abcdef0123456789abcdef";
 const generation = "abcdef0123456789abcdef0123456789abcdef0123456789";
@@ -100,6 +104,13 @@ const member = {
   senderId: "sender-a",
   text,
 };
+const memberB = {
+  ...member,
+  sequence: "2",
+  eventId: "event-b",
+  source: sourceB,
+  text: "Let's meet at five.",
+};
 const body = UploadObservationBody.assert({
   version: 2,
   connectionId: localConnectionId,
@@ -140,6 +151,75 @@ const job: ObservedWorkerJob = {
   eligibleMemberIndices: [0],
   deadline: performance.now() + 60_000,
 };
+function twoMemberJob(crossDay = false): ObservedWorkerJob {
+  const observations = [
+    member,
+    crossDay
+      ? {
+          ...memberB,
+          sourceTimestamp: "2026-10-03T05:00:00.123456789Z",
+          originalMessageAt: "2026-10-03T05:00:00.123456789Z",
+        }
+      : memberB,
+  ];
+  const twoBody = UploadObservationBody.assert({
+    ...body,
+    through: "2",
+    observations,
+  });
+  const receivedMembers = observations.map((item: r<typeof member>) => {
+    const { senderId: _senderId, text: _text, ...received } = item;
+    return received;
+  });
+  const twoManifest = RecordReceivedManifest.assert({
+    ...manifest,
+    declaration: {
+      ...manifest.declaration,
+      windowThrough: "2",
+      subsetThrough: "2",
+      observationCount: 2,
+    },
+    members: receivedMembers,
+  });
+  return {
+    manifest: twoManifest,
+    body: twoBody,
+    eligibleMemberIndices: [0, 1],
+    deadline: performance.now() + 60_000,
+  };
+}
+function manyMemberJob(count: number): ObservedWorkerJob {
+  const observations = Array.from({ length: count }, (_, index) => ({
+    ...member,
+    sequence: String(index + 1),
+    eventId: `event-${index + 1}`,
+    source: {
+      chat,
+      messageId: `message-${index + 1}`,
+      partId: `part-${index + 1}`,
+    },
+    text: `Message ${index + 1}`,
+  }));
+  const through = String(count);
+  return {
+    body: UploadObservationBody.assert({ ...body, through, observations }),
+    manifest: RecordReceivedManifest.assert({
+      ...manifest,
+      declaration: {
+        ...manifest.declaration,
+        windowThrough: through,
+        subsetThrough: through,
+        observationCount: count,
+      },
+      members: observations.map((item: r<typeof member>) => {
+        const { senderId: _senderId, text: _text, ...received } = item;
+        return received;
+      }),
+    }),
+    eligibleMemberIndices: Array.from({ length: count }, (_, index) => index),
+    deadline: performance.now() + 60_000,
+  };
+}
 const parsedContextResult = LocalOwnerContextResult.assert({
   version: 1,
   connectionId: localConnectionId,
@@ -178,6 +258,53 @@ const ownedContext: ContextOwnedResult = {
   proof,
 };
 
+function contextFor(requested: r<LocalContextSource>): ContextOwnedResult {
+  const second = requested.messageId === sourceB.messageId;
+  const generatedSequence = /^message-(\d+)$/.exec(requested.messageId)?.[1];
+  const sequence =
+    generatedSequence ?? (second ? memberB.sequence : member.sequence);
+  const selectedText = generatedSequence
+    ? `Message ${generatedSequence}`
+    : second
+      ? memberB.text
+      : member.text;
+  const parsed = LocalOwnerContextResult.assert({
+    ...parsedContextResult,
+    items: [
+      {
+        requested,
+        status: "found",
+        row: {
+          status: "found",
+          rowKind: "event",
+          sequence,
+          source: requested,
+          eventSourceTime: sourceTime,
+          observedAt,
+          originalMessageAt: sourceTime,
+          text: selectedText,
+          mediaPresent: false,
+          replyTo: null,
+        },
+      },
+    ],
+  });
+  if (parsed.kind !== "ids" || parsed.status !== "ok")
+    throw new Error("Expected successful ID context result");
+  return {
+    kind: "local_partial",
+    result: parsed,
+    proof: {
+      ...proof,
+      callId: generatedSequence
+        ? `context-call-${generatedSequence}`
+        : second
+          ? "context-call-b"
+          : proof.callId,
+    },
+  };
+}
+
 type HarnessOptions = {
   sealedKind?: "new_sealed" | "reused_complete";
   classification?: "reserved" | "classified";
@@ -190,6 +317,8 @@ type HarnessOptions = {
     | "classification_lost_ack"
     | "suggestion_missing_receipt"
     | "suggestion_lost_ack";
+  reserveGate?: () => Promise<void>;
+  reserveEntered?: () => void;
 };
 
 function groupMaterial(
@@ -255,10 +384,18 @@ function harness(options: r<HarnessOptions> = {}) {
   const extractionAttemptId = "1".repeat(64);
   let replaying = false;
   let current = true;
+  const contextSources: LocalContextSource[] = [];
   const rpc = async (proposed: r<WorkStep>): Promise<unknown> => {
     const step = ObservedWorkStep.assert(proposed);
     steps.push(step);
     trace.push(`rpc:${step.kind}`);
+    if (
+      step.kind === "reserve_extraction" &&
+      options.reserveGate !== undefined
+    ) {
+      options.reserveEntered?.();
+      await options.reserveGate();
+    }
     if (replaying) {
       if (
         step.kind === "reserve_extraction" &&
@@ -349,11 +486,12 @@ function harness(options: r<HarnessOptions> = {}) {
       throw new Error(`simulated ${options.crashCut} crash cut`);
     }
     if (step.kind === "seal") {
-      expect(step.context).toEqual(proof);
+      expect(step.context.callId.startsWith("context-call-")).toBe(true);
+      const memberIndex = step.memberIndex;
       return SealedObservedWork.assert({
         kind: sealedKind,
-        workKey,
-        snapshotId: "3".repeat(64),
+        workKey: memberIndex === 0 ? workKey : "c".repeat(64),
+        snapshotId: memberIndex === 0 ? "3".repeat(64) : "4".repeat(64),
         sourceRefId,
         semanticDigest: step.semanticDigest,
         parentGeneration: 1,
@@ -367,7 +505,7 @@ function harness(options: r<HarnessOptions> = {}) {
     if (step.kind === "prior_heads")
       return ObservedPriorHeads.assert({
         kind: "prior_heads",
-        workKey,
+        workKey: step.workKey,
         memories: [],
         calendarEntries: [],
       });
@@ -375,7 +513,7 @@ function harness(options: r<HarnessOptions> = {}) {
       return ObservedAttemptResult.assert({
         kind: "reserved",
         attemptId: extractionAttemptId,
-        workKey,
+        workKey: step.workKey,
         fundingClaimId: "4".repeat(64),
         inputDigest: step.inputDigest,
       });
@@ -402,7 +540,7 @@ function harness(options: r<HarnessOptions> = {}) {
       return ObservedAttemptResult.assert({
         kind: "reserved",
         attemptId: classificationAttemptId,
-        workKey,
+        workKey: step.workKey,
         fundingClaimId: "4".repeat(64),
         inputDigest: step.inputDigest,
       });
@@ -414,7 +552,11 @@ function harness(options: r<HarnessOptions> = {}) {
         effectiveReplyable: replyable,
       });
     if (step.kind === "group_material")
-      return groupMaterial(workKey, step.classificationReceiptId, replyable);
+      return groupMaterial(
+        step.workKey,
+        step.classificationReceiptId,
+        replyable,
+      );
     if (step.kind === "reserve_suggestion") {
       expect(step.classificationReceiptId).toBe(classificationReceiptId);
       return ObservedSuggestionAttempt.assert({
@@ -424,21 +566,15 @@ function harness(options: r<HarnessOptions> = {}) {
       });
     }
     if (step.kind === "finalize") {
-      return AcceptedPaidChatTerminal.assert({
-        version: 1,
-        kind: "committed",
-        disposition: "complete_for_job",
-        historyCoverage: "local_partial",
-        lookupDigest: "5".repeat(64),
-        bindingDigest: "6".repeat(64),
-        observationCount: 1,
-        memberDigest: "7".repeat(64),
-        candidateId: "8".repeat(64),
-        candidateDigest: "9".repeat(64),
-        acceptanceId: "a".repeat(64),
-        acceptanceDigest: "b".repeat(64),
-        acceptedAt: "2026-10-02T06:00:00.000Z",
-      });
+      const memberIndex = step.memberIndex;
+      return {
+        kind: "member_committed",
+        batchId: step.batchId,
+        memberIndex,
+        workKey: memberIndex === 0 ? workKey : "c".repeat(64),
+        snapshotId: memberIndex === 0 ? "3".repeat(64) : "4".repeat(64),
+        terminalId: "9".repeat(64),
+      };
     }
     return { kind: "conflict" };
   };
@@ -483,7 +619,12 @@ function harness(options: r<HarnessOptions> = {}) {
   };
   const process = (
     jobValue: r<ObservedWorkerJob> = job,
-    read: r<() => Promise<ContextOwnedResult>> = async () => ownedContext,
+    read: r<
+      (source: r<LocalContextSource>) => Promise<ContextOwnedResult>
+    > = async (requested: r<LocalContextSource>) => {
+      contextSources.push(requested);
+      return contextFor(requested);
+    },
     requestValue: r<OpenAIRequest> = request,
   ) =>
     processObservedWork(
@@ -499,6 +640,7 @@ function harness(options: r<HarnessOptions> = {}) {
     process,
     steps,
     trace,
+    contextSources,
     providerTasks,
     setReplaying(value: boolean) {
       replaying = value;
@@ -552,6 +694,151 @@ test("reserves each provider effect before dispatch and settles known usage befo
     text: "Sounds good!",
   });
   expect(h.providerTasks.size).toBe(0);
+});
+
+test("prepares every same-day member before publishing any group suggestion", async () => {
+  const h = harness();
+  await h.process(twoMemberJob());
+  expect(
+    h.contextSources.map((item: r<LocalContextSource>) => item.messageId),
+  ).toEqual([source.messageId, sourceB.messageId]);
+  const traceKinds = h.steps.map((step: r<WorkStep>) => step.kind);
+  const secondClassification = traceKinds.lastIndexOf("commit_classification");
+  const firstGroupMaterial = traceKinds.indexOf("group_material");
+  expect(secondClassification).toBeGreaterThan(-1);
+  expect(firstGroupMaterial).toBeGreaterThan(secondClassification);
+  expect(
+    traceKinds.filter((kind: r<WorkStep["kind"]>) => kind === "seal"),
+  ).toHaveLength(2);
+  expect(
+    traceKinds.filter((kind: r<WorkStep["kind"]>) => kind === "finalize"),
+  ).toHaveLength(2);
+  expect(
+    h.trace.filter((item) => item === "provider:memory_extraction_v2"),
+  ).toHaveLength(2);
+  expect(
+    h.trace.filter((item) => item === "provider:replyability_v1"),
+  ).toHaveLength(2);
+  expect(
+    h.trace.filter((item) => item === "provider:reply_suggestion_v1"),
+  ).toHaveLength(2);
+});
+
+test("cross-day observations process only the first member", async () => {
+  const h = harness();
+  await h.process(twoMemberJob(true));
+  expect(
+    h.contextSources.map((item: r<LocalContextSource>) => item.messageId),
+  ).toEqual([source.messageId]);
+  expect(
+    h.steps.filter((step: r<WorkStep>) => step.kind === "seal"),
+  ).toHaveLength(1);
+  expect(
+    h.steps.filter((step: r<WorkStep>) => step.kind === "finalize"),
+  ).toHaveLength(1);
+});
+
+test("an unavailable ninth context leaves the eight-member prefix pending before group work", async () => {
+  const h = harness();
+  const requested: LocalContextSource[] = [];
+  await h.process(
+    manyMemberJob(9),
+    async (sourceValue: r<LocalContextSource>) => {
+      requested.push(sourceValue);
+      return requested.length <= 8
+        ? contextFor(sourceValue)
+        : { kind: "unavailable" };
+    },
+  );
+  expect(requested).toHaveLength(9);
+  expect(
+    h.steps.filter((step: r<WorkStep>) => step.kind === "seal"),
+  ).toHaveLength(8);
+  expect(
+    h.steps.filter(
+      (step: r<WorkStep>) => step.kind === "commit_classification",
+    ),
+  ).toHaveLength(8);
+  expect(
+    h.steps.some((step: r<WorkStep>) => step.kind === "group_material"),
+  ).toBe(false);
+  expect(h.steps.some((step: r<WorkStep>) => step.kind === "finalize")).toBe(
+    false,
+  );
+});
+
+test("delayed extraction reservation does not restart the captured deadline", async () => {
+  let releaseReservation: (() => void) | undefined;
+  let markEntered: (() => void) | undefined;
+  const reservation = new Promise<void>((resolve: wr<() => void>) => {
+    releaseReservation = resolve;
+  });
+  const entered = new Promise<void>((resolve: wr<() => void>) => {
+    markEntered = resolve;
+  });
+  const h = harness({
+    reserveGate: () => reservation,
+    reserveEntered: () => markEntered?.(),
+  });
+  const shortJob = { ...job, deadline: performance.now() + 30 };
+  const running = h.process(shortJob);
+  await entered;
+  await new Promise<void>((resolve: wr<() => void>) => setTimeout(resolve, 40));
+  releaseReservation?.();
+  await running;
+  expect(h.trace).not.toContain("provider:memory_extraction_v2");
+  expect(h.providerTasks.size).toBe(0);
+  expect(
+    h.steps.some((step: r<WorkStep>) => step.kind === "settle_extraction"),
+  ).toBe(false);
+});
+
+test("timed-out extraction drains before the worker can read the next member", async () => {
+  vi.useFakeTimers();
+  const h = harness();
+  const shortJob = { ...twoMemberJob(), deadline: performance.now() + 100 };
+  let resolveResponse: ((response: r<Response>) => void) | undefined;
+  let markEntered: (() => void) | undefined;
+  const entered = new Promise<void>((resolve: wr<() => void>) => {
+    markEntered = resolve;
+  });
+  const request: OpenAIRequest = async () => {
+    markEntered?.();
+    return await new Promise<Response>(
+      (resolve: wr<(response: r<Response>) => void>) => {
+        resolveResponse = resolve;
+      },
+    );
+  };
+  try {
+    const running = h.process(shortJob, undefined, request);
+    await entered;
+    expect(h.providerTasks.size).toBe(1);
+    vi.advanceTimersByTime(100);
+    await running;
+    expect(
+      h.contextSources.map((item: r<LocalContextSource>) => item.messageId),
+    ).toEqual([source.messageId]);
+    expect(h.providerTasks.size).toBe(1);
+    expect(
+      h.steps.some((step: r<WorkStep>) => step.kind === "group_material"),
+    ).toBe(false);
+    resolveResponse?.(
+      new Response(
+        JSON.stringify({
+          object: "response",
+          status: "completed",
+          model: "gpt-6-luna",
+          output: [],
+          usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+        }),
+      ),
+    );
+    await Promise.all([...h.providerTasks]);
+    expect(h.providerTasks.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("coordinator-only known-usage crash cuts replay pending without negative receipts", async () => {

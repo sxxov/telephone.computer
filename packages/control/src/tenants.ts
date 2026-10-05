@@ -22,7 +22,12 @@ import {
   OBSERVED_ATTEMPT_TRIGGERS,
 } from "../../storage/migrations/tenant/013-observed-work-receipts.js";
 
-export const TENANT_SCHEMA_VERSION = 13;
+import {
+  OBSERVED_CONTEXT_PROOF_TABLES,
+  OBSERVED_CONTEXT_PROOF_INDEXES,
+} from "../../storage/migrations/tenant/014-observed-snapshot-context-proofs.js";
+
+export const TENANT_SCHEMA_VERSION = 14;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export type { IngestFenceInput } from "../../storage/src/tenant.js";
@@ -677,6 +682,7 @@ export async function hasCurrentTenantManifest(
     "011-received-manifests",
     "012-source-revision-claims",
     "013-observed-work-receipts",
+    "014-observed-snapshot-context-proofs",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -707,6 +713,7 @@ export async function hasCurrentTenantManifest(
     "received_stage_attempts",
     ...Object.keys(SOURCE_ADMISSION_TABLES),
     ...Object.keys(OBSERVED_WORK_TABLES),
+    ...Object.keys(OBSERVED_CONTEXT_PROOF_TABLES),
   ];
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
@@ -799,7 +806,10 @@ export async function hasCurrentTenantManifest(
     )
       return false;
   }
-  for (const [table, definition] of Object.entries(OBSERVED_WORK_TABLES)) {
+  for (const [table, definition] of Object.entries({
+    ...OBSERVED_WORK_TABLES,
+    ...OBSERVED_CONTEXT_PROOF_TABLES,
+  })) {
     const actual = await sql<{
       sql: string;
     }>`SELECT sql FROM sqlite_master WHERE type='table' AND name=${table}`.execute(
@@ -829,6 +839,7 @@ export async function hasCurrentTenantManifest(
       return false;
   }
   for (const expected of [
+    ...OBSERVED_CONTEXT_PROOF_INDEXES,
     {
       name: "processing_receipts_observed_outcome",
       table: "processing_receipts",

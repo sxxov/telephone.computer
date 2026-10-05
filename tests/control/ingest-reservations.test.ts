@@ -108,6 +108,7 @@ import { tenantIngestFenceClaimsMigration } from "../../packages/storage/migrati
 import { tenantReceivedManifestsMigration } from "../../packages/storage/migrations/tenant/011-received-manifests.js";
 import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
 import { tenantObservedWorkMigration } from "../../packages/storage/migrations/tenant/013-observed-work-receipts.js";
+import { tenantObservedContextProofsMigration } from "../../packages/storage/migrations/tenant/014-observed-snapshot-context-proofs.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -4995,4 +4996,5 @@ const tenantMigrations: Record<string, Migration> = {
   "011-received-manifests": tenantReceivedManifestsMigration,
   "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
   "013-observed-work-receipts": tenantObservedWorkMigration,
+  "014-observed-snapshot-context-proofs": tenantObservedContextProofsMigration,
 };

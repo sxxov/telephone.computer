@@ -2,6 +2,8 @@
 
 Status: **owner-directed layout simplification; senior-reviewed implementation**, 2026-10-05, Asia/Kuala_Lumpur. The owner defers XCTest and directs that the temporary engineering UI fit the available test controls. This supersedes Plan044's prohibition on rearranging this test UI. No final production layout or new API is selected.
 
+The retained execution/cleanup below completes this practical UI slice. [Plan046](046-bounded-multi-member-observed-work.md) completes the separately approved local multi-member continuation with736 canonical passes/zero failures. The older retained two-member batch stays pending, and no new paired-Simulator run is claimed by the local integration.
+
 ## Resolved scope and references
 
 Use the existing `messenger/src/features/chats/MessengerHome.tsx` drawer and the messenger-ui workflow. This current engineering screen is the actual App entry used by the retained-account test, not a separate mobile synthetic fixture. The ignored `docs/scratch/plan038-retained-local.ts` supplies the disposable local control/worker services. Source APIs, auth, observed-chat registration, preparation, upload and suggestion handling stay on their existing ordinary paths.

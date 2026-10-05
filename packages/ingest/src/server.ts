@@ -450,7 +450,9 @@ export function createIngestServer(
               step,
               Math.min(deadline, performance.now() + 5000),
             ),
-          async (): Promise<ContextOwnedResult> => {
+          async (
+            source: r<import("@telephone/contracts/source").SourceMessageRef>,
+          ): Promise<ContextOwnedResult> => {
             if (!current()) return { kind: "unavailable" };
             const result = await requestOwnerContext(
               selected,
@@ -462,7 +464,7 @@ export function createIngestServer(
                 accountId: manifest.grant.scope.chat.accountId,
                 chat: manifest.grant.scope.chat,
                 throughSequence: null,
-                sources: [member.source],
+                sources: [source],
               }),
               controller.signal,
             );

@@ -14,7 +14,10 @@ import {
   admitMemoryExtractionPacket,
   type MemoryExtractionMaterial,
 } from "../../packages/memory/src/extraction-packet.js";
-import { extractOpenAIMemory } from "../../packages/memory/src/openai-extraction.js";
+import {
+  EXTRACTION_DEADLINE_MS,
+  extractOpenAIMemory,
+} from "../../packages/memory/src/openai-extraction.js";
 import { readOwnerActiveMemories } from "../../packages/memory/src/project.js";
 import {
   readOwnerActiveCalendar,
@@ -392,7 +395,12 @@ test("persists date and timed roots, updates and cancels them, and replays witho
     requestBodies,
   );
   const rootExtracted = candidateOrThrow(
-    await extractOpenAIMemory(rootAdmission.packet, "synthetic-key", request),
+    await extractOpenAIMemory(
+      rootAdmission.packet,
+      "synthetic-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
+      request,
+    ),
   );
   expect(rootExtracted.job).toEqual(rootAdmission.packet.job);
   const rootCalendarIds = rootExtracted.candidate.calendar.map(
@@ -561,7 +569,12 @@ test("persists date and timed roots, updates and cancels them, and replays witho
   if (updateAdmission.kind !== "ready")
     throw new Error(`Update packet rejected: ${updateAdmission.reason}`);
   const updateExtracted = candidateOrThrow(
-    await extractOpenAIMemory(updateAdmission.packet, "synthetic-key", request),
+    await extractOpenAIMemory(
+      updateAdmission.packet,
+      "synthetic-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
+      request,
+    ),
   );
   const updatePacketProjection = requestPacket(requestBodies, 1);
   expect(updatePacketProjection).toMatchObject({
@@ -969,6 +982,7 @@ test("explicit null yields no committable result or extraction receipt", async (
   const result = await extractOpenAIMemory(
     admission.packet,
     "synthetic-key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     fakeTransport([null], requestBodies),
   );
   expect(result.kind).toBe("no_candidate");
@@ -1087,6 +1101,7 @@ test("a source deletion after extraction refuses the candidate without partial d
     await extractOpenAIMemory(
       admission.packet,
       "synthetic-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
       fakeTransport([candidate], requestBodies),
     ),
   );

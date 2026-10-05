@@ -330,7 +330,12 @@ test("fake provider accepts bare offsets and rejects unrecognized timezone outpu
       );
     };
 
-    const result = await extractOpenAIMemory(packet(), "test-key", fakeFetch);
+    const result = await extractOpenAIMemory(
+      packet(),
+      "test-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
+      fakeFetch,
+    );
     expect(calls).toBe(1);
     expect(JSON.parse(sentBody ?? "{}")).toMatchObject({
       model: OPENAI_EXTRACTION_MODEL,
@@ -367,7 +372,12 @@ test("rejects malformed packet headers and request overflow before dispatch", as
   };
   expect(buildOpenAIMemoryRequest(malformed).kind).toBe("invalid_packet");
   expect(
-    await extractOpenAIMemory(malformed, "test-key", request),
+    await extractOpenAIMemory(
+      malformed,
+      "test-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
+      request,
+    ),
   ).toMatchObject({
     kind: "invalid_packet",
     usage: { kind: "not_requested" },
@@ -384,7 +394,12 @@ test("rejects malformed packet headers and request overflow before dispatch", as
     kind: "request_too_large",
   });
   expect(
-    await extractOpenAIMemory(overflowPacket, "test-key", request),
+    await extractOpenAIMemory(
+      overflowPacket,
+      "test-key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
+      request,
+    ),
   ).toMatchObject({
     kind: "request_too_large",
     usage: { kind: "not_requested" },
@@ -763,6 +778,7 @@ test("captures request controls, uses one attempt, and returns content-free tran
   const result = await extractOpenAIMemory(
     packetValue,
     "test-key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async (requestUrl: r<string>, requestOptions: re<RequestInit>) => {
       calls++;
       url = requestUrl;
@@ -799,10 +815,15 @@ test("captures request controls, uses one attempt, and returns content-free tran
   for (const key of ["", "bad\nkey", "bad\rkey"]) {
     let keyCalls = 0;
     expect(
-      await extractOpenAIMemory(packet(), key, async () => {
-        keyCalls++;
-        return fakeResponse("");
-      }),
+      await extractOpenAIMemory(
+        packet(),
+        key,
+        performance.now() + EXTRACTION_DEADLINE_MS,
+        async () => {
+          keyCalls++;
+          return fakeResponse("");
+        },
+      ),
     ).toMatchObject({
       kind: "invalid_configuration",
       usage: { kind: "not_requested" },
@@ -810,10 +831,15 @@ test("captures request controls, uses one attempt, and returns content-free tran
     expect(keyCalls).toBe(0);
   }
   let failureCalls = 0;
-  const failure = await extractOpenAIMemory(packet(), "test-key", async () => {
-    failureCalls++;
-    throw new Error("private-provider-response-secret");
-  });
+  const failure = await extractOpenAIMemory(
+    packet(),
+    "test-key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
+    async () => {
+      failureCalls++;
+      throw new Error("private-provider-response-secret");
+    },
+  );
   expect(failureCalls).toBe(1);
   expect(failure).toMatchObject({
     kind: "transport_error",
@@ -845,6 +871,7 @@ test("bounds streamed body and inner output text by actual UTF-8 bytes", async (
       await extractOpenAIMemory(
         packet(),
         "key",
+        performance.now() + EXTRACTION_DEADLINE_MS,
         async () => new Response(chunks(exactBody)),
       )
     ).kind,
@@ -876,6 +903,7 @@ test("bounds streamed body and inner output text by actual UTF-8 bytes", async (
   const reusedResult = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () => new Response(reusedChunks),
   );
   expect(reusedResult.kind).toBe("candidate");
@@ -894,6 +922,7 @@ test("bounds streamed body and inner output text by actual UTF-8 bytes", async (
   const oversized = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -915,6 +944,7 @@ test("bounds streamed body and inner output text by actual UTF-8 bytes", async (
   const cancelRejects = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -935,6 +965,7 @@ test("bounds streamed body and inner output text by actual UTF-8 bytes", async (
   const invalidUtf8 = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -960,6 +991,7 @@ test("cancels non-200 bodies and hides body/read errors", async () => {
   const httpError = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -990,6 +1022,7 @@ test("cancels non-200 bodies and hides body/read errors", async () => {
   const readError = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -1007,6 +1040,7 @@ test("cancels non-200 bodies and hides body/read errors", async () => {
   const noBody = await extractOpenAIMemory(
     packet(),
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () => new Response(null),
   );
   expect(noBody.kind).toBe("invalid_response");
@@ -1020,6 +1054,7 @@ test("snapshots packet before pending transport and validates with the owned job
   const resultPromise = extractOpenAIMemory(
     supplied,
     "test-key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async (_url: r<string>, options: re<RequestInit>) => {
       if (typeof options.body !== "string")
         throw new Error("Expected string body");
@@ -1074,6 +1109,7 @@ test("tracks preflight, live, concurrent, and completed exchanges in the owned s
   await extractOpenAIMemory(
     invalidPacket,
     "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () => {
       calls++;
       return fakeResponse("");
@@ -1083,6 +1119,7 @@ test("tracks preflight, live, concurrent, and completed exchanges in the owned s
   await extractOpenAIMemory(
     packet(),
     "",
+    performance.now() + EXTRACTION_DEADLINE_MS,
     async () => {
       calls++;
       return fakeResponse("");
@@ -1102,14 +1139,47 @@ test("tracks preflight, live, concurrent, and completed exchanges in the owned s
       },
     );
   };
-  const first = extractOpenAIMemory(packet(), "key", request, inFlight);
-  const second = extractOpenAIMemory(packet(), "key", request, inFlight);
+  const first = extractOpenAIMemory(
+    packet(),
+    "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
+    request,
+    inFlight,
+  );
+  const second = extractOpenAIMemory(
+    packet(),
+    "key",
+    performance.now() + EXTRACTION_DEADLINE_MS,
+    request,
+    inFlight,
+  );
   expect(calls).toBe(2);
   expect(inFlight.size).toBe(2);
   resolvers[0]?.(fakeResponse(JSON.stringify(response(output(candidate)))));
   resolvers[1]?.(fakeResponse(JSON.stringify(response(output(candidate)))));
   await Promise.all([first, second]);
   await Promise.all([...inFlight]);
+  expect(inFlight.size).toBe(0);
+});
+
+test("expired extraction deadline does not dispatch or create a live marker", async () => {
+  const inFlight = new Set<Promise<void>>();
+  let calls = 0;
+  const result = await extractOpenAIMemory(
+    packet(),
+    "key",
+    performance.now() - 1,
+    async () => {
+      calls++;
+      return fakeResponse("");
+    },
+    inFlight,
+  );
+  expect(result).toMatchObject({
+    kind: "deadline_exceeded",
+    usage: { kind: "not_requested" },
+  });
+  expect(calls).toBe(0);
   expect(inFlight.size).toBe(0);
 });
 
@@ -1130,6 +1200,7 @@ test("deadline retains a held fetch until its late body cancellation settles", a
     const result = extractOpenAIMemory(
       packet(),
       "key",
+      performance.now() + 100,
       async (_url: r<string>, options: re<RequestInit>) => {
         captured.signal = options.signal ?? null;
         expect(inFlight.size).toBe(1);
@@ -1143,7 +1214,10 @@ test("deadline retains a held fetch until its late body cancellation settles", a
     );
     const [completion] = inFlight;
     expect(completion).toBeDefined();
-    vi.advanceTimersByTime(EXTRACTION_DEADLINE_MS);
+    vi.advanceTimersByTime(99);
+    await Promise.resolve();
+    expect(inFlight.has(completion!)).toBe(true);
+    vi.advanceTimersByTime(1);
     await expect(result).resolves.toMatchObject({
       kind: "deadline_exceeded",
       usage: { kind: "unknown" },
@@ -1186,6 +1260,7 @@ test("deadline retains a stalled body read until reader cancellation settles", a
     const result = extractOpenAIMemory(
       packet(),
       "key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
       async () =>
         new Response(
           new ReadableStream<Uint8Array>({
@@ -1230,6 +1305,7 @@ test("non-200 and oversized bodies keep the marker through owned cancellation", 
     const result = extractOpenAIMemory(
       packet(),
       "key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
       async () =>
         new Response(
           new ReadableStream<Uint8Array>({
@@ -1269,6 +1345,7 @@ test("rejected body cancellation still drains the owned marker", async () => {
     const result = await extractOpenAIMemory(
       packet(),
       "key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
       async () =>
         new Response(
           new ReadableStream<Uint8Array>({
@@ -1313,6 +1390,7 @@ test("request and body-read failures remove markers after actual cleanup", async
     const result = await extractOpenAIMemory(
       packet(),
       "key",
+      performance.now() + EXTRACTION_DEADLINE_MS,
       request,
       inFlight,
     );

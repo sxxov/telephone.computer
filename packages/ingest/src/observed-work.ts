@@ -9,12 +9,15 @@ import {
   ObservedGroupMaterial,
   ObservedSuggestionAttempt,
   AcceptedPaidChatTerminal,
+  ObservedMemberCommitted,
 } from "@telephone/contracts/observed-work";
 import {
   IngestDenial,
   type RecordReceivedManifest,
   type UploadObservationBody,
 } from "@telephone/contracts/ingest";
+import { LocalContextFound } from "@telephone/contracts/context";
+import type { SourceMessageRef } from "@telephone/contracts/source";
 import { sourcePartKey } from "@telephone/contracts/source";
 import { admitMemoryExtractionPacket } from "../../memory/src/extraction-packet.js";
 import {
@@ -51,34 +54,101 @@ export async function processObservedWork(
   request: r<OpenAIRequest>,
   providerTasks: wr<Set<Promise<void>>>,
   rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
-  readContext: r<() => Promise<ContextOwnedResult>>,
+  readContext: r<(source: r<SourceMessageRef>) => Promise<ContextOwnedResult>>,
   current: r<() => boolean>,
 ): Promise<void> {
-  if (!current() || apiKey.length === 0) return;
-  const memberIndex = job.eligibleMemberIndices[0];
-  if (memberIndex === undefined) return;
+  if (
+    !current() ||
+    apiKey.length === 0 ||
+    job.eligibleMemberIndices.length !== job.body.observations.length ||
+    job.eligibleMemberIndices.some(
+      (index: number, ordinal: number) => index !== ordinal,
+    )
+  )
+    return;
+  const firstIndex = job.eligibleMemberIndices[0];
+  if (firstIndex === undefined) return;
+  const first = job.body.observations[firstIndex];
+  if (first?.kind !== "message" || first.originalMessageAt === null) return;
+  const crossDay = job.eligibleMemberIndices.some((index: number) => {
+    const member = job.body.observations[index];
+    return (
+      member?.kind !== "message" ||
+      member.originalMessageAt === null ||
+      member.originalMessageAt.slice(0, 10) !==
+        first.originalMessageAt?.slice(0, 10)
+    );
+  });
+  const prepared: PreparedObservedMember[] = [];
+  for (const index of crossDay ? [firstIndex] : job.eligibleMemberIndices) {
+    const member = await prepareObservedMember(
+      job,
+      index,
+      apiKey,
+      request,
+      providerTasks,
+      rpc,
+      readContext,
+      current,
+    );
+    if (member === null || !current()) return;
+    prepared.push(member);
+  }
+  for (const member of prepared) {
+    const result = await publishObservedMember(
+      job,
+      member,
+      apiKey,
+      request,
+      providerTasks,
+      rpc,
+      current,
+    );
+    if (result === null || !current()) return;
+    if (result.kind === "committed") return;
+  }
+}
+
+interface PreparedObservedMember {
+  memberIndex: number;
+  sealed: SealedObservedWork;
+  classification: Extract<ObservedClassificationResult, { kind: "classified" }>;
+  row: LocalContextFound;
+}
+
+async function prepareObservedMember(
+  job: r<ObservedWorkerJob>,
+  memberIndex: number,
+  apiKey: string,
+  request: r<OpenAIRequest>,
+  providerTasks: wr<Set<Promise<void>>>,
+  rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
+  readContext: r<(source: r<SourceMessageRef>) => Promise<ContextOwnedResult>>,
+  current: r<() => boolean>,
+): Promise<PreparedObservedMember | null> {
+  if (!current()) return null;
   const member = job.body.observations[memberIndex];
   if (
     member === undefined ||
     member.kind !== "message" ||
     member.originalMessageAt === null
   )
-    return;
+    return null;
   const semanticDigest = firstOriginalSemanticDigest(
     job.manifest.grant.scope.ownerConnectionId,
     member,
   );
-  if (semanticDigest === null || !current()) return;
-  const context = await readContext();
+  if (semanticDigest === null || !current()) return null;
+  const context = await readContext(member.source);
   if (
     !current() ||
     context.kind !== "local_partial" ||
     context.result.kind !== "ids" ||
     context.result.items.length !== 1
   )
-    return;
+    return null;
   const item = context.result.items[0];
-  if (item === undefined || item.status !== "found") return;
+  if (item === undefined || item.status !== "found") return null;
   const row = item.row;
   if (
     sourcePartKey(row.source) !== sourcePartKey(member.source) ||
@@ -97,7 +167,7 @@ export async function processObservedWork(
         sourcePartKey(row.replyTo) !== sourcePartKey(member.replyTo) ||
         row.replyTo.revisionId !== member.replyTo.revisionId)
   )
-    return;
+    return null;
   const identity = {
     reservationId: job.manifest.grant.reservationId,
     grantId: job.manifest.grant.grantId,
@@ -125,7 +195,7 @@ export async function processObservedWork(
     sealed.originalMessageAtExact !==
       exactOriginalInstant(member.originalMessageAt)
   )
-    return;
+    return null;
   const work = { ...identity, workKey: sealed.workKey };
   if (sealed.kind !== "reused_complete") {
     const prior = ObservedPriorHeads.or(IngestDenial)
@@ -136,7 +206,7 @@ export async function processObservedWork(
       prior.workKey !== work.workKey ||
       !current()
     )
-      return;
+      return null;
     const source = {
       sourceRefId: sealed.sourceRefId,
       connectionId: job.manifest.grant.scope.ownerConnectionId,
@@ -174,28 +244,37 @@ export async function processObservedWork(
         calendarEntries: prior.calendarEntries,
       },
     );
-    if (admitted.kind !== "ready") return;
+    if (admitted.kind !== "ready") return null;
     const built = buildOpenAIMemoryRequest(admitted.packet);
-    if (built.kind !== "ready" || !current()) return;
+    if (built.kind !== "ready" || !current()) return null;
     const inputDigest = createHash("sha256")
       .update(JSON.stringify(built.request))
       .digest("hex");
+    const attemptDeadlineAt = Math.min(
+      job.deadline,
+      performance.now() + 20_000,
+    );
     const attempt = ObservedAttemptResult.or(IngestDenial).assert(
       await rpc({
         ...work,
         kind: "reserve_extraction",
         inputDigest,
         deadlineAt: new Date(
-          Date.now() +
-            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+          Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
         ).toISOString(),
       }),
     );
     if (attempt.kind !== "reused_complete") {
-      if (attempt.kind !== "reserved" || !current()) return;
+      if (
+        attempt.kind !== "reserved" ||
+        !current() ||
+        performance.now() >= attemptDeadlineAt
+      )
+        return null;
       const result = await extractOpenAIMemory(
         admitted.packet,
         apiKey,
+        attemptDeadlineAt,
         request,
         providerTasks,
       );
@@ -214,7 +293,7 @@ export async function processObservedWork(
         !current() ||
         (result.kind !== "candidate" && result.kind !== "no_candidate")
       )
-        return;
+        return null;
       const committed = ObservedEffectResult.or(IngestDenial).assert(
         await rpc({
           ...work,
@@ -224,12 +303,12 @@ export async function processObservedWork(
           candidate: result.kind === "candidate" ? result.candidate : null,
         }),
       );
-      if (committed.kind !== "committed" || !current()) return;
+      if (committed.kind !== "committed" || !current()) return null;
     }
   }
   const window = { targetText: row.text, precedingTexts: [] };
   const classifier = buildOpenAIReplyabilityRequest(window);
-  if (classifier.kind !== "ready" || !current()) return;
+  if (classifier.kind !== "ready" || !current()) return null;
   const inputDigest = createHash("sha256")
     .update(JSON.stringify(classifier.request))
     .digest("hex");
@@ -243,6 +322,7 @@ export async function processObservedWork(
       ]),
     )
     .digest("hex");
+  const attemptDeadlineAt = Math.min(job.deadline, performance.now() + 20_000);
   const attempt = ObservedAttemptResult.or(ObservedClassificationResult)
     .or(IngestDenial)
     .assert(
@@ -252,15 +332,19 @@ export async function processObservedWork(
         classificationRevision,
         inputDigest,
         deadlineAt: new Date(
-          Date.now() +
-            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+          Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
         ).toISOString(),
       }),
     );
   let classification: ObservedClassificationResult;
   if (attempt.kind === "classified") classification = attempt;
   else {
-    if (attempt.kind !== "reserved" || !current()) return;
+    if (
+      attempt.kind !== "reserved" ||
+      !current() ||
+      performance.now() >= attemptDeadlineAt
+    )
+      return null;
     const completion = Promise.withResolvers<void>();
     providerTasks.add(completion.promise);
     const actual = classifyOpenAIReplyability(window, apiKey, request);
@@ -283,7 +367,7 @@ export async function processObservedWork(
           timer = setTimeout(
             () =>
               resolve({ kind: "transport_error", usage: { kind: "unknown" } }),
-            Math.max(1, Math.min(20_000, job.deadline - performance.now())),
+            Math.max(1, attemptDeadlineAt - performance.now()),
           );
         },
       ),
@@ -299,7 +383,7 @@ export async function processObservedWork(
       }),
     );
     if (settlement.kind !== "settled" || !current() || result.kind !== "ready")
-      return;
+      return null;
     const committed = ObservedClassificationResult.or(IngestDenial).assert(
       await rpc({
         ...work,
@@ -310,10 +394,42 @@ export async function processObservedWork(
         replyable: result.replyable,
       }),
     );
-    if (committed.kind !== "classified") return;
+    if (committed.kind !== "classified") return null;
     classification = committed;
   }
-  if (classification.kind !== "classified" || !current()) return;
+  if (classification.kind !== "classified" || !current()) return null;
+  return {
+    memberIndex,
+    sealed,
+    classification,
+    row: LocalContextFound.assert(JSON.parse(JSON.stringify(row))),
+  };
+}
+
+async function publishObservedMember(
+  job: r<ObservedWorkerJob>,
+  prepared: r<PreparedObservedMember>,
+  apiKey: string,
+  request: r<OpenAIRequest>,
+  providerTasks: wr<Set<Promise<void>>>,
+  rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
+  current: r<() => boolean>,
+): Promise<ObservedMemberCommitted | AcceptedPaidChatTerminal | null> {
+  if (!current()) return null;
+  const { memberIndex, sealed, classification, row } = prepared;
+  const member = job.body.observations[memberIndex];
+  if (member?.kind !== "message") return null;
+  const work = {
+    reservationId: job.manifest.grant.reservationId,
+    grantId: job.manifest.grant.grantId,
+    socketId: job.manifest.grant.socketId,
+    claimId: job.manifest.claimId,
+    batchId: job.manifest.declaration.batchId,
+    memberIndex,
+    digestVersion: 1 as const,
+    semanticDigest: sealed.semanticDigest,
+    workKey: sealed.workKey,
+  };
   const material = ObservedGroupMaterial.or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
@@ -330,7 +446,7 @@ export async function processObservedWork(
     material.effectiveReplyable !== classification.effectiveReplyable ||
     !current()
   )
-    return;
+    return null;
   const assembled = assembleSuggestionContext(
     material.target,
     material.window,
@@ -355,11 +471,11 @@ export async function processObservedWork(
     },
     Date.now(),
   );
-  if (assembled.kind !== "assembled" || !current()) return;
+  if (assembled.kind !== "assembled" || !current()) return null;
   const built = material.effectiveReplyable
     ? buildOpenAISuggestionRequest(assembled.packet)
     : null;
-  if (built !== null && built.kind !== "ready") return;
+  if (built !== null && built.kind !== "ready") return null;
   const suggestionInputDigest = createHash("sha256")
     .update(
       material.effectiveReplyable
@@ -367,6 +483,7 @@ export async function processObservedWork(
         : JSON.stringify(["no_suggestion", classification.receiptId]),
     )
     .digest("hex");
+  const attemptDeadlineAt = Math.min(job.deadline, performance.now() + 20_000);
   const suggestion = ObservedSuggestionAttempt.or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
@@ -377,8 +494,7 @@ export async function processObservedWork(
         materialDigest: material.materialDigest,
         inputDigest: suggestionInputDigest,
         deadlineAt: new Date(
-          Date.now() +
-            Math.min(20_000, Math.floor(job.deadline - performance.now())),
+          Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
         ).toISOString(),
       }),
     );
@@ -387,10 +503,11 @@ export async function processObservedWork(
     suggestion.inputDigest !== suggestionInputDigest ||
     !current()
   )
-    return;
-  if (suggestion.kind === "existing_pending") return;
+    return null;
+  if (suggestion.kind === "existing_pending") return null;
   let text: string | null = null;
   if (material.effectiveReplyable && suggestion.kind === "reserved") {
+    if (performance.now() >= attemptDeadlineAt) return null;
     const completion = Promise.withResolvers<void>();
     providerTasks.add(completion.promise);
     const actual = generateOpenAISuggestion(assembled.packet, apiKey, request);
@@ -413,7 +530,7 @@ export async function processObservedWork(
           timer = setTimeout(
             () =>
               resolve({ kind: "transport_error", usage: { kind: "unknown" } }),
-            Math.max(1, Math.min(20_000, job.deadline - performance.now())),
+            Math.max(1, attemptDeadlineAt - performance.now()),
           );
         },
       ),
@@ -429,11 +546,12 @@ export async function processObservedWork(
       }),
     );
     if (settlement.kind !== "settled" || result.kind !== "ready" || !current())
-      return;
+      return null;
     text = result.text;
   }
-  if (!current()) return;
-  AcceptedPaidChatTerminal.or(IngestDenial)
+  if (!current()) return null;
+  const result = AcceptedPaidChatTerminal.or(ObservedMemberCommitted)
+    .or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
       await rpc({
@@ -446,4 +564,15 @@ export async function processObservedWork(
         text,
       }),
     );
+  if (!current()) return null;
+  if (result.kind === "committed") return result;
+  if (
+    result.kind !== "member_committed" ||
+    result.batchId !== work.batchId ||
+    result.memberIndex !== memberIndex ||
+    result.workKey !== sealed.workKey ||
+    result.snapshotId !== sealed.snapshotId
+  )
+    return null;
+  return result;
 }

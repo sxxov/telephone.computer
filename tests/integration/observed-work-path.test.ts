@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -25,7 +26,12 @@ import {
   ReserveIngestResult,
   type IngestScope as IngestScopeValue,
 } from "@telephone/contracts/control";
+import {
+  LocalPaidPreparationScope,
+  LocalPaidUploadTransport,
+} from "@telephone/contracts/connector";
 import { type LocalOwnerContextQuery } from "@telephone/contracts/context";
+import { MemoryExtractionMaterial } from "../../packages/memory/src/extraction-packet.js";
 import {
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
@@ -170,6 +176,7 @@ interface Fixture {
   receivedMetadataPayloads: string[];
   sourceOriginalPayloads: string[];
   providerCalls: string[];
+  providerUserInputs: string[];
   scope: TestScope;
   secondCookie: string;
   handle(request: r<Request>): Promise<Response>;
@@ -186,7 +193,12 @@ interface Fixture {
 interface FixtureOptions {
   beforeControlRPC?: (path: string) => Promise<void>;
   beforeControlRequest?: (path: string) => Promise<void>;
+  beforeProviderRequest?: (format: string) => Promise<void>;
   ownerPlugin?: KyselyPlugin;
+  providerOutputText?: (
+    format: string,
+    userInput: string,
+  ) => string | undefined;
   receivedFailure?: { status: 403; body: string };
 }
 
@@ -465,6 +477,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const receivedMetadataPayloads: string[] = [];
   const sourceOriginalPayloads: string[] = [];
   const providerCalls: string[] = [];
+  const providerUserInputs: string[] = [];
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,
   );
@@ -505,12 +518,21 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     const payload = JSON.parse(String(init.body));
     const format = payload.text?.format?.name;
     providerCalls.push(format ?? "unknown");
-    const text =
+    const userInput =
+      typeof payload.input?.[1]?.content === "string"
+        ? payload.input[1].content
+        : "";
+    if (format === "reply_suggestion_v1") providerUserInputs.push(userInput);
+    await options.beforeProviderRequest?.(format ?? "unknown");
+    const defaultOutputText =
       format === "memory_extraction_v2"
         ? JSON.stringify({ candidate: null })
         : format === "replyability_v1"
           ? JSON.stringify({ replyable: true })
           : JSON.stringify({ text: "Synthetic suggested reply" });
+    const text =
+      options.providerOutputText?.(format ?? "unknown", userInput) ??
+      defaultOutputText;
     return Response.json({
       object: "response",
       status: "completed",
@@ -883,6 +905,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     receivedMetadataPayloads,
     sourceOriginalPayloads,
     providerCalls,
+    providerUserInputs,
     scope,
     secondCookie: await signIn(ownerEmail),
     handle,
@@ -1016,13 +1039,18 @@ async function reserveOverControl(app: r<Fixture>): Promise<string> {
 async function runUploadBuilder(
   app: re<Fixture>,
   scenario: string,
-  options: re<{ scope?: TestScope; databasePath?: string }> = {},
+  options: re<{
+    scope?: TestScope;
+    databasePath?: string;
+    messageTexts?: string[];
+  }> = {},
 ): Promise<BuilderReport> {
   const scope = options.scope ?? app.scope;
   const originalCount =
     scenario === "hundred-originals"
       ? 100
-      : scenario === "two-originals"
+      : scenario === "two-originals" ||
+          scenario === "two-originals-lost-terminal-ack"
         ? 2
         : 1;
   const directory = mkdtempSync(
@@ -1089,6 +1117,8 @@ async function runUploadBuilder(
       mode: options.databasePath === undefined ? "prepare" : "prepare_existing",
       path: goDatabasePath,
       scope: localScope,
+      memberCount: originalCount,
+      messageTexts: options.messageTexts,
     }),
   );
   runGoFixture();
@@ -1521,6 +1551,29 @@ interface BuilderReport {
   remaining?: unknown[];
 }
 
+function runGoStoreFixture(
+  report: r<BuilderReport>,
+  request: r<Record<string, unknown>>,
+): unknown {
+  const goDirectory = join(report.fixtureDirectory, "go");
+  const requestPath = join(goDirectory, "request.json");
+  writeFileSync(requestPath, JSON.stringify(request));
+  execFileSync(
+    join(goDirectory, "localmatrix.test"),
+    ["-test.run", "^TestObservedWorkPathFixture$", "-test.count=1"],
+    {
+      cwd: goDirectory,
+      env: {
+        ...process.env,
+        OBSERVED_WORK_FIXTURE_REQUEST: requestPath,
+      },
+      stdio: "pipe",
+      timeout: 5_000,
+    },
+  );
+  return JSON.parse(readFileSync(requestPath + ".result", "utf8"));
+}
+
 const builderProgram = String.raw`
 import { mock, test } from "bun:test";
 import { execFileSync } from "node:child_process";
@@ -1563,42 +1616,6 @@ function hex(bytes) {
 async function digest(value) {
   return hex(await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
-const firstObservation = {
-  kind: "message", sequence: "1", eventId: "builder-event-1", observedAt: "2026-10-02T11:00:01.000Z",
-  source: { chat: { network: "whatsapp", accountId: context.preparation.scope.accountId,
-    conversationId: context.preparation.scope.portalId }, messageId: "builder-message-1", partId: "" },
-  senderId: "builder-sender", sourceTimestamp: "2026-10-02T11:00:00.000Z",
-  originalMessageAt: "2026-10-02T11:00:00.000Z", text: "synthetic builder upload payload",
-};
-const body = {
-  version: 2,
-  connectionId: context.preparation.connectionId,
-  connectionGeneration: context.preparation.generation,
-  chat: context.preparation.scope.network === "whatsapp"
-    ? { network: "whatsapp", accountId: context.preparation.scope.accountId,
-        conversationId: context.preparation.scope.portalId }
-    : null,
-  after: "0",
-  through: String(context.preparation.window.count),
-  observations: Array.from(
-    { length: context.preparation.window.count },
-    (_, index) => ({
-      ...firstObservation,
-      sequence: String(index + 1),
-      eventId: "builder-event-" + (index + 1),
-      source: {
-        ...firstObservation.source,
-        messageId: "builder-message-" + (index + 1),
-      },
-      observedAt: new Date(Date.parse(firstObservation.observedAt) + index * 1000).toISOString(),
-      sourceTimestamp: new Date(Date.parse(firstObservation.sourceTimestamp) + index * 500).toISOString(),
-      originalMessageAt: new Date(Date.parse(firstObservation.sourceTimestamp) + index * 500).toISOString(),
-      text: "synthetic builder upload payload " + (index + 1),
-    }),
-  ),
-};
-const bodyJson = JSON.stringify(body);
-const bodySha256 = await digest(bodyJson);
 const prep = context.preparation;
 const common = (subsetAfter) => ({
   version: 1, connectionId: prep.connectionId, generation: prep.generation,
@@ -1606,6 +1623,7 @@ const common = (subsetAfter) => ({
   windowAfter: prep.window.afterSequence, windowThrough: prep.window.throughSequence,
   windowIdentityDigest: prep.window.identityDigest, subsetAfter,
 });
+let ackFailureInjected = false;
 const native = {
   async readWhatsAppPreparationLink(connectionId, generation, accountId) {
     return JSON.stringify({
@@ -1652,7 +1670,8 @@ const native = {
     }
     writeFileSync(context.goRequestPath, JSON.stringify({
       mode: "read", path: context.goDatabasePath, scope: receivedScope,
-      generation, windowId: Number(windowId), subsetAfter: Number(subsetAfter), transport,
+      generation, windowId: Number(windowId), subsetAfter: Number(subsetAfter),
+      memberCount: context.preparation.window.count, transport,
     }));
     execFileSync(context.goTestBinary, ["-test.run", "^TestObservedWorkPathFixture$", "-test.count=1"], {
       cwd: process.env.UPLOAD_GO_CWD,
@@ -1703,7 +1722,8 @@ const native = {
   async recordPaidChatTerminal(connectionId, generation, origin, actorId, installationId, encodedLookup, encodedTerminal) {
     const lookup = JSON.parse(encodedLookup);
     const terminal = JSON.parse(encodedTerminal);
-    if (context.scenario === "lost-terminal-ack") {
+    if (context.scenario === "lost-terminal-ack" || (context.scenario === "two-originals-lost-terminal-ack" && !ackFailureInjected)) {
+      ackFailureInjected = true;
       events.push("native:terminal-ack-lost:" + lookup.batchId);
       throw new Error("Native terminal persistence interrupted");
     }
@@ -1884,6 +1904,256 @@ test("builder drives authenticated TLS and WSS upload", async () => {
 }, 30_000);
 `;
 
+test("uploads and acknowledges every same-day Go Store observation", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(app, "two-originals");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  expect(report.events).toContain("server:ready_for_body");
+  expect(report.events).toContain("server:received");
+
+  const batchEvent = report.events.find((event: r<string>) =>
+    event.startsWith("native:batch:"),
+  );
+  expect(batchEvent).toBeDefined();
+  const batchId = batchEvent?.slice("native:batch:".length) ?? "";
+  const uploadEvent = report.events.find((event: r<string>) =>
+    event.startsWith("native:upload-result:"),
+  );
+  expect(uploadEvent).toBeDefined();
+  const upload = JSON.parse(
+    uploadEvent?.slice("native:upload-result:".length) ?? "{}",
+  );
+  expect(upload.observationCount).toBe(2);
+  const body = JSON.parse(upload.bodyJson);
+  expect(body.observations).toHaveLength(2);
+  expect(
+    body.observations.map(
+      (item: r<{ source: { messageId: string }; text: string }>) => [
+        item.source.messageId,
+        item.text,
+      ],
+    ),
+  ).toEqual([
+    ["ordinary-source-message", "ordinary source message"],
+    ["ordinary-source-message-2", "ordinary source message 2"],
+  ]);
+  expect(
+    report.events.filter((event: r<string>) =>
+      event.startsWith("native:context:ids:ok:"),
+    ),
+  ).toHaveLength(2);
+  expect(report.events).toContain("native:terminal:" + batchId + ":recorded");
+  const snapshot = await app.owner
+    .selectFrom("observed_snapshots")
+    .select(["snapshot_id", "member_count"])
+    .where("batch_id", "=", batchId)
+    .executeTakeFirstOrThrow();
+  expect(snapshot.member_count).toBe(2);
+  const proofs = await app.owner
+    .selectFrom("observed_snapshot_context_proofs")
+    .select(["member_index", "snapshot_id", "work_key", "proof_digest"])
+    .where("batch_id", "=", batchId)
+    .orderBy("member_index")
+    .execute();
+  expect(proofs).toHaveLength(2);
+  expect(
+    proofs.map((proof: r<(typeof proofs)[number]>) => proof.member_index),
+  ).toEqual([0, 1]);
+  expect(
+    proofs.map((proof: r<(typeof proofs)[number]>) => proof.snapshot_id),
+  ).toEqual([snapshot.snapshot_id, snapshot.snapshot_id]);
+  expect(
+    new Set(proofs.map((proof: r<(typeof proofs)[number]>) => proof.work_key))
+      .size,
+  ).toBe(2);
+  const candidate = await app.owner
+    .selectFrom("batch_terminals")
+    .select(["candidate_id", "candidate_digest", "member_count"])
+    .where("batch_id", "=", batchId)
+    .executeTakeFirstOrThrow();
+  expect(candidate.member_count).toBe(2);
+  expect(candidate.candidate_id).toBe(
+    createHash("sha256")
+      .update("telephone.batch-terminal-candidate.v2\0")
+      .update(JSON.stringify([candidate.candidate_digest]))
+      .digest("hex"),
+  );
+  expect(app.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+    "memory_extraction_v2",
+    "replyability_v1",
+    "reply_suggestion_v1",
+    "reply_suggestion_v1",
+  ]);
+}, 120_000);
+
+test("publishes both suggestions from the final superseding memory and calendar heads", async () => {
+  const app = await fixture({
+    providerOutputText(format: string, userInput: string): string | undefined {
+      if (format !== "memory_extraction_v2") return undefined;
+      const decoded: unknown = JSON.parse(userInput);
+      if (
+        typeof decoded !== "object" ||
+        decoded === null ||
+        !("sources" in decoded) ||
+        !("memories" in decoded) ||
+        !("calendarEntries" in decoded)
+      )
+        throw new Error("Memory extraction fixture input is invalid");
+      const material = MemoryExtractionMaterial.assert({
+        completeForJob: true,
+        sources: decoded.sources,
+        memories: decoded.memories,
+        calendarEntries: decoded.calendarEntries,
+      });
+      const source = material.sources.find(
+        (item: r<(typeof material.sources)[number]>) => item.primary,
+      );
+      if (source === undefined)
+        throw new Error("Primary fixture source is missing");
+      const moved = source.normalizedText.includes("moved");
+      const content = moved
+        ? "The team meeting moved to 2026-10-13 and ends on 2026-10-14."
+        : "The team meeting is scheduled for 2026-10-12 and ends on 2026-10-13.";
+      const fromDate = moved ? "2026-10-13" : "2026-10-12";
+      const toDate = moved ? "2026-10-14" : "2026-10-13";
+      return JSON.stringify({
+        candidate: {
+          content,
+          sourceRefIds: [source.sourceRefId],
+          supersedesIds: material.memories.map(
+            (memory: r<(typeof material.memories)[number]>) => memory.id,
+          ),
+          calendar: [
+            {
+              kind: "date",
+              previousEntryId: material.calendarEntries[0]?.id ?? null,
+              fromDate,
+              toDate,
+            },
+          ],
+        },
+      });
+    },
+  });
+  const report = await runUploadBuilder(app, "two-originals", {
+    messageTexts: [
+      "The team meeting is scheduled for 2026-10-12 and ends on 2026-10-13.",
+      "The team meeting moved to 2026-10-13 and ends on 2026-10-14.",
+    ],
+  });
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  expect(app.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+    "memory_extraction_v2",
+    "replyability_v1",
+    "reply_suggestion_v1",
+    "reply_suggestion_v1",
+  ]);
+
+  const memories = await app.owner
+    .selectFrom("memory_events")
+    .select(["id", "content"])
+    .orderBy("recorded_at")
+    .execute();
+  expect(memories).toHaveLength(2);
+  const firstMemory = memories[0];
+  const secondMemory = memories[1];
+  if (firstMemory === undefined || secondMemory === undefined)
+    throw new Error("The supersession fixture did not commit both memories");
+  expect(
+    memories.map((memory: r<(typeof memories)[number]>) => memory.content),
+  ).toEqual([
+    "The team meeting is scheduled for 2026-10-12 and ends on 2026-10-13.",
+    "The team meeting moved to 2026-10-13 and ends on 2026-10-14.",
+  ]);
+  expect(
+    await app.owner.selectFrom("memory_supersessions").selectAll().execute(),
+  ).toEqual([
+    {
+      old_memory_id: firstMemory.id,
+      new_memory_id: secondMemory.id,
+    },
+  ]);
+  expect(
+    await app.owner.selectFrom("memory_active").selectAll().execute(),
+  ).toEqual([{ memory_id: secondMemory.id }]);
+  const calendar = await app.owner
+    .selectFrom("calendar_entries")
+    .select(["id", "memory_id", "previous_entry_id", "from_date", "to_date"])
+    .orderBy("recorded_at")
+    .execute();
+  expect(calendar).toHaveLength(2);
+  const firstCalendar = calendar[0];
+  const secondCalendar = calendar[1];
+  if (firstCalendar === undefined || secondCalendar === undefined)
+    throw new Error(
+      "The calendar supersession fixture did not commit both entries",
+    );
+  expect(firstCalendar.memory_id).toBe(firstMemory.id);
+  expect(secondCalendar.previous_entry_id).toBe(firstCalendar.id);
+  expect(secondCalendar).toMatchObject({
+    memory_id: secondMemory.id,
+    from_date: "2026-10-13",
+    to_date: "2026-10-14",
+  });
+
+  expect(app.providerUserInputs).toHaveLength(2);
+  expect(
+    app.providerUserInputs.map((input) => JSON.parse(input).memories),
+  ).toEqual([
+    ["The team meeting moved to 2026-10-13 and ends on 2026-10-14."],
+    ["The team meeting moved to 2026-10-13 and ends on 2026-10-14."],
+  ]);
+  expect(
+    await app.control
+      .selectFrom("group_suggestions")
+      .select("text")
+      .where("group_id", "=", app.scope.groupId)
+      .execute(),
+  ).toEqual([
+    { text: "Synthetic suggested reply" },
+    { text: "Synthetic suggested reply" },
+  ]);
+}, 120_000);
+
+test("worker shutdown during the second member extraction drains before terminal publication", async () => {
+  const secondExtraction = gate();
+  let extractionCalls = 0;
+  const app = await fixture({
+    beforeProviderRequest: async (format: string) => {
+      if (format === "memory_extraction_v2" && ++extractionCalls === 2)
+        await secondExtraction.wait();
+    },
+  });
+  const upload = runUploadBuilder(app, "two-originals");
+  await secondExtraction.entered;
+  const closing = app.closeWorker();
+  secondExtraction.release();
+  await closing;
+  const report = await upload;
+
+  expect(extractionCalls).toBe(2);
+  expect(
+    report.events.some((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toBe(false);
+  expect(
+    await app.control.selectFrom("group_suggestions").selectAll().execute(),
+  ).toEqual([]);
+}, 120_000);
+
 test("observed source event reaches the authenticated worker from the Go Store", async () => {
   const app = await fixture();
   const report = await runUploadBuilder(app, "lost-terminal-ack");
@@ -1932,7 +2202,11 @@ test("observed source event reaches the authenticated worker from the Go Store",
       Buffer.from(staged?.raw_body ?? []).toString("utf8"),
     );
     expect(body.observations).toHaveLength(1);
-    expect(body.observations[0]?.text).toBe("ordinary source message");
+    expect(
+      body.observations.map(
+        (observation: r<{ text: string }>) => observation.text,
+      ),
+    ).toEqual(["ordinary source message"]);
   } finally {
     scratch.close();
   }
@@ -1949,6 +2223,11 @@ test("observed source event reaches the authenticated worker from the Go Store",
     ),
   ).toHaveLength(1);
   expect(recovery.recoveryAgain).toEqual({ recorded: 0, pending: 0 });
+  expect(
+    recovery.events.filter((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toHaveLength(1);
   expect(app.sourceOriginalPayloads).toHaveLength(1);
   expect(app.sourceOriginalPayloads[0]).not.toContain(
     "ordinary source message",
@@ -2241,3 +2520,211 @@ test("observed source event reaches the authenticated worker from the Go Store",
       .execute(),
   ).toEqual([{ text: "Synthetic suggested reply" }]);
 }, 120_000);
+
+test("recovers a two-member historical terminal after assignment changes and preserves the next Store batch", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(app, "two-originals-lost-terminal-ack");
+  expect(report.errors).toEqual(["Native terminal persistence interrupted"]);
+  expect(report.results).toEqual([null]);
+  expect(
+    report.events.some((event) =>
+      event.startsWith("native:terminal-ack-lost:"),
+    ),
+  ).toBe(true);
+  const batchEvent = report.events.find((event: r<string>) =>
+    event.startsWith("native:batch:"),
+  );
+  const batchId = batchEvent?.slice("native:batch:".length);
+  if (batchId === undefined)
+    throw new Error("Historical Store batch is missing");
+  const candidate = await app.owner
+    .selectFrom("batch_terminals")
+    .select(["candidate_id", "candidate_digest", "member_count"])
+    .where("batch_id", "=", batchId)
+    .executeTakeFirstOrThrow();
+  expect(candidate.member_count).toBe(2);
+  expect(candidate.candidate_id).toBe(
+    createHash("sha256")
+      .update("telephone.batch-terminal-candidate.v2\0")
+      .update(JSON.stringify([candidate.candidate_digest]))
+      .digest("hex"),
+  );
+  const read = report.nativeCalls.find(
+    (call: r<BuilderReport["nativeCalls"][number]>) =>
+      call.method === "readPaidChatUpload",
+  );
+  const encodedScope = read?.args[2];
+  if (typeof encodedScope !== "object" || encodedScope === null)
+    throw new Error("Observed Go Store read context is missing");
+  const localScope = LocalPaidPreparationScope.assert(encodedScope);
+  const encodedTransport = read?.args[5];
+  if (typeof encodedTransport !== "object" || encodedTransport === null)
+    throw new Error("Observed Go Store transport is missing");
+  const transport = LocalPaidUploadTransport.assert(encodedTransport);
+  const appended = runGoStoreFixture(report, {
+    mode: "append_prepare",
+    path: report.databasePath,
+    scope: localScope,
+    messageTexts: ["next actual Store observation"],
+  });
+  if (
+    typeof appended !== "object" ||
+    appended === null ||
+    !("preparation" in appended)
+  )
+    throw new Error("Go Store did not prepare the appended observation");
+  const preparation = appended.preparation;
+  if (
+    typeof preparation !== "object" ||
+    preparation === null ||
+    !("window" in preparation)
+  )
+    throw new Error("Go Store appended window is missing");
+  const window = preparation.window;
+  if (
+    typeof window !== "object" ||
+    window === null ||
+    !("count" in window) ||
+    typeof window.count !== "number" ||
+    !("windowId" in window) ||
+    typeof window.windowId !== "string" ||
+    !("afterSequence" in window) ||
+    typeof window.afterSequence !== "string"
+  )
+    throw new Error("Go Store appended window has an invalid shape");
+  expect(window.count).toBe(1);
+  const nextReadRequest = {
+    mode: "read",
+    path: report.databasePath,
+    scope: localScope,
+    generation: String(localScope.connectionId),
+    windowId: Number(window.windowId),
+    subsetAfter: Number(window.afterSequence),
+    memberCount: 1,
+    transport,
+  };
+  const nextRead = runGoStoreFixture(report, nextReadRequest);
+  if (
+    typeof nextRead !== "object" ||
+    nextRead === null ||
+    !("upload" in nextRead)
+  )
+    throw new Error("Go Store did not read the appended window");
+  const nextUpload = nextRead.upload;
+  if (
+    typeof nextUpload !== "object" ||
+    nextUpload === null ||
+    !("batchId" in nextUpload) ||
+    typeof nextUpload.batchId !== "string" ||
+    !("bodySha256" in nextUpload) ||
+    typeof nextUpload.bodySha256 !== "string" ||
+    !("bodyJson" in nextUpload) ||
+    typeof nextUpload.bodyJson !== "string"
+  )
+    throw new Error("Go Store appended upload has an invalid shape");
+  expect(
+    JSON.parse(nextUpload.bodyJson).observations.map(
+      (item: r<{ text: string }>) => item.text,
+    ),
+  ).toEqual(["next actual Store observation"]);
+  const before = await app.control
+    .selectFrom("paid_groups")
+    .innerJoin(
+      "chat_selection_rules",
+      "chat_selection_rules.group_id",
+      "paid_groups.id",
+    )
+    .select([
+      "paid_groups.access_revision as accessRevision",
+      "chat_selection_rules.revision as ruleRevision",
+    ])
+    .where("paid_groups.id", "=", app.scope.groupId)
+    .executeTakeFirstOrThrow();
+  const removal = await app.handle(
+    new Request(
+      `${app.controlOrigin}/v1/groups/${app.scope.groupId}/selection`,
+      {
+        method: "PATCH",
+        headers: {
+          cookie: app.scope.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          operationId: `selection-${crypto.randomUUID()}`,
+          expectedRevision: before.ruleRevision,
+          remove: [app.scope.chat],
+        }),
+      },
+    ),
+  );
+  expect(removal.status).toBe(200);
+  const after = await app.control
+    .selectFrom("paid_groups")
+    .innerJoin(
+      "chat_selection_rules",
+      "chat_selection_rules.group_id",
+      "paid_groups.id",
+    )
+    .select([
+      "paid_groups.access_revision as accessRevision",
+      "chat_selection_rules.revision as ruleRevision",
+    ])
+    .where("paid_groups.id", "=", app.scope.groupId)
+    .executeTakeFirstOrThrow();
+  expect(after.accessRevision).toBeGreaterThan(before.accessRevision);
+  expect(after.ruleRevision).toBeGreaterThan(before.ruleRevision);
+  expect(
+    await app.control
+      .selectFrom("group_suggestions")
+      .select("id")
+      .where("group_id", "=", app.scope.groupId)
+      .execute(),
+  ).toEqual([]);
+  await Bun.sleep(120_500);
+  const recovery = await runUploadBuilder(app, "recover-terminals", {
+    databasePath: report.databasePath,
+  });
+  if (recovery.recovered === undefined || recovery.recoveryAgain === undefined)
+    throw new Error("The recovery fixture omitted its terminal results");
+  expect(recovery.recovered.recorded).toBe(1);
+  expect(recovery.recovered.pending).toBe(1);
+  expect(recovery.recoveryAgain.recorded).toBe(0);
+  expect(
+    recovery.events.filter((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toHaveLength(1);
+  expect(recovery.events).toContain(`native:terminal:${batchId}:recorded`);
+  const remainingBatchIds =
+    recovery.remaining?.flatMap((item) =>
+      typeof item === "object" &&
+      item !== null &&
+      "batchId" in item &&
+      typeof item.batchId === "string"
+        ? [item.batchId]
+        : [],
+    ) ?? [];
+  expect(nextUpload.batchId).not.toBe(batchId);
+  expect(remainingBatchIds).toEqual([nextUpload.batchId]);
+  const nextReadAfterAck = runGoStoreFixture(report, nextReadRequest);
+  if (
+    typeof nextReadAfterAck !== "object" ||
+    nextReadAfterAck === null ||
+    !("upload" in nextReadAfterAck)
+  )
+    throw new Error(
+      "Go Store did not retain the next batch after the historical ACK",
+    );
+  const retainedUpload = nextReadAfterAck.upload;
+  if (
+    typeof retainedUpload !== "object" ||
+    retainedUpload === null ||
+    !("batchId" in retainedUpload) ||
+    typeof retainedUpload.batchId !== "string" ||
+    !("bodySha256" in retainedUpload) ||
+    typeof retainedUpload.bodySha256 !== "string"
+  )
+    throw new Error("Go Store retained upload has an invalid shape");
+  expect(retainedUpload.batchId).toBe(nextUpload.batchId);
+  expect(retainedUpload.bodySha256).toBe(nextUpload.bodySha256);
+}, 180_000);
