@@ -4,6 +4,8 @@ Status: selected offline characterization complete; supported application send/l
 
 ## Actual gap
 
+2026-10-06 continuation: [Plan047](047-whatsapp-post-link-flow.md) records the historical public-handler proof and principal-selected A2 candidate: maintained converter/lifecycle/inbound plus direct SendMessage on the exact captured underlying client, outbox-only ACK status and trusted own-echo association. The ignored A2 race proof passes 22 tests/25 subcases; both affected Go packages pass. Complete native16/status/draft/UI adoption remains owner-gated after engineering review. This continuation preserves the route failures recorded here and does not authorize source sends or dependency patches.
+
 RecentConversation is read-only. Composer and DraftStore have no application caller; the native module has no send export. The existing ClaimSend/BeginSendDispatch store and LocalSendCommand contract are prerequisites, not a usable sender. A draft-only editor with no real sender would leave the intended first flow incomplete. Investigate the maintained public BridgeV2 route before exposing Send.
 
 ## Resolved offline work
