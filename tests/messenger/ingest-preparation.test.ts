@@ -99,6 +99,10 @@ const ingestModule = new URL(
   "../../messenger/src/data/ingest.ts",
   import.meta.url,
 ).href;
+const connectorContractsModule = new URL(
+  "../../packages/contracts/src/connector.ts",
+  import.meta.url,
+).href;
 const secureStoreModule = realpathSync(
   join(
     repository,
@@ -397,10 +401,12 @@ const cryptoSpecifier = process.env.PREP_CRYPTO_MODULE!;
 const expoSpecifier = process.env.PREP_EXPO_MODULE!;
 const expoFetchSpecifier = process.env.PREP_EXPO_FETCH_MODULE!;
 const ingestSpecifier = process.env.PREP_INGEST_MODULE!;
+const connectorContractsSpecifier = process.env.PREP_CONNECTOR_CONTRACTS_MODULE!;
 const events: string[] = [];
 const nativeCalls: Array<{ method: string; args: unknown[] }> = [];
 let result: unknown = null;
 let error: string | null = null;
+const uploadEvidence: { sent: string[]; fetchPaths: string[] } = { sent: [], fetchPaths: [] };
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -468,9 +474,21 @@ const native = {
     const returnedScope = { ...scope };
     if (context.scenario === "native-scope-mismatch") returnedScope.actorId = "foreign-actor";
     const through = expected === "0" ? "3" : String(Number(expected) + 3);
+    const continuation = context.scenario === "continuation-pending"
+      ? { kind: "blocked", subsetAfter: expected, reason: "pending_receipt", unresolvedReceipts: true }
+      : context.scenario === "continuation-source-changed"
+        ? { kind: "blocked", subsetAfter: expected, reason: "source_changed", unresolvedReceipts: true }
+        : context.scenario === "continuation-complete"
+          ? { kind: "complete", unresolvedReceipts: true }
+          : context.scenario === "continuation-invalid-boundary"
+            ? { kind: "ready", subsetAfter: String(Number(through) + 1), unresolvedReceipts: false }
+            : context.scenario === "continuation-invalid-blocked"
+              ? { kind: "blocked", subsetAfter: expected, reason: "pending_receipt", unresolvedReceipts: false }
+              : { kind: "ready", subsetAfter: context.scenario === "continuation-ready" ? "1" : expected, unresolvedReceipts: context.scenario === "continuation-ready" };
     const output = {
       version: 1, kind: "prepared", connectionId, generation,
       scope: returnedScope, scopeId: "1", cursorSequence: through,
+      continuation,
       window: {
         windowId: "1", afterSequence: expected, throughSequence: through,
         count: 3, identityDigest: "a".repeat(64), selected: 2, deferred: 1,
@@ -478,6 +496,21 @@ const native = {
     };
     writeFileSync(nativePath, JSON.stringify(output));
     return JSON.stringify(output);
+  },
+  async readPaidChatUpload(connectionId: string, generation: string, encodedScope: string, windowId: string, subsetAfter: string, encodedTransport: string): Promise<string> {
+    const scope = JSON.parse(encodedScope) as Record<string, unknown>;
+    const transport = JSON.parse(encodedTransport) as Record<string, unknown>;
+    nativeCalls.push({ method: "readPaidChatUpload", args: [connectionId, generation, scope, windowId, subsetAfter, transport] });
+    return JSON.stringify({
+      version: 1, connectionId, generation, scope,
+      scopeId: "1", windowId, windowAfter: "0", windowThrough: "3",
+      windowIdentityDigest: "a".repeat(64), subsetAfter,
+      kind: "saved_upload_unresolved",
+      reason: context.scenario === "upload-unresolved-source-changed" ? "source_changed" : "pending_receipt",
+    });
+  },
+  async recordPaidChatUploadResult(...args: unknown[]): Promise<void> {
+    nativeCalls.push({ method: "recordPaidChatUploadResult", args });
   },
 };
 
@@ -488,7 +521,8 @@ mock.module(expoFetchSpecifier, () => ({
   fetch: (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
     globalThis.fetch(input, init),
 }));
-const { preparePaidChat } = await import(ingestSpecifier);
+const { preparePaidChat, uploadPaidChat } = await import(ingestSpecifier);
+const { LocalPaidPreparationResult } = await import(connectorContractsSpecifier);
 
 test("real composition scenario", async () => {
   const current = {
@@ -605,6 +639,82 @@ test("real composition scenario", async () => {
   }
   globalThis.fetch = fetcher;
 
+  if (context.scenario.startsWith("upload-unresolved-")) {
+    const preparation = LocalPaidPreparationResult.assert(JSON.parse(readFileSync(nativePath, "utf8")));
+    if (preparation.kind === "empty") throw new Error("Missing prepared native window");
+    const local = preparation.scope;
+    const ingestScope = {
+      actorId: local.actorId,
+      sessionId: context.sessionId,
+      registrationId: local.registrationId,
+      sourceLinkId: local.sourceLinkId,
+      ownerConnectionId: local.ownerConnectionId,
+      connectionId: local.connectionId,
+      connectionGeneration: preparation.generation,
+      linkEpoch: local.linkEpoch,
+      groupId: local.groupId,
+      chat: { network: "whatsapp", accountId: local.accountId, conversationId: local.portalId },
+      accessRevision: local.accessRevision,
+      ruleRevision: local.ruleRevision,
+      assignmentId: local.assignmentId,
+      assignmentEpoch: local.assignmentEpoch,
+    };
+    const resource = { slotId: "slot-a", workerId: "worker-a", machineId: "machine-a", volumeId: "volume-a", resourceGeneration: 1 };
+    const reservationUntil = new Date(Date.now() + 60_000).toISOString();
+    const reservation = {
+      kind: "reserved", scope: ingestScope, resource, reservationId: "reservation-a",
+      reservationUntil, workerFence: 3, workerURL: "wss://worker.example.test/upload",
+    };
+    const ticket = {
+      ...reservation, kind: "ticket", grantId: "grant-a", ticket: "a".repeat(64),
+      ticketUntil: new Date(Date.now() + 30_000).toISOString(),
+    };
+    const fetchPaths: string[] = [];
+    globalThis.fetch = Object.assign(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(String(input));
+      fetchPaths.push(url.pathname);
+      if (url.pathname === "/v1/me") return Response.json({ id: context.actorId, name: "Actor", email: "owner@example.test" });
+      if (url.pathname === "/v1/ingest/reservations") return Response.json(reservation);
+      if (url.pathname === "/v1/ingest/tickets") return Response.json(ticket);
+      if (url.pathname === "/v1/ingest/context-tickets") return Response.json({ kind: "not_authorized" }, { status: 403 });
+      throw new Error("Unexpected upload control request: " + url.pathname);
+    }, { preconnect: fetcher.preconnect });
+    class UploadSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string, _protocols: undefined, _options: { headers: Record<string, string> }) {
+        queueMicrotask(() => {
+          this.readyState = UploadSocket.OPEN;
+          this.emit({ kind: "connected", grant: {
+            scope: ingestScope, resource, reservationId: "reservation-a", reservationUntil,
+            workerFence: 3, grantId: "grant-a", socketId: "socket-a",
+            socketUntil: new Date(Date.now() + 30_000).toISOString(),
+          } });
+        });
+      }
+      emit(frame: unknown): void { this.onmessage?.({ data: JSON.stringify(frame) }); }
+      send(encoded: string): void {
+        uploadEvidence.sent.push(encoded);
+        const frame = JSON.parse(encoded) as { kind: string };
+        if (frame.kind === "lease") queueMicrotask(() => this.emit({ kind: "lease", lease: { leaseId: "lease-a", generation: 1, remainingMs: 25_000 } }));
+      }
+      close(): void { this.readyState = 3; this.onclose?.(); }
+    }
+    globalThis.WebSocket = UploadSocket as unknown as typeof WebSocket;
+    const controller = new AbortController();
+    const upload = await uploadPaidChat(
+      { getCookie: async () => context.cookie },
+      { sessionId: context.sessionId, preparation, subsetAfter: "0" },
+      { current: null },
+      controller.signal,
+      () => true,
+    );
+    result = { preparation, upload, evidence: { sent: uploadEvidence.sent, fetchPaths, nativeMethods: nativeCalls.map((call) => call.method) } };
+  }
+
   if (context.scenario === "success") {
     expect(error).toBeNull();
     expect(result).toMatchObject({ kind: "prepared", scope: { groupId: context.groupId }, cursorSequence: "3" });
@@ -671,6 +781,7 @@ async function runWorker(
           PREP_EXPO_MODULE: expoModule,
           PREP_EXPO_FETCH_MODULE: expoFetchModule,
           PREP_INGEST_MODULE: ingestModule,
+          PREP_CONNECTOR_CONTRACTS_MODULE: connectorContractsModule,
         },
         stdout: "inherit",
         stderr: "inherit",
@@ -789,6 +900,119 @@ test("paid-chat preparation composes native lineage and snapshots mutable inputs
     expect(
       (mutatedInput.nativeCalls[1]?.args[2] as Record<string, unknown>).groupId,
     ).toBe(owner.groupId);
+  }));
+
+test("paid-chat preparation restores native continuation across remount and validates its boundary", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
+    const firstMount = await runWorker(app, owner, "continuation-ready");
+    const remount = await runWorker(app, owner, "continuation-ready");
+    expect(firstMount.error).toBeNull();
+    expect(remount.error).toBeNull();
+    expect(firstMount.result).toMatchObject({
+      kind: "prepared",
+      cursorSequence: "3",
+      window: { afterSequence: "0", throughSequence: "3" },
+      continuation: {
+        kind: "ready",
+        subsetAfter: "1",
+        unresolvedReceipts: true,
+      },
+    });
+    expect(remount.result).toMatchObject({
+      kind: "prepared",
+      cursorSequence: "3",
+      window: { afterSequence: "0", throughSequence: "3" },
+      continuation: {
+        kind: "ready",
+        subsetAfter: "1",
+        unresolvedReceipts: true,
+      },
+    });
+    expect(remount.nativeCalls[1]?.args[3]).toBe("0");
+    const firstContinuation = (firstMount.result as { continuation: unknown })
+      .continuation;
+    expect(remount.result).toMatchObject({
+      window: { afterSequence: "0", throughSequence: "3" },
+      continuation: firstContinuation,
+    });
+
+    for (const scenario of [
+      "continuation-pending",
+      "continuation-source-changed",
+    ]) {
+      const report = await runWorker(app, owner, scenario);
+      expect(report.error).toBeNull();
+      expect(report.result).toMatchObject({
+        continuation: {
+          kind: "blocked",
+          subsetAfter: "0",
+          reason:
+            scenario === "continuation-pending"
+              ? "pending_receipt"
+              : "source_changed",
+          unresolvedReceipts: true,
+        },
+      });
+    }
+
+    const complete = await runWorker(app, owner, "continuation-complete");
+    expect(complete.error).toBeNull();
+    expect(complete.result).toMatchObject({
+      continuation: { kind: "complete", unresolvedReceipts: true },
+    });
+    expect(JSON.stringify(complete.result)).not.toContain("subsetAfter");
+
+    for (const scenario of [
+      "continuation-invalid-boundary",
+      "continuation-invalid-blocked",
+    ]) {
+      const report = await runWorker(app, owner, scenario);
+      expect(report.result).toBeNull();
+      expect(report.error).not.toBeNull();
+    }
+  }));
+
+test("saved upload races return their reason before declaration, body, or provider work", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
+    for (const [scenario, reason] of [
+      ["upload-unresolved-pending", "pending_receipt"],
+      ["upload-unresolved-source-changed", "source_changed"],
+    ] as const) {
+      const report = await runWorker(app, owner, scenario);
+      expect(report.error).toBeNull();
+      expect(report.result).toMatchObject({
+        upload: { kind: "saved_upload_unresolved", reason },
+      });
+      const reportValue = report.result as {
+        evidence: {
+          sent: string[];
+          fetchPaths: string[];
+          nativeMethods: string[];
+        };
+      };
+      expect(
+        reportValue.evidence.sent.map(
+          (encoded) => (JSON.parse(encoded) as { kind: string }).kind,
+        ),
+      ).toEqual(["lease"]);
+      expect(reportValue.evidence.fetchPaths.sort()).toEqual([
+        "/v1/ingest/context-tickets",
+        "/v1/ingest/reservations",
+        "/v1/ingest/tickets",
+        "/v1/me",
+      ]);
+      expect(reportValue.evidence.nativeMethods).toContain(
+        "readPaidChatUpload",
+      );
+      expect(reportValue.evidence.nativeMethods).not.toContain(
+        "recordPaidChatUploadResult",
+      );
+      expect(reportValue.evidence.nativeMethods).not.toContain(
+        "recordPaidChatTerminal",
+      );
+    }
   }));
 
 test("paid-chat preparation stops on failed identity, storage, native, and group checks", async () =>

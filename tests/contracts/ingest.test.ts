@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   IngestReceipt,
+  IngestServerFrame,
   MAX_UPLOAD_BATCH_BYTES,
   UploadBinding,
   UploadObservationBody,
@@ -482,4 +483,32 @@ test("receipts distinguish scratch acknowledgement from durable commit", () => {
       batchId: "batch-1",
     }),
   ).toBe(true);
+});
+
+test("terminal ready frames carry only exact batch and body digest correlation", () => {
+  const hint: typeof IngestServerFrame.infer = {
+    kind: "terminal_ready",
+    batchId: "batch opaque/α",
+    bodySha256: "0123456789abcdef".repeat(4),
+  };
+
+  expect(IngestServerFrame.allows(hint)).toBe(true);
+  const parsed = IngestServerFrame.assert(hint);
+  expect(parsed).toEqual(hint);
+
+  for (const invalid of [
+    { ...hint, batchId: "" },
+    { ...hint, batchId: "x".repeat(257) },
+    { ...hint, batchId: undefined },
+    { ...hint, bodySha256: "0".repeat(63) },
+    { ...hint, bodySha256: "A".repeat(64) },
+    { ...hint, bodySha256: "g".repeat(64) },
+    { ...hint, bodySha256: undefined },
+    { ...hint, rawText: "private message text" },
+    { ...hint, body: { text: "private message text" } },
+    { ...hint, receiptId: "durable-receipt" },
+    { ...hint, unknown: "extra field" },
+  ]) {
+    expect(IngestServerFrame.allows(invalid)).toBe(false);
+  }
 });

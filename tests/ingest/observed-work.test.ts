@@ -10,6 +10,7 @@ import {
   UploadObservationBody,
 } from "@telephone/contracts/ingest";
 import {
+  AcceptedPaidChatTerminal,
   ObservedAttemptResult,
   ObservedClassificationResult,
   ObservedEffectResult,
@@ -144,6 +145,21 @@ const manifest = RecordReceivedManifest.assert({
     observationCount: 1,
   },
   members: [receivedMember],
+});
+const acceptedTerminal = AcceptedPaidChatTerminal.assert({
+  version: 1,
+  kind: "committed",
+  disposition: "complete_for_job",
+  historyCoverage: "local_partial",
+  lookupDigest: "6".repeat(64),
+  bindingDigest: "7".repeat(64),
+  observationCount: 1,
+  memberDigest: "8".repeat(64),
+  candidateId: "9".repeat(64),
+  candidateDigest: "a".repeat(64),
+  acceptanceId: "b".repeat(64),
+  acceptanceDigest: "c".repeat(64),
+  acceptedAt: "2026-10-02T05:02:00.000Z",
 });
 const job: ObservedWorkerJob = {
   manifest,
@@ -319,6 +335,8 @@ type HarnessOptions = {
     | "suggestion_lost_ack";
   reserveGate?: () => Promise<void>;
   reserveEntered?: () => void;
+  finalization?: "member_committed" | "accepted_terminal";
+  expireDuringFinalize?: boolean;
 };
 
 function groupMaterial(
@@ -566,6 +584,8 @@ function harness(options: r<HarnessOptions> = {}) {
       });
     }
     if (step.kind === "finalize") {
+      if (options.expireDuringFinalize) current = false;
+      if (options.finalization === "accepted_terminal") return acceptedTerminal;
       const memberIndex = step.memberIndex;
       return {
         kind: "member_committed",
@@ -694,6 +714,44 @@ test("reserves each provider effect before dispatch and settles known usage befo
     text: "Sounds good!",
   });
   expect(h.providerTasks.size).toBe(0);
+});
+
+test("returns the exact accepted terminal produced by the durable finalize RPC", async () => {
+  const h = harness({ finalization: "accepted_terminal" });
+  const result = await h.process();
+  expect(result).toEqual(acceptedTerminal);
+  expect(result).toMatchObject({
+    kind: "committed",
+    disposition: "complete_for_job",
+    historyCoverage: "local_partial",
+    observationCount: 1,
+  });
+  expect(h.steps.at(-1)).toMatchObject({ kind: "finalize" });
+});
+
+test("returns null for member-only and unfinished finalization results", async () => {
+  const memberOnly = harness();
+  expect(await memberOnly.process()).toBeNull();
+  expect(memberOnly.steps.at(-1)).toMatchObject({ kind: "finalize" });
+
+  const unfinished = harness({
+    sealedKind: "reused_complete",
+    classification: "classified",
+    suggestion: "existing_pending",
+  });
+  expect(await unfinished.process()).toBeNull();
+  expect(
+    unfinished.steps.some((step: r<WorkStep>) => step.kind === "finalize"),
+  ).toBe(false);
+});
+
+test("returns null when current ownership expires during terminal finalization", async () => {
+  const h = harness({
+    finalization: "accepted_terminal",
+    expireDuringFinalize: true,
+  });
+  expect(await h.process()).toBeNull();
+  expect(h.steps.at(-1)).toMatchObject({ kind: "finalize" });
 });
 
 test("prepares every same-day member before publishing any group suggestion", async () => {

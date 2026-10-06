@@ -17,7 +17,7 @@ Status: OpenAI, Luna preference and private-test retention are confirmed by C81â
 
 ## First integration plan
 
-1. Verify the actual account's exact model access and supported request shape with a bounded synthetic call after coordinating the shared allowance. Record access failure as a gate; do not fall back silently.
+1. Verify the actual account's exact model access and supported request shape with a bounded synthetic call coordinated by the execution owner. Record access failure as a gate; do not fall back silently.
 2. Review a concrete OpenAI Responses adapter within the existing package layout before application code. Use foreground requests with explicit `store: false`, bounded input/output, deadlines, tool turns and retries. Reuse ArkType/domain validation; no provider registry or new broker. SDK versus direct HTTP is an implementation choice requiring current Bun/type evidence.
 3. Exercise synthetic English/Chinese/Malay memory, replyability and suggestion fixtures. Reject invented citations, unauthorized tool scope, malformed/refused/incomplete output and stale source/access revisions. Start with the private suggestion context and cache kernels; no new public route follows automatically.
 4. Record request/model/prompt/effort versions, usage, latency and conservative billed-cost estimates. One execution owner maintains the shared spend total; uncertain/failed requests keep a budget reservation until reconciled. Do not rely on prepaid balance alone as an application spending cap.

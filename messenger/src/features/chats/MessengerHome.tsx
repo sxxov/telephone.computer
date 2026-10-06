@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   GlassView,
   isGlassEffectAPIAvailable,
@@ -24,6 +31,7 @@ import type {
 
 import {
   readRecentConnectorEvents,
+  preparePaidChatWindow,
   subscribeConnectorChanges,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
@@ -166,7 +174,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     scope: string;
     status: string;
     cursor: string;
-    hasWindow: boolean;
+    canAdvance: boolean;
     result: Exclude<LocalPaidPreparationResult, { kind: "empty" }> | null;
     subsetAfter: string | null;
     suggestionBinding?: {
@@ -177,6 +185,23 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       target: SourceMessageRef | null;
     };
   } | null>(null);
+
+  const [suggestionRead, setSuggestionRead] = useState<{
+    scope: string;
+    value: LocalPaidPreparationResult["scope"];
+  } | null>(null);
+
+  const suggestionClosing = useRef<Promise<void> | null>(null);
+  const readSuggestionClosing = useCallback(
+    () => suggestionClosing.current,
+    [],
+  );
+  const recordSuggestionClosing = useCallback(
+    (task: r<Promise<void>>): void => {
+      suggestionClosing.current = task;
+    },
+    [],
+  );
 
   const paidIdentity =
     props.paid === null
@@ -302,6 +327,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     preparationInFlight.current = null;
     setPreparing(false);
     setPreparation(null);
+    setSuggestionRead(null);
     uploadRecovery.current = null;
     return () => {
       preparationRun.current++;
@@ -589,6 +615,12 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       preparationInFlight.current !== null
     )
       return;
+    if (
+      preparation?.scope === preparationScope &&
+      preparation.result !== null &&
+      !preparation.canAdvance
+    )
+      return;
     const run = ++preparationRun.current;
     const expectedScope = preparationScope;
     const expectedAfterSequence =
@@ -598,10 +630,12 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     preparationInFlight.current = run;
     setPreparing(true);
     setPreparation({
+      ...(preparation?.scope === expectedScope ? preparation : {}),
       scope: expectedScope,
       status: "Preparing local observations…",
       cursor: expectedAfterSequence,
-      hasWindow: expectedAfterSequence !== "0",
+      canAdvance:
+        preparation?.scope === expectedScope ? preparation.canAdvance : false,
       result: preparation?.scope === expectedScope ? preparation.result : null,
       subsetAfter:
         preparation?.scope === expectedScope ? preparation.subsetAfter : null,
@@ -611,6 +645,36 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       preparationScopeRef.current === expectedScope &&
       !controller.signal.aborted;
     try {
+      if (preparation?.scope === expectedScope && preparation.result !== null) {
+        const refreshed = await preparePaidChatWindow(
+          row.account.connection,
+          preparation.result.scope,
+          preparation.result.window.afterSequence,
+        );
+        if (!isCurrent()) return;
+        if (refreshed.kind === "empty")
+          throw new Error("Saved preparation window unavailable");
+        const tail =
+          refreshed.continuation.kind === "ready" &&
+          preparation.result.continuation.kind === "ready" &&
+          refreshed.continuation.subsetAfter === preparation.subsetAfter &&
+          preparation.canAdvance;
+        if (refreshed.continuation.kind !== "complete" && !tail) {
+          setPreparation({
+            ...preparation,
+            result: refreshed,
+            cursor: refreshed.window.throughSequence,
+            canAdvance: false,
+            subsetAfter:
+              refreshed.continuation.kind === "ready"
+                ? refreshed.continuation.subsetAfter
+                : null,
+            status:
+              "This window has pending or changed source coverage. Complete or recover it before advancing.",
+          });
+          return;
+        }
+      }
       const result = await preparePaidChat(
         identity.client,
         {
@@ -629,32 +693,60 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         isCurrent,
       );
       if (!isCurrent()) return;
+      setSuggestionRead({ scope: expectedScope, value: result.scope });
       const counts =
         result.kind === "empty"
           ? "No new local observations."
-          : `${result.window.selected} selected candidates · ${result.window.deferred} deferred.`;
+          : `${result.window.selected} preparation candidates · ${result.window.deferred} preparation deferrals. ${result.continuation.kind === "blocked" ? (result.continuation.reason === "source_changed" ? "Saved coverage changed; new upload is blocked." : "Recover the pending completion receipt before uploading.") : result.continuation.kind === "complete" ? "This window traversal is complete; local history coverage remains partial." : "The next subset is ready."}${result.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`;
       setPreparation({
         scope: expectedScope,
         status: `Saved preparation on this device. Upload the prepared subset to request AI processing. ${counts}`,
-        cursor: result.cursorSequence,
-        hasWindow: result.kind !== "empty",
+        cursor:
+          result.kind === "empty"
+            ? result.cursorSequence
+            : result.window.throughSequence,
+        canAdvance:
+          result.kind !== "empty" && result.continuation.kind === "complete",
         result: result.kind === "empty" ? null : result,
         subsetAfter:
-          result.kind === "empty" ? null : result.window.afterSequence,
+          result.kind !== "empty" && result.continuation.kind === "ready"
+            ? result.continuation.subsetAfter
+            : null,
       });
     } catch {
+      if (!isCurrent()) return;
+      let refreshed =
+        preparation?.scope === expectedScope ? preparation.result : null;
+      let coverageChecked = false;
+      if (refreshed !== null) {
+        try {
+          const current = await preparePaidChatWindow(
+            row.account.connection,
+            refreshed.scope,
+            refreshed.window.afterSequence,
+          );
+          if (!isCurrent()) return;
+          if (current.kind !== "empty") {
+            refreshed = current;
+            coverageChecked = true;
+          }
+        } catch {
+          // Keep the saved window while its current coverage is unavailable.
+        }
+      }
       if (isCurrent())
         setPreparation({
+          ...(preparation?.scope === expectedScope ? preparation : {}),
           scope: expectedScope,
           status:
-            "Preparation unavailable; check account and group access, then retry.",
-          cursor: expectedAfterSequence,
-          hasWindow: expectedAfterSequence !== "0",
-          result:
-            preparation?.scope === expectedScope ? preparation.result : null,
+            "Could not advance. Review current source coverage and group access before retrying.",
+          cursor: refreshed?.window.throughSequence ?? expectedAfterSequence,
+          canAdvance:
+            coverageChecked && refreshed?.continuation.kind === "complete",
+          result: refreshed,
           subsetAfter:
-            preparation?.scope === expectedScope
-              ? preparation.subsetAfter
+            coverageChecked && refreshed?.continuation.kind === "ready"
+              ? refreshed.continuation.subsetAfter
               : null,
         });
     } finally {
@@ -703,7 +795,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             scope: expectedScope,
             status: "",
             cursor: "0",
-            hasWindow: false,
+            canAdvance: false,
             result: null,
             subsetAfter: null,
           };
@@ -721,11 +813,30 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         controller.signal,
         isCurrent,
       );
-      if (isCurrent())
-        setPreparation({
-          ...prior,
-          status: `Recorded ${result.recorded} completion receipts. ${result.pending} checked uploads remain pending.`,
-        });
+      if (!isCurrent()) return;
+      const refreshed =
+        prior.result === null
+          ? null
+          : await preparePaidChatWindow(
+              row.account.connection,
+              prior.result.scope,
+              prior.result.window.afterSequence,
+            );
+      if (!isCurrent()) return;
+      if (refreshed?.kind === "empty")
+        throw new Error("Saved preparation window unavailable");
+      setPreparation({
+        ...prior,
+        result: refreshed,
+        cursor:
+          refreshed === null ? prior.cursor : refreshed.window.throughSequence,
+        canAdvance: refreshed?.continuation.kind === "complete",
+        subsetAfter:
+          refreshed?.continuation.kind === "ready"
+            ? refreshed.continuation.subsetAfter
+            : null,
+        status: `Recorded ${result.recorded} completion receipts. ${result.pending} checked uploads remain pending.${refreshed?.continuation.kind === "blocked" ? " Saved coverage blocks further upload." : ""}`,
+      });
     } catch {
       if (isCurrent())
         setPreparation({
@@ -776,6 +887,23 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         isCurrent,
       );
       if (!isCurrent()) return;
+      let refreshed = prepared.result;
+      if (
+        result.kind === "committed" ||
+        result.kind === "empty" ||
+        result.kind === "unreplayable" ||
+        result.kind === "saved_upload_unresolved"
+      ) {
+        const current = await preparePaidChatWindow(
+          row.account.connection,
+          prepared.result.scope,
+          prepared.result.window.afterSequence,
+        );
+        if (!isCurrent()) return;
+        if (current.kind === "empty")
+          throw new Error("Saved preparation window unavailable");
+        refreshed = current;
+      }
       let status: string;
       if (result.kind === "committed")
         status = `AI processing complete for this subset. ${result.pending} pending · ${result.deferred} deferred.`;
@@ -784,6 +912,11 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           "Upload received; AI processing is pending. Saved upload still needs its completion receipt.";
       else if (result.kind === "empty")
         status = `No eligible upload subset. ${result.pending} pending · ${result.deferred} deferred.`;
+      else if (result.kind === "saved_upload_unresolved")
+        status =
+          result.reason === "source_changed"
+            ? "Saved source coverage changed; further upload is blocked."
+            : "A saved upload needs its completion receipt before further upload.";
       else if (result.kind === "unreplayable")
         status = `Saved upload cannot be replayed after a source change. ${result.pending} pending · ${result.deferred} deferred.`;
       else if (result.kind === "ingest_pool_exhausted")
@@ -797,7 +930,14 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           "Upload unavailable; check account and group access, then retry.";
       setPreparation({
         ...prepared,
-        status,
+        result: refreshed,
+        cursor: refreshed.window.throughSequence,
+        canAdvance:
+          refreshed.continuation.kind === "complete" ||
+          (result.kind === "empty" &&
+            refreshed.continuation.kind === "ready" &&
+            refreshed.continuation.subsetAfter === prepared.subsetAfter),
+        status: `${status}${refreshed.continuation.kind === "blocked" ? " Saved coverage blocks further upload." : ""}${refreshed.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`,
         ...(result.kind === "received" || result.kind === "committed"
           ? {
               suggestionBinding: {
@@ -810,13 +950,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             }
           : {}),
         subsetAfter:
-          result.kind === "committed"
-            ? result.pending > 0
-              ? result.subsetThrough
-              : null
-            : result.kind === "empty"
-              ? null
-              : prepared.subsetAfter,
+          refreshed.continuation.kind === "ready"
+            ? refreshed.continuation.subsetAfter
+            : null,
       });
     } catch {
       if (isCurrent())
@@ -1690,11 +1826,11 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             chat={selectedRow.chat}
             page={selectedRow.page}
             drafts={props.drafts}
+            suggestionClosing={readSuggestionClosing}
+            onSuggestionClosing={recordSuggestionClosing}
             {...(props.paid !== null &&
             selectedPaidGroup?.status === "active" &&
-            preparation?.scope === preparationScope &&
-            preparation.result !== null &&
-            preparation.suggestionBinding?.target != null
+            suggestionRead?.scope === preparationScope
               ? {
                   suggestion: {
                     client: props.paid.client,
@@ -1703,13 +1839,21 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                     sessionId: props.paid.sessionId,
                     groupId: selectedPaidGroup.id,
                     accessRevision: selectedPaidGroup.access_revision,
-                    ownerConnectionId:
-                      preparation.result.scope.ownerConnectionId,
-                    source: preparation.suggestionBinding.target,
-                    batchId: preparation.suggestionBinding.batchId,
-                    bodySha256: preparation.suggestionBinding.bodySha256,
-                    subsetAfter: preparation.suggestionBinding.subsetAfter,
-                    subsetThrough: preparation.suggestionBinding.subsetThrough,
+                    ruleRevision: suggestionRead.value.ruleRevision,
+                    assignmentId: suggestionRead.value.assignmentId,
+                    assignmentEpoch: suggestionRead.value.assignmentEpoch,
+                    ownerConnectionId: suggestionRead.value.ownerConnectionId,
+                    uploadSeed:
+                      preparation?.scope === preparationScope &&
+                      preparation.suggestionBinding?.target != null
+                        ? {
+                            id: JSON.stringify([
+                              preparation.suggestionBinding.batchId,
+                              preparation.suggestionBinding.bodySha256,
+                            ]),
+                            source: preparation.suggestionBinding.target,
+                          }
+                        : null,
                   },
                 }
               : {})}
@@ -1739,7 +1883,11 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                         : "",
                     next:
                       preparation?.scope === preparationScope &&
-                      preparation.hasWindow,
+                      preparation.result !== null,
+                    canPrepare:
+                      preparation?.scope !== preparationScope ||
+                      preparation.result === null ||
+                      preparation.canAdvance,
                     onPrepare: () => void prepareConversation(selectedRow),
                     upload:
                       preparation?.scope === preparationScope &&

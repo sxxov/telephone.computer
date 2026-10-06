@@ -3,7 +3,12 @@ import "./expo-fetch-mock.js";
 import { expect, mock, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-import type { LocalConnection } from "../../packages/contracts/src/connector.js";
+import type {
+  LocalConnection,
+  LocalPaidPreparationResult,
+  LocalPaidUploadResult,
+  LocalPaidUploadTransport,
+} from "../../packages/contracts/src/connector.js";
 import { ReadCommonSuggestion } from "../../packages/contracts/src/observed-work.js";
 import type {
   AcceptedPaidChatTerminal,
@@ -21,14 +26,41 @@ type NativeRecordArgs = [
   string,
   string,
 ];
+type NativeUploadArgs = [string, string, string, string, string, string];
 const nativeState: {
   listArgs: NativeListArgs[];
   listRaw: string;
   recordArgs: NativeRecordArgs[];
-} = { listArgs: [], listRaw: "[]", recordArgs: [] };
+  uploadArgs: NativeUploadArgs[];
+  uploadRaw: string;
+} = {
+  listArgs: [],
+  listRaw: "[]",
+  recordArgs: [],
+  uploadArgs: [],
+  uploadRaw: "{}",
+};
 
 mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
+    async readPaidChatUpload(
+      connectionId: r<string>,
+      generation: r<string>,
+      encodedScope: r<string>,
+      windowId: r<string>,
+      subsetAfter: r<string>,
+      encodedTransport: r<string>,
+    ): Promise<string> {
+      nativeState.uploadArgs.push([
+        connectionId,
+        generation,
+        encodedScope,
+        windowId,
+        subsetAfter,
+        encodedTransport,
+      ]);
+      return nativeState.uploadRaw;
+    },
     async listPendingPaidChatTerminals(
       connectionId: r<string>,
       generation: r<string>,
@@ -74,6 +106,8 @@ mock.module("../../messenger/modules/connector-runtime", () => ({
 }));
 
 const { listPendingPaidChatTerminals, recordPaidChatTerminal } =
+  await import("../../messenger/src/connectors/runtime.js");
+const { readPaidChatUpload } =
   await import("../../messenger/src/connectors/runtime.js");
 const { lookupIngestTerminal, readCommonSuggestion } =
   await import("../../messenger/src/data/control.js");
@@ -129,7 +163,126 @@ function resetNative(raw: string): void {
   nativeState.listArgs = [];
   nativeState.listRaw = raw;
   nativeState.recordArgs = [];
+  nativeState.uploadArgs = [];
+  nativeState.uploadRaw = raw;
 }
+
+const preparation: Exclude<LocalPaidPreparationResult, { kind: "empty" }> = {
+  version: 1,
+  kind: "prepared",
+  connectionId: connection.connectionId,
+  generation: connection.generation,
+  scope: {
+    version: 1,
+    controlOrigin: scope.controlOrigin,
+    actorId: scope.actorId,
+    installationId: scope.installationId,
+    registrationId: "registration-a",
+    sourceLinkId: "source-link-a",
+    ownerConnectionId: "owner-connection-a",
+    connectionId: connection.connectionId,
+    network: "whatsapp",
+    accountId: "account-a",
+    linkEpoch,
+    groupId: "group-a",
+    portalId: "chat-a",
+    accessRevision: 1,
+    ruleRevision: 1,
+    selectionMode: "explicit",
+    assignmentId: "assignment-a",
+    assignmentEpoch: 1,
+  },
+  scopeId: "1",
+  cursorSequence: "3",
+  continuation: { kind: "ready", subsetAfter: "0", unresolvedReceipts: false },
+  window: {
+    windowId: "1",
+    afterSequence: "0",
+    throughSequence: "3",
+    count: 3,
+    identityDigest: hex,
+    selected: 2,
+    deferred: 1,
+  },
+};
+
+const uploadTransport: LocalPaidUploadTransport = {
+  version: 1,
+  sessionId: "session-a",
+  reservationId: "reservation-a",
+  grantId: "grant-a",
+  socketId: "socket-a",
+  leaseId: "lease-a",
+  leaseGeneration: 1,
+  workerFence: 3,
+};
+
+test("saved upload unresolved returns only its exact pending or changed-source reason", async () => {
+  const base = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    scope: preparation.scope,
+    scopeId: "1",
+    windowId: "1",
+    windowAfter: "0",
+    windowThrough: "3",
+    windowIdentityDigest: hex,
+    subsetAfter: "0",
+    kind: "saved_upload_unresolved",
+  } as const;
+  for (const reason of ["pending_receipt", "source_changed"] as const) {
+    const expected = {
+      ...base,
+      reason,
+    } satisfies Extract<
+      LocalPaidUploadResult,
+      { kind: "saved_upload_unresolved" }
+    >;
+    resetNative(JSON.stringify(expected));
+    const result = await readPaidChatUpload(
+      connection,
+      preparation,
+      "0",
+      uploadTransport,
+    );
+    expect(result).toEqual(expected);
+    expect(Object.keys(result).sort()).toEqual([
+      "connectionId",
+      "generation",
+      "kind",
+      "reason",
+      "scope",
+      "scopeId",
+      "subsetAfter",
+      "version",
+      "windowAfter",
+      "windowId",
+      "windowIdentityDigest",
+      "windowThrough",
+    ]);
+    expect(nativeState.uploadArgs).toHaveLength(1);
+    expect(nativeState.uploadArgs[0]).toEqual([
+      connection.connectionId,
+      connection.generation,
+      JSON.stringify(preparation.scope),
+      "1",
+      "0",
+      JSON.stringify(uploadTransport),
+    ]);
+  }
+  resetNative(
+    JSON.stringify({ ...base, reason: "pending_receipt", rawText: "private" }),
+  );
+  await expect(
+    readPaidChatUpload(connection, preparation, "0", uploadTransport),
+  ).rejects.toThrow("Native upload result invalid");
+  resetNative("{}");
+  await expect(
+    readPaidChatUpload(connection, preparation, "4", uploadTransport),
+  ).rejects.toThrow("Paid upload scope unavailable");
+  expect(nativeState.uploadArgs).toHaveLength(0);
+});
 
 test("observed control reads preserve source part and revision identity", async () => {
   const previousFetch = globalThis.fetch;

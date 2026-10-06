@@ -166,35 +166,25 @@ func terminalMemberBinding(members []UploadWindowMember) ([]byte, error) {
 	return encodeTerminalFields(terminalMembersDomain, fields)
 }
 
-// A historical acceptance checks saved identities only. Scrubbed source content
-// is never re-exported, and current transport generation does not rewrite it.
-func (store *Store) RecordPaidChatTerminal(ctx context.Context, txn *sql.Tx, controlOrigin, actorID, installationID string,
-	lookup PaidChatTerminalLookup, terminal PaidChatTerminal) (string, error) {
-	if txn == nil || lookup.Validate() != nil || terminal.Validate() != nil {
-		return "", ErrPaidPreparation
-	}
-	saved, err := store.readTerminalBatch(ctx, txn, controlOrigin, actorID, lookup.BatchID)
-	if err != nil {
-		return "", err
-	}
-	if !preparationText(installationID, 1024) || saved.scope.InstallationID != installationID {
-		return "", ErrPaidPreparation
-	}
-	prepared, err := verifyPreparationWindow(ctx, txn, saved.scope, saved.scopeID, saved.windowID)
-	if err != nil {
-		return "", err
-	}
+type terminalEvidence struct {
+	lookup                                      PaidChatTerminalLookup
+	members                                     []UploadWindowMember
+	lookupBinding, uploadBinding, memberBinding []byte
+}
+
+// Validate retained identity evidence without rebuilding current source bodies.
+func readTerminalEvidence(ctx context.Context, txn *sql.Tx, saved savedTerminalBatch, prepared PaidPreparationWindow, batchID string) (terminalEvidence, error) {
 	window := prepared.Window
-	expected := PaidChatTerminalLookup{RegistrationID: saved.scope.RegistrationID, SourceLinkID: saved.scope.SourceLinkID,
-		OwnerConnectionID: saved.scope.OwnerConnectionID, LocalConnectionID: saved.scope.ConnectionID,
-		ConnectionGeneration: saved.generation, LinkEpoch: saved.scope.LinkEpoch, BatchID: lookup.BatchID,
-		WindowID: strconv.FormatInt(saved.windowID, 10), WindowIdentityDigest: window.IdentityDigest, BodySHA256: saved.bodySHA256}
-	if lookup != expected || terminal.ObservationCount != saved.count {
-		return "", ErrPaidPreparation
+	if saved.subsetAfter < window.AfterSequence || saved.subsetThrough > window.ThroughSequence {
+		return terminalEvidence{}, ErrPaidPreparation
 	}
-	rows, err := txn.QueryContext(ctx, `SELECT sequence,kind,event_id FROM local_paid_upload_member WHERE batch_id=? ORDER BY sequence LIMIT 101`, lookup.BatchID)
+	lookup := PaidChatTerminalLookup{RegistrationID: saved.scope.RegistrationID, SourceLinkID: saved.scope.SourceLinkID,
+		OwnerConnectionID: saved.scope.OwnerConnectionID, LocalConnectionID: saved.scope.ConnectionID,
+		ConnectionGeneration: saved.generation, LinkEpoch: saved.scope.LinkEpoch, BatchID: batchID,
+		WindowID: strconv.FormatInt(saved.windowID, 10), WindowIdentityDigest: window.IdentityDigest, BodySHA256: saved.bodySHA256}
+	rows, err := txn.QueryContext(ctx, `SELECT sequence,kind,event_id FROM local_paid_upload_member WHERE batch_id=? ORDER BY sequence LIMIT 101`, batchID)
 	if err != nil {
-		return "", err
+		return terminalEvidence{}, err
 	}
 	members := make([]UploadWindowMember, 0, saved.count)
 	for rows.Next() {
@@ -225,24 +215,57 @@ func (store *Store) RecordPaidChatTerminal(ctx context.Context, txn *sql.Tx, con
 	}
 	closeErr := rows.Close()
 	if err != nil || closeErr != nil || int64(len(members)) != saved.count || members[len(members)-1].Sequence != saved.subsetThrough {
-		return "", ErrPaidPreparation
+		return terminalEvidence{}, ErrPaidPreparation
 	}
 	lookupBytes, err := terminalLookupBinding(lookup)
 	if err != nil {
-		return "", err
+		return terminalEvidence{}, err
 	}
-	bindingBytes, err := terminalUploadBinding(saved, window, lookup.BatchID)
+	bindingBytes, err := terminalUploadBinding(saved, window, batchID)
 	if err != nil {
-		return "", err
+		return terminalEvidence{}, err
 	}
 	memberBytes, err := terminalMemberBinding(members)
 	if err != nil {
-		return "", err
+		return terminalEvidence{}, err
+	}
+	return terminalEvidence{lookup, members, lookupBytes, bindingBytes, memberBytes}, nil
+}
+
+func validateTerminalEvidence(terminal PaidChatTerminal, saved savedTerminalBatch, evidence terminalEvidence) error {
+	if terminal.Validate() != nil || terminal.ObservationCount != saved.count {
+		return ErrPaidPreparation
 	}
 	digest := func(value []byte) string { hash := sha256.Sum256(value); return hex.EncodeToString(hash[:]) }
-	if digest(lookupBytes) != terminal.LookupDigest || digest(bindingBytes) != terminal.BindingDigest || digest(memberBytes) != terminal.MemberDigest {
+	if digest(evidence.lookupBinding) != terminal.LookupDigest || digest(evidence.uploadBinding) != terminal.BindingDigest || digest(evidence.memberBinding) != terminal.MemberDigest {
+		return ErrPaidPreparation
+	}
+	return nil
+}
+
+// A historical acceptance checks saved identities only. Scrubbed source content
+// is never re-exported, and current transport generation does not rewrite it.
+func (store *Store) RecordPaidChatTerminal(ctx context.Context, txn *sql.Tx, controlOrigin, actorID, installationID string,
+	lookup PaidChatTerminalLookup, terminal PaidChatTerminal) (string, error) {
+	if txn == nil || lookup.Validate() != nil || terminal.Validate() != nil {
 		return "", ErrPaidPreparation
 	}
+	saved, err := store.readTerminalBatch(ctx, txn, controlOrigin, actorID, lookup.BatchID)
+	if err != nil {
+		return "", err
+	}
+	if !preparationText(installationID, 1024) || saved.scope.InstallationID != installationID {
+		return "", ErrPaidPreparation
+	}
+	prepared, err := verifyPreparationWindow(ctx, txn, saved.scope, saved.scopeID, saved.windowID)
+	if err != nil {
+		return "", err
+	}
+	evidence, err := readTerminalEvidence(ctx, txn, saved, prepared, lookup.BatchID)
+	if err != nil || lookup != evidence.lookup || validateTerminalEvidence(terminal, saved, evidence) != nil {
+		return "", ErrPaidPreparation
+	}
+	lookupBytes, bindingBytes, memberBytes := evidence.lookupBinding, evidence.uploadBinding, evidence.memberBinding
 	encoded, err := json.Marshal(terminal)
 	if err != nil || len(encoded) > 4096 {
 		return "", ErrPaidPreparation

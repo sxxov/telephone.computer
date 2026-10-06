@@ -15,6 +15,7 @@ import (
 )
 
 const MaxPaidUploadBytes = 1048576
+const maxNewPaidUploadObservations = 1
 
 type PaidUploadTransport struct {
 	Version         int    `json:"version"`
@@ -206,13 +207,6 @@ func (store *Store) ReadPaidChatUpload(ctx context.Context, txn *sql.Tx, scope P
 	if subsetAfter < result.Window.AfterSequence || subsetAfter >= result.Window.ThroughSequence {
 		return result, ErrPaidPreparation
 	}
-	if subsetAfter != result.Window.AfterSequence {
-		var previous bool
-		if txn.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM local_paid_upload_batch WHERE scope_id=? AND window_id=? AND subset_through=?)`,
-			result.ScopeID, windowID, subsetAfter).Scan(&previous) != nil || !previous {
-			return result, ErrPaidPreparation
-		}
-	}
 	var priorID, priorDigest, priorState string
 	var priorThrough, priorBytes, priorCount int64
 	err = txn.QueryRowContext(ctx, `SELECT batch_id,body_sha256,state,subset_through,body_bytes,observation_count FROM local_paid_upload_batch
@@ -232,7 +226,20 @@ func (store *Store) ReadPaidChatUpload(ctx context.Context, txn *sql.Tx, scope P
 			return result, nil
 		}
 	}
+	var coverage paidReceiptCoverage
 	if !hasPrior {
+		coverage, err = store.readPaidReceiptCoverage(ctx, txn, scope, result.ScopeID, prepared)
+		if err != nil {
+			return result, err
+		}
+		continuation := coverage.continuation
+		if continuation.Kind == "blocked" {
+			result.Kind, result.Reason = "saved_upload_unresolved", continuation.Reason
+			return result, nil
+		}
+		if continuation.Kind != "ready" || continuation.SubsetAfter != subsetAfter {
+			return result, ErrPaidPreparation
+		}
 		var count int64
 		if err := txn.QueryRowContext(ctx, `SELECT count(*) FROM local_paid_upload_batch WHERE reservation_id=?`, transport.ReservationID).Scan(&count); err != nil {
 			return result, err
@@ -263,7 +270,8 @@ func (store *Store) ReadPaidChatUpload(ctx context.Context, txn *sql.Tx, scope P
 		if member.Sequence <= subsetAfter {
 			continue
 		}
-		if saturated || (hasPrior && member.Sequence > priorThrough) {
+		if saturated || (hasPrior && member.Sequence > priorThrough) ||
+			(!hasPrior && len(selected) >= maxNewPaidUploadObservations) {
 			result.Pending++
 			continue
 		}
@@ -319,7 +327,26 @@ func (store *Store) ReadPaidChatUpload(ctx context.Context, txn *sql.Tx, scope P
 		}
 	} else {
 		if len(selected) == 0 {
+			for _, interval := range coverage.intervals {
+				if interval.accepted && interval.through > subsetAfter {
+					return result, ErrPaidPreparation
+				}
+			}
+			if reason := coverage.blockingReason(subsetAfter, result.Window.ThroughSequence); reason != "" {
+				result.Kind, result.Reason, result.BodySHA256 = "saved_upload_unresolved", reason, ""
+				return result, nil
+			}
 			result.BodySHA256 = ""
+			return result, nil
+		}
+		for _, member := range selected {
+			if coverage.accepted[member.Sequence] {
+				return result, ErrPaidPreparation
+			}
+		}
+		if reason := coverage.blockingReason(subsetAfter, result.SubsetThrough); reason != "" {
+			result.Kind, result.Reason, result.BodySHA256 = "saved_upload_unresolved", reason, ""
+			result.BodyBytes, result.ObservationCount, result.SubsetThrough = 0, 0, 0
 			return result, nil
 		}
 		var random [32]byte

@@ -734,7 +734,16 @@ test("preparation result variants require bounded windows and lossless sequences
     deferred: 1,
   } as const;
   for (const kind of ["prepared", "replayed"] as const) {
-    const result = { ...envelope, kind, window } as const;
+    const result = {
+      ...envelope,
+      kind,
+      window,
+      continuation: {
+        kind: "ready",
+        subsetAfter: "0",
+        unresolvedReceipts: false,
+      },
+    } as const;
     expect(LocalPaidPreparationResult.assert(result)).toEqual(result);
     expect(
       LocalPaidPreparationResult.allows({ ...result, window: undefined }),

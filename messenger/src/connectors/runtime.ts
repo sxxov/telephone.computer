@@ -407,6 +407,16 @@ export async function preparePaidChatWindow(
         result.cursorSequence < window.throughSequence)
     )
       throw new Error("Native preparation window mismatch");
+
+    const continuation = result.continuation;
+    if (continuation.kind !== "complete") {
+      const after = BigInt(continuation.subsetAfter);
+      if (
+        after < BigInt(window.afterSequence) ||
+        after >= BigInt(window.throughSequence)
+      )
+        throw new Error("Native preparation continuation mismatch");
+    }
   }
   return result;
 }

@@ -70,6 +70,10 @@ export type PaidChatUploadResult =
       bodySha256: string;
     }
   | { kind: "empty" | "unreplayable"; pending: number; deferred: number }
+  | {
+      kind: "saved_upload_unresolved";
+      reason: "pending_receipt" | "source_changed";
+    }
   | IngestDenial
   | { kind: Exclude<ReserveIngestResult["kind"], "reserved"> };
 
@@ -161,6 +165,7 @@ export async function uploadPaidChat(
     recovery.leaseOperationId = Crypto.randomUUID();
   }
   const controller = new AbortController();
+  let protocolFailure: Error | null = null;
   const abort = (): void => controller.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   if (signal.aborted) abort();
@@ -168,6 +173,7 @@ export async function uploadPaidChat(
   const current = (): boolean =>
     !controller.signal.aborted && isCurrent() && owned.current === recovery;
   const check = (): void => {
+    if (protocolFailure !== null) throw protocolFailure;
     if (!current()) throw new Error("Upload cancelled");
   };
   const active: { socket: WebSocket | null; grant: IngestSocketGrant | null } =
@@ -183,6 +189,16 @@ export async function uploadPaidChat(
 
   let queued: IngestServerFrame | null = null;
   let failed = false;
+  let transportLost = false;
+  let completionTimer: ReturnType<typeof setTimeout> | undefined;
+  let responsePhase:
+    | "connected"
+    | "lease"
+    | "ready_for_body"
+    | "received"
+    | "terminal_ready"
+    | null = "connected";
+  let expectedReceipt: { batchId: string; bodySha256: string } | null = null;
   let waiting: {
     resolve(value: r<IngestServerFrame>): void;
     reject(reason: r<Error>): void;
@@ -190,7 +206,9 @@ export async function uploadPaidChat(
   const stop = (): void => {
     failed = true;
     queued = null;
-    waiting?.reject(new Error("Upload transport unavailable"));
+    waiting?.reject(
+      protocolFailure ?? new Error("Upload transport unavailable"),
+    );
     waiting = null;
   };
   controller.signal.addEventListener("abort", stop, { once: true });
@@ -365,6 +383,36 @@ export async function uploadPaidChat(
         )
           throw new Error("Upload response invalid");
         const frame = IngestServerFrame.assert(JSON.parse(event.data));
+        switch (frame.kind) {
+          case "connected":
+          case "lease":
+          case "ready_for_body":
+          case "received":
+          case "terminal_ready":
+            if (frame.kind !== responsePhase)
+              throw new Error("Unexpected upload response");
+            break;
+        }
+        if (frame.kind === "received") {
+          if (
+            expectedReceipt === null ||
+            active.grant === null ||
+            frame.batchId !== expectedReceipt.batchId ||
+            frame.workerFence !== active.grant.workerFence ||
+            frame.reservationUntil !== active.grant.reservationUntil
+          )
+            throw new Error("Upload receipt mismatch");
+          responsePhase = "terminal_ready";
+        } else {
+          if (
+            frame.kind === "terminal_ready" &&
+            (expectedReceipt === null ||
+              frame.batchId !== expectedReceipt.batchId ||
+              frame.bodySha256 !== expectedReceipt.bodySha256)
+          )
+            throw new Error("Upload completion mismatch");
+          responsePhase = null;
+        }
         if (waiting !== null) {
           const pending = waiting;
           waiting = null;
@@ -372,19 +420,27 @@ export async function uploadPaidChat(
         } else if (queued === null) queued = frame;
         else throw new Error("Unexpected upload response");
       } catch {
+        protocolFailure = new Error("Upload response invalid");
         stop();
         active.socket?.close();
       }
     };
-    active.socket.onerror = stop;
-    active.socket.onclose = stop;
+    active.socket.onerror = (): void => {
+      transportLost = true;
+      stop();
+    };
+    active.socket.onclose = (): void => {
+      transportLost = true;
+      stop();
+    };
     const connected = await next();
     check();
     if (connected.kind !== "connected") {
       if (
         connected.kind === "lease" ||
         connected.kind === "ready_for_body" ||
-        connected.kind === "received"
+        connected.kind === "received" ||
+        connected.kind === "terminal_ready"
       )
         throw new Error("Unexpected upload response");
       return connected;
@@ -401,6 +457,7 @@ export async function uploadPaidChat(
     )
       throw new Error("Socket scope changed");
     const acquiredBefore = performance.now();
+    responsePhase = "lease";
     send({ kind: "lease", operationId: recovery.leaseOperationId });
     const acquired = await next();
     check();
@@ -408,7 +465,8 @@ export async function uploadPaidChat(
       if (
         acquired.kind === "connected" ||
         acquired.kind === "ready_for_body" ||
-        acquired.kind === "received"
+        acquired.kind === "received" ||
+        acquired.kind === "terminal_ready"
       )
         throw new Error("Unexpected upload response");
       if (acquired.kind === "lease_expired") {
@@ -447,6 +505,8 @@ export async function uploadPaidChat(
     );
     check();
     if (native.kind === "attempts_exhausted") return { kind: native.kind };
+    if (native.kind === "saved_upload_unresolved")
+      return { kind: native.kind, reason: native.reason };
     if (native.kind !== "ready")
       return {
         kind: native.kind,
@@ -525,6 +585,11 @@ export async function uploadPaidChat(
       observationCount: native.observationCount,
     });
     const declaredBefore = performance.now();
+    expectedReceipt = {
+      batchId: native.batchId,
+      bodySha256: native.bodySha256,
+    };
+    responsePhase = "ready_for_body";
     send(declaration);
     const ready = await next();
     check();
@@ -532,7 +597,8 @@ export async function uploadPaidChat(
       if (
         ready.kind === "connected" ||
         ready.kind === "lease" ||
-        ready.kind === "received"
+        ready.kind === "received" ||
+        ready.kind === "terminal_ready"
       )
         throw new Error("Unexpected upload response");
       return ready;
@@ -580,6 +646,7 @@ export async function uploadPaidChat(
     check();
     if (active.socket.readyState !== WebSocket.OPEN || failed)
       throw new Error("Upload socket unavailable");
+    responsePhase = "received";
     active.socket.send(bytes);
     const received = await next();
     check();
@@ -587,7 +654,8 @@ export async function uploadPaidChat(
       if (
         received.kind === "connected" ||
         received.kind === "lease" ||
-        received.kind === "ready_for_body"
+        received.kind === "ready_for_body" ||
+        received.kind === "terminal_ready"
       )
         throw new Error("Unexpected upload response");
       return received;
@@ -619,59 +687,73 @@ export async function uploadPaidChat(
       windowIdentityDigest: native.windowIdentityDigest,
       bodySha256: native.bodySha256,
     });
-    const terminalDeadline = Math.min(
-      performance.now() + 30_000,
-      recovery.reservationDeadline,
+    let result = await lookupIngestTerminal(
+      client,
+      local.controlOrigin,
+      lookup,
+      controller.signal,
+      current,
     );
-    for (
-      let attempt = 0;
-      attempt < 10 && current() && performance.now() < terminalDeadline;
-      attempt++
-    ) {
-      const result = await lookupIngestTerminal(
-        client,
-        local.controlOrigin,
+    check();
+    if (result.kind === "pending") {
+      const deadline = Math.min(
+        socketDeadline,
+        recovery.leaseDeadline,
+        recovery.reservationDeadline,
+      );
+      let expired = performance.now() >= deadline;
+      let hint: IngestServerFrame | null = null;
+      if (!expired && !transportLost) {
+        completionTimer = setTimeout(
+          () => {
+            expired = true;
+            stop();
+          },
+          Math.max(1, deadline - performance.now()),
+        );
+        try {
+          hint = await next();
+          check();
+        } catch (error) {
+          check();
+          if (!expired && !transportLost) throw error;
+        } finally {
+          clearTimeout(completionTimer);
+          completionTimer = undefined;
+        }
+      }
+      check();
+      if (hint?.kind === "terminal_ready")
+        result = await lookupIngestTerminal(
+          client,
+          local.controlOrigin,
+          lookup,
+          controller.signal,
+          current,
+        );
+    }
+    check();
+    if (result.kind === "committed") {
+      await recordPaidChatTerminal(
+        connection,
+        {
+          controlOrigin: local.controlOrigin,
+          actorId: scope.actorId,
+          installationId,
+        },
         lookup,
-        controller.signal,
-        () => current() && performance.now() < terminalDeadline,
+        result,
       );
       check();
-      if (result.kind === "committed") {
-        await recordPaidChatTerminal(
-          connection,
-          {
-            controlOrigin: local.controlOrigin,
-            actorId: scope.actorId,
-            installationId,
-          },
-          lookup,
-          result,
-        );
-        check();
-        return {
-          kind: "committed",
-          subsetThrough: native.subsetThrough,
-          pending: native.pending,
-          deferred: native.deferred,
-          selectedTarget,
-          batchId: native.batchId,
-          bodySha256: native.bodySha256,
-        };
-      }
-      if (result.kind !== "pending") break;
-      await new Promise<void>((resolve: r<() => void>) => {
-        const finish = (): void => {
-          clearTimeout(delay);
-          controller.signal.removeEventListener("abort", finish);
-          resolve();
-        };
-        const delay = setTimeout(
-          finish,
-          Math.max(1, Math.min(1500, terminalDeadline - performance.now())),
-        );
-        controller.signal.addEventListener("abort", finish, { once: true });
-        if (controller.signal.aborted) finish();
-      });
+      return {
+        kind: "committed",
+        subsetThrough: native.subsetThrough,
+        pending: native.pending,
+        deferred: native.deferred,
+        selectedTarget,
+        batchId: native.batchId,
+        bodySha256: native.bodySha256,
+      };
     }
     return {
       kind: "received",
@@ -687,6 +769,7 @@ export async function uploadPaidChat(
     return await Promise.race([work, stopped]);
   } finally {
     clearTimeout(timer);
+    clearTimeout(completionTimer);
     signal.removeEventListener("abort", abort);
     try {
       if (

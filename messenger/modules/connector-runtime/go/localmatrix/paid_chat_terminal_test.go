@@ -108,6 +108,19 @@ func recordPaidChatTerminal(t *testing.T, fixture *lineageTestFixture, origin, a
 	return status, nil
 }
 
+func acceptPaidChatUploadBatch(t *testing.T, fixture *lineageTestFixture, scope PaidPreparationScope, prepared PaidPreparation, transport PaidUploadTransport, upload PaidUpload) {
+	t.Helper()
+	if err := recordPaidUploadRead(t, fixture, scope, prepared, transport, upload); err != nil {
+		t.Fatalf("record accepted upload receipt: %v", err)
+	}
+	lookup := paidChatTerminalLookup(t, fixture, scope, upload.BatchID)
+	terminal := paidChatTerminalForLookup(t, fixture, scope.ControlOrigin, scope.ActorID, lookup)
+	status, err := recordPaidChatTerminal(t, fixture, scope.ControlOrigin, scope.ActorID, scope.InstallationID, lookup, terminal)
+	if err != nil || status != "recorded" {
+		t.Fatalf("record accepted native terminal: status=%q err=%v", status, err)
+	}
+}
+
 func TestPaidChatTerminalRecordsAndSuppressesOnlyAcceptedBatch(t *testing.T) {
 	fixture, scope := openPaidPreparationFixture(t)
 	for index := 0; index < 40; index++ {
@@ -119,22 +132,7 @@ func TestPaidChatTerminalRecordsAndSuppressesOnlyAcceptedBatch(t *testing.T) {
 	if first.Kind != "ready" || first.Pending == 0 {
 		t.Fatalf("first terminal test batch = %+v", first)
 	}
-	second := readPaidUpload(t, fixture, scope, prepared, first.SubsetThrough, transport)
-	if second.Kind != "ready" || second.BatchID == first.BatchID {
-		t.Fatalf("sibling terminal test batch = %+v", second)
-	}
-	otherTransport := transport
-	otherTransport.SessionID = "session-pending"
-	otherTransport.ReservationID = "reservation-pending"
-	otherTransport.LeaseID = "lease-pending"
-	unreplayable := readPaidUpload(t, fixture, scope, prepared, 0, otherTransport)
-	if unreplayable.Kind != "ready" || unreplayable.BatchID == first.BatchID || unreplayable.BatchID == second.BatchID {
-		t.Fatalf("independent unreplayable-state batch = %+v", unreplayable)
-	}
-	if err := recordPaidChatUploadResult(t, fixture, scope, first.BatchID, first.BodySHA256, transport, "received"); err != nil {
-		t.Fatal(err)
-	}
-	if err := recordPaidChatUploadResult(t, fixture, scope, unreplayable.BatchID, unreplayable.BodySHA256, otherTransport, "unreplayable"); err != nil {
+	if err := recordPaidUploadRead(t, fixture, scope, prepared, transport, first); err != nil {
 		t.Fatal(err)
 	}
 	lookup := paidChatTerminalLookup(t, fixture, scope, first.BatchID)
@@ -144,6 +142,32 @@ func TestPaidChatTerminalRecordsAndSuppressesOnlyAcceptedBatch(t *testing.T) {
 	}
 	if status, err := recordPaidChatTerminal(t, fixture, scope.ControlOrigin, scope.ActorID, scope.InstallationID, lookup, terminal); err != nil || status != "duplicate" {
 		t.Fatalf("repeat first terminal = %q, %v", status, err)
+	}
+	second := readPaidUpload(t, fixture, scope, prepared, first.SubsetThrough, transport)
+	if second.Kind != "ready" || second.BatchID == first.BatchID {
+		t.Fatalf("sibling terminal test batch = %+v", second)
+	}
+	if err := recordPaidUploadRead(t, fixture, scope, prepared, transport, second); err != nil {
+		t.Fatal(err)
+	}
+	otherTransport := transport
+	otherTransport.SessionID = "session-pending"
+	otherTransport.ReservationID = "reservation-pending"
+	otherTransport.LeaseID = "lease-pending"
+	txn, err := fixture.db.BeginTx(fixture.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreplayable, err := seedLegacyPaidChatUpload(t, fixture.ctx, txn, fixture.store, scope, strings.Repeat("a", 48), prepared.Window.Window.ID, 0, 2, otherTransport)
+	if err != nil {
+		_ = txn.Rollback()
+		t.Fatalf("seed independent frozen overlap: %v", err)
+	}
+	if err := txn.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordPaidChatUploadResult(t, fixture, scope, unreplayable.BatchID, unreplayable.BodySHA256, otherTransport, "unreplayable"); err != nil {
+		t.Fatal(err)
 	}
 	listed := paidChatTerminalLookups(t, fixture, scope, "", 10)
 	if hasPaidChatTerminalLookup(listed, first.BatchID) || !hasPaidChatTerminalLookup(listed, second.BatchID) || !hasPaidChatTerminalLookup(listed, unreplayable.BatchID) {

@@ -56,7 +56,7 @@ export async function processObservedWork(
   rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
   readContext: r<(source: r<SourceMessageRef>) => Promise<ContextOwnedResult>>,
   current: r<() => boolean>,
-): Promise<void> {
+): Promise<AcceptedPaidChatTerminal | null> {
   if (
     !current() ||
     apiKey.length === 0 ||
@@ -65,11 +65,12 @@ export async function processObservedWork(
       (index: number, ordinal: number) => index !== ordinal,
     )
   )
-    return;
+    return null;
   const firstIndex = job.eligibleMemberIndices[0];
-  if (firstIndex === undefined) return;
+  if (firstIndex === undefined) return null;
   const first = job.body.observations[firstIndex];
-  if (first?.kind !== "message" || first.originalMessageAt === null) return;
+  if (first?.kind !== "message" || first.originalMessageAt === null)
+    return null;
   const crossDay = job.eligibleMemberIndices.some((index: number) => {
     const member = job.body.observations[index];
     return (
@@ -91,7 +92,7 @@ export async function processObservedWork(
       readContext,
       current,
     );
-    if (member === null || !current()) return;
+    if (member === null || !current()) return null;
     prepared.push(member);
   }
   for (const member of prepared) {
@@ -104,9 +105,10 @@ export async function processObservedWork(
       rpc,
       current,
     );
-    if (result === null || !current()) return;
-    if (result.kind === "committed") return;
+    if (result === null || !current()) return null;
+    if (result.kind === "committed") return result;
   }
+  return null;
 }
 
 interface PreparedObservedMember {

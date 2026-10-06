@@ -12,7 +12,7 @@ import {
   type CanonicalChatRef,
   type SourceMessageRef,
 } from "@telephone/contracts/source";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   type AppStateStatus,
@@ -35,7 +35,11 @@ import {
 import { groupExplicitReplies } from "../../data/reply-groups";
 import { readCommonSuggestion, type CookieClient } from "../../data/control";
 import { DraftStore, type ComposerDraft } from "../../data/drafts";
-import type { SuggestionState } from "@telephone/contracts/suggestions";
+import {
+  CommonSuggestionView,
+  type CommonSuggestionViewInput,
+  type CommonSuggestionSnapshot,
+} from "../../data/common-suggestion-view";
 import { SuggestionSlot } from "./SuggestionSlot";
 import { Composer } from "../composer/Composer";
 
@@ -45,6 +49,8 @@ interface RecentConversationProps {
   page: LocalRecentEventPage;
   drafts: wr<DraftStore>;
   activeGroupId: string | null;
+  suggestionClosing(): Promise<void> | null;
+  onSuggestionClosing(task: r<Promise<void>>): void;
   suggestion?: {
     client: CookieClient;
     origin: string;
@@ -53,11 +59,10 @@ interface RecentConversationProps {
     groupId: string;
     accessRevision: number;
     ownerConnectionId: string;
-    source: SourceMessageRef;
-    batchId: string;
-    bodySha256: string;
-    subsetAfter: string;
-    subsetThrough: string;
+    ruleRevision: number;
+    assignmentId: string;
+    assignmentEpoch: number;
+    uploadSeed: { id: string; source: SourceMessageRef } | null;
   };
   onClose(): void;
   onRefresh(): void;
@@ -65,6 +70,7 @@ interface RecentConversationProps {
     busy: boolean;
     status: string;
     next: boolean;
+    canPrepare: boolean;
     upload: boolean;
     onPrepare(): void;
     onUpload(): void;
@@ -96,12 +102,9 @@ export function RecentConversation(props: r<RecentConversationProps>) {
   const [draft, setDraft] = useState<ComposerDraft>(() =>
     props.drafts.read(props.account.connection.connectionId, props.chat),
   );
-  const [suggestion, setSuggestion] = useState<{
-    binding: string;
-    state: SuggestionState;
-  } | null>(null);
-  const [suggestionRefresh, setSuggestionRefresh] = useState(0);
-  const suggestionRun = useRef(0);
+  const [, setPublishedSuggestion] =
+    useState<r<CommonSuggestionSnapshot> | null>(null);
+  const suggestionOwner = useRef<CommonSuggestionView | null>(null);
   const generation = useRef(0);
   const inFlight = useRef<number | null>(null);
   const [selection, setSelection] = useState({
@@ -285,55 +288,83 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     };
   }, [unresolvedQuotes, page, quoteRefresh, props.account.connection]);
   const proposed = props.suggestion;
-  const visibleTarget =
-    proposed === undefined
-      ? undefined
-      : events.find(
-          (event: r<(typeof events)[number]>) =>
-            event.kind === "message" &&
-            sourcePartKey(event.source) === sourcePartKey(proposed.source) &&
-            event.source.revisionId === proposed.source.revisionId &&
-            event.generation === props.account.connection.generation,
-        );
-  const changedTarget =
-    proposed !== undefined &&
-    [...events, ...head.events].some(
-      (event: r<LocalConnectorEvent>) =>
-        event.kind === "message_changed" &&
-        event.source.messageId === proposed.source.messageId &&
-        canonicalChatKey(event.source.chat) ===
-          canonicalChatKey(proposed.source.chat) &&
-        (event.source.partId === undefined ||
-          event.source.partId === proposed.source.partId),
-    );
-  const suggestionBinding =
-    proposed === undefined ||
-    visibleTarget === undefined ||
-    changedTarget ||
-    props.activeGroupId !== proposed.groupId
-      ? null
-      : JSON.stringify([
-          proposed.actorId,
-          proposed.sessionId,
-          proposed.origin,
-          proposed.groupId,
-          proposed.accessRevision,
-          props.account.connection.connectionId,
-          props.account.connection.generation,
-          proposed.ownerConnectionId,
-          sourcePartKey(proposed.source),
-          proposed.source.revisionId ?? null,
-          proposed.batchId,
-          proposed.bodySha256,
-          proposed.subsetAfter,
-          proposed.subsetThrough,
-          visibleTarget.sequence,
-          visibleTarget.text,
-        ]);
-  const bindingRef = useRef(suggestionBinding);
-  bindingRef.current = suggestionBinding;
+  const suggestionInput: CommonSuggestionViewInput = {
+    scope:
+      proposed === undefined || props.activeGroupId !== proposed.groupId
+        ? null
+        : {
+            client: proposed.client,
+            origin: proposed.origin,
+            actorId: proposed.actorId,
+            sessionId: proposed.sessionId,
+            groupId: proposed.groupId,
+            accessRevision: proposed.accessRevision,
+            ruleRevision: proposed.ruleRevision,
+            assignmentId: proposed.assignmentId,
+            assignmentEpoch: proposed.assignmentEpoch,
+            ownerConnectionId: proposed.ownerConnectionId,
+            connectionId: props.account.connection.connectionId,
+            generation: props.account.connection.generation,
+            chat: props.chat,
+          },
+    visible: events.flatMap((event: r<(typeof events)[number]>) =>
+      event.kind === "message" &&
+      event.generation === props.account.connection.generation &&
+      ![...page.events, ...head.events].some(
+        (change: r<LocalConnectorEvent>) =>
+          change.kind === "message_changed" &&
+          canonicalChatKey(change.source.chat) === chatKey &&
+          change.source.messageId === event.source.messageId &&
+          (change.source.partId === undefined ||
+            change.source.partId === event.source.partId),
+      )
+        ? [{ source: event.source, sequence: event.sequence, text: event.text }]
+        : [],
+    ),
+    uploadSeed: proposed?.uploadSeed ?? null,
+  };
+  const suggestionRenderInput =
+    useRef<r<CommonSuggestionViewInput>>(suggestionInput);
+  suggestionRenderInput.current = suggestionInput;
+  const suggestionCommittedInput =
+    useRef<r<CommonSuggestionViewInput>>(suggestionInput);
+  useLayoutEffect(() => {
+    suggestionCommittedInput.current = suggestionInput;
+    suggestionOwner.current?.update(suggestionInput);
+  });
+  useLayoutEffect(() => {
+    let attached = true;
+    const start = (): void => {
+      if (!attached) return;
+      const next = new CommonSuggestionView(
+        props.drafts,
+        readCommonSuggestion,
+        (snapshot: r<CommonSuggestionSnapshot> | null) => {
+          if (!attached || suggestionOwner.current !== next) return;
+          setPublishedSuggestion(
+            snapshot === null
+              ? null
+              : next.snapshot(suggestionRenderInput.current),
+          );
+        },
+      );
+      suggestionOwner.current = next;
+      next.update(suggestionCommittedInput.current);
+      setPublishedSuggestion(next.snapshot(suggestionRenderInput.current));
+    };
+    const closing = props.suggestionClosing();
+    if (closing === null) start();
+    else void closing.then(start);
+    return () => {
+      attached = false;
+      const previous = suggestionOwner.current;
+      suggestionOwner.current = null;
+      if (previous !== null) props.onSuggestionClosing(previous.close());
+    };
+  }, [props.drafts, props.suggestionClosing, props.onSuggestionClosing]);
+  const suggestion = suggestionOwner.current?.snapshot(suggestionInput) ?? null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setDraft(
       props.drafts.selectGroup(
         props.account.connection.connectionId,
@@ -532,70 +563,6 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     refreshLatest.current?.();
   }
 
-  useEffect(() => {
-    const run = ++suggestionRun.current;
-    setSuggestion(null);
-    if (suggestionBinding === null || proposed === undefined) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const binding = suggestionBinding;
-    const request = {
-      groupId: proposed.groupId,
-      ownerConnectionId: proposed.ownerConnectionId,
-      source: proposed.source,
-    };
-    const current = (): boolean =>
-      !controller.signal.aborted &&
-      suggestionRun.current === run &&
-      bindingRef.current === binding;
-    void readCommonSuggestion(
-      proposed.client,
-      proposed.origin,
-      request,
-      controller.signal,
-      current,
-    )
-      .then(
-        (result: r<Awaited<ReturnType<typeof readCommonSuggestion>>>) => {
-          if (!current()) return;
-          const target = { groupId: request.groupId, source: request.source };
-          setSuggestion({
-            binding,
-            state:
-              result.kind === "ready"
-                ? {
-                    kind: "ready",
-                    target,
-                    suggestionId: result.suggestionId,
-                    text: result.text,
-                  }
-                : {
-                    kind: "unavailable",
-                    target,
-                    retryable: result.kind !== "not_authorized",
-                  },
-          });
-        },
-        () => {
-          if (current())
-            setSuggestion({
-              binding,
-              state: {
-                kind: "unavailable",
-                target: { groupId: request.groupId, source: request.source },
-                retryable: true,
-              },
-            });
-        },
-      )
-      .finally(() => clearTimeout(timer));
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-      if (suggestionRun.current === run) suggestionRun.current++;
-    };
-  }, [suggestionBinding, suggestionRefresh, proposed?.client]);
-
   async function loadOlderPage(): Promise<void> {
     const cursor = page.nextOlderThan;
     if (cursor === undefined || inFlight.current !== null) return;
@@ -662,7 +629,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         <View>
           <Pressable
             accessibilityRole="button"
-            disabled={props.preparation.busy}
+            disabled={props.preparation.busy || !props.preparation.canPrepare}
             onPress={props.preparation.onPrepare}
             style={styles.action}
           >
@@ -799,45 +766,49 @@ export function RecentConversation(props: r<RecentConversationProps>) {
                 )}
               </View>
             )}
-            {suggestionBinding !== null &&
-              proposed !== undefined &&
-              sourcePartKey(event.source) === sourcePartKey(proposed.source) &&
-              event.source.revisionId === proposed.source.revisionId && (
+            {suggestionInput.scope !== null &&
+              suggestionInput.visible.some(
+                (target: r<CommonSuggestionViewInput["visible"][number]>) =>
+                  sourcePartKey(target.source) ===
+                    sourcePartKey(event.source) &&
+                  target.source.revisionId === event.source.revisionId,
+              ) && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    suggestionOwner.current?.show(
+                      suggestionRenderInput.current,
+                      event.source,
+                    )
+                  }
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>Show common suggestion</Text>
+                </Pressable>
+              )}
+            {suggestion !== null &&
+              sourcePartKey(event.source) ===
+                sourcePartKey(suggestion.target.source) &&
+              event.source.revisionId ===
+                suggestion.target.source.revisionId && (
                 <View>
                   <SuggestionSlot
-                    state={
-                      suggestion?.binding === suggestionBinding
-                        ? suggestion.state
-                        : null
-                    }
-                    onAccept={(
-                      ready: r<Extract<SuggestionState, { kind: "ready" }>>,
-                    ) => {
-                      if (
-                        bindingRef.current !== suggestionBinding ||
-                        props.activeGroupId !== ready.target.groupId
-                      )
-                        return;
-                      const ticket = props.drafts.beginSuggestion(
-                        props.account.connection.connectionId,
-                        props.chat,
+                    state={suggestion.state}
+                    stale={suggestion.stale}
+                    onAccept={() => {
+                      const applied = suggestionOwner.current?.use(
+                        suggestionRenderInput.current,
+                        suggestion.token,
                       );
-                      if (
-                        ticket === null ||
-                        ticket.groupId !== ready.target.groupId
-                      )
-                        return;
-                      const applied = props.drafts.applySuggestion(
-                        ticket,
-                        ready.text,
-                      );
-                      if (applied !== null) setDraft(applied);
+                      if (applied != null) setDraft(applied);
                     }}
                   />
                   <Pressable
                     accessibilityRole="button"
                     onPress={() =>
-                      setSuggestionRefresh((value: number) => value + 1)
+                      suggestionOwner.current?.refresh(
+                        suggestionRenderInput.current,
+                      )
                     }
                     style={styles.action}
                   >

@@ -464,5 +464,11 @@ export const IngestServerFrame = type({
     admission: StageAdmission,
   })
   .or(IngestReceipt.extract({ kind: "'received'" }))
+  .or({
+    "+": "reject",
+    kind: "'terminal_ready'",
+    batchId: OpaqueId,
+    bodySha256: HexSha256,
+  })
   .or(IngestDenial);
 export type IngestServerFrame = typeof IngestServerFrame.infer;

@@ -42,6 +42,7 @@ type PaidPreparation struct {
 	Kind                    string
 	ScopeID, CursorSequence int64
 	Window                  *PaidPreparationWindow
+	Continuation            *PaidUploadContinuation
 }
 
 var ErrPaidPreparation = errors.New("local paid preparation coverage is unknown")
@@ -237,6 +238,43 @@ func (store *Store) PreparePaidChatWindow(ctx context.Context, txn *sql.Tx, scop
 		(result.CursorSequence > 0 && (err != nil || headID <= 0 || headThrough != result.CursorSequence)) || expectedAfter > result.CursorSequence {
 		return PaidPreparation{}, ErrPaidPreparation
 	}
+	if expectedAfter > 0 {
+		var previousID int64
+		if txn.QueryRowContext(ctx, `SELECT window_id FROM local_paid_prep_window WHERE scope_id=? AND through_sequence=?`, result.ScopeID, expectedAfter).Scan(&previousID) != nil {
+			return PaidPreparation{}, ErrPaidPreparation
+		}
+		previous, err := verifyPreparationWindow(ctx, txn, scope, result.ScopeID, previousID)
+		if err != nil || previous.Window.ThroughSequence != expectedAfter {
+			return PaidPreparation{}, ErrPaidPreparation
+		}
+		coverage, err := store.readPaidReceiptCoverage(ctx, txn, scope, result.ScopeID, previous)
+		if err != nil {
+			return PaidPreparation{}, err
+		}
+		if coverage.continuation.Kind != "complete" {
+			frontier := coverage.continuation.SubsetAfter
+			if coverage.continuation.Kind != "ready" || coverage.blockingReason(frontier, expectedAfter) != "" {
+				return PaidPreparation{}, ErrPaidPreparation
+			}
+			for _, interval := range coverage.intervals {
+				if interval.accepted && interval.through > frontier {
+					return PaidPreparation{}, ErrPaidPreparation
+				}
+			}
+			for _, member := range previous.members {
+				if member.Sequence <= frontier {
+					continue
+				}
+				_, disposition, err := readPaidUploadObservation(ctx, txn, scope, member)
+				if err != nil {
+					return PaidPreparation{}, err
+				}
+				if disposition == "eligible" {
+					return PaidPreparation{}, ErrPaidPreparation
+				}
+			}
+		}
+	}
 	if expectedAfter < result.CursorSequence {
 		var replayID int64
 		err = txn.QueryRowContext(ctx, `SELECT CASE WHEN typeof(window_id)='integer' THEN window_id ELSE -1 END FROM local_paid_prep_window WHERE scope_id=? AND after_sequence=?`, result.ScopeID, expectedAfter).Scan(&replayID)
@@ -248,6 +286,11 @@ func (store *Store) PreparePaidChatWindow(ctx context.Context, txn *sql.Tx, scop
 			return PaidPreparation{}, ErrPaidPreparation
 		}
 		result.Kind, result.Window = "replayed", &window
+		coverage, err := store.readPaidReceiptCoverage(ctx, txn, scope, result.ScopeID, window)
+		if err != nil {
+			return PaidPreparation{}, err
+		}
+		result.Continuation = &coverage.continuation
 		return result, nil
 	}
 	if result.CursorSequence > 0 {
@@ -290,5 +333,10 @@ func (store *Store) PreparePaidChatWindow(ctx context.Context, txn *sql.Tx, scop
 		return PaidPreparation{}, ErrPaidPreparation
 	}
 	result.Kind, result.CursorSequence, result.Window = "prepared", window.ThroughSequence, &prepared
+	coverage, err := store.readPaidReceiptCoverage(ctx, txn, scope, result.ScopeID, prepared)
+	if err != nil {
+		return PaidPreparation{}, err
+	}
+	result.Continuation = &coverage.continuation
 	return result, nil
 }

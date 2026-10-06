@@ -85,11 +85,38 @@ const PreparationResultEnvelope = {
   cursorSequence: LocalPreparationCursor,
 } as const;
 
+const PreparationContinuation = type({
+  "+": "reject",
+  kind: "'ready'",
+  subsetAfter: LocalPreparationCursor,
+  unresolvedReceipts: "boolean",
+})
+  .or({
+    "+": "reject",
+    kind: "'blocked'",
+    subsetAfter: LocalPreparationCursor,
+    reason: "'pending_receipt'",
+    unresolvedReceipts: "true",
+  })
+  .or({
+    "+": "reject",
+    kind: "'blocked'",
+    subsetAfter: LocalPreparationCursor,
+    reason: "'source_changed'",
+    unresolvedReceipts: "boolean",
+  })
+  .or({
+    "+": "reject",
+    kind: "'complete'",
+    unresolvedReceipts: "boolean",
+  });
+
 export const LocalPaidPreparationResult = type({
   "+": "reject",
   ...PreparationResultEnvelope,
   kind: "'prepared' | 'replayed'",
   window: PreparationWindow,
+  continuation: PreparationContinuation,
 }).or({
   "+": "reject",
   ...PreparationResultEnvelope,
@@ -163,6 +190,12 @@ export const LocalPaidUploadResult = LocalPaidUploadReady.or({
     "+": "reject",
     ...PaidUploadEnvelope,
     kind: "'attempts_exhausted'",
+  })
+  .or({
+    "+": "reject",
+    ...PaidUploadEnvelope,
+    kind: "'saved_upload_unresolved'",
+    reason: "'pending_receipt' | 'source_changed'",
   });
 export type LocalPaidUploadResult = typeof LocalPaidUploadResult.infer;
 

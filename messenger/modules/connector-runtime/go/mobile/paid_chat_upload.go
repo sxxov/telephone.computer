@@ -137,7 +137,7 @@ func (runtime *Runtime) ReadPaidChatUpload(connectionID, generation, encodedScop
 	envelope := paidUploadEnvelope{Version: 1, Kind: saved.Kind, ConnectionID: connectionID, Generation: generation, Scope: scope,
 		ScopeID: strconv.FormatInt(saved.ScopeID, 10), WindowID: strconv.FormatInt(saved.Window.ID, 10), WindowAfter: strconv.FormatInt(saved.Window.AfterSequence, 10),
 		WindowThrough: strconv.FormatInt(saved.Window.ThroughSequence, 10), WindowIdentityDigest: saved.Window.IdentityDigest, SubsetAfter: strconv.FormatInt(saved.SubsetAfter, 10)}
-	if saved.Kind != "attempts_exhausted" {
+	if saved.Kind != "attempts_exhausted" && saved.Kind != "saved_upload_unresolved" {
 		envelope.Pending = &saved.Pending
 		envelope.Deferred = &saved.Deferred
 	}
@@ -152,6 +152,8 @@ func (runtime *Runtime) ReadPaidChatUpload(connectionID, generation, encodedScop
 	} else if saved.Kind == "unreplayable" {
 		envelope.BatchID = saved.BatchID
 		envelope.BodySHA256 = saved.BodySHA256
+		envelope.Reason = saved.Reason
+	} else if saved.Kind == "saved_upload_unresolved" {
 		envelope.Reason = saved.Reason
 	}
 	encoded, err := json.Marshal(envelope)

@@ -42,6 +42,14 @@ type preparationResult struct {
 	ScopeID        string                           `json:"scopeId"`
 	CursorSequence string                           `json:"cursorSequence"`
 	Window         *preparationWindow               `json:"window,omitempty"`
+	Continuation   *preparationContinuation         `json:"continuation,omitempty"`
+}
+
+type preparationContinuation struct {
+	Kind               string  `json:"kind"`
+	SubsetAfter        *string `json:"subsetAfter,omitempty"`
+	Reason             string  `json:"reason,omitempty"`
+	UnresolvedReceipts bool    `json:"unresolvedReceipts"`
 }
 
 func (runtime *Runtime) preparationCapture(connectionID, generation, accountID string) (whatsAppCapture, error) {
@@ -170,6 +178,15 @@ func (runtime *Runtime) PreparePaidChatWindow(connectionID, generation, encodedS
 	if saved.Window != nil {
 		window := saved.Window.Window
 		result.Window = &preparationWindow{strconv.FormatInt(window.ID, 10), strconv.FormatInt(window.AfterSequence, 10), strconv.FormatInt(window.ThroughSequence, 10), window.MemberCount, window.IdentityDigest, saved.Window.Selected, saved.Window.Deferred}
+		if saved.Continuation == nil {
+			return "", errors.New("preparation continuation unavailable")
+		}
+		continuation := saved.Continuation
+		result.Continuation = &preparationContinuation{Kind: continuation.Kind, Reason: continuation.Reason, UnresolvedReceipts: continuation.UnresolvedReceipts}
+		if continuation.Kind != "complete" {
+			after := strconv.FormatInt(continuation.SubsetAfter, 10)
+			result.Continuation.SubsetAfter = &after
+		}
 	}
 	encoded, err := json.Marshal(result)
 	return string(encoded), err

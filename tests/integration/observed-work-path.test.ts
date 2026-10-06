@@ -193,6 +193,7 @@ interface Fixture {
 interface FixtureOptions {
   beforeControlRPC?: (path: string) => Promise<void>;
   beforeControlRequest?: (path: string) => Promise<void>;
+  beforeTerminalLookup?: () => Promise<void>;
   beforeProviderRequest?: (format: string) => Promise<void>;
   ownerPlugin?: KyselyPlugin;
   providerOutputText?: (
@@ -860,7 +861,13 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       state: "available",
     })
     .execute();
-  const handle = createControlHandler(auth, control, groups, service);
+  const route = createControlHandler(auth, control, groups, service);
+  const handle = async (request: r<Request>): Promise<Response> => {
+    const response = await route(request);
+    if (new URL(request.url).pathname === "/v1/ingest/terminals/lookup")
+      await options.beforeTerminalLookup?.();
+    return response;
+  };
   const controlServer = Bun.serve({
     hostname: "localhost",
     port: controlPort,
@@ -1049,8 +1056,7 @@ async function runUploadBuilder(
   const originalCount =
     scenario === "hundred-originals"
       ? 100
-      : scenario === "two-originals" ||
-          scenario === "two-originals-lost-terminal-ack"
+      : scenario.startsWith("two-originals")
         ? 2
         : 1;
   const directory = mkdtempSync(
@@ -1132,7 +1138,9 @@ async function runUploadBuilder(
         ? "ready_for_body"
         : scenario === "lost-received"
           ? "received"
-          : null;
+          : scenario === "two-originals-lost-terminal-ready"
+            ? "terminal_ready"
+            : null;
   writeFileSync(
     contextPath,
     JSON.stringify({
@@ -1596,6 +1604,15 @@ let connectedSockets = 0;
 let socketsAfterFirst = 0;
 let current = true;
 let dropped = false;
+let closeCurrentSocket;
+let signalTerminalReady;
+const terminalReady = new Promise((resolve) => {
+  const timeout = setTimeout(resolve, 20_000);
+  signalTerminalReady = () => {
+    clearTimeout(timeout);
+    resolve();
+  };
+});
 let signalNativeRead;
 let protectedInstallationId = context.preparation.scope.installationId;
 const nativeReadStarted = new Promise((resolve) => { signalNativeRead = resolve; });
@@ -1669,7 +1686,8 @@ const native = {
       return JSON.stringify({ ...common(subsetAfter), kind: "attempts_exhausted" });
     }
     writeFileSync(context.goRequestPath, JSON.stringify({
-      mode: "read", path: context.goDatabasePath, scope: receivedScope,
+      mode: context.preparation.window.count >= 2 ? "legacy_read" : "read",
+      path: context.goDatabasePath, scope: receivedScope,
       generation, windowId: Number(windowId), subsetAfter: Number(subsetAfter),
       memberCount: context.preparation.window.count, transport,
     }));
@@ -1687,7 +1705,8 @@ const native = {
   async recordPaidChatUploadResult(connectionId, generation, encodedScope, batchId, sha, encodedTransport, encodedRecord) {
     nativeCalls.push({ method: "recordPaidChatUploadResult", args: [connectionId, generation,
       JSON.parse(encodedScope), batchId, sha, JSON.parse(encodedTransport), JSON.parse(encodedRecord)] });
-    events.push("native:record");
+    events.push("native:record:start");
+    if (context.scenario === "two-originals-early-terminal-ready") await terminalReady;
     const scope = JSON.parse(encodedScope);
     const transport = JSON.parse(encodedTransport);
     const record = JSON.parse(encodedRecord);
@@ -1703,6 +1722,7 @@ const native = {
     });
     const saved = JSON.parse(readFileSync(context.goRequestPath + ".result", "utf8"));
     if (saved.status !== "recorded") throw new Error("Native upload receipt was not saved");
+    events.push("native:record:finish");
   },
   async listPendingPaidChatTerminals(connectionId, generation, controlOrigin, actorId, installationId, afterBatchId, limit) {
     writeFileSync(context.goRequestPath, JSON.stringify({
@@ -1722,6 +1742,12 @@ const native = {
   async recordPaidChatTerminal(connectionId, generation, origin, actorId, installationId, encodedLookup, encodedTerminal) {
     const lookup = JSON.parse(encodedLookup);
     const terminal = JSON.parse(encodedTerminal);
+    nativeCalls.push({ method: "recordPaidChatTerminal", args: [connectionId, generation, origin, actorId, installationId, lookup, terminal] });
+    if (context.scenario === "two-originals-close-during-terminal-ack") {
+      events.push("native:terminal-ack-start");
+      closeCurrentSocket?.();
+      events.push("native:terminal-ack-socket-closed");
+    }
     if (context.scenario === "lost-terminal-ack" || (context.scenario === "two-originals-lost-terminal-ack" && !ackFailureInjected)) {
       ackFailureInjected = true;
       events.push("native:terminal-ack-lost:" + lookup.batchId);
@@ -1799,15 +1825,33 @@ class NativeWebSocketTestAdapter {
       headers: options.headers,
       tls: { ca: context.ca },
     });
+    if (this.#index === 1) closeCurrentSocket = () => this.#socket.close();
     this.#socket.addEventListener("message", (event) => {
       const frame = typeof event.data === "string" ? JSON.parse(event.data) : null;
       events.push(frame === null ? "server:binary" : "server:" + frame.kind);
+      if (frame?.kind === "terminal_ready") signalTerminalReady?.();
       if (!dropped && this.#index === 1 && frame?.kind === context.dropPhase) {
         dropped = true;
         this.#socket.close();
         return;
       }
       this.onmessage?.(event);
+      if (this.#index === 1 && frame?.kind === "received" && context.scenario === "two-originals-foreign-terminal-ready") {
+        this.onmessage?.({ data: JSON.stringify({
+          kind: "terminal_ready",
+          batchId: globalThis.crypto.randomUUID(), bodySha256: "0".repeat(64),
+        }) });
+      }
+      if (this.#index === 1 && frame?.kind === "ready_for_body" && context.scenario === "two-originals-pre-received-terminal-ready") {
+        this.onmessage?.({ data: JSON.stringify({
+          kind: "terminal_ready",
+          batchId: globalThis.crypto.randomUUID(), bodySha256: "0".repeat(64),
+        }) });
+      }
+      if (this.#index === 1 && frame?.kind === "terminal_ready" && context.scenario === "two-originals-duplicate-terminal-ready") {
+        events.push("test:duplicate-terminal_ready");
+        this.onmessage?.(event);
+      }
     });
     this.#socket.addEventListener("error", (event) => this.onerror?.(event));
     this.#socket.addEventListener("close", (event) => this.onclose?.(event));
@@ -1901,7 +1945,7 @@ test("builder drives authenticated TLS and WSS upload", async () => {
   }
   if (context.scenario === "cancel") await new Promise((resolve) => setTimeout(resolve, 80));
   writeFileSync(reportPath, JSON.stringify({ results, errors, events, nativeCalls, connectedSockets, socketsAfterFirst }));
-}, 30_000);
+}, 45_000);
 `;
 
 test("uploads and acknowledges every same-day Go Store observation", async () => {
@@ -1990,6 +2034,259 @@ test("uploads and acknowledges every same-day Go Store observation", async () =>
     "reply_suggestion_v1",
     "reply_suggestion_v1",
   ]);
+  expect(
+    report.events.filter((event: r<string>) =>
+      event.startsWith("http:/v1/ingest/terminals/lookup:"),
+    ).length,
+  ).toBeLessThanOrEqual(2);
+}, 120_000);
+
+test("queues the final terminal hint while the native upload receipt is being saved", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(
+    app,
+    "two-originals-early-terminal-ready",
+  );
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  const recordStarted = report.events.indexOf("native:record:start");
+  const terminalReady = report.events.indexOf("server:terminal_ready");
+  const recordFinished = report.events.indexOf("native:record:finish");
+  expect(recordStarted).toBeGreaterThanOrEqual(0);
+  expect(terminalReady).toBeGreaterThan(recordStarted);
+  expect(recordFinished).toBeGreaterThan(terminalReady);
+  expect(
+    report.events.filter((event: r<string>) =>
+      event.startsWith("http:/v1/ingest/terminals/lookup:"),
+    ),
+  ).toHaveLength(1);
+  expect(
+    report.events.filter((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toHaveLength(1);
+}, 120_000);
+
+test("returns received after a lost terminal hint and records its saved terminal during recovery", async () => {
+  const suggestion = gate();
+  const firstPendingLookup = gate();
+  let lookupCount = 0;
+  const app = await fixture({
+    beforeProviderRequest: async (format) => {
+      if (format === "reply_suggestion_v1")
+        await within(suggestion.wait(), "synthetic suggestion release", 30_000);
+    },
+    beforeTerminalLookup: async () => {
+      if (++lookupCount === 1)
+        await within(
+          firstPendingLookup.wait(),
+          "pending lookup release",
+          30_000,
+        );
+    },
+  });
+  const uploading = runUploadBuilder(app, "two-originals-lost-terminal-ready");
+  let report: BuilderReport | null = null;
+  try {
+    await Promise.all([
+      within(suggestion.entered, "synthetic suggestions entered", 10_000),
+      within(
+        firstPendingLookup.entered,
+        "pending terminal lookup entered",
+        10_000,
+      ),
+    ]);
+    suggestion.release();
+
+    const terminalDeadline = Date.now() + 10_000;
+    let terminalSaved = false;
+    while (Date.now() < terminalDeadline) {
+      terminalSaved =
+        (
+          await app.owner
+            .selectFrom("batch_terminals")
+            .select("batch_id")
+            .execute()
+        ).length > 0;
+      if (terminalSaved) break;
+      await delay(10);
+    }
+    if (!terminalSaved)
+      throw new Error("The terminal was not saved after releasing suggestions");
+    firstPendingLookup.release();
+    report = await within(uploading, "lost-hint upload builder", 50_000);
+  } finally {
+    suggestion.release();
+    firstPendingLookup.release();
+    await within(
+      uploading.then(
+        () => undefined,
+        () => undefined,
+      ),
+      "lost-hint upload builder cleanup",
+      50_000,
+    );
+  }
+  if (report === null) throw new Error("The lost-hint upload did not complete");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "received",
+    subsetThrough: "2",
+  });
+  expect(report.events).toContain("server:terminal_ready");
+  expect(
+    report.events.some((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toBe(false);
+  const recovery = await runUploadBuilder(app, "recover-terminals", {
+    databasePath: report.databasePath,
+  });
+  expect(recovery.recovered).toEqual({ recorded: 1, pending: 0 });
+  expect(recovery.recoveryAgain).toEqual({ recorded: 0, pending: 0 });
+  expect(
+    report.events.filter((event: r<string>) =>
+      event.startsWith("http:/v1/ingest/terminals/lookup:"),
+    ),
+  ).toHaveLength(1);
+  expect(
+    recovery.events.filter((event: r<string>) =>
+      event.startsWith("http:/v1/ingest/terminals/lookup:"),
+    ),
+  ).toHaveLength(1);
+}, 120_000);
+
+test("rejects foreign and pre-received terminal hints without acknowledging a terminal", async () => {
+  for (const scenario of [
+    "two-originals-foreign-terminal-ready",
+    "two-originals-pre-received-terminal-ready",
+  ]) {
+    const app = await fixture();
+    const report = await runUploadBuilder(app, scenario);
+    expect(report.errors).toEqual(["Upload response invalid"]);
+    expect(report.results).toEqual([null]);
+    expect(
+      report.events.some((event: r<string>) =>
+        event.startsWith("native:terminal:"),
+      ),
+    ).toBe(false);
+    expect(
+      report.nativeCalls.some(
+        (call: r<BuilderReport["nativeCalls"][number]>) =>
+          call.method === "recordPaidChatTerminal",
+      ),
+    ).toBe(false);
+  }
+}, 120_000);
+
+test("rejects a duplicate terminal hint before native terminal acknowledgement", async () => {
+  const suggestion = gate();
+  const firstPendingLookup = gate();
+  let lookupCount = 0;
+  const app = await fixture({
+    beforeProviderRequest: async (format) => {
+      if (format === "reply_suggestion_v1")
+        await within(suggestion.wait(), "synthetic suggestion release", 30_000);
+    },
+    beforeTerminalLookup: async () => {
+      if (++lookupCount === 1)
+        await within(
+          firstPendingLookup.wait(),
+          "pending lookup release",
+          30_000,
+        );
+    },
+  });
+  const uploading = runUploadBuilder(
+    app,
+    "two-originals-duplicate-terminal-ready",
+  );
+  let report: BuilderReport | null = null;
+  try {
+    await Promise.all([
+      within(suggestion.entered, "synthetic suggestions entered", 10_000),
+      within(
+        firstPendingLookup.entered,
+        "pending terminal lookup entered",
+        10_000,
+      ),
+    ]);
+    suggestion.release();
+
+    const terminalDeadline = Date.now() + 10_000;
+    let terminalSaved = false;
+    while (Date.now() < terminalDeadline) {
+      terminalSaved =
+        (
+          await app.owner
+            .selectFrom("batch_terminals")
+            .select("batch_id")
+            .execute()
+        ).length > 0;
+      if (terminalSaved) break;
+      await delay(10);
+    }
+    if (!terminalSaved)
+      throw new Error("The terminal was not saved after releasing suggestions");
+    firstPendingLookup.release();
+    report = await within(uploading, "duplicate-hint upload builder", 50_000);
+  } finally {
+    suggestion.release();
+    firstPendingLookup.release();
+    await within(
+      uploading.then(
+        () => undefined,
+        () => undefined,
+      ),
+      "duplicate-hint upload builder cleanup",
+      50_000,
+    );
+  }
+  if (report === null)
+    throw new Error("The duplicate-hint upload did not complete");
+  expect(report.errors).toEqual(["Upload response invalid"]);
+  expect(report.results).toEqual([null]);
+  expect(report.events).toContain("test:duplicate-terminal_ready");
+  expect(
+    report.events.some((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toBe(false);
+  expect(
+    report.nativeCalls.some(
+      (call: r<BuilderReport["nativeCalls"][number]>) =>
+        call.method === "recordPaidChatTerminal",
+    ),
+  ).toBe(false);
+}, 120_000);
+
+test("saves a valid terminal acknowledgement when its upload socket closes during persistence", async () => {
+  const app = await fixture();
+  const report = await runUploadBuilder(
+    app,
+    "two-originals-close-during-terminal-ack",
+  );
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  expect(report.events).toContain("native:terminal-ack-start");
+  expect(report.events).toContain("native:terminal-ack-socket-closed");
+  expect(
+    report.events.some((event: r<string>) =>
+      event.startsWith("native:terminal:"),
+    ),
+  ).toBe(true);
+  expect(
+    report.nativeCalls.filter(
+      (call: r<BuilderReport["nativeCalls"][number]>) =>
+        call.method === "recordPaidChatTerminal",
+    ),
+  ).toHaveLength(1);
 }, 120_000);
 
 test("publishes both suggestions from the final superseding memory and calendar heads", async () => {
@@ -2562,7 +2859,7 @@ test("recovers a two-member historical terminal after assignment changes and pre
     throw new Error("Observed Go Store transport is missing");
   const transport = LocalPaidUploadTransport.assert(encodedTransport);
   const appended = runGoStoreFixture(report, {
-    mode: "append_prepare",
+    mode: "append_legacy_prepare",
     path: report.databasePath,
     scope: localScope,
     messageTexts: ["next actual Store observation"],

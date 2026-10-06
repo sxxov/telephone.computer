@@ -1017,6 +1017,11 @@ async function runUploadBuilder(
     scope: localScope,
     scopeId: "1",
     cursorSequence: String(originalCount),
+    continuation: {
+      kind: "ready",
+      subsetAfter: "0",
+      unresolvedReceipts: false,
+    },
     window: {
       windowId: "1",
       afterSequence: "0",
@@ -1729,7 +1734,7 @@ test("builder drives authenticated TLS and WSS upload", async () => {
   }
   if (context.scenario === "cancel") await new Promise((resolve) => setTimeout(resolve, 80));
   writeFileSync(reportPath, JSON.stringify({ results, errors, events, nativeCalls, connectedSockets, socketsAfterFirst }));
-}, 20_000);
+}, 45_000);
 `;
 
 function scratchCounts(directory: string): ScratchCounts {
@@ -2196,10 +2201,10 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
     ),
   ).toBe(true);
   expect(
-    report.events.filter((event: string) =>
+    report.events.filter((event: r<string>) =>
       event.startsWith("http:/v1/ingest/terminals/lookup:"),
     ),
-  ).toHaveLength(10);
+  ).toHaveLength(1);
   expect(
     report.events.some((event) => event.startsWith("client:declare:")),
   ).toBe(true);
@@ -2309,7 +2314,7 @@ test("uploadPaidChat drives real control HTTPS and WSS through native receipt wr
   } finally {
     scratch.close();
   }
-}, 30_000);
+}, 60_000);
 
 test("owner context responder serves bounded query kinds over authenticated TLS without upload persistence", async () => {
   const app = await fixture();
@@ -2755,7 +2760,7 @@ test("TLS and WSS admit two source originals under the unchanged frozen scope", 
     .executeTakeFirstOrThrow();
   expect(revisions.access_revision).toBe(app.scope.accessRevision);
   expect(revisions.source_cache_revision).toBe(2);
-}, 30_000);
+}, 60_000);
 
 test("TLS and WSS persist member 99 from a qualified 100-member batch", async () => {
   const app = await fixture();
@@ -2806,7 +2811,7 @@ test("TLS and WSS persist member 99 from a qualified 100-member batch", async ()
       .select("state")
       .execute(),
   ).toHaveLength(100);
-}, 30_000);
+}, 60_000);
 
 test("worker close waits for the outstanding source admission task", async () => {
   const pending = gate();
@@ -3133,6 +3138,8 @@ test("uploadPaidChat stops empty and exhausted native inventories before staging
   }
 }, 30_000);
 
+// The staging fixture has no terminal completion producer; each successful
+// retry may wait the unchanged 30-second socket/lease deadline after received.
 test("uploadPaidChat reconnects explicitly with the original lease operation and batch", async () => {
   for (const scenario of [
     "lost-lease",
@@ -3187,7 +3194,7 @@ test("uploadPaidChat reconnects explicitly with the original lease operation and
         .execute(),
     ).toHaveLength(scenario === "lost-received" ? 2 : 1);
   }
-}, 60_000);
+}, 120_000);
 
 test("uploadPaidChat cancellation and late local mismatches do not stage or write back", async () => {
   for (const scenario of ["cancel", "late-invalidated", "mismatch"]) {

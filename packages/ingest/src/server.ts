@@ -52,6 +52,10 @@ import {
 import { processObservedWork } from "./observed-work.js";
 import type { OpenAIRequest } from "../../suggest/src/openai-responses.js";
 import { MAX_OBSERVED_STEP_BYTES } from "@telephone/contracts/observed-work";
+import {
+  terminalLookupBytes,
+  terminalBindingBytes,
+} from "../../contracts/src/terminal-binding.js";
 
 export type IngestRequest = (
   url: string,
@@ -67,6 +71,11 @@ interface UploadSocketState {
   busy: boolean;
   admission: StageAdmission | null;
   stageDeadline: number;
+  received: {
+    claimId: string;
+    declarationKey: string;
+    hintSent: boolean;
+  } | null;
 }
 
 interface ContextPending {
@@ -292,8 +301,12 @@ export function createIngestServer(
   const startOriginals = (
     claimId: string,
     expected: r<import("@telephone/contracts/ingest").RecordReceivedManifest>,
-    socketDeadline: number,
+    socket: wr<ServerWebSocket<SocketState>>,
   ): void => {
+    const state = socket.data;
+    if (state.purpose !== "upload" || state.received === null) return;
+    const received = state.received;
+    const socketDeadline = state.deadline;
     if (
       closed ||
       scratch === null ||
@@ -435,7 +448,7 @@ export function createIngestServer(
         if (selection === null || !current()) return;
         const selected = selection;
         const controller = new AbortController();
-        await processObservedWork(
+        const terminal = await processObservedWork(
           { manifest, body, eligibleMemberIndices, deadline },
           fixed.openAIKey,
           providerRequest,
@@ -472,6 +485,76 @@ export function createIngestServer(
           },
           current,
         );
+        if (
+          terminal === null ||
+          !current() ||
+          !sockets.has(socket) ||
+          socket.readyState !== WebSocket.OPEN ||
+          !live(state) ||
+          state.received !== received ||
+          received.hintSent ||
+          received.claimId !== manifest.claimId ||
+          received.declarationKey !==
+            receivedDeclarationKey(manifest.declaration) ||
+          receivedGrantKey(state.grant) !== receivedGrantKey(manifest.grant) ||
+          terminal.observationCount !== manifest.declaration.observationCount
+        )
+          return;
+        const { grant, declaration } = manifest;
+        const lookupDigest = createHash("sha256")
+          .update(
+            terminalLookupBytes({
+              registrationId: grant.scope.registrationId,
+              sourceLinkId: grant.scope.sourceLinkId,
+              ownerConnectionId: grant.scope.ownerConnectionId,
+              localConnectionId: grant.scope.connectionId,
+              connectionGeneration: grant.scope.connectionGeneration,
+              linkEpoch: grant.scope.linkEpoch,
+              batchId: declaration.batchId,
+              windowId: declaration.windowId,
+              windowIdentityDigest: declaration.windowIdentityDigest,
+              bodySha256: declaration.bodySha256,
+            }),
+          )
+          .digest("hex");
+        const bindingDigest = createHash("sha256")
+          .update(
+            terminalBindingBytes({
+              scope: grant.scope,
+              reservationId: grant.reservationId,
+              workerFence: grant.workerFence,
+              declaration: {
+                scopeId: declaration.scopeId,
+                batchId: declaration.batchId,
+                windowId: declaration.windowId,
+                windowAfter: declaration.windowAfter,
+                windowThrough: declaration.windowThrough,
+                windowIdentityDigest: declaration.windowIdentityDigest,
+                subsetAfter: declaration.subsetAfter,
+                subsetThrough: declaration.subsetThrough,
+                encoderVersion: declaration.encoderVersion,
+                bodySha256: declaration.bodySha256,
+                bodyBytes: declaration.bodyBytes,
+                observationCount: declaration.observationCount,
+                leaseId: declaration.leaseId,
+                leaseGeneration: declaration.leaseGeneration,
+              },
+            }),
+          )
+          .digest("hex");
+        if (
+          terminal.lookupDigest !== lookupDigest ||
+          terminal.bindingDigest !== bindingDigest ||
+          !current() ||
+          state.received !== received
+        )
+          return;
+        received.hintSent = true;
+        send(socket, {
+          kind: "terminal_ready",
+          batchId: declaration.batchId,
+          bodySha256: declaration.bodySha256,
+        });
       } catch {
         console.error("Ingest source admission failed");
       } finally {
@@ -1063,6 +1146,7 @@ export function createIngestServer(
               busy: false,
               admission: null,
               stageDeadline: 0,
+              received: null,
             },
           })
         )
@@ -1218,8 +1302,13 @@ export function createIngestServer(
               socket.close(1008);
               return;
             }
+            state.received = {
+              claimId: manifest.claimId,
+              declarationKey: receivedDeclarationKey(manifest.declaration),
+              hintSent: false,
+            };
             send(socket, staged);
-            startOriginals(manifest.claimId, manifest, state.deadline);
+            startOriginals(manifest.claimId, manifest, socket);
             return;
           }
           if (
@@ -1268,6 +1357,7 @@ export function createIngestServer(
               socket.close(1008);
               return;
             }
+            state.received = null;
             state.admission = admitted;
             state.stageDeadline = stageDeadline;
             state.bodyTimer = setTimeout(
@@ -1286,6 +1376,7 @@ export function createIngestServer(
                 scratch.acquire(state.grant, frame.operationId, state.deadline),
               );
             else {
+              state.received = null;
               if (
                 !scratch.release(
                   state.grant,
@@ -1314,6 +1405,7 @@ export function createIngestServer(
         }
         if (socket.data.bodyTimer !== null) clearTimeout(socket.data.bodyTimer);
         socket.data.admission = null;
+        socket.data.received = null;
       },
     },
   });
@@ -1334,6 +1426,7 @@ export function createIngestServer(
         if (socket.data.bodyTimer !== null) clearTimeout(socket.data.bodyTimer);
         socket.data.bodyTimer = null;
         socket.data.admission = null;
+        socket.data.received = null;
       }
       try {
         socket.terminate();

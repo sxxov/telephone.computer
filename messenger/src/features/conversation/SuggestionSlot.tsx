@@ -8,7 +8,8 @@ import {
 } from "react-native";
 
 interface SuggestionSlotProps {
-  state: SuggestionState | null;
+  state: r<SuggestionState> | null;
+  stale?: boolean;
   onAccept(ready: r<Extract<SuggestionState, { kind: "ready" }>>): void;
 }
 
@@ -41,10 +42,15 @@ export function SuggestionSlot(props: r<SuggestionSlotProps>) {
           </Text>
           <Pressable
             accessibilityRole="button"
+            disabled={props.stale === true}
             onPress={() => props.onAccept(ready)}
             style={styles.accept}
           >
-            <Text style={styles.acceptText}>Use suggestion</Text>
+            <Text style={styles.acceptText}>
+              {props.stale
+                ? "Draft changed · Refresh to use"
+                : "Use suggestion"}
+            </Text>
           </Pressable>
         </>
       ) : (
