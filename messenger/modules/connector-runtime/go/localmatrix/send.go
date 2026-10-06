@@ -80,6 +80,9 @@ func (store *Store) claimSend(ctx context.Context, command SendCommand, rawID, e
 	if err = tx.Commit(); err != nil {
 		return SendOutboxRecord{}, false, err
 	}
+	if newClaim {
+		store.notifyChange()
+	}
 	return saved.SendOutboxRecord, newClaim, nil
 }
 
@@ -125,6 +128,7 @@ func (store *Store) SetLinkedSendStatus(ctx context.Context, expected SendOutbox
 	defer cancel()
 	saved, readErr := readSendOutbox(fresh, store.db, expected.Command.AccountID, expected.Command.CommandID)
 	if readErr == nil && saved.Payload == string(payload) && saved.SourceTransactionID == expected.SourceTransactionID && saved.EventID == expected.EventID && saved.LinkEpoch != nil && *saved.LinkEpoch == epoch && saved.DispatchStarted == started && (saved.Status == next || saved.Status == SendSourceConfirmed) {
+		store.notifyChange()
 		return saved.SendOutboxRecord, nil
 	}
 	return SendOutboxRecord{}, errors.Join(err, readErr, errors.New("send status not durably established"))
@@ -278,6 +282,96 @@ func (store *Store) currentSendMessage(ctx context.Context, query dbutil.Execabl
 }
 
 // Reply selection and send admission use the same current-revision snapshot.
+type ReplyDisplay struct {
+	Kind      string
+	Message   *LocalMessage
+	CanReply  bool
+	CommandID string
+	Text      string
+}
+
+// ownRawID/ownMessageIDs are supplied only after native retained-sender validation.
+// This display read does not grant send admission or create a source observation.
+func (store *Store) ReadReplyDisplay(ctx context.Context, bridgeDB *database.Database, network, account, portal, messageID string, part *string, revision, ownRawID string, ownMessageIDs []string) (ReplyDisplay, error) {
+	result := ReplyDisplay{Kind: "unavailable"}
+	if !validHistoryScope(network, account, portal) || !validSendID(messageID) || bridgeDB == nil || bridgeDB.RawDB != store.db || bridgeDB.BridgeID != networkid.BridgeID("telephone-"+network) || len(ownMessageIDs) > 2 {
+		return result, errors.New("invalid quote scope")
+	}
+	err := bridgeDB.DoTxn(ctx, nil, func(txCtx context.Context) error {
+		query := bridgeDB.Execable(txCtx)
+		var count int
+		if err := query.QueryRowContext(txCtx, `SELECT count(DISTINCT part_id) FROM local_event WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?`, network, account, portal, account, messageID).Scan(&count); err != nil {
+			return err
+		}
+		if count > 0 {
+			selected := ""
+			if part == nil {
+				if count != 1 {
+					return nil
+				}
+				if err := query.QueryRowContext(txCtx, `SELECT part_id FROM local_event WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=? LIMIT 1`, network, account, portal, account, messageID).Scan(&selected); err != nil {
+					return err
+				}
+			} else {
+				selected = *part
+			}
+			item, err := store.currentSendMessage(txCtx, query, network, account, portal, messageID, selected)
+			if err != nil {
+				return err
+			}
+			if item == nil || item.Removed || (revision != "" && item.RevisionID != revision && !(revision == "0" && item.RevisionID == "")) {
+				return nil
+			}
+			mapped, err := bridgeDB.Message.GetPartByID(txCtx, networkid.UserLoginID(account), networkid.MessageID(messageID), networkid.PartID(selected))
+			if err != nil {
+				return err
+			}
+			result = ReplyDisplay{Kind: "observed", Message: item, CanReply: mapped != nil && mapped.Room == (networkid.PortalKey{ID: networkid.PortalID(portal), Receiver: networkid.UserLoginID(account)})}
+			return nil
+		}
+		if network != "whatsapp" || ownRawID == "" || !validSendID(ownRawID) || len(ownMessageIDs) == 0 || (part != nil && *part != "") || (revision != "" && revision != "0") {
+			return nil
+		}
+		matched := false
+		for _, candidate := range ownMessageIDs { if candidate == messageID { matched = true } }
+		if !matched { return nil }
+		for _, candidate := range append([]string{messageID}, ownMessageIDs...) {
+			if !validSendID(candidate) {
+				return nil
+			}
+			var conflict bool
+			if err := query.QueryRowContext(txCtx, `SELECT EXISTS(SELECT 1 FROM local_event WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?) OR EXISTS(SELECT 1 FROM local_message_removal WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?)`, network, account, portal, account, candidate, network, account, portal, account, candidate).Scan(&conflict); err != nil {
+				return err
+			}
+			if conflict {
+				return nil
+			}
+		}
+		if err := query.QueryRowContext(txCtx, `SELECT count(*) FROM local_send_outbox WHERE network=? AND account_id=? AND source_transaction_id=?`, network, account, ownRawID).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return nil
+		}
+		var commandID string
+		var payload sql.NullString
+		err := query.QueryRowContext(txCtx, `SELECT o.command_id,CASE WHEN length(CAST(o.payload AS BLOB))<=262144 THEN o.payload END FROM local_send_outbox o JOIN local_account_lineage l ON l.network=o.network AND l.account_id=o.account_id AND l.epoch=o.send_link_epoch WHERE o.network='whatsapp' AND o.account_id=? AND o.source_transaction_id=? AND o.status='source_confirmed' AND o.dispatch_started=1 AND o.echo_event_id IS NULL AND l.owner_id=? AND l.connection_id=? AND l.bridge_id='telephone-whatsapp'`, account, ownRawID, OwnerID, store.connectionID).Scan(&commandID, &payload)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var command SendCommand
+		if !payload.Valid || json.Unmarshal([]byte(payload.String), &command) != nil || validateSendCommand(command) != nil || command.Network != network || command.AccountID != account || command.PortalID != portal || command.CommandID != commandID {
+			return nil
+		}
+		result = ReplyDisplay{Kind: "accepted_local_send", CommandID: commandID, Text: command.Text}
+		return nil
+	})
+	return result, err
+}
+
 func (store *Store) ReadReplyTarget(ctx context.Context, bridgeDB *database.Database, network, account, portal, messageID string, part *string, revision string) (*database.Message, error) {
 	if !validHistoryScope(network, account, portal) || !validSendID(messageID) || bridgeDB == nil || bridgeDB.RawDB != store.db || bridgeDB.BridgeID != networkid.BridgeID("telephone-"+network) {
 		return nil, errors.New("invalid reply scope")

@@ -4,6 +4,8 @@ import {
   LocalSendPage,
   LocalSendCursor,
   LocalReplyTarget,
+  LocalConnectorChange,
+  MAX_LOCAL_REPLY_TARGET_BYTES,
   type LocalSendRecord,
   MAX_LOCAL_SEND_RECORDS,
   MAX_LOCAL_SEND_PAGE_BYTES,
@@ -52,6 +54,26 @@ import {
 } from "@telephone/contracts/observed-work";
 
 import { ConnectorRuntime } from "../../modules/connector-runtime";
+
+export function subscribeConnectorChanges(
+  connection: r<LocalConnection>,
+  changed: wr<() => void>,
+): { remove(): void } {
+  const handle = { ...LocalConnection.assert(connection) };
+  return ConnectorRuntime.addListener("onLocalChange", (change: r<unknown>) => {
+    try {
+      const event = LocalConnectorChange.assert(change);
+      if (
+        event.network === handle.network &&
+        event.connectionId === handle.connectionId &&
+        event.generation === handle.generation
+      )
+        changed();
+    } catch {
+      /* Invalid native hints never authorize a read. */
+    }
+  });
+}
 
 export async function listPendingPaidChatTerminals(
   connection: r<LocalConnection>,
@@ -985,7 +1007,7 @@ export async function readConnectorReplyTarget(
     handle.generation,
     encoded,
   );
-  if (new TextEncoder().encode(raw).byteLength > 16_384)
+  if (new TextEncoder().encode(raw).byteLength > MAX_LOCAL_REPLY_TARGET_BYTES)
     throw new Error("Reply lookup exceeds bound");
   const result = LocalReplyTarget.assert(JSON.parse(raw));
   if (
@@ -996,5 +1018,20 @@ export async function readConnectorReplyTarget(
     result.source.revisionId !== selected.revisionId
   )
     throw new Error("Reply lookup identity mismatch");
+  if (result.kind === "observed") {
+    const event = result.event;
+    if (
+      event.connectionId !== handle.connectionId ||
+      event.generation !== handle.generation ||
+      canonicalChatKey(event.source.chat) !== canonicalChatKey(selected.chat) ||
+      event.source.messageId !== selected.messageId ||
+      (selected.partId !== undefined &&
+        selected.partId !== event.source.partId) ||
+      (selected.revisionId !== undefined &&
+        selected.revisionId !== event.source.revisionId &&
+        !(selected.revisionId === "0" && event.source.revisionId === undefined))
+    )
+      throw new Error("Reply observation identity mismatch");
+  }
   return result;
 }

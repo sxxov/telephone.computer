@@ -60,11 +60,24 @@ function change(
   };
 }
 
-test("matches only exact source parts and distinguishes absent from empty part", () => {
-  const absentTarget = source("target");
-  const emptyPartTarget = source("target", undefined, "");
-  const absentReply = message("2", source("reply-a"), absentTarget);
-  const emptyPartReply = message("3", source("reply-b"), emptyPartTarget);
+test("non-WhatsApp matches exact parts and distinguishes absent from empty part", () => {
+  const instagramChat = {
+    network: "instagram" as const,
+    accountId: "account-a",
+    conversationId: "chat-a",
+  };
+  const absentTarget = source("target", instagramChat);
+  const emptyPartTarget = source("target", instagramChat, "");
+  const absentReply = message(
+    "2",
+    source("reply-a", instagramChat),
+    absentTarget,
+  );
+  const emptyPartReply = message(
+    "3",
+    source("reply-b", instagramChat),
+    emptyPartTarget,
+  );
   const groups = groupExplicitReplies([
     message("1", absentTarget),
     message("4", emptyPartTarget),
@@ -79,6 +92,59 @@ test("matches only exact source parts and distinguishes absent from empty part",
     emptyPartReply,
   ]);
   expect(groups.matchedSequences).toEqual(new Set(["2", "3"]));
+  expect(groups.unresolvedSequences.size).toBe(0);
+});
+
+test("WhatsApp omitted quote part resolves a unique empty-part target under its actual key", () => {
+  const target = source("quoted", undefined, "");
+  const reply = message("2", source("reply"), source("quoted"));
+  const groups = groupExplicitReplies([message("1", target), reply]);
+
+  expect(groups.byTarget.get(sourcePartKey(target))).toEqual([reply]);
+  expect(groups.byTarget.has(sourcePartKey(source("quoted")))).toBe(false);
+  expect(groups.matchedSequences).toEqual(new Set(["2"]));
+  expect(groups.unresolvedSequences.size).toBe(0);
+  expect(reply.replyTo?.partId).toBeUndefined();
+});
+
+test("WhatsApp omitted quote part resolves one unique nonempty target part", () => {
+  const target = source("quoted", undefined, "image-1");
+  const reply = message("2", source("reply"), source("quoted"));
+  const groups = groupExplicitReplies([message("1", target), reply]);
+
+  expect(groups.byTarget.get(sourcePartKey(target))).toEqual([reply]);
+  expect(groups.byTarget.has(sourcePartKey(source("quoted")))).toBe(false);
+  expect(groups.matchedSequences).toEqual(new Set(["2"]));
+  expect(groups.unresolvedSequences.size).toBe(0);
+});
+
+test("WhatsApp omitted quote part stays unresolved when target has multiple parts", () => {
+  const emptyPart = source("quoted", undefined, "");
+  const imagePart = source("quoted", undefined, "image-1");
+  const reply = message("3", source("reply"), source("quoted"));
+  const groups = groupExplicitReplies([
+    message("1", emptyPart),
+    message("2", imagePart),
+    reply,
+  ]);
+
+  expect(groups.matchedSequences.size).toBe(0);
+  expect(groups.unresolvedSequences).toEqual(new Set(["3"]));
+  expect(groups.byTarget.size).toBe(0);
+});
+
+test("WhatsApp explicit quote part keeps exact matching among multipart targets", () => {
+  const emptyPart = source("quoted", undefined, "");
+  const imagePart = source("quoted", undefined, "image-1");
+  const reply = message("3", source("reply"), imagePart);
+  const groups = groupExplicitReplies([
+    message("1", emptyPart),
+    message("2", imagePart),
+    reply,
+  ]);
+
+  expect(groups.byTarget.get(sourcePartKey(imagePart))).toEqual([reply]);
+  expect(groups.matchedSequences).toEqual(new Set(["3"]));
   expect(groups.unresolvedSequences.size).toBe(0);
 });
 

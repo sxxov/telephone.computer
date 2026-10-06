@@ -183,6 +183,9 @@ export const LocalConnection = type({
 
 export type LocalConnection = typeof LocalConnection.infer;
 
+export const LocalConnectorChange = LocalConnection;
+export type LocalConnectorChange = typeof LocalConnectorChange.infer;
+
 export const MAX_LINKED_ACCOUNT_PAGE = 100;
 export const MAX_HISTORY_REQUEST_MESSAGES = 100;
 
@@ -414,9 +417,26 @@ export const LocalReplyTarget = type({
   "+": "reject",
   ...LocalSendEnvelope,
   source: SourceMessageRef,
-  available: "boolean",
-});
+  kind: "'observed'",
+  event: LocalSendCanonicalEvent,
+  canReply: "boolean",
+})
+  .or({
+    "+": "reject",
+    ...LocalSendEnvelope,
+    source: SourceMessageRef,
+    kind: "'accepted_local_send'",
+    commandId: OpaqueId,
+    text: LocalText,
+  })
+  .or({
+    "+": "reject",
+    ...LocalSendEnvelope,
+    source: SourceMessageRef,
+    kind: "'unavailable'",
+  });
 export type LocalReplyTarget = typeof LocalReplyTarget.infer;
+export const MAX_LOCAL_REPLY_TARGET_BYTES = 262_144;
 
 export const LocalHistoryPageRequest = type({
   "+": "reject",

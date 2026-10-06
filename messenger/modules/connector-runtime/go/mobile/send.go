@@ -227,18 +227,50 @@ func (runtime *Runtime) ReadLocalReplyTarget(connectionID, generation, encodedSo
 	if err = runtime.sendScope(ctx, connectionID, generation, source.Chat); err != nil {
 		return "", err
 	}
-	target, err := runtime.store.ReadReplyTarget(ctx, runtime.bridge.DB, source.Chat.Network, source.Chat.AccountID, source.Chat.ConversationID, source.MessageID, source.PartID, source.RevisionID)
+	var rawID string
+	var ownIDs []string
+	if runtime.whatsAppSource != nil {
+		runtime.whatsAppSource.mu.RLock()
+		defer runtime.whatsAppSource.mu.RUnlock()
+		capture, ok := runtime.whatsAppSource.captures[source.Chat.AccountID]
+		parsed, parseErr := waid.ParseMessageID(networkid.MessageID(source.MessageID))
+		if ok && !runtime.whatsAppSource.historyClosed && parseErr == nil && parsed.String() == networkid.MessageID(source.MessageID) && parsed.Chat.String() == source.Chat.ConversationID && parsed.ID != "" &&
+			((!capture.ownPN.IsEmpty() && parsed.Sender == capture.ownPN) || (!capture.ownLID.IsEmpty() && parsed.Sender == capture.ownLID)) {
+			rawID = string(parsed.ID)
+			for _, sender := range []types.JID{capture.ownPN, capture.ownLID} {
+				if !sender.IsEmpty() {
+					ownIDs = append(ownIDs, string(waid.MakeMessageID(parsed.Chat, sender, parsed.ID)))
+				}
+			}
+		}
+	}
+	target, err := runtime.store.ReadReplyDisplay(ctx, runtime.bridge.DB, source.Chat.Network, source.Chat.AccountID, source.Chat.ConversationID, source.MessageID, source.PartID, source.RevisionID, rawID, ownIDs)
 	if err != nil {
 		return "", err
 	}
-	encoded, err := json.Marshal(struct {
-		Version      int       `json:"version"`
-		ConnectionID string    `json:"connectionId"`
-		Generation   string    `json:"generation"`
-		Chat         chatRef   `json:"chat"`
-		Source       sourceRef `json:"source"`
-		Available    bool      `json:"available"`
-	}{1, connectionID, generation, source.Chat, source, target != nil})
+	result := struct {
+		Version      int        `json:"version"`
+		ConnectionID string     `json:"connectionId"`
+		Generation   string     `json:"generation"`
+		Chat         chatRef    `json:"chat"`
+		Source       sourceRef  `json:"source"`
+		Kind         string     `json:"kind"`
+		Event        *pageEvent `json:"event,omitempty"`
+		CanReply     *bool      `json:"canReply,omitempty"`
+		CommandID    string     `json:"commandId,omitempty"`
+		Text         *string    `json:"text,omitempty"`
+	}{Version: 1, ConnectionID: connectionID, Generation: generation, Chat: source.Chat, Source: source, Kind: target.Kind, CommandID: target.CommandID}
+	if target.Kind == "observed" {
+		item := projectLocalEvent(runtime.network, connectionID, generation, *target.Message)
+		result.Event = &item
+		result.CanReply = &target.CanReply
+	} else if target.Kind == "accepted_local_send" {
+		result.Text = &target.Text
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil || len(encoded) > 262144 {
+		return "", errors.New("reply display exceeds encoding bound")
+	}
 	return string(encoded), err
 }
 

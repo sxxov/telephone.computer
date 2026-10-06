@@ -146,6 +146,10 @@ func (source *nativeWhatsAppConnector) closeWhatsAppHistoryObservers() {
 	source.loadMu.Lock()
 	source.mu.Lock()
 	source.historyClosed = true
+	captures := make([]whatsAppCapture, 0, len(source.captures))
+	for _, capture := range source.captures {
+		captures = append(captures, capture)
+	}
 	observers := make([]*whatsAppHistoryObserver, 0, len(source.observers))
 	for _, observer := range source.observers {
 		observers = append(observers, observer)
@@ -154,6 +158,11 @@ func (source *nativeWhatsAppConnector) closeWhatsAppHistoryObservers() {
 	clear(source.captures)
 	source.mu.Unlock()
 	source.loadMu.Unlock()
+	for _, capture := range captures {
+		if capture.changeHandlerID != 0 {
+			capture.inner.RemoveEventHandler(capture.changeHandlerID)
+		}
+	}
 	for _, observer := range observers {
 		observer.capture.inner.RemoveEventHandler(observer.handlerID)
 		observer.active.Wait()

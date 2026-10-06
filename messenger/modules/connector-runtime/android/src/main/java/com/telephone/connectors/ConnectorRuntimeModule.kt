@@ -2,10 +2,14 @@ package com.telephone.connectors
 
 import android.content.Context
 import android.os.UserManager
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import mobile.Mobile
 import mobile.Runtime
+import mobile.LocalChangeSink
+import org.json.JSONObject
 import java.io.File
 
 class ConnectorRuntimeModule : Module() {
@@ -13,12 +17,17 @@ class ConnectorRuntimeModule : Module() {
     private class RuntimeSlot {
         var state = RuntimeState.OPENING
         var runtime: Runtime? = null
+        var identity: JSONObject? = null
+        var sink: LocalChangeSink? = null
+        var changeScheduled = false
     }
     private val runtimes = mutableMapOf<String, RuntimeSlot>()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun definition() =
         ModuleDefinition {
             Name("ConnectorRuntime")
+            Events("onLocalChange")
 
             Function("version") { Mobile.version() }
 
@@ -72,6 +81,26 @@ class ConnectorRuntimeModule : Module() {
                             try { runtime.close() } finally { retireClosedRuntime(network, slot, runtime) }
                             error("Local connector was closed while opening")
                         }
+                        val identity = JSONObject(runtime.identity())
+                        val sink = object : LocalChangeSink {
+                            override fun onLocalChange(source: String, connectionId: String, generation: String) {
+                                val schedule = synchronized(runtimes) {
+                                    if (runtimes[source] !== slot || slot.state != RuntimeState.ACTIVE || slot.runtime !== runtime || slot.identity?.optString("connectionId") != connectionId || slot.identity?.optString("generation") != generation || slot.changeScheduled) false else {
+                                        slot.changeScheduled = true
+                                        true
+                                    }
+                                }
+                                if (schedule) mainHandler.post {
+                                    val deliver = synchronized(runtimes) {
+                                        slot.changeScheduled = false
+                                        runtimes[source] === slot && slot.state == RuntimeState.ACTIVE && slot.runtime === runtime && slot.identity?.optString("generation") == generation && slot.identity?.optString("connectionId") == connectionId
+                                    }
+                                    if (deliver) sendEvent("onLocalChange", mapOf("version" to 1, "network" to source, "connectionId" to connectionId, "generation" to generation))
+                                }
+                            }
+                        }
+                        synchronized(runtimes) { slot.identity = identity; slot.sink = sink }
+                        runtime.setLocalChangeSink(sink)
                         runtime.identity()
                     } catch (failure: Throwable) {
                         synchronized(runtimes) {

@@ -194,6 +194,23 @@ type Store struct {
 	contextIndexDone   chan struct{}
 	contextIndexClosed bool
 	contextIndexError  error
+	changeMu           sync.RWMutex
+	changed            func()
+}
+
+// The callback must only enqueue a nonblocking, content-free hint.
+func (store *Store) SetChangeNotifier(changed func()) {
+	store.changeMu.Lock()
+	store.changed = changed
+	store.changeMu.Unlock()
+}
+
+func (store *Store) notifyChange() {
+	store.changeMu.RLock()
+	defer store.changeMu.RUnlock()
+	if store.changed != nil {
+		store.changed()
+	}
 }
 
 type contextTimeIndexRecord struct {
@@ -1255,6 +1272,7 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err = txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit local event: %w", err)
 	}
+	store.notifyChange()
 	return eventID, nil
 }
 
@@ -1340,6 +1358,7 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 	if err := txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit message removal: %w", err)
 	}
+	store.notifyChange()
 	return eventID, nil
 }
 
@@ -1487,6 +1506,7 @@ func (store *Store) BeginSendDispatch(ctx context.Context, accountID, commandID,
 	if err := txn.Commit(); err != nil {
 		return SendOutboxRecord{}, fmt.Errorf("commit send dispatch claim: %w", err)
 	}
+	store.notifyChange()
 	return record.SendOutboxRecord, nil
 }
 

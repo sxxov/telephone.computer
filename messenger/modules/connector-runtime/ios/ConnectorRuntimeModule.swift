@@ -4,16 +4,34 @@ import Foundation
 import UIKit
 
 public class ConnectorRuntimeModule: Module {
+  private struct RuntimeIdentity: Decodable {
+    let version: Int
+    let network: String
+    let connectionId: String
+    let generation: String
+  }
+  private final class ChangeSink: NSObject, MobileLocalChangeSinkProtocol {
+    let receive: (String, String, String) -> Void
+    init(receive: @escaping (String, String, String) -> Void) { self.receive = receive }
+    func onLocalChange(_ network: String?, connectionID: String?, generation: String?) {
+      guard let network, let connectionID, let generation else { return }
+      receive(network, connectionID, generation)
+    }
+  }
   private enum RuntimeState { case opening, active, closing }
   private final class RuntimeSlot {
     var state: RuntimeState = .opening
     var runtime: MobileRuntime?
+    var identity: RuntimeIdentity?
+    var sink: ChangeSink?
+    var changeScheduled = false
   }
   private var runtimes: [String: RuntimeSlot] = [:]
   private let runtimeQueue = DispatchQueue(label: "computer.telephone.connector.runtime")
 
   public func definition() -> ModuleDefinition {
     Name("ConnectorRuntime")
+    Events("onLocalChange")
 
     Function("version") {
       MobileVersion()
@@ -96,6 +114,20 @@ public class ConnectorRuntimeModule: Module {
           defer { self.retireClosedRuntime(network, slot, runtime) }
           try runtime.close()
           throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector was closed while opening"])
+        }
+        do {
+          let identity = try JSONDecoder().decode(RuntimeIdentity.self, from: Data(runtime.identity().utf8))
+          let sink = ChangeSink { [weak self, weak slot] network, connectionId, generation in
+            guard let self, let slot else { return }
+            self.queueLocalChange(network, connectionId, generation, slot, runtime)
+          }
+          self.runtimeQueue.sync { slot.identity = identity; slot.sink = sink }
+          runtime.setLocalChangeSink(sink)
+        } catch {
+          self.runtimeQueue.sync { slot.state = .closing }
+          defer { self.retireClosedRuntime(network, slot, runtime) }
+          try runtime.close()
+          throw error
         }
         return runtime.identity()
       } catch {
@@ -367,6 +399,26 @@ public class ConnectorRuntimeModule: Module {
       if runtimes[network] === slot && slot.state == .closing {
         runtimes.removeValue(forKey: network)
       }
+    }
+  }
+
+  private func queueLocalChange(_ network: String, _ connectionId: String, _ generation: String, _ slot: RuntimeSlot, _ runtime: MobileRuntime) {
+    let schedule = runtimeQueue.sync {
+      guard runtimes[network] === slot, slot.state == .active, slot.runtime === runtime,
+        slot.identity?.network == network, slot.identity?.connectionId == connectionId,
+        slot.identity?.generation == generation, !slot.changeScheduled else { return false }
+      slot.changeScheduled = true
+      return true
+    }
+    guard schedule else { return }
+    DispatchQueue.main.async { [weak self, weak slot] in
+      guard let self, let slot else { return }
+      let deliver = self.runtimeQueue.sync {
+        slot.changeScheduled = false
+        return self.runtimes[network] === slot && slot.state == .active && slot.runtime === runtime &&
+          slot.identity?.generation == generation && slot.identity?.connectionId == connectionId
+      }
+      if deliver { self.sendEvent("onLocalChange", ["version": 1, "network": network, "connectionId": connectionId, "generation": generation]) }
     }
   }
 }

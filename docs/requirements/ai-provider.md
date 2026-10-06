@@ -1,6 +1,6 @@
 # AI provider and validation policy
 
-Status: OpenAI, Luna preference, initial validation allowance and private-test retention are confirmed by C81–C83. Bounded synthetic suggestion, replyability, embedding, transcription and printed-image probes have returned valid results; general integration and representative multilingual quality remain unproven. See the [runnable handoff](../plans/007-current-test-handoff.md) for exact proof, unfinished checks and invocations, and [current research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md) for sources. Specialized-model access is proved for these probes; production model/dimension adoption remains a separate reviewed step.
+Status: OpenAI, Luna preference and private-test retention are confirmed by C81–C83. C92 authorizes paid model testing for the WhatsApp flow and supersedes the initial US$5 approval gate. Preserve bounded calls and content-free usage accounting. Bounded synthetic suggestion, replyability, embedding, transcription and printed-image probes have returned valid results; general integration and representative multilingual quality remain unproven. See the [runnable handoff](../plans/007-current-test-handoff.md) for exact proof, unfinished checks and invocations, and [current research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md) for sources. Specialized-model access is proved for these probes; production model/dimension adoption remains a separate reviewed step.
 
 ## Provider boundary
 
@@ -10,7 +10,7 @@ Status: OpenAI, Luna preference, initial validation allowance and private-test r
 | AI02 | Evaluate Luna for memory extraction, replyability, common suggestions and draft refinement. Preserve each workflow's existing input authorization, output validation and persistence rules. |
 | AI03 | Media preprocessing stays separate. Memory/reply calls receive normalized text; images/video frames may enter a preprocessing call. Transcription and vector embedding use suitable specialized OpenAI models, with exact selections recorded after capability/cost tests. |
 | AI04 | Retain owner-held vectors/memories and group-owned caches. Selecting OpenAI does not move application knowledge into provider-hosted conversations or vector stores. |
-| AI05 | Initial live validation may consume at most US$5 total across all agents, workflows, retries and models. Start with synthetic fixtures. This is one project allowance, not US$5 per agent/run; pause funded work before the next call could exceed the remaining amount. Infrastructure no-spend rules and Fly deferral remain. |
+| AI05 | C92 authorizes paid model validation needed for the WhatsApp flow, using the arranged credits; the earlier US$5 initial allowance is historical and must not become a new owner-input gate. Keep inputs, outputs, calls, retries and execution time bounded. One execution owner records usage across agents/workflows and retains unknown-call accounting. Start synthetic and use only authorized chat data. Infrastructure no-spend rules and Fly deferral remain. |
 | AI06 | Standard OpenAI retention is accepted for authorized private-chat testing. This does not authorize access to arbitrary chats, change group/tenant scope, or establish production residency/disclosure. Never claim provider zero retention or immediate erasure. |
 | AI07 | Keep keys server/operator-side in ignored environment or secret storage; never ship them to React Native, print them, or include raw prompts/results in operational logs. Store content-free usage evidence. |
 | AI08 | Recheck authorization, source evidence and cache reservation when committing results. Model output and tool arguments remain untrusted. Model access and successful inference do not satisfy ingest/reset or source chronology gates. |
@@ -29,7 +29,7 @@ Proposed evaluation baseline: compare bounded `low` and `medium` reasoning on th
 
 Use `store: false` to avoid retained response objects in the first integration. Standard abuse-monitoring retention and endpoint exceptions still apply; this is the C83 accepted testing policy. The app's temporary scratch/destructive reset requirement remains intact. Production disclosure and regional processing are not resolved merely by choosing the provider.
 
-A useful first handoff includes a repeatable bounded synthetic runner, documented invocation, content-free results and remaining credit allowance. Distinguish mocked/local contract tests, a successful real OpenAI call, authorized private-chat evidence and a full device-to-suggestion path. Keep the latter blocked until its independent source/ingest/publication gates pass.
+A useful first handoff includes a repeatable bounded synthetic runner, documented invocation and content-free usage results. Distinguish mocked/local contract tests, a successful real OpenAI call, authorized private-chat evidence and a full device-to-suggestion path. Keep the latter unverified until its independent source/ingest/publication gates pass.
 
 ## Evaluation cases and evidence boundaries
 

@@ -2,6 +2,8 @@ import { expect, mock, test } from "bun:test";
 
 import type {
   LocalConnection,
+  LocalConnectorChange,
+  LocalConnectorEvent,
   LocalSendCursor,
   LocalReplyTarget,
   LocalSendCommand,
@@ -15,11 +17,13 @@ import type {
 } from "../../packages/contracts/src/source.js";
 import {
   LocalSendCommand as LocalSendCommandSchema,
+  MAX_LOCAL_REPLY_TARGET_BYTES,
   MAX_LOCAL_SEND_PAGE_BYTES,
 } from "../../packages/contracts/src/connector.js";
 
 const calls: { name: string; args: string[] }[] = [];
 let handlers: Record<string, (args: r<string[]>) => Promise<string>> = {};
+let localChangeListener: ((change: unknown) => void) | null = null;
 
 mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
@@ -40,12 +44,25 @@ mock.module("../../messenger/modules/connector-runtime", () => ({
       chat: r<string>,
       cursor: r<string>,
       limit: r<number>,
-    ) => invoke("page", [connectionId, generation, chat, cursor, String(limit)]),
+    ) =>
+      invoke("page", [connectionId, generation, chat, cursor, String(limit)]),
     readLocalReplyTarget: (
       connectionId: r<string>,
       generation: r<string>,
       source: r<string>,
     ) => invoke("reply", [connectionId, generation, source]),
+    addListener: (
+      event: r<"onLocalChange">,
+      listener: wr<(change: unknown) => void>,
+    ) => {
+      if (event !== "onLocalChange") throw new Error("Unexpected native event");
+      localChangeListener = listener;
+      return {
+        remove: () => {
+          localChangeListener = null;
+        },
+      };
+    },
   },
 }));
 
@@ -61,6 +78,7 @@ const {
   readConnectorSendStatus,
   readConnectorSendStatuses,
   sendConnectorMessage,
+  subscribeConnectorChanges,
 } = await import("../../messenger/src/connectors/runtime.js");
 
 const connection = {
@@ -76,9 +94,26 @@ const chat = {
 } satisfies CanonicalChatRef;
 const source = { chat, messageId: "message-a" } satisfies SourceMessageRef;
 
-function record(
-  overrides: r<Partial<LocalSendRecord>> = {},
-): LocalSendRecord {
+function observedEvent(
+  eventSource: r<SourceMessageRef>,
+  overrides: r<Partial<Extract<LocalConnectorEvent, { kind: "message" }>>> = {},
+): Extract<LocalConnectorEvent, { kind: "message" }> {
+  return {
+    version: 1,
+    kind: "message",
+    sequence: "1",
+    eventId: "event-a",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    source: eventSource,
+    senderId: "sender-a",
+    sourceTimestamp: "2026-10-06T00:00:00.000Z",
+    text: "quoted message",
+    ...overrides,
+  };
+}
+
+function record(overrides: r<Partial<LocalSendRecord>> = {}): LocalSendRecord {
   const value: LocalSendRecord = {
     commandId: "command-a",
     sourceTransactionId: "transaction-a",
@@ -127,6 +162,7 @@ function page(
 function reset(): void {
   calls.length = 0;
   handlers = {};
+  localChangeListener = null;
 }
 
 test("send snapshots command and handle before awaiting native, then checks returned identity", async () => {
@@ -154,7 +190,9 @@ test("send snapshots command and handle before awaiting native, then checks retu
   expect(call.name).toBe("send");
   const encodedCommand = call.args[2];
   if (encodedCommand === undefined) throw new Error("Native command missing");
-  const nativeCommand = LocalSendCommandSchema.assert(JSON.parse(encodedCommand));
+  const nativeCommand = LocalSendCommandSchema.assert(
+    JSON.parse(encodedCommand),
+  );
   expect(nativeCommand.text).toBe("你好 🌱\nhello");
   expect(nativeCommand.replyTo?.messageId).toBe("message-a");
   continueNative?.(JSON.stringify(savedStatus()));
@@ -185,9 +223,7 @@ test("send and status reject foreign command, handle, chat, and reply identity",
     "Send result identity mismatch",
   );
   handlers.send = async () =>
-    JSON.stringify(
-      savedStatus(record({ commandId: "other-command" })),
-    );
+    JSON.stringify(savedStatus(record({ commandId: "other-command" })));
   await expect(sendConnectorMessage(connection, command)).rejects.toThrow(
     "Send result identity mismatch",
   );
@@ -276,7 +312,120 @@ test("page snapshots cursor, checks bounded UTF-8 payload, order, display, and c
   ).rejects.toThrow("Foreign send removal");
 });
 
-test("reply lookup validates exact source part and revision and enforces UTF-8 response bound", async () => {
+test("reply lookup returns strict observed, accepted-send, and unavailable results", async () => {
+  reset();
+  const actualSource = {
+    ...source,
+    partId: "part-a",
+    revisionId: "revision-current",
+  };
+  const observed: LocalReplyTarget = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    chat,
+    source,
+    kind: "observed",
+    event: observedEvent(actualSource),
+    canReply: true,
+  };
+  handlers.reply = async () => JSON.stringify(observed);
+  await expect(readConnectorReplyTarget(connection, source)).resolves.toEqual(
+    observed,
+  );
+
+  const accepted: LocalReplyTarget = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    chat,
+    source,
+    kind: "accepted_local_send",
+    commandId: "command-a",
+    text: "accepted provisional text",
+  };
+  handlers.reply = async () => JSON.stringify(accepted);
+  await expect(readConnectorReplyTarget(connection, source)).resolves.toEqual(
+    accepted,
+  );
+  expect(accepted).not.toHaveProperty("event");
+
+  const unavailable: LocalReplyTarget = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    chat,
+    source,
+    kind: "unavailable",
+  };
+  handlers.reply = async () => JSON.stringify(unavailable);
+  await expect(readConnectorReplyTarget(connection, source)).resolves.toEqual(
+    unavailable,
+  );
+
+  handlers.reply = async () =>
+    JSON.stringify({ ...observed, source: { ...source, partId: "other" } });
+  await expect(readConnectorReplyTarget(connection, source)).rejects.toThrow(
+    "Reply lookup identity mismatch",
+  );
+});
+
+test("observed reply requires exact current chat, message and any requested part or revision", async () => {
+  reset();
+  const requested = { ...source, partId: "part-a", revisionId: "revision-a" };
+  const valid: LocalReplyTarget = {
+    version: 1,
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    chat,
+    source: requested,
+    kind: "observed",
+    event: observedEvent(requested),
+    canReply: false,
+  };
+  handlers.reply = async () => JSON.stringify(valid);
+  await expect(
+    readConnectorReplyTarget(connection, requested),
+  ).resolves.toEqual(valid);
+
+  const invalidEvents = [
+    observedEvent(requested, { connectionId: "old-connection" }),
+    observedEvent(requested, { generation: "old-generation" }),
+    observedEvent({
+      ...requested,
+      chat: { ...chat, conversationId: "other-chat" },
+    }),
+    observedEvent({ ...requested, messageId: "other-message" }),
+    observedEvent({ ...requested, partId: "other-part" }),
+    observedEvent({ ...requested, revisionId: "other-revision" }),
+  ];
+  for (const event of invalidEvents) {
+    handlers.reply = async () => JSON.stringify({ ...valid, event });
+    await expect(
+      readConnectorReplyTarget(connection, requested),
+    ).rejects.toThrow("Reply observation identity mismatch");
+  }
+
+  const omittedRevision = { ...source, partId: "part-a" };
+  handlers.reply = async () =>
+    JSON.stringify({
+      ...valid,
+      source: omittedRevision,
+      event: observedEvent({
+        ...omittedRevision,
+        revisionId: "current-revision",
+      }),
+    });
+  await expect(
+    readConnectorReplyTarget(connection, omittedRevision),
+  ).resolves.toMatchObject({
+    kind: "observed",
+    source: omittedRevision,
+    event: { source: { revisionId: "current-revision" } },
+  });
+});
+
+test("reply lookup enforces complete UTF-8 response bound including escaped text", async () => {
   reset();
   const target: LocalReplyTarget = {
     version: 1,
@@ -284,19 +433,46 @@ test("reply lookup validates exact source part and revision and enforces UTF-8 r
     generation: connection.generation,
     chat,
     source,
-    available: true,
+    kind: "accepted_local_send",
+    commandId: "command-a",
+    text: "hello",
   };
-  handlers.reply = async () => JSON.stringify(target);
+  const exactBound = JSON.stringify(target);
+  handlers.reply = async () =>
+    exactBound +
+    " ".repeat(
+      MAX_LOCAL_REPLY_TARGET_BYTES -
+        new TextEncoder().encode(exactBound).byteLength,
+    );
   await expect(readConnectorReplyTarget(connection, source)).resolves.toEqual(
     target,
   );
   handlers.reply = async () =>
-    JSON.stringify({ ...target, source: { ...source, partId: "other" } });
-  await expect(readConnectorReplyTarget(connection, source)).rejects.toThrow(
-    "Reply lookup identity mismatch",
-  );
-  handlers.reply = async () => "🌱".repeat(4097);
+    "🌱".repeat(Math.ceil(MAX_LOCAL_REPLY_TARGET_BYTES / 4) + 1);
   await expect(readConnectorReplyTarget(connection, source)).rejects.toThrow(
     "Reply lookup exceeds bound",
   );
+});
+
+test("connector change subscription emits only validated exact-handle content-free hints and detaches", () => {
+  reset();
+  let changes = 0;
+  const subscription = subscribeConnectorChanges(connection, () => {
+    changes += 1;
+  });
+  const listener = localChangeListener;
+  if (listener === null) throw new Error("Native listener was not registered");
+  const current: LocalConnectorChange = { ...connection };
+
+  listener(current);
+  expect(changes).toBe(1);
+  listener("not-an-identity-object");
+  listener({ ...current, generation: "old-generation" });
+  listener({ ...current, connectionId: "other-connection" });
+  listener({ ...current, network: "instagram" });
+  listener({ ...current, text: "private message content" });
+  expect(changes).toBe(1);
+
+  subscription.remove();
+  expect(localChangeListener).toBeNull();
 });

@@ -4,6 +4,7 @@ import type {
   LocalSendPage,
   LocalSendCursor,
   LocalSendRecord,
+  LocalReplyTarget,
 } from "@telephone/contracts/connector";
 import {
   canonicalChatKey,
@@ -12,7 +13,14 @@ import {
   type SourceMessageRef,
 } from "@telephone/contracts/source";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  AppState,
+  type AppStateStatus,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import * as Crypto from "expo-crypto";
 
 import {
@@ -21,6 +29,7 @@ import {
   readConnectorSendStatuses,
   readConnectorReplyTarget,
   sendConnectorMessage,
+  subscribeConnectorChanges,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { groupExplicitReplies } from "../../data/reply-groups";
@@ -66,6 +75,20 @@ interface RecentConversationProps {
 
 export function RecentConversation(props: r<RecentConversationProps>) {
   const [olderPage, setOlderPage] = useState<LocalRecentEventPage | null>(null);
+  const [latestPage, setLatestPage] = useState<LocalRecentEventPage | null>(
+    null,
+  );
+  const refreshLatest = useRef<wr<() => void> | null>(null);
+  const sendCursor = useRef<LocalSendCursor | null>(null);
+  const [quoteRefresh, setQuoteRefresh] = useState(0);
+  const [quoteState, setQuoteState] = useState<{
+    page: r<LocalRecentEventPage>;
+    revision: number;
+    values: Map<string, LocalReplyTarget>;
+  } | null>(null);
+  const quoteTask = useRef<wr<() => Promise<void>> | null>(null);
+  const quoteReading = useRef(false);
+  const sendRead = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [sendPage, setSendPage] = useState<LocalSendPage | null>(null);
@@ -100,6 +123,8 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     });
     inFlight.current = null;
     setOlderPage(null);
+    setLatestPage(null);
+    sendCursor.current = null;
     setLoading(false);
     setError("");
     return () => {
@@ -107,7 +132,8 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     };
   }, [props.account, props.chat, props.page]);
 
-  const page = selectionMatches ? (olderPage ?? props.page) : props.page;
+  const head = latestPage ?? props.page;
+  const page = selectionMatches ? (olderPage ?? head) : props.page;
   const chatKey = canonicalChatKey(props.chat);
   const scopedSends =
     sendPage?.connectionId === props.account.connection.connectionId &&
@@ -123,7 +149,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         (record: r<LocalSendRecord>): LocalSendRecord => {
           if (record.display.kind !== "canonical") return record;
           const source = record.display.event.source;
-          const changes = [...page.events, ...props.page.events].filter(
+          const changes = [...page.events, ...head.events].filter(
             (
               change: r<LocalConnectorEvent>,
             ): change is Extract<
@@ -169,7 +195,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         },
       ),
     };
-  }, [scopedSends, page, props.page, chatKey]);
+  }, [scopedSends, page, head, chatKey]);
   const events = useMemo(
     () =>
       page.events.filter(
@@ -181,7 +207,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         > =>
           (event.kind === "message" || event.kind === "message_changed") &&
           canonicalChatKey(event.source.chat) === chatKey &&
-          ![...page.events, ...props.page.events].some(
+          ![...page.events, ...head.events].some(
             (change: r<LocalConnectorEvent>) =>
               change.kind === "message_changed" &&
               change.change === "delete" &&
@@ -200,9 +226,64 @@ export function RecentConversation(props: r<RecentConversationProps>) {
                   sourcePartKey(event.source),
           ),
       ),
-    [chatKey, page, props.page, currentSends],
+    [chatKey, page, head, currentSends],
   );
   const replies = useMemo(() => groupExplicitReplies(events), [events]);
+  const unresolvedQuotes = useMemo(() => {
+    const sources = new Map<string, SourceMessageRef>();
+    for (const event of events) {
+      if (
+        event.kind !== "message" ||
+        event.replyTo === undefined ||
+        replies.matchedSequences.has(event.sequence)
+      )
+        continue;
+      sources.set(JSON.stringify(event.replyTo), event.replyTo);
+    }
+    return sources;
+  }, [events, replies]);
+  useEffect(() => {
+    const currentGeneration = generation.current;
+    let current = true;
+    setQuoteState(null);
+    if (props.account.connection.network !== "whatsapp") return;
+    const task = async (): Promise<void> => {
+      const values = new Map<string, LocalReplyTarget>();
+      const deadline = Date.now() + 5000;
+      for (const [key, source] of [...unresolvedQuotes].slice(0, 16)) {
+        if (!current || generation.current !== currentGeneration) return;
+        if (Date.now() >= deadline) break;
+        try {
+          values.set(
+            key,
+            await readConnectorReplyTarget(props.account.connection, source),
+          );
+        } catch {
+          /* Keep unavailable quotes unresolved. */
+        }
+      }
+      if (current && generation.current === currentGeneration)
+        setQuoteState({ page, revision: quoteRefresh, values });
+    };
+    quoteTask.current = task;
+    void (async () => {
+      if (quoteReading.current) return;
+      quoteReading.current = true;
+      try {
+        while (quoteTask.current !== null) {
+          const next = quoteTask.current;
+          quoteTask.current = null;
+          await next();
+        }
+      } finally {
+        quoteReading.current = false;
+      }
+    })();
+    return () => {
+      current = false;
+      if (quoteTask.current === task) quoteTask.current = null;
+    };
+  }, [unresolvedQuotes, page, quoteRefresh, props.account.connection]);
   const proposed = props.suggestion;
   const visibleTarget =
     proposed === undefined
@@ -216,7 +297,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         );
   const changedTarget =
     proposed !== undefined &&
-    [...events, ...props.page.events].some(
+    [...events, ...head.events].some(
       (event: r<LocalConnectorEvent>) =>
         event.kind === "message_changed" &&
         event.source.messageId === proposed.source.messageId &&
@@ -268,18 +349,79 @@ export function RecentConversation(props: r<RecentConversationProps>) {
   ]);
 
   useEffect(() => {
-    void refreshSends(null);
-  }, [
-    props.account.connection.connectionId,
-    props.account.connection.generation,
-    chatKey,
-    props.page,
-  ]);
+    const currentGeneration = generation.current;
+    let current = true;
+    let active = AppState.currentState === "active";
+    let dirty = true;
+    let reading = false;
+    const drain = async (): Promise<void> => {
+      if (reading) return;
+      reading = true;
+      try {
+        while (
+          dirty &&
+          current &&
+          active &&
+          generation.current === currentGeneration
+        ) {
+          dirty = false;
+          try {
+            const refreshed = await readRecentConnectorEvents(
+              props.account.connection,
+              props.account.accountId,
+              null,
+              40,
+            );
+            if (!current || generation.current !== currentGeneration) return;
+            if (!active) {
+              dirty = true;
+              return;
+            }
+            setLatestPage(refreshed);
+            setQuoteRefresh((revision: number) => revision + 1);
+            await refreshSends(sendCursor.current);
+          } catch {
+            if (current && active && generation.current === currentGeneration)
+              setError("Could not refresh local messages");
+            dirty = true;
+            return;
+          }
+        }
+      } finally {
+        reading = false;
+      }
+    };
+    const changed = (): void => {
+      dirty = true;
+      void drain();
+    };
+    refreshLatest.current = changed;
+    const subscription = subscribeConnectorChanges(
+      props.account.connection,
+      changed,
+    );
+    const foreground = AppState.addEventListener(
+      "change",
+      (state: r<AppStateStatus>) => {
+        active = state === "active";
+        if (active) changed();
+      },
+    );
+    void drain();
+    return () => {
+      current = false;
+      subscription.remove();
+      foreground.remove();
+      if (refreshLatest.current === changed) refreshLatest.current = null;
+    };
+  }, [props.account, props.chat, props.page]);
 
   async function refreshSends(
     cursor: r<LocalSendCursor> | null,
   ): Promise<void> {
     if (props.account.connection.network !== "whatsapp") return;
+    sendCursor.current = cursor;
+    const run = ++sendRead.current;
     const currentGeneration = generation.current;
     const account = props.account;
     const chat = props.chat;
@@ -303,7 +445,8 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         );
         drafts.recoverSend(submitted.ticket, status, account.connection);
       }
-      if (generation.current !== currentGeneration) return;
+      if (generation.current !== currentGeneration || sendRead.current !== run)
+        return;
       setSendPage(result);
       setSendBusy(false);
       setDraft(drafts.read(account.connection.connectionId, chat));
@@ -321,7 +464,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         source,
       );
       if (generation.current !== currentGeneration) return;
-      if (!target.available) {
+      if (target.kind !== "observed" || !target.canReply) {
         setError("This message is no longer available for replies");
         return;
       }
@@ -329,7 +472,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         props.drafts.setReply(
           props.account.connection.connectionId,
           props.chat,
-          target.source,
+          target.event.source,
         ),
       );
       setError("");
@@ -383,21 +526,10 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     }
   }
 
-  async function refreshConversation(): Promise<void> {
-    const currentGeneration = generation.current;
-    try {
-      const refreshed = await readRecentConnectorEvents(
-        props.account.connection,
-        props.account.accountId,
-        null,
-        40,
-      );
-      if (generation.current === currentGeneration) setOlderPage(refreshed);
-    } catch {
-      if (generation.current === currentGeneration)
-        setError("Could not refresh local messages");
-    }
-    await refreshSends(null);
+  function refreshConversation(): void {
+    setOlderPage(null);
+    sendCursor.current = null;
+    refreshLatest.current?.();
   }
 
   useEffect(() => {
@@ -509,6 +641,23 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         page only
       </Text>
       {error !== "" && <Text style={styles.error}>{error}</Text>}
+      {olderPage !== null && head !== props.page && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={showPreviousPage}
+          style={styles.action}
+        >
+          <Text style={styles.actionText}>
+            Local changes available · Return to latest messages
+          </Text>
+        </Pressable>
+      )}
+      {unresolvedQuotes.size > 16 && (
+        <Text style={styles.detail}>
+          Quote lookup covers sixteen distinct targets on this page. Load
+          another page for remaining targets.
+        </Text>
+      )}
       {props.preparation !== undefined && (
         <View>
           <Pressable
@@ -591,6 +740,22 @@ export function RecentConversation(props: r<RecentConversationProps>) {
         if (event.kind !== "message") return null;
         const observedReplies =
           replies.byTarget.get(sourcePartKey(event.source)) ?? [];
+        const observedTarget = events.find(
+          (candidate: r<LocalConnectorEvent>) =>
+            candidate.kind === "message" &&
+            replies.byTarget
+              .get(sourcePartKey(candidate.source))
+              ?.some(
+                (reply: r<LocalConnectorEvent>) =>
+                  reply.sequence === event.sequence,
+              ),
+        );
+        const quote =
+          quoteState?.page === page &&
+          quoteState.revision === quoteRefresh &&
+          event.replyTo !== undefined
+            ? quoteState.values.get(JSON.stringify(event.replyTo))
+            : undefined;
         return (
           <View key={event.sequence} style={styles.message}>
             <Text style={styles.detail}>
@@ -608,9 +773,13 @@ export function RecentConversation(props: r<RecentConversationProps>) {
             )}
             {event.replyTo !== undefined && (
               <Text style={styles.detail}>
-                {replies.matchedSequences.has(event.sequence)
-                  ? "Explicit reply target observed on this page"
-                  : "Explicit reply target unresolved on this page"}
+                {observedTarget?.kind === "message"
+                  ? `Replying to: ${observedTarget.text}`
+                  : quote?.kind === "observed"
+                    ? `Replying to: ${quote.event.text}`
+                    : quote?.kind === "accepted_local_send"
+                      ? `Replying to your saved send: ${quote.text}`
+                      : "Explicit reply target unavailable"}
               </Text>
             )}
             {observedReplies.length > 0 && (

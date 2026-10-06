@@ -51,6 +51,7 @@ type Runtime struct {
 	observerCancel context.CancelFunc
 	sendActive     sync.WaitGroup
 	sendOps        map[*whatsmeow.Client]context.CancelFunc
+	changes        *localChanges
 }
 
 const maxPageBytes = 1_000_000
@@ -243,7 +244,10 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource,
 	}
+	result.startLocalChanges()
+	store.SetChangeNotifier(result.signalLocalChange)
 	if whatsAppSource != nil {
+		whatsAppSource.changed = result.signalLocalChange
 		whatsAppSource.historyStore = store
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())
 	}
@@ -818,6 +822,8 @@ func (runtime *Runtime) Close() error {
 			runtime.observerCancel()
 		}
 		go func() {
+			runtime.store.SetChangeNotifier(nil)
+			runtime.stopLocalChanges()
 			runtime.sendActive.Wait()
 			if attempt != nil {
 				<-attempt.done

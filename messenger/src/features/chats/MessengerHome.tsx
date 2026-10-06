@@ -24,6 +24,7 @@ import type {
 
 import {
   readRecentConnectorEvents,
+  subscribeConnectorChanges,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { type LocalChatFilter, type LocalGroups } from "../../data/groups";
@@ -126,6 +127,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     olderFailures: string[];
     depths: number[];
     revision: number;
+    changesAvailable: boolean;
   } | null>(null);
   const [membershipState, setMembershipState] = useState<{
     scope: string;
@@ -136,6 +138,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     key: string;
   } | null>(null);
   const filterRun = useRef(0);
+  const localSelection = useRef(selected !== null);
+  localSelection.current = selected !== null;
+  const refreshLocal = useRef<wr<() => void> | null>(null);
   const readRun = useRef(0);
   const olderRun = useRef(0);
   const olderInFlight = useRef<number | null>(null);
@@ -923,7 +928,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         setPaidStatus("Could not verify group access; refresh paid groups");
       }
     } finally {
-      if (openInFlight.current === run) openInFlight.current = null;
+      if (openInFlight.current === run) {
+        openInFlight.current = null;
+        refreshLocal.current?.();
+      }
       if (isCurrent()) setOpeningPaid(false);
     }
   }
@@ -1022,40 +1030,138 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     setMembershipState(null);
     setSelected(null);
     setChatPageIndex(0);
-    void (async () => {
-      const next: RecentSample[] = [];
-      const failures: string[] = [];
-      for (const account of accounts) {
-        if (readRun.current !== run) return;
-        try {
-          const page = await readRecentConnectorEvents(
-            account.connection,
-            account.accountId,
-            null,
-            EVENTS_PER_ACCOUNT,
-          );
+    let dirty = true;
+    let reading = false;
+    let initialized = false;
+    let active = AppState.currentState === "active";
+    const drain = async (): Promise<void> => {
+      if (reading) return;
+      reading = true;
+      try {
+        while (
+          dirty &&
+          active &&
+          readRun.current === run &&
+          openInFlight.current === null &&
+          (!initialized || !localSelection.current)
+        ) {
+          dirty = false;
+          const next: RecentSample[] = [];
+          const failures: string[] = [];
+          for (const account of accounts) {
+            if (readRun.current !== run) return;
+            try {
+              const page = await readRecentConnectorEvents(
+                account.connection,
+                account.accountId,
+                null,
+                EVENTS_PER_ACCOUNT,
+              );
+              if (readRun.current !== run) return;
+              next.push({ account, page });
+            } catch {
+              if (readRun.current !== run) return;
+              failures.push(
+                `${account.connection.network} · ${account.accountId}`,
+              );
+            }
+          }
           if (readRun.current !== run) return;
-          next.push({ account, page });
-        } catch {
-          if (readRun.current !== run) return;
-          failures.push(`${account.connection.network} · ${account.accountId}`);
+          if (
+            !active ||
+            openInFlight.current !== null ||
+            (initialized && localSelection.current)
+          ) {
+            dirty = true;
+            return;
+          }
+          if (!initialized) {
+            initialized = true;
+            setSampleState({
+              scope: readScope,
+              samples: next,
+              initialFailures: failures,
+              olderFailures: [],
+              depths: next.map(() => 0),
+              revision: 0,
+              changesAvailable: false,
+            });
+          } else {
+            setSampleState(
+              (current: re<NonNullable<typeof sampleState>> | null) => {
+                if (
+                  current?.scope !== readScope ||
+                  localSelection.current ||
+                  openInFlight.current !== null
+                ) {
+                  return current;
+                }
+                const updated: RecentSample[] = [];
+                const depths: number[] = [];
+                for (const account of accounts) {
+                  const index = current.samples.findIndex(
+                    (item: r<RecentSample>) => item.account === account,
+                  );
+                  const previous = current.samples[index];
+                  const depth = current.depths[index] ?? 0;
+                  const sample =
+                    depth > 0
+                      ? previous
+                      : (next.find(
+                          (item: r<RecentSample>) => item.account === account,
+                        ) ?? previous);
+                  if (sample !== undefined) {
+                    updated.push(sample);
+                    depths.push(depth);
+                  }
+                }
+                return {
+                  ...current,
+                  initialFailures: failures,
+                  samples: updated,
+                  depths,
+                  changesAvailable:
+                    current.changesAvailable ||
+                    depths.some((depth: number) => depth > 0),
+                  revision: current.revision + 1,
+                };
+              },
+            );
+          }
         }
+      } finally {
+        reading = false;
       }
-      if (readRun.current === run) {
-        setSampleState({
-          scope: readScope,
-          samples: next,
-          initialFailures: failures,
-          olderFailures: [],
-          depths: next.map(() => 0),
-          revision: 0,
-        });
-      }
-    })();
+    };
+    const changed = (): void => {
+      dirty = true;
+      void drain();
+    };
+    refreshLocal.current = changed;
+    const subscriptions = accounts.map((account: r<LinkedLocalAccount>) =>
+      subscribeConnectorChanges(account.connection, changed),
+    );
+    const foreground = AppState.addEventListener(
+      "change",
+      (state: r<AppStateStatus>) => {
+        active = state === "active";
+        if (active) changed();
+      },
+    );
+    void drain();
     return () => {
       readRun.current++;
+      if (refreshLocal.current === changed) refreshLocal.current = null;
+      subscriptions.forEach((subscription: r<{ remove(): void }>) =>
+        subscription.remove(),
+      );
+      foreground.remove();
     };
   }, [readScope]);
+
+  useEffect(() => {
+    if (selected === null) refreshLocal.current?.();
+  }, [selected]);
 
   const rows = useMemo(() => recentChatRows(samples ?? []), [samples]);
 
@@ -1509,6 +1615,17 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         style={styles.content}
         contentContainerStyle={styles.contentBody}
       >
+        {sampleState?.changesAvailable && selected === null && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={refreshSample}
+            style={styles.createButton}
+          >
+            <Text style={styles.createText}>
+              New local changes · Return to latest chats
+            </Text>
+          </Pressable>
+        )}
         {filterStatus !== "" && (
           <Text accessibilityLiveRegion="polite" style={styles.detail}>
             {filterStatus}
