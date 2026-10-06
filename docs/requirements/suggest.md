@@ -31,7 +31,7 @@ The published suggestion slot is unique per group/canonical chat/canonical messa
 
 - `GET /v1/replyable?groupId=…&connectionId=…&conversationId=…&from=…&to=…&cursor=…`: metadata only, half-open UTC date range.
 - `POST /v1/suggestions`: explicit message refs, active group, visible range, and accepted context revision; may return ready/pending/context-required/unavailable.
-- `GET /v1/suggestions/:requestId`: authorized generation status and result; bounded polling proposed initially.
+- `GET /v1/suggestions/:requestId`: proposed authorized generation status/result resource. The historical bounded-polling proposal is superseded by C92; the current upload flow uses its owned WSS completion event and one authoritative saved-terminal lookup (Plan049), rather than periodic status reads. Further generation-status delivery needs its reviewed contract.
 - Shared [WSS context tools](context-tools.md): previous/next, offset, ID, search term, date/date range, with bound call ID, source scope, result budget and deadline. Response uses temporary ingest; no raw request logging.
 
 Ingest remains the authority for replyability metadata; suggest reads it. Define a freshness schedule for classifying current incoming turns without waiting for a midnight batch.

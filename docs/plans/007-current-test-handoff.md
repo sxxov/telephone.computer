@@ -1,6 +1,16 @@
 # Current test handoff
 
-## Current event and AI checkpoint — 2026-10-06
+## Current WhatsApp handoff after v3 — 2026-10-06
+
+The automatic WhatsApp arrival/quote fixes are live-tested and committed as `5c3110b`. Event-driven upload completion, durable bounded continuation and recoverable common-suggestion viewing are committed as `9ceb36c`; their canonical779/9371/96 and retained iOS26.5 session/old-obligation proof remain below. Chat updates and terminal completion use events, with no periodic polling or network-layer inspection.
+
+[Plan053](053-grounded-fact-confirmation.md) implements the principal-selected factual-attribution prompt v3. Focused37/212, actual fake-provider generation identity1/36, required lint/root/mobile types/lint6/192, builds/smoke2/28 and format/diff pass. Sol reviews the production diff. One actual synthetic v3 response passes Root/Sol meaning review: correct stated date with conversation attribution, no invented verification/current commitment. Usage is393input/35output tokens; no retry. Shared journals now record42known calls and one historical unknown, with no full cumulative cost estimate. Old v2 publications retain their saved revision/read behavior; this is no global cache upgrade or general quality claim.
+
+**Blocking owner resource for the actual app flow:** an owned domain and DNS authorization/access for publicly trusted certificates, or an existing trusted chain/key supplied via ignored local paths. Recommend `control.local.telephone.computer` and `ingest.local.telephone.computer` if the owner confirms that domain, with authorization limited to their exact DNS-01 TXT records and private127.0.0.1 resolution. [The endpoint plan](048-whatsapp-live-refresh-and-quotes.md#secure-app-ai-transport--concrete-pending-prerequisite) stays current. The ignored environment currently provides only Turso/Fly/OpenAI tokens, no domain/DNS/certificate resource. No new root-trust handoff, TLS bypass, public raw-data processor or Fly operation is selected.
+
+After that resource is available, finish the approved fresh-scope fake rehearsal and real paired iOS memory/calendar/ALL → remount/Show → Use → manual edit → explicit WhatsApp Send/relaunch proof. Preserve old source credentials, lineage, pending batch/member/window and sends. The full flow is not marked complete. Android/physical notifications, whole available history, private wand, Meta and Fly remain later proofs.
+
+## Event and AI checkpoint before v3 — 2026-10-06
 
 [Plan049](049-ingest-completion-events.md), [Plan050](050-bounded-observed-upload-batches.md), [Plan051](051-native-paid-upload-continuation.md) and [Plan052](052-common-suggestion-view-recovery.md) implementation/local validation are complete under the principal-selected scope. Root implements existing-WSS terminal events and authoritative native ACK, singleton new envelopes with exact historical replay, bounded validated native continuation and advancement guards, result-driven Home updates, and an explicit recoverable common-suggestion view. No periodic chat or terminal polling remains. Cache reads retain the original pre-dispatch DraftTicket; stale edits/reply/view/send refuse Use without replacing the draft. Rapid replacement waits actual abort settlement; the one parent-held closing barrier also survives keyed/Back conversation remounts. Source/Sol review and consumed-owner tests establish these lifetimes; actual paid React remount/Show/Use remains an iOS proof.
 

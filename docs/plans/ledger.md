@@ -1,6 +1,16 @@
 # Planning ledger
 
-## Current event and AI checkpoint — 2026-10-06
+## Current WhatsApp status after v3 — 2026-10-06
+
+Approved Plan049–052 implementation is committed locally as `9ceb36c`; automatic incoming chat/quote fixes remain `5c3110b`. The canonical779/9371/96 pass and paired iOS26.5 retained-state proof are recorded below. No periodic chat/terminal polling remains.
+
+Principal-selected [Plan053](053-grounded-fact-confirmation.md) changes only factual-attribution instructions and the suggestion prompt revision to v3. Sol actual-diff review and focused37/212 pass. A genuine control/worker/GoStore fake-provider path passes1/36, linking v3 request hashes to saved attempt digests and v3 publications. Required lint/root-mobile types/lint6/192/build/smoke2/28/format/diff pass. Existing saved-v2 reads and funded replay guards remain unchanged.
+
+One new real synthetic v3 call completes with known393input/35output tokens and passes Root/Sol meaning review for the exact dated case. No retry. The old hesitant v2 response remains preserved structural evidence. There are42known calls in the shared history, one historical unknown and no supported full cumulative cost estimate. This closes that single synthetic quality case, not general quality or actual iOS AI use/send.
+
+**Only current owner resource gate for the approved paid app flow:** publicly trusted certificates for distinct private-local control/ingest names. Recommend the two names under telephone.computer in the [endpoint plan](048-whatsapp-live-refresh-and-quotes.md#secure-app-ai-transport--concrete-pending-prerequisite) if ownership is confirmed; need exact DNS-01 authorization/access or existing trusted chain/key files in ignored paths. Current ignored environment exposes no DNS/certificate resource. The original question remains pending; no new trust-profile, TLS bypass, network inspection or infrastructure spending is selected. Actual paired iOS memory/calendar → remount/Show/Use → edit → explicit WhatsApp Send/relaunch remains unproved and the full milestone stays incomplete.
+
+## Event and AI checkpoint before v3 — 2026-10-06
 
 [Plan049](049-ingest-completion-events.md), [Plan050](050-bounded-observed-upload-batches.md), [Plan051](051-native-paid-upload-continuation.md) and [Plan052](052-common-suggestion-view-recovery.md) implementation/local validation are complete under the principal-selected scope. Root implements existing-WSS terminal events and authoritative native ACK, singleton new envelopes with exact historical replay, bounded validated native continuation and advancement guards, result-driven Home updates, and an explicit recoverable common-suggestion view. No periodic chat or terminal polling remains. Cache reads retain the original pre-dispatch DraftTicket; stale edits/reply/view/send refuse Use without replacing the draft. Rapid replacement waits actual abort settlement; the one parent-held closing barrier also survives keyed/Back conversation remounts. Source/Sol review and consumed-owner tests establish these lifetimes; actual paid React remount/Show/Use remains an iOS proof.
 

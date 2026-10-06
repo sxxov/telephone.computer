@@ -177,6 +177,7 @@ interface Fixture {
   sourceOriginalPayloads: string[];
   providerCalls: string[];
   providerUserInputs: string[];
+  providerSuggestionRequestDigests: string[];
   scope: TestScope;
   secondCookie: string;
   handle(request: r<Request>): Promise<Response>;
@@ -479,6 +480,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const sourceOriginalPayloads: string[] = [];
   const providerCalls: string[] = [];
   const providerUserInputs: string[] = [];
+  const providerSuggestionRequestDigests: string[] = [];
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,
   );
@@ -523,7 +525,12 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       typeof payload.input?.[1]?.content === "string"
         ? payload.input[1].content
         : "";
-    if (format === "reply_suggestion_v1") providerUserInputs.push(userInput);
+    if (format === "reply_suggestion_v1") {
+      providerUserInputs.push(userInput);
+      providerSuggestionRequestDigests.push(
+        createHash("sha256").update(String(init.body)).digest("hex"),
+      );
+    }
     await options.beforeProviderRequest?.(format ?? "unknown");
     const defaultOutputText =
       format === "memory_extraction_v2"
@@ -913,6 +920,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     sourceOriginalPayloads,
     providerCalls,
     providerUserInputs,
+    providerSuggestionRequestDigests,
     scope,
     secondCookie: await signIn(ownerEmail),
     handle,
@@ -2034,6 +2042,41 @@ test("uploads and acknowledges every same-day Go Store observation", async () =>
     "reply_suggestion_v1",
     "reply_suggestion_v1",
   ]);
+  const workAttempts = await app.control
+    .selectFrom("group_work_attempts")
+    .select(["prompt_revision", "input_digest"])
+    .where("group_id", "=", app.scope.groupId)
+    .orderBy("reserved_at")
+    .execute();
+  expect(workAttempts).toHaveLength(2);
+  expect(
+    workAttempts.map(
+      (attempt: r<(typeof workAttempts)[number]>) => attempt.prompt_revision,
+    ),
+  ).toEqual(["reply-suggestion-v3", "reply-suggestion-v3"]);
+  expect(
+    workAttempts.some(
+      (attempt: r<(typeof workAttempts)[number]>) =>
+        attempt.prompt_revision === "reply-suggestion-v2",
+    ),
+  ).toBe(false);
+  expect(
+    workAttempts
+      .map((attempt: r<(typeof workAttempts)[number]>) => attempt.input_digest)
+      .sort(),
+  ).toEqual([...app.providerSuggestionRequestDigests].sort());
+  const publications = await app.control
+    .selectFrom("suggestion_publications")
+    .select("prompt_revision")
+    .orderBy("suggestion_id")
+    .execute();
+  expect(publications).toHaveLength(2);
+  expect(
+    publications.map(
+      (publication: r<(typeof publications)[number]>) =>
+        publication.prompt_revision,
+    ),
+  ).toEqual(["reply-suggestion-v3", "reply-suggestion-v3"]);
   expect(
     report.events.filter((event: r<string>) =>
       event.startsWith("http:/v1/ingest/terminals/lookup:"),

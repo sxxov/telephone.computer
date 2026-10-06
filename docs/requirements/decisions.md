@@ -173,7 +173,7 @@ Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09�
 - Content-free durable receipts and job metadata; temporary raw scratch jobs with client replay.
 - Plain Bun HTTP/WebSocket handlers first; no broker, universal helper framework, or generic repository layer without a demonstrated need.
 - Typed package-specific contracts and direct domain functions; no speculative packages.
-- HTTP polling for generation status initially, with transport choice finalized in the contract story.
+- The initial HTTP generation-status polling proposal is superseded by the owner's event-driven direction (C92). Source/chat updates and upload completion use events; any further generation-status transport must follow a reviewed contract.
 
 ## Approval record
 
