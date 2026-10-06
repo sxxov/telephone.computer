@@ -461,7 +461,7 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ffffff" },
   screen: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     backgroundColor: "#ffffff",
     paddingTop: 20,

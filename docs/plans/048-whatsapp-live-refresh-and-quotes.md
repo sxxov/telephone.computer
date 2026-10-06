@@ -92,9 +92,11 @@ Root implemented the reviewed changes. Sol's actual-diff review found and then v
 
 Full history, actual older-page arrival at more than forty observations, Android, physical notifications, private wand and other networks remain later proofs. No new trust, reset/relink, traffic capture, provider call or infrastructure spend occurred during these chat checks.
 
-## Secure app AI transport — concrete pending prerequisite
+## Historical public-domain transport route (superseded for this Simulator)
 
-The principal selects operator-owned publicly trusted TLS with private/local resolution. [Let's Encrypt DNS-01 documentation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge), checked 2026-10-06, supports certificate validation when the application webserver is not publicly exposed. This supports the proposed route; actual Simulator/Bun resolution and ordinary trust still require proof.
+**Superseded for this Simulator by C93/Plan054 on2026-10-06:** the owner selects persistent local self-signed trust, now installed and verified through restart with retained paired state. The following public-domain route remains the historical proposal; its missing-resource question no longer blocks this local app flow.
+
+At this earlier checkpoint, the principal selected operator-owned publicly trusted TLS with private/local resolution. [Let's Encrypt DNS-01 documentation](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge), checked 2026-10-06, supports certificate validation when the application webserver is not publicly exposed. This historical route was not implemented. C93/Plan054 later verified ordinary Safari trust for the exact local Simulator endpoints; app/Bun end-to-end AI transport remains unverified.
 
 A bounded project/owned-fixture inventory finds only the three supplied provider/Fly/Turso environment names and one-day self-issued loopback certificates. No public-trust certificate, confirmed owned domain, DNS credentials or authorized DNS zone is established. The repository/Fly app names do not prove domain ownership. Owner input is needed only for that missing resource, not another architecture approval.
 
