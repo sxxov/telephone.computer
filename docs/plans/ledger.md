@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Reservation replacement specification in review — 2026-10-06
+
+Principal selects B before persistent local hosting. [Plan059](059-reservation-history-and-local-replacement.md) specifies retained retired reservations/live-only uniqueness, exact historical operation ownership, tenant terminal tombstones and transaction-local write guards, a durable fixed-slot replacement operation, direct manager shutdown ownership and a real local child/scratch adapter. It explicitly separates the missing whole-reservation success/fatal reporting contract and retained/hosted-store upgrades. Application architecture still requires completed-spec review.
+
+Corrected ignored offline feasibility probe independently passes **1 test / 50 assertions on Bun1.4.2** through actual pinned file-backed Kysely/libSQL/Migrator and populated001–015, FKs ON. Exact tuple/schema/FK preservation and reopen, composite/live constraints, last-DDL rollback and committed-up/missing-history reopen/retry pass. It uses an empty partial operation-table stand-in and known-fixture pre/post snapshots; production must author frozen schema definitions/signatures and prove full migrations/fencing/phase semantics separately. Prior Bun1.3.9/permissive failure evidence is superseded visibly. Senior verifies causal cuts; no new application, device, provider or cloud operation occurs.
+
 ## WhatsApp foreground AI flow verified — 2026-10-06
 
 [Plan058](058-whatsapp-self-chat-ai-proof.md) completes the single principal-selected fresh-scope proof. The genuine self-chat input arrives automatically; actual windows and deferred sources are settled through existing continuation, with only the verified new target processed in real mode. One cited memory/date-only calendar, positive replyability, ready v3 common publication and authoritative ALL/native ACK are independently matched. Actual iOS remount/Show/Use, manual attribution edit, explicit quoted Send, decrypted/Read Web receipt and relaunch preservation pass without polling or network inspection.

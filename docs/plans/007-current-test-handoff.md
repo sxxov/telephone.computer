@@ -1,5 +1,11 @@
 # Current test handoff
 
+## Reservation replacement specification in review — 2026-10-06
+
+The principal selects historical reservations and exact-resource local replacement before persistent hosting. [Plan059](059-reservation-history-and-local-replacement.md) records the full proposed migration, tenant terminal fencing, old-operation ownership, durable phases, direct manager lifetime and real child-process/filesystem proof. This is a partial local lifecycle proposal; automatic whole-reservation success/fatal reporting remains a separate contract.
+
+Root independently runs the corrected finite file-backed probe on Bun1.4.2: **1 test / 50 assertions pass** with actual pinned Kysely/libSQL, populated001–015 and FKs ON. It preserves exact rows/schema/FKs across reopen, reaches the exact injected final DDL fault and proves rollback, and recovers the committed-up/missing-history cut through strict post-schema recognition. The empty final operation-table stand-in is not the production table. Initial wrong-runtime/weak rollback evidence is visibly superseded. Production migrations/manager and retained-store upgrades are not implemented or approved; full spec review is underway with the senior and principal. No provider, source, Fly or simulator operation is used by this experiment.
+
 ## WhatsApp foreground AI flow verified — 2026-10-06
 
 [Plan058](058-whatsapp-self-chat-ai-proof.md) completes the principal-selected single bounded foreground proof on the retained iOS 26.5 Simulator. A genuine new self-chat message arrives without Refresh. Its real processing creates one cited memory and a linked date-only calendar entry, positive replyability and a ready group-owned v3 suggestion. Authoritative ALL and native ACK complete the actual singleton batch. After leaving/reopening the conversation, Show restores the same common answer; Use fills the owned composer. An explicit attribution edit and quoted Send are accepted by WhatsApp, decrypted/Read in Web and retained after app relaunch. No polling, network-layer inspection, model retry or duplicate send is used.
