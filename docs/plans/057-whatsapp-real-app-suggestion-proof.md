@@ -1,6 +1,6 @@
 # Complete the real WhatsApp app suggestion proof
 
-Status: **Principal selects one fresh bounded second-chat proof; old fake scope drained, exact old native state retained**. 2026-10-06, Asia/Kuala_Lumpur. Continues C90–C93 and Plans047–056. This is the authorized paired iOS26.5 flow; external accounts, Android, physical push, Meta and Fly remain separate.
+Status: **Selected fresh-scope foreground proof complete in [Plan058](058-whatsapp-self-chat-ai-proof.md); old fake scope drained and native state preserved**. 2026-10-06, Asia/Kuala_Lumpur. Continues C90–C93 and Plans047–056. The actual original answer's attribution quality and successor-resource lifecycle remain open. This is the authorized paired iOS26.5 flow; external accounts, Android, physical push, Meta and Fly remain separate.
 
 ## Retained state and resolved references
 
@@ -31,11 +31,13 @@ For the real target, freeze this expected meaning before dispatch: retain one so
 | Lease continuation                     | Conventional reset only when abandoning a lease; preserve live bounds.                                                                                     | Implemented; consumed8/173 and three fake app subsets pass.    |
 | Fresh source eligibility               | Inspect exact sequence14 provenance; correct adapter conventionally if evidence demands.                                                                   | Live-WAL eligibility and ordered candidate placement verified. |
 | Old expired fake scope                 | Keep native identity unresolved; content-free evidence and destroy owned server scratch after drainage.                                                    | Senior-selected; no owner decision needed.                     |
-| Useful real answer                     | Review meaning against frozen date-only rubric before sending.                                                                                             | No paid call in this plan yet.                                 |
+| Useful real answer                     | Review meaning against frozen date-only rubric before sending.                                                                                             | Plan058: correct date, attribution failed; manual edit sent.   |
 | Usable persistent backend/hosted proof | Review a persistent local service separately; keep Fly deferred.                                                                                           | Disposable fixture proof will not satisfy hosting/persistence. |
 | Later sprint proofs                    | Revisit whole available history, private wand, media, Android/physical push, Meta, hosted destructive replacement, pricing/disclosure and release notices. | These are not claimed by this one authorized WhatsApp flow.    |
 
 ## Execution checkpoint
+
+This checkpoint precedes the completed amended proof in [Plan058](058-whatsapp-self-chat-ai-proof.md). Its expired reservation remains quarantined; the fresh proof does not recover or rewrite that old scope.
 
 The corrected content-free Plan054 v2 comparison uses the original `SELECT *` row/bytes serializer and matches all five original lineage/old batch/member/window/outbox digests. Observations14 equal baseline13 plus authorized057A. The earlier subset/whole-array hashing report is invalid and excluded. Plan054 drains through its reviewed stop path; its exact owned private directory and listeners are gone. Its unresolved native batch remains untouched.
 

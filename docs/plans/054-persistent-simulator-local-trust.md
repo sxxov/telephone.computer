@@ -1,6 +1,6 @@
 # Persistent local TLS trust on the paired test Simulator
 
-Status: **Persistent trust installed and restart proof complete; app AI flow continuing**. 2026-10-06, Asia/Kuala_Lumpur. The owner explicitly selects long-lived self-signed local test trust instead of the pending public-domain/DNS certificate route. This supersedes the earlier declined temporary-profile handoff for this named Simulator only.
+Status: **Persistent trust installed and restart proof complete; foreground app AI flow subsequently verified in [Plan058](058-whatsapp-self-chat-ai-proof.md)**. 2026-10-06, Asia/Kuala_Lumpur. The owner explicitly selects long-lived self-signed local test trust instead of the pending public-domain/DNS certificate route. This supersedes the earlier declined temporary-profile handoff for this named Simulator only. Rehearsal checkpoints below remain historical.
 
 ## Resolved scope and references
 

@@ -1,6 +1,16 @@
 # Current test handoff
 
-## Retained Simulator transport and lease fix — 2026-10-06
+## WhatsApp foreground AI flow verified — 2026-10-06
+
+[Plan058](058-whatsapp-self-chat-ai-proof.md) completes the principal-selected single bounded foreground proof on the retained iOS 26.5 Simulator. A genuine new self-chat message arrives without Refresh. Its real processing creates one cited memory and a linked date-only calendar entry, positive replyability and a ready group-owned v3 suggestion. Authoritative ALL and native ACK complete the actual singleton batch. After leaving/reopening the conversation, Show restores the same common answer; Use fills the owned composer. An explicit attribution edit and quoted Send are accepted by WhatsApp, decrypted/Read in Web and retained after app relaunch. No polling, network-layer inspection, model retry or duplicate send is used.
+
+Exactly three new real calls have known usage: **1665 input / 197 output tokens**. Shared history is now **45 known calls plus one historical unknown**; today's known total is 14 calls, 8130 input / 1283 output. The existing unknown hold remains separate; full cumulative cost is unknown. The original model reply answers the correct date but **fails explicit conversation attribution**. The manual edit satisfies the send meaning without closing that model quality gap.
+
+The exact disposable services are drained, their owned directory removed and listeners absent. All prior native obligations remain byte-identical; after matching normal-origin in-place restoration, all ten complete native table counts/digests also match the after-flow capture. Pairing and two chats remain. The persistent CA from [Plan054](054-persistent-simulator-local-trust.md) stays trusted across the verified reboot/app replacements; root expiry is 2036-10-03 and renewable leaf expiry is 2029-01-07. The disposable derived DB was intentionally removed, so this is **not a persistent backend handoff**.
+
+Same-tenant successor reservations/destructive clean replacement, persistent hosting/backend restart, general model attribution quality, whole available history, private wand, media, Android/physical notifications, Meta and release proofs remain open. Senior/principal review of a separate lifecycle plan is required; quarantined resources cannot be revived by editing their slot generation. The checkpoints below are historical and superseded by this outcome where they still say app Use/edit/Send is pending.
+
+## Historical retained Simulator transport and lease fix — 2026-10-06
 
 [Plan054](054-persistent-simulator-local-trust.md) and [Plan055](055-connections-form-scrolling.md) are committed as `39837aa`: the paired Simulator retains the local CA across reboot/in-place installs, and ordinary scrolling reaches chat registration. [Plan056](056-expired-upload-lease-recovery.md) now corrects three abandoned-lease deadline resets. The consumed pre-fix failure is `Native upload digest or lease mismatch` before declaration; post-fix8/173, required lint/root/mobile types/lint6/192 and signed local/normal builds pass. The live replay deadline remains unchanged. The corrected local app launches PID16195 and completes three successive fake singleton terminal/ALL/native ACKs.
 

@@ -27,6 +27,8 @@ Senior actual-source review identifies the client error in `messenger/src/data/i
 
 The owner has already authorized inline implementation and conventional fixes for the full flow. Senior review selects this existing lifetime correction; no changed API or architectural divergence requires the planning sibling at this point.
 
+The correction is committed as `109119e`. The subsequent actual foreground AI/Use/edit/quoted Send proof is complete in [Plan058](058-whatsapp-self-chat-ai-proof.md), with separate attribution-quality and resource-lifecycle gates.
+
 ## Execution evidence
 
 Before the three-line production correction, the expired matching recovery receives a valid generation2 lease and fails with exactly `Native upload digest or lease mismatch`; only the lease frame is sent, without declaration/body/native ACK. The unchanged live replay scenario passes before the fix. After the correction, the existing consumed-client test file passes **8 tests, 173 assertions** with its multi-child test deadline set to60seconds: the fresh lease reaches generation2 declaration, binary body, committed terminal lookup and both native receipts; live replay retains its original deadline and operation ID despite a30second response. No provider call or sleep is used in either new scenario. Two existing multi-child cases exceeded the default5second test deadline in the first full-file run; the client-specific deadlines are unchanged.

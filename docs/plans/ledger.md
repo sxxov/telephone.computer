@@ -1,6 +1,14 @@
 # Planning ledger
 
-## Retained Simulator transport and upload lifetime — 2026-10-06
+## WhatsApp foreground AI flow verified — 2026-10-06
+
+[Plan058](058-whatsapp-self-chat-ai-proof.md) completes the single principal-selected fresh-scope proof. The genuine self-chat input arrives automatically; actual windows and deferred sources are settled through existing continuation, with only the verified new target processed in real mode. One cited memory/date-only calendar, positive replyability, ready v3 common publication and authoritative ALL/native ACK are independently matched. Actual iOS remount/Show/Use, manual attribution edit, explicit quoted Send, decrypted/Read Web receipt and relaunch preservation pass without polling or network inspection.
+
+The three new known provider calls use **1665 input / 197 output tokens**, without retry. Shared journals now contain **45 known calls plus one historical unknown**; today's 14 known calls total 8130 input / 1283 output. Historical estimated cost/unknown hold remain separate; full cumulative cost is unknown. The actual model answer's date passes, but explicit attribution fails; the manual edit does not close that quality gap.
+
+Exact prior native projections are preserved, and all ten complete current table counts/digests match after normal-origin in-place restoration. The reviewed close drains and removes only the exact disposable service directory; listeners are absent. Persistent Simulator CA/private certificates remain retained. The disposable derived DB is gone, so no persistent backend or whole-foundation completion is claimed. Same-tenant successors require a separate reviewed lifecycle/migration/replay plan; general AI quality, available history, private wand, media, physical/Android notifications, Meta and hosting/release gates remain open. This outcome supersedes the historical pending app-flow checkpoints below.
+
+## Historical retained Simulator transport and upload lifetime — 2026-10-06
 
 Plans054–055 persistent Simulator local CA and ordinary form scrolling are committed as `39837aa`. Plan056 implements three abandoned-lease deadline resets with senior review: expired pre-fix recovery fails before declaration, while post-fix consumed8/173 and unchanged live replay bounds pass. Required lint/root/mobile types/lint6/192, formatting/diff and signed local/normal builds pass. The installed paired local app completes three consecutive fake singleton terminal/ALL/native ACKs; provider use remains zero for this checkpoint.
 
