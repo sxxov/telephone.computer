@@ -453,7 +453,11 @@ const secureStore = {
     writeFileSync(securePath, value);
   },
 };
-const crypto = { randomUUID: (): string => context.installationId };
+const crypto = {
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  randomUUID: (): string => context.installationId,
+  digestStringAsync: async (): Promise<string> => "a".repeat(64),
+};
 
 const native = {
   async readWhatsAppPreparationLink(connectionId: string, generation: string, accountId: string): Promise<string> {
@@ -501,6 +505,54 @@ const native = {
     const scope = JSON.parse(encodedScope) as Record<string, unknown>;
     const transport = JSON.parse(encodedTransport) as Record<string, unknown>;
     nativeCalls.push({ method: "readPaidChatUpload", args: [connectionId, generation, scope, windowId, subsetAfter, transport] });
+    if (context.scenario.startsWith("upload-lease-")) {
+      const chat = {
+        network: "whatsapp",
+        accountId: context.accountId,
+        conversationId: context.chat.conversationId,
+      };
+      const bodyJson = JSON.stringify({
+        version: 2,
+        connectionId,
+        connectionGeneration: generation,
+        chat,
+        after: subsetAfter,
+        through: "1",
+        observations: [{
+          sequence: "1",
+          eventId: "synthetic-event-a",
+          observedAt: "2026-10-06T00:00:00Z",
+          kind: "message",
+          source: { chat, messageId: "synthetic-message-a", partId: "text" },
+          senderId: "synthetic-sender-a",
+          sourceTimestamp: "2026-10-06T00:00:00Z",
+          originalMessageAt: "2026-10-06T00:00:00Z",
+          text: "Synthetic upload fixture.",
+        }],
+      });
+      return JSON.stringify(LocalPaidUploadResult.assert({
+        version: 1,
+        connectionId,
+        generation,
+        scope,
+        scopeId: "1",
+        windowId,
+        windowAfter: "0",
+        windowThrough: "3",
+        windowIdentityDigest: "a".repeat(64),
+        subsetAfter,
+        kind: "ready",
+        subsetThrough: "1",
+        encoderVersion: 1,
+        batchId: "synthetic-batch-a",
+        bodyJson,
+        bodySha256: "a".repeat(64),
+        bodyBytes: new TextEncoder().encode(bodyJson).byteLength,
+        observationCount: 1,
+        pending: 0,
+        deferred: 0,
+      }));
+    }
     return JSON.stringify({
       version: 1, connectionId, generation, scope,
       scopeId: "1", windowId, windowAfter: "0", windowThrough: "3",
@@ -512,6 +564,9 @@ const native = {
   async recordPaidChatUploadResult(...args: unknown[]): Promise<void> {
     nativeCalls.push({ method: "recordPaidChatUploadResult", args });
   },
+  async recordPaidChatTerminal(...args: unknown[]): Promise<void> {
+    nativeCalls.push({ method: "recordPaidChatTerminal", args });
+  },
 };
 
 mock.module(secureStoreSpecifier, () => secureStore);
@@ -522,7 +577,10 @@ mock.module(expoFetchSpecifier, () => ({
     globalThis.fetch(input, init),
 }));
 const { preparePaidChat, uploadPaidChat } = await import(ingestSpecifier);
-const { LocalPaidPreparationResult } = await import(connectorContractsSpecifier);
+const {
+  LocalPaidPreparationResult,
+  LocalPaidUploadResult,
+} = await import(connectorContractsSpecifier);
 
 test("real composition scenario", async () => {
   const current = {
@@ -639,7 +697,10 @@ test("real composition scenario", async () => {
   }
   globalThis.fetch = fetcher;
 
-  if (context.scenario.startsWith("upload-unresolved-")) {
+  if (
+    context.scenario.startsWith("upload-unresolved-") ||
+    context.scenario.startsWith("upload-lease-")
+  ) {
     const preparation = LocalPaidPreparationResult.assert(JSON.parse(readFileSync(nativePath, "utf8")));
     if (preparation.kind === "empty") throw new Error("Missing prepared native window");
     const local = preparation.scope;
@@ -661,6 +722,7 @@ test("real composition scenario", async () => {
     };
     const resource = { slotId: "slot-a", workerId: "worker-a", machineId: "machine-a", volumeId: "volume-a", resourceGeneration: 1 };
     const reservationUntil = new Date(Date.now() + 60_000).toISOString();
+    const uploadSocketUntil = new Date(Date.now() + 30_000).toISOString();
     const reservation = {
       kind: "reserved", scope: ingestScope, resource, reservationId: "reservation-a",
       reservationUntil, workerFence: 3, workerURL: "wss://worker.example.test/upload",
@@ -668,6 +730,16 @@ test("real composition scenario", async () => {
     const ticket = {
       ...reservation, kind: "ticket", grantId: "grant-a", ticket: "a".repeat(64),
       ticketUntil: new Date(Date.now() + 30_000).toISOString(),
+    };
+    const uploadGrant = {
+      scope: ingestScope,
+      resource,
+      reservationId: "reservation-a",
+      reservationUntil,
+      workerFence: 3,
+      grantId: "grant-a",
+      socketId: "socket-a",
+      socketUntil: uploadSocketUntil,
     };
     const fetchPaths: string[] = [];
     globalThis.fetch = Object.assign(async (input: RequestInfo | URL): Promise<Response> => {
@@ -677,8 +749,28 @@ test("real composition scenario", async () => {
       if (url.pathname === "/v1/ingest/reservations") return Response.json(reservation);
       if (url.pathname === "/v1/ingest/tickets") return Response.json(ticket);
       if (url.pathname === "/v1/ingest/context-tickets") return Response.json({ kind: "not_authorized" }, { status: 403 });
+      if (url.pathname === "/v1/ingest/terminals/lookup") return Response.json({
+        version: 1,
+        kind: "committed",
+        disposition: "complete_for_job",
+        historyCoverage: "local_partial",
+        lookupDigest: "b".repeat(64),
+        bindingDigest: "c".repeat(64),
+        observationCount: 1,
+        memberDigest: "d".repeat(64),
+        candidateId: "e".repeat(64),
+        candidateDigest: "f".repeat(64),
+        acceptanceId: "1".repeat(64),
+        acceptanceDigest: "2".repeat(64),
+        acceptedAt: new Date().toISOString(),
+      });
       throw new Error("Unexpected upload control request: " + url.pathname);
     }, { preconnect: fetcher.preconnect });
+    let monotonicNow = 1_000;
+    Object.defineProperty(globalThis.performance, "now", {
+      configurable: true,
+      value: () => monotonicNow,
+    });
     class UploadSocket {
       static OPEN = 1;
       readyState = 0;
@@ -688,31 +780,121 @@ test("real composition scenario", async () => {
       constructor(_url: string, _protocols: undefined, _options: { headers: Record<string, string> }) {
         queueMicrotask(() => {
           this.readyState = UploadSocket.OPEN;
-          this.emit({ kind: "connected", grant: {
-            scope: ingestScope, resource, reservationId: "reservation-a", reservationUntil,
-            workerFence: 3, grantId: "grant-a", socketId: "socket-a",
-            socketUntil: new Date(Date.now() + 30_000).toISOString(),
-          } });
+          this.emit({ kind: "connected", grant: uploadGrant });
         });
       }
       emit(frame: unknown): void { this.onmessage?.({ data: JSON.stringify(frame) }); }
-      send(encoded: string): void {
+      send(encoded: string | Uint8Array): void {
+        if (typeof encoded !== "string") {
+          this.sendBody(encoded);
+          return;
+        }
         uploadEvidence.sent.push(encoded);
         const frame = JSON.parse(encoded) as { kind: string };
-        if (frame.kind === "lease") queueMicrotask(() => this.emit({ kind: "lease", lease: { leaseId: "lease-a", generation: 1, remainingMs: 25_000 } }));
+        if (frame.kind === "lease") {
+          const expiredRecovery = context.scenario === "upload-lease-expired-reuse";
+          queueMicrotask(() => this.emit({
+            kind: "lease",
+            lease: {
+              leaseId: expiredRecovery ? "fresh-lease-b" : "live-lease-a",
+              generation: expiredRecovery ? 2 : 1,
+              remainingMs: expiredRecovery ? 20_000 : 30_000,
+            },
+          }));
+        } else if (frame.kind === "declare") {
+          queueMicrotask(() => this.emit({
+            kind: "ready_for_body",
+            admission: {
+              claimId: "synthetic-claim-a",
+              grant: uploadGrant,
+              declaration: JSON.parse(encoded),
+              remainingMs: 5_000,
+            },
+          }));
+        }
+      }
+      sendBody(_body: Uint8Array): void {
+        uploadEvidence.sent.push("<binary-body>");
+        queueMicrotask(() => this.emit({
+          kind: "received",
+          batchId: "synthetic-batch-a",
+          workerFence: 3,
+          reservationUntil,
+        }));
       }
       close(): void { this.readyState = 3; this.onclose?.(); }
     }
     globalThis.WebSocket = UploadSocket as unknown as typeof WebSocket;
     const controller = new AbortController();
-    const upload = await uploadPaidChat(
-      { getCookie: async () => context.cookie },
-      { sessionId: context.sessionId, preparation, subsetAfter: "0" },
-      { current: null },
-      controller.signal,
-      () => true,
-    );
-    result = { preparation, upload, evidence: { sent: uploadEvidence.sent, fetchPaths, nativeMethods: nativeCalls.map((call) => call.method) } };
+    const uploadLocal = preparation.scope;
+    const chat = {
+      network: "whatsapp",
+      accountId: uploadLocal.accountId,
+      conversationId: uploadLocal.portalId,
+    };
+    const scopeIdentity = JSON.stringify([
+      uploadLocal.actorId,
+      context.sessionId,
+      uploadLocal.registrationId,
+      uploadLocal.sourceLinkId,
+      uploadLocal.ownerConnectionId,
+      uploadLocal.connectionId,
+      preparation.generation,
+      uploadLocal.linkEpoch,
+      uploadLocal.groupId,
+      JSON.stringify([chat.network, chat.accountId, null, chat.conversationId]),
+      uploadLocal.accessRevision,
+      uploadLocal.ruleRevision,
+      uploadLocal.assignmentId,
+      uploadLocal.assignmentEpoch,
+    ]);
+    const expiredRecovery = context.scenario === "upload-lease-expired-reuse";
+    const oldDeadline = expiredRecovery ? 999 : 5_000;
+    const owned = {
+      current: {
+        identity: JSON.stringify([
+          uploadLocal.controlOrigin,
+          uploadLocal.installationId,
+          uploadLocal.selectionMode,
+          scopeIdentity,
+        ]),
+        reservationOperationId: "seeded-reservation-operation",
+        leaseOperationId: "seeded-lease-operation",
+        reservation: null,
+        reservationDeadline: 0,
+        lease: {
+          leaseId: expiredRecovery ? "expired-lease-a" : "live-lease-a",
+          generation: 1,
+      },
+        leaseDeadline: oldDeadline,
+      },
+    };
+    let upload: unknown = null;
+    let uploadError: string | null = null;
+    try {
+      upload = await uploadPaidChat(
+        { getCookie: async () => context.cookie },
+        { sessionId: context.sessionId, preparation, subsetAfter: "0" },
+        owned,
+        controller.signal,
+        () => true,
+      );
+    } catch (cause) {
+      uploadError = cause instanceof Error ? cause.message : String(cause);
+    }
+    result = {
+      preparation,
+      upload,
+      uploadError,
+      evidence: {
+        sent: uploadEvidence.sent,
+        fetchPaths,
+        nativeMethods: nativeCalls.map((call) => call.method),
+        initialDeadline: oldDeadline,
+        finalDeadline: owned.current?.leaseDeadline ?? null,
+        leaseOperationId: owned.current?.leaseOperationId ?? null,
+      },
+    };
   }
 
   if (context.scenario === "success") {
@@ -1013,6 +1195,75 @@ test("saved upload races return their reason before declaration, body, or provid
         "recordPaidChatTerminal",
       );
     }
+  }));
+
+test("an expired saved lease uses a fresh deadline through terminal ACK", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
+    const report = await runWorker(app, owner, "upload-lease-expired-reuse");
+    expect(report.error).toBeNull();
+    const result = report.result as {
+      upload: unknown;
+      uploadError: string | null;
+      evidence: {
+        sent: string[];
+        nativeMethods: string[];
+        initialDeadline: number;
+        finalDeadline: number | null;
+        leaseOperationId: string | null;
+      };
+    };
+    expect(result.uploadError).toBeNull();
+    expect(result.upload).toMatchObject({
+      kind: "committed",
+      batchId: "synthetic-batch-a",
+    });
+    expect(result.evidence.sent).toHaveLength(3);
+    const declaration = JSON.parse(result.evidence.sent[1]!) as {
+      kind: string;
+      leaseId: string;
+      leaseGeneration: number;
+    };
+    expect(declaration).toMatchObject({
+      kind: "declare",
+      leaseId: "fresh-lease-b",
+      leaseGeneration: 2,
+    });
+    expect(result.evidence.sent[2]).toBe("<binary-body>");
+    expect(result.evidence.finalDeadline).toBeGreaterThan(
+      result.evidence.initialDeadline,
+    );
+    expect(result.evidence.leaseOperationId).not.toBe("seeded-lease-operation");
+    expect(result.evidence.nativeMethods).toContain(
+      "recordPaidChatUploadResult",
+    );
+    expect(result.evidence.nativeMethods).toContain("recordPaidChatTerminal");
+  }));
+
+test("a live lease operation replay never extends its original deadline", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
+    const report = await runWorker(app, owner, "upload-lease-live-replay");
+    expect(report.error).toBeNull();
+    const result = report.result as {
+      upload: unknown;
+      uploadError: string | null;
+      evidence: {
+        sent: string[];
+        initialDeadline: number;
+        finalDeadline: number | null;
+        leaseOperationId: string | null;
+      };
+    };
+    expect(result.uploadError).toBeNull();
+    expect(result.upload).toMatchObject({ kind: "committed" });
+    expect(result.evidence.sent[2]).toBe("<binary-body>");
+    expect(result.evidence.finalDeadline).toBe(result.evidence.initialDeadline);
+    const leaseRequest = JSON.parse(result.evidence.sent[0]!) as {
+      operationId: string;
+    };
+    expect(leaseRequest.operationId).toBe("seeded-lease-operation");
+    expect(result.evidence.leaseOperationId).toBe("seeded-lease-operation");
   }));
 
 test("paid-chat preparation stops on failed identity, storage, native, and group checks", async () =>

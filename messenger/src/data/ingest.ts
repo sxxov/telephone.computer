@@ -162,6 +162,7 @@ export async function uploadPaidChat(
   const recovery = owned.current;
   if (recovery.lease !== null && performance.now() >= recovery.leaseDeadline) {
     recovery.lease = null;
+    recovery.leaseDeadline = 0;
     recovery.leaseOperationId = Crypto.randomUUID();
   }
   const controller = new AbortController();
@@ -471,6 +472,7 @@ export async function uploadPaidChat(
         throw new Error("Unexpected upload response");
       if (acquired.kind === "lease_expired") {
         recovery.lease = null;
+        recovery.leaseDeadline = 0;
         recovery.leaseOperationId = Crypto.randomUUID();
       }
       return acquired;
@@ -787,6 +789,7 @@ export async function uploadPaidChat(
           }),
         );
         recovery.lease = null;
+        recovery.leaseDeadline = 0;
         recovery.leaseOperationId = Crypto.randomUUID();
       }
     } finally {
