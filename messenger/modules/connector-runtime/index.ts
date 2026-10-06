@@ -4,6 +4,29 @@ interface ConnectorRuntimeNative {
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;
+  sendLocalMessage(
+    connectionId: string,
+    generation: string,
+    commandJson: string,
+  ): Promise<string>;
+  readLocalSendStatus(
+    connectionId: string,
+    generation: string,
+    chatJson: string,
+    commandId: string,
+  ): Promise<string>;
+  readLocalSendStatuses(
+    connectionId: string,
+    generation: string,
+    chatJson: string,
+    cursorJson: string,
+    limit: number,
+  ): Promise<string>;
+  readLocalReplyTarget(
+    connectionId: string,
+    generation: string,
+    sourceJson: string,
+  ): Promise<string>;
   readLocalContext(
     network: string,
     connectionId: string,

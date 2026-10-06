@@ -689,7 +689,7 @@ function callsFor(app: re<Fixture>, scenarioStart: number): HttpObservation[] {
   return app.requests.slice(scenarioStart);
 }
 
-test("paid-chat preparation composes native lineage, protected identity and real control authorization", async () =>
+test("paid-chat preparation composes native lineage and snapshots mutable inputs", async () =>
   withFixture(async (app: re<Fixture>) => {
     const owner = await activeOwner(app);
     const initialDeviceRows = await app.db
@@ -789,7 +789,11 @@ test("paid-chat preparation composes native lineage, protected identity and real
     expect(
       (mutatedInput.nativeCalls[1]?.args[2] as Record<string, unknown>).groupId,
     ).toBe(owner.groupId);
+  }));
 
+test("paid-chat preparation stops on failed identity, storage, native, and group checks", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
     const failedScenarios = [
       "candidate-failure",
       "storage-failure",
@@ -835,7 +839,11 @@ test("paid-chat preparation composes native lineage, protected identity and real
         ),
       ).toBe(scenario === "native-scope-mismatch");
     }
+  }));
 
+test("paid-chat preparation cancels when group or native identity changes", async () =>
+  withFixture(async (app: re<Fixture>) => {
+    const owner = await activeOwner(app);
     for (const scenario of ["switch-group", "switch-native"]) {
       const from = app.requests.length;
       const report = await runWorker(app, owner, scenario);

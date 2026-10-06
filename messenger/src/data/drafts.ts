@@ -1,13 +1,20 @@
 import {
   canonicalChatKey,
+  SourceMessageRef,
   type CanonicalChatRef,
 } from "@telephone/contracts/source";
+import {
+  LocalConnection,
+  LocalSendCommand,
+  LocalSendStatus,
+} from "@telephone/contracts/connector";
 
 export interface ComposerDraft {
   text: string;
   revision: number;
   activeGroupId: string | null;
   viewRevision: number;
+  replyTo?: SourceMessageRef;
 }
 
 export interface DraftTicket {
@@ -17,8 +24,24 @@ export interface DraftTicket {
   viewRevision: number;
 }
 
+export interface SendTicket {
+  draftKey: string;
+  command: LocalSendCommand;
+  draftRevision: number;
+  viewRevision: number;
+  activeGroupId: string | null;
+}
+
+export interface SendSubmission {
+  ticket: SendTicket;
+  active: boolean;
+  generation: string;
+  result: LocalSendStatus | null;
+}
+
 export class DraftStore {
   #drafts = new Map<string, ComposerDraft>();
+  #submissions = new Map<string, SendSubmission>();
 
   #key(localOwnerKey: string, chat: r<CanonicalChatRef>): string {
     return JSON.stringify([localOwnerKey, canonicalChatKey(chat)]);
@@ -33,7 +56,208 @@ export class DraftStore {
           activeGroupId: null,
           viewRevision: 0,
         }
-      : { ...draft };
+      : {
+          ...draft,
+          ...(draft.replyTo === undefined
+            ? {}
+            : {
+                replyTo: SourceMessageRef.assert(
+                  JSON.parse(JSON.stringify(draft.replyTo)),
+                ),
+              }),
+        };
+  }
+
+  setReply(
+    localOwnerKey: string,
+    chat: r<CanonicalChatRef>,
+    source: r<SourceMessageRef> | null,
+  ): ComposerDraft {
+    const current = this.read(localOwnerKey, chat);
+    const next = { ...current, revision: current.revision + 1 };
+    if (source === null) delete next.replyTo;
+    else {
+      const saved = SourceMessageRef.assert(JSON.parse(JSON.stringify(source)));
+      if (canonicalChatKey(saved.chat) !== canonicalChatKey(chat))
+        throw new Error("Reply belongs to another chat");
+      next.replyTo = saved;
+    }
+    this.#drafts.set(this.#key(localOwnerKey, chat), next);
+    return this.read(localOwnerKey, chat);
+  }
+
+  readSubmission(
+    localOwnerKey: string,
+    chat: r<CanonicalChatRef>,
+  ): SendSubmission | null {
+    const saved = this.#submissions.get(this.#key(localOwnerKey, chat));
+    return saved === undefined
+      ? null
+      : {
+          ...saved,
+          ticket: {
+            ...saved.ticket,
+            command: LocalSendCommand.assert(
+              JSON.parse(JSON.stringify(saved.ticket.command)),
+            ),
+          },
+          result:
+            saved.result === null
+              ? null
+              : LocalSendStatus.assert(
+                  JSON.parse(JSON.stringify(saved.result)),
+                ),
+        };
+  }
+
+  canSend(localOwnerKey: string, chat: r<CanonicalChatRef>): boolean {
+    const submission = this.#submissions.get(this.#key(localOwnerKey, chat));
+    if (submission === undefined) return true;
+    if (submission.active) return false;
+    const result = submission.result;
+    if (
+      result?.kind === "absent" ||
+      (result?.kind === "saved" &&
+        result.record.status === "retryable_failure" &&
+        !result.record.dispatchStarted)
+    )
+      return true;
+    if (
+      result === null ||
+      result.kind !== "saved" ||
+      result.record.status === "queued" ||
+      !result.record.dispatchStarted
+    )
+      return false;
+    return (
+      this.read(localOwnerKey, chat).revision !==
+      submission.ticket.draftRevision
+    );
+  }
+
+  beginSend(
+    localOwnerKey: string,
+    connection: r<LocalConnection>,
+    chat: r<CanonicalChatRef>,
+    commandId: string,
+  ): SendTicket | null {
+    const draft = this.read(localOwnerKey, chat);
+    if (!this.canSend(localOwnerKey, chat) || draft.text.trim() === "")
+      return null;
+    const command = LocalSendCommand.assert(
+      JSON.parse(
+        JSON.stringify({
+          version: 1,
+          connectionId: connection.connectionId,
+          generation: connection.generation,
+          commandId,
+          chat,
+          text: draft.text,
+          ...(draft.replyTo === undefined ? {} : { replyTo: draft.replyTo }),
+        }),
+      ),
+    );
+    const ticket = {
+      draftKey: this.#key(localOwnerKey, chat),
+      command,
+      draftRevision: draft.revision,
+      viewRevision: draft.viewRevision,
+      activeGroupId: draft.activeGroupId,
+    };
+    this.#submissions.set(ticket.draftKey, {
+      ticket,
+      active: true,
+      generation: connection.generation,
+      result: null,
+    });
+    return {
+      ...ticket,
+      command: LocalSendCommand.assert(JSON.parse(JSON.stringify(command))),
+    };
+  }
+
+  finishSend(ticket: r<SendTicket>, result: r<LocalSendStatus> | null): void {
+    const saved = this.#submissions.get(ticket.draftKey);
+    if (
+      saved === undefined ||
+      saved.ticket.command.commandId !== ticket.command.commandId ||
+      saved.generation !== ticket.command.generation
+    )
+      return;
+    const connection = LocalConnection.assert({
+      version: 1,
+      network: saved.ticket.command.chat.network,
+      connectionId: saved.ticket.command.connectionId,
+      generation: saved.generation,
+    });
+    if (result !== null) this.recoverSend(ticket, result, connection);
+    saved.active = false;
+    this.#clearSentDraft(saved);
+  }
+
+  recoverSend(
+    ticket: r<SendTicket>,
+    result: r<LocalSendStatus>,
+    connection: r<LocalConnection>,
+  ): void {
+    const saved = this.#submissions.get(ticket.draftKey);
+    if (
+      saved === undefined ||
+      saved.ticket.command.commandId !== ticket.command.commandId
+    )
+      return;
+    const handle = LocalConnection.assert(connection);
+    const snapshot = LocalSendStatus.assert(JSON.parse(JSON.stringify(result)));
+    if (
+      snapshot.connectionId !== saved.ticket.command.connectionId ||
+      snapshot.connectionId !== handle.connectionId ||
+      snapshot.generation !== handle.generation ||
+      snapshot.chat.network !== handle.network ||
+      canonicalChatKey(snapshot.chat) !==
+        canonicalChatKey(saved.ticket.command.chat) ||
+      (snapshot.kind === "saved"
+        ? snapshot.record.commandId
+        : snapshot.commandId) !== saved.ticket.command.commandId
+    )
+      throw new Error("Send recovery belongs to another submission");
+    if (snapshot.generation !== saved.generation) {
+      // A current replacement handle exists only after the exact native predecessor drains.
+      if (snapshot.generation === saved.ticket.command.generation) return;
+      saved.active = false;
+      saved.generation = snapshot.generation;
+    }
+    saved.result = snapshot;
+    this.#clearSentDraft(saved);
+  }
+
+  #clearSentDraft(saved: r<SendSubmission>): void {
+    const result = saved.result;
+    if (
+      saved.active ||
+      result === null ||
+      result.kind !== "saved" ||
+      (result.record.status !== "source_confirmed" &&
+        !(
+          result.record.status === "outcome_unknown" &&
+          result.record.dispatchStarted
+        ))
+    )
+      return;
+    const current = this.#drafts.get(saved.ticket.draftKey);
+    const captured = saved.ticket;
+    if (
+      current === undefined ||
+      current.revision !== captured.draftRevision ||
+      current.viewRevision !== captured.viewRevision ||
+      current.activeGroupId !== captured.activeGroupId ||
+      current.text !== captured.command.text ||
+      JSON.stringify(current.replyTo ?? null) !==
+        JSON.stringify(captured.command.replyTo ?? null)
+    )
+      return;
+    const next = { ...current, text: "", revision: current.revision + 1 };
+    delete next.replyTo;
+    this.#drafts.set(saved.ticket.draftKey, next);
   }
 
   selectGroup(

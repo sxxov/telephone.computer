@@ -23,6 +23,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/igconnector"
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/util/dbutil"
+	"go.mau.fi/whatsmeow"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/commands"
@@ -48,6 +49,8 @@ type Runtime struct {
 	metaAttempt    *metaLoginAttempt
 	whatsAppSource *nativeWhatsAppConnector
 	observerCancel context.CancelFunc
+	sendActive     sync.WaitGroup
+	sendOps        map[*whatsmeow.Client]context.CancelFunc
 }
 
 const maxPageBytes = 1_000_000
@@ -141,7 +144,7 @@ var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-
 var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 func Version() string {
-	return "mautrix-v0.2609.0-local-v1"
+	return "mautrix-v0.2609.0-local-v16"
 }
 
 // Open accepts only a file that the native platform created in protected storage.
@@ -190,6 +193,10 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	}
 	store, err := localmatrix.NewStore(context.Background(), db)
 	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := store.ReconcileInterruptedLinkedSends(context.Background()); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -799,6 +806,9 @@ func (runtime *Runtime) Close() error {
 		if attempt != nil {
 			attempt.cancel()
 		}
+		for _, cancel := range runtime.sendOps {
+			cancel()
+		}
 		metaAttempt := runtime.metaAttempt
 		if metaAttempt != nil {
 			metaAttempt.cancel()
@@ -808,6 +818,7 @@ func (runtime *Runtime) Close() error {
 			runtime.observerCancel()
 		}
 		go func() {
+			runtime.sendActive.Wait()
 			if attempt != nil {
 				<-attempt.done
 				runtime.mu.Lock()
@@ -843,5 +854,15 @@ func (runtime *Runtime) Close() error {
 		return err
 	case <-timer.C:
 		return errors.New("connector close pending drain")
+	}
+}
+
+// Native registries retain closing ownership until this exact finalizer completes.
+func (runtime *Runtime) CloseComplete() bool {
+	select {
+	case <-runtime.closeDone:
+		return true
+	default:
+		return false
 	}
 }

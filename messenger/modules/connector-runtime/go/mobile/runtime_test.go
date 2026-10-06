@@ -104,8 +104,8 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 			if err := runtime.db.QueryRowContext(context.Background(), `
 				SELECT version, compat FROM local_schema_version`).Scan(
 				&schemaVersion, &schemaCompat,
-			); err != nil || schemaVersion != 15 || schemaCompat != 15 {
-				t.Fatalf("opened local context-time schema version/compat=%d/%d, %v; want 15/15", schemaVersion, schemaCompat, err)
+			); err != nil || schemaVersion != 16 || schemaCompat != 16 {
+				t.Fatalf("opened local schema version/compat=%d/%d, %v; want 16/16", schemaVersion, schemaCompat, err)
 			}
 			owner, err := runtime.bridge.GetUserByMXID(context.Background(), localmatrix.OwnerID)
 			if err != nil || !owner.Permissions.Login || !owner.Permissions.SendEvents || owner.Permissions.Commands {

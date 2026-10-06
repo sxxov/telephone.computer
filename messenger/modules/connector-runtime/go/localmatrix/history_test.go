@@ -56,6 +56,7 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacyDB.SetMaxOpenConns(1)
+	dropSendStatusForLegacyFixture(t, ctx, legacyDB)
 	if _, err := legacyDB.ExecContext(ctx, `DROP INDEX local_whatsapp_history_notice_order; DROP INDEX local_account_lineage_exact_epoch;
 		DROP TABLE local_whatsapp_history_notice; DROP TABLE local_whatsapp_history_gap`); err != nil {
 		legacyDB.Close()
@@ -84,7 +85,7 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		legacyDB.Close()
 		t.Fatalf("prepare v7 upload-window shape: %v", err)
 	}
-	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=7`); err != nil {
+	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=7,compat=7`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v7 schema version: %v", err)
 	}
@@ -105,9 +106,10 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 15 {
-		t.Fatalf("local schema version = %d, %v; want 15", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
+		t.Fatalf("local schema version = %d, %v; want 16", version, err)
 	}
+	assertLocalSchemaCompatibility(t, ctx, db, 16)
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
 	}
@@ -153,6 +155,7 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 		t.Fatal(err)
 	}
 	legacyDB.SetMaxOpenConns(1)
+	dropSendStatusForLegacyFixture(t, ctx, legacyDB)
 	if _, err := legacyDB.ExecContext(ctx, `DROP INDEX local_whatsapp_history_notice_order; DROP INDEX local_account_lineage_exact_epoch;
 		DROP TABLE local_whatsapp_history_notice; DROP TABLE local_whatsapp_history_gap`); err != nil {
 		legacyDB.Close()
@@ -189,7 +192,7 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 		legacyDB.Close()
 		t.Fatalf("prepare v4 upload-window shape: %v", err)
 	}
-	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=4`); err != nil {
+	if _, err := legacyDB.ExecContext(ctx, `UPDATE local_schema_version SET version=4,compat=4`); err != nil {
 		legacyDB.Close()
 		t.Fatalf("prepare v4 schema version: %v", err)
 	}
@@ -200,9 +203,10 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 15 {
-		t.Fatalf("migrated local schema version = %d, %v; want 15", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
+		t.Fatalf("migrated local schema version = %d, %v; want 16", version, err)
 	}
+	assertLocalSchemaCompatibility(t, ctx, db, 16)
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
 	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {
 		t.Fatalf("legacy event times should remain unknown: %+v, %v", legacyPage, err)

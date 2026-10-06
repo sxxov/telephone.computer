@@ -465,6 +465,7 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 	if got := localEventSequence(t, db, thirdID); got != 3 {
 		t.Fatalf("fixture event high-water=%d, want 3", got)
 	}
+	dropSendStatusForLegacyFixture(t, ctx, db)
 	if _, err := db.ExecContext(ctx, `DROP INDEX local_whatsapp_history_notice_order; DROP INDEX local_account_lineage_exact_epoch;
 		DROP TABLE local_whatsapp_history_notice; DROP TABLE local_whatsapp_history_gap`); err != nil {
 		t.Fatalf("remove v15 history metadata from v6 fixture: %v", err)
@@ -484,7 +485,7 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 		DROP TABLE local_paid_prep_member; DROP TABLE local_paid_prep_window; DROP TABLE local_paid_prep_scope; DROP TABLE local_upload_window`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=6`); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=6,compat=6`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -496,9 +497,10 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 		t.Fatalf("v6 migration cursor=%d, want sqlite_sequence high-water 3", got)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 15 {
-		t.Fatalf("migrated schema version=%d, %v; want 15", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
+		t.Fatalf("migrated schema version=%d, %v; want 16", version, err)
 	}
+	assertLocalSchemaCompatibility(t, ctx, db, 16)
 	newMessage := removalTestMessage("high-water-4", "owner-a", "chat-a", "", "four")
 	newID, err := store.SaveInbound(ctx, newMessage)
 	if err != nil {

@@ -90,6 +90,7 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 	}
 	remote := bridgev2.GetRemoteEventFromContext(ctx)
 	local.OriginalMessageAt = sourceOriginalMessageAt(remote, intent.connector.network, meta)
+	local.ownSendProof = qualifiedOwnSendProof(remote, intent.connector.network, meta, local.OriginalMessageAt)
 	if message.NewContent != nil && (remote == nil || remote.GetType() != bridgev2.RemoteEventEdit) {
 		return nil, errors.New("source edit lacks scoped remote evidence")
 	}

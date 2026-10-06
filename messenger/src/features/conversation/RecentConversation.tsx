@@ -1,6 +1,9 @@
 import type {
   LocalConnectorEvent,
   LocalRecentEventPage,
+  LocalSendPage,
+  LocalSendCursor,
+  LocalSendRecord,
 } from "@telephone/contracts/connector";
 import {
   canonicalChatKey,
@@ -10,9 +13,14 @@ import {
 } from "@telephone/contracts/source";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import * as Crypto from "expo-crypto";
 
 import {
   readRecentConnectorEvents,
+  readConnectorSendStatus,
+  readConnectorSendStatuses,
+  readConnectorReplyTarget,
+  sendConnectorMessage,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
 import { groupExplicitReplies } from "../../data/reply-groups";
@@ -60,6 +68,8 @@ export function RecentConversation(props: r<RecentConversationProps>) {
   const [olderPage, setOlderPage] = useState<LocalRecentEventPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [sendPage, setSendPage] = useState<LocalSendPage | null>(null);
+  const [sendBusy, setSendBusy] = useState(false);
   const [draft, setDraft] = useState<ComposerDraft>(() =>
     props.drafts.read(props.account.connection.connectionId, props.chat),
   );
@@ -99,6 +109,67 @@ export function RecentConversation(props: r<RecentConversationProps>) {
 
   const page = selectionMatches ? (olderPage ?? props.page) : props.page;
   const chatKey = canonicalChatKey(props.chat);
+  const scopedSends =
+    sendPage?.connectionId === props.account.connection.connectionId &&
+    sendPage.generation === props.account.connection.generation &&
+    canonicalChatKey(sendPage.chat) === chatKey
+      ? sendPage
+      : null;
+  const currentSends = useMemo(() => {
+    if (scopedSends === null) return null;
+    return {
+      ...scopedSends,
+      items: scopedSends.items.map(
+        (record: r<LocalSendRecord>): LocalSendRecord => {
+          if (record.display.kind !== "canonical") return record;
+          const source = record.display.event.source;
+          const changes = [...page.events, ...props.page.events].filter(
+            (
+              change: r<LocalConnectorEvent>,
+            ): change is Extract<
+              LocalConnectorEvent,
+              { kind: "message_changed" }
+            > =>
+              change.kind === "message_changed" &&
+              canonicalChatKey(change.source.chat) === chatKey &&
+              change.source.messageId === source.messageId &&
+              (change.source.partId === undefined ||
+                change.source.partId === source.partId),
+          );
+          if (
+            changes.some(
+              (change: r<(typeof changes)[number]>) =>
+                change.change === "delete",
+            )
+          )
+            return { ...record, display: { kind: "removed", source } };
+          const latest = changes.reduce<Extract<
+            LocalConnectorEvent,
+            { kind: "message_changed" }
+          > | null>(
+            (
+              current: r<
+                Extract<LocalConnectorEvent, { kind: "message_changed" }>
+              > | null,
+              change: r<(typeof changes)[number]>,
+            ) =>
+              current === null ||
+              BigInt(change.sequence) > BigInt(current.sequence)
+                ? change
+                : current,
+            null,
+          );
+          return latest !== null &&
+            BigInt(latest.sequence) > BigInt(record.display.event.sequence)
+            ? {
+                ...record,
+                display: { kind: "canonical", event: latest, canReply: false },
+              }
+            : record;
+        },
+      ),
+    };
+  }, [scopedSends, page, props.page, chatKey]);
   const events = useMemo(
     () =>
       page.events.filter(
@@ -109,9 +180,27 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           { kind: "message" | "message_changed" }
         > =>
           (event.kind === "message" || event.kind === "message_changed") &&
-          canonicalChatKey(event.source.chat) === chatKey,
+          canonicalChatKey(event.source.chat) === chatKey &&
+          ![...page.events, ...props.page.events].some(
+            (change: r<LocalConnectorEvent>) =>
+              change.kind === "message_changed" &&
+              change.change === "delete" &&
+              change.source.messageId === event.source.messageId &&
+              canonicalChatKey(change.source.chat) === chatKey &&
+              (change.source.partId === undefined ||
+                change.source.partId === event.source.partId),
+          ) &&
+          !currentSends?.items.some((record: r<LocalSendRecord>) =>
+            record.display.kind === "removed"
+              ? record.display.source.messageId === event.source.messageId &&
+                (record.display.source.partId === undefined ||
+                  record.display.source.partId === event.source.partId)
+              : record.display.kind === "canonical" &&
+                sourcePartKey(record.display.event.source) ===
+                  sourcePartKey(event.source),
+          ),
       ),
-    [chatKey, page],
+    [chatKey, page, props.page, currentSends],
   );
   const replies = useMemo(() => groupExplicitReplies(events), [events]);
   const proposed = props.suggestion;
@@ -177,6 +266,139 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     props.chat,
     props.activeGroupId,
   ]);
+
+  useEffect(() => {
+    void refreshSends(null);
+  }, [
+    props.account.connection.connectionId,
+    props.account.connection.generation,
+    chatKey,
+    props.page,
+  ]);
+
+  async function refreshSends(
+    cursor: r<LocalSendCursor> | null,
+  ): Promise<void> {
+    if (props.account.connection.network !== "whatsapp") return;
+    const currentGeneration = generation.current;
+    const account = props.account;
+    const chat = props.chat;
+    const drafts = props.drafts;
+    try {
+      const result = await readConnectorSendStatuses(
+        account.connection,
+        chat,
+        cursor,
+        16,
+      );
+      const submitted = drafts.readSubmission(
+        account.connection.connectionId,
+        chat,
+      );
+      if (submitted !== null) {
+        const status = await readConnectorSendStatus(
+          account.connection,
+          chat,
+          submitted.ticket.command.commandId,
+        );
+        drafts.recoverSend(submitted.ticket, status, account.connection);
+      }
+      if (generation.current !== currentGeneration) return;
+      setSendPage(result);
+      setSendBusy(false);
+      setDraft(drafts.read(account.connection.connectionId, chat));
+    } catch {
+      if (generation.current === currentGeneration)
+        setError("Could not read saved send status. No message was resent.");
+    }
+  }
+
+  async function selectReply(source: r<SourceMessageRef>): Promise<void> {
+    const currentGeneration = generation.current;
+    try {
+      const target = await readConnectorReplyTarget(
+        props.account.connection,
+        source,
+      );
+      if (generation.current !== currentGeneration) return;
+      if (!target.available) {
+        setError("This message is no longer available for replies");
+        return;
+      }
+      setDraft(
+        props.drafts.setReply(
+          props.account.connection.connectionId,
+          props.chat,
+          target.source,
+        ),
+      );
+      setError("");
+    } catch {
+      if (generation.current === currentGeneration)
+        setError("Could not select this reply target");
+    }
+  }
+
+  async function sendMessage(): Promise<void> {
+    const account = props.account;
+    const chat = props.chat;
+    const drafts = props.drafts;
+    const currentGeneration = generation.current;
+    const ticket = drafts.beginSend(
+      account.connection.connectionId,
+      account.connection,
+      chat,
+      Crypto.randomUUID(),
+    );
+    if (ticket === null) return;
+    setSendBusy(true);
+    setError("");
+    try {
+      const status = await sendConnectorMessage(
+        account.connection,
+        ticket.command,
+      );
+      drafts.finishSend(ticket, status);
+    } catch {
+      drafts.finishSend(ticket, null);
+      try {
+        const status = await readConnectorSendStatus(
+          account.connection,
+          chat,
+          ticket.command.commandId,
+        );
+        drafts.recoverSend(ticket, status, account.connection);
+      } catch {
+        if (generation.current === currentGeneration)
+          setError(
+            "Send status is unresolved. Refresh saved status before sending again.",
+          );
+      }
+    } finally {
+      if (generation.current === currentGeneration) {
+        setSendBusy(false);
+        setDraft(drafts.read(account.connection.connectionId, chat));
+        void refreshSends(null);
+      }
+    }
+  }
+
+  async function refreshConversation(): Promise<void> {
+    const currentGeneration = generation.current;
+    try {
+      const refreshed = await readRecentConnectorEvents(
+        props.account.connection,
+        props.account.accountId,
+        null,
+        40,
+      );
+      if (generation.current === currentGeneration) setOlderPage(refreshed);
+    } catch {
+      if (generation.current === currentGeneration)
+        setError("Could not refresh local messages");
+    }
+    await refreshSends(null);
+  }
 
   useEffect(() => {
     const run = ++suggestionRun.current;
@@ -375,6 +597,15 @@ export function RecentConversation(props: r<RecentConversationProps>) {
               {event.senderId} · Local sequence {event.sequence}
             </Text>
             <Text>{event.text}</Text>
+            {props.account.connection.network === "whatsapp" && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void selectReply(event.source)}
+                style={styles.back}
+              >
+                <Text>Reply</Text>
+              </Pressable>
+            )}
             {event.replyTo !== undefined && (
               <Text style={styles.detail}>
                 {replies.matchedSequences.has(event.sequence)
@@ -448,8 +679,79 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           </View>
         );
       })}
+      {currentSends?.items.map((record: r<LocalSendRecord>) => (
+        <View key={record.commandId} style={styles.message}>
+          <Text style={styles.detail}>
+            {record.status === "source_confirmed"
+              ? "Accepted by WhatsApp"
+              : record.status === "outcome_unknown"
+                ? "Send outcome unknown · not resent"
+                : record.status === "retryable_failure" &&
+                    !record.dispatchStarted
+                  ? "Not sent · edit or send explicitly"
+                  : record.status === "queued"
+                    ? "Send pending"
+                    : "Send failed"}
+          </Text>
+          {record.display.kind === "removed" ? (
+            <Text>Message removed</Text>
+          ) : record.display.kind === "provisional" ? (
+            <View>
+              <Text>{record.display.text}</Text>
+              <Text style={styles.detail}>
+                Submitted locally · {record.submittedAt}
+              </Text>
+            </View>
+          ) : (
+            <View>
+              <Text>{record.display.event.text}</Text>
+              {record.display.canReply && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    if (record.display.kind === "canonical")
+                      void selectReply(record.display.event.source);
+                  }}
+                  style={styles.back}
+                >
+                  <Text>Reply</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      ))}
+      {currentSends?.nextCursor !== null &&
+        currentSends?.nextCursor !== undefined && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void refreshSends(currentSends.nextCursor)}
+            style={styles.back}
+          >
+            <Text>Older sent messages</Text>
+          </Pressable>
+        )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => void refreshConversation()}
+        style={styles.back}
+      >
+        <Text>Refresh conversation and saved sends</Text>
+      </Pressable>
       <Composer
         text={draft.text}
+        {...(draft.replyTo === undefined
+          ? {}
+          : { replyLabel: "selected message" })}
+        onCancelReply={() =>
+          setDraft(
+            props.drafts.setReply(
+              props.account.connection.connectionId,
+              props.chat,
+              null,
+            ),
+          )
+        }
         onChangeText={(text: string) =>
           setDraft(
             props.drafts.setText(
@@ -459,7 +761,18 @@ export function RecentConversation(props: r<RecentConversationProps>) {
             ),
           )
         }
-        onSend={null}
+        onSend={
+          props.account.connection.network === "whatsapp"
+            ? () => void sendMessage()
+            : null
+        }
+        disabled={
+          sendBusy ||
+          !props.drafts.canSend(
+            props.account.connection.connectionId,
+            props.chat,
+          )
+        }
       />
       {page.nextOlderThan !== undefined && (
         <Pressable

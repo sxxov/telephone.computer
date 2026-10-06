@@ -4,7 +4,12 @@ import Foundation
 import UIKit
 
 public class ConnectorRuntimeModule: Module {
-  private var runtimes: [String: MobileRuntime] = [:]
+  private enum RuntimeState { case opening, active, closing }
+  private final class RuntimeSlot {
+    var state: RuntimeState = .opening
+    var runtime: MobileRuntime?
+  }
+  private var runtimes: [String: RuntimeSlot] = [:]
   private let runtimeQueue = DispatchQueue(label: "computer.telephone.connector.runtime")
 
   public func definition() -> ModuleDefinition {
@@ -20,16 +25,26 @@ public class ConnectorRuntimeModule: Module {
           domain: "ConnectorRuntime", code: 2,
           userInfo: [NSLocalizedDescriptionKey: "Protected storage is unavailable"])
       }
-      return try self.runtimeQueue.sync {
+      let reservation = try self.runtimeQueue.sync { () throws -> (RuntimeSlot, String?) in
         guard ["whatsapp", "facebook_messenger", "instagram"].contains(network) else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "Unsupported source network"])
+          throw NSError(domain: "ConnectorRuntime", code: 1, userInfo: [NSLocalizedDescriptionKey: "Unsupported source network"])
         }
-        if let active = self.runtimes[network] {
-          return active.identity()
+        if let existing = self.runtimes[network] {
+          if existing.state == .active, let runtime = existing.runtime {
+            return (existing, runtime.identity())
+          }
+          guard existing.state == .closing, existing.runtime?.closeComplete() == true else {
+            throw NSError(domain: "ConnectorRuntime", code: 6, userInfo: [NSLocalizedDescriptionKey: "Local connector is opening or closing"])
+          }
+          self.runtimes.removeValue(forKey: network)
         }
-
+        let slot = RuntimeSlot()
+        self.runtimes[network] = slot
+        return (slot, nil)
+      }
+      if let identity = reservation.1 { return identity }
+      let slot = reservation.0
+      do {
         let support = FileManager.default.urls(
           for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let directory = support.appendingPathComponent("connector", isDirectory: true)
@@ -71,29 +86,86 @@ public class ConnectorRuntimeModule: Module {
               domain: "ConnectorRuntime", code: 4,
               userInfo: [NSLocalizedDescriptionKey: "Cannot start local connector"])
         }
-        self.runtimes[network] = runtime
+        let closing = self.runtimeQueue.sync {
+          slot.runtime = runtime
+          if slot.state == .closing { return true }
+          slot.state = .active
+          return false
+        }
+        if closing {
+          defer { self.retireClosedRuntime(network, slot, runtime) }
+          try runtime.close()
+          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector was closed while opening"])
+        }
         return runtime.identity()
+      } catch {
+        self.runtimeQueue.sync {
+          if self.runtimes[network] === slot && slot.runtime == nil {
+            self.runtimes.removeValue(forKey: network)
+          }
+        }
+        throw error
       }
     }
 
     AsyncFunction("close") { (network: String) async throws in
-      let runtime = self.runtimeQueue.sync {
-        self.runtimes.removeValue(forKey: network)
+      let closing = self.runtimeQueue.sync { () -> (RuntimeSlot, MobileRuntime?)? in
+        guard let slot = self.runtimes[network] else { return nil }
+        slot.state = .closing
+        return (slot, slot.runtime)
       }
-      try runtime?.close()
+      guard let closing else { return }
+      let slot = closing.0
+      guard let runtime = closing.1 else {
+        throw NSError(domain: "ConnectorRuntime", code: 6, userInfo: [NSLocalizedDescriptionKey: "Local connector close is pending opening"])
+      }
+      defer { self.retireClosedRuntime(network, slot, runtime) }
+      try runtime.close()
+    }
+
+    AsyncFunction("sendLocalMessage") {
+      (connectionId: String, generation: String, command: String) async throws -> String in
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.sendLocalMessage(connectionId, generation: generation, encodedCommand: command, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
+    }
+
+    AsyncFunction("readLocalSendStatus") {
+      (connectionId: String, generation: String, chat: String, commandId: String) async throws -> String in
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.readLocalSendStatus(connectionId, generation: generation, encodedChat: chat, commandID: commandId, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
+    }
+
+    AsyncFunction("readLocalSendStatuses") {
+      (connectionId: String, generation: String, chat: String, cursor: String, limit: Int) async throws -> String in
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.readLocalSendStatuses(connectionId, generation: generation, encodedChat: chat, encodedCursor: cursor, limit: limit, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
+    }
+
+    AsyncFunction("readLocalReplyTarget") {
+      (connectionId: String, generation: String, source: String) async throws -> String in
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.readLocalReplyTarget(connectionId, generation: generation, encodedSource: source, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
     }
 
     AsyncFunction("readLocalContext") {
       (network: String, connectionId: String, generation: String, accountId: String, query: String) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes[network] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let result = runtime.readLocalContext(connectionId, generation: generation, accountID: accountId, encodedQuery: query, error: &nativeError)
-        if let nativeError { throw nativeError }
-        return result
-      }
+      let runtime = try self.activeRuntime(network)
+      var nativeError: NSError?
+      let result = runtime.readLocalContext(connectionId, generation: generation, accountID: accountId, encodedQuery: query, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
     }
 
     AsyncFunction("readEvents") {
@@ -101,21 +173,15 @@ public class ConnectorRuntimeModule: Module {
         network: String, connectionId: String, generation: String, accountId: String, after: String,
         limit: Int
       ) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes[network] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let page = runtime.readEvents(
-          connectionId, generation: generation, accountID: accountId, after: after, limit: limit,
-          error: &nativeError)
-        if let nativeError {
-          throw nativeError
-        }
-        return page
+      let runtime = try self.activeRuntime(network)
+      var nativeError: NSError?
+      let page = runtime.readEvents(
+        connectionId, generation: generation, accountID: accountId, after: after, limit: limit,
+        error: &nativeError)
+      if let nativeError {
+        throw nativeError
       }
+      return page
     }
 
     AsyncFunction("readRecentEvents") {
@@ -123,57 +189,38 @@ public class ConnectorRuntimeModule: Module {
         network: String, connectionId: String, generation: String, accountId: String,
         before: String, limit: Int
       ) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes[network] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let page = runtime.readRecentEvents(
-          connectionId, generation: generation, accountID: accountId, before: before,
-          limit: limit, error: &nativeError)
-        if let nativeError {
-          throw nativeError
-        }
-        return page
+      let runtime = try self.activeRuntime(network)
+      var nativeError: NSError?
+      let page = runtime.readRecentEvents(
+        connectionId, generation: generation, accountID: accountId, before: before,
+        limit: limit, error: &nativeError)
+      if let nativeError {
+        throw nativeError
       }
+      return page
     }
 
     AsyncFunction("readWhatsAppPreparationLink") {
       (connectionId: String, generation: String, accountId: String) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let result = runtime.readWhatsAppPreparationLink(connectionId, generation: generation, accountID: accountId, error: &nativeError)
-        if let nativeError { throw nativeError }
-        return result
-      }
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.readWhatsAppPreparationLink(connectionId, generation: generation, accountID: accountId, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
     }
 
     AsyncFunction("preparePaidChatWindow") {
       (connectionId: String, generation: String, scope: String, expectedAfterSequence: String) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let result = runtime.preparePaidChatWindow(connectionId, generation: generation, encodedScope: scope, expectedAfterSequence: expectedAfterSequence, error: &nativeError)
-        if let nativeError { throw nativeError }
-        return result
-      }
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.preparePaidChatWindow(connectionId, generation: generation, encodedScope: scope, expectedAfterSequence: expectedAfterSequence, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
     }
 
     AsyncFunction("readPaidChatUpload") {
       (connectionId: String, generation: String, scope: String, windowId: String, subsetAfter: String, transport: String) async throws -> String in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       var nativeError: NSError?
       let result = runtime.readPaidChatUpload(connectionId, generation: generation, encodedScope: scope, windowID: windowId, subsetAfter: subsetAfter, encodedTransport: transport, error: &nativeError)
       if let nativeError { throw nativeError }
@@ -182,23 +229,13 @@ public class ConnectorRuntimeModule: Module {
 
     AsyncFunction("recordPaidChatUploadResult") {
       (connectionId: String, generation: String, scope: String, batchId: String, bodySha256: String, transport: String, result: String) async throws in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       try runtime.recordPaidChatUploadResult(connectionId, generation: generation, encodedScope: scope, batchID: batchId, bodySHA256: bodySha256, encodedTransport: transport, encodedResult: result)
     }
 
     AsyncFunction("listPendingPaidChatTerminals") {
       (connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, afterBatchId: String, limit: Int) async throws -> String in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       var nativeError: NSError?
       let result = runtime.listPendingPaidChatTerminals(connectionId, generation: generation, controlOrigin: controlOrigin, actorID: actorId, installationID: installationId, afterBatchID: afterBatchId, limit: limit, error: &nativeError)
       if let nativeError { throw nativeError }
@@ -207,12 +244,7 @@ public class ConnectorRuntimeModule: Module {
 
     AsyncFunction("recordPaidChatTerminal") {
       (connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, lookup: String, terminal: String) async throws in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       try runtime.recordPaidChatTerminal(connectionId, generation: generation, controlOrigin: controlOrigin, actorID: actorId, installationID: installationId, encodedLookup: lookup, encodedTerminal: terminal)
     }
 
@@ -221,33 +253,20 @@ public class ConnectorRuntimeModule: Module {
         network: String, connectionId: String, generation: String,
         afterAccountId: String, limit: Int
       ) async throws -> String in
-      try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes[network] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        var nativeError: NSError?
-        let page = runtime.listLinkedAccounts(
-          connectionId, generation: generation, afterAccountID: afterAccountId,
-          limit: limit, error: &nativeError)
-        if let nativeError {
-          throw nativeError
-        }
-        return page
+      let runtime = try self.activeRuntime(network)
+      var nativeError: NSError?
+      let page = runtime.listLinkedAccounts(
+        connectionId, generation: generation, afterAccountID: afterAccountId,
+        limit: limit, error: &nativeError)
+      if let nativeError {
+        throw nativeError
       }
+      return page
     }
 
     AsyncFunction("startWhatsAppPhoneLogin") {
       (connectionId: String, generation: String) async throws -> String in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       var nativeError: NSError?
       let status = runtime.startWhatsAppPhoneLogin(
         connectionId, generation: generation, error: &nativeError)
@@ -257,14 +276,7 @@ public class ConnectorRuntimeModule: Module {
 
     AsyncFunction("nextWhatsAppPhoneLoginStep") {
       (connectionId: String, generation: String, attemptId: String) async throws -> String in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       var nativeError: NSError?
       let status = runtime.nextWhatsAppPhoneLoginStep(
         connectionId, generation: generation, attemptID: attemptId, error: &nativeError)
@@ -275,28 +287,14 @@ public class ConnectorRuntimeModule: Module {
     AsyncFunction("submitWhatsAppPhoneNumber") {
       (connectionId: String, generation: String, attemptId: String, phoneNumber: String)
         async throws in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       try runtime.submitWhatsAppPhoneNumber(
         connectionId, generation: generation, attemptID: attemptId, phoneNumber: phoneNumber)
     }
 
     AsyncFunction("cancelWhatsAppPhoneLogin") {
       (connectionId: String, generation: String, attemptId: String) async throws in
-      let runtime = try self.runtimeQueue.sync {
-        guard let runtime = self.runtimes["whatsapp"] else {
-          throw NSError(
-            domain: "ConnectorRuntime", code: 5,
-            userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
-        }
-        return runtime
-      }
+      let runtime = try self.activeRuntime("whatsapp")
       try runtime.cancelWhatsAppPhoneLogin(
         connectionId, generation: generation, attemptID: attemptId)
     }
@@ -351,13 +349,24 @@ public class ConnectorRuntimeModule: Module {
           NSLocalizedDescriptionKey: "Meta login requires an Instagram or Messenger connector"
         ])
     }
+    return try activeRuntime(network)
+  }
+
+  private func activeRuntime(_ network: String) throws -> MobileRuntime {
     return try runtimeQueue.sync {
-      guard let runtime = runtimes[network] else {
-        throw NSError(
-          domain: "ConnectorRuntime", code: 5,
-          userInfo: [NSLocalizedDescriptionKey: "Local connector is closed"])
+      guard let slot = runtimes[network], slot.state == .active, let runtime = slot.runtime else {
+        throw NSError(domain: "ConnectorRuntime", code: 5, userInfo: [NSLocalizedDescriptionKey: "Local connector is closed, opening or closing"])
       }
       return runtime
+    }
+  }
+
+  private func retireClosedRuntime(_ network: String, _ slot: RuntimeSlot, _ runtime: MobileRuntime) {
+    guard runtime.closeComplete() else { return }
+    runtimeQueue.sync {
+      if runtimes[network] === slot && slot.state == .closing {
+        runtimes.removeValue(forKey: network)
+      }
     }
   }
 }

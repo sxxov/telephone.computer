@@ -39,10 +39,10 @@ func TestWhatsAppHistoryMigrationPreservesRowsAndBoundsProtectedMetadata(t *test
 	}
 
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("upgrade populated schema 14 to 15: %v", err)
+		t.Fatalf("upgrade populated schema 14 to 16: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 15)
-	assertLocalSchemaCompatibility(t, ctx, db, 15)
+	assertLocalSchemaVersion(t, ctx, db, 16)
+	assertLocalSchemaCompatibility(t, ctx, db, 16)
 	if after := readLegacyRows(t, ctx, db); after != before {
 		t.Fatalf("schema 14 protected rows changed during migration\nbefore: %+v\nafter:  %+v", before, after)
 	}

@@ -280,7 +280,7 @@ export const LocalConnectorEvent = type({
     generation: OpaqueId,
     commandId: OpaqueId,
     status:
-      "'queued' | 'source_confirmed' | 'retryable_failure' | 'permanent_failure'",
+      "'queued' | 'source_confirmed' | 'retryable_failure' | 'permanent_failure' | 'outcome_unknown'",
   })
   .or({
     "+": "reject",
@@ -331,6 +331,92 @@ export const LocalSendCommand = type({
 });
 
 export type LocalSendCommand = typeof LocalSendCommand.infer;
+
+export const MAX_LOCAL_SEND_RECORDS = 16;
+export const MAX_LOCAL_SEND_PAGE_BYTES = 1_000_000;
+export const LocalSendStatusName = type(
+  "'queued' | 'source_confirmed' | 'retryable_failure' | 'permanent_failure' | 'outcome_unknown'",
+);
+export const LocalSendCursor = type({
+  "+": "reject",
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  chat: CanonicalChatRef,
+  beforeSequence: LocalRecentSequence,
+});
+export type LocalSendCursor = typeof LocalSendCursor.infer;
+const LocalSendCanonicalEvent = LocalConnectorEvent.narrow(
+  (
+    event: r<LocalConnectorEvent>,
+  ): event is Extract<
+    LocalConnectorEvent,
+    { kind: "message" | "message_changed" }
+  > =>
+    event.kind === "message" ||
+    (event.kind === "message_changed" && event.change === "edit"),
+);
+export const LocalSendDisplay = type({
+  "+": "reject",
+  kind: "'provisional'",
+  text: LocalText,
+  "replyTo?": SourceMessageRef,
+})
+  .or({
+    "+": "reject",
+    kind: "'canonical'",
+    event: LocalSendCanonicalEvent,
+    canReply: "boolean",
+  })
+  .or({
+    "+": "reject",
+    kind: "'removed'",
+    source: SourceMessageRef,
+  });
+export const LocalSendRecord = type({
+  "+": "reject",
+  commandId: OpaqueId,
+  sourceTransactionId: OpaqueId,
+  eventId: OpaqueId,
+  sequence: LocalRecentSequence,
+  submittedAt: "string.date.iso",
+  dispatchStarted: "boolean",
+  status: LocalSendStatusName,
+  display: LocalSendDisplay,
+});
+export type LocalSendRecord = typeof LocalSendRecord.infer;
+const LocalSendEnvelope = {
+  version: "1",
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+  chat: CanonicalChatRef,
+} as const;
+export const LocalSendStatus = type({
+  "+": "reject",
+  ...LocalSendEnvelope,
+  kind: "'saved'",
+  record: LocalSendRecord,
+}).or({
+  "+": "reject",
+  ...LocalSendEnvelope,
+  kind: "'absent'",
+  commandId: OpaqueId,
+});
+export type LocalSendStatus = typeof LocalSendStatus.infer;
+export const LocalSendPage = type({
+  "+": "reject",
+  ...LocalSendEnvelope,
+  items: LocalSendRecord.array().atMostLength(MAX_LOCAL_SEND_RECORDS),
+  nextCursor: LocalSendCursor.or("null"),
+});
+export type LocalSendPage = typeof LocalSendPage.infer;
+export const LocalReplyTarget = type({
+  "+": "reject",
+  ...LocalSendEnvelope,
+  source: SourceMessageRef,
+  available: "boolean",
+});
+export type LocalReplyTarget = typeof LocalReplyTarget.infer;
 
 export const LocalHistoryPageRequest = type({
   "+": "reject",

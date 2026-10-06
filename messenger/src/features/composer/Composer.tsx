@@ -5,6 +5,8 @@ interface ComposerProps {
   onChangeText(text: string): void;
   onSend: ((text: string) => void) | null;
   disabled?: boolean;
+  replyLabel?: string;
+  onCancelReply?: () => void;
 }
 
 export function Composer(props: r<ComposerProps>) {
@@ -13,30 +15,42 @@ export function Composer(props: r<ComposerProps>) {
     props.disabled === true ||
     props.text.trim() === "";
   return (
-    <View style={styles.composer}>
-      <TextInput
-        accessibilityLabel="Message"
-        multiline
-        onChangeText={props.onChangeText}
-        placeholder="Write a message"
-        style={styles.input}
-        value={props.text}
-      />
-      <Pressable
-        accessibilityRole="button"
-        disabled={sendDisabled}
-        onPress={() => {
-          if (!sendDisabled && props.onSend !== null) props.onSend(props.text);
-        }}
-        style={[styles.send, sendDisabled && styles.sendDisabled]}
-      >
-        <Text style={styles.sendText}>Send</Text>
-      </Pressable>
+    <View>
+      {props.replyLabel !== undefined && (
+        <View style={styles.reply}>
+          <Text>Replying to {props.replyLabel}</Text>
+          <Pressable accessibilityRole="button" onPress={props.onCancelReply}>
+            <Text>Cancel reply</Text>
+          </Pressable>
+        </View>
+      )}
+      <View style={styles.composer}>
+        <TextInput
+          accessibilityLabel="Message"
+          multiline
+          onChangeText={props.onChangeText}
+          placeholder="Write a message"
+          style={styles.input}
+          value={props.text}
+        />
+        <Pressable
+          accessibilityRole="button"
+          disabled={sendDisabled}
+          onPress={() => {
+            if (!sendDisabled && props.onSend !== null)
+              props.onSend(props.text);
+          }}
+          style={[styles.send, sendDisabled && styles.sendDisabled]}
+        >
+          <Text style={styles.sendText}>Send</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  reply: { padding: 12, gap: 8, backgroundColor: "#e8eff3" },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",

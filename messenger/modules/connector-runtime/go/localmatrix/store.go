@@ -140,6 +140,11 @@ type SendOutboxRecord struct {
 	SourceTransactionID string
 	EventID             string
 	Status              SendStatus
+	Sequence            int64
+	CreatedAt           string
+	DispatchStarted     bool
+	LinkEpoch           *string
+	EchoEventID         *string
 }
 
 type InboundMessage struct {
@@ -158,6 +163,7 @@ type InboundMessage struct {
 	ReplyToPartID     *string
 	MediaHandle       string
 	SourceEvidence    *SourceEditEvidence
+	ownSendProof      *ownSendProof
 }
 
 type LocalMessage struct {
@@ -1243,6 +1249,9 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err := persistContextTimeIndex(ctx, txn, contextTimeIndexRecord{sequence, message.Network, message.AccountID, message.PortalID, message.ReceiverID, &order}); err != nil {
 		return "", fmt.Errorf("persist local context time: %w", err)
 	}
+	if err := store.bindOwnSendProof(ctx, txn, message, eventID); err != nil {
+		return "", err
+	}
 	if err = txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit local event: %w", err)
 	}
@@ -1443,43 +1452,8 @@ func scanLocalEvents(rows *sql.Rows, capacity int) ([]LocalMessage, error) {
 }
 
 func (store *Store) ClaimSend(ctx context.Context, command SendCommand, sourceTransactionID, eventID string) (SendOutboxRecord, error) {
-	if err := validateSendCommand(command); err != nil {
-		return SendOutboxRecord{}, err
-	}
-	if !validSendID(sourceTransactionID) || !validSendID(eventID) {
-		return SendOutboxRecord{}, errors.New("send outbox requires bounded stable IDs")
-	}
-	payload, err := json.Marshal(command)
-	if err != nil {
-		return SendOutboxRecord{}, fmt.Errorf("encode send command: %w", err)
-	}
-	txn, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return SendOutboxRecord{}, fmt.Errorf("begin send outbox claim: %w", err)
-	}
-	defer txn.Rollback()
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err = txn.ExecContext(ctx, `
-		INSERT OR IGNORE INTO local_send_outbox (
-			network, account_id, command_id, payload, source_transaction_id,
-			event_id, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?)
-	`, command.Network, command.AccountID, command.CommandID, string(payload),
-		sourceTransactionID, eventID, now, now)
-	if err != nil {
-		return SendOutboxRecord{}, fmt.Errorf("persist send command: %w", err)
-	}
-	record, err := readSendOutbox(ctx, txn, command.AccountID, command.CommandID)
-	if err != nil {
-		return SendOutboxRecord{}, err
-	}
-	if record.Command.Network != command.Network || record.Payload != string(payload) {
-		return SendOutboxRecord{}, errors.New("send command ID conflicts with persisted payload")
-	}
-	if err := txn.Commit(); err != nil {
-		return SendOutboxRecord{}, fmt.Errorf("commit send outbox claim: %w", err)
-	}
-	return record.SendOutboxRecord, nil
+	record, _, err := store.claimSend(ctx, command, sourceTransactionID, eventID, nil)
+	return record, err
 }
 
 func (store *Store) BeginSendDispatch(ctx context.Context, accountID, commandID, sourceTransactionID string) (SendOutboxRecord, error) {
@@ -1552,25 +1526,26 @@ type storedSendOutboxRecord struct {
 func readSendOutbox(ctx context.Context, queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, accountID, commandID string) (storedSendOutboxRecord, error) {
-	var payload, transactionID, eventID, status string
+	var payload string
+	var record SendOutboxRecord
+	var epoch, echo sql.NullString
 	err := queryer.QueryRowContext(ctx, `
-		SELECT payload, source_transaction_id, event_id, status
-		FROM local_send_outbox WHERE account_id=? AND command_id=?
-	`, accountID, commandID).Scan(&payload, &transactionID, &eventID, &status)
+        SELECT payload,source_transaction_id,event_id,status,send_sequence,created_at,dispatch_started,send_link_epoch,echo_event_id
+        FROM local_send_outbox WHERE account_id=? AND command_id=?
+    `, accountID, commandID).Scan(&payload, &record.SourceTransactionID, &record.EventID, &record.Status, &record.Sequence, &record.CreatedAt, &record.DispatchStarted, &epoch, &echo)
 	if err != nil {
 		return storedSendOutboxRecord{}, fmt.Errorf("read send outbox command: %w", err)
 	}
-	var command SendCommand
-	if err := json.Unmarshal([]byte(payload), &command); err != nil {
-		return storedSendOutboxRecord{}, fmt.Errorf("decode send outbox command: %w", err)
+	if err := json.Unmarshal([]byte(payload), &record.Command); err != nil {
+		return storedSendOutboxRecord{}, errors.New("invalid stored send command")
 	}
-	return storedSendOutboxRecord{
-		SendOutboxRecord: SendOutboxRecord{
-			Command: command, SourceTransactionID: transactionID,
-			EventID: eventID, Status: SendStatus(status),
-		},
-		Payload: payload,
-	}, nil
+	if epoch.Valid {
+		record.LinkEpoch = &epoch.String
+	}
+	if echo.Valid {
+		record.EchoEventID = &echo.String
+	}
+	return storedSendOutboxRecord{SendOutboxRecord: record, Payload: payload}, nil
 }
 
 func (store *Store) UpdateSendStatus(ctx context.Context, accountID, commandID, sourceTransactionID string, next SendStatus) (SendOutboxRecord, error) {
