@@ -603,6 +603,7 @@ function settlement(
   inputDigest = "1".repeat(64),
 ): ObservedAttemptSettlement {
   return {
+    workerFence: 1,
     attemptId,
     workKey,
     fundingClaimId: "2".repeat(64),

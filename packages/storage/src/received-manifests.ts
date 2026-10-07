@@ -1,4 +1,4 @@
-import { type Kysely, type Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import {
   RecordReceivedManifest,
   receivedScopeKey,
@@ -164,13 +164,6 @@ export async function recordReceivedManifest(
           identity.database_name !== databaseName
         )
           return { kind: "identity_mismatch" };
-        const fence = await trx
-          .updateTable("worker_fence")
-          .set({ generation: workerFence })
-          .where("id", "=", 1)
-          .where("generation", "=", workerFence)
-          .executeTakeFirst();
-        if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
         const claim = await trx
           .selectFrom("ingest_fence_claims")
           .selectAll()
@@ -260,6 +253,24 @@ export async function recordReceivedManifest(
           )
             return { kind: "batch_conflict" };
         }
+        if (priorAttempt !== undefined)
+          return {
+            kind: "duplicate",
+            batchId: batch.batch_id,
+            claimId,
+            bodySha256: batch.body_sha256,
+            workerFence,
+          };
+        const fence = await trx
+          .updateTable("worker_fence")
+          .set({ generation: workerFence })
+          .where("id", "=", 1)
+          .where("generation", "=", workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${workerFence})`,
+          )
+          .executeTakeFirst();
+        if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
         const recordedAt = new Date().toISOString();
         if (prior === undefined) {
           await trx

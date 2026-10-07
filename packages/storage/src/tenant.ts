@@ -83,6 +83,14 @@ interface SourceAdmissionReceipt extends SourceAdmissionMember {
 }
 
 export interface TenantSchema extends ObservedWorkTables {
+  ingest_fence_terminals: {
+    reservation_id: string;
+    tenant_id: string;
+    database_name: string;
+    resource_payload: string;
+    generation: number | null;
+    terminalized_at: string;
+  };
   source_admission_proposals: SourceAdmissionReceipt & {
     reservation_id: string;
     resource_payload: string;
@@ -576,6 +584,9 @@ export async function commitMemoryInTransaction(
     .set({ generation: input.workerFence })
     .where("id", "=", 1)
     .where("generation", "=", input.workerFence)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+    )
     .executeTakeFirst();
   const committed = await trx
     .selectFrom("processing_receipts")
@@ -949,6 +960,9 @@ export async function commitNoMemoryInTransaction(
     .set({ generation: input.workerFence })
     .where("id", "=", 1)
     .where("generation", "=", input.workerFence)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+    )
     .executeTakeFirst();
   const committed = await trx
     .selectFrom("processing_receipts")
@@ -1107,6 +1121,114 @@ export interface IngestFenceIdentity {
   workerFence: number;
 }
 
+export interface IngestFenceTerminalInput extends IngestFenceInput {
+  workerFence: number | null;
+  terminalizedAt: string;
+}
+
+export async function terminalizeIngestFence(
+  db: wr<Kysely<TenantSchema>>,
+  proposed: r<IngestFenceTerminalInput>,
+): Promise<
+  | { kind: "terminal"; generation: number | null; terminalizedAt: string }
+  | { kind: "identity_mismatch" | "fence_conflict" }
+> {
+  const reservationId = OpaqueId.assert(proposed.reservationId);
+  const tenantId = OpaqueId.assert(proposed.tenantId);
+  const databaseName = proposed.databaseName;
+  if (!/^[a-z0-9-]{1,64}$/u.test(databaseName))
+    throw new Error("Invalid owner database identity");
+  const resourcePayload = ingestResourceKey(
+    IngestResource.assert(proposed.resource),
+  );
+  const terminalizedAt = CanonicalUtcInstant.assert(proposed.terminalizedAt);
+  if (
+    proposed.workerFence !== null &&
+    (!Number.isSafeInteger(proposed.workerFence) || proposed.workerFence < 1)
+  )
+    throw new Error("Invalid terminal worker fence");
+  return db
+    .transaction()
+    .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+      // Acquire the same SQLite write authority as fenced commits, without incrementing it.
+      const locked = await trx
+        .updateTable("worker_fence")
+        .set({ generation: sql`generation` })
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      const currentFence = await trx
+        .selectFrom("worker_fence")
+        .select("generation")
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        locked.numUpdatedRows !== 1n ||
+        currentFence === undefined ||
+        !SafeNonnegativeRevision.allows(currentFence.generation)
+      )
+        return { kind: "fence_conflict" };
+      const identity = await trx
+        .selectFrom("tenant_identity")
+        .selectAll()
+        .where("id", "=", 1)
+        .executeTakeFirst();
+      if (
+        identity?.tenant_id !== tenantId ||
+        identity.database_name !== databaseName
+      )
+        return { kind: "identity_mismatch" };
+      const claim = await trx
+        .selectFrom("ingest_fence_claims")
+        .selectAll()
+        .where("reservation_id", "=", reservationId)
+        .executeTakeFirst();
+      if (
+        claim !== undefined &&
+        (claim.tenant_id !== tenantId ||
+          claim.database_name !== databaseName ||
+          claim.resource_payload !== resourcePayload)
+      )
+        return { kind: "fence_conflict" };
+      if (
+        proposed.workerFence !== null &&
+        claim?.generation !== proposed.workerFence
+      )
+        return { kind: "fence_conflict" };
+      const generation = claim?.generation ?? null;
+      const prior = await trx
+        .selectFrom("ingest_fence_terminals")
+        .selectAll()
+        .where("reservation_id", "=", reservationId)
+        .executeTakeFirst();
+      if (prior !== undefined) {
+        if (
+          prior.tenant_id !== tenantId ||
+          prior.database_name !== databaseName ||
+          prior.resource_payload !== resourcePayload ||
+          prior.generation !== generation
+        )
+          return { kind: "fence_conflict" };
+        return {
+          kind: "terminal",
+          generation,
+          terminalizedAt: prior.terminalized_at,
+        };
+      }
+      await trx
+        .insertInto("ingest_fence_terminals")
+        .values({
+          reservation_id: reservationId,
+          tenant_id: tenantId,
+          database_name: databaseName,
+          resource_payload: resourcePayload,
+          generation,
+          terminalized_at: terminalizedAt,
+        })
+        .execute();
+      return { kind: "terminal", generation, terminalizedAt };
+    });
+}
+
 export async function establishIngestFence(
   db: wr<Kysely<TenantSchema>>,
   proposed: r<IngestFenceInput>,
@@ -1128,6 +1250,11 @@ export async function establishIngestFence(
   return db
     .transaction()
     .execute(async (trx: wr<Transaction<TenantSchema>>) => {
+      await trx
+        .updateTable("worker_fence")
+        .set({ generation: sql`generation` })
+        .where("id", "=", 1)
+        .execute();
       const identity = await trx
         .selectFrom("tenant_identity")
         .select(["tenant_id", "database_name"])
@@ -1138,6 +1265,12 @@ export async function establishIngestFence(
         identity.database_name !== databaseName
       )
         return { kind: "identity_mismatch" };
+      const terminal = await trx
+        .selectFrom("ingest_fence_terminals")
+        .select("reservation_id")
+        .where("reservation_id", "=", reservationId)
+        .executeTakeFirst();
+      if (terminal !== undefined) return { kind: "fence_conflict" };
       const prior = await trx
         .selectFrom("ingest_fence_claims")
         .selectAll()
@@ -1198,6 +1331,13 @@ export class TenantWriter {
     this.#db = db;
   }
 
+  terminalizeIngestFence(
+    input: r<IngestFenceTerminalInput>,
+  ): ReturnType<typeof terminalizeIngestFence> {
+    const owned = { ...input, resource: { ...input.resource } };
+    return this.#enqueue(() => terminalizeIngestFence(this.#db, owned));
+  }
+
   establishIngestFence(
     input: r<IngestFenceInput>,
   ): ReturnType<typeof establishIngestFence> {
@@ -1229,7 +1369,13 @@ export class TenantWriter {
             .selectAll()
             .where("reservation_id", "=", owned.reservationId)
             .executeTakeFirst();
+          const terminal = await trx
+            .selectFrom("ingest_fence_terminals")
+            .select("reservation_id")
+            .where("reservation_id", "=", owned.reservationId)
+            .executeTakeFirst();
           return (
+            terminal === undefined &&
             identity?.tenant_id === owned.tenantId &&
             identity.database_name === owned.databaseName &&
             fence?.generation === owned.workerFence &&

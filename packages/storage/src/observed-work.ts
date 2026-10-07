@@ -589,6 +589,16 @@ export async function finalizeObservedWork(
       ): Promise<
         ObservedTerminalCandidate | ObservedMemberCommitted | null
       > => {
+        const fenced = await trx
+          .updateTable("worker_fence")
+          .set({ generation: input.workerFence })
+          .where("id", "=", 1)
+          .where("generation", "=", input.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+          )
+          .executeTakeFirst();
+        if (fenced.numUpdatedRows !== 1n) return null;
         const checked = await readObservedFinalProof(trx, input);
         if (
           checked === null ||
@@ -1384,6 +1394,16 @@ export async function resolveOrSealRequiredWork(
       async (
         trx: wr<Transaction<TenantSchema>>,
       ): Promise<RequiredWorkResult> => {
+        const fenced = await trx
+          .updateTable("worker_fence")
+          .set({ generation: input.workerFence })
+          .where("id", "=", 1)
+          .where("generation", "=", input.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+          )
+          .executeTakeFirst();
+        if (fenced.numUpdatedRows !== 1n) return { kind: "unavailable" };
         const identity = await trx
           .selectFrom("tenant_identity")
           .selectAll()
@@ -2025,6 +2045,7 @@ export type ReserveObservedAttemptResult =
   | { kind: "reused_complete"; attemptId: string; receiptId: string }
   | { kind: "stale_source" | "unavailable" | "conflict" };
 export interface ObservedAttemptSettlement {
+  workerFence: number;
   attemptId: string;
   workKey: string;
   fundingClaimId: string;
@@ -2060,6 +2081,9 @@ export async function checkObservedWorkSources(
     .selectFrom("worker_fence")
     .select("generation")
     .where("id", "=", 1)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${workerFence})`,
+    )
     .executeTakeFirst();
   if (
     work === undefined ||
@@ -2189,6 +2213,16 @@ export async function reserveExtractionAttempt(
       async (
         trx: wr<Transaction<TenantSchema>>,
       ): Promise<ReserveObservedAttemptResult> => {
+        const fenced = await trx
+          .updateTable("worker_fence")
+          .set({ generation: input.workerFence })
+          .where("id", "=", 1)
+          .where("generation", "=", input.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+          )
+          .executeTakeFirst();
+        if (fenced.numUpdatedRows !== 1n) return { kind: "stale_source" };
         if (
           !(await checkObservedWorkSources(
             trx,
@@ -2274,6 +2308,16 @@ export async function reserveClassificationAttempt(
       async (
         trx: wr<Transaction<TenantSchema>>,
       ): Promise<ReserveObservedAttemptResult> => {
+        const fenced = await trx
+          .updateTable("worker_fence")
+          .set({ generation: input.workerFence })
+          .where("id", "=", 1)
+          .where("generation", "=", input.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+          )
+          .executeTakeFirst();
+        if (fenced.numUpdatedRows !== 1n) return { kind: "stale_source" };
         if (
           !(await checkObservedWorkSources(
             trx,
@@ -2401,6 +2445,20 @@ export async function settleExtractionAttempt(
           row.result_kind === values.result_kind
           ? "duplicate"
           : "conflict";
+      const fenced = await trx
+        .updateTable("worker_fence")
+        .set({ generation: input.workerFence })
+        .where("id", "=", 1)
+        .where("generation", "=", input.workerFence)
+        .where(
+          sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+        )
+        .executeTakeFirst();
+      if (fenced.numUpdatedRows !== 1n) return "conflict";
+      if (
+        !(await checkObservedWorkSources(trx, input.workKey, input.workerFence))
+      )
+        return "conflict";
       await trx
         .updateTable("extraction_attempts")
         .set(values)
@@ -2438,6 +2496,20 @@ export async function settleClassificationAttempt(
           row.result_kind === values.result_kind
           ? "duplicate"
           : "conflict";
+      const fenced = await trx
+        .updateTable("worker_fence")
+        .set({ generation: input.workerFence })
+        .where("id", "=", 1)
+        .where("generation", "=", input.workerFence)
+        .where(
+          sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${input.workerFence})`,
+        )
+        .executeTakeFirst();
+      if (fenced.numUpdatedRows !== 1n) return "conflict";
+      if (
+        !(await checkObservedWorkSources(trx, input.workKey, input.workerFence))
+      )
+        return "conflict";
       await trx
         .updateTable("classification_attempts")
         .set(values)

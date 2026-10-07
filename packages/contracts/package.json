@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ingest-lifecycle": {
+      "types": "./dist/ingest-lifecycle.d.ts",
+      "default": "./dist/ingest-lifecycle.js"
+    },
     "./context": {
       "types": "./dist/context.d.ts",
       "default": "./dist/context.js"

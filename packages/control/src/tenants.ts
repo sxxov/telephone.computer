@@ -27,7 +27,13 @@ import {
   OBSERVED_CONTEXT_PROOF_INDEXES,
 } from "../../storage/migrations/tenant/014-observed-snapshot-context-proofs.js";
 
-export const TENANT_SCHEMA_VERSION = 14;
+import {
+  INGEST_FENCE_TERMINALS_SQL,
+  INGEST_FENCE_TERMINALS_IMMUTABLE_SQL,
+  INGEST_FENCE_TERMINALS_DELETE_SQL,
+} from "../../storage/migrations/tenant/015-ingest-fence-terminals.js";
+
+export const TENANT_SCHEMA_VERSION = 15;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export type { IngestFenceInput } from "../../storage/src/tenant.js";
@@ -683,6 +689,7 @@ export async function hasCurrentTenantManifest(
     "012-source-revision-claims",
     "013-observed-work-receipts",
     "014-observed-snapshot-context-proofs",
+    "015-ingest-fence-terminals",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -708,6 +715,7 @@ export async function hasCurrentTenantManifest(
     "calendar_entries",
     "source_change_rejections",
     "ingest_fence_claims",
+    "ingest_fence_terminals",
     "received_batches",
     "received_batch_members",
     "received_stage_attempts",
@@ -718,6 +726,19 @@ export async function hasCurrentTenantManifest(
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
   if (physical.rows.length !== tables.length) return false;
+  const terminals = await sql<{
+    name: string;
+    sql: string;
+  }>`SELECT name,sql FROM sqlite_schema WHERE tbl_name='ingest_fence_terminals' AND sql IS NOT NULL ORDER BY name`.execute(
+    db,
+  );
+  if (
+    terminals.rows.length !== 3 ||
+    terminals.rows[0]?.sql !== INGEST_FENCE_TERMINALS_SQL ||
+    terminals.rows[1]?.sql !== INGEST_FENCE_TERMINALS_IMMUTABLE_SQL ||
+    terminals.rows[2]?.sql !== INGEST_FENCE_TERMINALS_DELETE_SQL
+  )
+    return false;
   const columns = await sql<{
     name: string;
     type: string;

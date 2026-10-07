@@ -29,6 +29,8 @@ import { tenantSourceRevisionClaimsMigration } from "../migrations/tenant/012-so
 import { tenantObservedWorkMigration } from "../migrations/tenant/013-observed-work-receipts.js";
 import { tenantObservedContextProofsMigration } from "../migrations/tenant/014-observed-snapshot-context-proofs.js";
 import { controlObservedWorkMigration } from "../migrations/control/015-observed-work-saga.js";
+import { controlIngestReservationHistoryMigration } from "../migrations/control/016-ingest-reservation-history.js";
+import { tenantIngestFenceTerminalsMigration } from "../migrations/tenant/015-ingest-fence-terminals.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -55,6 +57,7 @@ export async function migrateTenant(
           "013-observed-work-receipts": tenantObservedWorkMigration,
           "014-observed-snapshot-context-proofs":
             tenantObservedContextProofsMigration,
+          "015-ingest-fence-terminals": tenantIngestFenceTerminalsMigration,
         };
       },
     },
@@ -85,6 +88,8 @@ export async function migrateControl(
           "013-source-cache-revision": controlSourceCacheRevisionMigration,
           "014-context-read-grants": controlContextReadGrantsMigration,
           "015-observed-work-saga": controlObservedWorkMigration,
+          "016-ingest-reservation-history":
+            controlIngestReservationHistoryMigration,
         };
       },
     },

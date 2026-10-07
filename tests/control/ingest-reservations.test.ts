@@ -52,6 +52,7 @@ import {
   type Migration,
   type PluginTransformQueryArgs,
   type PluginTransformResultArgs,
+  type Transaction,
 } from "kysely";
 
 import {
@@ -109,6 +110,7 @@ import { tenantReceivedManifestsMigration } from "../../packages/storage/migrati
 import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migrations/tenant/012-source-revision-claims.js";
 import { tenantObservedWorkMigration } from "../../packages/storage/migrations/tenant/013-observed-work-receipts.js";
 import { tenantObservedContextProofsMigration } from "../../packages/storage/migrations/tenant/014-observed-snapshot-context-proofs.js";
+import { tenantIngestFenceTerminalsMigration } from "../../packages/storage/migrations/tenant/015-ingest-fence-terminals.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -153,6 +155,7 @@ interface ReservationFixture {
   owner: Kysely<TenantSchema>;
   ownerDestroyCount(): number;
   ownerQueriesAfterDestroy(): number;
+  terminalCommitAcknowledgementFailures(): number;
   providerCounts: { create: number; inspect: number; mint: number };
   reopenHandle(): Promise<(request: r<Request>) => Promise<Response>>;
   scopes: AcceptedScope[];
@@ -167,6 +170,7 @@ interface FixtureOptions {
   controlPlugin?: KyselyPlugin;
   afterProviderInspect?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
   afterOwnerOpen?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
+  throwAfterTerminalCommitAcknowledgement?: boolean;
 }
 
 const controls: Kysely<ControlSchema>[] = [];
@@ -214,7 +218,7 @@ async function fixture(
   const providerCounts = { create: 0, inspect: 0, mint: 0 };
   let ownerDestroyCount = 0;
   let ownerQueriesAfterDestroy = 0;
-  let ownerDatabaseDestroyed = false;
+  let terminalCommitAcknowledgementFailures = 0;
   const provider: TursoProvider = {
     async inspect(name: string): Promise<TursoDatabase | null> {
       providerCounts.inspect++;
@@ -250,6 +254,7 @@ async function fixture(
       `file:${join(directory, `${database.name}.db`)}`,
       token,
     );
+    let ownerDatabaseDestroyed = false;
     const ownerPlugin: KyselyPlugin = {
       transformQuery(args: re<PluginTransformQueryArgs>) {
         if (ownerDatabaseDestroyed) ownerQueriesAfterDestroy++;
@@ -264,7 +269,58 @@ async function fixture(
         ? serviceDatabase
         : serviceDatabase.withPlugin(options.ownerPlugin);
     const returnedDatabase = openedDatabase.withPlugin(ownerPlugin);
-    const monitoredDatabase = new Proxy(returnedDatabase, {
+    const faultInjectedDatabase = new Proxy(returnedDatabase, {
+      get(target: r<Kysely<TenantSchema>>, property: r<PropertyKey>) {
+        if (property !== "transaction") {
+          const value: unknown = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return () => {
+          const transaction = target.transaction();
+          return new Proxy(transaction, {
+            get(
+              transactionTarget: r<typeof transaction>,
+              transactionProperty: r<PropertyKey>,
+            ) {
+              const value: unknown = Reflect.get(
+                transactionTarget,
+                transactionProperty,
+                transactionTarget,
+              );
+              if (
+                transactionProperty !== "execute" ||
+                typeof value !== "function"
+              )
+                return typeof value === "function"
+                  ? value.bind(transactionTarget)
+                  : value;
+              return async <T>(
+                callback: r<(trx: wr<Transaction<TenantSchema>>) => Promise<T>>,
+              ): Promise<T> => {
+                const result = await transaction.execute(callback);
+                if (
+                  options.throwAfterTerminalCommitAcknowledgement === true &&
+                  terminalCommitAcknowledgementFailures === 0
+                ) {
+                  const terminal = await target
+                    .selectFrom("ingest_fence_terminals")
+                    .select("reservation_id")
+                    .executeTakeFirst();
+                  if (terminal !== undefined) {
+                    terminalCommitAcknowledgementFailures++;
+                    throw new Error(
+                      "Fixture lost terminal COMMIT acknowledgement",
+                    );
+                  }
+                }
+                return result;
+              };
+            },
+          });
+        };
+      },
+    });
+    const monitoredDatabase = new Proxy(faultInjectedDatabase, {
       get(target: r<Kysely<TenantSchema>>, property: r<PropertyKey>) {
         if (property === "destroy")
           return async (): Promise<void> => {
@@ -579,6 +635,8 @@ async function fixture(
     owner: ownerDatabase,
     ownerDestroyCount: () => ownerDestroyCount,
     ownerQueriesAfterDestroy: () => ownerQueriesAfterDestroy,
+    terminalCommitAcknowledgementFailures: () =>
+      terminalCommitAcknowledgementFailures,
     providerCounts,
     scopes,
     service,
@@ -1626,6 +1684,37 @@ test("physical owner schema 10 is denied before allocation or fence advancement"
   ).toBe(0);
 });
 
+test("tenant fence exhaustion is checked before reserving the only slot", async () => {
+  const app = await fixture({ seedSlot: true });
+  await app.owner
+    .updateTable("worker_fence")
+    .set({ generation: Number.MAX_SAFE_INTEGER })
+    .where("id", "=", 1)
+    .execute();
+
+  const denied = await reserve(app, app.scopes[0]!);
+
+  expect(denied.status).toBe(409);
+  expect(denied.body.kind).toBe("reservation_unavailable");
+  expect(
+    await app.control.selectFrom("ingest_reservations").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "available" });
+  expect(
+    await app.owner
+      .selectFrom("worker_fence")
+      .select("generation")
+      .where("id", "=", 1)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ generation: Number.MAX_SAFE_INTEGER });
+});
+
 test("physical schema 12 rejects a received table with changed constraints and restores from its migration", async () => {
   const app = await fixture({ seedSlot: true });
   const definition = await sql<{ sql: string }>`SELECT sql FROM sqlite_master
@@ -1764,12 +1853,33 @@ test("startup reconciliation quarantines persisted occupied reservations and kee
       tenant_id: app.scopes[0]!.actorId,
       slot_id: resource.slotId,
       resource_payload: ingestResourceKey(resource),
-      state: "active",
+      state: "active" as const,
       worker_fence: 1,
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       activation_receipt: "persisted-activation-receipt",
     })
+    .execute();
+  const tenant = await app.control
+    .selectFrom("tenants")
+    .select("database_name")
+    .where("tenant_id", "=", app.scopes[0]!.actorId)
+    .executeTakeFirstOrThrow();
+  await app.owner
+    .insertInto("ingest_fence_claims")
+    .values({
+      reservation_id: reservationId,
+      tenant_id: app.scopes[0]!.actorId,
+      database_name: tenant.database_name,
+      resource_payload: ingestResourceKey(resource),
+      generation: 1,
+      recorded_at: new Date().toISOString(),
+    })
+    .execute();
+  await app.owner
+    .updateTable("worker_fence")
+    .set({ generation: 1 })
+    .where("id", "=", 1)
     .execute();
 
   await app.service.reconcilePersistedReservations();
@@ -1783,6 +1893,22 @@ test("startup reconciliation quarantines persisted occupied reservations and kee
         .executeTakeFirst()
     )?.state,
   ).toBe("quarantined");
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select(["reservation_id", "reason", "phase"])
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toEqual([
+    { reservation_id: reservationId, reason: "startup", phase: "destroying" },
+  ]);
+  expect(
+    await app.owner
+      .selectFrom("ingest_fence_terminals")
+      .select(["reservation_id", "generation"])
+      .where("reservation_id", "=", reservationId)
+      .execute(),
+  ).toEqual([{ reservation_id: reservationId, generation: 1 }]);
   expect(
     (
       await app.control
@@ -1800,8 +1926,8 @@ test("startup reconciliation quarantines persisted occupied reservations and kee
         .where("id", "=", resource.slotId)
         .executeTakeFirst()
     )?.state,
-  ).toBe("quarantined");
-  expect(app.providerCounts).toEqual({ create: 0, inspect: 0, mint: 0 });
+  ).toBe("replacing");
+  expect(app.providerCounts).toEqual({ create: 0, inspect: 2, mint: 2 });
 });
 
 test("verified finite slot joins real sessions and scoped devices, bounds ticket/socket claims, and linearizes revocation", async () => {
@@ -2103,6 +2229,402 @@ test("verified finite slot joins real sessions and scoped devices, bounds ticket
   expect(((await falseWorker.json()) as { kind: string }).kind).toBe(
     "reservation_unavailable",
   );
+});
+
+test("retired reservation operations stay bound to history beside a live successor", async () => {
+  const app = await fixture({ seedSlot: true });
+  const originalScope = app.scopes[0]!;
+  const original = await reserve(app, originalScope);
+  expect(original.status).toBe(200);
+  const retiredId = String(original.body.reservationId);
+  const successorId = crypto.randomUUID();
+
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ state: "retired" })
+    .where("id", "=", retiredId)
+    .execute();
+  await app.control
+    .insertInto("ingest_reservations")
+    .values({
+      id: successorId,
+      tenant_id: originalScope.actorId,
+      slot_id: resource.slotId,
+      resource_payload: ingestResourceKey(resource),
+      state: "active" as const,
+      worker_fence: 2,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      activation_receipt: "successor-activation-receipt",
+    })
+    .execute();
+
+  const replays = await Promise.all(
+    Array.from({ length: 8 }, () => reserve(app, originalScope)),
+  );
+  expect(
+    replays.map((replay: r<(typeof replays)[number]>) => [
+      replay.status,
+      replay.body.kind,
+    ]),
+  ).toEqual(Array.from({ length: 8 }, () => [409, "reservation_unavailable"]));
+  const changedPayload = await reserve(
+    app,
+    app.scopes[1]!,
+    originalScope.reservationInput.operationId,
+  );
+  expect(changedPayload.status).toBe(409);
+  expect(changedPayload.body.kind).toBe("operation_conflict");
+  const oldTicket = await issueTicket(app, originalScope, retiredId);
+  expect(oldTicket.status).toBe(409);
+  expect(oldTicket.body.kind).toBe("reservation_unavailable");
+
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select(["id", "state", "metadata_count"])
+      .orderBy("id")
+      .execute(),
+  ).toEqual(
+    [
+      { id: retiredId, state: "retired" as const, metadata_count: 1 },
+      { id: successorId, state: "active" as const, metadata_count: 0 },
+    ].sort(
+      (
+        left: r<{
+          id: string;
+          state: "active" | "retired";
+          metadata_count: number;
+        }>,
+        right: r<{
+          id: string;
+          state: "active" | "retired";
+          metadata_count: number;
+        }>,
+      ) => left.id.localeCompare(right.id),
+    ),
+  );
+  expect(
+    await app.control
+      .selectFrom("ingest_reservation_requests")
+      .select(["actor_id", "operation_id", "reservation_id"])
+      .execute(),
+  ).toEqual([
+    {
+      actor_id: originalScope.actorId,
+      operation_id: originalScope.reservationInput.operationId,
+      reservation_id: retiredId,
+    },
+  ]);
+});
+
+test("replacement identity mismatches leave the active reservation owner usable", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const reservation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["tenant_id", "worker_fence", "state"])
+    .where("id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  expect(reservation.worker_fence).not.toBeNull();
+
+  const identity = {
+    reservationId,
+    tenantId: reservation.tenant_id,
+    resource,
+    workerFence: reservation.worker_fence,
+  };
+  const wrongTenant = await app.service.requestReplacement(
+    { ...identity, tenantId: crypto.randomUUID() },
+    "fatal",
+  );
+  const wrongResource = await app.service.requestReplacement(
+    { ...identity, resource: { ...resource, volumeId: "wrong-volume" } },
+    "fatal",
+  );
+  const wrongFence = await app.service.requestReplacement(
+    { ...identity, workerFence: Number(identity.workerFence) + 1 },
+    "fatal",
+  );
+  expect([wrongTenant, wrongResource, wrongFence]).toEqual([
+    { kind: "identity_mismatch" },
+    { kind: "identity_mismatch" },
+    { kind: "identity_mismatch" },
+  ]);
+
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select(["state", "worker_fence"])
+      .where("id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "active", worker_fence: identity.workerFence });
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "active" });
+  expect(
+    await app.control.selectFrom("ingest_replacements").selectAll().execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner.selectFrom("ingest_fence_terminals").selectAll().execute(),
+  ).toEqual([]);
+  expect(app.ownerDestroyCount()).toBe(0);
+
+  const ticket = await issueTicket(app, scope, reservationId);
+  expect(ticket.status).toBe(200);
+  expect(ticket.body.kind).toBe("ticket");
+  expect(app.ownerDestroyCount()).toBe(0);
+});
+
+test("replacement reopens and verifies a terminal after lost commit acknowledgement", async () => {
+  const app = await fixture({
+    seedSlot: true,
+    throwAfterTerminalCommitAcknowledgement: true,
+  });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const reservation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["tenant_id", "worker_fence"])
+    .where("id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  if (reservation.worker_fence === null)
+    throw new Error("Activated reservation is missing its worker fence");
+
+  const requested = await app.service.requestReplacement(
+    {
+      reservationId,
+      tenantId: reservation.tenant_id,
+      resource,
+      workerFence: reservation.worker_fence,
+    },
+    "fatal",
+  );
+
+  if (requested.kind !== "requested")
+    throw new Error("Reservation replacement request was not accepted");
+  expect(requested.kind).toBe("requested");
+  expect(app.terminalCommitAcknowledgementFailures()).toBe(1);
+  const terminal = await app.owner
+    .selectFrom("ingest_fence_terminals")
+    .select([
+      "reservation_id",
+      "tenant_id",
+      "database_name",
+      "resource_payload",
+      "generation",
+    ])
+    .where("reservation_id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  expect(terminal).toMatchObject({
+    reservation_id: reservationId,
+    tenant_id: reservation.tenant_id,
+    database_name: (
+      await app.control
+        .selectFrom("tenants")
+        .select("database_name")
+        .where("tenant_id", "=", reservation.tenant_id)
+        .executeTakeFirstOrThrow()
+    ).database_name,
+    resource_payload: ingestResourceKey(resource),
+    generation: reservation.worker_fence,
+  });
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "phase",
+        "tenant_terminal_generation",
+        "tenant_terminal_digest",
+        "destroy_dispatched_at",
+        "create_dispatched_at",
+      ])
+      .where("id", "=", requested.replacementId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({
+    phase: "destroying",
+    tenant_terminal_generation: reservation.worker_fence,
+    tenant_terminal_digest: expect.any(String),
+    destroy_dispatched_at: null,
+    create_dispatched_at: null,
+  });
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "replacing" });
+  expect(app.providerCounts).toEqual({ create: 0, inspect: 2, mint: 2 });
+  expect(app.ownerDestroyCount()).toBe(2);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+});
+
+test("replacement with a mismatched persisted terminal stays fenced", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const reservation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["tenant_id", "worker_fence"])
+    .where("id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  if (reservation.worker_fence === null)
+    throw new Error("Activated reservation is missing its worker fence");
+  const databaseName = (
+    await app.control
+      .selectFrom("tenants")
+      .select("database_name")
+      .where("tenant_id", "=", reservation.tenant_id)
+      .executeTakeFirstOrThrow()
+  ).database_name;
+  const wrongResource = ingestResourceKey({
+    ...resource,
+    volumeId: "wrong-volume",
+  });
+  await app.owner
+    .insertInto("ingest_fence_terminals")
+    .values({
+      reservation_id: reservationId,
+      tenant_id: reservation.tenant_id,
+      database_name: databaseName,
+      resource_payload: wrongResource,
+      generation: reservation.worker_fence,
+      terminalized_at: new Date().toISOString(),
+    })
+    .execute();
+
+  const requested = await app.service.requestReplacement(
+    {
+      reservationId,
+      tenantId: reservation.tenant_id,
+      resource,
+      workerFence: reservation.worker_fence,
+    },
+    "fatal",
+  );
+
+  expect(requested.kind).toBe("requested");
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "phase",
+        "fenced_at",
+        "tenant_terminal_digest",
+        "destroy_dispatched_at",
+        "create_dispatched_at",
+      ])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    phase: "fencing",
+    fenced_at: null,
+    tenant_terminal_digest: null,
+    destroy_dispatched_at: null,
+    create_dispatched_at: null,
+  });
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "quarantined" });
+  expect(
+    await app.owner
+      .selectFrom("ingest_fence_terminals")
+      .select(["reservation_id", "resource_payload", "generation"])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    reservation_id: reservationId,
+    resource_payload: wrongResource,
+    generation: reservation.worker_fence,
+  });
+  expect(app.providerCounts).toEqual({ create: 0, inspect: 2, mint: 2 });
+  expect(app.ownerDestroyCount()).toBe(2);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
+});
+
+test("replacement with a missing terminal stays fenced", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  const reservationId = String(reserved.body.reservationId);
+  const reservation = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["tenant_id", "worker_fence"])
+    .where("id", "=", reservationId)
+    .executeTakeFirstOrThrow();
+  if (reservation.worker_fence === null)
+    throw new Error("Activated reservation is missing its worker fence");
+  await app.owner
+    .updateTable("ingest_fence_claims")
+    .set({
+      resource_payload: ingestResourceKey({
+        ...resource,
+        volumeId: "wrong-volume",
+      }),
+    })
+    .where("reservation_id", "=", reservationId)
+    .execute();
+
+  const requested = await app.service.requestReplacement(
+    {
+      reservationId,
+      tenantId: reservation.tenant_id,
+      resource,
+      workerFence: reservation.worker_fence,
+    },
+    "fatal",
+  );
+
+  expect(requested.kind).toBe("requested");
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "phase",
+        "fenced_at",
+        "tenant_terminal_digest",
+        "destroy_dispatched_at",
+        "create_dispatched_at",
+      ])
+      .where("reservation_id", "=", reservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    phase: "fencing",
+    fenced_at: null,
+    tenant_terminal_digest: null,
+    destroy_dispatched_at: null,
+    create_dispatched_at: null,
+  });
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "quarantined" });
+  expect(
+    await app.owner.selectFrom("ingest_fence_terminals").selectAll().execute(),
+  ).toEqual([]);
+  expect(app.providerCounts).toEqual({ create: 0, inspect: 2, mint: 2 });
+  expect(app.ownerDestroyCount()).toBe(2);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
 });
 
 test("reservation metadata reaches its exact total cap without exceeding ticket or socket bounds", async () => {
@@ -2527,12 +3049,51 @@ test("service close drains a reservation allocation before owner transfer", asyn
     .selectFrom("ingest_reservations")
     .select(["state"])
     .execute();
+  const allocatedId = (
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("id")
+      .executeTakeFirstOrThrow()
+  ).id;
   await closing;
   expect(response.body.kind).toBe("reservation_unavailable");
   expect(closed).toBe(true);
-  expect(app.ownerDestroyCount()).toBe(1);
-  expect(app.ownerQueriesAfterDestroy()).toBe(0);
   expect(reservationAfterAllocation).toEqual([{ state: "quarantined" }]);
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "reason",
+        "phase",
+        "destroy_dispatched_at",
+        "create_dispatched_at",
+      ])
+      .execute(),
+  ).toEqual([
+    {
+      reason: "fatal",
+      phase: "destroying",
+      destroy_dispatched_at: null,
+      create_dispatched_at: null,
+    },
+  ]);
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "replacing" });
+  expect(
+    await app.owner
+      .selectFrom("ingest_fence_terminals")
+      .select(["reservation_id", "generation"])
+      .execute(),
+  ).toEqual([{ reservation_id: allocatedId, generation: null }]);
+  // The allocation owner, terminalization owner and independent proof owner
+  // each have a distinct handle in this pre-transfer close cut.
+  expect(app.ownerDestroyCount()).toBe(3);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
 });
 
 test("close and activation quarantine drain the same owner operation and destroy once", async () => {
@@ -2563,12 +3124,49 @@ test("close and activation quarantine drain the same owner operation and destroy
     .selectFrom("ingest_reservations")
     .select(["state"])
     .execute();
+  const activatedId = (
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("id")
+      .executeTakeFirstOrThrow()
+  ).id;
   await closing;
   expect(response.body.kind).toBe("reservation_unavailable");
   expect(closed).toBe(true);
-  expect(app.ownerDestroyCount()).toBe(1);
-  expect(app.ownerQueriesAfterDestroy()).toBe(0);
   expect(reservationAfterActivation).toEqual([{ state: "quarantined" }]);
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "reason",
+        "phase",
+        "destroy_dispatched_at",
+        "create_dispatched_at",
+      ])
+      .execute(),
+  ).toEqual([
+    {
+      reason: "fatal",
+      phase: "destroying",
+      destroy_dispatched_at: null,
+      create_dispatched_at: null,
+    },
+  ]);
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select("state")
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "replacing" });
+  expect(
+    await app.owner
+      .selectFrom("ingest_fence_terminals")
+      .select(["reservation_id", "generation"])
+      .execute(),
+  ).toEqual([{ reservation_id: activatedId, generation: 1 }]);
+  expect(app.ownerDestroyCount()).toBe(2);
+  expect(app.ownerQueriesAfterDestroy()).toBe(0);
 });
 
 test("revocation during the owner write leaves inert metadata and returns no success", async () => {
@@ -4997,4 +5595,5 @@ const tenantMigrations: Record<string, Migration> = {
   "012-source-revision-claims": tenantSourceRevisionClaimsMigration,
   "013-observed-work-receipts": tenantObservedWorkMigration,
   "014-observed-snapshot-context-proofs": tenantObservedContextProofsMigration,
+  "015-ingest-fence-terminals": tenantIngestFenceTerminalsMigration,
 };

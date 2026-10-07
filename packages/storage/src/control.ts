@@ -3,6 +3,54 @@ import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
 export interface ControlSchema extends ObservedSagaTables {
+  ingest_replacements: {
+    id: string;
+    reservation_id: string;
+    slot_id: string;
+    tenant_id: string;
+    old_resource_payload: string;
+    old_worker_fence: number | null;
+    old_resource_generation: number;
+    old_credential_digest: string;
+    owner_database_name: string;
+    owner_registry_digest: string;
+    lifecycle_authority_id: string;
+    candidate_operation_id: string;
+    reason: "completed" | "fatal" | "expired" | "crashed" | "startup";
+    phase: "fencing" | "destroying" | "creating" | "verifying" | "complete";
+    created_at: string;
+    updated_at: string;
+    fenced_at: string | null;
+    tenant_terminal_generation: number | null;
+    tenant_terminal_at: string | null;
+    tenant_terminal_digest: string | null;
+    destroy_dispatched_at: string | null;
+    destroy_verified_at: string | null;
+    old_destruction_receipt_id: string | null;
+    old_destruction_verification_digest: string | null;
+    create_dispatched_at: string | null;
+    candidate_resource_payload: string | null;
+    candidate_worker_origin: string | null;
+    candidate_wss_path: string | null;
+    candidate_credential_digest: string | null;
+    candidate_creation_receipt_id: string | null;
+    candidate_clean_receipt_id: string | null;
+    candidate_verification_digest: string | null;
+    candidate_verified_at: string | null;
+    completed_at: string | null;
+    claim_id: string | null;
+    claim_fence: Generated<number>;
+    claim_expires_at: string | null;
+    failure_code:
+      | "owner_unavailable"
+      | "identity_mismatch"
+      | "destroy_unknown"
+      | "create_unknown"
+      | "candidate_invalid"
+      | "deadline_exceeded"
+      | "generation_exhausted"
+      | null;
+  };
   ingest_context_usage: {
     reservation_id: string;
     call_count: Generated<number>;
@@ -57,7 +105,7 @@ export interface ControlSchema extends ObservedSagaTables {
     tenant_id: string;
     slot_id: string;
     resource_payload: string;
-    state: "reserving" | "active" | "quarantined";
+    state: "reserving" | "active" | "quarantined" | "retired";
     worker_fence: number | null;
     created_at: string;
     expires_at: string;

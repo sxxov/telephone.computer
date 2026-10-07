@@ -54,6 +54,9 @@ export async function recordReplyabilityInTransaction(
     .set({ generation: workerFence })
     .where("id", "=", 1)
     .where("generation", "=", workerFence)
+    .where(
+      sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${workerFence})`,
+    )
     .executeTakeFirst();
   if (fence.numUpdatedRows !== 1n) return "stale_fence";
   const identity = await trx

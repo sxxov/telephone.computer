@@ -1,4 +1,4 @@
-import { type Kysely, type Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import {
   AdmitFirstOriginal,
   IngestSocketGrant,
@@ -255,6 +255,9 @@ export async function freezeFirstOriginalProposal(
           .set({ generation: grant.workerFence })
           .where("id", "=", 1)
           .where("generation", "=", grant.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${grant.workerFence})`,
+          )
           .executeTakeFirst();
         if (fence.numUpdatedRows !== 1n) return { kind: "stale_fence" };
         if (previous === undefined)
@@ -319,6 +322,9 @@ export async function commitClaimedFirstOriginal(
           .set({ generation: change.workerFence })
           .where("id", "=", 1)
           .where("generation", "=", change.workerFence)
+          .where(
+            sql<boolean>`NOT EXISTS (SELECT 1 FROM ingest_fence_terminals WHERE generation=${change.workerFence})`,
+          )
           .executeTakeFirst();
         if (fence.numUpdatedRows !== 1n) return { kind: "missing" };
         const existing = await trx

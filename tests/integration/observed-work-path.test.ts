@@ -19,6 +19,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   CreatePaidGroupResult,
   IngestResource,
+  ingestResourceKey,
   IssueIngestTicket,
   RegisterIngestDeviceResult,
   RegisterIngestSourceLinkResult,
@@ -35,6 +36,7 @@ import { MemoryExtractionMaterial } from "../../packages/memory/src/extraction-p
 import {
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
+  LookupIngestTerminal,
 } from "@telephone/contracts/observed-work";
 import {
   IngestClientFrame,
@@ -66,6 +68,7 @@ import {
   IngestReservationService,
   type IngestOwnerOpener,
 } from "../../packages/control/src/ingest-reservations.js";
+import { IngestRecycleManager } from "../../packages/control/src/recycle.js";
 import {
   deriveIngestWorkerCredential,
   ingestWorkerCredentialDigest,
@@ -97,6 +100,7 @@ import type {
   TursoDatabase,
   TursoProvider,
 } from "../../packages/control/src/turso.js";
+import { createLocalIngestWorkerLifecycle } from "../fixtures/ingest-local-lifecycle.js";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
@@ -186,12 +190,13 @@ interface Fixture {
     operationId?: string,
   ): Promise<{ ticket: string; grantId: string }>;
   closeWorker(): Promise<void>;
-  requestOwnerContext: ReturnType<
-    typeof createIngestServer
-  >["requestOwnerContext"];
+  service: IngestReservationService;
+  localLifecycle: ReturnType<typeof createLocalIngestWorkerLifecycle> | null;
+  reopenService(): Promise<IngestReservationService>;
 }
 
 interface FixtureOptions {
+  actualChildLifecycle?: boolean;
   beforeControlRPC?: (path: string) => Promise<void>;
   beforeControlRequest?: (path: string) => Promise<void>;
   beforeTerminalLookup?: () => Promise<void>;
@@ -236,6 +241,9 @@ const controls: Kysely<ControlSchema>[] = [];
 const owners: Kysely<TenantSchema>[] = [];
 const services: IngestReservationService[] = [];
 const workers: Array<{ close(): Promise<void> }> = [];
+const localLifecycleOwners: Array<
+  ReturnType<typeof createLocalIngestWorkerLifecycle>
+> = [];
 const controlServers: Array<{ stop(closeActive?: boolean): void }> = [];
 const directories: string[] = [];
 const sockets: SocketClient[] = [];
@@ -290,6 +298,7 @@ afterEach(async () => {
   for (const client of sockets)
     if (client.socket.readyState < WebSocket.CLOSING) client.socket.close();
   for (const worker of workers) await worker.close();
+  for (const owner of localLifecycleOwners) await owner.close();
   for (const service of services) await service.close();
   for (const server of controlServers) server.stop(true);
   for (const db of owners) await db.destroy();
@@ -297,6 +306,7 @@ afterEach(async () => {
   for (const directory of directories)
     rmSync(directory, { recursive: true, force: true });
   workers.length = 0;
+  localLifecycleOwners.length = 0;
   services.length = 0;
   controlServers.length = 0;
   owners.length = 0;
@@ -556,35 +566,58 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       usage: { input_tokens: 12, output_tokens: 3, total_tokens: 15 },
     });
   };
-  const worker = createIngestServer(
-    config,
-    async (url: string, init: re<RequestInit>) => {
-      const path = new URL(url).pathname.split("/").at(-1) ?? "";
-      await options.beforeControlRequest?.(path);
-      if (path === "received") {
-        const payload = typeof init.body === "string" ? init.body : "";
-        receivedMetadataByteLengths.push(Buffer.byteLength(payload, "utf8"));
-        receivedMetadataPayloads.push(payload);
-      }
-      if (path === "source-original")
-        sourceOriginalPayloads.push(
-          typeof init.body === "string" ? init.body : "",
-        );
-      if (path === "received" && options.receivedFailure !== undefined) {
+  let worker: ReturnType<typeof createIngestServer> | null = null;
+  let localLifecycle: ReturnType<
+    typeof createLocalIngestWorkerLifecycle
+  > | null = null;
+  if (options.actualChildLifecycle === true) {
+    const modelCallsPath = join(directory, "synthetic-model-call-count.txt");
+    writeFileSync(modelCallsPath, "0", { mode: 0o600 });
+    localLifecycle = createLocalIngestWorkerLifecycle({
+      authorityId: "synthetic-test-lifecycle-authority",
+      controlOrigin,
+      controlCa: ca,
+      credentialSecret: rpcSecret,
+      modelCallsPath,
+      oldWorkerOrigin: workerOrigin,
+      rootDirectory: directory,
+      tlsCertPath,
+      tlsKeyPath,
+      wssPath: "/upload",
+    });
+    localLifecycleOwners.push(localLifecycle);
+    await localLifecycle.startOldWorker(resource);
+  } else {
+    worker = createIngestServer(
+      config,
+      async (url: string, init: re<RequestInit>) => {
+        const path = new URL(url).pathname.split("/").at(-1) ?? "";
+        await options.beforeControlRequest?.(path);
+        if (path === "received") {
+          const payload = typeof init.body === "string" ? init.body : "";
+          receivedMetadataByteLengths.push(Buffer.byteLength(payload, "utf8"));
+          receivedMetadataPayloads.push(payload);
+        }
+        if (path === "source-original")
+          sourceOriginalPayloads.push(
+            typeof init.body === "string" ? init.body : "",
+          );
+        if (path === "received" && options.receivedFailure !== undefined) {
+          controlRPCPaths.push(path);
+          return new Response(options.receivedFailure.body, {
+            status: options.receivedFailure.status,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        const response = await trustedRequest(url, init);
+        await options.beforeControlRPC?.(path);
         controlRPCPaths.push(path);
-        return new Response(options.receivedFailure.body, {
-          status: options.receivedFailure.status,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      const response = await trustedRequest(url, init);
-      await options.beforeControlRPC?.(path);
-      controlRPCPaths.push(path);
-      return response;
-    },
-    fakeProviderRequest,
-  );
-  workers.push(worker);
+        return response;
+      },
+      fakeProviderRequest,
+    );
+    workers.push(worker);
+  }
   const provider: TursoProvider = {
     async inspect(name: string): Promise<TursoDatabase | null> {
       return {
@@ -619,16 +652,19 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       ? db
       : db.withPlugin(options.ownerPlugin);
   };
-  const service = new IngestReservationService(
-    control,
-    provider,
-    providerConfig,
-    rpcSecret,
-    open,
-    async (url: string, options: re<RequestInit>) =>
-      trustedRequest(url, options),
-    controlOrigin,
-  );
+  let service: IngestReservationService;
+  const makeService = (): IngestReservationService =>
+    new IngestReservationService(
+      control,
+      provider,
+      providerConfig,
+      rpcSecret,
+      open,
+      async (url: string, options: re<RequestInit>) =>
+        trustedRequest(url, options),
+      controlOrigin,
+    );
+  service = makeService();
   services.push(service);
 
   const emails: AuthEmail[] = [];
@@ -868,7 +904,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       state: "available",
     })
     .execute();
-  const route = createControlHandler(auth, control, groups, service);
+  let route = createControlHandler(auth, control, groups, service);
   const handle = async (request: r<Request>): Promise<Response> => {
     const response = await route(request);
     if (new URL(request.url).pathname === "/v1/ingest/terminals/lookup")
@@ -926,8 +962,19 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     handle,
     request,
     issueTicket,
-    closeWorker: worker.close,
-    requestOwnerContext: worker.requestOwnerContext,
+    closeWorker: async () => {
+      if (localLifecycle !== null) await localLifecycle.close();
+      else await worker?.close();
+    },
+    service,
+    localLifecycle,
+    async reopenService() {
+      await service.close();
+      service = makeService();
+      services.push(service);
+      route = createControlHandler(auth, control, groups, service);
+      return service;
+    },
   };
 }
 
@@ -2082,6 +2129,174 @@ test("uploads and acknowledges every same-day Go Store observation", async () =>
       event.startsWith("http:/v1/ingest/terminals/lookup:"),
     ).length,
   ).toBeLessThanOrEqual(2);
+}, 120_000);
+
+test("accepted terminal survives actual child replacement, service reopen, and successor reserve", async () => {
+  const app = await fixture({ actualChildLifecycle: true });
+  const modelCallsPath = join(app.directory, "synthetic-model-call-count.txt");
+  const lifecycleOwner = app.localLifecycle;
+  if (lifecycleOwner === null) throw new Error("Actual child owner is missing");
+  const oldDirectories = lifecycleOwner.ownedDirectories();
+  const oldReservationId = await reserveOverControl(app);
+  const oldReservation = await app.control
+    .selectFrom("ingest_reservations")
+    .selectAll()
+    .where("id", "=", oldReservationId)
+    .executeTakeFirstOrThrow();
+  expect(oldReservation.state).toBe("active");
+  expect(oldReservation.worker_fence).not.toBeNull();
+
+  const report = await runUploadBuilder(app, "two-originals");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  const batchEvent = report.events.find((event: r<string>) =>
+    event.startsWith("native:batch:"),
+  );
+  const batchId = batchEvent?.slice("native:batch:".length);
+  if (batchId === undefined)
+    throw new Error("Accepted upload batch is missing");
+  const acceptance = await app.control
+    .selectFrom("batch_terminal_acceptances")
+    .selectAll()
+    .where("owner_tenant_id", "=", app.scope.actorId)
+    .where("batch_id", "=", batchId)
+    .executeTakeFirstOrThrow();
+  const received = await app.owner
+    .selectFrom("received_batches")
+    .select(["window_id", "window_identity_digest", "body_sha256"])
+    .where("tenant_id", "=", app.scope.actorId)
+    .where("batch_id", "=", batchId)
+    .executeTakeFirstOrThrow();
+  const lookup = LookupIngestTerminal.assert({
+    registrationId: acceptance.registration_id,
+    sourceLinkId: acceptance.source_link_id,
+    ownerConnectionId: acceptance.owner_connection_id,
+    localConnectionId: acceptance.local_connection_id,
+    connectionGeneration: acceptance.connection_generation,
+    linkEpoch: acceptance.link_epoch,
+    batchId,
+    windowId: received.window_id,
+    windowIdentityDigest: received.window_identity_digest,
+    bodySha256: received.body_sha256,
+  });
+  expect(
+    await app.service.lookupIngestTerminal(
+      app.scope.actorId,
+      app.scope.sessionId,
+      lookup,
+    ),
+  ).toMatchObject({ kind: "committed", observationCount: 2 });
+  const acceptedModelCalls = Number(readFileSync(modelCallsPath, "utf8"));
+  expect(acceptedModelCalls).toBeGreaterThan(0);
+
+  const manager = new IngestRecycleManager(
+    app.control,
+    app.service,
+    lifecycleOwner.lifecycle,
+    rpcSecret,
+  );
+  const request = await app.service.requestReplacement(
+    {
+      reservationId: oldReservationId,
+      tenantId: app.scope.actorId,
+      resource,
+      workerFence: oldReservation.worker_fence,
+    },
+    "completed",
+  );
+  expect(request.kind).toBe("requested");
+  if (request.kind !== "requested")
+    throw new Error("Replacement intent missing");
+  expect(await manager.runReplacement(request.replacementId)).toEqual({
+    kind: "complete",
+  });
+  expect(oldDirectories).toHaveLength(1);
+  expect(existsSync(oldDirectories[0]!)).toBe(false);
+  const retired = await app.control
+    .selectFrom("ingest_reservations")
+    .selectAll()
+    .where("id", "=", oldReservationId)
+    .executeTakeFirstOrThrow();
+  expect(retired).toMatchObject({
+    state: "retired",
+    resource_payload: ingestResourceKey(resource),
+  });
+
+  await manager.close();
+  const reopened = await app.reopenService();
+  expect(
+    await reopened.lookupIngestTerminal(
+      app.scope.actorId,
+      app.scope.sessionId,
+      lookup,
+    ),
+  ).toMatchObject({ kind: "committed", observationCount: 2 });
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(acceptedModelCalls);
+  const successor = await reopened.reserve(
+    app.scope.actorId,
+    app.scope.sessionId,
+    ReserveIngest.assert({
+      ...app.scope.reservationInput,
+      operationId: `reserve-successor-${crypto.randomUUID()}`,
+    }),
+  );
+  if (successor.kind !== "reserved") {
+    const slotState = await app.control
+      .selectFrom("ingest_worker_slots")
+      .select(["state", "worker_id", "resource_generation"])
+      .where("id", "=", resource.slotId)
+      .executeTakeFirst();
+    const reservationStates = await app.control
+      .selectFrom("ingest_reservations")
+      .select(["id", "state", "worker_fence"])
+      .where("tenant_id", "=", app.scope.actorId)
+      .execute();
+    const phases = await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "reservation_id",
+        "phase",
+        "reason",
+        "claim_id",
+        "claim_expires_at",
+      ])
+      .where("tenant_id", "=", app.scope.actorId)
+      .execute();
+    throw new Error(
+      `Successor reservation ${successor.kind}; slot=${JSON.stringify(slotState)}; reservations=${JSON.stringify(reservationStates)}; replacements=${JSON.stringify(phases)}`,
+    );
+  }
+  expect(successor.reservationId).not.toBe(oldReservationId);
+  expect(successor.resource).toMatchObject({
+    slotId: resource.slotId,
+    resourceGeneration: 2,
+  });
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(acceptedModelCalls);
+  const rows = await app.control
+    .selectFrom("ingest_reservations")
+    .select(["id", "state", "resource_payload"])
+    .where("tenant_id", "=", app.scope.actorId)
+    .orderBy("created_at")
+    .execute();
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ id: oldReservationId, state: "retired" });
+  expect(rows[1]).toMatchObject({
+    id: successor.reservationId,
+    state: "active",
+  });
+  const publishedDirectories = lifecycleOwner
+    .ownedDirectories()
+    .filter((path: r<string>) => existsSync(path));
+  expect(publishedDirectories).toHaveLength(1);
+  await manager.close();
+  expect(existsSync(publishedDirectories[0]!)).toBe(true);
+  await reopened.close();
+  await lifecycleOwner.close();
+  expect(existsSync(publishedDirectories[0]!)).toBe(false);
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(acceptedModelCalls);
 }, 120_000);
 
 test("queues the final terminal hint while the native upload receipt is being saved", async () => {
