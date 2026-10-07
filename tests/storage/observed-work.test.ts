@@ -2,15 +2,24 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { sql, type Kysely } from "kysely";
+import {
+  sql,
+  type Kysely,
+  type KyselyPlugin,
+  type PluginTransformQueryArgs,
+  type PluginTransformResultArgs,
+  type Transaction,
+} from "kysely";
 import {
   IngestResource,
+  ingestResourceKey,
   type IngestScope,
 } from "../../packages/contracts/src/control.js";
-import type {
-  ReceivedMember,
-  StageDeclaration,
-  IngestSocketGrant,
+import {
+  IngestLease,
+  type ReceivedMember,
+  type StageDeclaration,
+  type IngestSocketGrant,
 } from "../../packages/contracts/src/ingest.js";
 import {
   canonicalChatKey,
@@ -42,12 +51,20 @@ import type {
 import type { ReplyabilityClassification } from "@telephone/contracts/suggestions";
 import {
   readObservedChatMemoryHeads,
+  readKnownAdmittedBatch,
+  checkKnownBatchContinuation,
+  checkObservedWorkSources,
+  readVerifiedExtractionOutcome,
+  continuationContextProofDigest,
+  type ContinuedObservedFinalization,
+  type ObservedWorkTables,
   type FinalizeObservedWorkInput,
   type ObservedFinalProof,
   type ObservedGroupReceipt,
   type ObservedTerminalCandidate,
 } from "../../packages/storage/src/observed-work.js";
 import type { AcceptedPaidChatTerminal } from "@telephone/contracts/observed-work";
+import { observedContextProofSetDigest } from "../../packages/storage/src/observed-context-proof.js";
 
 const dbs: Kysely<TenantSchema>[] = [];
 const writers: TenantWriter[] = [];
@@ -121,6 +138,139 @@ async function fixture() {
     resourcePayload: claim.resource_payload,
     workerFence: fence.workerFence,
   };
+}
+
+function deferredContinuationInsert(
+  db: r<Kysely<TenantSchema>>,
+  table: string,
+): {
+  plugin: KyselyPlugin;
+  reached: Promise<void>;
+  release: () => void;
+} {
+  let resolveReached: (() => void) | undefined;
+  let releaseResult: (() => void) | undefined;
+  const reached = new Promise<void>((resolve: r<() => void>) => {
+    resolveReached = resolve;
+  });
+  const resultGate = new Promise<void>((resolve: r<() => void>) => {
+    releaseResult = resolve;
+  });
+  const gatedInserts = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      const query = db.getExecutor().compileQuery(args.node, args.queryId);
+      if (query.sql.includes(`insert into "${table}"`))
+        gatedInserts.add(args.queryId);
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (gatedInserts.delete(args.queryId)) {
+        resolveReached?.();
+        await resultGate;
+      }
+      return args.result;
+    },
+  };
+  return {
+    plugin,
+    reached,
+    release: () => releaseResult?.(),
+  };
+}
+
+function replaceWriterDatabase(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  db: wr<Kysely<TenantSchema>>,
+): TenantWriter {
+  const index = writers.indexOf(f.writer);
+  if (index < 0) throw new Error("Expected fixture writer to be registered");
+  writers.splice(index, 1);
+  const writer = new TenantWriter(db);
+  writers.push(writer);
+  return writer;
+}
+
+async function continuationHistory(
+  db: r<Kysely<TenantSchema>>,
+): Promise<unknown[]> {
+  return Promise.all(
+    continuationHistoryTables.map(
+      (table: r<(typeof continuationHistoryTables)[number]>) =>
+        sql`SELECT * FROM ${sql.table(table)} ORDER BY rowid`.execute(db),
+    ),
+  );
+}
+
+async function preparedKnownContinuation(batchId: string, priorHeadCount = 0) {
+  const f = await fixture();
+  const prepared = await prepareFinalization(f, batchId, false, priorHeadCount);
+  const saved = await advanceContinuationFence(f, prepared);
+  return { f, prepared, saved };
+}
+
+async function preparedContinuationPublication(
+  batchId: string,
+  priorHeadCount = 0,
+) {
+  const known = await preparedKnownContinuation(batchId, priorHeadCount);
+  expect(
+    await known.f.writer.recordKnownBatchContinuation(
+      known.saved.input,
+      known.prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  expect(
+    await known.f.writer.recordBatchContinuationSocket(
+      continuationId,
+      known.saved.grant,
+      known.saved.lease,
+      "2026-10-03T00:00:00.000Z",
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  const proof = continuationProofFor(known.saved);
+  expect(
+    await known.f.writer.recordContinuationContextProof(
+      proof,
+      known.saved.grant,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  return {
+    ...known,
+    input: {
+      ...known.prepared.input,
+      workerFence: known.saved.grant.workerFence,
+    },
+    proof,
+    continuation: {
+      continuationId,
+      contextProofDigest: proof.proof_digest,
+      continuationProofDigest: "f".repeat(64),
+      grant: known.saved.grant,
+    } satisfies ContinuedObservedFinalization,
+  };
+}
+
+async function expectExpiredContinuationInsert(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  table: string,
+  record: r<
+    (writer: wr<TenantWriter>, current: r<() => boolean>) => Promise<unknown>
+  >,
+): Promise<void> {
+  const before = await continuationHistory(f.db);
+  const gate = deferredContinuationInsert(f.db, table);
+  const writer = replaceWriterDatabase(f, f.db.withPlugin(gate.plugin));
+  let current = true;
+  const pending = record(writer, () => current);
+  await gate.reached;
+  current = false;
+  gate.release();
+  await expect(pending).rejects.toThrow("Continuation execution expired");
+  expect(await continuationHistory(f.db)).toEqual(before);
 }
 
 function local(device: "a" | "b"): string {
@@ -520,6 +670,1146 @@ async function prepareFinalization(
     },
   };
 }
+
+const continuationResource = IngestResource.assert({
+  slotId: "slot-b",
+  workerId: "worker-b",
+  machineId: "machine-b",
+  volumeId: "volume-b",
+  resourceGeneration: 2,
+});
+const continuationReservationId = "reservation-observed-work-b";
+const continuationId = "9".repeat(64);
+const knownWorkHistoryTables = [
+  "received_batches",
+  "received_batch_members",
+  "received_stage_attempts",
+  "observed_snapshots",
+  "observed_snapshot_members",
+  "observed_snapshot_admitted_sources",
+  "snapshot_work_uses",
+  "extraction_attempts",
+  "extraction_outcomes",
+  "classification_attempts",
+  "classification_receipts",
+  "processing_receipts",
+] as const;
+const continuationHistoryTables = [
+  ...knownWorkHistoryTables,
+  "received_batch_continuations",
+  "received_batch_continuation_sockets",
+  "received_batch_continuation_context_proofs",
+  "observation_terminals",
+  "batch_terminals",
+] as const;
+
+interface KnownContinuationFixture {
+  prepared: r<Awaited<ReturnType<typeof prepareFinalization>>>;
+  input: ObservedWorkTables["received_batch_continuations"];
+  grant: IngestSocketGrant;
+  lease: IngestLease;
+  semanticDigest: string;
+}
+
+function originalScopeDigest(batchScopePayload: string): string {
+  return createHash("sha256")
+    .update("telephone.continuation-original-scope.v1")
+    .update("\0")
+    .update(JSON.stringify([batchScopePayload]), "utf8")
+    .digest("hex");
+}
+
+type TestDigestValue =
+  string | number | boolean | null | readonly TestDigestValue[];
+
+function digestForTest(
+  domain: string,
+  tuple: r<readonly TestDigestValue[]>,
+): string {
+  return createHash("sha256")
+    .update(domain)
+    .update("\0")
+    .update(JSON.stringify(tuple), "utf8")
+    .digest("hex");
+}
+
+async function advanceContinuationFence(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  prepared: r<Awaited<ReturnType<typeof prepareFinalization>>>,
+): Promise<KnownContinuationFixture> {
+  const terminal = await f.writer.terminalizeIngestFence({
+    tenantId,
+    databaseName,
+    reservationId,
+    resource,
+    workerFence: f.workerFence,
+    terminalizedAt: "2026-10-03T00:00:00.000Z",
+  });
+  expect(terminal).toMatchObject({
+    kind: "terminal",
+    generation: f.workerFence,
+  });
+  const fresh = await f.writer.establishIngestFence({
+    tenantId,
+    databaseName,
+    reservationId: continuationReservationId,
+    resource: continuationResource,
+  });
+  if (fresh.kind !== "claimed")
+    throw new Error(`Expected fresh ingest fence, got ${fresh.kind}`);
+
+  const batch = await f.db
+    .selectFrom("received_batches")
+    .selectAll()
+    .where("batch_id", "=", prepared.input.batchId)
+    .executeTakeFirstOrThrow();
+  const use = await f.db
+    .selectFrom("snapshot_work_uses")
+    .selectAll()
+    .where("batch_id", "=", prepared.input.batchId)
+    .where("member_index", "=", 0)
+    .executeTakeFirstOrThrow();
+  const snapshot = await f.db
+    .selectFrom("observed_snapshots")
+    .selectAll()
+    .where("snapshot_id", "=", use.snapshot_id)
+    .executeTakeFirstOrThrow();
+  const admitted = await f.db
+    .selectFrom("observed_snapshot_admitted_sources")
+    .select("semantic_digest")
+    .where("snapshot_id", "=", snapshot.snapshot_id)
+    .where("ordinal", "=", 0)
+    .executeTakeFirstOrThrow();
+  const extraction = await f.db
+    .selectFrom("extraction_outcomes")
+    .select("processing_receipt_id")
+    .where("work_key", "=", prepared.workKey)
+    .executeTakeFirstOrThrow();
+  const originalScope = prepared.grant.scope;
+  const input: ObservedWorkTables["received_batch_continuations"] = {
+    continuation_id: continuationId,
+    tenant_id: tenantId,
+    database_name: databaseName,
+    batch_id: batch.batch_id,
+    reservation_id: batch.reservation_id,
+    resource_payload: batch.resource_payload,
+    original_worker_fence: batch.worker_fence,
+    execution_reservation_id: continuationReservationId,
+    execution_resource_payload: ingestResourceKey(continuationResource),
+    execution_worker_fence: fresh.workerFence,
+    original_scope_digest: originalScopeDigest(batch.scope_payload),
+    window_identity_digest: batch.window_identity_digest,
+    body_sha256: batch.body_sha256,
+    member_digest: snapshot.member_digest,
+    snapshot_id: snapshot.snapshot_id,
+    member_index: 0,
+    work_key: use.work_key,
+    extraction_receipt_id: extraction.processing_receipt_id,
+    classification_receipt_id: prepared.input.classificationReceiptId,
+    actor_id: originalScope.actorId,
+    group_id: originalScope.groupId,
+    assignment_id: originalScope.assignmentId,
+    assignment_epoch: originalScope.assignmentEpoch,
+    access_revision: originalScope.accessRevision,
+    rule_revision: originalScope.ruleRevision,
+    source_cache_revision: 0,
+    created_at: "2026-10-03T00:00:00.000Z",
+  };
+  const grant: IngestSocketGrant = {
+    ...prepared.grant,
+    scope: { ...originalScope, sessionId: "session-fresh" },
+    resource: continuationResource,
+    reservationId: continuationReservationId,
+    workerFence: fresh.workerFence,
+    grantId: "grant-fresh",
+    socketId: "socket-fresh",
+  };
+  return {
+    prepared,
+    input,
+    grant,
+    semanticDigest: admitted.semantic_digest,
+    lease: IngestLease.assert({
+      leaseId: "lease-fresh",
+      generation: 1,
+      remainingMs: 5_000,
+    }),
+  };
+}
+
+function continuationProofFor(
+  saved: r<KnownContinuationFixture>,
+): ObservedWorkTables["received_batch_continuation_context_proofs"] {
+  const proof: ObservedWorkTables["received_batch_continuation_context_proofs"] =
+    {
+      continuation_id: saved.input.continuation_id,
+      tenant_id: saved.input.tenant_id,
+      database_name: saved.input.database_name,
+      batch_id: saved.input.batch_id,
+      member_index: saved.input.member_index,
+      snapshot_id: saved.input.snapshot_id,
+      work_key: saved.input.work_key,
+      grant_id: saved.grant.grantId,
+      socket_id: saved.grant.socketId,
+      call_id: "context-call-fresh",
+      ordinal: 1,
+      request_digest: "a".repeat(64),
+      result_digest: "b".repeat(64),
+      semantic_digest: saved.semanticDigest,
+      found_row_digest: "c".repeat(64),
+      proof_digest: "0".repeat(64),
+      created_at: "2026-10-03T00:00:00.000Z",
+    };
+  return { ...proof, proof_digest: continuationContextProofDigest(proof) };
+}
+
+test("known admitted continuation records an exact fresh chain without changing saved work", async () => {
+  const f = await fixture();
+  const prepared = await prepareFinalization(
+    f,
+    "batch-known-continuation",
+    false,
+  );
+  const saved = await advanceContinuationFence(f, prepared);
+  const before = await Promise.all(
+    knownWorkHistoryTables.map(
+      (table: r<(typeof knownWorkHistoryTables)[number]>) =>
+        sql`SELECT * FROM ${sql.table(table)} ORDER BY rowid`.execute(f.db),
+    ),
+  );
+
+  expect(
+    await f.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        checkObservedWorkSources(
+          trx,
+          prepared.workKey,
+          saved.grant.workerFence,
+        ),
+      ),
+  ).toBe(true);
+  expect(
+    await f.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        readVerifiedExtractionOutcome(trx, prepared.workKey),
+      ),
+  ).toMatchObject({ kind: "complete" });
+
+  const known = await f.db
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      readKnownAdmittedBatch(
+        trx,
+        tenantId,
+        databaseName,
+        prepared.input.batchId,
+        saved.grant.workerFence,
+      ),
+    );
+  expect(known).toMatchObject({
+    batch: { batch_id: prepared.input.batchId, worker_fence: f.workerFence },
+    use: { work_key: prepared.workKey },
+    extractionReceiptId: saved.input.extraction_receipt_id,
+    classification: { receipt_id: saved.input.classification_receipt_id },
+    semanticDigest: saved.semanticDigest,
+  });
+  expect(
+    await f.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        readKnownAdmittedBatch(
+          trx,
+          tenantId,
+          databaseName,
+          prepared.input.batchId,
+          f.workerFence,
+        ),
+      ),
+  ).toBeNull();
+
+  const mismatches: ObservedWorkTables["received_batch_continuations"][] = [
+    { ...saved.input, tenant_id: "tenant-other" },
+    { ...saved.input, group_id: "group-other" },
+    { ...saved.input, work_key: "f".repeat(64) },
+    { ...saved.input, extraction_receipt_id: "0".repeat(64) },
+    { ...saved.input, classification_receipt_id: "1".repeat(64) },
+    { ...saved.input, execution_worker_fence: saved.grant.workerFence + 1 },
+  ];
+  for (const mismatch of mismatches) {
+    expect(
+      await f.writer.recordKnownBatchContinuation(
+        mismatch,
+        prepared.grant.scope,
+        () => true,
+      ),
+    ).toEqual({ kind: "conflict" });
+  }
+
+  expect(
+    await f.writer.recordKnownBatchContinuation(
+      saved.input,
+      prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  expect(
+    await f.writer.recordKnownBatchContinuation(
+      saved.input,
+      prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "duplicate" });
+  expect(
+    await f.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        checkKnownBatchContinuation(trx, continuationId, saved.grant),
+      ),
+  ).toMatchObject({
+    link: saved.input,
+    known: { semanticDigest: saved.semanticDigest },
+  });
+  expect(
+    await f.db.transaction().execute((trx: wr<Transaction<TenantSchema>>) =>
+      checkKnownBatchContinuation(trx, continuationId, {
+        ...saved.grant,
+        scope: { ...saved.grant.scope, groupId: "group-other" },
+      }),
+    ),
+  ).toBeNull();
+
+  expect(
+    await f.writer.recordBatchContinuationSocket(
+      continuationId,
+      saved.grant,
+      saved.lease,
+      "2026-10-03T00:00:00.000Z",
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  expect(
+    await f.writer.recordBatchContinuationSocket(
+      continuationId,
+      saved.grant,
+      saved.lease,
+      "2026-10-03T00:00:00.000Z",
+      () => true,
+    ),
+  ).toEqual({ kind: "duplicate" });
+  expect(
+    await f.writer.recordBatchContinuationSocket(
+      continuationId,
+      { ...saved.grant, socketId: "socket-other" },
+      saved.lease,
+      "2026-10-03T00:00:00.000Z",
+      () => true,
+    ),
+  ).toEqual({ kind: "conflict" });
+
+  const proof = continuationProofFor(saved);
+  expect(
+    await f.writer.recordContinuationContextProof(
+      proof,
+      saved.grant,
+      () => true,
+    ),
+  ).toEqual({
+    kind: "recorded",
+  });
+  expect(
+    await f.writer.recordContinuationContextProof(
+      proof,
+      saved.grant,
+      () => true,
+    ),
+  ).toEqual({
+    kind: "duplicate",
+  });
+  const alteredProof = {
+    ...proof,
+    result_digest: "d".repeat(64),
+    proof_digest: "0".repeat(64),
+  };
+  expect(
+    await f.writer.recordContinuationContextProof(
+      alteredProof,
+      saved.grant,
+      () => true,
+    ),
+  ).toEqual({ kind: "conflict" });
+
+  expect(
+    await Promise.all(
+      knownWorkHistoryTables.map(
+        (table: r<(typeof knownWorkHistoryTables)[number]>) =>
+          sql`SELECT * FROM ${sql.table(table)} ORDER BY rowid`.execute(f.db),
+      ),
+    ),
+  ).toEqual(before);
+  expect(
+    await f.db.selectFrom("received_batch_continuations").selectAll().execute(),
+  ).toEqual([saved.input]);
+});
+
+test("expired known continuation insert rolls back its transaction", async () => {
+  const { f, prepared, saved } = await preparedKnownContinuation(
+    "batch-expired-continuation-link",
+  );
+  await expectExpiredContinuationInsert(
+    f,
+    "received_batch_continuations",
+    (writer: wr<TenantWriter>, current: r<() => boolean>) =>
+      writer.recordKnownBatchContinuation(
+        saved.input,
+        prepared.grant.scope,
+        current,
+      ),
+  );
+  expect(
+    await f.db.selectFrom("received_batch_continuations").selectAll().execute(),
+  ).toEqual([]);
+});
+
+test("expired continuation socket insert rolls back its transaction", async () => {
+  const { f, prepared, saved } = await preparedKnownContinuation(
+    "batch-expired-continuation-socket",
+  );
+  expect(
+    await f.writer.recordKnownBatchContinuation(
+      saved.input,
+      prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  await expectExpiredContinuationInsert(
+    f,
+    "received_batch_continuation_sockets",
+    (writer: wr<TenantWriter>, current: r<() => boolean>) =>
+      writer.recordBatchContinuationSocket(
+        continuationId,
+        saved.grant,
+        saved.lease,
+        "2026-10-03T00:00:00.000Z",
+        current,
+      ),
+  );
+  expect(
+    await f.db
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await f.db.selectFrom("received_batch_continuations").selectAll().execute(),
+  ).toEqual([saved.input]);
+});
+
+test("expired continuation context proof insert rolls back its transaction", async () => {
+  const { f, prepared, saved } = await preparedKnownContinuation(
+    "batch-expired-continuation-proof",
+  );
+  expect(
+    await f.writer.recordKnownBatchContinuation(
+      saved.input,
+      prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  expect(
+    await f.writer.recordBatchContinuationSocket(
+      continuationId,
+      saved.grant,
+      saved.lease,
+      "2026-10-03T00:00:00.000Z",
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  const proof = continuationProofFor(saved);
+  await expectExpiredContinuationInsert(
+    f,
+    "received_batch_continuation_context_proofs",
+    (writer: wr<TenantWriter>, current: r<() => boolean>) =>
+      writer.recordContinuationContextProof(proof, saved.grant, current),
+  );
+  expect(
+    await f.db
+      .selectFrom("received_batch_continuation_context_proofs")
+      .selectAll()
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await f.db
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+});
+
+test("queued continuation proof rejects expiry before its transaction begins", async () => {
+  const { f, prepared, saved } = await preparedKnownContinuation(
+    "batch-queued-continuation-proof",
+  );
+  expect(
+    await f.writer.recordKnownBatchContinuation(
+      saved.input,
+      prepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "recorded" });
+  const gate = deferredContinuationInsert(
+    f.db,
+    "received_batch_continuation_sockets",
+  );
+  const writer = replaceWriterDatabase(f, f.db.withPlugin(gate.plugin));
+  const socket = writer.recordBatchContinuationSocket(
+    continuationId,
+    saved.grant,
+    saved.lease,
+    "2026-10-03T00:00:00.000Z",
+    () => true,
+  );
+  await gate.reached;
+  let queuedCurrent = true;
+  const proof = writer.recordContinuationContextProof(
+    continuationProofFor(saved),
+    saved.grant,
+    () => queuedCurrent,
+  );
+  queuedCurrent = false;
+  gate.release();
+
+  expect(await socket).toEqual({ kind: "recorded" });
+  expect(await proof).toEqual({ kind: "conflict" });
+  expect(
+    await f.db
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await f.db
+      .selectFrom("received_batch_continuation_context_proofs")
+      .selectAll()
+      .execute(),
+  ).toEqual([]);
+});
+
+test("continuation publication holds source authority while its callback is pending", async () => {
+  const saved = await preparedContinuationPublication(
+    "batch-continuation-publication-lock",
+    1,
+  );
+  expect(saved.input.heads[0]?.memories).toHaveLength(1);
+  let enteredCallback: (() => void) | undefined;
+  let releaseCallback: (() => void) | undefined;
+  const callbackEntered = new Promise<void>((resolve: r<() => void>) => {
+    enteredCallback = resolve;
+  });
+  const callbackGate = new Promise<void>((resolve: r<() => void>) => {
+    releaseCallback = resolve;
+  });
+  const publication = saved.f.writer.publishContinuationSuggestion(
+    saved.input,
+    saved.continuation.continuationId,
+    saved.continuation.contextProofDigest,
+    saved.continuation.grant,
+    () => true,
+    async (proof: r<ObservedFinalProof>) => {
+      expect(proof).toMatchObject({
+        workKey: saved.prepared.workKey,
+        snapshotId: saved.saved.input.snapshot_id,
+      });
+      enteredCallback?.();
+      await callbackGate;
+      return { kind: "pending" };
+    },
+  );
+  await callbackEntered;
+  let sourceMutationFinished = false;
+  const sourceMutation = saved.f.writer.commitSourceChange({
+    kind: "delete_message",
+    operationId: "delete-after-continuation-publication",
+    tenantId,
+    connectionId: ownerConnectionId,
+    workerFence: saved.saved.grant.workerFence,
+    source: { chat: saved.saved.grant.scope.chat, messageId: "message-a" },
+    expectedParentGeneration: 1,
+    observedAt,
+  });
+  const sourceMutationComplete = sourceMutation.then(() => {
+    sourceMutationFinished = true;
+  });
+  await Promise.resolve();
+  expect(sourceMutationFinished).toBe(false);
+  releaseCallback?.();
+  expect(await publication).toEqual({ kind: "pending" });
+  await sourceMutationComplete;
+  expect(await sourceMutation).toMatchObject({ kind: "committed" });
+  expect(
+    await saved.f.db
+      .selectFrom("observation_terminals")
+      .where("batch_id", "=", saved.input.batchId)
+      .selectAll()
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await saved.f.db
+      .selectFrom("batch_terminals")
+      .where("batch_id", "=", saved.input.batchId)
+      .selectAll()
+      .execute(),
+  ).toEqual([]);
+});
+
+test("continuation publication rolls back late expiry and skips a queued expired callback", async () => {
+  const saved = await preparedContinuationPublication(
+    "batch-continuation-publication-late-expiry",
+  );
+  const before = await continuationHistory(saved.f.db);
+  let enteredCallback: (() => void) | undefined;
+  let releaseCallback: (() => void) | undefined;
+  const callbackEntered = new Promise<void>((resolve: r<() => void>) => {
+    enteredCallback = resolve;
+  });
+  const callbackGate = new Promise<void>((resolve: r<() => void>) => {
+    releaseCallback = resolve;
+  });
+  let current = true;
+  let firstPublishCalls = 0;
+  const first = saved.f.writer.publishContinuationSuggestion(
+    saved.input,
+    saved.continuation.continuationId,
+    saved.continuation.contextProofDigest,
+    saved.continuation.grant,
+    () => current,
+    async () => {
+      firstPublishCalls++;
+      enteredCallback?.();
+      await callbackGate;
+      return saved.prepared.groupReceipt;
+    },
+  );
+  await callbackEntered;
+  let queuedCurrent = true;
+  let queuedPublishCalls = 0;
+  const queued = saved.f.writer.publishContinuationSuggestion(
+    saved.input,
+    saved.continuation.continuationId,
+    saved.continuation.contextProofDigest,
+    saved.continuation.grant,
+    () => queuedCurrent,
+    async () => {
+      queuedPublishCalls++;
+      return saved.prepared.groupReceipt;
+    },
+  );
+  current = false;
+  queuedCurrent = false;
+  releaseCallback?.();
+
+  await expect(first).rejects.toThrow("Continuation execution expired");
+  expect(await queued).toEqual({ kind: "pending" });
+  expect(firstPublishCalls).toBe(1);
+  expect(queuedPublishCalls).toBe(0);
+  expect(await continuationHistory(saved.f.db)).toEqual(before);
+});
+
+test("continuation suggestion publication refuses stale source or memory heads", async () => {
+  const source = await preparedContinuationPublication(
+    "batch-continuation-publication-stale-source",
+  );
+  expect(
+    await source.f.writer.commitSourceChange({
+      kind: "delete_message",
+      operationId: "delete-before-continuation-suggestion",
+      tenantId,
+      connectionId: ownerConnectionId,
+      workerFence: source.saved.grant.workerFence,
+      source: { chat: source.saved.grant.scope.chat, messageId: "message-a" },
+      expectedParentGeneration: 1,
+      observedAt,
+    }),
+  ).toMatchObject({ kind: "committed" });
+  let publishCalls = 0;
+  expect(
+    await source.f.writer.publishContinuationSuggestion(
+      source.input,
+      source.continuation.continuationId,
+      source.continuation.contextProofDigest,
+      source.continuation.grant,
+      () => true,
+      async () => {
+        publishCalls++;
+        return source.prepared.groupReceipt;
+      },
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+
+  const head = await preparedContinuationPublication(
+    "batch-continuation-publication-stale-head",
+    1,
+  );
+  await head.f.db
+    .deleteFrom("memory_active")
+    .where("memory_id", "=", "prior-memory-000")
+    .execute();
+  expect(
+    await head.f.writer.publishContinuationSuggestion(
+      head.input,
+      head.continuation.continuationId,
+      head.continuation.contextProofDigest,
+      head.continuation.grant,
+      () => true,
+      async () => {
+        publishCalls++;
+        return head.prepared.groupReceipt;
+      },
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+});
+
+test("continued finalization uses a v3 candidate while preserving v1 terminal and original batch binding", async () => {
+  const saved = await preparedContinuationPublication(
+    "batch-continued-finalization-v3",
+  );
+  const originalBatch = await saved.f.db
+    .selectFrom("received_batches")
+    .selectAll()
+    .where("batch_id", "=", saved.input.batchId)
+    .executeTakeFirstOrThrow();
+  let capturedCandidate: r<ObservedTerminalCandidate> | undefined;
+  let publishedProof: ObservedFinalProof | undefined;
+  const result = await saved.f.writer.finalizeContinuedObservedWork(
+    saved.input,
+    saved.continuation,
+    () => true,
+    async (proof: r<ObservedFinalProof>) => {
+      publishedProof = { ...proof };
+      return saved.prepared.groupReceipt;
+    },
+    async (candidate: r<ObservedTerminalCandidate>) => {
+      capturedCandidate = candidate;
+      return accepted(candidate);
+    },
+  );
+  expect(result).toMatchObject({ kind: "committed" });
+  const acceptedCandidate = capturedCandidate;
+  if (acceptedCandidate === undefined || publishedProof === undefined)
+    throw new Error("Expected continued candidate and publication proof");
+
+  const uses = await saved.f.db
+    .selectFrom("snapshot_work_uses")
+    .selectAll()
+    .where("snapshot_id", "=", acceptedCandidate.snapshot.snapshot_id)
+    .orderBy("member_index")
+    .execute();
+  const contextProofs = await saved.f.db
+    .selectFrom("observed_snapshot_context_proofs")
+    .selectAll()
+    .where("snapshot_id", "=", acceptedCandidate.snapshot.snapshot_id)
+    .orderBy("member_index")
+    .execute();
+  const proofSetDigest = observedContextProofSetDigest(
+    {
+      tenantId,
+      databaseName,
+      batchId: saved.input.batchId,
+      snapshotId: acceptedCandidate.snapshot.snapshot_id,
+    },
+    acceptedCandidate.members.length,
+    acceptedCandidate.snapshot.context_proof_payload,
+    uses,
+    contextProofs,
+  );
+  if (proofSetDigest === null)
+    throw new Error("Expected verified snapshot context proof set");
+  const candidateDomain = "telephone.batch-terminal-candidate.v3";
+  const expectedCandidateDigest = digestForTest(candidateDomain, [
+    tenantId,
+    databaseName,
+    saved.input.batchId,
+    acceptedCandidate.snapshot.snapshot_id,
+    acceptedCandidate.snapshot.member_digest,
+    acceptedCandidate.snapshot.source_head_digest,
+    acceptedCandidate.batch.scope_payload,
+    acceptedCandidate.batch.body_sha256,
+    acceptedCandidate.batch.observation_count,
+    acceptedCandidate.observationTerminals.map(
+      (
+        terminal: r<(typeof acceptedCandidate.observationTerminals)[number]>,
+      ) => [
+        terminal.member_index,
+        terminal.terminal_id,
+        terminal.terminal_digest,
+      ],
+    ),
+    proofSetDigest,
+    saved.continuation.contextProofDigest,
+    saved.continuation.continuationProofDigest,
+  ]);
+  expect(acceptedCandidate.candidate.candidate_digest).toBe(
+    expectedCandidateDigest,
+  );
+  expect(acceptedCandidate.candidate.candidate_id).toBe(
+    digestForTest(candidateDomain, [expectedCandidateDigest]),
+  );
+
+  const terminal = await saved.f.db
+    .selectFrom("observation_terminals")
+    .selectAll()
+    .where("batch_id", "=", saved.input.batchId)
+    .where("member_index", "=", 0)
+    .executeTakeFirstOrThrow();
+  const expectedTerminalDigest = digestForTest(
+    "telephone.observation-terminal.v1",
+    [
+      tenantId,
+      databaseName,
+      saved.input.batchId,
+      saved.input.memberIndex,
+      saved.input.workKey,
+      publishedProof.sourceRefId,
+      publishedProof.extractionReceiptId,
+      publishedProof.classificationReceiptId,
+      saved.prepared.groupReceipt.receiptId,
+      saved.prepared.groupReceipt.attemptId,
+      saved.prepared.groupReceipt.disposition,
+      saved.prepared.groupReceipt.resultDigest,
+    ],
+  );
+  expect(terminal.terminal_digest).toBe(expectedTerminalDigest);
+  expect(terminal.terminal_id).toBe(
+    digestForTest("telephone.observation-terminal.v1", [
+      expectedTerminalDigest,
+    ]),
+  );
+
+  const currentOriginalBatch = await saved.f.db
+    .selectFrom("received_batches")
+    .selectAll()
+    .where("batch_id", "=", saved.input.batchId)
+    .executeTakeFirstOrThrow();
+  expect(currentOriginalBatch).toEqual(originalBatch);
+  expect(currentOriginalBatch).toMatchObject({
+    reservation_id: reservationId,
+    resource_payload: saved.f.resourcePayload,
+    worker_fence: saved.f.workerFence,
+  });
+});
+
+test("continued finalization rolls back observation and batch terminals when authority expires after inserts", async () => {
+  const saved = await preparedContinuationPublication(
+    "batch-continued-finalization-late-expiry",
+  );
+  const before = await continuationHistory(saved.f.db);
+  const gate = deferredContinuationInsert(saved.f.db, "batch_terminals");
+  const writer = replaceWriterDatabase(
+    saved.f,
+    saved.f.db.withPlugin(gate.plugin),
+  );
+  let current = true;
+  let publishCalls = 0;
+  let acceptCalls = 0;
+  const finalizing = writer.finalizeContinuedObservedWork(
+    saved.input,
+    saved.continuation,
+    () => current,
+    async () => {
+      publishCalls++;
+      return saved.prepared.groupReceipt;
+    },
+    async (candidate: r<ObservedTerminalCandidate>) => {
+      acceptCalls++;
+      return accepted(candidate);
+    },
+  );
+  await gate.reached;
+  current = false;
+  gate.release();
+  await expect(finalizing).rejects.toThrow("Continuation execution expired");
+  expect(publishCalls).toBe(1);
+  expect(acceptCalls).toBe(0);
+  expect(await continuationHistory(saved.f.db)).toEqual(before);
+});
+
+test("queued continued finalization skips publication after its authority expires", async () => {
+  const saved = await preparedContinuationPublication(
+    "batch-continued-finalization-queued-expiry",
+  );
+  const gate = deferredContinuationInsert(saved.f.db, "batch_terminals");
+  const writer = replaceWriterDatabase(
+    saved.f,
+    saved.f.db.withPlugin(gate.plugin),
+  );
+  let firstPublishCalls = 0;
+  const first = writer.finalizeContinuedObservedWork(
+    saved.input,
+    saved.continuation,
+    () => true,
+    async () => {
+      firstPublishCalls++;
+      return saved.prepared.groupReceipt;
+    },
+    async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+  );
+  await gate.reached;
+  let queuedCurrent = true;
+  let queuedPublishCalls = 0;
+  const queued = writer.finalizeContinuedObservedWork(
+    saved.input,
+    saved.continuation,
+    () => queuedCurrent,
+    async () => {
+      queuedPublishCalls++;
+      return saved.prepared.groupReceipt;
+    },
+    async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+  );
+  queuedCurrent = false;
+  gate.release();
+  expect(await first).toMatchObject({ kind: "committed" });
+  expect(await queued).toEqual({ kind: "pending" });
+  expect(firstPublishCalls).toBe(1);
+  expect(queuedPublishCalls).toBe(0);
+  expect(
+    await saved.f.db
+      .selectFrom("observation_terminals")
+      .where("batch_id", "=", saved.input.batchId)
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await saved.f.db
+      .selectFrom("batch_terminals")
+      .where("batch_id", "=", saved.input.batchId)
+      .selectAll()
+      .execute(),
+  ).toHaveLength(1);
+});
+
+test("continued finalization refuses wrong link, context proof, source, and memory head", async () => {
+  const link = await preparedContinuationPublication(
+    "batch-continued-finalization-wrong-link",
+  );
+  let publishCalls = 0;
+  expect(
+    await link.f.writer.finalizeContinuedObservedWork(
+      link.input,
+      { ...link.continuation, continuationId: "8".repeat(64) },
+      () => true,
+      async () => {
+        publishCalls++;
+        return link.prepared.groupReceipt;
+      },
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+
+  const context = await preparedContinuationPublication(
+    "batch-continued-finalization-wrong-context",
+  );
+  expect(
+    await context.f.writer.finalizeContinuedObservedWork(
+      context.input,
+      {
+        ...context.continuation,
+        contextProofDigest: "0".repeat(64),
+      },
+      () => true,
+      async () => {
+        publishCalls++;
+        return context.prepared.groupReceipt;
+      },
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+
+  const source = await preparedContinuationPublication(
+    "batch-continued-finalization-stale-source",
+  );
+  expect(
+    await source.f.writer.commitSourceChange({
+      kind: "delete_message",
+      operationId: "delete-before-continued-finalization",
+      tenantId,
+      connectionId: ownerConnectionId,
+      workerFence: source.saved.grant.workerFence,
+      source: { chat: source.saved.grant.scope.chat, messageId: "message-a" },
+      expectedParentGeneration: 1,
+      observedAt,
+    }),
+  ).toMatchObject({ kind: "committed" });
+  expect(
+    await source.f.writer.finalizeContinuedObservedWork(
+      source.input,
+      source.continuation,
+      () => true,
+      async () => {
+        publishCalls++;
+        return source.prepared.groupReceipt;
+      },
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+
+  const head = await preparedContinuationPublication(
+    "batch-continued-finalization-stale-head",
+    1,
+  );
+  await head.f.db
+    .deleteFrom("memory_active")
+    .where("memory_id", "=", "prior-memory-000")
+    .execute();
+  expect(
+    await head.f.writer.finalizeContinuedObservedWork(
+      head.input,
+      head.continuation,
+      () => true,
+      async () => {
+        publishCalls++;
+        return head.prepared.groupReceipt;
+      },
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
+});
+
+test("known admitted reader rejects an unresolved classification attempt", async () => {
+  const f = await fixture();
+  const prepared = await prepareFinalization(
+    f,
+    "batch-continuation-unresolved-classification",
+    false,
+  );
+  const readyReceipt = await f.db
+    .selectFrom("classification_receipts")
+    .select("source_ref_id")
+    .where("receipt_id", "=", prepared.input.classificationReceiptId)
+    .executeTakeFirstOrThrow();
+  const pending = await f.writer.reserveClassificationAttempt({
+    ...extractionAttempt(prepared.workKey, "f".repeat(64)),
+    sourceRefId: readyReceipt.source_ref_id,
+    classificationRevision: "class-pending-extra",
+  });
+  expect(pending.kind).toBe("reserved");
+  const saved = await advanceContinuationFence(f, prepared);
+  expect(
+    await f.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        readKnownAdmittedBatch(
+          trx,
+          tenantId,
+          databaseName,
+          prepared.input.batchId,
+          saved.grant.workerFence,
+        ),
+      ),
+  ).toBeNull();
+});
+
+test("continuation refuses changed source, missing known work, and an already-terminal batch", async () => {
+  const changedSource = await fixture();
+  const changedPrepared = await prepareFinalization(
+    changedSource,
+    "batch-continuation-changed-source",
+    false,
+  );
+  const changed = await advanceContinuationFence(
+    changedSource,
+    changedPrepared,
+  );
+  expect(
+    await changedSource.writer.commitSourceChange({
+      kind: "delete_message",
+      operationId: "delete-before-known-continuation",
+      tenantId,
+      connectionId: ownerConnectionId,
+      workerFence: changed.grant.workerFence,
+      source: { chat: changed.grant.scope.chat, messageId: "message-a" },
+      expectedParentGeneration: 1,
+      observedAt,
+    }),
+  ).toMatchObject({ kind: "committed" });
+  expect(
+    await changedSource.writer.recordKnownBatchContinuation(
+      changed.input,
+      changedPrepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "conflict" });
+
+  const missing = await fixture();
+  const admitted = await admitCaptured(
+    missing,
+    "batch-continuation-missing-known",
+  );
+  expect(
+    await missing.writer.terminalizeIngestFence({
+      tenantId,
+      databaseName,
+      reservationId,
+      resource,
+      workerFence: missing.workerFence,
+      terminalizedAt: "2026-10-03T00:00:00.000Z",
+    }),
+  ).toMatchObject({ kind: "terminal" });
+  const missingFresh = await missing.writer.establishIngestFence({
+    tenantId,
+    databaseName,
+    reservationId: continuationReservationId,
+    resource: continuationResource,
+  });
+  if (missingFresh.kind !== "claimed")
+    throw new Error(`Expected fresh fence, got ${missingFresh.kind}`);
+  expect(
+    await missing.db
+      .transaction()
+      .execute((trx: wr<Transaction<TenantSchema>>) =>
+        readKnownAdmittedBatch(
+          trx,
+          tenantId,
+          databaseName,
+          "batch-continuation-missing-known",
+          missingFresh.workerFence,
+        ),
+      ),
+  ).toBeNull();
+  expect(admitted.input.memberIndex).toBe(0);
+
+  const terminal = await fixture();
+  const terminalPrepared = await prepareFinalization(
+    terminal,
+    "batch-continuation-terminal",
+    false,
+  );
+  expect(
+    await terminal.writer.finalizeObservedWork(
+      terminalPrepared.input,
+      async () => terminalPrepared.groupReceipt,
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toMatchObject({ kind: "committed" });
+  const terminalSaved = await advanceContinuationFence(
+    terminal,
+    terminalPrepared,
+  );
+  expect(
+    await terminal.writer.recordKnownBatchContinuation(
+      terminalSaved.input,
+      terminalPrepared.grant.scope,
+      () => true,
+    ),
+  ).toEqual({ kind: "conflict" });
+});
 
 async function expectPendingFinalization(
   f: wr<Awaited<ReturnType<typeof fixture>>>,

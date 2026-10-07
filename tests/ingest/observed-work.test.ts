@@ -1,7 +1,9 @@
 import { expect, test, vi } from "bun:test";
+import { createHash } from "node:crypto";
 import { IngestResource, type IngestScope } from "@telephone/contracts/control";
 import {
   LocalOwnerContextResult,
+  LocalContextFound,
   type LocalContextSource,
 } from "@telephone/contracts/context";
 import {
@@ -18,12 +20,19 @@ import {
   ObservedPriorHeads,
   ObservedSuggestionAttempt,
   ObservedWorkStep,
+  ObservedContinuationStep,
+  ContinuedContextVerified,
+  ContinuedKnownWork,
+  ContinuedSuggestionReceipt,
   SealedObservedWork,
+  type ObservedContinuationStep as ContinuationStep,
   type ObservedWorkStep as WorkStep,
 } from "@telephone/contracts/observed-work";
 import { canonicalChatKey } from "@telephone/contracts/source";
 import {
   processObservedWork,
+  processContinuedObservedWork,
+  type ContinuedObservedWorkerJob,
   type ObservedWorkerJob,
 } from "../../packages/ingest/src/observed-work.js";
 import type { ContextOwnedResult } from "../../packages/ingest/src/server.js";
@@ -387,6 +396,100 @@ function groupMaterial(
   });
 }
 
+function continuedGroupMaterial(
+  workKey: string,
+  receiptId: string,
+): ReturnType<typeof ObservedGroupMaterial.assert> {
+  const base = groupMaterial(workKey, receiptId, true);
+  const memory = (id: string, content: string) => ({
+    id,
+    content,
+    recordedAt: "2026-10-02T05:02:00.000Z",
+    sourceStartAt: "2026-10-02T00:00:00.000Z",
+    sourceEndAt: "2026-10-03T00:00:00.000Z",
+    extractionVersion: "extract-v1",
+    sourceRefIds: ["source-ref-a"],
+  });
+  const first = memory("memory-a", "The team meets Friday.");
+  const second = memory("memory-b", "The venue is near the station.");
+  const proof = (memoryId: string, projection: string, head: string) => ({
+    memoryId,
+    projectionDigest: projection.repeat(64),
+    headDigest: head.repeat(64),
+  });
+  return ObservedGroupMaterial.assert({
+    ...base,
+    window: {
+      ...base.window,
+      candidates: [
+        {
+          assignmentId: "assignment-a",
+          assignmentEpoch: 1,
+          ownerTenantId: scope.actorId,
+          chat,
+          memory: first,
+        },
+        {
+          assignmentId: "assignment-a",
+          assignmentEpoch: 1,
+          ownerTenantId: scope.actorId,
+          chat,
+          memory: second,
+        },
+      ],
+      coverage: {
+        ...base.window.coverage,
+        knownChats: 1,
+        readyChats: 1,
+        visitedChats: 1,
+        readChats: 1,
+      },
+    },
+    heads: [
+      {
+        chat,
+        memories: [proof(first.id, "a", "c"), proof(second.id, "b", "d")],
+      },
+    ],
+  });
+}
+
+function foundRowDigest(row: r<LocalContextFound>): string {
+  return createHash("sha256")
+    .update("telephone.continuation-found-row.v1\0")
+    .update(
+      JSON.stringify([
+        row.status,
+        row.rowKind,
+        row.sequence,
+        [
+          row.source.chat.network,
+          row.source.chat.accountId,
+          row.source.chat.conversationId,
+          row.source.messageId,
+          row.source.partId,
+          row.source.revisionId ?? null,
+        ],
+        row.eventSourceTime,
+        row.observedAt,
+        row.originalMessageAt,
+        row.text,
+        row.mediaPresent,
+        row.replyTo === null
+          ? null
+          : [
+              row.replyTo.chat.network,
+              row.replyTo.chat.accountId,
+              row.replyTo.chat.conversationId,
+              row.replyTo.messageId,
+              row.replyTo.partId ?? null,
+              row.replyTo.revisionId ?? null,
+            ],
+      ]),
+    )
+    .digest("hex");
+}
+
 function harness(options: r<HarnessOptions> = {}) {
   const steps: WorkStep[] = [];
   const trace: string[] = [];
@@ -670,6 +773,295 @@ function harness(options: r<HarnessOptions> = {}) {
     },
   };
 }
+
+type ContinuedHarnessOptions = {
+  contextProof?: "verified" | "pending";
+  knownWork?: "known" | "unknown";
+  suggestion?: "reserved" | "group_complete" | "existing_pending";
+  deadline?: number;
+};
+
+function continuedHarness(options: r<ContinuedHarnessOptions> = {}) {
+  const steps: ContinuationStep[] = [];
+  const trace: string[] = [];
+  const providerTasks = new Set<Promise<void>>();
+  const contextSources: LocalContextSource[] = [];
+  let current = true;
+  const workKey = "d".repeat(64);
+  const classificationReceiptId = "e".repeat(64);
+  const attemptId = "2".repeat(64);
+  const continuationId = "4".repeat(64);
+  const deadline = options.deadline ?? performance.now() + 60_000;
+  const deadlineEpoch = Date.now() + deadline - performance.now();
+  const continuedJob: ContinuedObservedWorkerJob = {
+    grant,
+    continuationId,
+    batchId: manifest.declaration.batchId,
+    leaseId: "fresh-chat-lease",
+    leaseGeneration: 9,
+    body,
+    deadline,
+  };
+  const rpc = async (proposed: r<ContinuationStep>): Promise<unknown> => {
+    const step = ObservedContinuationStep.assert(proposed);
+    steps.push(step);
+    trace.push(`rpc:${step.kind}`);
+    if (step.kind === "continue_context_proof") {
+      expect(step.reservationId).toBe(grant.reservationId);
+      expect(step.grantId).toBe(grant.grantId);
+      expect(step.socketId).toBe(grant.socketId);
+      expect(step.continuationId).toBe(continuationId);
+      const read = contextFor(source);
+      if (read.kind !== "local_partial")
+        throw new Error("Expected local partial context fixture");
+      if (read.result.kind !== "ids" || read.result.status !== "ok")
+        throw new Error("Expected successful found-row context fixture");
+      const found = read.result.items[0];
+      if (found === undefined || found.status !== "found")
+        throw new Error("Expected found context fixture");
+      expect(step.context).toEqual(read.proof);
+      expect(step.foundRowDigest).toBe(foundRowDigest(found.row));
+      if (options.contextProof === "pending") return { kind: "pending" };
+      return ContinuedContextVerified.assert({
+        kind: "context_verified",
+        continuationId,
+        proofDigest: "5".repeat(64),
+      });
+    }
+    if (step.kind === "continue_known_work") {
+      if (options.knownWork === "unknown") return { kind: "conflict" };
+      return ContinuedKnownWork.assert({
+        kind: "known_work",
+        continuationId,
+        sealed: {
+          kind: "reused_complete",
+          workKey,
+          snapshotId: "3".repeat(64),
+          sourceRefId: "source-ref-a",
+          semanticDigest: step.semanticDigest,
+          parentGeneration: 1,
+          originalMessageAtExact: sourceTime,
+          occurredAt: "2026-10-02T05:00:00.123Z",
+          sourceStartAt: "2026-10-02T00:00:00.000Z",
+          sourceEndAt: "2026-10-03T00:00:00.000Z",
+          fundingClaimId: "6".repeat(64),
+        },
+        classification: {
+          kind: "classified",
+          receiptId: classificationReceiptId,
+          effectiveReplyable: true,
+        },
+      });
+    }
+    if (step.kind === "continue_group_material") {
+      expect(step.groupId).toBe(grant.scope.groupId);
+      expect(step.targetChatId).toBe(grant.scope.chat.conversationId);
+      expect(step.leaseId).toBe(continuedJob.leaseId);
+      expect(step.leaseGeneration).toBe(continuedJob.leaseGeneration);
+      const material = continuedGroupMaterial(
+        step.workKey,
+        step.classificationReceiptId,
+      );
+      expect(material.window.candidates).toHaveLength(2);
+      return material;
+    }
+    if (step.kind === "continue_reserve_suggestion") {
+      expect(Date.parse(step.deadlineAt)).toBeLessThanOrEqual(deadlineEpoch);
+      return ObservedSuggestionAttempt.assert({
+        kind: options.suggestion ?? "reserved",
+        attemptId,
+        inputDigest: step.inputDigest,
+      });
+    }
+    if (step.kind === "continue_settle_suggestion") {
+      expect(step.attemptId).toBe(attemptId);
+      expect(step.text).toBe("Sounds good!");
+      return ContinuedSuggestionReceipt.assert({
+        kind: "group_receipt",
+        receiptId: "7".repeat(64),
+        attemptId,
+        disposition: "published",
+        resultDigest: "8".repeat(64),
+      });
+    }
+    if (step.kind === "continue_finalize") return acceptedTerminal;
+    return { kind: "conflict" };
+  };
+  const request: OpenAIRequest = async (
+    url: r<string>,
+    init: re<RequestInit>,
+  ) => {
+    expect(url).toBe("https://api.openai.com/v1/responses");
+    const sent = JSON.parse(String(init.body)) as {
+      text: { format: { name: string } };
+    };
+    const name = sent.text.format.name;
+    trace.push(`provider:${name}`);
+    const responseBody = {
+      object: "response",
+      status: "completed",
+      model: "gpt-6-luna",
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          status: "completed",
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify({ text: "Sounds good!" }),
+            },
+          ],
+        },
+      ],
+      usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 },
+    };
+    return new Response(JSON.stringify(responseBody));
+  };
+  const process = (
+    jobValue: r<ContinuedObservedWorkerJob> = continuedJob,
+    read: r<
+      (source: r<LocalContextSource>) => Promise<ContextOwnedResult>
+    > = async (requested: r<LocalContextSource>) => {
+      contextSources.push(requested);
+      return contextFor(requested);
+    },
+  ) =>
+    processContinuedObservedWork(
+      jobValue,
+      "test-key",
+      request,
+      providerTasks,
+      rpc,
+      read,
+      () => current,
+    );
+  return {
+    process,
+    steps,
+    trace,
+    contextSources,
+    providerTasks,
+    setCurrent(value: boolean) {
+      current = value;
+    },
+  };
+}
+
+test("continued known work verifies fresh context, reuses cached work, and publishes one suggestion", async () => {
+  const h = continuedHarness();
+  const result = await h.process();
+  expect(result).toEqual(acceptedTerminal);
+  expect(h.steps.map((step: r<ContinuationStep>) => step.kind)).toEqual([
+    "continue_context_proof",
+    "continue_known_work",
+    "continue_group_material",
+    "continue_reserve_suggestion",
+    "continue_settle_suggestion",
+    "continue_finalize",
+  ]);
+  const proofStep = h.steps[0];
+  if (proofStep?.kind !== "continue_context_proof")
+    throw new Error("Expected first continuation step to verify context");
+  expect(proofStep.reservationId).toBe(grant.reservationId);
+  expect(proofStep.grantId).toBe(grant.grantId);
+  expect(proofStep.socketId).toBe(grant.socketId);
+  expect(proofStep.continuationId).toBe("4".repeat(64));
+  expect(proofStep.batchId).toBe(manifest.declaration.batchId);
+  expect(proofStep.memberIndex).toBe(0);
+  expect(h.contextSources).toEqual([source]);
+  expect(
+    h.trace.filter((item: r<string>) => item.startsWith("provider:")),
+  ).toEqual(["provider:reply_suggestion_v1"]);
+  expect(
+    h.steps.some(
+      (step: r<ContinuationStep>) => step.kind === "continue_settle_suggestion",
+    ),
+  ).toBe(true);
+  expect(h.steps.at(-1)).toMatchObject({ kind: "continue_finalize" });
+  expect(h.providerTasks.size).toBe(0);
+});
+
+test("continued existing group completion does not redispatch the suggestion provider", async () => {
+  const h = continuedHarness({ suggestion: "group_complete" });
+  expect(await h.process()).toEqual(acceptedTerminal);
+  expect(h.steps.map((step: r<ContinuationStep>) => step.kind)).toEqual([
+    "continue_context_proof",
+    "continue_known_work",
+    "continue_group_material",
+    "continue_reserve_suggestion",
+    "continue_finalize",
+  ]);
+  expect(
+    h.trace.filter((item: r<string>) => item.startsWith("provider:")),
+  ).toEqual([]);
+  expect(h.providerTasks.size).toBe(0);
+});
+
+test("continued changed source row, missing proof, or unknown prior work blocks publication", async () => {
+  const changed = continuedHarness();
+  const changedRow = async (
+    requested: r<LocalContextSource>,
+  ): Promise<ContextOwnedResult> => {
+    const found = contextFor(requested);
+    if (found.kind !== "local_partial") return found;
+    if (found.result.kind !== "ids" || found.result.status !== "ok")
+      return { kind: "unavailable" };
+    const item = found.result.items[0];
+    if (item === undefined || item.status !== "found") return found;
+    const result = LocalOwnerContextResult.assert({
+      ...found.result,
+      items: [{ ...item, row: { ...item.row, text: "Changed source text." } }],
+    });
+    if (result.kind !== "ids" || result.status !== "ok")
+      return { kind: "unavailable" };
+    return {
+      ...found,
+      result,
+    };
+  };
+  expect(await changed.process(undefined, changedRow)).toBeNull();
+  expect(changed.steps).toEqual([]);
+  expect(
+    changed.trace.filter((item: r<string>) => item.startsWith("provider:")),
+  ).toEqual([]);
+
+  const missingProof = continuedHarness({ contextProof: "pending" });
+  expect(await missingProof.process()).toBeNull();
+  expect(
+    missingProof.steps.map((step: r<ContinuationStep>) => step.kind),
+  ).toEqual(["continue_context_proof"]);
+  expect(
+    missingProof.trace.filter((item: r<string>) =>
+      item.startsWith("provider:"),
+    ),
+  ).toEqual([]);
+
+  const unknownPrior = continuedHarness({ knownWork: "unknown" });
+  expect(await unknownPrior.process()).toBeNull();
+  expect(
+    unknownPrior.steps.map((step: r<ContinuationStep>) => step.kind),
+  ).toEqual(["continue_context_proof", "continue_known_work"]);
+  expect(
+    unknownPrior.trace.filter((item: r<string>) =>
+      item.startsWith("provider:"),
+    ),
+  ).toEqual([]);
+});
+
+test("continued suggestion deadline prevents provider dispatch", async () => {
+  const h = continuedHarness({ deadline: performance.now() - 1000 });
+  expect(await h.process()).toBeNull();
+  expect(h.steps.map((step: r<ContinuationStep>) => step.kind)).toEqual([
+    "continue_context_proof",
+    "continue_known_work",
+    "continue_group_material",
+  ]);
+  expect(
+    h.trace.filter((item: r<string>) => item.startsWith("provider:")),
+  ).toEqual([]);
+  expect(h.providerTasks.size).toBe(0);
+});
 
 test("reserves each provider effect before dispatch and settles known usage before finalize", async () => {
   const h = harness();

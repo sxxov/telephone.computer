@@ -21,6 +21,10 @@ import {
   ObservedWorkStep,
   type ObservedGroupMaterial as GroupMaterial,
 } from "@telephone/contracts/observed-work";
+import {
+  ClaimAdmittedContinuation,
+  MAX_ADMITTED_CONTINUATION_BYTES,
+} from "@telephone/contracts/ingest";
 
 import {
   createControlAuth,
@@ -32,6 +36,129 @@ import { IngestReservationService } from "../../packages/control/src/ingest-rese
 import { createTursoProvider } from "../../packages/control/src/turso.js";
 import { openControlDatabase } from "../../packages/storage/src/control.js";
 import { migrateControl } from "../../packages/storage/src/migrate.js";
+
+test("continuation claim route enforces bounded authenticated requests", async () => {
+  const directory = mkdtempSync(join("/private/tmp", "telephone-claim-http-"));
+  const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
+  let ingest: IngestReservationService | undefined;
+  try {
+    await migrateControl(db);
+    const emails: AuthEmail[] = [];
+    const origin = "http://localhost:8080";
+    const auth = createControlAuth(
+      db,
+      origin,
+      crypto.randomUUID().replaceAll("-", ""),
+      async (mail: r<AuthEmail>) => {
+        emails.push(mail);
+      },
+    );
+    const turso = {
+      organization: "synthetic-control-org",
+      group: "synthetic-control-group",
+      managementToken: "synthetic-management-token",
+    };
+    ingest = new IngestReservationService(
+      db,
+      createTursoProvider(turso, async () => {
+        throw new Error("Unexpected synthetic Turso provider request");
+      }),
+      turso,
+      "synthetic-ingest-rpc-master-secret-with-32-characters",
+      async () => {
+        throw new Error("Unexpected owner database open");
+      },
+      async () => {
+        throw new Error("Unexpected ingest worker RPC");
+      },
+      origin,
+    );
+    const handle = createControlHandler(auth, db, new GroupService(db), ingest);
+    const claimSpy = vi.spyOn(ingest, "claimAdmittedContinuation");
+    claimSpy.mockImplementation(async () => ({ kind: "pending_original" }));
+
+    const signup = await handle(
+      new Request(`${origin}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Owner",
+          email: "claim-owner@example.test",
+          password: "long-password-123",
+        }),
+      }),
+    );
+    expect(signup.status).toBe(200);
+    const verification = emails[0]?.url;
+    if (verification === undefined) throw new Error("Verification URL missing");
+    expect((await handle(new Request(verification))).status).toBe(302);
+    const signIn = await handle(
+      new Request(`${origin}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "claim-owner@example.test",
+          password: "long-password-123",
+        }),
+      }),
+    );
+    const cookie = signIn.headers.get("set-cookie")?.split(";")[0];
+    if (cookie === undefined) throw new Error("Session cookie missing");
+
+    const claim = ClaimAdmittedContinuation.assert({
+      version: 1,
+      operationId: "claim-operation",
+      batchId: "claim-batch",
+      windowId: "1",
+      windowIdentityDigest: "a".repeat(64),
+      bodySha256: "b".repeat(64),
+      reservationId: "claim-reservation",
+    });
+    const route = (
+      body: string,
+      authenticated: boolean = false,
+    ): Promise<Response> =>
+      handle(
+        new Request(`${origin}/v1/ingest/continuations/claim`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(authenticated ? { cookie } : {}),
+          },
+          body,
+        }),
+      );
+
+    const unauthenticated = await route(JSON.stringify(claim));
+    expect(unauthenticated.status).toBe(401);
+    expect(claimSpy).not.toHaveBeenCalled();
+
+    const accepted = await route(JSON.stringify(claim), true);
+    expect(accepted.status).toBe(409);
+    expect(await accepted.json()).toEqual({ kind: "pending_original" });
+    expect(claimSpy).toHaveBeenCalledTimes(1);
+    expect(
+      new TextEncoder().encode(JSON.stringify({ kind: "pending_original" }))
+        .byteLength,
+    ).toBeLessThanOrEqual(MAX_ADMITTED_CONTINUATION_BYTES);
+
+    const oversizedBody = JSON.stringify({
+      ...claim,
+      padding: "x".repeat(MAX_ADMITTED_CONTINUATION_BYTES),
+    });
+    expect(new TextEncoder().encode(oversizedBody).byteLength).toBeGreaterThan(
+      MAX_ADMITTED_CONTINUATION_BYTES,
+    );
+    const oversized = await route(oversizedBody, true);
+    expect(oversized.status).toBe(400);
+    expect(await oversized.json()).toEqual({ error: "invalid_body" });
+    expect(claimSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    await ingest?.close();
+    await db.destroy();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test("session-backed group routes enforce grants, selection and revocation", async () => {
   const directory = mkdtempSync(join("/private/tmp", "telephone-http-"));

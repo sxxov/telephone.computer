@@ -214,6 +214,153 @@ export const StageDeclaration = type({
 });
 export type StageDeclaration = typeof StageDeclaration.infer;
 
+export const MAX_ADMITTED_CONTINUATION_BYTES = 4096;
+const ClaimAdmittedContinuationShape = type({
+  "+": "reject",
+  version: "1",
+  operationId: OpaqueId,
+  batchId: OpaqueId,
+  windowId: PositivePreparationCursor,
+  windowIdentityDigest: HexSha256,
+  bodySha256: HexSha256,
+  reservationId: OpaqueId,
+});
+export const ClaimAdmittedContinuation = ClaimAdmittedContinuationShape.narrow(
+  (input: r<typeof ClaimAdmittedContinuationShape.infer>) =>
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+    MAX_ADMITTED_CONTINUATION_BYTES,
+);
+export type ClaimAdmittedContinuation = typeof ClaimAdmittedContinuation.infer;
+
+const SavedDeclarationMetadata = {
+  batchId: OpaqueId,
+  scopeId: PositivePreparationCursor,
+  windowId: PositivePreparationCursor,
+  windowAfter: LocalPreparationCursor,
+  windowThrough: PositivePreparationCursor,
+  windowIdentityDigest: HexSha256,
+  subsetAfter: LocalPreparationCursor,
+  subsetThrough: PositivePreparationCursor,
+  encoderVersion: "1",
+  bodySha256: HexSha256,
+  bodyBytes: type("number.integer > 0").atMost(MAX_UPLOAD_BATCH_BYTES),
+  observationCount: type("number.integer > 0").atMost(100),
+} as const;
+const ClaimAdmittedContinuationResultShape = type({
+  "+": "reject",
+  kind: "'claimed'",
+  ...SavedDeclarationMetadata,
+  continuationId: HexSha256,
+  reservationId: OpaqueId,
+  workerFence: NonnegativeSafeInteger.atLeast(1),
+  reservationUntil: "string.date.iso",
+  resource: IngestResource,
+}).or({
+  "+": "reject",
+  kind: "'pending_original' | 'already_terminal' | 'source_changed' | 'access_changed' | 'reservation_unavailable' | 'operation_conflict'",
+});
+export const ClaimAdmittedContinuationResult =
+  ClaimAdmittedContinuationResultShape.narrow(
+    (input: r<typeof ClaimAdmittedContinuationResultShape.infer>) =>
+      new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+      MAX_ADMITTED_CONTINUATION_BYTES,
+  );
+export type ClaimAdmittedContinuationResult =
+  typeof ClaimAdmittedContinuationResult.infer;
+
+export const ContinueAdmittedBatch = type({
+  "+": "reject",
+  version: "1",
+  kind: "'continue_admitted_batch'",
+  operationId: OpaqueId,
+  continuationId: HexSha256,
+  batchId: OpaqueId,
+  bodySha256: HexSha256,
+  leaseId: OpaqueId,
+  leaseGeneration: NonnegativeSafeInteger,
+});
+export type ContinueAdmittedBatch = typeof ContinueAdmittedBatch.infer;
+
+const AdmittedContinuationAuthorityShape = type({
+  "+": "reject",
+  kind: "'continuation_ready'",
+  ...SavedDeclarationMetadata,
+  continuationId: HexSha256,
+  lookupDigest: HexSha256,
+  bindingDigest: HexSha256,
+  memberDigest: HexSha256,
+  executionDigest: HexSha256,
+});
+export const AdmittedContinuationAuthority =
+  AdmittedContinuationAuthorityShape.narrow(
+    (input: r<typeof AdmittedContinuationAuthorityShape.infer>) =>
+      new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+      MAX_ADMITTED_CONTINUATION_BYTES,
+  );
+export type AdmittedContinuationAuthority =
+  typeof AdmittedContinuationAuthority.infer;
+
+export const ReadyForSavedBody = AdmittedContinuationAuthorityShape.omit("kind")
+  .merge({
+    kind: "'ready_for_saved_body'",
+  })
+  .narrow(
+    (input: r<object>) =>
+      new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+      MAX_ADMITTED_CONTINUATION_BYTES,
+  );
+export type ReadyForSavedBody = typeof ReadyForSavedBody.infer;
+
+const AdmitSavedUploadContinuationShape = type({
+  "+": "reject",
+  kind: "'bind_saved_upload'",
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  frame: ContinueAdmittedBatch,
+  leaseRemainingMs: type("number.integer > 0").atMost(30_000),
+}).or({
+  "+": "reject",
+  kind: "'verify_saved_body'",
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  continuationId: HexSha256,
+  batchId: OpaqueId,
+  bodySha256: HexSha256,
+  bodyBytes: type("number.integer > 0").atMost(MAX_UPLOAD_BATCH_BYTES),
+  observationCount: type("number.integer > 0").atMost(100),
+  memberDigest: HexSha256,
+  leaseId: OpaqueId,
+  leaseGeneration: NonnegativeSafeInteger,
+});
+export const AdmitSavedUploadContinuation =
+  AdmitSavedUploadContinuationShape.narrow(
+    (input: r<typeof AdmitSavedUploadContinuationShape.infer>) =>
+      new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+      MAX_ADMITTED_CONTINUATION_BYTES,
+  );
+export type AdmitSavedUploadContinuation =
+  typeof AdmitSavedUploadContinuation.infer;
+export const AdmitSavedUploadContinuationResult =
+  AdmittedContinuationAuthority.or({
+    "+": "reject",
+    kind: "'saved_body_received'",
+    continuationId: HexSha256,
+    batchId: OpaqueId,
+    bodySha256: HexSha256,
+    workerFence: NonnegativeSafeInteger.atLeast(1),
+  })
+    .or({
+      "+": "reject",
+      kind: "'pending_original' | 'already_terminal' | 'source_changed' | 'access_changed' | 'reservation_unavailable' | 'operation_conflict' | 'lease_expired' | 'invalid_payload' | 'batch_conflict'",
+    })
+    .narrow(
+      (input: r<object>) =>
+        new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+        MAX_ADMITTED_CONTINUATION_BYTES,
+    );
+export type AdmitSavedUploadContinuationResult =
+  typeof AdmitSavedUploadContinuationResult.infer;
+
 export const MAX_RECEIVED_METADATA_BYTES = MAX_UPLOAD_BATCH_BYTES + 262_144;
 export const CanonicalReceivedGrant = IngestSocketGrant.narrow(
   (grant: r<IngestSocketGrant>) =>
@@ -438,6 +585,7 @@ export const IngestClientFrame = type({
   operationId: OpaqueId,
 })
   .or(StageDeclaration)
+  .or(ContinueAdmittedBatch)
   .or({
     "+": "reject",
     kind: "'release'",
@@ -463,6 +611,7 @@ export const IngestServerFrame = type({
     kind: "'ready_for_body'",
     admission: StageAdmission,
   })
+  .or(ReadyForSavedBody)
   .or(IngestReceipt.extract({ kind: "'received'" }))
   .or({
     "+": "reject",

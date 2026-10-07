@@ -57,6 +57,14 @@ interface ConnectorRuntimeNative {
     subsetAfter: string,
     transport: string,
   ): Promise<string>;
+  readSavedPaidChatUpload(
+    connectionId: string,
+    generation: string,
+    controlOrigin: string,
+    actorId: string,
+    installationId: string,
+    batchId: string,
+  ): Promise<string>;
   recordPaidChatUploadResult(
     connectionId: string,
     generation: string,

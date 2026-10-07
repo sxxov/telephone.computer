@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import {
@@ -33,7 +34,9 @@ import {
   INGEST_FENCE_TERMINALS_DELETE_SQL,
 } from "../../storage/migrations/tenant/015-ingest-fence-terminals.js";
 
-export const TENANT_SCHEMA_VERSION = 15;
+import { RECEIVED_CONTINUATION_TABLES } from "../../storage/migrations/tenant/016-admitted-upload-continuations.js";
+
+export const TENANT_SCHEMA_VERSION = 16;
 export const TENANT_PROVISIONING_CLAIM_LEASE_MS = 120_000;
 
 export type { IngestFenceInput } from "../../storage/src/tenant.js";
@@ -690,6 +693,7 @@ export async function hasCurrentTenantManifest(
     "013-observed-work-receipts",
     "014-observed-snapshot-context-proofs",
     "015-ingest-fence-terminals",
+    "016-admitted-upload-continuations",
   ];
   if (
     migrated.rows.length !== expected.length ||
@@ -722,6 +726,7 @@ export async function hasCurrentTenantManifest(
     ...Object.keys(SOURCE_ADMISSION_TABLES),
     ...Object.keys(OBSERVED_WORK_TABLES),
     ...Object.keys(OBSERVED_CONTEXT_PROOF_TABLES),
+    ...Object.keys(RECEIVED_CONTINUATION_TABLES),
   ];
   const physical = await sql<{ name: string }>`SELECT name FROM sqlite_master
     WHERE type='table' AND name IN (${sql.join(tables)})`.execute(db);
@@ -830,6 +835,7 @@ export async function hasCurrentTenantManifest(
   for (const [table, definition] of Object.entries({
     ...OBSERVED_WORK_TABLES,
     ...OBSERVED_CONTEXT_PROOF_TABLES,
+    ...RECEIVED_CONTINUATION_TABLES,
   })) {
     const actual = await sql<{
       sql: string;
@@ -843,7 +849,9 @@ export async function hasCurrentTenantManifest(
     const expectedTrigger =
       table === "extraction_attempts" || table === "classification_attempts"
         ? OBSERVED_ATTEMPT_TRIGGERS[table]
-        : `CREATE TRIGGER "${table}_immutable" BEFORE UPDATE ON "${table}" BEGIN SELECT RAISE(ABORT,'Observed work history is immutable'); END`;
+        : Object.hasOwn(RECEIVED_CONTINUATION_TABLES, table)
+          ? `CREATE TRIGGER "${table}_immutable" BEFORE UPDATE ON "${table}" BEGIN SELECT RAISE(ABORT,'Admitted continuation history is immutable'); END`
+          : `CREATE TRIGGER "${table}_immutable" BEFORE UPDATE ON "${table}" BEGIN SELECT RAISE(ABORT,'Observed work history is immutable'); END`;
     const trigger = await sql<{
       sql: string;
     }>`SELECT sql FROM sqlite_master WHERE type='trigger' AND name=${triggerName}`.execute(
@@ -933,6 +941,90 @@ export async function hasCurrentTenantManifest(
         row.name === parentNames[index],
     )
   );
+}
+
+export async function advanceLocalTenantSchema16(
+  controlDb: wr<Kysely<ControlSchema>>,
+  tenantDb: r<Kysely<TenantSchema>>,
+  expected: r<{
+    tenantId: string;
+    databaseName: string;
+    oldRegistryDigest: string;
+    newRegistryDigest: string;
+  }>,
+): Promise<void> {
+  const identity = await tenantDb
+    .selectFrom("tenant_identity")
+    .select(["tenant_id", "database_name"])
+    .where("id", "=", 1)
+    .executeTakeFirst();
+  if (
+    identity?.tenant_id !== expected.tenantId ||
+    identity.database_name !== expected.databaseName ||
+    !(await hasCurrentTenantManifest(tenantDb))
+  )
+    throw new Error("Local tenant schema identity or manifest mismatch");
+  await controlDb
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      const registry = await trx
+        .selectFrom("tenants as tenant")
+        .innerJoin(
+          "tenant_operations as operation",
+          "operation.tenant_id",
+          "tenant.tenant_id",
+        )
+        .selectAll("operation")
+        .select([
+          "tenant.database_name",
+          "tenant.ready",
+          "tenant.schema_version",
+        ])
+        .where("tenant.tenant_id", "=", expected.tenantId)
+        .executeTakeFirst();
+      if (
+        registry === undefined ||
+        registry.tenant_id !== expected.tenantId ||
+        registry.database_name !== expected.databaseName ||
+        registry.ready !== 1 ||
+        registry.state !== "ready" ||
+        registry.schema_version !== 15 ||
+        createHash("sha256").update(JSON.stringify(registry)).digest("hex") !==
+          expected.oldRegistryDigest
+      )
+        throw new Error("Local tenant schema registry changed");
+      const changed = await trx
+        .updateTable("tenants")
+        .set({ schema_version: 16 })
+        .where("tenant_id", "=", expected.tenantId)
+        .where("database_name", "=", expected.databaseName)
+        .where("ready", "=", 1)
+        .where("schema_version", "=", 15)
+        .executeTakeFirst();
+      if (changed.numUpdatedRows !== 1n)
+        throw new Error("Local tenant schema registry transition failed");
+      const updated = await trx
+        .selectFrom("tenants as tenant")
+        .innerJoin(
+          "tenant_operations as operation",
+          "operation.tenant_id",
+          "tenant.tenant_id",
+        )
+        .selectAll("operation")
+        .select([
+          "tenant.database_name",
+          "tenant.ready",
+          "tenant.schema_version",
+        ])
+        .where("tenant.tenant_id", "=", expected.tenantId)
+        .executeTakeFirst();
+      if (
+        updated === undefined ||
+        createHash("sha256").update(JSON.stringify(updated)).digest("hex") !==
+          expected.newRegistryDigest
+      )
+        throw new Error("Local tenant schema registry result mismatch");
+    });
 }
 
 export async function confirmTenantReady(

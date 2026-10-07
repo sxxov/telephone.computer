@@ -11,8 +11,14 @@ import {
   recordClassificationReceipt,
   readSealedPriorHeads,
   finalizeObservedWork,
+  finalizeContinuedObservedWork,
+  recordKnownBatchContinuation,
+  recordBatchContinuationSocket,
+  recordContinuationContextProof,
+  publishContinuationSuggestion,
   validateObservedFinalization,
   type FinalizeObservedWorkInput,
+  type ContinuedObservedFinalization,
   type ObservedFinalProof,
   type ObservedGroupReceipt,
   type ObservedTerminalCandidate,
@@ -45,7 +51,12 @@ import {
   canonicalChatKey,
   SafeNonnegativeRevision,
 } from "@telephone/contracts/source";
-import { RecordReceivedManifest } from "@telephone/contracts/ingest";
+import {
+  RecordReceivedManifest,
+  type IngestSocketGrant,
+  type IngestLease,
+} from "@telephone/contracts/ingest";
+import type { IngestScope } from "@telephone/contracts/control";
 import type { AcceptedPaidChatTerminal } from "@telephone/contracts/observed-work";
 import {
   IngestResource,
@@ -1496,6 +1507,98 @@ export class TenantWriter {
     );
   }
 
+  recordKnownBatchContinuation(
+    input: r<ObservedWorkTables["received_batch_continuations"]>,
+    originalScope: r<IngestScope>,
+    current: r<() => boolean>,
+  ): ReturnType<typeof recordKnownBatchContinuation> {
+    const owned = { ...input };
+    const scope = { ...originalScope, chat: { ...originalScope.chat } };
+    return this.#enqueue(() =>
+      recordKnownBatchContinuation(this.#db, owned, scope, current),
+    );
+  }
+
+  recordBatchContinuationSocket(
+    continuationId: string,
+    grant: r<IngestSocketGrant>,
+    lease: r<IngestLease>,
+    createdAt: string,
+    current: r<() => boolean>,
+  ): ReturnType<typeof recordBatchContinuationSocket> {
+    const ownedGrant = {
+      ...grant,
+      resource: { ...grant.resource },
+      scope: { ...grant.scope, chat: { ...grant.scope.chat } },
+    };
+    const ownedLease = { ...lease };
+    return this.#enqueue(() =>
+      recordBatchContinuationSocket(
+        this.#db,
+        continuationId,
+        ownedGrant,
+        ownedLease,
+        createdAt,
+        current,
+      ),
+    );
+  }
+
+  recordContinuationContextProof(
+    input: r<ObservedWorkTables["received_batch_continuation_context_proofs"]>,
+    grant: r<IngestSocketGrant>,
+    current: r<() => boolean>,
+  ): ReturnType<typeof recordContinuationContextProof> {
+    const owned = { ...input };
+    const ownedGrant = {
+      ...grant,
+      resource: { ...grant.resource },
+      scope: { ...grant.scope, chat: { ...grant.scope.chat } },
+    };
+    return this.#enqueue(() =>
+      recordContinuationContextProof(this.#db, owned, ownedGrant, current),
+    );
+  }
+
+  publishContinuationSuggestion(
+    input: r<FinalizeObservedWorkInput>,
+    continuationId: string,
+    contextProofDigest: string,
+    grant: r<IngestSocketGrant>,
+    current: r<() => boolean>,
+    publish: r<
+      (
+        proof: r<ObservedFinalProof>,
+      ) => Promise<ObservedGroupReceipt | { kind: "pending" }>
+    >,
+  ): ReturnType<typeof publishContinuationSuggestion> {
+    const owned = {
+      ...input,
+      heads: input.heads.map((head: r<(typeof input.heads)[number]>) => ({
+        chat: { ...head.chat },
+        memories: head.memories.map(
+          (memory: r<(typeof head.memories)[number]>) => ({ ...memory }),
+        ),
+      })),
+    };
+    const ownedGrant = {
+      ...grant,
+      resource: { ...grant.resource },
+      scope: { ...grant.scope, chat: { ...grant.scope.chat } },
+    };
+    return this.#enqueue(() =>
+      publishContinuationSuggestion(
+        this.#db,
+        owned,
+        continuationId,
+        contextProofDigest,
+        ownedGrant,
+        current,
+        publish,
+      ),
+    );
+  }
+
   finalizeObservedWork(
     input: r<FinalizeObservedWorkInput>,
     publish: r<
@@ -1525,6 +1628,58 @@ export class TenantWriter {
     };
     return this.#enqueue(() =>
       finalizeObservedWork(this.#db, owned, publish, accept),
+    );
+  }
+
+  finalizeContinuedObservedWork(
+    input: r<FinalizeObservedWorkInput>,
+    continuation: r<ContinuedObservedFinalization>,
+    current: r<() => boolean>,
+    publish: r<
+      (
+        proof: r<ObservedFinalProof>,
+      ) => Promise<ObservedGroupReceipt | { kind: "pending" }>
+    >,
+    accept: r<
+      (
+        candidate: r<ObservedTerminalCandidate>,
+        receipt: r<ObservedGroupReceipt>,
+      ) => Promise<AcceptedPaidChatTerminal | { kind: "pending" | "conflict" }>
+    >,
+  ): ReturnType<typeof finalizeContinuedObservedWork> {
+    validateObservedFinalization(input);
+    const owned: FinalizeObservedWorkInput = {
+      ...input,
+      heads: input.heads.map(
+        (head: r<FinalizeObservedWorkInput["heads"][number]>) => ({
+          ...head,
+          chat: { ...head.chat },
+          memories: head.memories.map(
+            (memory: r<(typeof head.memories)[number]>) => ({ ...memory }),
+          ),
+        }),
+      ),
+    };
+    const ownedContinuation = {
+      ...continuation,
+      grant: {
+        ...continuation.grant,
+        resource: { ...continuation.grant.resource },
+        scope: {
+          ...continuation.grant.scope,
+          chat: { ...continuation.grant.scope.chat },
+        },
+      },
+    };
+    return this.#enqueue(() =>
+      finalizeContinuedObservedWork(
+        this.#db,
+        owned,
+        ownedContinuation,
+        current,
+        publish,
+        accept,
+      ),
     );
   }
 

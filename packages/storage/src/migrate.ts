@@ -30,7 +30,10 @@ import { tenantObservedWorkMigration } from "../migrations/tenant/013-observed-w
 import { tenantObservedContextProofsMigration } from "../migrations/tenant/014-observed-snapshot-context-proofs.js";
 import { controlObservedWorkMigration } from "../migrations/control/015-observed-work-saga.js";
 import { controlIngestReservationHistoryMigration } from "../migrations/control/016-ingest-reservation-history.js";
+import { controlPlannedLocalSlotUpgradesMigration } from "../migrations/control/017-planned-local-slot-upgrades.js";
 import { tenantIngestFenceTerminalsMigration } from "../migrations/tenant/015-ingest-fence-terminals.js";
+import { controlAdmittedUploadContinuationsMigration } from "../migrations/control/018-admitted-upload-continuations.js";
+import { tenantAdmittedUploadContinuationsMigration } from "../migrations/tenant/016-admitted-upload-continuations.js";
 import type { ControlSchema } from "./control.js";
 import type { TenantSchema } from "./tenant.js";
 
@@ -58,6 +61,8 @@ export async function migrateTenant(
           "014-observed-snapshot-context-proofs":
             tenantObservedContextProofsMigration,
           "015-ingest-fence-terminals": tenantIngestFenceTerminalsMigration,
+          "016-admitted-upload-continuations":
+            tenantAdmittedUploadContinuationsMigration,
         };
       },
     },
@@ -90,6 +95,10 @@ export async function migrateControl(
           "015-observed-work-saga": controlObservedWorkMigration,
           "016-ingest-reservation-history":
             controlIngestReservationHistoryMigration,
+          "017-planned-local-slot-upgrades":
+            controlPlannedLocalSlotUpgradesMigration,
+          "018-admitted-upload-continuations":
+            controlAdmittedUploadContinuationsMigration,
         };
       },
     },

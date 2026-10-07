@@ -31,7 +31,6 @@ import {
   openControlDatabase,
   type ControlSchema,
 } from "../../packages/storage/src/control.js";
-import { migrateControl } from "../../packages/storage/src/migrate.js";
 
 const databases: Kysely<ControlSchema>[] = [];
 const directories: string[] = [];
@@ -209,7 +208,7 @@ test("016 preserves the populated reservation graph, saga rows, indexes, and FKs
   const beforeRows = await rowSnapshot(db);
   const beforeFks = await foreignKeySnapshot(db);
   const beforeHistory = await history(db);
-  await migrateControl(db);
+  await migrate(db, through016);
   const postSchema = await schemaSnapshot(db);
   expect(await rowSnapshot(db)).toEqual(beforeRows);
   expect(await foreignKeySnapshot(db)).toEqual(beforeFks);
@@ -463,7 +462,7 @@ test("Migrator recovers the actual 016 up commit with missing history after reop
   const reopened = await open(path);
   expect(await schemaSnapshot(reopened)).toEqual(postSchema);
   expect(await rowSnapshot(reopened)).toEqual(rows);
-  await migrateControl(reopened);
+  await migrate(reopened, through016);
   expect(
     (await history(reopened)).map((row: r<{ name: string }>) => row.name),
   ).toContain("016-ingest-reservation-history");
@@ -473,7 +472,7 @@ test("Migrator recovers the actual 016 up commit with missing history after reop
 test("Migrator recovers the actual 016 down commit with retained history after reopen", async () => {
   const path = databasePath();
   const db = await open(path);
-  await migrateControl(db);
+  await migrate(db, through016);
   const postSchema = await schemaSnapshot(db);
   const wrapped: Migration = {
     async up(migrationDb: wr<Kysely<Record<string, unknown>>>) {
@@ -503,7 +502,7 @@ test("Migrator recovers the actual 016 down commit with retained history after r
   expect(
     (await history(reopened)).map((row: r<{ name: string }>) => row.name),
   ).not.toContain("016-ingest-reservation-history");
-  await migrateControl(reopened);
+  await migrate(reopened, through016);
   expect(await schemaSnapshot(reopened)).toEqual(postSchema);
 });
 
@@ -526,7 +525,7 @@ test("down refuses captured history and succeeds on an empty migration", async (
   const populated = await open();
   await migrate(populated, through015);
   await seedPopulated015(populated);
-  await migrateControl(populated);
+  await migrate(populated, through016);
   const populatedSchema = await schemaSnapshot(populated);
   const populatedRows = await rowSnapshot(populated);
   const populatedHistory = await history(populated);
@@ -538,7 +537,7 @@ test("down refuses captured history and succeeds on an empty migration", async (
   expect(await history(populated)).toEqual(populatedHistory);
 
   const empty = await open();
-  await migrateControl(empty);
+  await migrate(empty, through016);
   await controlIngestReservationHistoryMigration.down?.(empty);
   expect((await sql`PRAGMA foreign_key_check`.execute(empty)).rows).toEqual([]);
   expect(

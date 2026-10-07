@@ -29,6 +29,7 @@ import {
   LocalPaidUploadResult,
   LocalPaidUploadTransport,
   LocalPaidUploadRecord,
+  LocalSavedPaidUploadResult,
 } from "@telephone/contracts/connector";
 import {
   CanonicalChatRef,
@@ -293,6 +294,86 @@ export async function readPaidChatUpload(
         BigInt(result.subsetThrough) > BigInt(window.throughSequence)))
   )
     throw new Error("Native upload returned a foreign window");
+  return result;
+}
+
+export async function readSavedPaidChatUpload(
+  connection: r<LocalConnection>,
+  identity: r<{
+    controlOrigin: string;
+    actorId: string;
+    installationId: string;
+  }>,
+  lookup: r<LookupIngestTerminal>,
+): Promise<LocalSavedPaidUploadResult> {
+  const { connectionId, generation, network } =
+    LocalConnection.assert(connection);
+  const expected = { ...LookupIngestTerminal.assert(lookup) };
+  const { controlOrigin, actorId, installationId } = identity;
+  if (
+    network !== "whatsapp" ||
+    expected.localConnectionId !== connectionId ||
+    controlOrigin.length > 512 ||
+    !controlOrigin ||
+    !OpaqueId.allows(actorId) ||
+    !OpaqueId.allows(installationId)
+  )
+    throw new Error("Saved upload identity unavailable");
+  const encoded = await ConnectorRuntime.readSavedPaidChatUpload(
+    connectionId,
+    generation,
+    controlOrigin,
+    actorId,
+    installationId,
+    expected.batchId,
+  );
+  let result: LocalSavedPaidUploadResult;
+  try {
+    if (
+      encoded.length > 3 * MAX_UPLOAD_BATCH_BYTES ||
+      new TextEncoder().encode(encoded).byteLength > 3 * MAX_UPLOAD_BATCH_BYTES
+    )
+      throw new Error("Native saved upload exceeds bound");
+    result = LocalSavedPaidUploadResult.assert(JSON.parse(encoded));
+  } catch {
+    throw new Error("Native saved upload result invalid");
+  }
+  if (
+    result.connectionId !== connectionId ||
+    result.generation !== generation ||
+    result.batchId !== expected.batchId
+  )
+    throw new Error("Native saved upload returned a foreign batch");
+  if (
+    result.kind === "saved_ready" &&
+    (result.scope.controlOrigin !== controlOrigin ||
+      result.scope.actorId !== actorId ||
+      result.scope.installationId !== installationId ||
+      result.scope.connectionId !== connectionId ||
+      result.originalGeneration !== expected.connectionGeneration ||
+      result.scope.registrationId !== expected.registrationId ||
+      result.scope.sourceLinkId !== expected.sourceLinkId ||
+      result.scope.ownerConnectionId !== expected.ownerConnectionId ||
+      result.scope.linkEpoch !== expected.linkEpoch ||
+      result.windowId !== expected.windowId ||
+      result.windowIdentityDigest !== expected.windowIdentityDigest ||
+      result.bodySha256 !== expected.bodySha256 ||
+      result.lookup.registrationId !== expected.registrationId ||
+      result.lookup.sourceLinkId !== expected.sourceLinkId ||
+      result.lookup.ownerConnectionId !== expected.ownerConnectionId ||
+      result.lookup.localConnectionId !== expected.localConnectionId ||
+      result.lookup.connectionGeneration !== expected.connectionGeneration ||
+      result.lookup.linkEpoch !== expected.linkEpoch ||
+      result.lookup.batchId !== expected.batchId ||
+      result.lookup.windowId !== expected.windowId ||
+      result.lookup.windowIdentityDigest !== expected.windowIdentityDigest ||
+      result.lookup.bodySha256 !== expected.bodySha256 ||
+      BigInt(result.subsetAfter) < BigInt(result.windowAfter) ||
+      BigInt(result.subsetThrough) <= BigInt(result.subsetAfter) ||
+      BigInt(result.subsetThrough) > BigInt(result.windowThrough) ||
+      new TextEncoder().encode(result.bodyJson).byteLength !== result.bodyBytes)
+  )
+    throw new Error("Native saved upload returned foreign evidence");
   return result;
 }
 

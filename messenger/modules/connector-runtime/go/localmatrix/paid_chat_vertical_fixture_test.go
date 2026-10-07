@@ -528,6 +528,22 @@ func TestObservedWorkPathFixture(t *testing.T) {
 			_ = txn.Rollback()
 			t.Fatal(err)
 		}
+		if request.Mode == "read" && upload.Kind == "saved_upload_unresolved" {
+			if err := txn.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			result = map[string]any{"upload": map[string]any{
+				"version": 1, "kind": upload.Kind, "connectionId": request.Scope.ConnectionID,
+				"generation": request.Generation, "scope": request.Scope,
+				"scopeId":              strconv.FormatInt(upload.ScopeID, 10),
+				"windowId":             strconv.FormatInt(upload.Window.ID, 10),
+				"windowAfter":          strconv.FormatInt(upload.Window.AfterSequence, 10),
+				"windowThrough":        strconv.FormatInt(upload.Window.ThroughSequence, 10),
+				"windowIdentityDigest": upload.Window.IdentityDigest,
+				"subsetAfter":          strconv.FormatInt(upload.SubsetAfter, 10), "reason": upload.Reason,
+			}}
+			break
+		}
 		if request.MemberCount < 1 || request.MemberCount > 100 || upload.Kind != "ready" || upload.ObservationCount != int64(request.MemberCount) {
 			_ = txn.Rollback()
 			t.Fatalf("upload = %+v", upload)
@@ -689,6 +705,49 @@ func TestObservedWorkPathFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		result = map[string]any{"status": status}
+	case "saved_upload":
+		if request.ControlOrigin == "" || request.ActorID == "" || request.InstallationID == "" ||
+			!uploadWindowHex(request.BatchID, 64) || request.Generation == "" {
+			t.Fatal("invalid saved upload scope")
+		}
+		txn, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := store.ReadSavedPaidChatUpload(ctx, txn, request.ControlOrigin, request.ActorID, request.InstallationID, request.BatchID)
+		if err != nil {
+			_ = txn.Rollback()
+			t.Fatal(err)
+		}
+		if err := txn.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		savedResult := map[string]any{"evidenceBoundary": "offline_store", "currentGeneration": request.Generation}
+		if saved.Kind != "saved_ready" {
+			savedResult["kind"] = saved.Kind
+			savedResult["reason"] = saved.Reason
+			result = savedResult
+			break
+		}
+		upload := saved.Upload
+		savedResult["saved"] = map[string]any{
+			"version": 1, "kind": saved.Kind, "connectionId": saved.Scope.ConnectionID,
+			"generation": request.Generation, "batchId": upload.BatchID,
+			"originalGeneration": saved.OriginalGeneration, "originalTransport": saved.OriginalTransport,
+			"scope": saved.Scope, "scopeId": strconv.FormatInt(upload.ScopeID, 10),
+			"windowId":             strconv.FormatInt(upload.Window.ID, 10),
+			"windowAfter":          strconv.FormatInt(upload.Window.AfterSequence, 10),
+			"windowThrough":        strconv.FormatInt(upload.Window.ThroughSequence, 10),
+			"windowIdentityDigest": upload.Window.IdentityDigest,
+			"subsetAfter":          strconv.FormatInt(upload.SubsetAfter, 10),
+			"subsetThrough":        strconv.FormatInt(upload.SubsetThrough, 10),
+			"encoderVersion":       upload.EncoderVersion, "bodyJson": upload.BodyJSON,
+			"bodySha256": upload.BodySHA256, "bodyBytes": upload.BodyBytes,
+			"observationCount": upload.ObservationCount, "lookup": saved.Lookup,
+			"lookupDigest": saved.LookupDigest, "bindingDigest": saved.BindingDigest,
+			"memberDigest": saved.MemberDigest,
+		}
+		result = savedResult
 	default:
 		t.Fatalf("unsupported fixture mode %q", request.Mode)
 	}

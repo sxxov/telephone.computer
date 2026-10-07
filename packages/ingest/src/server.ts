@@ -16,6 +16,11 @@ import {
   receivedGrantKey,
   receivedScopeKey,
   receivedDeclarationKey,
+  AdmittedContinuationAuthority,
+  AdmitSavedUploadContinuationResult,
+  MAX_ADMITTED_CONTINUATION_BYTES,
+  UploadObservationBody,
+  type ContinueAdmittedBatch,
 } from "@telephone/contracts/ingest";
 import {
   ContextSocketAuthority,
@@ -42,6 +47,7 @@ import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { timingSafeEqual, createHash } from "node:crypto";
 
+import { decodeStagingBody } from "./admission.js";
 import type { IngestConfig } from "./config.js";
 import { AuthenticatedScratch } from "./chat-leases.js";
 import { openScratchDatabase } from "./scratch.js";
@@ -49,7 +55,10 @@ import {
   firstOriginalIdentity,
   firstOriginalSemanticDigest,
 } from "../../storage/src/source-original-identity.js";
-import { processObservedWork } from "./observed-work.js";
+import {
+  processObservedWork,
+  processContinuedObservedWork,
+} from "./observed-work.js";
 import type { OpenAIRequest } from "../../suggest/src/openai-responses.js";
 import {
   MAX_OBSERVED_STEP_BYTES,
@@ -59,6 +68,7 @@ import {
 import {
   terminalLookupBytes,
   terminalBindingBytes,
+  terminalMemberBytes,
 } from "../../contracts/src/terminal-binding.js";
 
 export type IngestRequest = (
@@ -74,6 +84,12 @@ interface UploadSocketState {
   bodyTimer: ReturnType<typeof setTimeout> | null;
   busy: boolean;
   admission: StageAdmission | null;
+  continuation: {
+    authority: AdmittedContinuationAuthority;
+    frame: ContinueAdmittedBatch;
+    bodyPending: boolean;
+    hintSent: boolean;
+  } | null;
   stageDeadline: number;
   received: {
     claimId: string;
@@ -417,9 +433,9 @@ export function createIngestServer(
             ? undefined
             : body.observations[memberIndex];
         if (member === undefined) return;
-        const current = (): boolean =>
-          !closed &&
-          performance.now() < deadline &&
+        const current = (): boolean => !closed && performance.now() < deadline;
+        const contextCurrent = (): boolean =>
+          current() &&
           captured.leaseRemaining(
             manifest.grant,
             manifest.declaration.leaseId,
@@ -428,7 +444,7 @@ export function createIngestServer(
           ) > 0;
         const readyUntil = Math.min(deadline, performance.now() + 5000);
         let selection: ContextSocketSelection | null = null;
-        while (current() && performance.now() < readyUntil) {
+        while (contextCurrent() && performance.now() < readyUntil) {
           for (const socket of contextSockets.values()) {
             if (
               socket.data.purpose === "context" &&
@@ -449,7 +465,7 @@ export function createIngestServer(
             setTimeout(resolve, 10),
           );
         }
-        if (selection === null || !current()) return;
+        if (selection === null || !contextCurrent()) return;
         const selected = selection;
         const controller = new AbortController();
         const terminal = await processObservedWork(
@@ -470,7 +486,7 @@ export function createIngestServer(
           async (
             source: r<import("@telephone/contracts/source").SourceMessageRef>,
           ): Promise<ContextOwnedResult> => {
-            if (!current()) return { kind: "unavailable" };
+            if (!contextCurrent()) return { kind: "unavailable" };
             const result = await requestOwnerContext(
               selected,
               LocalOwnerContextQuery.assert({
@@ -485,7 +501,7 @@ export function createIngestServer(
               }),
               controller.signal,
             );
-            return current() ? result : { kind: "unavailable" };
+            return contextCurrent() ? result : { kind: "unavailable" };
           },
           current,
         );
@@ -568,6 +584,134 @@ export function createIngestServer(
     void run().then(task.resolve, task.reject);
   };
 
+  const startContinuation = (
+    socket: wr<ServerWebSocket<SocketState>>,
+    body: r<UploadObservationBody>,
+  ): void => {
+    const state = socket.data;
+    if (
+      state.purpose !== "upload" ||
+      state.continuation === null ||
+      scratch === null ||
+      fixed.openAIKey === undefined
+    )
+      return;
+    const continuation = state.continuation;
+    const captured = scratch;
+    const { grant } = state;
+    const key = JSON.stringify([
+      continuation.authority.continuationId,
+      grant.reservationId,
+      resourcePayload,
+      grant.workerFence,
+    ]);
+    if (sourceTasks.has(key) || sourceTasks.size >= 4) return;
+    const task = Promise.withResolvers<void>();
+    sourceTasks.set(key, task.promise);
+    const deadline = Math.min(
+      reservationDeadline,
+      state.deadline,
+      state.stageDeadline,
+    );
+    const current = (): boolean => !closed && performance.now() < deadline;
+    const contextCurrent = (): boolean =>
+      current() &&
+      captured.leaseRemaining(
+        grant,
+        continuation.frame.leaseId,
+        continuation.frame.leaseGeneration,
+        state.deadline,
+      ) > 0;
+    const run = async (): Promise<void> => {
+      try {
+        const selected = [...contextSockets.values()].find(
+          (candidate: r<ServerWebSocket<SocketState>>) =>
+            candidate.data.purpose === "context" &&
+            !candidate.data.ending &&
+            receivedScopeKey(candidate.data.grant.scope) ===
+              receivedScopeKey(grant.scope),
+        );
+        if (selected?.data.purpose !== "context" || !contextCurrent()) return;
+        const selection = {
+          grantId: selected.data.grant.grantId,
+          socketId: selected.data.grant.socketId,
+          scope: selected.data.grant.scope,
+        };
+        const controller = new AbortController();
+        const terminal = await processContinuedObservedWork(
+          {
+            grant,
+            continuationId: continuation.authority.continuationId,
+            batchId: continuation.authority.batchId,
+            leaseId: continuation.frame.leaseId,
+            leaseGeneration: continuation.frame.leaseGeneration,
+            body,
+            deadline,
+          },
+          fixed.openAIKey ?? "",
+          providerRequest,
+          providerTasks,
+          (
+            step: r<
+              import("@telephone/contracts/observed-work").ObservedContinuationStep
+            >,
+          ) =>
+            contextRPC(
+              "observed-work",
+              step,
+              Math.min(deadline, performance.now() + 5000),
+            ),
+          async (
+            source: r<import("@telephone/contracts/source").SourceMessageRef>,
+          ): Promise<ContextOwnedResult> => {
+            if (!contextCurrent()) return { kind: "unavailable" };
+            const result = await requestOwnerContext(
+              selection,
+              LocalOwnerContextQuery.assert({
+                version: 1,
+                kind: "ids",
+                connectionId: grant.scope.connectionId,
+                generation: grant.scope.connectionGeneration,
+                accountId: grant.scope.chat.accountId,
+                chat: grant.scope.chat,
+                throughSequence: null,
+                sources: [source],
+              }),
+              controller.signal,
+            );
+            return contextCurrent() ? result : { kind: "unavailable" };
+          },
+          current,
+        );
+        if (
+          terminal === null ||
+          !current() ||
+          !sockets.has(socket) ||
+          socket.readyState !== WebSocket.OPEN ||
+          !live(state) ||
+          state.continuation !== continuation ||
+          continuation.hintSent ||
+          terminal.lookupDigest !== continuation.authority.lookupDigest ||
+          terminal.bindingDigest !== continuation.authority.bindingDigest ||
+          terminal.memberDigest !== continuation.authority.memberDigest ||
+          terminal.observationCount !== continuation.authority.observationCount
+        )
+          return;
+        continuation.hintSent = true;
+        send(socket, {
+          kind: "terminal_ready",
+          batchId: continuation.authority.batchId,
+          bodySha256: continuation.authority.bodySha256,
+        });
+      } catch {
+        console.error("Ingest continuation failed");
+      } finally {
+        if (sourceTasks.get(key) === task.promise) sourceTasks.delete(key);
+      }
+    };
+    void run().then(task.resolve, task.reject);
+  };
+
   const contextTasks = new Set<Promise<void>>();
   const contextControllers = new Set<AbortController>();
   const contextSockets = new Map<string, ServerWebSocket<SocketState>>();
@@ -587,11 +731,13 @@ export function createIngestServer(
         ? MAX_OBSERVED_STEP_BYTES
         : path === "received"
           ? MAX_RECEIVED_METADATA_BYTES
-          : path === "source-original"
-            ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
-            : path.startsWith("context-")
-              ? 4096
-              : 32768;
+          : path === "continuation"
+            ? MAX_ADMITTED_CONTINUATION_BYTES
+            : path === "source-original"
+              ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
+              : path.startsWith("context-")
+                ? 4096
+                : 32768;
     if (Buffer.byteLength(encoded, "utf8") > requestLimit)
       throw new Error("Context control metadata exceeds limit");
     const drain = Promise.withResolvers<void>();
@@ -630,14 +776,17 @@ export function createIngestServer(
           path === "observed-work"
             ? body.kind === "prior_heads"
               ? 256 * 1024
-              : body.kind === "group_material"
+              : body.kind === "group_material" ||
+                  body.kind === "continue_group_material"
                 ? MAX_OBSERVED_GROUP_MATERIAL_BYTES
                 : MAX_OBSERVED_READ_BYTES
-            : path === "source-original"
-              ? MAX_SOURCE_ORIGINAL_RESULT_BYTES
-              : path.startsWith("context-")
-                ? 16384
-                : 32768;
+            : path === "continuation"
+              ? MAX_ADMITTED_CONTINUATION_BYTES
+              : path === "source-original"
+                ? MAX_SOURCE_ORIGINAL_RESULT_BYTES
+                : path.startsWith("context-")
+                  ? 16384
+                  : 32768;
         const bytes = new Uint8Array(responseLimit);
         let length = 0;
         while (true) {
@@ -1151,6 +1300,7 @@ export function createIngestServer(
               bodyTimer: null,
               busy: false,
               admission: null,
+              continuation: null,
               stageDeadline: 0,
               received: null,
             },
@@ -1257,6 +1407,117 @@ export function createIngestServer(
         state.busy = true;
         try {
           if (typeof message !== "string") {
+            const continuation = state.continuation;
+            if (continuation !== null) {
+              if (
+                !continuation.bodyPending ||
+                message.byteLength < 1 ||
+                message.byteLength > MAX_UPLOAD_BATCH_BYTES ||
+                message.byteLength !== continuation.authority.bodyBytes ||
+                performance.now() >= state.stageDeadline ||
+                scratch.leaseRemaining(
+                  state.grant,
+                  continuation.frame.leaseId,
+                  continuation.frame.leaseGeneration,
+                  state.deadline,
+                ) <= 0 ||
+                createHash("sha256").update(message).digest("hex") !==
+                  continuation.authority.bodySha256
+              ) {
+                socket.close(1008);
+                return;
+              }
+              continuation.bodyPending = false;
+              if (state.bodyTimer !== null) clearTimeout(state.bodyTimer);
+              state.bodyTimer = null;
+              const body = UploadObservationBody.assert(
+                JSON.parse(
+                  new TextDecoder("utf-8", { fatal: true }).decode(message),
+                ),
+              );
+              const decoded = decodeStagingBody(message, {
+                batchId: continuation.authority.batchId,
+                connectionId: state.grant.scope.connectionId,
+                connectionGeneration: body.connectionGeneration,
+                chat: state.grant.scope.chat,
+                leaseId: continuation.frame.leaseId,
+                leaseGeneration: continuation.frame.leaseGeneration,
+                workerFence: state.grant.workerFence,
+                declaredBytes: continuation.authority.bodyBytes,
+              });
+              const member = body.observations[0];
+              if (
+                decoded === null ||
+                body.observations.length !== 1 ||
+                member?.kind !== "message" ||
+                member.originalMessageAt === null ||
+                body.after !== continuation.authority.subsetAfter ||
+                body.through !== continuation.authority.subsetThrough ||
+                body.observations.length !==
+                  continuation.authority.observationCount ||
+                BigInt(continuation.authority.windowAfter) >
+                  BigInt(body.after) ||
+                BigInt(body.after) >= BigInt(body.through) ||
+                BigInt(body.through) >
+                  BigInt(continuation.authority.windowThrough)
+              ) {
+                socket.close(1008);
+                return;
+              }
+              const memberDigest = createHash("sha256")
+                .update(terminalMemberBytes([member]))
+                .digest("hex");
+              if (memberDigest !== continuation.authority.memberDigest) {
+                socket.close(1008);
+                return;
+              }
+              const verified = AdmitSavedUploadContinuationResult.assert(
+                await contextRPC(
+                  "continuation",
+                  {
+                    kind: "verify_saved_body",
+                    grantId: state.grant.grantId,
+                    socketId: state.grant.socketId,
+                    continuationId: continuation.authority.continuationId,
+                    batchId: continuation.authority.batchId,
+                    bodySha256: continuation.authority.bodySha256,
+                    bodyBytes: message.byteLength,
+                    observationCount: body.observations.length,
+                    memberDigest,
+                    leaseId: continuation.frame.leaseId,
+                    leaseGeneration: continuation.frame.leaseGeneration,
+                  },
+                  Math.min(state.deadline, performance.now() + 5000),
+                ),
+              );
+              if (
+                verified.kind !== "saved_body_received" ||
+                verified.continuationId !==
+                  continuation.authority.continuationId ||
+                verified.batchId !== continuation.authority.batchId ||
+                verified.bodySha256 !== continuation.authority.bodySha256 ||
+                verified.workerFence !== state.grant.workerFence ||
+                !live(state) ||
+                state.continuation !== continuation ||
+                scratch.leaseRemaining(
+                  state.grant,
+                  continuation.frame.leaseId,
+                  continuation.frame.leaseGeneration,
+                  state.deadline,
+                ) <= 0
+              ) {
+                socket.close(1008);
+                return;
+              }
+              send(socket, {
+                kind: "received",
+                batchId: verified.batchId,
+                workerFence: verified.workerFence,
+                reservationUntil: state.grant.reservationUntil,
+              });
+              startContinuation(socket, body);
+              return;
+            }
             const admitted = state.admission;
             if (
               admitted === null ||
@@ -1319,13 +1580,109 @@ export function createIngestServer(
           }
           if (
             state.admission !== null ||
+            state.continuation !== null ||
             Buffer.byteLength(message, "utf8") > 16384
           ) {
             socket.close(1008);
             return;
           }
           const frame = IngestClientFrame.assert(JSON.parse(message));
-          if (frame.kind === "declare") {
+          if (frame.kind === "continue_admitted_batch") {
+            if (
+              Buffer.byteLength(message, "utf8") >
+                MAX_ADMITTED_CONTINUATION_BYTES ||
+              state.received !== null ||
+              sourceTasks.size >= 4
+            ) {
+              socket.close(1008);
+              return;
+            }
+            const remaining = scratch.leaseRemaining(
+              state.grant,
+              frame.leaseId,
+              frame.leaseGeneration,
+              state.deadline,
+            );
+            if (remaining <= 0) {
+              send(socket, { kind: "lease_expired" });
+              return;
+            }
+            const before = performance.now();
+            const authority = AdmitSavedUploadContinuationResult.assert(
+              await contextRPC(
+                "continuation",
+                {
+                  kind: "bind_saved_upload",
+                  grantId: state.grant.grantId,
+                  socketId: state.grant.socketId,
+                  frame,
+                  leaseRemainingMs: remaining,
+                },
+                Math.min(state.deadline, before + 5000),
+              ),
+            );
+            if (authority.kind === "saved_body_received")
+              throw new Error("Unexpected continuation binding result");
+            if (authority.kind !== "continuation_ready") {
+              send(socket, {
+                kind:
+                  authority.kind === "source_changed" ||
+                  authority.kind === "pending_original" ||
+                  authority.kind === "already_terminal"
+                    ? "batch_conflict"
+                    : authority.kind,
+              });
+              return;
+            }
+            const stageDeadline = Math.min(
+              before + remaining,
+              state.deadline,
+              reservationDeadline,
+            );
+            if (
+              !live(state) ||
+              authority.continuationId !== frame.continuationId ||
+              authority.batchId !== frame.batchId ||
+              authority.bodySha256 !== frame.bodySha256 ||
+              performance.now() >= stageDeadline ||
+              scratch.leaseRemaining(
+                state.grant,
+                frame.leaseId,
+                frame.leaseGeneration,
+                state.deadline,
+              ) <= 0
+            ) {
+              socket.close(1008);
+              return;
+            }
+            const executionDigest = createHash("sha256")
+              .update("telephone.continuation-execution.v1\0")
+              .update(
+                JSON.stringify([
+                  authority.continuationId,
+                  receivedGrantKey(state.grant),
+                  frame.leaseId,
+                  frame.leaseGeneration,
+                ]),
+              )
+              .digest("hex");
+            if (executionDigest !== authority.executionDigest) {
+              socket.close(1008);
+              return;
+            }
+            state.continuation = {
+              authority,
+              frame,
+              bodyPending: true,
+              hintSent: false,
+            };
+            state.stageDeadline = stageDeadline;
+            state.bodyTimer = setTimeout(
+              () => socket.close(1000),
+              Math.max(1, stageDeadline - performance.now()),
+            );
+            send(socket, { ...authority, kind: "ready_for_saved_body" });
+          } else if (frame.kind === "declare") {
             const remaining = scratch.leaseRemaining(
               state.grant,
               frame.leaseId,

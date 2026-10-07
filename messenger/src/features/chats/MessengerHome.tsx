@@ -666,7 +666,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             cursor: refreshed.window.throughSequence,
             canAdvance: false,
             subsetAfter:
-              refreshed.continuation.kind === "ready"
+              refreshed.continuation.kind === "ready" ||
+              (refreshed.continuation.kind === "blocked" &&
+                refreshed.continuation.reason === "pending_receipt")
                 ? refreshed.continuation.subsetAfter
                 : null,
             status:
@@ -697,10 +699,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       const counts =
         result.kind === "empty"
           ? "No new local observations."
-          : `${result.window.selected} preparation candidates · ${result.window.deferred} preparation deferrals. ${result.continuation.kind === "blocked" ? (result.continuation.reason === "source_changed" ? "Saved coverage changed; new upload is blocked." : "Recover the pending completion receipt before uploading.") : result.continuation.kind === "complete" ? "This window traversal is complete; local history coverage remains partial." : "The next subset is ready."}${result.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`;
+          : `${result.window.selected} preparation candidates · ${result.window.deferred} preparation deferrals. ${result.continuation.kind === "blocked" ? (result.continuation.reason === "source_changed" ? "Saved coverage changed; new upload is blocked." : "Continue the saved upload before advancing.") : result.continuation.kind === "complete" ? "This window traversal is complete; local history coverage remains partial." : "The next subset is ready."}${result.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`;
       setPreparation({
         scope: expectedScope,
-        status: `Saved preparation on this device. Upload the prepared subset to request AI processing. ${counts}`,
+        status: `Saved preparation on this device. ${result.kind !== "empty" && result.continuation.kind === "blocked" && result.continuation.reason === "pending_receipt" ? "Continue the saved upload to finish AI processing." : "Upload the prepared subset to request AI processing."} ${counts}`,
         cursor:
           result.kind === "empty"
             ? result.cursorSequence
@@ -709,7 +711,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           result.kind !== "empty" && result.continuation.kind === "complete",
         result: result.kind === "empty" ? null : result,
         subsetAfter:
-          result.kind !== "empty" && result.continuation.kind === "ready"
+          result.kind !== "empty" &&
+          (result.continuation.kind === "ready" ||
+            (result.continuation.kind === "blocked" &&
+              result.continuation.reason === "pending_receipt"))
             ? result.continuation.subsetAfter
             : null,
       });
@@ -745,7 +750,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             coverageChecked && refreshed?.continuation.kind === "complete",
           result: refreshed,
           subsetAfter:
-            coverageChecked && refreshed?.continuation.kind === "ready"
+            coverageChecked &&
+            (refreshed?.continuation.kind === "ready" ||
+              (refreshed?.continuation.kind === "blocked" &&
+                refreshed.continuation.reason === "pending_receipt"))
               ? refreshed.continuation.subsetAfter
               : null,
         });
@@ -832,10 +840,12 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           refreshed === null ? prior.cursor : refreshed.window.throughSequence,
         canAdvance: refreshed?.continuation.kind === "complete",
         subsetAfter:
-          refreshed?.continuation.kind === "ready"
+          refreshed?.continuation.kind === "ready" ||
+          (refreshed?.continuation.kind === "blocked" &&
+            refreshed.continuation.reason === "pending_receipt")
             ? refreshed.continuation.subsetAfter
             : null,
-        status: `Recorded ${result.recorded} completion receipts. ${result.pending} checked uploads remain pending.${refreshed?.continuation.kind === "blocked" ? " Saved coverage blocks further upload." : ""}`,
+        status: `Recorded ${result.recorded} completion receipts. ${result.pending} checked uploads remain pending.${refreshed?.continuation.kind === "blocked" ? (refreshed.continuation.reason === "source_changed" ? " Saved coverage blocks further upload." : " Continue saved upload to finish processing.") : ""}`,
       });
     } catch {
       if (isCurrent())
@@ -890,6 +900,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       let refreshed = prepared.result;
       if (
         result.kind === "committed" ||
+        result.kind === "saved_upload_committed" ||
         result.kind === "empty" ||
         result.kind === "unreplayable" ||
         result.kind === "saved_upload_unresolved"
@@ -907,6 +918,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       let status: string;
       if (result.kind === "committed")
         status = `AI processing complete for this subset. ${result.pending} pending · ${result.deferred} deferred.`;
+      else if (result.kind === "saved_upload_committed")
+        status =
+          "Saved upload AI processing complete. Source coverage refreshed.";
       else if (result.kind === "received")
         status =
           "Upload received; AI processing is pending. Saved upload still needs its completion receipt.";
@@ -937,8 +951,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           (result.kind === "empty" &&
             refreshed.continuation.kind === "ready" &&
             refreshed.continuation.subsetAfter === prepared.subsetAfter),
-        status: `${status}${refreshed.continuation.kind === "blocked" ? " Saved coverage blocks further upload." : ""}${refreshed.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`,
-        ...(result.kind === "received" || result.kind === "committed"
+        status: `${status}${refreshed.continuation.kind === "blocked" ? (refreshed.continuation.reason === "source_changed" ? " Saved coverage blocks further upload." : " Continue saved upload to finish processing.") : ""}${refreshed.continuation.unresolvedReceipts ? " Unresolved saved receipts remain." : ""}`,
+        ...(result.kind === "received" ||
+        result.kind === "committed" ||
+        result.kind === "saved_upload_committed"
           ? {
               suggestionBinding: {
                 batchId: result.batchId,
@@ -950,7 +966,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
             }
           : {}),
         subsetAfter:
-          refreshed.continuation.kind === "ready"
+          refreshed.continuation.kind === "ready" ||
+          (refreshed.continuation.kind === "blocked" &&
+            refreshed.continuation.reason === "pending_receipt")
             ? refreshed.continuation.subsetAfter
             : null,
       });
@@ -1893,6 +1911,13 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                       preparation?.scope === preparationScope &&
                       preparation.result !== null &&
                       preparation.subsetAfter !== null,
+                    uploadLabel:
+                      preparation?.scope === preparationScope &&
+                      preparation.result?.continuation.kind === "blocked" &&
+                      preparation.result.continuation.reason ===
+                        "pending_receipt"
+                        ? "Continue saved upload"
+                        : "Upload prepared subset",
                     onUpload: () => void uploadConversation(selectedRow),
                     onCancel: cancelPreparation,
                   },

@@ -174,6 +174,11 @@ class ConnectorRuntimeModule : Module() {
                 runtime.readPaidChatUpload(connectionId, generation, scope, windowId, subsetAfter, transport)
             }
 
+            AsyncFunction("readSavedPaidChatUpload") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, batchId: String ->
+                val runtime = activeRuntime("whatsapp")
+                runtime.readSavedPaidChatUpload(connectionId, generation, controlOrigin, actorId, installationId, batchId)
+            }
+
             AsyncFunction("recordPaidChatUploadResult") { connectionId: String, generation: String, scope: String, batchId: String, bodySha256: String, transport: String, result: String ->
                 val runtime = activeRuntime("whatsapp")
                 runtime.recordPaidChatUploadResult(connectionId, generation, scope, batchId, bodySha256, transport, result)

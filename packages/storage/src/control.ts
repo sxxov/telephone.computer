@@ -3,6 +3,128 @@ import { Kysely, sql, type Generated, type Transaction } from "kysely";
 import { LibsqlDialect } from "kysely-libsql";
 
 export interface ControlSchema extends ObservedSagaTables {
+  admitted_upload_continuations: {
+    continuation_id: string;
+    owner_tenant_id: string;
+    database_name: string;
+    batch_id: string;
+    operation_id: string;
+    original_scope_digest: string;
+    original_reservation_id: string;
+    original_resource_payload: string;
+    original_worker_fence: number;
+    window_identity_digest: string;
+    body_sha256: string;
+    body_bytes: number;
+    observation_count: number;
+    member_digest: string;
+    actor_id: string;
+    session_id: string;
+    group_id: string;
+    assignment_id: string;
+    assignment_epoch: number;
+    access_revision: number;
+    rule_revision: number;
+    source_link_id: string;
+    connection_generation: string;
+    link_epoch: string;
+    reservation_id: string;
+    resource_payload: string;
+    worker_fence: number;
+    created_at: string;
+  };
+  admitted_upload_continuation_sockets: {
+    continuation_id: string;
+    grant_id: string;
+    socket_id: string;
+    lease_id: string;
+    lease_generation: number;
+    created_at: string;
+  };
+  admitted_upload_continuation_suggestion_attempts: {
+    continuation_id: string;
+    attempt_id: string;
+    reservation_id: string;
+    resource_payload: string;
+    worker_fence: number;
+    funding_claim_id: string;
+    input_digest: string;
+    material_digest: string;
+    model_revision: string;
+    prompt_revision: string;
+    created_at: string;
+  };
+  batch_terminal_continuation_acceptances: {
+    acceptance_id: string;
+    continuation_id: string;
+    owner_tenant_id: string;
+    batch_id: string;
+    continuation_proof_digest: string;
+  };
+  planned_local_slot_upgrades: {
+    upgrade_id: string;
+    run_id: string;
+    actor_id: string;
+    group_id: string;
+    tenant_id: string;
+    owner_database_name: string;
+    slot_id: string;
+    phase:
+      | "slot_quarantined"
+      | "candidate_created"
+      | "candidate_verified"
+      | "published";
+    old_resource_payload: string;
+    owner_root_path: string;
+    journal_path: string;
+    mode_marker_path: string;
+    old_worker_origin: string;
+    control_origin: string;
+    old_wss_path: string;
+    old_lifecycle_authority_id: string;
+    old_clean_receipt_id: string;
+    parent_session_id: string;
+    old_credential_digest: string;
+    handoff_sha256: string;
+    claim_sha256: string;
+    tls_ca_der_sha256: string;
+    control_tls_leaf_der_sha256: string;
+    worker_tls_leaf_der_sha256: string;
+    journal_prefix_sha256: string;
+    mode_marker_sha256: string;
+    historical_acceptance_bindings_sha256: string;
+    unresolved_batch_body_sha256: string;
+    unresolved_batch_evidence_sha256: string;
+    old_owner_registry_digest: string;
+    new_owner_registry_digest: string;
+    old_verified_at: string;
+    parent_exit_code: 0;
+    owner_close_completed: 1;
+    owner_root_absent: 1;
+    journal_device: number;
+    journal_inode: number;
+    journal_byte_length: number;
+    known_calls: number;
+    unknown_calls: 0;
+    in_flight_calls: 0;
+    remaining_calls: number;
+    provider_call_cap: number;
+    historical_acceptance_count: number;
+    historical_acceptance_ids_payload: string;
+    unresolved_batch_id: string;
+    created_at: string;
+    candidate_resource_payload: string | null;
+    candidate_worker_origin: string | null;
+    candidate_control_origin: string | null;
+    candidate_wss_path: string | null;
+    candidate_lifecycle_authority_id: string | null;
+    candidate_creation_receipt_id: string | null;
+    candidate_clean_receipt_id: string | null;
+    candidate_credential_digest: string | null;
+    candidate_verification_digest: string | null;
+    candidate_verified_at: string | null;
+    published_at: string | null;
+  };
   ingest_replacements: {
     id: string;
     reservation_id: string;

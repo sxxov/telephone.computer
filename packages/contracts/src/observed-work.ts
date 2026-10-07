@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-import { LocalRecentSequence } from "./connector.js";
+import { LocalPaidChatTerminalLookup } from "./connector.js";
 import {
   CalendarCandidate,
   CanonicalUtcInstant,
@@ -8,7 +8,7 @@ import {
 } from "./memory.js";
 import { CanonicalChatRef, canonicalChatKey } from "./source.js";
 import { LocalContextTimeOrder, MAX_CONTEXT_CALLS } from "./context.js";
-import { LocalSourceInstanceId, OpaqueId, SourceMessageRef } from "./source.js";
+import { OpaqueId, SourceMessageRef } from "./source.js";
 import { HexSha256 } from "./upload.js";
 
 export const MAX_OBSERVED_READ_BYTES = 4096;
@@ -30,24 +30,7 @@ export const ReadCommonSuggestion = ReadCommonSuggestionShape.narrow(
 );
 export type ReadCommonSuggestion = typeof ReadCommonSuggestion.infer;
 
-const LookupIngestTerminalShape = type({
-  "+": "reject",
-  registrationId: OpaqueId,
-  sourceLinkId: OpaqueId,
-  ownerConnectionId: OpaqueId,
-  localConnectionId: LocalSourceInstanceId,
-  connectionGeneration: LocalSourceInstanceId,
-  linkEpoch: LocalSourceInstanceId,
-  batchId: OpaqueId,
-  windowId: LocalRecentSequence,
-  windowIdentityDigest: HexSha256,
-  bodySha256: HexSha256,
-});
-export const LookupIngestTerminal = LookupIngestTerminalShape.narrow(
-  (input: r<typeof LookupIngestTerminalShape.infer>) =>
-    new TextEncoder().encode(JSON.stringify(input)).byteLength <=
-    MAX_OBSERVED_READ_BYTES,
-);
+export const LookupIngestTerminal = LocalPaidChatTerminalLookup;
 export type LookupIngestTerminal = typeof LookupIngestTerminal.infer;
 
 export const AcceptedPaidChatTerminal = type({
@@ -446,4 +429,109 @@ export type ObservedWorkStepResult =
   | ObservedGroupMaterial
   | ObservedSuggestionAttempt
   | ObservedMemberCommitted
+  | AcceptedPaidChatTerminal;
+
+const ContinuationMember = {
+  reservationId: OpaqueId,
+  grantId: OpaqueId,
+  socketId: OpaqueId,
+  continuationId: HexSha256,
+  batchId: OpaqueId,
+  memberIndex: "0",
+  semanticDigest: HexSha256,
+} as const;
+const ContinuationWork = {
+  ...ContinuationMember,
+  workKey: HexSha256,
+  leaseId: OpaqueId,
+  leaseGeneration: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+  groupId: OpaqueId,
+  targetChatId: OpaqueId,
+  classificationReceiptId: HexSha256,
+} as const;
+const ObservedContinuationStepShape = type({
+  "+": "reject",
+  ...ContinuationMember,
+  kind: "'continue_context_proof'",
+  context: ObservedContextProof,
+  foundRowDigest: HexSha256,
+})
+  .or({
+    "+": "reject",
+    ...ContinuationMember,
+    kind: "'continue_known_work'",
+  })
+  .or({
+    "+": "reject",
+    ...ContinuationWork,
+    kind: "'continue_group_material'",
+  })
+  .or({
+    "+": "reject",
+    ...ContinuationWork,
+    kind: "'continue_reserve_suggestion'",
+    materialDigest: HexSha256,
+    inputDigest: HexSha256,
+    deadlineAt: CanonicalUtcInstant,
+  })
+  .or({
+    "+": "reject",
+    ...ContinuationWork,
+    kind: "'continue_settle_suggestion'",
+    materialDigest: HexSha256,
+    inputDigest: HexSha256,
+    attemptId: HexSha256,
+    resultKind: type("string").matching(/^[a-z_]{1,64}$/u),
+    usage: Usage,
+    text: type("string > 0").atMostLength(4000).or("null"),
+  })
+  .or({
+    "+": "reject",
+    ...ContinuationWork,
+    kind: "'continue_finalize'",
+    materialDigest: HexSha256,
+    inputDigest: HexSha256,
+    attemptId: HexSha256,
+  });
+export const ObservedContinuationStep = ObservedContinuationStepShape.narrow(
+  (input: r<typeof ObservedContinuationStepShape.infer>) =>
+    new TextEncoder().encode(JSON.stringify(input)).byteLength <=
+    MAX_OBSERVED_STEP_BYTES,
+);
+export type ObservedContinuationStep = typeof ObservedContinuationStep.infer;
+
+export const ContinuedContextVerified = type({
+  "+": "reject",
+  kind: "'context_verified'",
+  continuationId: HexSha256,
+  proofDigest: HexSha256,
+});
+export type ContinuedContextVerified = typeof ContinuedContextVerified.infer;
+export const ContinuedKnownWork = type({
+  "+": "reject",
+  kind: "'known_work'",
+  continuationId: HexSha256,
+  sealed: SealedObservedWork,
+  classification: ObservedClassificationResult.extract({
+    kind: "'classified'",
+  }),
+});
+export type ContinuedKnownWork = typeof ContinuedKnownWork.infer;
+export const ContinuedSuggestionReceipt = type({
+  "+": "reject",
+  kind: "'group_receipt'",
+  receiptId: HexSha256,
+  attemptId: HexSha256,
+  disposition: "'published' | 'no_suggestion'",
+  resultDigest: HexSha256,
+});
+export type ContinuedSuggestionReceipt =
+  typeof ContinuedSuggestionReceipt.infer;
+export type ObservedContinuationStepResult =
+  | ContinuedContextVerified
+  | ContinuedKnownWork
+  | ContinuedSuggestionReceipt
+  | ObservedGroupMaterial
+  | ObservedSuggestionAttempt
+  | ObservedEffectResult
   | AcceptedPaidChatTerminal;

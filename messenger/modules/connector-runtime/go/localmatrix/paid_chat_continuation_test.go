@@ -1,7 +1,10 @@
 package localmatrix
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -93,6 +96,81 @@ func paidMessageSequence(t *testing.T, fixture *lineageTestFixture, eventID stri
 		t.Fatal(err)
 	}
 	return sequence
+}
+
+func seedSavedUploadFixture(t *testing.T) (*lineageTestFixture, PaidPreparationScope, PaidPreparation, legacyPaidUploadSeed, PaidUploadTransport) {
+	t.Helper()
+	fixture, scope := openPaidPreparationFixture(t)
+	addPaidUploadMessage(t, fixture, scope, "saved-first", "first original")
+	addPaidUploadMessage(t, fixture, scope, "saved-second", "second original")
+	prepared := commitPaidPreparation(t, fixture, scope, 0)
+	transport := paidContinuationTransport(17)
+	txn, err := fixture.db.BeginTx(fixture.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, err := seedLegacyPaidChatUpload(t, fixture.ctx, txn, fixture.store, scope, paidContinuationGeneration, prepared.Window.Window.ID, 0, 2, transport)
+	if err != nil {
+		_ = txn.Rollback()
+		t.Fatalf("seed original two-member batch: %v", err)
+	}
+	if err := txn.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return fixture, scope, prepared, seed, transport
+}
+
+func readSavedUpload(t *testing.T, fixture *lineageTestFixture, controlOrigin, actorID, installationID, batchID string) (SavedPaidUpload, error) {
+	t.Helper()
+	txn, err := fixture.db.BeginTx(fixture.ctx, nil)
+	if err != nil {
+		return SavedPaidUpload{}, err
+	}
+	result, err := fixture.store.ReadSavedPaidChatUpload(fixture.ctx, txn, controlOrigin, actorID, installationID, batchID)
+	if err != nil {
+		_ = txn.Rollback()
+		return result, err
+	}
+	if err := txn.Commit(); err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+func savedUploadState(t *testing.T, fixture *lineageTestFixture, scopeID int64, windowID int64) string {
+	t.Helper()
+	var batchID, generation, sessionID, reservationID, leaseID, digest, state string
+	var workerFence, leaseGeneration, subsetAfter, subsetThrough, bodyBytes, observationCount int64
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT batch_id,connection_generation,session_id,reservation_id,worker_fence,lease_id,lease_generation,subset_after,subset_through,body_sha256,body_bytes,observation_count,state
+FROM local_paid_upload_batch WHERE scope_id=? AND window_id=?`, scopeID, windowID).Scan(
+		&batchID, &generation, &sessionID, &reservationID, &workerFence, &leaseID, &leaseGeneration, &subsetAfter, &subsetThrough, &digest, &bodyBytes, &observationCount, &state); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := fixture.db.QueryContext(fixture.ctx, `SELECT sequence,kind,event_id FROM local_paid_upload_member WHERE batch_id=? ORDER BY sequence`, batchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members []string
+	for rows.Next() {
+		var sequence int64
+		var kind, eventID string
+		if err := rows.Scan(&sequence, &kind, &eventID); err != nil {
+			_ = rows.Close()
+			t.Fatal(err)
+		}
+		members = append(members, fmt.Sprintf("%d:%s:%s", sequence, kind, eventID))
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var cursor, terminalCount int64
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT cursor_sequence FROM local_paid_prep_scope WHERE scope_id=?`, scopeID).Scan(&cursor); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT count(*) FROM local_paid_upload_terminal WHERE batch_id=?`, batchID).Scan(&terminalCount); err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%s|%s|%s|%s|%d|%s|%d|%d|%d|%s|%d|%d|%s|%d|%d", batchID, generation, sessionID, reservationID, workerFence, leaseID, leaseGeneration, subsetAfter, subsetThrough, digest, bodyBytes, observationCount, state, cursor, terminalCount) + fmt.Sprint(members)
 }
 
 func requireContinuation(t *testing.T, result PaidPreparation, kind string, after int64, reason string, unresolved bool) {
@@ -309,6 +387,165 @@ func TestPaidPreparationContinuationAllowsCompleteAndFreshDeferredTailAdvance(t 
 			t.Fatalf("next window after verified deferred-only tail = %+v", next)
 		}
 	})
+}
+
+func TestReadSavedPaidChatUploadReconstructsExactOriginalAfterStoreReopen(t *testing.T) {
+	fixture, scope, prepared, seed, transport := seedSavedUploadFixture(t)
+	before := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID)
+	connectionID := fixture.store.ConnectionID()
+	remountPaidPreparationFixture(t, fixture)
+	if fixture.store.ConnectionID() != connectionID || fixture.store.ConnectionID() != scope.ConnectionID {
+		t.Fatalf("persistent connection changed across store reopen: old=%s new=%s", connectionID, fixture.store.ConnectionID())
+	}
+
+	result, err := readSavedUpload(t, fixture, scope.ControlOrigin, scope.ActorID, scope.InstallationID, seed.BatchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Kind != "saved_ready" || result.Reason != "" || result.OriginalGeneration != paidContinuationGeneration ||
+		result.Scope != scope || result.Upload.BatchID != seed.BatchID || result.Upload.BodyJSON != seed.BodyJSON ||
+		result.Upload.BodySHA256 != seed.BodySHA256 || result.Upload.BodyBytes != seed.BodyBytes ||
+		result.Upload.ObservationCount != seed.ObservationCount || result.Upload.SubsetThrough != seed.SubsetThrough ||
+		result.Upload.Window.ID != prepared.Window.Window.ID || result.Upload.Window.IdentityDigest != prepared.Window.Window.IdentityDigest {
+		t.Fatalf("saved continuation did not reconstruct the original batch: %+v", result)
+	}
+	if result.OriginalTransport != (SavedPaidUploadTransport{
+		SessionID: transport.SessionID, ReservationID: transport.ReservationID, WorkerFence: transport.WorkerFence,
+		LeaseID: transport.LeaseID, LeaseGeneration: transport.LeaseGeneration,
+	}) {
+		t.Fatalf("saved original transport changed or gained current authority: %+v", result.OriginalTransport)
+	}
+	bodyDigest := sha256.Sum256([]byte(result.Upload.BodyJSON))
+	if result.Upload.BodyBytes != int64(len(result.Upload.BodyJSON)) || result.Upload.BodySHA256 != hex.EncodeToString(bodyDigest[:]) {
+		t.Fatalf("reconstructed body digest/length differs: bytes=%d body=%d sha=%s", result.Upload.BodyBytes, len(result.Upload.BodyJSON), result.Upload.BodySHA256)
+	}
+	var body paidUploadBody
+	if err := json.Unmarshal([]byte(result.Upload.BodyJSON), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.ConnectionGeneration != paidContinuationGeneration || len(body.Observations) != 2 ||
+		body.Observations[0].Text != "first original" || body.Observations[1].Text != "second original" {
+		t.Fatalf("saved body changed its original generation or ordered members: %+v", body)
+	}
+	if result.Lookup.ConnectionGeneration != paidContinuationGeneration || result.Lookup.BatchID != seed.BatchID ||
+		result.Lookup.BodySHA256 != seed.BodySHA256 || result.Lookup.WindowID != fmt.Sprint(prepared.Window.Window.ID) {
+		t.Fatalf("saved terminal lookup does not identify original obligation: %+v", result.Lookup)
+	}
+	lookupBinding, err := terminalLookupBinding(result.Lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookupDigest := sha256.Sum256(lookupBinding)
+	if result.LookupDigest != hex.EncodeToString(lookupDigest[:]) ||
+		!uploadWindowHex(result.BindingDigest, 64) || !uploadWindowHex(result.MemberDigest, 64) {
+		t.Fatalf("saved terminal identity digests invalid: lookup=%s binding=%s member=%s", result.LookupDigest, result.BindingDigest, result.MemberDigest)
+	}
+	if after := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID); after != before {
+		t.Fatalf("saved read changed original batch/member/preparation/terminal evidence:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+func TestReadSavedPaidChatUploadBlocksChangedSourceWithoutChangingSavedObligation(t *testing.T) {
+	for _, change := range []string{"edited_text", "deleted", "media", "revision", "link_epoch"} {
+		t.Run(change, func(t *testing.T) {
+			fixture, scope, prepared, seed, _ := seedSavedUploadFixture(t)
+			var eventID string
+			if err := fixture.db.QueryRowContext(fixture.ctx, `SELECT event_id FROM local_paid_upload_member WHERE batch_id=? ORDER BY sequence LIMIT 1`, seed.BatchID).Scan(&eventID); err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "edited_text":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE local_event SET text='edited after upload' WHERE event_id=?`, eventID); err != nil {
+					t.Fatal(err)
+				}
+			case "deleted":
+				if _, err := fixture.store.SaveRemoval(fixture.ctx, InboundRemoval{Network: scope.Network, AccountID: scope.AccountID,
+					PortalID: scope.PortalID, ReceiverID: scope.AccountID, MessageID: "saved-first", MappedEventID: eventID}); err != nil {
+					t.Fatal(err)
+				}
+			case "media":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE local_event SET media_handle='attachment-handle' WHERE event_id=?`, eventID); err != nil {
+					t.Fatal(err)
+				}
+			case "revision":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE local_event SET revision_id='2' WHERE event_id=?`, eventID); err != nil {
+					t.Fatal(err)
+				}
+			case "link_epoch":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE local_account_lineage SET epoch=? WHERE account_id=?`, strings.Repeat("b", 48), scope.AccountID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID)
+			result, err := readSavedUpload(t, fixture, scope.ControlOrigin, scope.ActorID, scope.InstallationID, seed.BatchID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Kind != "saved_blocked" || result.Reason != "source_changed" || result.Upload.BodyJSON != "" {
+				t.Fatalf("changed source returned saved body: %+v", result)
+			}
+			if after := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID); after != before {
+				t.Fatalf("blocked source reread changed saved obligation:\nbefore %s\nafter  %s", before, after)
+			}
+		})
+	}
+}
+
+func TestReadSavedPaidChatUploadDeniesForeignInstallationAndMissingBatch(t *testing.T) {
+	fixture, scope, prepared, seed, _ := seedSavedUploadFixture(t)
+	before := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID)
+	for _, request := range []struct {
+		name, installationID, batchID string
+	}{
+		{name: "foreign installation", installationID: "other-installation", batchID: seed.BatchID},
+		{name: "missing batch", installationID: scope.InstallationID, batchID: strings.Repeat("b", 64)},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			result, err := readSavedUpload(t, fixture, scope.ControlOrigin, scope.ActorID, request.installationID, request.batchID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Kind != "saved_blocked" || result.Reason != "batch_conflict" || result.Upload.BodyJSON != "" {
+				t.Fatalf("foreign or missing request returned saved body: %+v", result)
+			}
+		})
+	}
+	if after := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID); after != before {
+		t.Fatalf("denied lookup changed saved obligation:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+func TestReadSavedPaidChatUploadRejectsMissingMemberAndTamperedWindow(t *testing.T) {
+	for _, tamper := range []string{"member_missing", "window_digest"} {
+		t.Run(tamper, func(t *testing.T) {
+			fixture, scope, prepared, seed, _ := seedSavedUploadFixture(t)
+			switch tamper {
+			case "member_missing":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `DELETE FROM local_paid_upload_member WHERE batch_id=?`, seed.BatchID); err != nil {
+					t.Fatal(err)
+				}
+			case "window_digest":
+				if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE local_paid_prep_window SET identity_digest=? WHERE scope_id=? AND window_id=?`, strings.Repeat("b", 64), prepared.ScopeID, prepared.Window.Window.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID)
+			result, err := readSavedUpload(t, fixture, scope.ControlOrigin, scope.ActorID, scope.InstallationID, seed.BatchID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reasonValid := result.Reason == "batch_conflict"
+			if tamper == "window_digest" {
+				reasonValid = reasonValid || result.Reason == "source_changed"
+			}
+			if result.Kind != "saved_blocked" || !reasonValid || result.Upload.BodyJSON != "" {
+				t.Fatalf("tampered retained evidence returned saved body: %+v", result)
+			}
+			if after := savedUploadState(t, fixture, prepared.ScopeID, prepared.Window.Window.ID); after != before {
+				t.Fatalf("tamper denial changed saved obligation:\nbefore %s\nafter  %s", before, after)
+			}
+		})
+	}
 }
 
 func TestPaidPreparationContinuationRechecksPredecessorBeforeLaterWindowReplay(t *testing.T) {

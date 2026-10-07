@@ -18,6 +18,11 @@ import {
   MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
   MAX_SOURCE_ORIGINAL_RESULT_BYTES,
   MAX_RECEIVED_METADATA_BYTES,
+  ClaimAdmittedContinuation,
+  ClaimAdmittedContinuationResult,
+  MAX_ADMITTED_CONTINUATION_BYTES,
+  AdmitSavedUploadContinuation,
+  AdmitSavedUploadContinuationResult,
 } from "@telephone/contracts/ingest";
 import {
   ContextSocketIdentity,
@@ -28,6 +33,7 @@ import {
 import { OpaqueId } from "@telephone/contracts/source";
 import {
   ObservedWorkStep,
+  ObservedContinuationStep,
   MAX_OBSERVED_STEP_BYTES,
   MAX_OBSERVED_READ_BYTES,
   MAX_OBSERVED_GROUP_MATERIAL_BYTES,
@@ -136,25 +142,41 @@ export function createControlHandler(
             ? MAX_RECEIVED_METADATA_BYTES
             : url.pathname === "/internal/ingest/source-original"
               ? MAX_SOURCE_ORIGINAL_REQUEST_BYTES
-              : url.pathname.startsWith("/internal/ingest/context-")
-                ? 4096
-                : url.pathname === "/internal/ingest/observed-work"
-                  ? MAX_OBSERVED_STEP_BYTES
-                  : 32_768,
+              : url.pathname === "/internal/ingest/continuation"
+                ? MAX_ADMITTED_CONTINUATION_BYTES
+                : url.pathname.startsWith("/internal/ingest/context-")
+                  ? 4096
+                  : url.pathname === "/internal/ingest/observed-work"
+                    ? MAX_OBSERVED_STEP_BYTES
+                    : 32_768,
         );
       } catch {
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
       }
       try {
+        if (url.pathname === "/internal/ingest/continuation") {
+          const input = AdmitSavedUploadContinuation.assert(body);
+          const result = AdmitSavedUploadContinuationResult.assert(
+            await ingest.admitSavedUploadContinuation(credential, input),
+          );
+          return Response.json(result, {
+            headers: { "Cache-Control": "no-store" },
+          });
+        }
         if (url.pathname === "/internal/ingest/observed-work") {
-          const input = ObservedWorkStep.assert(body);
-          const result = await ingest.observedWorkStep(credential, input);
+          const input = ObservedWorkStep.or(ObservedContinuationStep).assert(
+            body,
+          );
+          const result = ObservedContinuationStep.allows(input)
+            ? await ingest.observedContinuationStep(credential, input)
+            : await ingest.observedWorkStep(credential, input);
           const encoded = JSON.stringify(result);
           if (
             Buffer.byteLength(encoded, "utf8") >
             (input.kind === "prior_heads"
               ? 256 * 1024
-              : input.kind === "group_material"
+              : input.kind === "group_material" ||
+                  input.kind === "continue_group_material"
                 ? MAX_OBSERVED_GROUP_MATERIAL_BYTES
                 : MAX_OBSERVED_READ_BYTES)
           )
@@ -412,6 +434,37 @@ export function createControlHandler(
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 503 },
+        );
+      }
+    }
+    if (
+      url.pathname === "/v1/ingest/continuations/claim" &&
+      request.method === "POST"
+    ) {
+      let input: ClaimAdmittedContinuation;
+      try {
+        input = ClaimAdmittedContinuation.assert(
+          await readIngestBody(request, MAX_ADMITTED_CONTINUATION_BYTES),
+        );
+      } catch {
+        return Response.json({ error: "invalid_body" }, { status: 400 });
+      }
+      try {
+        const result = ClaimAdmittedContinuationResult.assert(
+          await ingest.claimAdmittedContinuation(
+            actor,
+            session.session.id,
+            input,
+          ),
+        );
+        return Response.json(result, {
+          headers: { "Cache-Control": "no-store" },
+          status: result.kind === "claimed" ? 200 : 409,
+        });
+      } catch {
+        return Response.json(
+          { kind: "reservation_unavailable" },
+          { headers: { "Cache-Control": "no-store" }, status: 503 },
         );
       }
     }

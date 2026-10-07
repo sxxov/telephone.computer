@@ -72,6 +72,7 @@ interface RecentConversationProps {
     next: boolean;
     canPrepare: boolean;
     upload: boolean;
+    uploadLabel: "Upload prepared subset" | "Continue saved upload";
     onPrepare(): void;
     onUpload(): void;
     onCancel(): void;
@@ -648,7 +649,9 @@ export function RecentConversation(props: r<RecentConversationProps>) {
               onPress={props.preparation.onUpload}
               style={styles.action}
             >
-              <Text style={styles.actionText}>Upload prepared subset</Text>
+              <Text style={styles.actionText}>
+                {props.preparation.uploadLabel}
+              </Text>
             </Pressable>
           )}
           {props.preparation.busy && (

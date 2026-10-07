@@ -8,6 +8,9 @@ import {
   LocalPreparationCursor,
   LocalRecentEventPage,
   LocalRecentSequence,
+  LocalPaidChatTerminalLookup,
+  LocalSavedPaidUploadReady,
+  LocalSavedPaidUploadResult,
   LinkedAccountPage,
   MetaLoginStatus,
   MetaLoginSubmission,
@@ -49,6 +52,194 @@ const message = {
   sourceTimestamp: "2026-09-28T08:00:00Z",
   text: "hello",
 };
+
+function fillJsonToByteLength(
+  value: r<Record<string, unknown>>,
+  keys: r<readonly string[]>,
+  targetBytes: number,
+): Record<string, unknown> {
+  const base: Record<string, unknown> = structuredClone(value);
+  for (const key of keys) setString(base, key, "a");
+  const remaining =
+    targetBytes - new TextEncoder().encode(JSON.stringify(base)).byteLength;
+  if (remaining < 0)
+    throw new Error("Fixture exceeds requested JSON byte length");
+
+  const nullCount = Math.floor(remaining / 6);
+  let nullsLeft = nullCount;
+  for (const key of keys) {
+    const count = Math.min(255, nullsLeft);
+    const current = getString(base, key);
+    setString(base, key, `${current}${"\u0000".repeat(count)}`);
+    nullsLeft -= count;
+  }
+  if (nullsLeft !== 0)
+    throw new Error("Fixture has insufficient opaque ID capacity");
+
+  let asciiLeft = remaining % 6;
+  for (const key of keys) {
+    const current = getString(base, key);
+    const count = Math.min(256 - current.length, asciiLeft);
+    setString(base, key, `${current}${"a".repeat(count)}`);
+    asciiLeft -= count;
+  }
+  if (asciiLeft !== 0)
+    throw new Error("Fixture has insufficient byte adjustment capacity");
+  return base;
+}
+
+function getString(value: r<Record<string, unknown>>, path: string): string {
+  const [parentPath, property] = path.includes(".")
+    ? [
+        path.slice(0, path.lastIndexOf(".")),
+        path.slice(path.lastIndexOf(".") + 1),
+      ]
+    : ["", path];
+  const parent = parentPath === "" ? value : value[parentPath];
+  if (typeof parent !== "object" || parent === null || Array.isArray(parent))
+    throw new Error("Opaque ID fixture parent is not an object");
+  const result = (parent as Record<string, unknown>)[property];
+  if (typeof result !== "string")
+    throw new Error("Opaque ID fixture is not a string");
+  return result;
+}
+
+function setString(
+  value: wr<Record<string, unknown>>,
+  path: string,
+  next: string,
+): void {
+  const [parentPath, property] = path.includes(".")
+    ? [
+        path.slice(0, path.lastIndexOf(".")),
+        path.slice(path.lastIndexOf(".") + 1),
+      ]
+    : ["", path];
+  const parent = parentPath === "" ? value : value[parentPath];
+  if (typeof parent !== "object" || parent === null || Array.isArray(parent))
+    throw new Error("Opaque ID fixture parent is not an object");
+  (parent as Record<string, unknown>)[property] = next;
+}
+
+test("saved upload terminal lookup keeps its 4096-byte boundary", () => {
+  const lookup = {
+    registrationId: "registration-1",
+    sourceLinkId: "source-link-1",
+    ownerConnectionId: "owner-connection-1",
+    localConnectionId: "a".repeat(48),
+    connectionGeneration: "b".repeat(48),
+    linkEpoch: "c".repeat(48),
+    batchId: "batch-1",
+    windowId: "1",
+    windowIdentityDigest: "1".repeat(64),
+    bodySha256: "2".repeat(64),
+  };
+  const exact = fillJsonToByteLength(
+    lookup,
+    ["registrationId", "sourceLinkId", "ownerConnectionId", "batchId"],
+    4096,
+  );
+  expect(new TextEncoder().encode(JSON.stringify(exact)).byteLength).toBe(4096);
+  expect(LocalPaidChatTerminalLookup.allows(exact)).toBe(true);
+
+  const oversized = fillJsonToByteLength(
+    lookup,
+    ["registrationId", "sourceLinkId", "ownerConnectionId", "batchId"],
+    4097,
+  );
+  expect(new TextEncoder().encode(JSON.stringify(oversized)).byteLength).toBe(
+    4097,
+  );
+  expect(LocalPaidChatTerminalLookup.allows(oversized)).toBe(false);
+});
+
+test("saved upload result preserves original batch generation and transport identity", () => {
+  const originalGeneration = "1".repeat(48);
+  const currentGeneration = "2".repeat(48);
+  const scope = {
+    version: 1,
+    controlOrigin: "https://control.example",
+    actorId: "actor-1",
+    installationId: "installation-1",
+    registrationId: "registration-1",
+    sourceLinkId: "source-link-1",
+    ownerConnectionId: "owner-connection-1",
+    connectionId: "a".repeat(48),
+    network: "whatsapp",
+    accountId: "account-1",
+    linkEpoch: "b".repeat(48),
+    groupId: "group-1",
+    portalId: "portal-1",
+    accessRevision: 4,
+    ruleRevision: 5,
+    selectionMode: "all",
+    assignmentId: "assignment-1",
+    assignmentEpoch: 6,
+  } as const;
+  const lookup = {
+    registrationId: scope.registrationId,
+    sourceLinkId: scope.sourceLinkId,
+    ownerConnectionId: scope.ownerConnectionId,
+    localConnectionId: scope.connectionId,
+    connectionGeneration: originalGeneration,
+    linkEpoch: scope.linkEpoch,
+    batchId: "batch-1",
+    windowId: "2",
+    windowIdentityDigest: "1".repeat(64),
+    bodySha256: "2".repeat(64),
+  };
+  const ready = {
+    version: 1,
+    kind: "saved_ready",
+    connectionId: scope.connectionId,
+    generation: currentGeneration,
+    scope,
+    scopeId: "1",
+    windowId: "2",
+    windowAfter: "0",
+    windowThrough: "2",
+    windowIdentityDigest: "1".repeat(64),
+    subsetAfter: "0",
+    originalGeneration,
+    originalTransport: {
+      sessionId: "original-session",
+      reservationId: "original-reservation",
+      workerFence: 7,
+      leaseId: "original-lease",
+      leaseGeneration: 8,
+    },
+    subsetThrough: "2",
+    encoderVersion: 1,
+    batchId: "3".repeat(64),
+    bodyJson: "{}",
+    bodySha256: "2".repeat(64),
+    bodyBytes: 2,
+    observationCount: 1,
+    lookup,
+    lookupDigest: "4".repeat(64),
+    bindingDigest: "5".repeat(64),
+    memberDigest: "6".repeat(64),
+  } as const;
+
+  expect(LocalSavedPaidUploadReady.allows(ready)).toBe(true);
+  const parsed = LocalSavedPaidUploadReady.assert(ready);
+  expect(parsed.generation).toBe(currentGeneration);
+  expect(parsed.originalGeneration).toBe(originalGeneration);
+  expect(parsed.lookup.connectionGeneration).toBe(originalGeneration);
+  expect(LocalSavedPaidUploadResult.assert(ready)).toEqual(ready);
+  expect(
+    LocalSavedPaidUploadReady.allows({
+      ...ready,
+      originalTransport: {
+        ...ready.originalTransport,
+        grantId: "fresh-grant-must-not-be-saved-here",
+      },
+    }),
+  ).toBe(false);
+  expect(
+    LocalSavedPaidUploadReady.allows({ ...ready, socketId: "fresh-socket" }),
+  ).toBe(false);
+});
 
 test("local event pages accept bounded source identity without Matrix IDs", () => {
   expect(LocalConnectorEvent.allows(message)).toBe(true);

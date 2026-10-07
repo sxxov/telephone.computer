@@ -26,7 +26,11 @@ import {
   ContextCallIdentity,
   ContextCallAuthorization,
 } from "@telephone/contracts/context";
-import { IngestDenial } from "@telephone/contracts/ingest";
+import {
+  IngestDenial,
+  ClaimAdmittedContinuation,
+  ClaimAdmittedContinuationResult,
+} from "@telephone/contracts/ingest";
 import {
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
@@ -90,6 +94,7 @@ async function ingestPost(
     | "/v1/ingest/tickets"
     | "/v1/ingest/context-tickets"
     | "/v1/ingest/context-check"
+    | "/v1/ingest/continuations/claim"
     | "/v1/ingest/terminals/lookup"
     | "/v1/groups/suggestions/read",
   body: string,
@@ -109,6 +114,7 @@ async function ingestPost(
   )
     throw new Error("Invalid control origin");
   const observedRead =
+    path === "/v1/ingest/continuations/claim" ||
     path === "/v1/ingest/terminals/lookup" ||
     path === "/v1/groups/suggestions/read";
   if (new TextEncoder().encode(body).byteLength > (observedRead ? 4096 : 8192))
@@ -195,6 +201,47 @@ export async function readCommonSuggestion(
     JSON.stringify(result.request.source) !== JSON.stringify(frozen.source)
   )
     throw new Error("Suggestion read identity changed");
+  return result;
+}
+
+export async function claimAdmittedUploadContinuation(
+  client: r<CookieClient>,
+  origin: string,
+  input: r<ClaimAdmittedContinuation>,
+  signal: r<AbortSignal>,
+  isCurrent: r<() => boolean>,
+): Promise<ClaimAdmittedContinuationResult> {
+  const frozen = ClaimAdmittedContinuation.assert({ ...input });
+  const response = await ingestPost(
+    client,
+    origin,
+    "/v1/ingest/continuations/claim",
+    JSON.stringify(frozen),
+    signal,
+    isCurrent,
+  );
+  if (signal.aborted || !isCurrent())
+    throw new Error("Control request cancelled");
+  if (response.status === 401) {
+    ControlWriteError.assert(response.payload);
+    throw new Error("Account session changed");
+  }
+  const result = ClaimAdmittedContinuationResult.assert(response.payload);
+  if (
+    (result.kind === "claimed"
+      ? response.status !== 200
+      : response.status !== 409 &&
+        !(
+          response.status === 503 && result.kind === "reservation_unavailable"
+        )) ||
+    (result.kind === "claimed" &&
+      (result.batchId !== frozen.batchId ||
+        result.windowId !== frozen.windowId ||
+        result.windowIdentityDigest !== frozen.windowIdentityDigest ||
+        result.bodySha256 !== frozen.bodySha256 ||
+        result.reservationId !== frozen.reservationId))
+  )
+    throw new Error("Continuation claim identity changed");
   return result;
 }
 

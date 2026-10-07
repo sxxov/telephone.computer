@@ -3,10 +3,13 @@ package localmatrix
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 )
 
 type PaidUploadContinuation struct {
@@ -143,4 +146,92 @@ func (coverage paidReceiptCoverage) blockingReason(after, through int64) string 
 		}
 	}
 	return reason
+}
+
+// These are the transport identities persisted with the original batch. Grant
+// and socket identities belong to control and are not present in native storage.
+type SavedPaidUploadTransport struct {
+	SessionID       string `json:"sessionId"`
+	ReservationID   string `json:"reservationId"`
+	WorkerFence     int64  `json:"workerFence"`
+	LeaseID         string `json:"leaseId"`
+	LeaseGeneration int64  `json:"leaseGeneration"`
+}
+
+type SavedPaidUpload struct {
+	Kind, Reason, OriginalGeneration          string
+	Scope                                     PaidPreparationScope
+	Upload                                    PaidUpload
+	OriginalTransport                         SavedPaidUploadTransport
+	Lookup                                    PaidChatTerminalLookup
+	LookupDigest, BindingDigest, MemberDigest string
+}
+
+// Reconstruct only a named original obligation. No receipt, disposition,
+// transport, preparation cursor or original batch is modified by this read.
+func (store *Store) ReadSavedPaidChatUpload(ctx context.Context, txn *sql.Tx, controlOrigin, actorID, installationID, batchID string) (SavedPaidUpload, error) {
+	result := SavedPaidUpload{Kind: "saved_blocked", Reason: "batch_conflict"}
+	if txn == nil || !preparationText(controlOrigin, 512) || !preparationText(actorID, 1024) ||
+		!preparationText(installationID, 1024) || !uploadWindowHex(batchID, 64) {
+		return result, ErrPaidPreparation
+	}
+	saved, err := store.readTerminalBatch(ctx, txn, controlOrigin, actorID, batchID)
+	if err != nil || saved.scope.InstallationID != installationID {
+		return result, nil
+	}
+	var state string
+	var accepted bool
+	if err = txn.QueryRowContext(ctx, `SELECT state,EXISTS(SELECT 1 FROM local_paid_upload_terminal WHERE batch_id=?) FROM local_paid_upload_batch WHERE batch_id=?`, batchID, batchID).Scan(&state, &accepted); err != nil {
+		return result, err
+	}
+	if accepted || (state != "pending" && state != "received") {
+		return result, nil
+	}
+	epoch, err := store.ReadWhatsAppPreparationEpoch(ctx, txn, saved.scope.AccountID)
+	if err != nil || epoch != saved.scope.LinkEpoch {
+		result.Reason = "source_changed"
+		return result, nil
+	}
+	prepared, err := verifyPreparationWindow(ctx, txn, saved.scope, saved.scopeID, saved.windowID)
+	if err != nil {
+		result.Reason = "source_changed"
+		return result, nil
+	}
+	evidence, err := readTerminalEvidence(ctx, txn, saved, prepared, batchID)
+	if err != nil {
+		return result, nil
+	}
+	body := paidUploadBody{Version: 2, ConnectionID: saved.scope.ConnectionID, ConnectionGeneration: saved.generation,
+		Chat: paidUploadChat{"whatsapp", saved.scope.AccountID, saved.scope.PortalID}, After: strconv.FormatInt(saved.subsetAfter, 10),
+		Through: strconv.FormatInt(saved.subsetThrough, 10), Observations: make([]paidUploadObservation, 0, saved.count)}
+	for _, member := range evidence.members {
+		observation, disposition, readErr := readPaidUploadObservation(ctx, txn, saved.scope, member)
+		if errors.Is(readErr, sql.ErrNoRows) || (readErr == nil && disposition != "eligible") {
+			result.Reason = "source_changed"
+			return result, nil
+		}
+		if readErr != nil {
+			return result, readErr
+		}
+		body.Observations = append(body.Observations, observation)
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return result, err
+	}
+	bodyHash := sha256.Sum256(encoded)
+	if int64(len(encoded)) != saved.bodyBytes || hex.EncodeToString(bodyHash[:]) != saved.bodySHA256 || int64(len(body.Observations)) != saved.count {
+		result.Reason = "source_changed"
+		return result, nil
+	}
+	lookupHash, bindingHash, memberHash := sha256.Sum256(evidence.lookupBinding), sha256.Sum256(evidence.uploadBinding), sha256.Sum256(evidence.memberBinding)
+	result.Kind, result.Reason = "saved_ready", ""
+	result.Scope, result.OriginalGeneration = saved.scope, saved.generation
+	result.Upload = PaidUpload{Kind: "saved_ready", ScopeID: saved.scopeID, Window: prepared.Window, SubsetAfter: saved.subsetAfter,
+		SubsetThrough: saved.subsetThrough, EncoderVersion: int(saved.encoderVersion), BatchID: batchID, BodyJSON: string(encoded),
+		BodySHA256: saved.bodySHA256, BodyBytes: saved.bodyBytes, ObservationCount: saved.count}
+	result.OriginalTransport = SavedPaidUploadTransport{saved.sessionID, saved.reservationID, saved.workerFence, saved.leaseID, saved.leaseGeneration}
+	result.Lookup = evidence.lookup
+	result.LookupDigest, result.BindingDigest, result.MemberDigest = hex.EncodeToString(lookupHash[:]), hex.EncodeToString(bindingHash[:]), hex.EncodeToString(memberHash[:])
+	return result, nil
 }

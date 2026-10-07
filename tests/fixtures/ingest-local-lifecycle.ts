@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -15,6 +15,7 @@ import { get as httpsGet } from "node:https";
 import { execFileSync } from "node:child_process";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   IngestResource,
   ingestResourceKey,
@@ -43,6 +44,7 @@ export interface LocalWorkerConfig {
   tlsCertPath?: string;
   tlsKeyPath?: string;
   controlCa?: string;
+  controlTlsLeafDerSha256?: string;
   modelCallsPath?: string;
   realWorker?: {
     entrypointPath: string;
@@ -60,13 +62,46 @@ interface OwnedWorker {
   ready: Promise<void>;
   candidate: IngestReplacementCandidate;
   ca: string;
+  workerCertificate: string;
   destroyed: boolean;
   destroyReceipt: string | null;
   destruction: Promise<boolean> | null;
+  plannedCandidate: PlannedLocalWorkerCreatedCandidate | null;
+}
+
+export interface PlannedLocalWorkerCreatedCandidate {
+  resource: IngestResource;
+  resourcePayload: string;
+  workerOrigin: string;
+  wssPath: string;
+  controlOrigin: string;
+  tlsCaDerSha256: string;
+  controlTlsLeafDerSha256: string;
+  workerTlsLeafDerSha256: string;
+  credentialDigest: string;
+  lifecycleAuthorityId: string;
+  creationReceiptId: string;
+}
+
+export interface PlannedLocalWorkerVerifiedCandidate extends PlannedLocalWorkerCreatedCandidate {
+  cleanReceiptId: string;
+  verificationDigest: string;
+  verifiedAt: string;
 }
 
 function digest(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+function certificateDerSha256(pem: r<string>): string {
+  return createHash("sha256")
+    .update(new X509Certificate(pem).raw)
+    .digest("hex");
+}
+
+function requireDigest(value: r<string>, label: string): void {
+  if (!/^[a-f0-9]{64}$/u.test(value))
+    throw new Error(`${label} must be a SHA-256 digest`);
 }
 
 function exactOperation(
@@ -182,7 +217,8 @@ async function launch(
     config.credentialSecret,
     resource,
   );
-  const ca = readFileSync(config.tlsCertPath ?? cert, "utf8");
+  const workerCertificate = readFileSync(config.tlsCertPath ?? cert, "utf8");
+  const ca = config.controlCa ?? workerCertificate;
   const real = config.realWorker;
   if (real !== undefined) {
     for (const path of [real.entrypointPath, real.providerJournalPath]) {
@@ -263,6 +299,7 @@ async function launch(
     scratchDirectory,
     child,
     ca,
+    workerCertificate,
     ready: (async () => {
       for (let attempt = 0; attempt < 60; attempt++) {
         if (child.exitCode !== null)
@@ -280,6 +317,7 @@ async function launch(
     destroyed: false,
     destroyReceipt: null,
     destruction: null,
+    plannedCandidate: null,
   };
 }
 
@@ -317,6 +355,13 @@ export function createLocalIngestWorkerLifecycle(
 ): {
   lifecycle: IngestWorkerLifecycle;
   startOldWorker(resource: r<IngestResource>): Promise<void>;
+  startUnreservedSuccessor(
+    resource: r<IngestResource>,
+  ): Promise<PlannedLocalWorkerCreatedCandidate>;
+  verifyUnreservedSuccessor(
+    resource: r<IngestResource>,
+    candidate: r<PlannedLocalWorkerCreatedCandidate>,
+  ): Promise<PlannedLocalWorkerVerifiedCandidate>;
   close(): Promise<void>;
   ownedDirectories(): string[];
 } {
@@ -386,6 +431,7 @@ export function createLocalIngestWorkerLifecycle(
     { worker: OwnedWorker | null; promise: Promise<OwnedWorker> }
   >();
   const starts = new Set<Promise<OwnedWorker>>();
+  const successorOperations = new Set<Promise<unknown>>();
   const directories = new Set<string>();
   let closed = false;
   let closing: Promise<void> | null = null;
@@ -611,11 +657,108 @@ export function createLocalIngestWorkerLifecycle(
       const worker = await start(resource);
       await worker.ready;
     },
+    async startUnreservedSuccessor(resource: r<IngestResource>) {
+      const operation =
+        (async (): Promise<PlannedLocalWorkerCreatedCandidate> => {
+          if (
+            config.controlCa === undefined ||
+            config.controlTlsLeafDerSha256 === undefined ||
+            config.tlsCertPath === undefined ||
+            config.tlsKeyPath === undefined
+          )
+            throw new Error("Successor TLS identities are not configured");
+          requireDigest(config.controlTlsLeafDerSha256, "Control TLS leaf");
+          const key = ingestResourceKey(IngestResource.assert(resource));
+          const existing = owned.get(key);
+          if (existing !== undefined) {
+            if (existing.plannedCandidate === null)
+              throw new Error("Successor resource is already owned");
+            return structuredClone(existing.plannedCandidate);
+          }
+          const worker = await start(resource);
+          await worker.ready;
+          checkJournal();
+          const candidate: PlannedLocalWorkerCreatedCandidate = {
+            resource: worker.resource,
+            resourcePayload: ingestResourceKey(worker.resource),
+            workerOrigin: worker.candidate.workerOrigin,
+            wssPath: worker.candidate.wssPath,
+            controlOrigin: config.controlOrigin,
+            tlsCaDerSha256: certificateDerSha256(config.controlCa),
+            controlTlsLeafDerSha256: config.controlTlsLeafDerSha256,
+            workerTlsLeafDerSha256: certificateDerSha256(
+              worker.workerCertificate,
+            ),
+            credentialDigest: worker.candidate.credentialDigest,
+            lifecycleAuthorityId: authorityId,
+            creationReceiptId: worker.candidate.creationReceiptId,
+          };
+          worker.plannedCandidate = candidate;
+          return structuredClone(candidate);
+        })();
+      successorOperations.add(operation);
+      try {
+        return await operation;
+      } finally {
+        successorOperations.delete(operation);
+      }
+    },
+    async verifyUnreservedSuccessor(
+      resource: r<IngestResource>,
+      proposedCandidate: r<PlannedLocalWorkerCreatedCandidate>,
+    ) {
+      const operation =
+        (async (): Promise<PlannedLocalWorkerVerifiedCandidate> => {
+          if (closed) throw new Error("Local worker owner is closed");
+          const worker = requireExactWorker(owned, resource);
+          if (
+            worker === undefined ||
+            worker.destroyed ||
+            !existsSync(worker.directory) ||
+            worker.plannedCandidate === null ||
+            !isDeepStrictEqual(proposedCandidate, worker.plannedCandidate)
+          )
+            throw new Error("Successor candidate identity mismatch");
+          if (
+            new URL(worker.plannedCandidate.workerOrigin).hostname !==
+            "127.0.0.1"
+          )
+            throw new Error("Successor worker must use the local IP hostname");
+          checkJournal();
+          await worker.ready;
+          const root = lstatSync(worker.scratchDirectory);
+          if (
+            !root.isDirectory() ||
+            root.isSymbolicLink() ||
+            realpathSync(worker.scratchDirectory) !== worker.scratchDirectory ||
+            readdirSync(worker.scratchDirectory).length !== 0 ||
+            !(await listenerIsLive(worker))
+          )
+            throw new Error("Successor worker is not clean and live");
+          const cleanReceiptId = randomUUID().replaceAll("-", "");
+          const verifiedAt = new Date().toISOString();
+          return {
+            ...structuredClone(worker.plannedCandidate),
+            cleanReceiptId,
+            verificationDigest: digest(
+              `${worker.plannedCandidate.resourcePayload}:${worker.plannedCandidate.creationReceiptId}:${cleanReceiptId}:${worker.plannedCandidate.workerTlsLeafDerSha256}`,
+            ),
+            verifiedAt,
+          };
+        })();
+      successorOperations.add(operation);
+      try {
+        return await operation;
+      } finally {
+        successorOperations.delete(operation);
+      }
+    },
     close() {
       if (closing !== null) return closing;
       closed = true;
       closing = (async () => {
         await Promise.allSettled([
+          ...successorOperations,
           ...[...correlations.values()].map(
             (item: r<{ promise: Promise<OwnedWorker> }>) => item.promise,
           ),

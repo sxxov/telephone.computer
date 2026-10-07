@@ -10,11 +10,16 @@ import {
   ObservedSuggestionAttempt,
   AcceptedPaidChatTerminal,
   ObservedMemberCommitted,
+  ContinuedContextVerified,
+  ContinuedKnownWork,
+  ContinuedSuggestionReceipt,
+  type ObservedContinuationStep,
 } from "@telephone/contracts/observed-work";
 import {
   IngestDenial,
   type RecordReceivedManifest,
   type UploadObservationBody,
+  type IngestSocketGrant,
 } from "@telephone/contracts/ingest";
 import { LocalContextFound } from "@telephone/contracts/context";
 import type { SourceMessageRef } from "@telephone/contracts/source";
@@ -46,6 +51,156 @@ export interface ObservedWorkerJob {
   body: UploadObservationBody;
   eligibleMemberIndices: readonly number[];
   deadline: number;
+}
+
+export interface ContinuedObservedWorkerJob {
+  grant: IngestSocketGrant;
+  continuationId: string;
+  batchId: string;
+  leaseId: string;
+  leaseGeneration: number;
+  body: UploadObservationBody;
+  deadline: number;
+}
+interface ObservedPublicationJob {
+  grant: IngestSocketGrant;
+  body: UploadObservationBody;
+  batchId: string;
+  requestId: string;
+  deadline: number;
+}
+type ObservedPublicationAuthority =
+  | {
+      kind: "original";
+      claimId: string;
+      rpc: (step: r<ObservedWorkStep>) => Promise<unknown>;
+    }
+  | {
+      kind: "continued";
+      continuationId: string;
+      leaseId: string;
+      leaseGeneration: number;
+      rpc: (step: r<ObservedContinuationStep>) => Promise<unknown>;
+    };
+
+export async function processContinuedObservedWork(
+  job: r<ContinuedObservedWorkerJob>,
+  apiKey: string,
+  request: r<OpenAIRequest>,
+  providerTasks: wr<Set<Promise<void>>>,
+  rpc: r<(step: r<ObservedContinuationStep>) => Promise<unknown>>,
+  readContext: r<(source: r<SourceMessageRef>) => Promise<ContextOwnedResult>>,
+  current: r<() => boolean>,
+): Promise<AcceptedPaidChatTerminal | null> {
+  if (!current() || apiKey.length === 0 || job.body.observations.length !== 1)
+    return null;
+  const member = job.body.observations[0];
+  if (member?.kind !== "message" || member.originalMessageAt === null)
+    return null;
+  const semanticDigest = firstOriginalSemanticDigest(
+    job.grant.scope.ownerConnectionId,
+    member,
+  );
+  if (semanticDigest === null) return null;
+  const context = await readObservedMemberContext(member, readContext, current);
+  if (context === null || !current()) return null;
+  const identity = {
+    reservationId: job.grant.reservationId,
+    grantId: job.grant.grantId,
+    socketId: job.grant.socketId,
+    continuationId: job.continuationId,
+    batchId: job.batchId,
+    memberIndex: 0 as const,
+    semanticDigest,
+  };
+  const verified = ContinuedContextVerified.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(
+      await rpc({
+        ...identity,
+        kind: "continue_context_proof",
+        context: context.proof,
+        foundRowDigest: createHash("sha256")
+          .update("telephone.continuation-found-row.v1\0")
+          .update(
+            JSON.stringify([
+              context.row.status,
+              context.row.rowKind,
+              context.row.sequence,
+              [
+                context.row.source.chat.network,
+                context.row.source.chat.accountId,
+                context.row.source.chat.conversationId,
+                context.row.source.messageId,
+                context.row.source.partId,
+                context.row.source.revisionId ?? null,
+              ],
+              context.row.eventSourceTime,
+              context.row.observedAt,
+              context.row.originalMessageAt,
+              context.row.text,
+              context.row.mediaPresent,
+              context.row.replyTo === null
+                ? null
+                : [
+                    context.row.replyTo.chat.network,
+                    context.row.replyTo.chat.accountId,
+                    context.row.replyTo.chat.conversationId,
+                    context.row.replyTo.messageId,
+                    context.row.replyTo.partId ?? null,
+                    context.row.replyTo.revisionId ?? null,
+                  ],
+            ]),
+          )
+          .digest("hex"),
+      }),
+    );
+  if (
+    verified.kind !== "context_verified" ||
+    verified.continuationId !== job.continuationId ||
+    !current()
+  )
+    return null;
+  const known = ContinuedKnownWork.or(IngestDenial)
+    .or({ kind: "'pending' | 'conflict'" })
+    .assert(await rpc({ ...identity, kind: "continue_known_work" }));
+  if (
+    known.kind !== "known_work" ||
+    known.continuationId !== job.continuationId ||
+    known.sealed.kind !== "reused_complete" ||
+    known.sealed.semanticDigest !== semanticDigest ||
+    known.sealed.originalMessageAtExact !==
+      exactOriginalInstant(member.originalMessageAt) ||
+    !current()
+  )
+    return null;
+  const result = await publishObservedMember(
+    {
+      grant: job.grant,
+      body: job.body,
+      batchId: job.batchId,
+      requestId: job.continuationId,
+      deadline: job.deadline,
+    },
+    {
+      memberIndex: 0,
+      sealed: known.sealed,
+      classification: known.classification,
+      row: context.row,
+    },
+    apiKey,
+    request,
+    providerTasks,
+    {
+      kind: "continued",
+      continuationId: job.continuationId,
+      leaseId: job.leaseId,
+      leaseGeneration: job.leaseGeneration,
+      rpc,
+    },
+    current,
+  );
+  return result?.kind === "committed" && current() ? result : null;
 }
 
 export async function processObservedWork(
@@ -97,12 +252,18 @@ export async function processObservedWork(
   }
   for (const member of prepared) {
     const result = await publishObservedMember(
-      job,
+      {
+        grant: job.manifest.grant,
+        body: job.body,
+        batchId: job.manifest.declaration.batchId,
+        requestId: job.manifest.claimId,
+        deadline: job.deadline,
+      },
       member,
       apiKey,
       request,
       providerTasks,
-      rpc,
+      { kind: "original", claimId: job.manifest.claimId, rpc },
       current,
     );
     if (result === null || !current()) return null;
@@ -116,6 +277,46 @@ interface PreparedObservedMember {
   sealed: SealedObservedWork;
   classification: Extract<ObservedClassificationResult, { kind: "classified" }>;
   row: LocalContextFound;
+}
+
+async function readObservedMemberContext(
+  member: r<
+    Extract<UploadObservationBody["observations"][number], { kind: "message" }>
+  >,
+  readContext: r<(source: r<SourceMessageRef>) => Promise<ContextOwnedResult>>,
+  current: r<() => boolean>,
+) {
+  if (member.originalMessageAt === null) return null;
+  const context = await readContext(member.source);
+  if (
+    !current() ||
+    context.kind !== "local_partial" ||
+    context.result.kind !== "ids" ||
+    context.result.items.length !== 1
+  )
+    return null;
+  const item = context.result.items[0];
+  if (item === undefined || item.status !== "found") return null;
+  const row = LocalContextFound.assert(item.row);
+  if (
+    sourcePartKey(row.source) !== sourcePartKey(member.source) ||
+    row.source.revisionId !== undefined ||
+    row.sequence !== member.sequence ||
+    row.text !== member.text ||
+    row.mediaPresent ||
+    row.originalMessageAt === null ||
+    exactOriginalInstant(row.originalMessageAt) !==
+      exactOriginalInstant(member.originalMessageAt) ||
+    exactOriginalInstant(row.eventSourceTime) !==
+      exactOriginalInstant(member.sourceTimestamp) ||
+    (row.replyTo === null
+      ? member.replyTo !== undefined
+      : member.replyTo === undefined ||
+        sourcePartKey(row.replyTo) !== sourcePartKey(member.replyTo) ||
+        row.replyTo.revisionId !== member.replyTo.revisionId)
+  )
+    return null;
+  return { row, proof: context.proof };
 }
 
 async function prepareObservedMember(
@@ -141,35 +342,9 @@ async function prepareObservedMember(
     member,
   );
   if (semanticDigest === null || !current()) return null;
-  const context = await readContext(member.source);
-  if (
-    !current() ||
-    context.kind !== "local_partial" ||
-    context.result.kind !== "ids" ||
-    context.result.items.length !== 1
-  )
-    return null;
-  const item = context.result.items[0];
-  if (item === undefined || item.status !== "found") return null;
-  const row = item.row;
-  if (
-    sourcePartKey(row.source) !== sourcePartKey(member.source) ||
-    row.source.revisionId !== undefined ||
-    row.sequence !== member.sequence ||
-    row.text !== member.text ||
-    row.mediaPresent ||
-    row.originalMessageAt === null ||
-    exactOriginalInstant(row.originalMessageAt) !==
-      exactOriginalInstant(member.originalMessageAt) ||
-    exactOriginalInstant(row.eventSourceTime) !==
-      exactOriginalInstant(member.sourceTimestamp) ||
-    (row.replyTo === null
-      ? member.replyTo !== undefined
-      : member.replyTo === undefined ||
-        sourcePartKey(row.replyTo) !== sourcePartKey(member.replyTo) ||
-        row.replyTo.revisionId !== member.replyTo.revisionId)
-  )
-    return null;
+  const context = await readObservedMemberContext(member, readContext, current);
+  if (context === null) return null;
+  const { row } = context;
   const identity = {
     reservationId: job.manifest.grant.reservationId,
     grantId: job.manifest.grant.grantId,
@@ -409,37 +584,50 @@ async function prepareObservedMember(
 }
 
 async function publishObservedMember(
-  job: r<ObservedWorkerJob>,
+  job: r<ObservedPublicationJob>,
   prepared: r<PreparedObservedMember>,
   apiKey: string,
   request: r<OpenAIRequest>,
   providerTasks: wr<Set<Promise<void>>>,
-  rpc: r<(step: r<ObservedWorkStep>) => Promise<unknown>>,
+  authority: r<ObservedPublicationAuthority>,
   current: r<() => boolean>,
 ): Promise<ObservedMemberCommitted | AcceptedPaidChatTerminal | null> {
   if (!current()) return null;
   const { memberIndex, sealed, classification, row } = prepared;
+  if (authority.kind === "continued" && memberIndex !== 0) return null;
   const member = job.body.observations[memberIndex];
   if (member?.kind !== "message") return null;
   const work = {
-    reservationId: job.manifest.grant.reservationId,
-    grantId: job.manifest.grant.grantId,
-    socketId: job.manifest.grant.socketId,
-    claimId: job.manifest.claimId,
-    batchId: job.manifest.declaration.batchId,
+    reservationId: job.grant.reservationId,
+    grantId: job.grant.grantId,
+    socketId: job.grant.socketId,
+    batchId: job.batchId,
     memberIndex,
-    digestVersion: 1 as const,
     semanticDigest: sealed.semanticDigest,
     workKey: sealed.workKey,
   };
   const material = ObservedGroupMaterial.or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
-      await rpc({
-        ...work,
-        kind: "group_material",
-        classificationReceiptId: classification.receiptId,
-      }),
+      authority.kind === "original"
+        ? await authority.rpc({
+            ...work,
+            claimId: authority.claimId,
+            digestVersion: 1,
+            kind: "group_material",
+            classificationReceiptId: classification.receiptId,
+          })
+        : await authority.rpc({
+            ...work,
+            memberIndex: 0,
+            kind: "continue_group_material",
+            continuationId: authority.continuationId,
+            leaseId: authority.leaseId,
+            leaseGeneration: authority.leaseGeneration,
+            groupId: job.grant.scope.groupId,
+            targetChatId: job.grant.scope.chat.conversationId,
+            classificationReceiptId: classification.receiptId,
+          }),
     );
   if (
     material.kind !== "group_material" ||
@@ -453,18 +641,18 @@ async function publishObservedMember(
     material.target,
     material.window,
     {
-      actorTenantId: job.manifest.grant.scope.actorId,
-      groupId: job.manifest.grant.scope.groupId,
-      accessRevision: job.manifest.grant.scope.accessRevision,
-      ownerTenantId: job.manifest.grant.scope.actorId,
+      actorTenantId: job.grant.scope.actorId,
+      groupId: job.grant.scope.groupId,
+      accessRevision: job.grant.scope.accessRevision,
+      ownerTenantId: job.grant.scope.actorId,
       sourceRefId: sealed.sourceRefId,
       targetKey: material.target.targetKey,
       target: member.source,
       sourceRevision: material.target.sourceRevision,
       contextRevision: material.target.contextRevision,
-      requestId: job.manifest.claimId,
-      reservationId: job.manifest.grant.reservationId,
-      workerFence: String(job.manifest.grant.workerFence),
+      requestId: job.requestId,
+      reservationId: job.grant.reservationId,
+      workerFence: String(job.grant.workerFence),
       deadlineAtMs: Date.now() + job.deadline - performance.now(),
       sourceStatus: "active",
       observedAt: row.eventSourceTime,
@@ -489,16 +677,35 @@ async function publishObservedMember(
   const suggestion = ObservedSuggestionAttempt.or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
-      await rpc({
-        ...work,
-        kind: "reserve_suggestion",
-        classificationReceiptId: classification.receiptId,
-        materialDigest: material.materialDigest,
-        inputDigest: suggestionInputDigest,
-        deadlineAt: new Date(
-          Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
-        ).toISOString(),
-      }),
+      authority.kind === "original"
+        ? await authority.rpc({
+            ...work,
+            claimId: authority.claimId,
+            digestVersion: 1,
+            kind: "reserve_suggestion",
+            classificationReceiptId: classification.receiptId,
+            materialDigest: material.materialDigest,
+            inputDigest: suggestionInputDigest,
+            deadlineAt: new Date(
+              Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
+            ).toISOString(),
+          })
+        : await authority.rpc({
+            ...work,
+            memberIndex: 0,
+            kind: "continue_reserve_suggestion",
+            continuationId: authority.continuationId,
+            leaseId: authority.leaseId,
+            leaseGeneration: authority.leaseGeneration,
+            groupId: job.grant.scope.groupId,
+            targetChatId: job.grant.scope.chat.conversationId,
+            classificationReceiptId: classification.receiptId,
+            materialDigest: material.materialDigest,
+            inputDigest: suggestionInputDigest,
+            deadlineAt: new Date(
+              Date.now() + Math.floor(attemptDeadlineAt - performance.now()),
+            ).toISOString(),
+          }),
     );
   if (
     !("attemptId" in suggestion) ||
@@ -537,17 +744,46 @@ async function publishObservedMember(
         },
       ),
     ]).finally(() => clearTimeout(timer));
-    const settlement = ObservedEffectResult.or(IngestDenial).assert(
-      await rpc({
-        ...work,
-        kind: "settle_suggestion",
-        attemptId: suggestion.attemptId,
-        inputDigest: suggestionInputDigest,
-        resultKind: result.kind,
-        usage: result.usage,
-      }),
-    );
-    if (settlement.kind !== "settled" || result.kind !== "ready" || !current())
+    const settlement = ObservedEffectResult.or(ContinuedSuggestionReceipt)
+      .or(IngestDenial)
+      .assert(
+        authority.kind === "original"
+          ? await authority.rpc({
+              ...work,
+              claimId: authority.claimId,
+              digestVersion: 1,
+              kind: "settle_suggestion",
+              attemptId: suggestion.attemptId,
+              inputDigest: suggestionInputDigest,
+              resultKind: result.kind,
+              usage: result.usage,
+            })
+          : await authority.rpc({
+              ...work,
+              memberIndex: 0,
+              kind: "continue_settle_suggestion",
+              continuationId: authority.continuationId,
+              leaseId: authority.leaseId,
+              leaseGeneration: authority.leaseGeneration,
+              groupId: job.grant.scope.groupId,
+              targetChatId: job.grant.scope.chat.conversationId,
+              classificationReceiptId: classification.receiptId,
+              materialDigest: material.materialDigest,
+              inputDigest: suggestionInputDigest,
+              attemptId: suggestion.attemptId,
+              resultKind: result.kind,
+              usage: result.usage,
+              text: result.kind === "ready" ? result.text : null,
+            }),
+      );
+    if (
+      (authority.kind === "original"
+        ? settlement.kind !== "settled"
+        : settlement.kind !== "group_receipt" ||
+          settlement.attemptId !== suggestion.attemptId) ||
+      result.kind !== "ready" ||
+      !current()
+    )
       return null;
     text = result.text;
   }
@@ -556,15 +792,32 @@ async function publishObservedMember(
     .or(IngestDenial)
     .or({ kind: "'pending' | 'conflict'" })
     .assert(
-      await rpc({
-        ...work,
-        kind: "finalize",
-        classificationReceiptId: classification.receiptId,
-        materialDigest: material.materialDigest,
-        attemptId: suggestion.attemptId,
-        inputDigest: suggestionInputDigest,
-        text,
-      }),
+      authority.kind === "original"
+        ? await authority.rpc({
+            ...work,
+            claimId: authority.claimId,
+            digestVersion: 1,
+            kind: "finalize",
+            classificationReceiptId: classification.receiptId,
+            materialDigest: material.materialDigest,
+            attemptId: suggestion.attemptId,
+            inputDigest: suggestionInputDigest,
+            text,
+          })
+        : await authority.rpc({
+            ...work,
+            memberIndex: 0,
+            kind: "continue_finalize",
+            continuationId: authority.continuationId,
+            leaseId: authority.leaseId,
+            leaseGeneration: authority.leaseGeneration,
+            groupId: job.grant.scope.groupId,
+            targetChatId: job.grant.scope.chat.conversationId,
+            classificationReceiptId: classification.receiptId,
+            materialDigest: material.materialDigest,
+            inputDigest: suggestionInputDigest,
+            attemptId: suggestion.attemptId,
+          }),
     );
   if (!current()) return null;
   if (result.kind === "committed") return result;

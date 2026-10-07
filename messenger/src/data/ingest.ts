@@ -1,8 +1,11 @@
 import {
   LocalPreparationCursor,
+  type LocalPaidPreparationScope,
   type LocalPaidPreparationResult,
   LocalPaidPreparationResult as PreparationResult,
   LocalPaidUploadTransport,
+  type LocalPaidUploadResult,
+  type LocalSavedPaidUploadReady,
 } from "@telephone/contracts/connector";
 import {
   IngestScope,
@@ -17,6 +20,8 @@ import {
   type IngestLease,
   type IngestDenial,
   type IngestSocketGrant,
+  type ContinueAdmittedBatch,
+  receivedGrantKey,
 } from "@telephone/contracts/ingest";
 import * as Crypto from "expo-crypto";
 import {
@@ -32,6 +37,7 @@ import {
   preparePaidChatWindow,
   type LinkedLocalAccount,
   readPaidChatUpload,
+  readSavedPaidChatUpload,
   recordPaidChatUploadResult,
   recordPaidChatTerminal,
   listPendingPaidChatTerminals,
@@ -44,6 +50,7 @@ import {
   reservePaidChatUpload,
   issuePaidChatUploadTicket,
   lookupIngestTerminal,
+  claimAdmittedUploadContinuation,
 } from "./control";
 import { getInstallationId } from "./installation";
 import { startOwnerContextResponder } from "./context";
@@ -65,6 +72,13 @@ export type PaidChatUploadResult =
       subsetThrough: string;
       pending: number;
       deferred: number;
+      selectedTarget: SourceMessageRef | null;
+      batchId: string;
+      bodySha256: string;
+    }
+  | {
+      kind: "saved_upload_committed";
+      subsetThrough: string;
       selectedTarget: SourceMessageRef | null;
       batchId: string;
       bodySha256: string;
@@ -196,6 +210,7 @@ export async function uploadPaidChat(
     | "connected"
     | "lease"
     | "ready_for_body"
+    | "ready_for_saved_body"
     | "received"
     | "terminal_ready"
     | null = "connected";
@@ -236,7 +251,11 @@ export async function uploadPaidChat(
     );
   };
   const send = (
-    frame: r<StageDeclaration | { kind: "lease"; operationId: string }>,
+    frame: r<
+      | StageDeclaration
+      | ContinueAdmittedBatch
+      | { kind: "lease"; operationId: string }
+    >,
   ): void => {
     check();
     if (
@@ -388,6 +407,7 @@ export async function uploadPaidChat(
           case "connected":
           case "lease":
           case "ready_for_body":
+          case "ready_for_saved_body":
           case "received":
           case "terminal_ready":
             if (frame.kind !== responsePhase)
@@ -441,7 +461,8 @@ export async function uploadPaidChat(
         connected.kind === "lease" ||
         connected.kind === "ready_for_body" ||
         connected.kind === "received" ||
-        connected.kind === "terminal_ready"
+        connected.kind === "terminal_ready" ||
+        connected.kind === "ready_for_saved_body"
       )
         throw new Error("Unexpected upload response");
       return connected;
@@ -467,7 +488,8 @@ export async function uploadPaidChat(
         acquired.kind === "connected" ||
         acquired.kind === "ready_for_body" ||
         acquired.kind === "received" ||
-        acquired.kind === "terminal_ready"
+        acquired.kind === "terminal_ready" ||
+        acquired.kind === "ready_for_saved_body"
       )
         throw new Error("Unexpected upload response");
       if (acquired.kind === "lease_expired") {
@@ -499,17 +521,99 @@ export async function uploadPaidChat(
       leaseGeneration: acquired.lease.generation,
       workerFence: active.grant.workerFence,
     });
-    const native = await readPaidChatUpload(
-      connection,
-      preparation,
-      subsetAfter,
-      transport,
-    );
+    let native: LocalPaidUploadResult | LocalSavedPaidUploadReady =
+      await readPaidChatUpload(connection, preparation, subsetAfter, transport);
     check();
     if (native.kind === "attempts_exhausted") return { kind: native.kind };
-    if (native.kind === "saved_upload_unresolved")
-      return { kind: native.kind, reason: native.reason };
-    if (native.kind !== "ready")
+    if (native.kind === "saved_upload_unresolved") {
+      if (native.reason !== "pending_receipt")
+        return { kind: native.kind, reason: native.reason };
+      const candidates: LookupIngestTerminal[] = [];
+      let afterBatchId = "";
+      let boundedComplete = false;
+      for (let page = 0; page < 10; page++) {
+        const items = await listPendingPaidChatTerminals(
+          connection,
+          {
+            controlOrigin: local.controlOrigin,
+            actorId: local.actorId,
+            installationId,
+          },
+          afterBatchId,
+          10,
+        );
+        check();
+        for (const item of items)
+          if (
+            item.registrationId === local.registrationId &&
+            item.sourceLinkId === local.sourceLinkId &&
+            item.ownerConnectionId === local.ownerConnectionId &&
+            item.localConnectionId === local.connectionId &&
+            item.linkEpoch === local.linkEpoch &&
+            item.windowId === preparation.window.windowId &&
+            item.windowIdentityDigest === preparation.window.identityDigest
+          )
+            candidates.push(item);
+        if (items.length < 10) {
+          boundedComplete = true;
+          break;
+        }
+        afterBatchId = items[items.length - 1]?.batchId ?? afterBatchId;
+      }
+      const lookup = candidates[0];
+      if (!boundedComplete || candidates.length !== 1 || lookup === undefined)
+        return { kind: "saved_upload_unresolved", reason: "pending_receipt" };
+      const saved = await readSavedPaidChatUpload(
+        connection,
+        {
+          controlOrigin: local.controlOrigin,
+          actorId: local.actorId,
+          installationId,
+        },
+        lookup,
+      );
+      check();
+      if (saved.kind !== "saved_ready")
+        return {
+          kind: "saved_upload_unresolved",
+          reason:
+            saved.reason === "source_changed"
+              ? "source_changed"
+              : "pending_receipt",
+        };
+      for (const key of [
+        "controlOrigin",
+        "actorId",
+        "installationId",
+        "registrationId",
+        "sourceLinkId",
+        "ownerConnectionId",
+        "connectionId",
+        "network",
+        "accountId",
+        "linkEpoch",
+        "groupId",
+        "portalId",
+        "accessRevision",
+        "ruleRevision",
+        "selectionMode",
+        "assignmentId",
+        "assignmentEpoch",
+      ] as const)
+        if (saved.scope[key] !== local[key])
+          throw new Error("Saved upload scope changed");
+      if (
+        saved.scopeId !== preparation.scopeId ||
+        saved.windowId !== preparation.window.windowId ||
+        saved.windowAfter !== preparation.window.afterSequence ||
+        saved.windowThrough !== preparation.window.throughSequence ||
+        saved.windowIdentityDigest !== preparation.window.identityDigest ||
+        saved.subsetAfter !== subsetAfter
+      )
+        throw new Error("Saved upload window changed");
+      native = saved;
+    }
+    if (native.kind !== "ready" && native.kind !== "saved_ready")
       return {
         kind: native.kind,
         pending: native.pending,
@@ -525,13 +629,17 @@ export async function uploadPaidChat(
     if (
       bytes.byteLength !== native.bodyBytes ||
       body.connectionId !== scope.connectionId ||
-      body.connectionGeneration !== scope.connectionGeneration ||
+      body.connectionGeneration !==
+        (native.kind === "saved_ready"
+          ? native.originalGeneration
+          : scope.connectionGeneration) ||
       canonicalChatKey(body.chat) !== canonicalChatKey(scope.chat) ||
       body.after !== subsetAfter ||
       body.through !== native.subsetThrough ||
       body.observations.length !== native.observationCount ||
-      native.observationCount + native.pending + native.deferred >
-        preparation.window.count
+      (native.kind === "ready" &&
+        native.observationCount + native.pending + native.deferred >
+          preparation.window.count)
     )
       throw new Error("Native upload body mismatch");
     let previous = BigInt(body.after);
@@ -567,84 +675,231 @@ export async function uploadPaidChat(
       selected === undefined
         ? null
         : { ...selected.source, chat: { ...selected.source.chat } };
-    const declaration = StageDeclaration.assert({
-      version: 1,
-      kind: "declare",
-      operationId: Crypto.randomUUID(),
-      batchId: native.batchId,
-      leaseId: transport.leaseId,
-      leaseGeneration: transport.leaseGeneration,
-      scopeId: native.scopeId,
-      windowId: native.windowId,
-      windowAfter: native.windowAfter,
-      windowThrough: native.windowThrough,
-      windowIdentityDigest: native.windowIdentityDigest,
-      subsetAfter: native.subsetAfter,
-      subsetThrough: native.subsetThrough,
-      encoderVersion: native.encoderVersion,
-      bodySha256: native.bodySha256,
-      bodyBytes: native.bodyBytes,
-      observationCount: native.observationCount,
-    });
-    const declaredBefore = performance.now();
     expectedReceipt = {
       batchId: native.batchId,
       bodySha256: native.bodySha256,
     };
-    responsePhase = "ready_for_body";
-    send(declaration);
-    const ready = await next();
-    check();
-    if (ready.kind !== "ready_for_body") {
+    if (native.kind === "saved_ready") {
+      let terminal = await lookupIngestTerminal(
+        client,
+        local.controlOrigin,
+        native.lookup,
+        controller.signal,
+        current,
+      );
+      check();
+      const claim =
+        terminal.kind === "pending"
+          ? await claimAdmittedUploadContinuation(
+              client,
+              local.controlOrigin,
+              {
+                version: 1,
+                operationId: recovery.reservationOperationId,
+                batchId: native.batchId,
+                windowId: native.windowId,
+                windowIdentityDigest: native.windowIdentityDigest,
+                bodySha256: native.bodySha256,
+                reservationId: active.grant.reservationId,
+              },
+              controller.signal,
+              current,
+            )
+          : null;
+      check();
+      if (claim?.kind === "already_terminal") {
+        terminal = await lookupIngestTerminal(
+          client,
+          local.controlOrigin,
+          native.lookup,
+          controller.signal,
+          current,
+        );
+        check();
+      }
+      if (terminal.kind === "committed") {
+        await recordPaidChatTerminal(
+          connection,
+          {
+            controlOrigin: local.controlOrigin,
+            actorId: scope.actorId,
+            installationId,
+          },
+          native.lookup,
+          terminal,
+        );
+        check();
+        return {
+          kind: "saved_upload_committed",
+          subsetThrough: native.subsetThrough,
+          selectedTarget,
+          batchId: native.batchId,
+          bodySha256: native.bodySha256,
+        };
+      }
+      if (claim?.kind !== "claimed")
+        return {
+          kind: "saved_upload_unresolved",
+          reason:
+            claim?.kind === "source_changed"
+              ? "source_changed"
+              : "pending_receipt",
+        };
+      for (const key of [
+        "batchId",
+        "scopeId",
+        "windowId",
+        "windowAfter",
+        "windowThrough",
+        "windowIdentityDigest",
+        "subsetAfter",
+        "subsetThrough",
+        "encoderVersion",
+        "bodySha256",
+        "bodyBytes",
+        "observationCount",
+      ] as const)
+        if (claim[key] !== native[key])
+          throw new Error("Continuation claim changed saved batch");
       if (
-        ready.kind === "connected" ||
-        ready.kind === "lease" ||
-        ready.kind === "received" ||
-        ready.kind === "terminal_ready"
+        claim.workerFence !== active.grant.workerFence ||
+        claim.reservationUntil !== active.grant.reservationUntil ||
+        ingestResourceKey(claim.resource) !==
+          ingestResourceKey(active.grant.resource)
       )
-        throw new Error("Unexpected upload response");
-      return ready;
-    }
-    for (const key of [
-      "version",
-      "kind",
-      "operationId",
-      "batchId",
-      "leaseId",
-      "leaseGeneration",
-      "scopeId",
-      "windowId",
-      "windowAfter",
-      "windowThrough",
-      "windowIdentityDigest",
-      "subsetAfter",
-      "subsetThrough",
-      "encoderVersion",
-      "bodySha256",
-      "bodyBytes",
-      "observationCount",
-    ] as const)
-      if (ready.admission.declaration[key] !== declaration[key])
-        throw new Error("Stage declaration mismatch");
-    const echo = ready.admission.grant;
-    if (
-      uploadScopeIdentity(echo.scope) !== expectedScope ||
-      echo.grantId !== active.grant.grantId ||
-      echo.socketId !== active.grant.socketId ||
-      echo.socketUntil !== active.grant.socketUntil ||
-      echo.reservationId !== active.grant.reservationId ||
-      echo.reservationUntil !== active.grant.reservationUntil ||
-      echo.workerFence !== active.grant.workerFence ||
-      ingestResourceKey(echo.resource) !==
-        ingestResourceKey(active.grant.resource) ||
-      performance.now() >=
-        Math.min(
-          declaredBefore + ready.admission.remainingMs,
-          recovery.leaseDeadline,
-          socketDeadline,
+        throw new Error("Continuation execution changed");
+      responsePhase = "ready_for_saved_body";
+      send({
+        version: 1,
+        kind: "continue_admitted_batch",
+        operationId: recovery.reservationOperationId,
+        continuationId: claim.continuationId,
+        batchId: native.batchId,
+        bodySha256: native.bodySha256,
+        leaseId: transport.leaseId,
+        leaseGeneration: transport.leaseGeneration,
+      });
+      const ready = await next();
+      check();
+      if (ready.kind !== "ready_for_saved_body")
+        return { kind: "saved_upload_unresolved", reason: "pending_receipt" };
+      for (const key of [
+        "batchId",
+        "scopeId",
+        "windowId",
+        "windowAfter",
+        "windowThrough",
+        "windowIdentityDigest",
+        "subsetAfter",
+        "subsetThrough",
+        "encoderVersion",
+        "bodySha256",
+        "bodyBytes",
+        "observationCount",
+        "lookupDigest",
+        "bindingDigest",
+        "memberDigest",
+      ] as const)
+        if (ready[key] !== native[key])
+          throw new Error("Continuation body authority changed");
+      const executionDigest = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        "telephone.continuation-execution.v1\0" +
+          JSON.stringify([
+            claim.continuationId,
+            receivedGrantKey(active.grant),
+            transport.leaseId,
+            transport.leaseGeneration,
+          ]),
+      );
+      check();
+      if (
+        ready.continuationId !== claim.continuationId ||
+        ready.executionDigest !== executionDigest ||
+        performance.now() >= recovery.leaseDeadline
+      )
+        throw new Error("Continuation execution authority changed");
+    } else {
+      const declaration = StageDeclaration.assert({
+        version: 1,
+        kind: "declare",
+        operationId: Crypto.randomUUID(),
+        batchId: native.batchId,
+        leaseId: transport.leaseId,
+        leaseGeneration: transport.leaseGeneration,
+        scopeId: native.scopeId,
+        windowId: native.windowId,
+        windowAfter: native.windowAfter,
+        windowThrough: native.windowThrough,
+        windowIdentityDigest: native.windowIdentityDigest,
+        subsetAfter: native.subsetAfter,
+        subsetThrough: native.subsetThrough,
+        encoderVersion: native.encoderVersion,
+        bodySha256: native.bodySha256,
+        bodyBytes: native.bodyBytes,
+        observationCount: native.observationCount,
+      });
+      const declaredBefore = performance.now();
+      expectedReceipt = {
+        batchId: native.batchId,
+        bodySha256: native.bodySha256,
+      };
+      responsePhase = "ready_for_body";
+      send(declaration);
+      const ready = await next();
+      check();
+      if (ready.kind !== "ready_for_body") {
+        if (
+          ready.kind === "connected" ||
+          ready.kind === "lease" ||
+          ready.kind === "received" ||
+          ready.kind === "terminal_ready" ||
+          ready.kind === "ready_for_saved_body"
         )
-    )
-      throw new Error("Stage admission mismatch or expired");
+          throw new Error("Unexpected upload response");
+        return ready;
+      }
+      for (const key of [
+        "version",
+        "kind",
+        "operationId",
+        "batchId",
+        "leaseId",
+        "leaseGeneration",
+        "scopeId",
+        "windowId",
+        "windowAfter",
+        "windowThrough",
+        "windowIdentityDigest",
+        "subsetAfter",
+        "subsetThrough",
+        "encoderVersion",
+        "bodySha256",
+        "bodyBytes",
+        "observationCount",
+      ] as const)
+        if (ready.admission.declaration[key] !== declaration[key])
+          throw new Error("Stage declaration mismatch");
+      const echo = ready.admission.grant;
+      if (
+        uploadScopeIdentity(echo.scope) !== expectedScope ||
+        echo.grantId !== active.grant.grantId ||
+        echo.socketId !== active.grant.socketId ||
+        echo.socketUntil !== active.grant.socketUntil ||
+        echo.reservationId !== active.grant.reservationId ||
+        echo.reservationUntil !== active.grant.reservationUntil ||
+        echo.workerFence !== active.grant.workerFence ||
+        ingestResourceKey(echo.resource) !==
+          ingestResourceKey(active.grant.resource) ||
+        performance.now() >=
+          Math.min(
+            declaredBefore + ready.admission.remainingMs,
+            recovery.leaseDeadline,
+            socketDeadline,
+          )
+      )
+        throw new Error("Stage admission mismatch or expired");
+    }
     check();
     if (active.socket.readyState !== WebSocket.OPEN || failed)
       throw new Error("Upload socket unavailable");
@@ -657,7 +912,8 @@ export async function uploadPaidChat(
         received.kind === "connected" ||
         received.kind === "lease" ||
         received.kind === "ready_for_body" ||
-        received.kind === "terminal_ready"
+        received.kind === "terminal_ready" ||
+        received.kind === "ready_for_saved_body"
       )
         throw new Error("Unexpected upload response");
       return received;
@@ -668,27 +924,32 @@ export async function uploadPaidChat(
       received.reservationUntil !== active.grant.reservationUntil
     )
       throw new Error("Upload receipt mismatch");
-    await recordPaidChatUploadResult(
-      connection,
-      local,
-      native.batchId,
-      native.bodySha256,
-      transport,
-      { kind: "received" },
-    );
+    if (native.kind === "ready") {
+      await recordPaidChatUploadResult(
+        connection,
+        local,
+        native.batchId,
+        native.bodySha256,
+        transport,
+        { kind: "received" },
+      );
+    }
     check();
-    const lookup = LookupIngestTerminal.assert({
-      registrationId: scope.registrationId,
-      sourceLinkId: scope.sourceLinkId,
-      ownerConnectionId: scope.ownerConnectionId,
-      localConnectionId: scope.connectionId,
-      connectionGeneration: scope.connectionGeneration,
-      linkEpoch: scope.linkEpoch,
-      batchId: native.batchId,
-      windowId: native.windowId,
-      windowIdentityDigest: native.windowIdentityDigest,
-      bodySha256: native.bodySha256,
-    });
+    const lookup =
+      native.kind === "saved_ready"
+        ? native.lookup
+        : LookupIngestTerminal.assert({
+            registrationId: scope.registrationId,
+            sourceLinkId: scope.sourceLinkId,
+            ownerConnectionId: scope.ownerConnectionId,
+            localConnectionId: scope.connectionId,
+            connectionGeneration: scope.connectionGeneration,
+            linkEpoch: scope.linkEpoch,
+            batchId: native.batchId,
+            windowId: native.windowId,
+            windowIdentityDigest: native.windowIdentityDigest,
+            bodySha256: native.bodySha256,
+          });
     let result = await lookupIngestTerminal(
       client,
       local.controlOrigin,
@@ -698,11 +959,7 @@ export async function uploadPaidChat(
     );
     check();
     if (result.kind === "pending") {
-      const deadline = Math.min(
-        socketDeadline,
-        recovery.leaseDeadline,
-        recovery.reservationDeadline,
-      );
+      const deadline = Math.min(socketDeadline, recovery.reservationDeadline);
       let expired = performance.now() >= deadline;
       let hint: IngestServerFrame | null = null;
       if (!expired && !transportLost) {
@@ -747,6 +1004,14 @@ export async function uploadPaidChat(
         result,
       );
       check();
+      if (native.kind === "saved_ready")
+        return {
+          kind: "saved_upload_committed",
+          subsetThrough: native.subsetThrough,
+          selectedTarget,
+          batchId: native.batchId,
+          bodySha256: native.bodySha256,
+        };
       return {
         kind: "committed",
         subsetThrough: native.subsetThrough,
@@ -757,6 +1022,8 @@ export async function uploadPaidChat(
         bodySha256: native.bodySha256,
       };
     }
+    if (native.kind === "saved_ready")
+      return { kind: "saved_upload_unresolved", reason: "pending_receipt" };
     return {
       kind: "received",
       subsetThrough: native.subsetThrough,
@@ -995,31 +1262,116 @@ export async function preparePaidChat(
       canonicalChatKey(source.chat) !== canonicalChatKey(input.chat)
     )
       throw new Error("Group preparation access changed");
+    const scope: LocalPaidPreparationScope = {
+      version: 1,
+      controlOrigin: input.origin,
+      actorId: input.actorId,
+      installationId,
+      registrationId: device.registrationId,
+      sourceLinkId: source.sourceLinkId,
+      ownerConnectionId: source.ownerConnectionId,
+      connectionId: link.connectionId,
+      network: "whatsapp",
+      accountId: link.accountId,
+      linkEpoch: link.linkEpoch,
+      groupId: input.groupId,
+      portalId: input.chat.conversationId,
+      accessRevision: source.accessRevision,
+      ruleRevision: source.ruleRevision,
+      selectionMode: source.selectionMode,
+      assignmentId: source.assignmentId,
+      assignmentEpoch: source.assignmentEpoch,
+    };
+    let afterSequence = input.expectedAfterSequence;
+    let saved: LocalSavedPaidUploadReady | null = null;
+    if (afterSequence === "0") {
+      let candidate: LookupIngestTerminal | null = null;
+      let ambiguous = false;
+      let afterBatchId = "";
+      let complete = false;
+      for (let page = 0; page < 10; page++) {
+        const items = await listPendingPaidChatTerminals(
+          input.account.connection,
+          scope,
+          afterBatchId,
+          10,
+        );
+        if (!current()) throw new Error("Preparation cancelled");
+        for (const item of items) {
+          if (
+            item.registrationId !== scope.registrationId ||
+            item.sourceLinkId !== scope.sourceLinkId ||
+            item.ownerConnectionId !== scope.ownerConnectionId ||
+            item.localConnectionId !== scope.connectionId ||
+            item.linkEpoch !== scope.linkEpoch
+          )
+            continue;
+          if (candidate !== null) ambiguous = true;
+          else candidate = item;
+        }
+        if (items.length < 10) {
+          complete = true;
+          break;
+        }
+        afterBatchId = items[items.length - 1]!.batchId;
+      }
+      if (!complete || ambiguous)
+        throw new Error("Saved preparation selection unavailable");
+      if (candidate !== null) {
+        const restored = await readSavedPaidChatUpload(
+          input.account.connection,
+          scope,
+          candidate,
+        );
+        if (!current()) throw new Error("Preparation cancelled");
+        if (restored.kind !== "saved_ready")
+          throw new Error("Saved preparation source unavailable");
+        for (const key of [
+          "version",
+          "controlOrigin",
+          "actorId",
+          "installationId",
+          "registrationId",
+          "sourceLinkId",
+          "ownerConnectionId",
+          "connectionId",
+          "network",
+          "accountId",
+          "linkEpoch",
+          "groupId",
+          "portalId",
+          "accessRevision",
+          "ruleRevision",
+          "selectionMode",
+          "assignmentId",
+          "assignmentEpoch",
+        ] as const)
+          if (restored.scope[key] !== scope[key])
+            throw new Error("Saved preparation scope changed");
+        saved = restored;
+        afterSequence = saved.windowAfter;
+      }
+    }
     const result = await preparePaidChatWindow(
       input.account.connection,
-      {
-        version: 1,
-        controlOrigin: input.origin,
-        actorId: input.actorId,
-        installationId,
-        registrationId: device.registrationId,
-        sourceLinkId: source.sourceLinkId,
-        ownerConnectionId: source.ownerConnectionId,
-        connectionId: link.connectionId,
-        network: "whatsapp",
-        accountId: link.accountId,
-        linkEpoch: link.linkEpoch,
-        groupId: input.groupId,
-        portalId: input.chat.conversationId,
-        accessRevision: source.accessRevision,
-        ruleRevision: source.ruleRevision,
-        selectionMode: source.selectionMode,
-        assignmentId: source.assignmentId,
-        assignmentEpoch: source.assignmentEpoch,
-      },
-      input.expectedAfterSequence,
+      scope,
+      afterSequence,
     );
     if (!current()) throw new Error("Preparation cancelled");
+    if (
+      saved !== null &&
+      (result.kind !== "replayed" ||
+        result.scopeId !== saved.scopeId ||
+        result.window.windowId !== saved.windowId ||
+        result.window.identityDigest !== saved.windowIdentityDigest ||
+        result.window.afterSequence !== saved.windowAfter ||
+        result.window.throughSequence !== saved.windowThrough ||
+        result.continuation.kind !== "blocked" ||
+        result.continuation.reason !== "pending_receipt" ||
+        !result.continuation.unresolvedReceipts ||
+        result.continuation.subsetAfter !== saved.subsetAfter)
+    )
+      throw new Error("Saved preparation window changed");
     return result;
   })();
   try {

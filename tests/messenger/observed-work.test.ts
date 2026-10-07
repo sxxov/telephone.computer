@@ -8,12 +8,17 @@ import type {
   LocalPaidPreparationResult,
   LocalPaidUploadResult,
   LocalPaidUploadTransport,
+  LocalSavedPaidUploadResult,
 } from "../../packages/contracts/src/connector.js";
 import { ReadCommonSuggestion } from "../../packages/contracts/src/observed-work.js";
 import type {
   AcceptedPaidChatTerminal,
   LookupIngestTerminal,
 } from "../../packages/contracts/src/observed-work.js";
+import type {
+  ClaimAdmittedContinuation,
+  ClaimAdmittedContinuationResult,
+} from "../../packages/contracts/src/ingest.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 type NativeListArgs = [string, string, string, string, string, string, number];
@@ -27,18 +32,23 @@ type NativeRecordArgs = [
   string,
 ];
 type NativeUploadArgs = [string, string, string, string, string, string];
+type NativeSavedUploadArgs = [string, string, string, string, string, string];
 const nativeState: {
   listArgs: NativeListArgs[];
   listRaw: string;
   recordArgs: NativeRecordArgs[];
   uploadArgs: NativeUploadArgs[];
   uploadRaw: string;
+  savedUploadArgs: NativeSavedUploadArgs[];
+  savedUploadRaw: string;
 } = {
   listArgs: [],
   listRaw: "[]",
   recordArgs: [],
   uploadArgs: [],
   uploadRaw: "{}",
+  savedUploadArgs: [],
+  savedUploadRaw: "{}",
 };
 
 mock.module("../../messenger/modules/connector-runtime", () => ({
@@ -60,6 +70,24 @@ mock.module("../../messenger/modules/connector-runtime", () => ({
         encodedTransport,
       ]);
       return nativeState.uploadRaw;
+    },
+    async readSavedPaidChatUpload(
+      connectionId: r<string>,
+      generation: r<string>,
+      controlOrigin: r<string>,
+      actorId: r<string>,
+      installationId: r<string>,
+      batchId: r<string>,
+    ): Promise<string> {
+      nativeState.savedUploadArgs.push([
+        connectionId,
+        generation,
+        controlOrigin,
+        actorId,
+        installationId,
+        batchId,
+      ]);
+      return nativeState.savedUploadRaw;
     },
     async listPendingPaidChatTerminals(
       connectionId: r<string>,
@@ -111,6 +139,10 @@ const { readPaidChatUpload } =
   await import("../../messenger/src/connectors/runtime.js");
 const { lookupIngestTerminal, readCommonSuggestion } =
   await import("../../messenger/src/data/control.js");
+const { claimAdmittedUploadContinuation } =
+  await import("../../messenger/src/data/control.js");
+const { readSavedPaidChatUpload } =
+  await import("../../messenger/src/connectors/runtime.js");
 
 const connection: LocalConnection = {
   version: 1,
@@ -143,6 +175,85 @@ function lookup(batchId: string): LookupIngestTerminal {
   };
 }
 
+function savedReady(
+  expectedLookup: r<LookupIngestTerminal>,
+): Extract<LocalSavedPaidUploadResult, { kind: "saved_ready" }> {
+  const bodyJson = '{"saved":true}';
+  const bodySha256 = "b".repeat(64);
+  return {
+    version: 1,
+    kind: "saved_ready",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    scope: preparation.scope,
+    scopeId: preparation.scopeId,
+    windowId: preparation.window.windowId,
+    windowAfter: preparation.window.afterSequence,
+    windowThrough: preparation.window.throughSequence,
+    windowIdentityDigest: preparation.window.identityDigest,
+    subsetAfter: "0",
+    subsetThrough: "2",
+    originalGeneration: expectedLookup.connectionGeneration,
+    originalTransport: {
+      sessionId: "session-old",
+      reservationId: "reservation-old",
+      workerFence: 1,
+      leaseId: "lease-old",
+      leaseGeneration: 1,
+    },
+    encoderVersion: 1,
+    batchId: expectedLookup.batchId,
+    bodyJson,
+    bodySha256,
+    bodyBytes: new TextEncoder().encode(bodyJson).byteLength,
+    observationCount: 1,
+    lookup: expectedLookup,
+    lookupDigest: "c".repeat(64),
+    bindingDigest: "d".repeat(64),
+    memberDigest: "e".repeat(64),
+  };
+}
+
+const continuationClaimInput = {
+  version: 1,
+  operationId: "continuation-operation-a",
+  batchId: "batch-continuation-a",
+  windowId: "1",
+  windowIdentityDigest: "a".repeat(64),
+  bodySha256: "b".repeat(64),
+  reservationId: "reservation-current",
+} satisfies ClaimAdmittedContinuation;
+
+const claimedContinuation: Extract<
+  ClaimAdmittedContinuationResult,
+  { kind: "claimed" }
+> = {
+  kind: "claimed",
+  batchId: continuationClaimInput.batchId,
+  scopeId: "1",
+  windowId: continuationClaimInput.windowId,
+  windowAfter: "0",
+  windowThrough: "3",
+  windowIdentityDigest: continuationClaimInput.windowIdentityDigest,
+  subsetAfter: "0",
+  subsetThrough: "3",
+  encoderVersion: 1,
+  bodySha256: continuationClaimInput.bodySha256,
+  bodyBytes: 12,
+  observationCount: 1,
+  continuationId: "c".repeat(64),
+  reservationId: continuationClaimInput.reservationId,
+  workerFence: 8,
+  reservationUntil: "2026-10-08T00:00:00.000Z",
+  resource: {
+    slotId: "slot-current",
+    workerId: "worker-current",
+    machineId: "machine-current",
+    volumeId: "volume-current",
+    resourceGeneration: 2,
+  },
+};
+
 const accepted: AcceptedPaidChatTerminal = {
   version: 1,
   kind: "committed",
@@ -165,6 +276,8 @@ function resetNative(raw: string): void {
   nativeState.recordArgs = [];
   nativeState.uploadArgs = [];
   nativeState.uploadRaw = raw;
+  nativeState.savedUploadArgs = [];
+  nativeState.savedUploadRaw = raw;
 }
 
 const preparation: Exclude<LocalPaidPreparationResult, { kind: "empty" }> = {
@@ -284,6 +397,67 @@ test("saved upload unresolved returns only its exact pending or changed-source r
   expect(nativeState.uploadArgs).toHaveLength(0);
 });
 
+test("saved upload reader binds the current runtime and accepts the exact original lookup", async () => {
+  const originalLookup = lookup("1".repeat(64));
+  const saved = savedReady(originalLookup);
+  expect(saved.generation).toBe(connection.generation);
+  expect(saved.originalGeneration).toBe(originalLookup.connectionGeneration);
+  expect(saved.generation).not.toBe(saved.originalGeneration);
+  resetNative(JSON.stringify(saved));
+
+  expect(
+    await readSavedPaidChatUpload(connection, scope, originalLookup),
+  ).toEqual(saved);
+  expect(nativeState.savedUploadArgs).toEqual([
+    [
+      connection.connectionId,
+      connection.generation,
+      scope.controlOrigin,
+      scope.actorId,
+      scope.installationId,
+      originalLookup.batchId,
+    ],
+  ]);
+  expect(nativeState.recordArgs).toEqual([]);
+
+  const blocked: Extract<
+    LocalSavedPaidUploadResult,
+    { kind: "saved_blocked" }
+  > = {
+    version: 1,
+    kind: "saved_blocked",
+    connectionId: connection.connectionId,
+    generation: connection.generation,
+    batchId: originalLookup.batchId,
+    reason: "source_changed",
+  };
+  resetNative(JSON.stringify(blocked));
+  expect(
+    await readSavedPaidChatUpload(connection, scope, originalLookup),
+  ).toEqual(blocked);
+});
+
+test("saved upload reader refuses changed original evidence without terminal writes", async () => {
+  const originalLookup = lookup("2".repeat(64));
+  const saved = savedReady({
+    ...originalLookup,
+    bodySha256: "f".repeat(64),
+  });
+  resetNative(JSON.stringify(saved));
+  await expect(
+    readSavedPaidChatUpload(connection, scope, originalLookup),
+  ).rejects.toThrow("Native saved upload returned foreign evidence");
+  expect(nativeState.recordArgs).toEqual([]);
+
+  resetNative(
+    JSON.stringify({ ...saved, generation: saved.originalGeneration }),
+  );
+  await expect(
+    readSavedPaidChatUpload(connection, scope, originalLookup),
+  ).rejects.toThrow("Native saved upload returned a foreign batch");
+  expect(nativeState.recordArgs).toEqual([]);
+});
+
 test("observed control reads preserve source part and revision identity", async () => {
   const previousFetch = globalThis.fetch;
   const calls: {
@@ -371,6 +545,120 @@ test("observed control reads preserve source part and revision identity", async 
         redirect: "error",
       },
     ]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("continuation claim enforces the request, response bound, identity, and status", async () => {
+  const previousFetch = globalThis.fetch;
+  const calls: {
+    url: string;
+    body: string;
+    credentials: RequestCredentials | undefined;
+    redirect: RequestRedirect | undefined;
+  }[] = [];
+  let status = 200;
+  let responseBody: string = JSON.stringify(claimedContinuation);
+  globalThis.fetch = Object.assign(
+    async (
+      input: r<RequestInfo | URL>,
+      init?: re<RequestInit>,
+    ): Promise<Response> => {
+      calls.push({
+        url: String(input),
+        body: String(init?.body),
+        credentials: init?.credentials,
+        redirect: init?.redirect,
+      });
+      return new Response(responseBody, { status });
+    },
+    { preconnect: previousFetch.preconnect },
+  );
+  const client = { getCookie: async () => "session=current" };
+  const signal = new AbortController().signal;
+  try {
+    expect(
+      await claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        continuationClaimInput,
+        signal,
+        () => true,
+      ),
+    ).toEqual(claimedContinuation);
+    expect(calls[0]).toEqual({
+      url: `${scope.controlOrigin}/v1/ingest/continuations/claim`,
+      body: JSON.stringify(continuationClaimInput),
+      credentials: "omit",
+      redirect: "error",
+    });
+    expect(
+      new TextEncoder().encode(calls[0]!.body).byteLength,
+    ).toBeLessThanOrEqual(4096);
+
+    status = 409;
+    responseBody = JSON.stringify({ kind: "pending_original" });
+    expect(
+      await claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        continuationClaimInput,
+        signal,
+        () => true,
+      ),
+    ).toEqual({ kind: "pending_original" });
+
+    status = 200;
+    const invalidInput = { ...continuationClaimInput, invalid: true };
+    await expect(
+      claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        invalidInput,
+        signal,
+        () => true,
+      ),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(2);
+
+    responseBody = JSON.stringify({
+      ...claimedContinuation,
+      bodySha256: "d".repeat(64),
+    });
+    await expect(
+      claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        continuationClaimInput,
+        signal,
+        () => true,
+      ),
+    ).rejects.toThrow("Continuation claim identity changed");
+
+    responseBody = JSON.stringify(claimedContinuation);
+    status = 409;
+    await expect(
+      claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        continuationClaimInput,
+        signal,
+        () => true,
+      ),
+    ).rejects.toThrow("Continuation claim identity changed");
+
+    status = 200;
+    responseBody = `${JSON.stringify(claimedContinuation)}${" ".repeat(4097)}`;
+    await expect(
+      claimAdmittedUploadContinuation(
+        client,
+        scope.controlOrigin,
+        continuationClaimInput,
+        signal,
+        () => true,
+      ),
+    ).rejects.toThrow("Control response exceeds bound");
   } finally {
     globalThis.fetch = previousFetch;
   }

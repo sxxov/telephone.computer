@@ -20,6 +20,8 @@ import { controlSourceCacheRevisionMigration } from "../../packages/storage/migr
 import { controlContextReadGrantsMigration } from "../../packages/storage/migrations/control/014-context-read-grants.js";
 import { controlObservedWorkMigration } from "../../packages/storage/migrations/control/015-observed-work-saga.js";
 import { controlIngestReservationHistoryMigration } from "../../packages/storage/migrations/control/016-ingest-reservation-history.js";
+import { controlPlannedLocalSlotUpgradesMigration } from "../../packages/storage/migrations/control/017-planned-local-slot-upgrades.js";
+import { controlAdmittedUploadContinuationsMigration } from "../../packages/storage/migrations/control/018-admitted-upload-continuations.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -71,6 +73,12 @@ const through016: Record<string, Migration> = {
   ...through015,
   "016-ingest-reservation-history": controlIngestReservationHistoryMigration,
 };
+const through018: Record<string, Migration> = {
+  ...through016,
+  "017-planned-local-slot-upgrades": controlPlannedLocalSlotUpgradesMigration,
+  "018-admitted-upload-continuations":
+    controlAdmittedUploadContinuationsMigration,
+};
 
 async function migrate(
   db: wr<Kysely<ControlSchema>>,
@@ -92,7 +100,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
     db,
     provider: {
       async getMigrations() {
-        return through016;
+        return through018;
       },
     },
   }).migrateDown();
@@ -209,7 +217,7 @@ test("physical control 013 to 014 preserves every old row and reservation metada
   expect((await sql`PRAGMA foreign_key_check`.execute(db)).rows).toEqual([]);
 });
 
-test("latest registry opens and repeats control 016, and empty 016/015 down/up is safe", async () => {
+test("latest registry opens and repeats control 018, and current/016/015 down/up is safe", async () => {
   const path = `file:${join(tempDir("telephone-context-latest-"), "control.db")}`;
   let db = await openControlDatabase(path);
   databases.push(db);
@@ -221,7 +229,7 @@ test("latest registry opens and repeats control 016, and empty 016/015 down/up i
         name: string;
       }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
     ).rows.at(-1)?.name,
-  ).toBe("016-ingest-reservation-history");
+  ).toBe("018-admitted-upload-continuations");
   expect(
     (await sql`PRAGMA table_info(ingest_context_calls)`.execute(db)).rows
       .length,
@@ -231,6 +239,22 @@ test("latest registry opens and repeats control 016, and empty 016/015 down/up i
   db = await openControlDatabase(path);
   databases.push(db);
   await migrateControl(db);
+  expect(
+    (
+      await sql<{
+        name: string;
+      }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
+    ).rows.at(-1)?.name,
+  ).toBe("018-admitted-upload-continuations");
+  await migrateDown(db);
+  expect(
+    (
+      await sql<{
+        name: string;
+      }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
+    ).rows.at(-1)?.name,
+  ).toBe("017-planned-local-slot-upgrades");
+  await migrateDown(db);
   expect(
     (
       await sql<{

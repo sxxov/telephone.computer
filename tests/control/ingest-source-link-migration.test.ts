@@ -20,6 +20,8 @@ import { controlSourceCacheRevisionMigration } from "../../packages/storage/migr
 import { controlContextReadGrantsMigration } from "../../packages/storage/migrations/control/014-context-read-grants.js";
 import { controlObservedWorkMigration } from "../../packages/storage/migrations/control/015-observed-work-saga.js";
 import { controlIngestReservationHistoryMigration } from "../../packages/storage/migrations/control/016-ingest-reservation-history.js";
+import { controlPlannedLocalSlotUpgradesMigration } from "../../packages/storage/migrations/control/017-planned-local-slot-upgrades.js";
+import { controlAdmittedUploadContinuationsMigration } from "../../packages/storage/migrations/control/018-admitted-upload-continuations.js";
 import {
   openControlDatabase,
   type ControlSchema,
@@ -86,6 +88,13 @@ const controlThrough016: Record<string, Migration> = {
   "016-ingest-reservation-history": controlIngestReservationHistoryMigration,
 };
 
+const controlThrough018: Record<string, Migration> = {
+  ...controlThrough016,
+  "017-planned-local-slot-upgrades": controlPlannedLocalSlotUpgradesMigration,
+  "018-admitted-upload-continuations":
+    controlAdmittedUploadContinuationsMigration,
+};
+
 async function migrateThrough009(db: wr<Kysely<ControlSchema>>): Promise<void> {
   const result = await new Migrator({
     db,
@@ -103,7 +112,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
     db,
     provider: {
       async getMigrations() {
-        return controlThrough016;
+        return controlThrough018;
       },
     },
   }).migrateDown();
@@ -245,12 +254,50 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
       "014-context-read-grants",
       "015-observed-work-saga",
       "016-ingest-reservation-history",
+      "017-planned-local-slot-upgrades",
+      "018-admitted-upload-continuations",
     ],
   );
-  const historyBefore016Down = await sql<{
+  const historyBeforeCurrentDown = await sql<{
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  const historyAfter018Down = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return controlThrough018;
+      },
+    },
+  }).migrateDown();
+  if (historyAfter018Down.error !== undefined) throw historyAfter018Down.error;
+  const historyAfter018 = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  expect(historyAfter018.rows).toEqual(
+    historyBeforeCurrentDown.rows.slice(0, -1),
+  );
+  expect(historyAfter018.rows.at(-1)?.name).toBe(
+    "017-planned-local-slot-upgrades",
+  );
+  const historyAfter017Down = await new Migrator({
+    db,
+    provider: {
+      async getMigrations() {
+        return controlThrough018;
+      },
+    },
+  }).migrateDown();
+  if (historyAfter017Down.error !== undefined) throw historyAfter017Down.error;
+  const historyAfter017 = await sql<{
+    name: string;
+    timestamp: number;
+  }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
+  expect(historyAfter017.rows).toEqual(historyAfter018.rows.slice(0, -1));
+  expect(historyAfter017.rows.at(-1)?.name).toBe(
+    "016-ingest-reservation-history",
+  );
   const historyDown016 = await new Migrator({
     db,
     provider: {
@@ -264,9 +311,7 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
-  expect(historyAfter016Down.rows).toEqual(
-    historyBefore016Down.rows.slice(0, -1),
-  );
+  expect(historyAfter016Down.rows).toEqual(historyAfter017.rows.slice(0, -1));
   expect(historyAfter016Down.rows.at(-1)?.name).toBe("015-observed-work-saga");
   const contextDown = await new Migrator({
     db,
@@ -496,12 +541,12 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     name: string;
     timestamp: number;
   }>`SELECT name, timestamp FROM kysely_migration ORDER BY name`.execute(db);
-  expect(historyAfterReupgrade.rows.slice(0, -6)).toEqual(
+  expect(historyAfterReupgrade.rows.slice(0, -8)).toEqual(
     historyAfter011Down.rows,
   );
   expect(
     historyAfterReupgrade.rows
-      .slice(-6)
+      .slice(-8)
       .map((row: r<{ name: string }>) => row.name),
   ).toEqual([
     "011-source-cache-rejection",
@@ -510,5 +555,7 @@ test("migration 010 preserves control 009, binds source links to one actor, and 
     "014-context-read-grants",
     "015-observed-work-saga",
     "016-ingest-reservation-history",
+    "017-planned-local-slot-upgrades",
+    "018-admitted-upload-continuations",
   ]);
 });

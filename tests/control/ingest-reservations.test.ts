@@ -34,16 +34,24 @@ import {
 import { canonicalChatKey, SourceNetwork } from "@telephone/contracts/source";
 import {
   IngestActivation,
+  AdmitSavedUploadContinuation,
   AdmitFirstOriginal,
   MAX_SOURCE_ORIGINAL_REQUEST_BYTES,
   OriginalMemberResult,
   RecordReceivedManifest,
+  ClaimAdmittedContinuation,
+  ContinueAdmittedBatch,
+  IngestSocketGrant,
   type RecordReceivedManifest as RecordReceivedManifestValue,
   StageAdmission,
   StageDeclaration,
   type StageAdmission as StageAdmissionValue,
   type StageDeclaration as StageDeclarationValue,
 } from "@telephone/contracts/ingest";
+import {
+  IngestLifecycleOperation,
+  type IngestReplacementCandidate,
+} from "@telephone/contracts/ingest-lifecycle";
 import {
   Migrator,
   sql,
@@ -53,6 +61,7 @@ import {
   type PluginTransformQueryArgs,
   type PluginTransformResultArgs,
   type Transaction,
+  type TransactionBuilder,
 } from "kysely";
 
 import {
@@ -60,6 +69,10 @@ import {
   type AuthEmail,
 } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";
+import {
+  IngestRecycleManager,
+  type IngestWorkerLifecycle,
+} from "../../packages/control/src/recycle.js";
 import { createControlHandler } from "../../packages/control/src/http.js";
 import {
   IngestReservationService,
@@ -111,6 +124,7 @@ import { tenantSourceRevisionClaimsMigration } from "../../packages/storage/migr
 import { tenantObservedWorkMigration } from "../../packages/storage/migrations/tenant/013-observed-work-receipts.js";
 import { tenantObservedContextProofsMigration } from "../../packages/storage/migrations/tenant/014-observed-snapshot-context-proofs.js";
 import { tenantIngestFenceTerminalsMigration } from "../../packages/storage/migrations/tenant/015-ingest-fence-terminals.js";
+import { tenantAdmittedUploadContinuationsMigration } from "../../packages/storage/migrations/tenant/016-admitted-upload-continuations.js";
 
 // A named, one-slot test inventory. It is inserted only by this fixture; no
 // application endpoint can seed product inventory.
@@ -171,6 +185,68 @@ interface FixtureOptions {
   afterProviderInspect?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
   afterOwnerOpen?: (db: wr<Kysely<ControlSchema>>) => Promise<void>;
   throwAfterTerminalCommitAcknowledgement?: boolean;
+  transactionFailureTrace?: (
+    database: "control" | "owner",
+    error: unknown,
+    invocationStack: string,
+  ) => void;
+  transactionStartGate?: (
+    database: "control" | "owner",
+    invocationStack: string,
+  ) => Promise<void>;
+}
+
+function traceTransactionFailures<DB>(
+  input: re<{
+    database: Kysely<DB>;
+    label: "control" | "owner";
+    trace: r<NonNullable<FixtureOptions["transactionFailureTrace"]>>;
+    beforeExecute?: FixtureOptions["transactionStartGate"];
+  }>,
+): Kysely<DB> {
+  const { database, label, trace, beforeExecute } = input;
+  return new Proxy(database, {
+    get(target: r<Kysely<DB>>, property: r<PropertyKey>) {
+      if (property !== "transaction") {
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+      return () => {
+        const invocationStack =
+          new Error("Kysely transaction invocation").stack ?? "";
+        const builder: TransactionBuilder<DB> = target.transaction();
+        return new Proxy(builder, {
+          get(
+            builderTarget: r<TransactionBuilder<DB>>,
+            builderProperty: r<PropertyKey>,
+          ) {
+            if (builderProperty !== "execute") {
+              const value: unknown = Reflect.get(
+                builderTarget,
+                builderProperty,
+                builderTarget,
+              );
+              return typeof value === "function"
+                ? value.bind(builderTarget)
+                : value;
+            }
+            return <T>(
+              callback: r<(trx: wr<Transaction<DB>>) => Promise<T>>,
+            ): Promise<T> => {
+              const execute = () =>
+                builderTarget.execute(callback).catch((error: unknown) => {
+                  trace(label, error, invocationStack);
+                  throw error;
+                });
+              return beforeExecute === undefined
+                ? execute()
+                : beforeExecute(label, invocationStack).then(execute);
+            };
+          },
+        });
+      };
+    },
+  });
 }
 
 const controls: Kysely<ControlSchema>[] = [];
@@ -268,7 +344,16 @@ async function fixture(
       options.ownerPlugin === undefined
         ? serviceDatabase
         : serviceDatabase.withPlugin(options.ownerPlugin);
-    const returnedDatabase = openedDatabase.withPlugin(ownerPlugin);
+    const ownerWithLifecyclePlugin = openedDatabase.withPlugin(ownerPlugin);
+    const returnedDatabase =
+      options.transactionFailureTrace === undefined
+        ? ownerWithLifecyclePlugin
+        : traceTransactionFailures({
+            database: ownerWithLifecyclePlugin,
+            label: "owner",
+            trace: options.transactionFailureTrace,
+            beforeExecute: options.transactionStartGate,
+          });
     const faultInjectedDatabase = new Proxy(returnedDatabase, {
       get(target: r<Kysely<TenantSchema>>, property: r<PropertyKey>) {
         if (property !== "transaction") {
@@ -366,10 +451,19 @@ async function fixture(
       receiptId: "fixture-activation-receipt",
     });
   };
-  service = new IngestReservationService(
+  const serviceControl =
     options.controlPlugin === undefined
       ? control
-      : control.withPlugin(options.controlPlugin),
+      : control.withPlugin(options.controlPlugin);
+  service = new IngestReservationService(
+    options.transactionFailureTrace === undefined
+      ? serviceControl
+      : traceTransactionFailures({
+          database: serviceControl,
+          label: "control",
+          trace: options.transactionFailureTrace,
+          beforeExecute: options.transactionStartGate,
+        }),
     provider,
     tursoConfig,
     rpcSecret,
@@ -1005,8 +1099,96 @@ function controlMutationGate(
   };
 }
 
+function controlMutationBusyOnce(
+  tableName: string,
+  kind: string,
+): {
+  plugin: KyselyPlugin;
+  count(): number;
+  arm(): void;
+} {
+  let armed = false;
+  let count = 0;
+  const failingQueries = new Set<PluginTransformResultArgs["queryId"]>();
+  const plugin: KyselyPlugin = {
+    transformQuery(args: re<PluginTransformQueryArgs>) {
+      if (
+        armed &&
+        args.node.kind === kind &&
+        JSON.stringify(args.node).includes(tableName)
+      ) {
+        armed = false;
+        count++;
+        failingQueries.add(args.queryId);
+      }
+      return args.node;
+    },
+    async transformResult(args: re<PluginTransformResultArgs>) {
+      if (failingQueries.delete(args.queryId))
+        throw Object.assign(new Error("synthetic busy after callback entry"), {
+          code: "SQLITE_BUSY" as const,
+        });
+      return args.result;
+    },
+  };
+  return {
+    plugin,
+    count: () => count,
+    arm() {
+      armed = true;
+    },
+  };
+}
+
+function continuationBindTransactionStartGate(): {
+  firstEntered: Promise<void>;
+  secondEntered: Promise<void>;
+  beforeExecute: NonNullable<FixtureOptions["transactionStartGate"]>;
+  releaseFirst(): void;
+  releaseSecond(): void;
+} {
+  const firstEntered = Promise.withResolvers<void>();
+  const secondEntered = Promise.withResolvers<void>();
+  const firstGate = Promise.withResolvers<void>();
+  const secondGate = Promise.withResolvers<void>();
+  let bindTransactions = 0;
+  return {
+    firstEntered: firstEntered.promise,
+    secondEntered: secondEntered.promise,
+    beforeExecute: async (database, invocationStack) => {
+      if (
+        database !== "control" ||
+        !invocationStack.includes("admitSavedUploadContinuation") ||
+        invocationStack.includes("#continuationGrant")
+      )
+        return;
+      if (bindTransactions === 0) {
+        bindTransactions++;
+        firstEntered.resolve();
+        await firstGate.promise;
+      } else if (bindTransactions === 1) {
+        bindTransactions++;
+        secondEntered.resolve();
+        await secondGate.promise;
+      }
+    },
+    releaseFirst() {
+      firstGate.resolve();
+    },
+    releaseSecond() {
+      secondGate.resolve();
+    },
+  };
+}
+
 async function waitForNextTurn(): Promise<void> {
   await new Promise<void>((resolve: r<() => void>) => setTimeout(resolve, 0));
+}
+
+async function pauseFor(milliseconds: number): Promise<void> {
+  await new Promise<void>((resolve: r<() => void>) =>
+    setTimeout(resolve, milliseconds),
+  );
 }
 
 function firstOriginalInput(
@@ -1249,6 +1431,179 @@ async function observedReplyableWork(
     effectiveReplyable: replyable,
   });
   return { basis, work, classificationReceiptId: classified.body.receiptId };
+}
+
+function continuationReplacementLifecycle(): IngestWorkerLifecycle {
+  const candidateResource = IngestResource.assert({
+    ...resource,
+    workerId: "continuation-successor-worker",
+    machineId: "continuation-successor-machine",
+    volumeId: "continuation-successor-volume",
+    resourceGeneration: resource.resourceGeneration + 1,
+  });
+  const candidate: IngestReplacementCandidate = {
+    resource: candidateResource,
+    workerOrigin: syntheticWorkerOrigin,
+    wssPath: "/ingest",
+    credentialDigest: ingestWorkerCredentialDigest(
+      deriveIngestWorkerCredential(rpcSecret, candidateResource),
+    ),
+    creationReceiptId: "continuation-successor-create-receipt",
+  };
+  const verificationDigest = createHash("sha256")
+    .update("continuation-successor-clean-verification")
+    .digest("hex");
+  let oldDestroyed = false;
+  const identity = (operation: r<IngestLifecycleOperation>) => ({
+    replacementId: operation.replacementId,
+    candidateOperationId: operation.candidateOperationId,
+    oldResource: operation.old.resource,
+  });
+  return {
+    authorityId: "fixture-lifecycle-authority",
+    async inspectOld(operation: r<IngestLifecycleOperation>) {
+      return oldDestroyed
+        ? {
+            ...identity(operation),
+            kind: "absent" as const,
+            destructionReceiptId: "continuation-old-destruction-receipt",
+            verificationDigest,
+            verifiedAt: new Date().toISOString(),
+          }
+        : { ...identity(operation), kind: "present" as const };
+    },
+    async destroyOld(operation: r<IngestLifecycleOperation>) {
+      oldDestroyed = true;
+      return { ...identity(operation), kind: "acknowledged" as const };
+    },
+    async inspectCandidate(operation: r<IngestLifecycleOperation>) {
+      return { ...identity(operation), kind: "not_dispatched" as const };
+    },
+    async createCandidate(operation: r<IngestLifecycleOperation>) {
+      return {
+        ...identity(operation),
+        kind: "candidate" as const,
+        candidate,
+      };
+    },
+    async verifyCandidate(
+      operation: r<IngestLifecycleOperation>,
+      verifiedCandidate: r<IngestReplacementCandidate>,
+    ) {
+      return {
+        ...identity(operation),
+        kind: "verified" as const,
+        candidate: verifiedCandidate,
+        cleanReceiptId: "continuation-successor-clean-receipt",
+        verificationDigest,
+        verifiedAt: new Date().toISOString(),
+      };
+    },
+  };
+}
+
+async function admittedContinuationScenario(app: wr<ReservationFixture>) {
+  const scope = app.scopes[0]!;
+  const known = await observedReplyableWork(app);
+  const original = known.basis.manifest;
+  const originalReservationId = original.grant.reservationId;
+  const recycleManager = new IngestRecycleManager(
+    app.control,
+    app.service,
+    continuationReplacementLifecycle(),
+    rpcSecret,
+  );
+  const replacement = await app.service.requestReplacement(
+    {
+      reservationId: originalReservationId,
+      tenantId: scope.actorId,
+      resource: original.grant.resource,
+      workerFence: original.grant.workerFence,
+    },
+    "fatal",
+  );
+  if (replacement.kind !== "requested")
+    throw new Error("Original reservation replacement was not requested");
+  expect(
+    await recycleManager.runReplacement(replacement.replacementId),
+  ).toEqual({ kind: "complete" });
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("state")
+      .where("id", "=", originalReservationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "retired" });
+  expect(
+    await app.control
+      .selectFrom("ingest_replacements")
+      .select(["phase", "candidate_clean_receipt_id"])
+      .where("id", "=", replacement.replacementId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({
+    phase: "complete",
+    candidate_clean_receipt_id: "continuation-successor-clean-receipt",
+  });
+
+  const freshOperationId = `continuation-reserve-${crypto.randomUUID()}`;
+  const fresh = await reserve(app, scope, freshOperationId);
+  expect(fresh.status).toBe(200);
+  if (fresh.body.kind !== "reserved")
+    throw new Error("Fresh continuation reservation was not authorized");
+  const reservationId = String(fresh.body.reservationId);
+  const freshResource = IngestResource.assert(fresh.body.resource);
+  const credential = deriveIngestWorkerCredential(rpcSecret, freshResource);
+  const ticket = await issueTicket(app, scope, reservationId, freshOperationId);
+  expect(ticket.status).toBe(200);
+  const socket = await redeem(app, String(ticket.body.ticket), credential);
+  expect(socket.status).toBe(200);
+  const grant = IngestSocketGrant.assert(socket.body);
+  const operationId = `continue-${crypto.randomUUID()}`;
+  const claim = await app.service.claimAdmittedContinuation(
+    scope.actorId,
+    scope.sessionId,
+    ClaimAdmittedContinuation.assert({
+      version: 1,
+      operationId,
+      batchId: original.declaration.batchId,
+      windowId: original.declaration.windowId,
+      windowIdentityDigest: original.declaration.windowIdentityDigest,
+      bodySha256: original.declaration.bodySha256,
+      reservationId,
+    }),
+  );
+  if (claim.kind !== "claimed")
+    throw new Error(`Known admitted continuation claim failed: ${claim.kind}`);
+  expect(claim.workerFence).toBeGreaterThan(original.grant.workerFence);
+  const frame = ContinueAdmittedBatch.assert({
+    version: 1,
+    kind: "continue_admitted_batch",
+    operationId,
+    continuationId: claim.continuationId,
+    batchId: original.declaration.batchId,
+    bodySha256: original.declaration.bodySha256,
+    leaseId: original.declaration.leaseId,
+    leaseGeneration: original.declaration.leaseGeneration,
+  });
+  const bind = (leaseRemainingMs = 30_000) =>
+    AdmitSavedUploadContinuation.assert({
+      kind: "bind_saved_upload",
+      grantId: grant.grantId,
+      socketId: grant.socketId,
+      frame,
+      leaseRemainingMs,
+    });
+  return {
+    app,
+    bind,
+    claim,
+    credential,
+    freshOperationId,
+    grant,
+    original,
+    reservationId,
+    scope,
+  };
 }
 
 async function finalizeObservedSuggestion(
@@ -2229,6 +2584,803 @@ test("verified finite slot joins real sessions and scoped devices, bounds ticket
   expect(((await falseWorker.json()) as { kind: string }).kind).toBe(
     "reservation_unavailable",
   );
+});
+
+test("admitted continuation claims require the owner’s active reservation and known original batch", async () => {
+  const app = await fixture({ seedSlot: true });
+  const scope = app.scopes[0]!;
+  const reserved = await reserve(app, scope);
+  expect(reserved.status).toBe(200);
+  if (reserved.body.kind !== "reserved")
+    throw new Error("Fixture reservation was not active");
+  const reservationId = String(reserved.body.reservationId);
+  const proposed = ClaimAdmittedContinuation.assert({
+    version: 1,
+    operationId: "continuation-operation-without-original",
+    batchId: "missing-original-batch",
+    windowId: "1",
+    windowIdentityDigest: "a".repeat(64),
+    bodySha256: "b".repeat(64),
+    reservationId,
+  });
+  const before = await app.control
+    .selectFrom("admitted_upload_continuations")
+    .selectAll()
+    .execute();
+
+  const wrongActor = await app.service.claimAdmittedContinuation(
+    "foreign-actor",
+    scope.sessionId,
+    proposed,
+  );
+  expect(wrongActor).toEqual({ kind: "reservation_unavailable" });
+
+  const missingOriginal = await app.service.claimAdmittedContinuation(
+    scope.actorId,
+    scope.sessionId,
+    proposed,
+  );
+  expect(missingOriginal).toEqual({ kind: "pending_original" });
+
+  await app.control
+    .updateTable("ingest_reservations")
+    .set({ state: "quarantined" })
+    .where("id", "=", reservationId)
+    .execute();
+  const inactiveReservation = await app.service.claimAdmittedContinuation(
+    scope.actorId,
+    scope.sessionId,
+    proposed,
+  );
+  expect(inactiveReservation).toEqual({ kind: "reservation_unavailable" });
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuations")
+      .selectAll()
+      .execute(),
+  ).toEqual(before);
+});
+
+test("known continuation binding keeps its first capability and refuses a durable socket after restart", async () => {
+  let stage = "scenario setup";
+  const transactionFailures: string[] = [];
+  const app = await fixture({
+    seedSlot: true,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${stage}: ${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  const first = await app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(1200),
+  );
+  expect(first.kind).toBe("continuation_ready");
+  if (first.kind !== "continuation_ready")
+    throw new Error("Fresh continuation socket was not bound");
+
+  const socketBefore = await app.control
+    .selectFrom("admitted_upload_continuation_sockets")
+    .selectAll()
+    .where("continuation_id", "=", scenario.claim.continuationId)
+    .executeTakeFirstOrThrow();
+  const tenantSocketBefore = await app.owner
+    .selectFrom("received_batch_continuation_sockets")
+    .selectAll()
+    .where("continuation_id", "=", scenario.claim.continuationId)
+    .executeTakeFirstOrThrow();
+
+  const duplicateBind = await app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  expect(duplicateBind).toEqual(first);
+
+  stage = "concurrent duplicate binds";
+  const concurrentDuplicates = await Promise.allSettled([
+    app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+    app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+  ]);
+  expect(
+    transactionFailures.every((failure) =>
+      failure.startsWith("concurrent duplicate binds: control:"),
+    ),
+  ).toBe(true);
+  const rejectedDuplicate = concurrentDuplicates.find(
+    (result: r<(typeof concurrentDuplicates)[number]>) =>
+      result.status === "rejected",
+  );
+  const concurrentKinds = concurrentDuplicates.map(
+    (result: r<(typeof concurrentDuplicates)[number]>) =>
+      result.status === "fulfilled" ? result.value.kind : result.status,
+  );
+  expect(concurrentKinds).toHaveLength(2);
+  expect(
+    concurrentDuplicates.every(
+      (result: r<(typeof concurrentDuplicates)[number]>) =>
+        result.status === "rejected" ||
+        [
+          "continuation_ready",
+          "lease_expired",
+          "reservation_unavailable",
+        ].includes(result.value.kind),
+    ),
+  ).toBe(true);
+  if (
+    concurrentDuplicates.every(
+      (result: r<(typeof concurrentDuplicates)[number]>) =>
+        result.status === "fulfilled" &&
+        result.value.kind === "continuation_ready",
+    )
+  )
+    expect(concurrentDuplicates[0]).toEqual(concurrentDuplicates[1]);
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual(socketBefore);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual(tenantSocketBefore);
+
+  const changedOperationId = `continuation-other-socket-${crypto.randomUUID()}`;
+  expect(await reserve(app, scenario.scope, changedOperationId)).toMatchObject({
+    status: 200,
+    body: { kind: "reserved" },
+  });
+  const changedTicket = await issueTicket(
+    app,
+    scenario.scope,
+    scenario.reservationId,
+    changedOperationId,
+  );
+  expect(changedTicket.status).toBe(200);
+  const changedSocket = await redeem(
+    app,
+    String(changedTicket.body.ticket),
+    scenario.credential,
+  );
+  expect(changedSocket.status).toBe(200);
+  const changedGrant = IngestSocketGrant.assert(changedSocket.body);
+  const conflictingTuple = AdmitSavedUploadContinuation.assert({
+    ...scenario.bind(30_000),
+    grantId: changedGrant.grantId,
+    socketId: changedGrant.socketId,
+  });
+  expect(
+    await app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      conflictingTuple,
+    ),
+  ).toEqual({ kind: "lease_expired" });
+
+  await pauseFor(1250);
+  expect(
+    await app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+  ).toEqual({ kind: "lease_expired" });
+
+  await app.service.close();
+  const restartedHandler = await app.reopenHandle();
+  const reservationAfterRestart = await restartedHandler(
+    new Request(`${app.authOrigin}/v1/ingest/reservations`, {
+      method: "POST",
+      headers: {
+        cookie: scenario.scope.cookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(
+        reserveBody(scenario.scope, scenario.freshOperationId),
+      ),
+    }),
+  );
+  expect(reservationAfterRestart.status).toBe(409);
+  expect(await reservationAfterRestart.json()).toEqual({
+    kind: "reservation_unavailable",
+  });
+  const restartedResponse = await restartedHandler(
+    new Request(`${app.authOrigin}/internal/ingest/continuation`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${scenario.credential}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(scenario.bind(30_000)),
+    }),
+  );
+  expect(restartedResponse.status).toBe(200);
+  expect(await restartedResponse.json()).toEqual({
+    kind: "reservation_unavailable",
+  });
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(rejectedDuplicate).toBeUndefined();
+});
+
+test("concurrent first continuation binds recover after brief control transaction contention", async () => {
+  const transactionFailures: string[] = [];
+  const startGate = continuationBindTransactionStartGate();
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionStartGate: startGate.beforeExecute,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  const first = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await startGate.firstEntered;
+  const second = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await startGate.secondEntered;
+  gate.arm();
+  startGate.releaseFirst();
+  await gate.entered;
+  startGate.releaseSecond();
+  await pauseFor(40);
+  gate.release();
+  const results = await Promise.allSettled([first, second]);
+  expect(
+    transactionFailures.every((failure) => failure.startsWith("control:")),
+  ).toBe(true);
+  expect(
+    results.map((result: r<(typeof results)[number]>) =>
+      result.status === "fulfilled" ? result.value.kind : result.status,
+    ),
+  ).toEqual(["continuation_ready", "continuation_ready"]);
+  if (
+    results.every(
+      (result: r<(typeof results)[number]>) => result.status === "fulfilled",
+    )
+  )
+    expect(results[0]).toEqual(results[1]);
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toHaveLength(1);
+});
+
+test("the original continuation authority snapshot retries brief control BEGIN contention", async () => {
+  const transactionFailures: string[] = [];
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const blocker = app.control
+    .withPlugin(gate.plugin)
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await gate.entered;
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await pauseFor(40);
+  gate.release();
+  await blocker;
+  expect(await binding).toMatchObject({ kind: "continuation_ready" });
+  expect(transactionFailures.length).toBeGreaterThan(0);
+  expect(
+    transactionFailures.every(
+      (failure) =>
+        failure.startsWith("control:") &&
+        failure.includes("#continuationGrant"),
+    ),
+  ).toBe(true);
+});
+
+test("the final continuation snapshot retries control BEGIN contention after tenant proof", async () => {
+  const transactionFailures: string[] = [];
+  const queryGate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const startGate = continuationBindTransactionStartGate();
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: queryGate.plugin,
+    transactionStartGate: startGate.beforeExecute,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await startGate.firstEntered;
+  queryGate.arm();
+  const blocker = app.control
+    .withPlugin(queryGate.plugin)
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await queryGate.entered;
+  startGate.releaseFirst();
+  startGate.releaseSecond();
+  await pauseFor(40);
+  queryGate.release();
+  await blocker;
+  expect(await binding).toMatchObject({ kind: "continuation_ready" });
+  expect(transactionFailures.length).toBeGreaterThan(0);
+  expect(
+    transactionFailures.every(
+      (failure) =>
+        failure.startsWith("control:") &&
+        failure.includes("admitSavedUploadContinuation") &&
+        !failure.includes("#continuationGrant"),
+    ),
+  ).toBe(true);
+});
+
+test("a bind does not retry SQLITE_BUSY after entering its short transaction", async () => {
+  const busy = controlMutationBusyOnce(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const transactionFailures: string[] = [];
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: busy.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.message : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  busy.arm();
+  await expect(
+    app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+  ).rejects.toThrow("synthetic busy after callback entry");
+  expect(busy.count()).toBe(1);
+  expect(transactionFailures).toHaveLength(1);
+  expect(transactionFailures[0]).toStartWith(
+    "control: synthetic busy after callback entry",
+  );
+  expect(transactionFailures[0]).toContain("admitSavedUploadContinuation");
+});
+
+test("authority BEGIN contention exhausts its bounded retry with a finite refusal", async () => {
+  const transactionFailures: string[] = [];
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  const blockerDatabase = app.control.withPlugin(gate.plugin);
+  gate.arm();
+  const blocker = blockerDatabase
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await gate.entered;
+  const bindingOperation = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  const binding = bindingOperation.then(
+    (value: r<Awaited<typeof bindingOperation>>) => ({
+      status: "fulfilled" as const,
+      value,
+    }),
+    (error: unknown) => ({ status: "rejected" as const, error }),
+  );
+  const outcome = await binding;
+  gate.release();
+  await blocker;
+  expect(outcome).toEqual({
+    status: "fulfilled",
+    value: { kind: "reservation_unavailable" },
+  });
+  expect(transactionFailures.length).toBeGreaterThan(0);
+  expect(
+    transactionFailures.every(
+      (failure) =>
+        failure.startsWith("control:") &&
+        failure.includes("#continuationGrant"),
+    ),
+  ).toBe(true);
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("the reported bind duration can expire during control BEGIN backoff", async () => {
+  const transactionFailures: string[] = [];
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      transactionFailures.push(
+        `${database}: ${error instanceof Error ? error.stack : String(error)}\n${invocationStack}`,
+      );
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const blocker = app.control
+    .withPlugin(gate.plugin)
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await gate.entered;
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(100),
+  );
+  expect(await binding).toEqual({ kind: "lease_expired" });
+  gate.release();
+  await blocker;
+  expect(transactionFailures.length).toBeGreaterThan(0);
+  expect(
+    transactionFailures.every(
+      (failure) =>
+        failure.startsWith("control:") &&
+        failure.includes("#continuationGrant"),
+    ),
+  ).toBe(true);
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("service close cancels an authority retry before its next BEGIN", async () => {
+  const firstBusy = Promise.withResolvers<void>();
+  let sawBusy = false;
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      if (
+        !sawBusy &&
+        database === "control" &&
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "SQLITE_BUSY" &&
+        invocationStack.includes("#continuationGrant")
+      ) {
+        sawBusy = true;
+        firstBusy.resolve();
+      }
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const blocker = app.control
+    .withPlugin(gate.plugin)
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await gate.entered;
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await firstBusy.promise;
+  await app.service.close();
+  gate.release();
+  await blocker;
+  expect(await binding).toEqual({ kind: "reservation_unavailable" });
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+});
+
+test("reservation retirement cancels the authority retry before its next BEGIN", async () => {
+  const secondBusy = Promise.withResolvers<void>();
+  let busyCount = 0;
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "SelectQueryNode",
+  );
+  const app = await fixture({
+    seedSlot: true,
+    controlPlugin: gate.plugin,
+    transactionFailureTrace(database, error, invocationStack) {
+      if (
+        database === "control" &&
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "SQLITE_BUSY" &&
+        invocationStack.includes("#continuationGrant")
+      ) {
+        busyCount++;
+        if (busyCount === 2) secondBusy.resolve();
+      }
+    },
+  });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const blocker = app.control
+    .withPlugin(gate.plugin)
+    .transaction()
+    .execute(async (trx: wr<Transaction<ControlSchema>>) => {
+      await trx
+        .selectFrom("admitted_upload_continuation_sockets")
+        .selectAll()
+        .where("continuation_id", "=", scenario.claim.continuationId)
+        .execute();
+    });
+  await gate.entered;
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(30_000),
+  );
+  await secondBusy.promise;
+  gate.release();
+  await blocker;
+  const replacement = await app.service.requestReplacement(
+    {
+      reservationId: scenario.reservationId,
+      tenantId: scenario.scope.actorId,
+      resource: scenario.grant.resource,
+      workerFence: scenario.grant.workerFence,
+    },
+    "fatal",
+  );
+  expect(replacement.kind).toBe("requested");
+  const bindingResult = await binding;
+  expect(bindingResult).toEqual({ kind: "reservation_unavailable" });
+});
+
+test("a delayed first continuation bind expires before installing its capability", async () => {
+  const gate = controlMutationGate(
+    "admitted_upload_continuations",
+    "SelectQueryNode",
+  );
+  const app = await fixture({ seedSlot: true, controlPlugin: gate.plugin });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const binding = app.service.admitSavedUploadContinuation(
+    scenario.credential,
+    scenario.bind(100),
+  );
+  await gate.entered;
+  await pauseFor(150);
+  gate.release();
+  expect(await binding).toEqual({ kind: "lease_expired" });
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+  ).toMatchObject({ kind: "continuation_ready" });
+});
+
+test("an expired fixed cap rolls back its delayed post-write socket insert", async () => {
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "InsertQueryNode",
+  );
+  const app = await fixture({ seedSlot: true, controlPlugin: gate.plugin });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const binding = postJSON(
+    app,
+    "/internal/ingest/continuation",
+    scenario.bind(100),
+    { credential: scenario.credential },
+  );
+  await gate.entered;
+  await pauseFor(150);
+  gate.release();
+  const response = await binding;
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ kind: "reservation_unavailable" });
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.service.admitSavedUploadContinuation(
+      scenario.credential,
+      scenario.bind(30_000),
+    ),
+  ).toEqual({ kind: "lease_expired" });
+});
+
+test("service close during a continuation bind rolls back the socket write", async () => {
+  const gate = controlMutationGate(
+    "admitted_upload_continuation_sockets",
+    "InsertQueryNode",
+  );
+  const app = await fixture({ seedSlot: true, controlPlugin: gate.plugin });
+  const scenario = await admittedContinuationScenario(app);
+  gate.arm();
+  const binding = postJSON(
+    app,
+    "/internal/ingest/continuation",
+    scenario.bind(30_000),
+    { credential: scenario.credential },
+  );
+  await gate.entered;
+  let closed = false;
+  const closing = app.service.close().then(() => {
+    closed = true;
+  });
+  await waitForNextTurn();
+  expect(closed).toBe(false);
+  gate.release();
+  const response = await binding;
+  await closing;
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ kind: "reservation_unavailable" });
+  expect(closed).toBe(true);
+  expect(
+    await app.control
+      .selectFrom("admitted_upload_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("received_batch_continuation_sockets")
+      .selectAll()
+      .where("continuation_id", "=", scenario.claim.continuationId)
+      .execute(),
+  ).toEqual([]);
 });
 
 test("retired reservation operations stay bound to history beside a live successor", async () => {
@@ -5596,4 +6748,6 @@ const tenantMigrations: Record<string, Migration> = {
   "013-observed-work-receipts": tenantObservedWorkMigration,
   "014-observed-snapshot-context-proofs": tenantObservedContextProofsMigration,
   "015-ingest-fence-terminals": tenantIngestFenceTerminalsMigration,
+  "016-admitted-upload-continuations":
+    tenantAdmittedUploadContinuationsMigration,
 };

@@ -385,6 +385,7 @@ async function activeOwner(app: re<Fixture>): Promise<ReadyOwner> {
 const workerProgram = String.raw`
 import { expect, mock, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const context = JSON.parse(readFileSync(process.env.PREP_CONTEXT!, "utf8")) as {
   actorId: string; accountId: string; accessRevision: number;
@@ -407,6 +408,40 @@ const nativeCalls: Array<{ method: string; args: unknown[] }> = [];
 let result: unknown = null;
 let error: string | null = null;
 const uploadEvidence: { sent: string[]; fetchPaths: string[] } = { sent: [], fetchPaths: [] };
+const savedOriginalGeneration = context.scenario === "resume-old-generation" ? "3".repeat(48) : context.generation;
+const savedChat = {
+  network: "whatsapp",
+  accountId: context.accountId,
+  conversationId: context.chat.conversationId,
+};
+const savedSubsetAfter = context.scenario === "resume-subset-drift" ? "18" : "17";
+const savedWindowThrough = [
+  "resume-window-through-drift",
+  "resume-continuation-drift",
+  "resume-continuation-not-blocked",
+  "resume-continuation-complete",
+].includes(context.scenario) ? "19" : "18";
+const adjustedSavedWindowThrough = context.scenario === "resume-subset-drift" ? "20" : savedWindowThrough;
+const savedBodyJson = JSON.stringify({
+  version: 2,
+  connectionId: context.connectionId,
+  connectionGeneration: savedOriginalGeneration,
+  chat: savedChat,
+  after: savedSubsetAfter,
+  through: adjustedSavedWindowThrough,
+  observations: [{
+    sequence: adjustedSavedWindowThrough,
+    eventId: "saved-preparation-event",
+    observedAt: "2026-10-06T00:00:00Z",
+    kind: "message",
+    source: { chat: savedChat, messageId: "saved-preparation-message", partId: "text" },
+    senderId: "saved-preparation-sender",
+    sourceTimestamp: "2026-10-06T00:00:00Z",
+    originalMessageAt: "2026-10-06T00:00:00Z",
+    text: "Saved synthetic upload body.",
+  }],
+});
+const savedBodySha256 = createHash("sha256").update(savedBodyJson).digest("hex");
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -419,8 +454,16 @@ async function gate(name: string): Promise<void> {
   if (
     context.scenario !== "cancel-" + name &&
     context.scenario !== "timeout-native-link" &&
+    !(context.scenario === "timeout-pending-list" && name === "pending-list") &&
+    !(context.scenario === "timeout-saved-read" && name === "saved-read") &&
     !(context.scenario === "mutate-input" && name === "cookie") &&
-    !(context.scenario.startsWith("switch-") && name === "native-link")
+    !(
+      (context.scenario === "switch-native" ||
+        context.scenario === "switch-group") &&
+      name === "native-link"
+    ) &&
+    !(context.scenario === "switch-pending-list" && name === "pending-list") &&
+    !(context.scenario === "switch-saved-read" && name === "saved-read")
   ) return;
   gateStarted.resolve();
   await gateRelease.promise;
@@ -459,6 +502,14 @@ const crypto = {
   digestStringAsync: async (): Promise<string> => "a".repeat(64),
 };
 
+let freshScope: Record<string, unknown> | null = null;
+let freshRegistrationId = "";
+let paidChatUploadRead = false;
+const rehydrationScenarios = new Set([
+  "cancel-pending-list", "cancel-saved-read", "switch-pending-list",
+  "switch-saved-read", "timeout-pending-list", "timeout-saved-read",
+]);
+
 const native = {
   async readWhatsAppPreparationLink(connectionId: string, generation: string, accountId: string): Promise<string> {
     events.push("native:link");
@@ -477,8 +528,45 @@ const native = {
     await gate("native-window");
     const returnedScope = { ...scope };
     if (context.scenario === "native-scope-mismatch") returnedScope.actorId = "foreign-actor";
+    if (context.scenario.startsWith("resume-scope-") && context.scenario !== "resume-scope-version") {
+      const field = context.scenario.slice("resume-scope-".length);
+      const value: Record<string, unknown> = {
+        controlOrigin: "https://other.example.test",
+        actorId: "foreign-actor",
+        installationId: "foreign-installation",
+        registrationId: "foreign-registration",
+        sourceLinkId: "foreign-source-link",
+        ownerConnectionId: "foreign-owner-connection",
+        connectionId: "3".repeat(48),
+        network: "instagram",
+        accountId: "foreign-account",
+        linkEpoch: "4".repeat(48),
+        groupId: "foreign-group",
+        portalId: "foreign-chat",
+        accessRevision: 999,
+        ruleRevision: 999,
+        selectionMode: "all",
+        assignmentId: "foreign-assignment",
+        assignmentEpoch: 999,
+      };
+      returnedScope[field] = value[field];
+    }
     const through = expected === "0" ? "3" : String(Number(expected) + 3);
-    const continuation = context.scenario === "continuation-pending"
+    const replay = context.scenario.startsWith("resume-") && context.scenario !== "resume-none" && context.scenario !== "resume-nonzero";
+    const replayThrough = String(Number(expected) + 1);
+    const widenedReplay = context.scenario === "resume-subset-drift" ||
+      context.scenario === "resume-continuation-drift" ||
+      context.scenario === "resume-continuation-not-blocked" ||
+      context.scenario === "resume-continuation-complete";
+    const continuation = replay
+      ? context.scenario === "resume-continuation-drift"
+        ? { kind: "blocked", subsetAfter: "18", reason: "pending_receipt", unresolvedReceipts: true }
+        : context.scenario === "resume-continuation-not-blocked"
+          ? { kind: "ready", subsetAfter: "17", unresolvedReceipts: true }
+          : context.scenario === "resume-continuation-complete"
+            ? { kind: "complete", unresolvedReceipts: true }
+            : { kind: "blocked", subsetAfter: "17", reason: "pending_receipt", unresolvedReceipts: true }
+      : context.scenario === "continuation-pending"
       ? { kind: "blocked", subsetAfter: expected, reason: "pending_receipt", unresolvedReceipts: true }
       : context.scenario === "continuation-source-changed"
         ? { kind: "blocked", subsetAfter: expected, reason: "source_changed", unresolvedReceipts: true }
@@ -490,18 +578,27 @@ const native = {
               ? { kind: "blocked", subsetAfter: expected, reason: "pending_receipt", unresolvedReceipts: false }
               : { kind: "ready", subsetAfter: context.scenario === "continuation-ready" ? "1" : expected, unresolvedReceipts: context.scenario === "continuation-ready" };
     const output = {
-      version: 1, kind: "prepared", connectionId, generation,
-      scope: returnedScope, scopeId: "1", cursorSequence: through,
+      version: 1, kind: replay && context.scenario === "resume-result-prepared" ? "prepared" : replay ? "replayed" : "prepared", connectionId, generation,
+      scope: returnedScope, scopeId: replay ? "9" : "1", cursorSequence: replay && widenedReplay ? adjustedSavedWindowThrough : replay ? replayThrough : through,
       continuation,
       window: {
-        windowId: "1", afterSequence: expected, throughSequence: through,
+        windowId: replay && context.scenario === "resume-window-id-drift" ? "16" : replay ? "17" : "1",
+        afterSequence: replay && context.scenario === "resume-window-after-drift" ? "15" : expected,
+        throughSequence: replay && widenedReplay ? adjustedSavedWindowThrough : replay ? replayThrough : through,
         count: 3, identityDigest: "a".repeat(64), selected: 2, deferred: 1,
       },
     };
+    if (replay && context.scenario === "resume-window-digest-drift")
+      output.window.identityDigest = "c".repeat(64);
+    if (replay && context.scenario === "resume-window-id-drift")
+      output.window.windowId = "16";
+    if (replay && context.scenario === "resume-scope-version")
+      output.scope.version = 2;
     writeFileSync(nativePath, JSON.stringify(output));
     return JSON.stringify(output);
   },
   async readPaidChatUpload(connectionId: string, generation: string, encodedScope: string, windowId: string, subsetAfter: string, encodedTransport: string): Promise<string> {
+    paidChatUploadRead = true;
     const scope = JSON.parse(encodedScope) as Record<string, unknown>;
     const transport = JSON.parse(encodedTransport) as Record<string, unknown>;
     nativeCalls.push({ method: "readPaidChatUpload", args: [connectionId, generation, scope, windowId, subsetAfter, transport] });
@@ -561,6 +658,138 @@ const native = {
       reason: context.scenario === "upload-unresolved-source-changed" ? "source_changed" : "pending_receipt",
     });
   },
+  async listPendingPaidChatTerminals(connectionId: string, generation: string, controlOrigin: string, actorId: string, installationId: string, afterBatchId: string, limit: number): Promise<string> {
+    nativeCalls.push({ method: "listPendingPaidChatTerminals", args: [connectionId, generation, controlOrigin, actorId, installationId, afterBatchId, limit] });
+    if (context.scenario.startsWith("resume-") || rehydrationScenarios.has(context.scenario))
+      await gate("pending-list");
+    if (context.scenario === "upload-unresolved-pending" && !paidChatUploadRead)
+      return JSON.stringify([]);
+    if (context.scenario === "upload-unresolved-pending") {
+      const preparation = JSON.parse(readFileSync(nativePath, "utf8")) as {
+        scope: { registrationId: string; sourceLinkId: string; ownerConnectionId: string; linkEpoch: string };
+        window: { windowId: string; identityDigest: string };
+      };
+      return JSON.stringify([{
+        registrationId: preparation.scope.registrationId,
+        sourceLinkId: preparation.scope.sourceLinkId,
+        ownerConnectionId: preparation.scope.ownerConnectionId,
+        localConnectionId: connectionId,
+        connectionGeneration: generation,
+        linkEpoch: preparation.scope.linkEpoch,
+        batchId: "a".repeat(64),
+        windowId: preparation.window.windowId,
+        windowIdentityDigest: preparation.window.identityDigest,
+        bodySha256: "b".repeat(64),
+      }]);
+    }
+    if ((!context.scenario.startsWith("resume-") && !rehydrationScenarios.has(context.scenario)) || freshScope === null || context.scenario === "resume-none")
+      return JSON.stringify([]);
+    const makeCandidate = (index: number, matches: boolean): Record<string, unknown> => ({
+      registrationId: matches ? freshScope!.registrationId : "other-registration",
+      sourceLinkId: matches ? freshScope!.sourceLinkId : "other-source-link",
+      ownerConnectionId: matches ? freshScope!.ownerConnectionId : "other-owner-connection",
+      localConnectionId: connectionId,
+      connectionGeneration: context.scenario === "resume-old-generation" ? "3".repeat(48) : generation,
+      linkEpoch: matches ? freshScope!.linkEpoch : "4".repeat(48),
+      batchId: index.toString(16).padStart(64, "0"),
+      windowId: "17",
+      windowIdentityDigest: "a".repeat(64),
+      bodySha256: savedBodySha256,
+    });
+    const start = afterBatchId === "" ? 0 : Number.parseInt(afterBatchId.slice(-2), 16) + 1;
+    if (context.scenario === "resume-limit")
+      return JSON.stringify(Array.from({ length: 10 }, (_value, offset) => makeCandidate(start + offset, false)));
+    if (context.scenario === "resume-later-page") {
+      if (start === 0)
+        return JSON.stringify(Array.from({ length: 10 }, (_value, offset) => makeCandidate(start + offset, false)));
+      return JSON.stringify([makeCandidate(start, true)]);
+    }
+    if (context.scenario === "resume-none") return JSON.stringify([]);
+    if (context.scenario === "resume-ambiguous")
+      return JSON.stringify([makeCandidate(start, true), makeCandidate(start + 1, true)]);
+    return JSON.stringify([makeCandidate(start, true)]);
+  },
+  async readSavedPaidChatUpload(connectionId: string, generation: string, controlOrigin: string, actorId: string, installationId: string, batchId: string): Promise<string> {
+    nativeCalls.push({ method: "readSavedPaidChatUpload", args: [connectionId, generation, controlOrigin, actorId, installationId, batchId] });
+    if (context.scenario === "upload-unresolved-pending")
+      return JSON.stringify({ version: 1, kind: "saved_blocked", connectionId, generation, batchId, reason: "batch_conflict" });
+    if ((!context.scenario.startsWith("resume-") && !rehydrationScenarios.has(context.scenario)) || freshScope === null)
+      throw new Error("Unexpected saved upload read");
+    await gate("saved-read");
+    if (context.scenario === "resume-saved-blocked")
+      return JSON.stringify({ version: 1, kind: "saved_blocked", connectionId, generation, batchId, reason: "source_changed" });
+    const scope = { ...freshScope };
+    if (context.scenario === "resume-foreign-scope") {
+      scope.groupId = "other-group";
+      scope.accountId = "other-account";
+      scope.portalId = "other-chat";
+    }
+    if (context.scenario.startsWith("resume-scope-") && context.scenario !== "resume-scope-version") {
+      const field = context.scenario.slice("resume-scope-".length);
+      const value: Record<string, unknown> = {
+        controlOrigin: "https://other.example.test",
+        actorId: "foreign-actor",
+        installationId: "foreign-installation",
+        registrationId: "foreign-registration",
+        sourceLinkId: "foreign-source-link",
+        ownerConnectionId: "foreign-owner-connection",
+        connectionId: "3".repeat(48),
+        network: "instagram",
+        accountId: "foreign-account",
+        linkEpoch: "4".repeat(48),
+        groupId: "foreign-group",
+        portalId: "foreign-chat",
+        accessRevision: 999,
+        ruleRevision: 999,
+        selectionMode: "all",
+        assignmentId: "foreign-assignment",
+        assignmentEpoch: 999,
+      };
+      scope[field] = value[field];
+    }
+    if (context.scenario === "resume-scope-version") scope.version = 2;
+    const lookup = {
+      registrationId: freshScope.registrationId,
+      sourceLinkId: freshScope.sourceLinkId,
+      ownerConnectionId: freshScope.ownerConnectionId,
+      localConnectionId: connectionId,
+      connectionGeneration: context.scenario === "resume-old-generation" ? "3".repeat(48) : generation,
+      linkEpoch: freshScope.linkEpoch,
+      batchId,
+      windowId: "17",
+      windowIdentityDigest: "a".repeat(64),
+      bodySha256: savedBodySha256,
+    };
+    const saved: Record<string, unknown> = {
+      version: 1,
+      kind: "saved_ready",
+      connectionId,
+      generation,
+      scope,
+      scopeId: "9",
+      windowId: "17",
+      windowAfter: context.scenario === "resume-window-after-drift" ? "16" : "17",
+      windowThrough: adjustedSavedWindowThrough,
+      windowIdentityDigest: "a".repeat(64),
+      subsetAfter: savedSubsetAfter,
+      originalGeneration: lookup.connectionGeneration,
+      originalTransport: { sessionId: "saved-session", reservationId: "saved-reservation", workerFence: 1, leaseId: "saved-lease", leaseGeneration: 0 },
+      subsetThrough: adjustedSavedWindowThrough,
+      encoderVersion: 1,
+      batchId,
+      bodyJson: savedBodyJson,
+      bodySha256: savedBodySha256,
+      bodyBytes: new TextEncoder().encode(savedBodyJson).byteLength,
+      observationCount: 1,
+      lookup,
+      lookupDigest: "c".repeat(64),
+      bindingDigest: "d".repeat(64),
+      memberDigest: "e".repeat(64),
+    };
+    if (context.scenario === "resume-scope-version") saved.scope = { ...scope, version: 2 };
+    if (context.scenario === "resume-window-through-drift") saved.windowThrough = "19";
+    return JSON.stringify(saved);
+  },
   async recordPaidChatUploadResult(...args: unknown[]): Promise<void> {
     nativeCalls.push({ method: "recordPaidChatUploadResult", args });
   },
@@ -602,7 +831,7 @@ test("real composition scenario", async () => {
     expectedAccessRevision: context.accessRevision,
     expectedRuleRevision: context.ruleRevision,
     selectionMode: "explicit",
-    expectedAfterSequence: "0",
+    expectedAfterSequence: context.scenario === "resume-nonzero" ? "17" : "0",
   };
   const controller = new AbortController();
   const fetcher = globalThis.fetch;
@@ -619,6 +848,10 @@ test("real composition scenario", async () => {
     if (url.pathname === "/v1/ingest/devices") {
       events.push("http:device");
       await gate("device");
+      if (response.ok) {
+        const registered = await response.clone().json() as { registrationId: string };
+        freshRegistrationId = registered.registrationId;
+      }
     }
     if (url.pathname === "/v1/ingest/source-links") {
       events.push("http:source-link");
@@ -627,6 +860,33 @@ test("real composition scenario", async () => {
         const payload = await response.json() as Record<string, unknown>;
         payload.ownerId = "foreign-owner";
         return Response.json(payload, { status: 200 });
+      }
+      if (response.ok) {
+        const registered = await response.clone().json() as {
+          sourceLinkId: string; ownerConnectionId: string; assignmentId: string;
+          assignmentEpoch: number; accessRevision: number; ruleRevision: number;
+          selectionMode: "all" | "explicit"; chat: typeof context.chat;
+        };
+        freshScope = {
+          version: 1,
+          controlOrigin: context.origin,
+          actorId: context.actorId,
+          installationId: context.installationId,
+          registrationId: freshRegistrationId,
+          sourceLinkId: registered.sourceLinkId,
+          ownerConnectionId: registered.ownerConnectionId,
+          connectionId: context.connectionId,
+          network: "whatsapp",
+          accountId: context.accountId,
+          linkEpoch: "b".repeat(48),
+          groupId: context.groupId,
+          portalId: context.chat.conversationId,
+          accessRevision: registered.accessRevision,
+          ruleRevision: registered.ruleRevision,
+          selectionMode: registered.selectionMode,
+          assignmentId: registered.assignmentId,
+          assignmentEpoch: registered.assignmentEpoch,
+        };
       }
     }
     return response;
@@ -651,10 +911,12 @@ test("real composition scenario", async () => {
   );
   if (
     context.scenario.startsWith("cancel-") ||
-    context.scenario === "timeout-native-link"
+    context.scenario === "timeout-native-link" ||
+    context.scenario === "timeout-pending-list" ||
+    context.scenario === "timeout-saved-read"
   ) {
     await gateStarted.promise;
-    if (context.scenario === "timeout-native-link") {
+    if (context.scenario.startsWith("timeout-")) {
       await new Promise<void>((resolve) => setTimeout(resolve, 30_050));
     } else {
       controller.abort();
@@ -685,6 +947,17 @@ test("real composition scenario", async () => {
     await gateStarted.promise;
     if (context.scenario === "switch-group") current.groupId = "new-group";
     else current.connectionId = "3".repeat(48);
+    gateRelease.resolve();
+    const outcome = await settled;
+    result = outcome.value;
+    error = outcome.rejection;
+    expect(error).toBe("Preparation cancelled");
+  } else if (
+    context.scenario === "switch-pending-list" ||
+    context.scenario === "switch-saved-read"
+  ) {
+    await gateStarted.promise;
+    current.connectionId = "3".repeat(48);
     gateRelease.resolve();
     const outcome = await settled;
     result = outcome.value;
@@ -915,7 +1188,7 @@ test("real composition scenario", async () => {
   if (context.scenario === "group-denied") expect(error).toBe("Group preparation access changed");
 
   writeFileSync(reportPath, JSON.stringify({ error, events, nativeCalls, result }));
-}, context.scenario === "timeout-native-link" ? 40_000 : 15_000);
+}, context.scenario.startsWith("timeout-") ? 40_000 : 15_000);
 `;
 
 async function runWorker(
@@ -1011,7 +1284,11 @@ test("paid-chat preparation composes native lineage and snapshots mutable inputs
       success.nativeCalls.map(
         (call: r<WorkerReport["nativeCalls"][number]>) => call.method,
       ),
-    ).toEqual(["readWhatsAppPreparationLink", "preparePaidChatWindow"]);
+    ).toEqual([
+      "readWhatsAppPreparationLink",
+      "listPendingPaidChatTerminals",
+      "preparePaidChatWindow",
+    ]);
     expect(
       successCalls.map(
         (call: r<HttpObservation>) => `${call.method} ${call.path}`,
@@ -1039,7 +1316,7 @@ test("paid-chat preparation composes native lineage and snapshots mutable inputs
       "2".repeat(48),
       owner.chat.accountId,
     ]);
-    const nativeScope = success.nativeCalls[1]?.args[2] as Record<
+    const nativeScope = success.nativeCalls[2]?.args[2] as Record<
       string,
       unknown
     >;
@@ -1051,7 +1328,7 @@ test("paid-chat preparation composes native lineage and snapshots mutable inputs
       connectionId: "1".repeat(48),
       accountId: owner.chat.accountId,
     });
-    expect(success.nativeCalls[1]?.args[3]).toBe("0");
+    expect(success.nativeCalls[2]?.args[3]).toBe("0");
     expect(success.result).toMatchObject({
       kind: "prepared",
       cursorSequence: "3",
@@ -1080,9 +1357,284 @@ test("paid-chat preparation composes native lineage and snapshots mutable inputs
       owner.chat.accountId,
     ]);
     expect(
-      (mutatedInput.nativeCalls[1]?.args[2] as Record<string, unknown>).groupId,
+      (mutatedInput.nativeCalls[2]?.args[2] as Record<string, unknown>).groupId,
     ).toBe(owner.groupId);
   }));
+
+test(
+  "normal preparation rehydrates the single exact saved upload from a later bounded page",
+  async () =>
+    withFixture(async (app: re<Fixture>) => {
+      const owner = await activeOwner(app);
+      const start = app.requests.length;
+      const resumed = await runWorker(app, owner, "resume-later-page");
+      expect(resumed.error).toBeNull();
+      expect(resumed.result).toMatchObject({
+        kind: "replayed",
+        scopeId: "9",
+        window: {
+          windowId: "17",
+          afterSequence: "17",
+          throughSequence: "18",
+          identityDigest: "a".repeat(64),
+        },
+        continuation: {
+          kind: "blocked",
+          subsetAfter: "17",
+          reason: "pending_receipt",
+          unresolvedReceipts: true,
+        },
+      });
+      const pages = resumed.nativeCalls.filter(
+        (call: r<WorkerReport["nativeCalls"][number]>) =>
+          call.method === "listPendingPaidChatTerminals",
+      );
+      expect(pages).toHaveLength(2);
+      expect(pages[0]?.args[5]).toBe("");
+      expect(pages[0]?.args[6]).toBe(10);
+      expect(pages[1]?.args[5]).toBe((9).toString(16).padStart(64, "0"));
+      expect(pages[1]?.args[6]).toBe(10);
+      expect(
+        resumed.nativeCalls.filter(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "readSavedPaidChatUpload",
+        ),
+      ).toHaveLength(1);
+      const prepared = resumed.nativeCalls.find(
+        (call: r<WorkerReport["nativeCalls"][number]>) =>
+          call.method === "preparePaidChatWindow",
+      );
+      expect(prepared?.args[3]).toBe("17");
+      expect(
+        callsFor(app, start).map((call: r<HttpObservation>) => call.path),
+      ).toEqual(["/v1/me", "/v1/ingest/devices", "/v1/ingest/source-links"]);
+
+      const noPending = await runWorker(app, owner, "resume-none");
+      expect(noPending.error).toBeNull();
+      expect(
+        noPending.nativeCalls.map(
+          (call: r<WorkerReport["nativeCalls"][number]>) => call.method,
+        ),
+      ).toEqual([
+        "readWhatsAppPreparationLink",
+        "listPendingPaidChatTerminals",
+        "preparePaidChatWindow",
+      ]);
+      expect(noPending.nativeCalls[2]?.args[3]).toBe("0");
+
+      const laterCursor = await runWorker(app, owner, "resume-nonzero");
+      expect(laterCursor.error).toBeNull();
+      expect(
+        laterCursor.nativeCalls.map(
+          (call: r<WorkerReport["nativeCalls"][number]>) => call.method,
+        ),
+      ).toEqual(["readWhatsAppPreparationLink", "preparePaidChatWindow"]);
+      expect(laterCursor.nativeCalls[1]?.args[3]).toBe("17");
+
+      const oldGeneration = await runWorker(
+        app,
+        owner,
+        "resume-old-generation",
+      );
+      expect(oldGeneration.error).toBeNull();
+      expect(oldGeneration.result).toMatchObject({ kind: "replayed" });
+      expect(
+        oldGeneration.nativeCalls.some(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "readSavedPaidChatUpload",
+        ),
+      ).toBe(true);
+    }),
+  60_000,
+);
+
+test(
+  "normal preparation refuses ambiguous, unbounded, foreign, and blocked saved uploads",
+  async () =>
+    withFixture(async (app: re<Fixture>) => {
+      const owner = await activeOwner(app);
+      for (const [
+        scenario,
+        expectedError,
+        expectedPageCount,
+        savedReadCount,
+      ] of [
+        ["resume-limit", "Saved preparation selection unavailable", 10, 0],
+        ["resume-ambiguous", "Saved preparation selection unavailable", 1, 0],
+        ["resume-foreign-scope", "Saved preparation scope changed", 1, 1],
+        ["resume-saved-blocked", "Saved preparation source unavailable", 1, 1],
+      ] as const) {
+        const start = app.requests.length;
+        const report = await runWorker(app, owner, scenario);
+        expect(report.error).toBe(expectedError);
+        const pages = report.nativeCalls.filter(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "listPendingPaidChatTerminals",
+        );
+        expect(pages).toHaveLength(expectedPageCount);
+        expect(
+          pages.every(
+            (call: r<WorkerReport["nativeCalls"][number]>) =>
+              call.args[6] === 10,
+          ),
+        ).toBe(true);
+        if (scenario === "resume-limit") {
+          expect(pages[9]?.args[5]).toBe((89).toString(16).padStart(64, "0"));
+          expect(pages[0]?.args[5]).toBe("");
+        }
+        expect(
+          report.nativeCalls.filter(
+            (call: r<WorkerReport["nativeCalls"][number]>) =>
+              call.method === "readSavedPaidChatUpload",
+          ),
+        ).toHaveLength(savedReadCount);
+        expect(
+          report.nativeCalls.some(
+            (call: r<WorkerReport["nativeCalls"][number]>) =>
+              call.method === "preparePaidChatWindow",
+          ),
+        ).toBe(false);
+        expect(
+          callsFor(app, start).map((call: r<HttpObservation>) => call.path),
+        ).toEqual(["/v1/me", "/v1/ingest/devices", "/v1/ingest/source-links"]);
+      }
+    }),
+  60_000,
+);
+
+test(
+  "normal preparation rejects saved scope, window, subset, and replay drift",
+  async () =>
+    withFixture(async (app: re<Fixture>) => {
+      const owner = await activeOwner(app);
+      const fields = [
+        "controlOrigin",
+        "actorId",
+        "installationId",
+        "registrationId",
+        "sourceLinkId",
+        "ownerConnectionId",
+        "connectionId",
+        "network",
+        "accountId",
+        "linkEpoch",
+        "groupId",
+        "portalId",
+        "accessRevision",
+        "ruleRevision",
+        "selectionMode",
+        "assignmentId",
+        "assignmentEpoch",
+        "version",
+      ];
+      const nativeFields = new Set([
+        "controlOrigin",
+        "actorId",
+        "installationId",
+        "registrationId",
+        "sourceLinkId",
+        "ownerConnectionId",
+        "connectionId",
+        "linkEpoch",
+      ]);
+      const schemaFields = new Set(["network", "version"]);
+      const scenarios = [
+        ...fields.map(
+          (field) =>
+            [
+              `resume-scope-${field}`,
+              schemaFields.has(field)
+                ? "Native saved upload result invalid"
+                : nativeFields.has(field)
+                  ? "Native saved upload returned foreign evidence"
+                  : "Saved preparation scope changed",
+              false,
+            ] as const,
+        ),
+        ["resume-window-id-drift", "Saved preparation window changed", true],
+        [
+          "resume-window-after-drift",
+          "Native preparation window mismatch",
+          true,
+        ],
+        [
+          "resume-window-through-drift",
+          "Saved preparation window changed",
+          true,
+        ],
+        [
+          "resume-window-digest-drift",
+          "Saved preparation window changed",
+          true,
+        ],
+        ["resume-subset-drift", "Saved preparation window changed", true],
+        ["resume-continuation-drift", "Saved preparation window changed", true],
+        [
+          "resume-continuation-not-blocked",
+          "Saved preparation window changed",
+          true,
+        ],
+        [
+          "resume-continuation-complete",
+          "Saved preparation window changed",
+          true,
+        ],
+        ["resume-result-prepared", "Saved preparation window changed", true],
+      ] as const;
+      for (const [scenario, expectedError, shouldPrepare] of scenarios) {
+        const report = await runWorker(app, owner, scenario);
+        expect(report.error).toBe(expectedError);
+        const didPrepare = report.nativeCalls.some(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "preparePaidChatWindow",
+        );
+        if (didPrepare !== shouldPrepare)
+          throw new Error(
+            `${scenario}: expected prepare=${shouldPrepare}, got ${didPrepare} (${report.error})`,
+          );
+        expect(
+          report.nativeCalls.some(
+            (call: r<WorkerReport["nativeCalls"][number]>) =>
+              call.method === "readSavedPaidChatUpload",
+          ),
+        ).toBe(true);
+        expect(report.result).toBeNull();
+      }
+    }),
+  120_000,
+);
+
+test(
+  "normal preparation cancellation fences pending lookup and saved read, with its deadline",
+  async () =>
+    withFixture(async (app: re<Fixture>) => {
+      const owner = await activeOwner(app);
+      for (const scenario of [
+        "cancel-pending-list",
+        "cancel-saved-read",
+        "switch-pending-list",
+        "switch-saved-read",
+      ]) {
+        const report = await runWorker(app, owner, scenario);
+        expect(report.error).toBe("Preparation cancelled");
+        expect(
+          report.nativeCalls.some(
+            (call: r<WorkerReport["nativeCalls"][number]>) =>
+              call.method === "preparePaidChatWindow",
+          ),
+        ).toBe(false);
+      }
+      const timedOut = await runWorker(app, owner, "timeout-pending-list");
+      expect(timedOut.error).toBe("Preparation cancelled");
+      expect(
+        timedOut.nativeCalls.some(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "preparePaidChatWindow",
+        ),
+      ).toBe(false);
+    }),
+  45_000,
+);
 
 test("paid-chat preparation restores native continuation across remount and validates its boundary", async () =>
   withFixture(async (app: re<Fixture>) => {
@@ -1111,7 +1663,7 @@ test("paid-chat preparation restores native continuation across remount and vali
         unresolvedReceipts: true,
       },
     });
-    expect(remount.nativeCalls[1]?.args[3]).toBe("0");
+    expect(remount.nativeCalls[2]?.args[3]).toBe("0");
     const firstContinuation = (firstMount.result as { continuation: unknown })
       .continuation;
     expect(remount.result).toMatchObject({
@@ -1168,6 +1720,15 @@ test("saved upload races return their reason before declaration, body, or provid
         upload: { kind: "saved_upload_unresolved", reason },
       });
       const reportValue = report.result as {
+        preparation: {
+          generation: string;
+          scope: {
+            connectionId: string;
+            controlOrigin: string;
+            actorId: string;
+            installationId: string;
+          };
+        };
         evidence: {
           sent: string[];
           fetchPaths: string[];
@@ -1194,6 +1755,59 @@ test("saved upload races return their reason before declaration, body, or provid
       expect(reportValue.evidence.nativeMethods).not.toContain(
         "recordPaidChatTerminal",
       );
+      expect(report.nativeCalls).not.toContainEqual(
+        expect.objectContaining({ method: "recordPaidChatUploadResult" }),
+      );
+      expect(report.nativeCalls).not.toContainEqual(
+        expect.objectContaining({ method: "recordPaidChatTerminal" }),
+      );
+      expect(reportValue.evidence.fetchPaths).not.toContain(
+        "/v1/ingest/terminals/lookup",
+      );
+      if (scenario === "upload-unresolved-pending") {
+        expect(reportValue.evidence.nativeMethods).toEqual([
+          "readWhatsAppPreparationLink",
+          "listPendingPaidChatTerminals",
+          "preparePaidChatWindow",
+          "readWhatsAppPreparationLink",
+          "readPaidChatUpload",
+          "listPendingPaidChatTerminals",
+          "readSavedPaidChatUpload",
+        ]);
+        const pendingList = report.nativeCalls.find(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "listPendingPaidChatTerminals",
+        );
+        expect(pendingList?.args).toEqual([
+          reportValue.preparation.scope.connectionId,
+          reportValue.preparation.generation,
+          reportValue.preparation.scope.controlOrigin,
+          reportValue.preparation.scope.actorId,
+          reportValue.preparation.scope.installationId,
+          "",
+          10,
+        ]);
+        const savedRead = report.nativeCalls.find(
+          (call: r<WorkerReport["nativeCalls"][number]>) =>
+            call.method === "readSavedPaidChatUpload",
+        );
+        expect(savedRead?.args).toEqual([
+          reportValue.preparation.scope.connectionId,
+          reportValue.preparation.generation,
+          reportValue.preparation.scope.controlOrigin,
+          reportValue.preparation.scope.actorId,
+          reportValue.preparation.scope.installationId,
+          "a".repeat(64),
+        ]);
+      } else {
+        expect(reportValue.evidence.nativeMethods).toEqual([
+          "readWhatsAppPreparationLink",
+          "listPendingPaidChatTerminals",
+          "preparePaidChatWindow",
+          "readWhatsAppPreparationLink",
+          "readPaidChatUpload",
+        ]);
+      }
     }
   }));
 

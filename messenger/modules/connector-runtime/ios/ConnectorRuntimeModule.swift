@@ -259,6 +259,15 @@ public class ConnectorRuntimeModule: Module {
       return result
     }
 
+    AsyncFunction("readSavedPaidChatUpload") {
+      (connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, batchId: String) async throws -> String in
+      let runtime = try self.activeRuntime("whatsapp")
+      var nativeError: NSError?
+      let result = runtime.readSavedPaidChatUpload(connectionId, generation: generation, controlOrigin: controlOrigin, actorID: actorId, installationID: installationId, batchID: batchId, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return result
+    }
+
     AsyncFunction("recordPaidChatUploadResult") {
       (connectionId: String, generation: String, scope: String, batchId: String, bodySha256: String, transport: String, result: String) async throws in
       let runtime = try self.activeRuntime("whatsapp")

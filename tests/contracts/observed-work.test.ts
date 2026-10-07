@@ -7,6 +7,9 @@ import {
   MAX_OBSERVED_GROUP_MATERIAL_BYTES,
   MAX_OBSERVED_READ_BYTES,
   MAX_OBSERVED_STEP_BYTES,
+  ContinuedContextVerified,
+  ContinuedKnownWork,
+  ContinuedSuggestionReceipt,
   ObservedAttemptResult,
   ObservedClassificationResult,
   ObservedEffectResult,
@@ -15,6 +18,7 @@ import {
   ObservedPriorHeads,
   ObservedSuggestionAttempt,
   ObservedWorkStep,
+  ObservedContinuationStep,
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
   SealedObservedWork,
@@ -385,6 +389,234 @@ const sealStep = {
     resultDigest: "d".repeat(64),
   },
 };
+const continuationMember = {
+  reservationId: "reservation-current",
+  grantId: "grant-current",
+  socketId: "socket-current",
+  continuationId: "a".repeat(64),
+  batchId: "batch-original",
+  memberIndex: 0,
+  semanticDigest: "b".repeat(64),
+};
+const continuationWork = {
+  ...continuationMember,
+  workKey: "c".repeat(64),
+  leaseId: "lease-current",
+  leaseGeneration: 9,
+  groupId: "group-a",
+  targetChatId: "target-chat-a",
+  classificationReceiptId: "d".repeat(64),
+};
+
+test("continuation work steps use strict saved-work discriminants and required evidence", () => {
+  const contextProof = {
+    grantId: continuationMember.grantId,
+    socketId: continuationMember.socketId,
+    callId: "context-call-a",
+    ordinal: 1,
+    requestDigest: "e".repeat(64),
+    resultDigest: "f".repeat(64),
+  };
+  const validSteps = [
+    {
+      ...continuationMember,
+      kind: "continue_context_proof",
+      context: contextProof,
+      foundRowDigest: "0".repeat(64),
+    },
+    { ...continuationMember, kind: "continue_known_work" },
+    { ...continuationWork, kind: "continue_group_material" },
+    {
+      ...continuationWork,
+      kind: "continue_reserve_suggestion",
+      materialDigest: "1".repeat(64),
+      inputDigest: "2".repeat(64),
+      deadlineAt: "2026-10-07T12:00:00.000Z",
+    },
+    {
+      ...continuationWork,
+      kind: "continue_settle_suggestion",
+      materialDigest: "1".repeat(64),
+      inputDigest: "2".repeat(64),
+      attemptId: "3".repeat(64),
+      resultKind: "ready",
+      usage: {
+        kind: "known",
+        inputTokens: 4,
+        outputTokens: 6,
+        totalTokens: 10,
+      },
+      text: "Synthetic group suggestion.",
+    },
+    {
+      ...continuationWork,
+      kind: "continue_finalize",
+      materialDigest: "1".repeat(64),
+      inputDigest: "2".repeat(64),
+      attemptId: "3".repeat(64),
+    },
+  ];
+  for (const step of validSteps) {
+    expect(ObservedContinuationStep.allows(step)).toBe(true);
+    expect(ObservedWorkStep.allows(step)).toBe(false);
+  }
+
+  expect(
+    ObservedContinuationStep.allows({
+      ...continuationMember,
+      kind: "continue_context_proof",
+      context: contextProof,
+    }),
+  ).toBe(false);
+  expect(
+    ObservedContinuationStep.allows({
+      ...continuationMember,
+      kind: "continue_context_proof",
+      foundRowDigest: "0".repeat(64),
+    }),
+  ).toBe(false);
+  expect(
+    ObservedContinuationStep.allows({
+      ...continuationWork,
+      kind: "continue_reserve_suggestion",
+      inputDigest: "2".repeat(64),
+      deadlineAt: "2026-10-07T12:00:00Z",
+    }),
+  ).toBe(false);
+  expect(
+    ObservedContinuationStep.allows({
+      ...continuationWork,
+      kind: "continue_settle_suggestion",
+      materialDigest: "1".repeat(64),
+      inputDigest: "2".repeat(64),
+      attemptId: "3".repeat(64),
+      resultKind: "ready",
+      usage: { kind: "not_requested" },
+    }),
+  ).toBe(false);
+  expect(
+    ObservedContinuationStep.allows({
+      ...continuationWork,
+      kind: "continue_finalize",
+      materialDigest: "1".repeat(64),
+      inputDigest: "2".repeat(64),
+      attemptId: "3".repeat(64),
+      snapshotId: "must-not-be-client-supplied",
+    }),
+  ).toBe(false);
+
+  for (const ordinaryKind of [
+    "seal",
+    "reserve_extraction",
+    "settle_extraction",
+    "reserve_classification",
+    "settle_classification",
+    "finalize",
+  ]) {
+    expect(
+      ObservedContinuationStep.allows({
+        ...continuationMember,
+        kind: ordinaryKind,
+      }),
+    ).toBe(false);
+  }
+});
+
+test("continuation work step uses the 8192-byte UTF-8 limit", () => {
+  const base = {
+    ...continuationWork,
+    kind: "continue_settle_suggestion",
+    materialDigest: "1".repeat(64),
+    inputDigest: "2".repeat(64),
+    attemptId: "3".repeat(64),
+    resultKind: "ready",
+    usage: {
+      kind: "known",
+      inputTokens: 4,
+      outputTokens: 6,
+      totalTokens: 10,
+    },
+    text: "",
+  };
+  const emptyTextBytes = new TextEncoder().encode(
+    JSON.stringify(base),
+  ).byteLength;
+  const extraBytes = MAX_OBSERVED_STEP_BYTES - emptyTextBytes;
+  const exactStep = {
+    ...base,
+    text: "界".repeat(Math.floor(extraBytes / 3)) + "x".repeat(extraBytes % 3),
+  };
+  expect(exactStep.text.length).toBeLessThanOrEqual(4000);
+  expect(new TextEncoder().encode(JSON.stringify(exactStep)).byteLength).toBe(
+    MAX_OBSERVED_STEP_BYTES,
+  );
+  expect(ObservedContinuationStep.allows(exactStep)).toBe(true);
+  expect(
+    ObservedContinuationStep.allows({
+      ...exactStep,
+      text: `${exactStep.text}x`,
+    }),
+  ).toBe(false);
+});
+
+test("continuation result variants remain compact and strict", () => {
+  const contextVerified = {
+    kind: "context_verified",
+    continuationId: continuationMember.continuationId,
+    proofDigest: "a".repeat(64),
+  };
+  const sealed = {
+    kind: "new_sealed",
+    workKey: continuationWork.workKey,
+    snapshotId: "b".repeat(64),
+    sourceRefId: "source-a",
+    semanticDigest: continuationMember.semanticDigest,
+    parentGeneration: 1,
+    originalMessageAtExact: "2026-10-07T11:00:00.000000001Z",
+    occurredAt: "2026-10-07T11:00:00.000Z",
+    sourceStartAt: "2026-10-07T10:00:00.000Z",
+    sourceEndAt: "2026-10-07T12:00:00.000Z",
+    fundingClaimId: "c".repeat(64),
+  };
+  const knownWork = {
+    kind: "known_work",
+    continuationId: continuationMember.continuationId,
+    sealed,
+    classification: {
+      kind: "classified",
+      receiptId: "d".repeat(64),
+      effectiveReplyable: true,
+    },
+  };
+  const suggestionReceipt = {
+    kind: "group_receipt",
+    receiptId: "e".repeat(64),
+    attemptId: "f".repeat(64),
+    disposition: "published",
+    resultDigest: "0".repeat(64),
+  };
+
+  for (const [schema, result] of [
+    [ContinuedContextVerified, contextVerified],
+    [ContinuedKnownWork, knownWork],
+    [ContinuedSuggestionReceipt, suggestionReceipt],
+  ] as const) {
+    expect(schema.allows(result)).toBe(true);
+    expect(
+      new TextEncoder().encode(JSON.stringify(result)).byteLength,
+    ).toBeLessThanOrEqual(MAX_OBSERVED_READ_BYTES);
+    expect(schema.allows({ ...result, extra: true })).toBe(false);
+  }
+  expect(
+    ContinuedKnownWork.allows({ ...knownWork, classification: undefined }),
+  ).toBe(false);
+  expect(
+    ContinuedSuggestionReceipt.allows({
+      ...suggestionReceipt,
+      disposition: "failed",
+    }),
+  ).toBe(false);
+});
 
 test("observed-work step union accepts its exact variants and rejects untagged data", () => {
   const deadlineAt = "2026-10-03T01:02:03.123Z";

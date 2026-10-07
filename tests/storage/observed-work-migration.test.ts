@@ -292,7 +292,7 @@ test("tenant 013 installs the exported physical schema, dispositions and composi
     }>`SELECT name FROM kysely_migration ORDER BY name`.execute(db)
   ).rows.map((row: r<{ name: string }>) => row.name);
   expect(migrationNames).toContain("013-observed-work-receipts");
-  expect(migrationNames.at(-1)).toBe("015-ingest-fence-terminals");
+  expect(migrationNames.at(-1)).toBe("016-admitted-upload-continuations");
 
   await seedReceivedMember(db);
   const snapshotId = "3".repeat(64);

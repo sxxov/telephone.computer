@@ -74,6 +74,138 @@ type paidUploadEnvelope struct {
 	Reason               string                           `json:"reason,omitempty"`
 }
 
+type savedPaidUploadEnvelope struct {
+	Version              int                                   `json:"version"`
+	Kind                 string                                `json:"kind"`
+	ConnectionID         string                                `json:"connectionId"`
+	Generation           string                                `json:"generation"`
+	BatchID              string                                `json:"batchId"`
+	Reason               string                                `json:"reason,omitempty"`
+	OriginalGeneration   string                                `json:"originalGeneration,omitempty"`
+	OriginalTransport    *localmatrix.SavedPaidUploadTransport `json:"originalTransport,omitempty"`
+	Scope                *localmatrix.PaidPreparationScope     `json:"scope,omitempty"`
+	ScopeID              string                                `json:"scopeId,omitempty"`
+	WindowID             string                                `json:"windowId,omitempty"`
+	WindowAfter          string                                `json:"windowAfter,omitempty"`
+	WindowThrough        string                                `json:"windowThrough,omitempty"`
+	WindowIdentityDigest string                                `json:"windowIdentityDigest,omitempty"`
+	SubsetAfter          string                                `json:"subsetAfter,omitempty"`
+	SubsetThrough        string                                `json:"subsetThrough,omitempty"`
+	EncoderVersion       int                                   `json:"encoderVersion,omitempty"`
+	BodyJSON             string                                `json:"bodyJson,omitempty"`
+	BodySHA256           string                                `json:"bodySha256,omitempty"`
+	BodyBytes            int64                                 `json:"bodyBytes,omitempty"`
+	ObservationCount     int64                                 `json:"observationCount,omitempty"`
+	Lookup               *localmatrix.PaidChatTerminalLookup   `json:"lookup,omitempty"`
+	LookupDigest         string                                `json:"lookupDigest,omitempty"`
+	BindingDigest        string                                `json:"bindingDigest,omitempty"`
+	MemberDigest         string                                `json:"memberDigest,omitempty"`
+}
+
+func (runtime *Runtime) ReadSavedPaidChatUpload(connectionID, generation, controlOrigin, actorID, installationID, batchID string) (string, error) {
+	if len(controlOrigin) > 512 || len(actorID) > 1024 || len(installationID) > 1024 || len(batchID) != 64 ||
+		!utf8.ValidString(controlOrigin) || !utf8.ValidString(actorID) || !utf8.ValidString(installationID) {
+		return "", errors.New("invalid saved upload identity")
+	}
+	if !runtime.uploadMu.TryLock() {
+		return "", errors.New("paid upload is busy")
+	}
+	defer runtime.uploadMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	runtime.mu.Lock()
+	if runtime.closed || runtime.network != "whatsapp" || connectionID != runtime.connectionID || generation != runtime.generation {
+		runtime.mu.Unlock()
+		return "", errors.New("local connector changed")
+	}
+	var account sql.NullString
+	err := runtime.db.QueryRowContext(ctx, `SELECT CASE WHEN typeof(scope.account_id)='text' AND length(CAST(scope.account_id AS BLOB)) BETWEEN 1 AND 256 THEN scope.account_id END
+ FROM local_paid_upload_batch AS batch JOIN local_paid_prep_scope AS scope ON scope.scope_id=batch.scope_id
+ WHERE batch.batch_id=? AND scope.control_origin=? AND scope.actor_id=? AND scope.installation_id=? AND scope.local_connection_id=?`,
+		batchID, controlOrigin, actorID, installationID, connectionID).Scan(&account)
+	if err != nil || !account.Valid {
+		runtime.mu.Unlock()
+		return "", errors.New("saved upload identity unavailable")
+	}
+	capture, err := runtime.preparationCapture(connectionID, generation, account.String)
+	runtime.mu.Unlock()
+	if err != nil {
+		encoded, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_unavailable"})
+		return string(encoded), encodeErr
+	}
+	// A current invocation capability and a fresh source IQ authorize the read;
+	// neither replaces the generation persisted in the original upload body.
+	if _, err = capture.inner.TryFetchPrivacySettings(ctx, true); err != nil || ctx.Err() != nil {
+		encoded, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_unavailable"})
+		return string(encoded), encodeErr
+	}
+	runtime.mu.Lock()
+	defer runtime.mu.Unlock()
+	current, err := runtime.preparationCapture(connectionID, generation, account.String)
+	if err != nil || current != capture || ctx.Err() != nil {
+		encoded, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_changed"})
+		return string(encoded), encodeErr
+	}
+	runtime.whatsAppSource.mu.RLock()
+	defer runtime.whatsAppSource.mu.RUnlock()
+	if !runtime.whatsAppSource.current(capture) {
+		encoded, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_changed"})
+		return string(encoded), encodeErr
+	}
+	txn, err := runtime.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", errors.New("paid upload storage unavailable")
+	}
+	defer txn.Rollback()
+	if err = verifyPaidUploadLogin(ctx, txn, capture); err != nil {
+		encoded, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_changed"})
+		return string(encoded), encodeErr
+	}
+	saved, err := runtime.store.ReadSavedPaidChatUpload(ctx, txn, controlOrigin, actorID, installationID, batchID)
+	if err != nil {
+		return "", errors.New("saved upload snapshot unavailable")
+	}
+	envelope := savedPaidUploadEnvelope{Version: 1, Kind: saved.Kind, ConnectionID: connectionID, Generation: generation, BatchID: batchID, Reason: saved.Reason}
+	if saved.Kind == "saved_ready" && saved.Scope.AccountID != capture.accountID {
+		envelope.Kind, envelope.Reason = "saved_blocked", "source_changed"
+		saved.Kind = "saved_blocked"
+	}
+	if saved.Kind == "saved_ready" {
+		upload := saved.Upload
+		envelope.OriginalGeneration, envelope.OriginalTransport, envelope.Scope = saved.OriginalGeneration, &saved.OriginalTransport, &saved.Scope
+		envelope.ScopeID, envelope.WindowID = strconv.FormatInt(upload.ScopeID, 10), strconv.FormatInt(upload.Window.ID, 10)
+		envelope.WindowAfter, envelope.WindowThrough = strconv.FormatInt(upload.Window.AfterSequence, 10), strconv.FormatInt(upload.Window.ThroughSequence, 10)
+		envelope.WindowIdentityDigest = upload.Window.IdentityDigest
+		envelope.SubsetAfter, envelope.SubsetThrough = strconv.FormatInt(upload.SubsetAfter, 10), strconv.FormatInt(upload.SubsetThrough, 10)
+		envelope.EncoderVersion, envelope.BodyJSON, envelope.BodySHA256 = upload.EncoderVersion, upload.BodyJSON, upload.BodySHA256
+		envelope.BodyBytes, envelope.ObservationCount = upload.BodyBytes, upload.ObservationCount
+		envelope.Lookup, envelope.LookupDigest, envelope.BindingDigest, envelope.MemberDigest = &saved.Lookup, saved.LookupDigest, saved.BindingDigest, saved.MemberDigest
+	}
+	encoded, err := json.Marshal(envelope)
+	if err != nil || len(encoded) > 3*localmatrix.MaxPaidUploadBytes {
+		return "", errors.New("saved upload envelope exceeds limit")
+	}
+	if ctx.Err() != nil || !runtime.whatsAppSource.current(capture) {
+		blocked, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_changed"})
+		return string(blocked), encodeErr
+	}
+	if err = txn.Commit(); err != nil {
+		return "", errors.New("saved upload read failed")
+	}
+	if ctx.Err() != nil || !runtime.whatsAppSource.current(capture) {
+		blocked, encodeErr := json.Marshal(savedPaidUploadEnvelope{Version: 1, Kind: "saved_blocked", ConnectionID: connectionID,
+			Generation: generation, BatchID: batchID, Reason: "source_changed"})
+		return string(blocked), encodeErr
+	}
+	return string(encoded), nil
+}
+
 func (runtime *Runtime) ReadPaidChatUpload(connectionID, generation, encodedScope, windowID, subsetAfter, encodedTransport string) (string, error) {
 	scope, err := decodePreparationScope(encodedScope)
 	if err != nil {

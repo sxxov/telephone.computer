@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -48,16 +49,19 @@ import {
   AdmitFirstOriginal,
   RecordReceivedManifest,
   IngestServerFrame,
+  IngestSocketGrant,
   StageAdmission,
   StageDeclaration,
 } from "@telephone/contracts/ingest";
 import {
   Migrator,
+  sql,
   type Kysely,
   type KyselyPlugin,
   type Migration,
   type PluginTransformQueryArgs,
   type PluginTransformResultArgs,
+  type Transaction,
 } from "kysely";
 
 import {
@@ -102,7 +106,18 @@ import type {
   TursoDatabase,
   TursoProvider,
 } from "../../packages/control/src/turso.js";
-import { createLocalIngestWorkerLifecycle } from "../fixtures/ingest-local-lifecycle.js";
+import {
+  createLocalIngestWorkerLifecycle,
+  type PlannedLocalWorkerCreatedCandidate,
+} from "../fixtures/ingest-local-lifecycle.js";
+import { startPlannedLocalUpgradeParent } from "../fixtures/planned-local-upgrade-parent.js";
+import { startPlannedLocalUpgradeCoordinatorProcess } from "../fixtures/planned-local-upgrade-coordinator.js";
+import {
+  createPlannedLocalSlotUpgradeCoordinator,
+  plannedLocalEvidenceSha256,
+  readPlannedLocalBatchEvidence,
+  type PlannedLocalUpgradeHandoff,
+} from "../fixtures/planned-local-slot-upgrade.js";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";
@@ -133,7 +148,6 @@ const providerDatabase = {
   id: "integration-provider-db",
   hostname: "ingest-integration.turso.io",
 };
-const credential = deriveIngestWorkerCredential(rpcSecret, resource);
 const tenantMigrations: Record<string, Migration> = {
   "001_foundation": tenantFoundation,
   "002_tenant_identity": tenantIdentityMigration,
@@ -175,6 +189,12 @@ interface Fixture {
   directory: string;
   controlOrigin: string;
   workerOrigin: string;
+  controlTlsCertPath: string;
+  controlTlsKeyPath: string;
+  workerTlsCertPath: string;
+  workerTlsKeyPath: string;
+  controlTlsLeafDerSha256: string;
+  workerTlsLeafDerSha256: string;
   credential: string;
   ca: string;
   controlRPCPaths: string[];
@@ -187,6 +207,7 @@ interface Fixture {
   observedWorkResponseCancellationKinds: string[];
   scope: TestScope;
   secondCookie: string;
+  secondSessionId: string;
   handle(request: r<Request>): Promise<Response>;
   request(url: string, options: re<RequestInit>): Promise<Response>;
   issueTicket(
@@ -200,6 +221,10 @@ interface Fixture {
 
 interface FixtureOptions {
   actualChildLifecycle?: boolean;
+  skipWorkerStartup?: boolean;
+  separateTlsLeaves?: boolean;
+  resourceGeneration?: number;
+  beforeObservedWorkRequest?: (kind: string) => Promise<Response | undefined>;
   beforeControlRPC?: (path: string) => Promise<void>;
   beforeControlRequest?: (path: string) => Promise<void>;
   beforeTerminalLookup?: () => Promise<void>;
@@ -248,6 +273,12 @@ const owners: Kysely<TenantSchema>[] = [];
 const services: IngestReservationService[] = [];
 const workers: Array<{ close(): Promise<void> }> = [];
 const localLifecycleOwners: Array<
+  ReturnType<typeof createLocalIngestWorkerLifecycle>
+> = [];
+const plannedUpgradeParents: Array<
+  Awaited<ReturnType<typeof startPlannedLocalUpgradeParent>>
+> = [];
+const plannedUpgradeSuccessorOwners: Array<
   ReturnType<typeof createLocalIngestWorkerLifecycle>
 > = [];
 const controlServers: Array<{ stop(closeActive?: boolean): void }> = [];
@@ -306,6 +337,8 @@ afterEach(async () => {
   for (const worker of workers) await worker.close();
   for (const owner of localLifecycleOwners) await owner.close();
   for (const service of services) await service.close();
+  for (const parent of plannedUpgradeParents) await parent.close();
+  for (const owner of plannedUpgradeSuccessorOwners) await owner.close();
   for (const server of controlServers) server.stop(true);
   for (const db of owners) await db.destroy();
   for (const db of controls) await db.destroy();
@@ -313,6 +346,8 @@ afterEach(async () => {
     rmSync(directory, { recursive: true, force: true });
   workers.length = 0;
   localLifecycleOwners.length = 0;
+  plannedUpgradeParents.length = 0;
+  plannedUpgradeSuccessorOwners.length = 0;
   services.length = 0;
   controlServers.length = 0;
   owners.length = 0;
@@ -460,6 +495,15 @@ async function closeSocket(client: r<SocketClient>): Promise<void> {
 }
 
 async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
+  const workerResource = IngestResource.assert({
+    ...resource,
+    resourceGeneration:
+      options.resourceGeneration ?? resource.resourceGeneration,
+  });
+  const workerCredential = deriveIngestWorkerCredential(
+    rpcSecret,
+    workerResource,
+  );
   const directory = mkdtempSync(join("/private/tmp", "telephone-staging-wss-"));
   directories.push(directory);
   const tlsDirectory = join(directory, "tls");
@@ -468,24 +512,114 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   mkdirSync(scratchDirectory);
   const tlsCertPath = join(tlsDirectory, "server.pem");
   const tlsKeyPath = join(tlsDirectory, "server-key.pem");
-  execFileSync("openssl", [
-    "req",
-    "-x509",
-    "-newkey",
-    "rsa:2048",
-    "-nodes",
-    "-days",
-    "1",
-    "-keyout",
-    tlsKeyPath,
-    "-out",
-    tlsCertPath,
-    "-subj",
-    "/CN=localhost",
-    "-addext",
-    "subjectAltName=DNS:localhost,IP:127.0.0.1",
-  ]);
-  const ca = readFileSync(tlsCertPath, "utf8");
+  const workerTlsCertPath = options.separateTlsLeaves
+    ? join(tlsDirectory, "worker.pem")
+    : tlsCertPath;
+  const workerTlsKeyPath = options.separateTlsLeaves
+    ? join(tlsDirectory, "worker-key.pem")
+    : tlsKeyPath;
+  const caCertPath = options.separateTlsLeaves
+    ? join(tlsDirectory, "ca.pem")
+    : tlsCertPath;
+  if (options.separateTlsLeaves) {
+    const caKeyPath = join(tlsDirectory, "ca-key.pem");
+    execFileSync("openssl", [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-keyout",
+      caKeyPath,
+      "-out",
+      caCertPath,
+      "-subj",
+      "/CN=telephone-local-test-ca",
+      "-addext",
+      "basicConstraints=critical,CA:TRUE",
+      "-addext",
+      "keyUsage=critical,keyCertSign,cRLSign",
+    ]);
+    for (const leaf of [
+      {
+        name: "control",
+        commonName: "localhost",
+        san: "DNS:localhost,IP:127.0.0.1",
+        keyPath: tlsKeyPath,
+        certPath: tlsCertPath,
+      },
+      {
+        name: "worker",
+        commonName: "127.0.0.1",
+        san: "IP:127.0.0.1",
+        keyPath: workerTlsKeyPath,
+        certPath: workerTlsCertPath,
+      },
+    ]) {
+      const requestPath = join(tlsDirectory, `${leaf.name}.csr`);
+      const extensionsPath = join(tlsDirectory, `${leaf.name}-extensions.cnf`);
+      const serialPath = join(tlsDirectory, `${leaf.name}.srl`);
+      writeFileSync(
+        extensionsPath,
+        `subjectAltName=${leaf.san}\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n`,
+        { mode: 0o600 },
+      );
+      execFileSync("openssl", [
+        "req",
+        "-new",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        leaf.keyPath,
+        "-out",
+        requestPath,
+        "-subj",
+        `/CN=${leaf.commonName}`,
+      ]);
+      execFileSync("openssl", [
+        "x509",
+        "-req",
+        "-in",
+        requestPath,
+        "-CA",
+        caCertPath,
+        "-CAkey",
+        caKeyPath,
+        "-CAcreateserial",
+        "-CAserial",
+        serialPath,
+        "-out",
+        leaf.certPath,
+        "-days",
+        "1",
+        "-sha256",
+        "-extfile",
+        extensionsPath,
+      ]);
+    }
+  } else {
+    execFileSync("openssl", [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-keyout",
+      tlsKeyPath,
+      "-out",
+      tlsCertPath,
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost,IP:127.0.0.1",
+    ]);
+  }
+  const ca = readFileSync(caCertPath, "utf8");
   const controlPort = await freePort();
   const workerPort = await freePort();
   const controlOrigin = `https://localhost:${controlPort}`;
@@ -505,19 +639,19 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   await migrateControl(control);
 
   const config = readIngestConfig({
-    INGEST_SLOT_ID: resource.slotId,
+    INGEST_SLOT_ID: workerResource.slotId,
     INGEST_BIND_HOST: "127.0.0.1",
-    INGEST_WORKER_ID: resource.workerId,
-    FLY_MACHINE_ID: resource.machineId,
-    INGEST_VOLUME_ID: resource.volumeId,
-    INGEST_RESOURCE_GENERATION: String(resource.resourceGeneration),
-    INGEST_WORKER_CREDENTIAL: credential,
+    INGEST_WORKER_ID: workerResource.workerId,
+    FLY_MACHINE_ID: workerResource.machineId,
+    INGEST_VOLUME_ID: workerResource.volumeId,
+    INGEST_RESOURCE_GENERATION: String(workerResource.resourceGeneration),
+    INGEST_WORKER_CREDENTIAL: workerCredential,
     INGEST_CONTROL_ORIGIN: controlOrigin,
     INGEST_ORIGIN: workerOrigin,
     INGEST_WSS_PATH: "/upload",
     INGEST_SCRATCH_DIRECTORY: scratchDirectory,
-    INGEST_TLS_CERT_PATH: tlsCertPath,
-    INGEST_TLS_KEY_PATH: tlsKeyPath,
+    INGEST_TLS_CERT_PATH: workerTlsCertPath,
+    INGEST_TLS_KEY_PATH: workerTlsKeyPath,
     OPENAI_API_KEY: "synthetic-observed-work-provider-key",
     PORT: String(workerPort),
   });
@@ -577,7 +711,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   let localLifecycle: ReturnType<
     typeof createLocalIngestWorkerLifecycle
   > | null = null;
-  if (options.actualChildLifecycle === true) {
+  if (options.actualChildLifecycle === true && !options.skipWorkerStartup) {
     const modelCallsPath = join(directory, "synthetic-model-call-count.txt");
     writeFileSync(modelCallsPath, "0", { mode: 0o600 });
     localLifecycle = createLocalIngestWorkerLifecycle({
@@ -588,13 +722,13 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
       modelCallsPath,
       oldWorkerOrigin: workerOrigin,
       rootDirectory: directory,
-      tlsCertPath,
-      tlsKeyPath,
+      tlsCertPath: workerTlsCertPath,
+      tlsKeyPath: workerTlsKeyPath,
       wssPath: "/upload",
     });
     localLifecycleOwners.push(localLifecycle);
-    await localLifecycle.startOldWorker(resource);
-  } else {
+    await localLifecycle.startOldWorker(workerResource);
+  } else if (!options.skipWorkerStartup) {
     worker = createIngestServer(
       config,
       async (url: string, init: re<RequestInit>) => {
@@ -967,22 +1101,36 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   await control
     .insertInto("ingest_worker_slots")
     .values({
-      id: resource.slotId,
-      worker_id: resource.workerId,
-      machine_id: resource.machineId,
-      volume_id: resource.volumeId,
-      resource_generation: resource.resourceGeneration,
+      id: workerResource.slotId,
+      worker_id: workerResource.workerId,
+      machine_id: workerResource.machineId,
+      volume_id: workerResource.volumeId,
+      resource_generation: workerResource.resourceGeneration,
       worker_origin: workerOrigin,
       wss_path: "/upload",
       lifecycle_authority_id: "synthetic-test-lifecycle-authority",
       clean_receipt_id: "synthetic-test-clean-resource-receipt",
       verified_at: new Date().toISOString(),
-      credential_digest: ingestWorkerCredentialDigest(credential),
+      credential_digest: ingestWorkerCredentialDigest(workerCredential),
       state: "available",
     })
     .execute();
   let route = createControlHandler(auth, control, groups, service);
   const handle = async (request: r<Request>): Promise<Response> => {
+    if (new URL(request.url).pathname === "/internal/ingest/observed-work") {
+      const body: unknown = await request.clone().json();
+      if (
+        typeof body === "object" &&
+        body !== null &&
+        "kind" in body &&
+        typeof body.kind === "string"
+      ) {
+        const intercepted = await options.beforeObservedWorkRequest?.(
+          body.kind,
+        );
+        if (intercepted !== undefined) return intercepted;
+      }
+    }
     const response = await route(request);
     if (new URL(request.url).pathname === "/v1/ingest/terminals/lookup")
       await options.beforeTerminalLookup?.();
@@ -1019,13 +1167,28 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     const body = (await response.json()) as { ticket: string; grantId: string };
     return body;
   };
+  const secondCookie = await signIn(ownerEmail);
+  const secondSession = await auth.api.getSession({
+    headers: new Headers({ cookie: secondCookie }),
+  });
+  if (secondSession === null) throw new Error("Second owner session missing");
   return {
     control,
     owner,
     directory,
     controlOrigin,
     workerOrigin,
-    credential,
+    controlTlsCertPath: tlsCertPath,
+    controlTlsKeyPath: tlsKeyPath,
+    workerTlsCertPath,
+    workerTlsKeyPath,
+    controlTlsLeafDerSha256: createHash("sha256")
+      .update(new X509Certificate(readFileSync(tlsCertPath)).raw)
+      .digest("hex"),
+    workerTlsLeafDerSha256: createHash("sha256")
+      .update(new X509Certificate(readFileSync(workerTlsCertPath)).raw)
+      .digest("hex"),
+    credential: workerCredential,
     ca,
     controlRPCPaths,
     receivedMetadataByteLengths,
@@ -1036,7 +1199,8 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     providerSuggestionRequestDigests,
     observedWorkResponseCancellationKinds,
     scope,
-    secondCookie: await signIn(ownerEmail),
+    secondCookie,
+    secondSessionId: secondSession.session.id,
     handle,
     request,
     issueTicket,
@@ -1226,7 +1390,7 @@ async function runUploadBuilder(
   };
   const goEnvironment = {
     ...process.env,
-    GOCACHE: "/private/tmp/telephone-gocache",
+    GOCACHE: "/private/tmp/telephone-go-cache",
     GOPATH: "/private/tmp/telephone-gopath",
     GOTOOLCHAIN: "local",
     GOPROXY: "off",
@@ -1331,6 +1495,79 @@ async function runUploadBuilder(
     if (options.databasePath !== undefined)
       rmSync(directory, { recursive: true, force: true });
   }
+}
+
+async function prepareKnownUnresolvedUpload(
+  app: re<Fixture>,
+): Promise<{ batchId: string; bodySha256: string; report: BuilderReport }> {
+  const report = await runUploadBuilder(app, "lost-terminal-ack");
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "received",
+    subsetThrough: "1",
+  });
+  expect(
+    Number(
+      readFileSync(
+        join(app.directory, "synthetic-model-call-count.txt"),
+        "utf8",
+      ),
+    ),
+  ).toBe(2);
+  const uploadResult = report.results[0];
+  if (
+    typeof uploadResult !== "object" ||
+    uploadResult === null ||
+    !("kind" in uploadResult) ||
+    uploadResult.kind !== "received" ||
+    !("batchId" in uploadResult) ||
+    typeof uploadResult.batchId !== "string" ||
+    !("bodySha256" in uploadResult) ||
+    typeof uploadResult.bodySha256 !== "string"
+  )
+    throw new Error("Unresolved upload identity is missing");
+  expect(
+    report.nativeCalls.some(
+      (call: r<BuilderReport["nativeCalls"][number]>) =>
+        call.method === "recordPaidChatTerminal",
+    ),
+  ).toBe(false);
+  expect(
+    await app.control
+      .selectFrom("batch_terminal_acceptances")
+      .select(["acceptance_id"])
+      .where("batch_id", "=", uploadResult.batchId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await app.owner
+      .selectFrom("extraction_attempts")
+      .select(["state"])
+      .execute(),
+  ).toEqual([{ state: "known" }]);
+  expect(
+    await app.owner
+      .selectFrom("classification_attempts")
+      .select(["state"])
+      .execute(),
+  ).toEqual([{ state: "known" }]);
+  expect(
+    await app.owner
+      .selectFrom("classification_receipts")
+      .select(["replyable"])
+      .execute(),
+  ).toEqual([{ replyable: 1 }]);
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select(["attempt_id"])
+      .execute(),
+  ).toEqual([]);
+  return {
+    batchId: uploadResult.batchId,
+    bodySha256: uploadResult.bodySha256,
+    report,
+  };
 }
 
 interface ContextResponderReady {
@@ -1717,6 +1954,7 @@ function runGoStoreFixture(
 
 const builderProgram = String.raw`
 import { mock, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -1872,6 +2110,26 @@ const native = {
     events.push("native:pending-terminals:" + items.length);
     return JSON.stringify(items);
   },
+  async readSavedPaidChatUpload(connectionId, generation, controlOrigin, actorId, installationId, batchId) {
+    writeFileSync(context.goRequestPath, JSON.stringify({
+      mode: "saved_upload", path: context.goDatabasePath,
+      controlOrigin, actorId, installationId, batchId, generation,
+    }));
+    execFileSync(context.goTestBinary, ["-test.run", "^TestObservedWorkPathFixture$", "-test.count=1"], {
+      cwd: process.env.UPLOAD_GO_CWD,
+      env: { ...JSON.parse(process.env.UPLOAD_GO_ENV), OBSERVED_WORK_FIXTURE_REQUEST: context.goRequestPath },
+      stdio: "pipe",
+      timeout: 5_000,
+    });
+    const output = JSON.parse(readFileSync(context.goRequestPath + ".result", "utf8"));
+    events.push("native:saved-upload:" + (output.saved?.kind ?? output.kind));
+    if (output.saved === undefined)
+      return JSON.stringify({
+        version: 1, kind: output.kind, connectionId, generation, batchId,
+        reason: output.reason,
+      });
+    return JSON.stringify(output.saved);
+  },
   async recordPaidChatTerminal(connectionId, generation, origin, actorId, installationId, encodedLookup, encodedTerminal) {
     const lookup = JSON.parse(encodedLookup);
     const terminal = JSON.parse(encodedTerminal);
@@ -1995,7 +2253,7 @@ class NativeWebSocketTestAdapter {
       const frame = JSON.parse(value);
       events.push("client:" + frame.kind + (frame.operationId ? ":" + frame.operationId : "") +
         (frame.batchId ? ":" + frame.batchId : ""));
-    } else events.push("client:binary");
+    } else events.push("client:binary:" + createHash("sha256").update(Buffer.from(value)).digest("hex") + ":" + Buffer.from(value).byteLength);
     this.#socket.send(value);
   }
   close() { this.#socket.close(); }
@@ -2376,6 +2634,1282 @@ test("accepted terminal survives actual child replacement, service reopen, and s
   expect(existsSync(publishedDirectories[0]!)).toBe(false);
   expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(acceptedModelCalls);
 }, 120_000);
+
+test("keeps known replyability before suggestion reservation for an unresolved upload", async () => {
+  const interceptedKinds: string[] = [];
+  const app = await fixture({
+    actualChildLifecycle: true,
+    beforeObservedWorkRequest: async (kind) => {
+      if (kind !== "group_material" || interceptedKinds.length !== 0)
+        return undefined;
+      interceptedKinds.push(kind);
+      return Response.json({ kind: "pending" });
+    },
+  });
+  await prepareKnownUnresolvedUpload(app);
+  expect(interceptedKinds).toEqual(["group_material"]);
+}, 120_000);
+
+test("continues the exact saved upload after clean replacement and acknowledges its original terminal", async () => {
+  const groupMaterialRequests: string[] = [];
+  const app = await fixture({
+    actualChildLifecycle: true,
+    beforeObservedWorkRequest: async (kind) => {
+      if (kind === "group_material") {
+        groupMaterialRequests.push(kind);
+        return groupMaterialRequests.length === 1
+          ? Response.json({ kind: "pending" })
+          : undefined;
+      }
+      if (kind.startsWith("continue_")) groupMaterialRequests.push(kind);
+      return undefined;
+    },
+  });
+  const unresolved = await prepareKnownUnresolvedUpload(app);
+  expect(groupMaterialRequests).toEqual(["group_material"]);
+  const initialUploadEvent = unresolved.report.events.find((event: r<string>) =>
+    event.startsWith("native:upload-result:"),
+  );
+  if (initialUploadEvent === undefined)
+    throw new Error("Original native upload body is missing");
+  const initialUpload = JSON.parse(
+    initialUploadEvent.slice("native:upload-result:".length),
+  ) as {
+    batchId: string;
+    bodyJson: string;
+    bodySha256: string;
+    bodyBytes: number;
+    windowId: string;
+    windowIdentityDigest: string;
+    subsetAfter: string;
+    subsetThrough: string;
+  };
+  const extractionAttemptsBefore = await app.owner
+    .selectFrom("extraction_attempts")
+    .selectAll()
+    .execute();
+  const classificationAttemptsBefore = await app.owner
+    .selectFrom("classification_attempts")
+    .selectAll()
+    .execute();
+  const savedRead = runGoStoreFixture(unresolved.report, {
+    mode: "saved_upload",
+    path: unresolved.report.databasePath,
+    controlOrigin: app.controlOrigin,
+    actorId: app.scope.actorId,
+    installationId: app.scope.installationId,
+    batchId: unresolved.batchId,
+    generation: app.scope.connectionGeneration,
+  }) as {
+    evidenceBoundary: string;
+    currentGeneration: string;
+    saved: {
+      kind: string;
+      batchId: string;
+      bodyJson: string;
+      bodySha256: string;
+      bodyBytes: number;
+      windowId: string;
+      windowIdentityDigest: string;
+      subsetAfter: string;
+      subsetThrough: string;
+      originalGeneration: string;
+      memberDigest: string;
+      originalTransport: {
+        reservationId: string;
+        workerFence: number;
+      };
+      lookup: { batchId: string; bodySha256: string };
+    };
+  };
+  expect(savedRead.evidenceBoundary).toBe("offline_store");
+  expect(savedRead.currentGeneration).toBe(app.scope.connectionGeneration);
+  expect(savedRead.saved).toMatchObject({
+    kind: "saved_ready",
+    batchId: unresolved.batchId,
+    bodySha256: unresolved.bodySha256,
+    subsetAfter: "0",
+    subsetThrough: "1",
+    lookup: {
+      batchId: unresolved.batchId,
+      bodySha256: unresolved.bodySha256,
+    },
+  });
+  expect(savedRead.saved.bodyJson).toBe(initialUpload.bodyJson);
+  expect(savedRead.saved.bodySha256).toBe(initialUpload.bodySha256);
+  expect(savedRead.saved.bodyBytes).toBe(initialUpload.bodyBytes);
+  expect(savedRead.saved.windowId).toBe(initialUpload.windowId);
+  expect(savedRead.saved.windowIdentityDigest).toBe(
+    initialUpload.windowIdentityDigest,
+  );
+  expect(savedRead.saved.subsetAfter).toBe(initialUpload.subsetAfter);
+  expect(savedRead.saved.subsetThrough).toBe(initialUpload.subsetThrough);
+  expect(savedRead.saved.memberDigest).toMatch(/^[0-9a-f]{64}$/);
+  const savedBody = JSON.parse(savedRead.saved.bodyJson) as {
+    version: number;
+    connectionGeneration: string;
+    observations: unknown[];
+  };
+  expect(savedBody.version).toBe(2);
+  expect(savedBody.connectionGeneration).toBe(
+    savedRead.saved.originalGeneration,
+  );
+  expect(savedBody.observations).toHaveLength(1);
+  expect(Buffer.byteLength(savedRead.saved.bodyJson)).toBe(
+    savedRead.saved.bodyBytes,
+  );
+
+  const lifecycleOwner = app.localLifecycle;
+  if (lifecycleOwner === null)
+    throw new Error("Actual child lifecycle owner is missing");
+  const oldDirectories = lifecycleOwner.ownedDirectories();
+  const oldReservations = await app.control
+    .selectFrom("ingest_reservations")
+    .selectAll()
+    .where("tenant_id", "=", app.scope.actorId)
+    .where("state", "=", "active")
+    .execute();
+  expect(oldReservations).toHaveLength(1);
+  const oldReservation = oldReservations[0]!;
+  if (oldReservation.worker_fence === null)
+    throw new Error("Old upload reservation has no worker fence");
+  const manager = new IngestRecycleManager(
+    app.control,
+    app.service,
+    lifecycleOwner.lifecycle,
+    rpcSecret,
+  );
+  const replacement = await app.service.requestReplacement(
+    {
+      reservationId: oldReservation.id,
+      tenantId: app.scope.actorId,
+      resource,
+      workerFence: oldReservation.worker_fence,
+    },
+    "completed",
+  );
+  if (replacement.kind !== "requested")
+    throw new Error("Old upload replacement was not requested");
+  expect(await manager.runReplacement(replacement.replacementId)).toEqual({
+    kind: "complete",
+  });
+  expect(oldDirectories).toHaveLength(1);
+  expect(existsSync(oldDirectories[0]!)).toBe(false);
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select("state")
+      .where("id", "=", oldReservation.id)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({ state: "retired" });
+  await manager.close();
+  const reopened = await app.reopenService();
+  const freshScope = {
+    ...app.scope,
+    cookie: app.secondCookie,
+    sessionId: app.secondSessionId,
+  };
+  const continued = await runUploadBuilder(app, "continue-saved-upload", {
+    databasePath: unresolved.report.databasePath,
+    scope: freshScope,
+  });
+  expect(continued.errors).toEqual([null]);
+  expect(continued.results[0]).toMatchObject({
+    kind: "saved_upload_committed",
+    batchId: unresolved.batchId,
+    bodySha256: unresolved.bodySha256,
+    subsetThrough: "1",
+  });
+  expect(continued.events).toContain("native:saved-upload:saved_ready");
+  expect(
+    continued.events.some((event: r<string>) =>
+      event.startsWith("client:continue_admitted_batch:"),
+    ),
+  ).toBe(true);
+  expect(continued.events).toContain("server:ready_for_saved_body");
+  expect(continued.events).toContain(
+    `client:binary:${savedRead.saved.bodySha256}:${savedRead.saved.bodyBytes}`,
+  );
+  expect(groupMaterialRequests).toContain("group_material");
+  expect(
+    groupMaterialRequests.some((kind: r<string>) =>
+      kind.startsWith("continue_"),
+    ),
+  ).toBe(true);
+  expect(continued.connectedSockets).toBe(2);
+  expect(continued.events).toContain("server:context_connected");
+  expect(continued.events).toContain("client:context_ready");
+  expect(
+    Number(
+      readFileSync(
+        join(app.directory, "synthetic-model-call-count.txt"),
+        "utf8",
+      ),
+    ),
+  ).toBe(3);
+  expect(
+    await app.control
+      .selectFrom("group_work_attempts")
+      .select(["attempt_id"])
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.control
+      .selectFrom("group_suggestions")
+      .select(["id", "group_id", "target_key"])
+      .execute(),
+  ).toHaveLength(1);
+  expect(
+    await app.owner.selectFrom("extraction_attempts").selectAll().execute(),
+  ).toEqual(extractionAttemptsBefore);
+  expect(
+    await app.owner.selectFrom("classification_attempts").selectAll().execute(),
+  ).toEqual(classificationAttemptsBefore);
+  const continuationSockets = await app.owner
+    .selectFrom("received_batch_continuation_sockets")
+    .select(["continuation_id", "grant_id", "socket_id"])
+    .execute();
+  const continuations = await app.owner
+    .selectFrom("received_batch_continuations")
+    .select([
+      "continuation_id",
+      "batch_id",
+      "body_sha256",
+      "window_identity_digest",
+      "reservation_id",
+      "original_worker_fence",
+      "execution_reservation_id",
+      "execution_worker_fence",
+    ])
+    .execute();
+  const continuationProofs = await app.owner
+    .selectFrom("received_batch_continuation_context_proofs")
+    .select(["continuation_id", "grant_id", "socket_id", "proof_digest"])
+    .execute();
+  expect(continuationSockets).toHaveLength(1);
+  expect(continuations).toHaveLength(1);
+  expect(continuations[0]).toMatchObject({
+    continuation_id: continuationSockets[0]?.continuation_id,
+    batch_id: unresolved.batchId,
+    body_sha256: savedRead.saved.bodySha256,
+    window_identity_digest: savedRead.saved.windowIdentityDigest,
+    reservation_id: savedRead.saved.originalTransport.reservationId,
+  });
+  const continuedRead = continued.nativeCalls.find(
+    (call: r<BuilderReport["nativeCalls"][number]>) =>
+      call.method === "readPaidChatUpload",
+  );
+  if (continuedRead === undefined)
+    throw new Error("Continuation did not read the new reservation upload");
+  const newTransport = continuedRead.args[5] as {
+    sessionId: string;
+    reservationId: string;
+    workerFence: number;
+  };
+  expect(newTransport).toMatchObject({ sessionId: app.secondSessionId });
+  expect(newTransport.reservationId).not.toBe(
+    savedRead.saved.originalTransport.reservationId,
+  );
+  expect(newTransport.workerFence).toBeGreaterThan(
+    savedRead.saved.originalTransport.workerFence,
+  );
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select(["state", "resource_generation"])
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual({
+    state: "active",
+    resource_generation: resource.resourceGeneration + 1,
+  });
+  expect(continuations[0]?.execution_reservation_id).toBe(
+    newTransport.reservationId,
+  );
+  expect(continuations[0]?.execution_worker_fence).toBe(
+    newTransport.workerFence,
+  );
+  expect(continuationProofs).toHaveLength(1);
+  expect(continuationProofs[0]).toMatchObject({
+    continuation_id: continuationSockets[0]?.continuation_id,
+    grant_id: continuationSockets[0]?.grant_id,
+    socket_id: continuationSockets[0]?.socket_id,
+  });
+  expect(continuationProofs[0]?.proof_digest).toMatch(/^[0-9a-f]{64}$/);
+  const terminalAcks = continued.nativeCalls.filter(
+    (call: r<BuilderReport["nativeCalls"][number]>) =>
+      call.method === "recordPaidChatTerminal",
+  );
+  expect(terminalAcks).toHaveLength(1);
+  const ackLookup = terminalAcks[0]?.args[5];
+  const ackTerminal = terminalAcks[0]?.args[6];
+  expect(ackLookup).toMatchObject({
+    batchId: unresolved.batchId,
+    bodySha256: unresolved.bodySha256,
+  });
+  expect(ackTerminal).toMatchObject({ kind: "committed" });
+  const acceptance = await app.control
+    .selectFrom("batch_terminal_acceptances")
+    .selectAll()
+    .where("owner_tenant_id", "=", app.scope.actorId)
+    .where("batch_id", "=", unresolved.batchId)
+    .executeTakeFirstOrThrow();
+  const received = await app.owner
+    .selectFrom("received_batches")
+    .select(["window_id", "window_identity_digest", "body_sha256"])
+    .where("tenant_id", "=", app.scope.actorId)
+    .where("batch_id", "=", unresolved.batchId)
+    .executeTakeFirstOrThrow();
+  expect(received.body_sha256).toBe(savedRead.saved.bodySha256);
+  const lookup = LookupIngestTerminal.assert({
+    registrationId: acceptance.registration_id,
+    sourceLinkId: acceptance.source_link_id,
+    ownerConnectionId: acceptance.owner_connection_id,
+    localConnectionId: acceptance.local_connection_id,
+    connectionGeneration: acceptance.connection_generation,
+    linkEpoch: acceptance.link_epoch,
+    batchId: unresolved.batchId,
+    windowId: received.window_id,
+    windowIdentityDigest: received.window_identity_digest,
+    bodySha256: received.body_sha256,
+  });
+  expect(
+    await reopened.lookupIngestTerminal(
+      app.scope.actorId,
+      app.secondSessionId,
+      lookup,
+    ),
+  ).toMatchObject({ kind: "committed", observationCount: 1 });
+  const tenantRegistry = await app.control
+    .selectFrom("tenants")
+    .select("database_name")
+    .where("tenant_id", "=", app.scope.actorId)
+    .executeTakeFirstOrThrow();
+  await expect(
+    app.owner.transaction().execute((trx: wr<Transaction<TenantSchema>>) =>
+      readPlannedLocalBatchEvidence(trx, {
+        tenantId: app.scope.actorId,
+        databaseName: tenantRegistry.database_name,
+        batchId: unresolved.batchId,
+        bodySha256: unresolved.bodySha256,
+      }),
+    ),
+  ).rejects.toThrow("Plan060 unresolved batch already has terminal evidence");
+}, 180_000);
+
+async function preparePlannedLocalUpgrade() {
+  const interceptedKinds: string[] = [];
+  const app = await fixture({
+    skipWorkerStartup: true,
+    separateTlsLeaves: true,
+    resourceGeneration: 4,
+    beforeObservedWorkRequest: async (kind) => {
+      if (kind !== "group_material" || interceptedKinds.length !== 0)
+        return undefined;
+      interceptedKinds.push(kind);
+      return Response.json({ kind: "pending" });
+    },
+  });
+  const initialResource = IngestResource.assert({
+    ...resource,
+    resourceGeneration: 4,
+  });
+  const workerResourcesRoot = join(app.directory, "worker-resources");
+  const journalPath = join(app.directory, "synthetic-provider-journal.jsonl");
+  const modeMarkerPath = join(app.directory, "synthetic-provider-mode.marker");
+  const modelCallsPath = join(app.directory, "synthetic-model-call-count.txt");
+  const journalContents = Buffer.from(
+    '{"kind":"known"}\n{"kind":"known"}\n',
+    "utf8",
+  );
+  const modeMarkerContents = Buffer.from("synthetic-provider-disabled\n");
+  writeFileSync(journalPath, journalContents, { mode: 0o600 });
+  writeFileSync(modeMarkerPath, modeMarkerContents, { mode: 0o600 });
+  writeFileSync(modelCallsPath, "0", { mode: 0o600 });
+  const journalBefore = lstatSync(journalPath);
+  const modeMarkerBefore = lstatSync(modeMarkerPath);
+  const journalPrefixSha256 = createHash("sha256")
+    .update(journalContents)
+    .digest("hex");
+  const modeMarkerSha256 = createHash("sha256")
+    .update(modeMarkerContents)
+    .digest("hex");
+  const lifecycleParent = await startPlannedLocalUpgradeParent({
+    sessionId: crypto.randomUUID().replaceAll("-", ""),
+    workerResourcesRoot,
+    config: {
+      authorityId: "synthetic-test-lifecycle-authority",
+      controlOrigin: app.controlOrigin,
+      controlCa: app.ca,
+      credentialSecret: rpcSecret,
+      modelCallsPath,
+      oldWorkerOrigin: app.workerOrigin,
+      rootDirectory: workerResourcesRoot,
+      tlsCertPath: app.workerTlsCertPath,
+      tlsKeyPath: app.workerTlsKeyPath,
+      controlTlsLeafDerSha256: app.controlTlsLeafDerSha256,
+      wssPath: "/upload",
+    },
+  });
+  plannedUpgradeParents.push(lifecycleParent);
+  await within(
+    lifecycleParent.startOldWorker(initialResource),
+    "planned local old worker JSONL startup",
+    100_000,
+  );
+  const manager = new IngestRecycleManager(
+    app.control,
+    app.service,
+    lifecycleParent.lifecycle,
+    rpcSecret,
+  );
+
+  const unresolved = await prepareKnownUnresolvedUpload(app);
+  expect(interceptedKinds).toEqual(["group_material"]);
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(2);
+
+  const pendingReplacement = await app.control
+    .selectFrom("ingest_replacements")
+    .select(["id", "phase"])
+    .where("tenant_id", "=", app.scope.actorId)
+    .executeTakeFirst();
+  if (pendingReplacement?.phase === "fencing")
+    void manager.runReplacement(pendingReplacement.id).catch(() => {});
+
+  const replacementDeadline = Date.now() + 180_000;
+  let slot = await app.control
+    .selectFrom("ingest_worker_slots")
+    .selectAll()
+    .where("id", "=", resource.slotId)
+    .executeTakeFirstOrThrow();
+  let reservationStates: string[] = [];
+  let replacementPhases: string[] = [];
+  while (Date.now() < replacementDeadline) {
+    slot = await app.control
+      .selectFrom("ingest_worker_slots")
+      .selectAll()
+      .where("id", "=", resource.slotId)
+      .executeTakeFirstOrThrow();
+    reservationStates = (
+      await app.control
+        .selectFrom("ingest_reservations")
+        .select(["state"])
+        .where("tenant_id", "=", app.scope.actorId)
+        .execute()
+    ).map((row: r<{ state: string }>) => row.state);
+    replacementPhases = (
+      await app.control
+        .selectFrom("ingest_replacements")
+        .select(["phase"])
+        .where("tenant_id", "=", app.scope.actorId)
+        .execute()
+    ).map((row: r<{ phase: string }>) => row.phase);
+    if (
+      slot.state === "available" &&
+      slot.resource_generation === initialResource.resourceGeneration + 1 &&
+      reservationStates.length === 1 &&
+      reservationStates[0] === "retired" &&
+      replacementPhases.length === 1 &&
+      replacementPhases[0] === "complete"
+    )
+      break;
+    await delay(250);
+  }
+  if (
+    slot.state !== "available" ||
+    slot.resource_generation !== initialResource.resourceGeneration + 1 ||
+    reservationStates.length !== 1 ||
+    reservationStates[0] !== "retired" ||
+    replacementPhases.length !== 1 ||
+    replacementPhases[0] !== "complete"
+  ) {
+    const replacement = await app.control
+      .selectFrom("ingest_replacements")
+      .select([
+        "phase",
+        "failure_code",
+        "tenant_terminal_generation",
+        "destroy_dispatched_at",
+        "destroy_verified_at",
+        "create_dispatched_at",
+        "candidate_creation_receipt_id",
+        "candidate_clean_receipt_id",
+        "candidate_verification_digest",
+        "claim_expires_at",
+      ])
+      .where("tenant_id", "=", app.scope.actorId)
+      .executeTakeFirst();
+    throw new Error(
+      `Natural replacement did not complete: ${JSON.stringify({
+        slotState: slot.state,
+        resourceGeneration: slot.resource_generation,
+        reservationStates,
+        replacement,
+      })}`,
+    );
+  }
+  expect(slot.state).toBe("available");
+  expect(slot.resource_generation).toBe(initialResource.resourceGeneration + 1);
+  expect(reservationStates).toEqual(["retired"]);
+  expect(replacementPhases).toEqual(["complete"]);
+
+  const oldResource = IngestResource.assert({
+    slotId: slot.id,
+    workerId: slot.worker_id,
+    machineId: slot.machine_id,
+    volumeId: slot.volume_id,
+    resourceGeneration: slot.resource_generation,
+  });
+  const registry = await app.control
+    .selectFrom("tenants as tenant")
+    .innerJoin(
+      "tenant_operations as operation",
+      "operation.tenant_id",
+      "tenant.tenant_id",
+    )
+    .selectAll("operation")
+    .select(["tenant.database_name", "tenant.ready", "tenant.schema_version"])
+    .where("tenant.tenant_id", "=", app.scope.actorId)
+    .executeTakeFirstOrThrow();
+  expect(registry.ready).toBe(1);
+  const ownerEvidence = await app.owner
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      readPlannedLocalBatchEvidence(trx, {
+        tenantId: app.scope.actorId,
+        databaseName: registry.database_name,
+        batchId: unresolved.batchId,
+        bodySha256: unresolved.bodySha256,
+      }),
+    );
+  const acceptances = await app.control
+    .selectFrom("batch_terminal_acceptances")
+    .select(["acceptance_id"])
+    .where("owner_tenant_id", "=", app.scope.actorId)
+    .where("database_name", "=", registry.database_name)
+    .orderBy("acceptance_id")
+    .execute();
+  expect(acceptances).toEqual([]);
+
+  await manager.close();
+  await app.service.close();
+  const parentExit = await lifecycleParent.stopAndWait();
+  expect(parentExit).toEqual({
+    exitCode: 0,
+    ownerRootAbsent: true,
+    stopReplyValid: true,
+  });
+  expect(existsSync(workerResourcesRoot)).toBe(false);
+  expect(lstatSync(journalPath)).toMatchObject({
+    dev: journalBefore.dev,
+    ino: journalBefore.ino,
+    size: journalBefore.size,
+  });
+  expect(
+    createHash("sha256").update(readFileSync(journalPath)).digest("hex"),
+  ).toBe(journalPrefixSha256);
+  expect(
+    createHash("sha256").update(readFileSync(modeMarkerPath)).digest("hex"),
+  ).toBe(modeMarkerSha256);
+  await app.reopenService();
+
+  const ownerRegistryDigest = createHash("sha256")
+    .update(JSON.stringify(registry))
+    .digest("hex");
+  const journalAfter = lstatSync(journalPath);
+  const runId = crypto.randomUUID().replaceAll("-", "");
+  const identityBinding = JSON.stringify({
+    runId,
+    sessionId: lifecycleParent.sessionId,
+    oldResourcePayload: ingestResourceKey(oldResource),
+    unresolvedBatchId: unresolved.batchId,
+    unresolvedBatchBodySha256: unresolved.bodySha256,
+    unresolvedBatchEvidenceSha256: plannedLocalEvidenceSha256(
+      ownerEvidence.projection,
+    ),
+    journalDevice: journalAfter.dev,
+    journalInode: journalAfter.ino,
+    journalPrefixSha256,
+    modeMarkerSha256,
+  });
+  const handoffSha256 = createHash("sha256")
+    .update(identityBinding)
+    .digest("hex");
+  const handoff: PlannedLocalUpgradeHandoff = {
+    version: 1,
+    runId,
+    parentSessionId: lifecycleParent.sessionId,
+    parentExitCode: 0,
+    ownerCloseCompleted: true,
+    ownerRootPath: workerResourcesRoot,
+    journalPath,
+    modeMarkerPath,
+    ownerRootAbsent: true,
+    actorId: app.scope.actorId,
+    groupId: app.scope.groupId,
+    tenantId: app.scope.actorId,
+    ownerDatabaseName: registry.database_name,
+    oldResourcePayload: ingestResourceKey(oldResource),
+    oldWorkerOrigin: slot.worker_origin,
+    controlOrigin: app.controlOrigin,
+    oldWssPath: slot.wss_path,
+    oldLifecycleAuthorityId: slot.lifecycle_authority_id,
+    oldCredentialDigest: slot.credential_digest,
+    oldCleanReceiptId: slot.clean_receipt_id,
+    oldVerifiedAt: slot.verified_at,
+    oldOwnerRegistryDigest: ownerRegistryDigest,
+    newOwnerRegistryDigest: ownerRegistryDigest,
+    unresolvedBatchId: unresolved.batchId,
+    unresolvedBatchBodySha256: unresolved.bodySha256,
+    unresolvedBatchEvidenceSha256: plannedLocalEvidenceSha256(
+      ownerEvidence.projection,
+    ),
+    unresolvedBatchTerminalAbsent: true,
+    historicalControlAcceptanceIds: [],
+    historicalControlAcceptanceBindingsSha256: plannedLocalEvidenceSha256([]),
+    tlsCaDerSha256: createHash("sha256")
+      .update(new X509Certificate(app.ca).raw)
+      .digest("hex"),
+    controlTlsLeafDerSha256: app.controlTlsLeafDerSha256,
+    workerTlsLeafDerSha256: app.workerTlsLeafDerSha256,
+    journalDevice: journalAfter.dev,
+    journalInode: journalAfter.ino,
+    journalByteLength: journalAfter.size,
+    journalPrefixSha256,
+    modeMarkerSha256,
+    knownCalls: 2,
+    unknownCalls: 0,
+    inFlightCalls: 0,
+    remainingCalls: 10,
+    providerCallCap: 12,
+    handoffSha256,
+    claimSha256: createHash("sha256")
+      .update(`${runId}:${handoffSha256}`)
+      .digest("hex"),
+  };
+  const successorOwner = createLocalIngestWorkerLifecycle({
+    authorityId: `synthetic-successor-${crypto.randomUUID().replaceAll("-", "")}`,
+    controlOrigin: app.controlOrigin,
+    controlCa: app.ca,
+    credentialSecret: rpcSecret,
+    controlTlsLeafDerSha256: app.controlTlsLeafDerSha256,
+    oldWorkerOrigin: slot.worker_origin,
+    rootDirectory: workerResourcesRoot,
+    tlsCertPath: app.workerTlsCertPath,
+    tlsKeyPath: app.workerTlsKeyPath,
+    wssPath: slot.wss_path,
+  });
+  plannedUpgradeSuccessorOwners.push(successorOwner);
+  const coordinator = createPlannedLocalSlotUpgradeCoordinator(
+    app.control,
+    app.owner,
+    successorOwner,
+  );
+  const firstStage = ownerEvidence.stageBindings[0];
+  if (firstStage === undefined)
+    throw new Error("Known unresolved upload has no stage admission");
+  const admission = await app.control
+    .selectFrom("ingest_stage_admissions")
+    .selectAll()
+    .where("id", "=", firstStage.claimId)
+    .executeTakeFirstOrThrow();
+  const grant = IngestSocketGrant.assert(JSON.parse(admission.grant_payload));
+  const declaration = StageDeclaration.assert(
+    JSON.parse(admission.declaration_payload),
+  );
+  const staleControlPayloads = [
+    {
+      field: "grant_payload" as const,
+      original: admission.grant_payload,
+      changed: JSON.stringify({
+        ...grant,
+        socketId: `${grant.socketId}-changed`,
+      }),
+    },
+    {
+      field: "declaration_payload" as const,
+      original: admission.declaration_payload,
+      changed: JSON.stringify({
+        ...declaration,
+        operationId: `${declaration.operationId}-changed`,
+      }),
+    },
+  ];
+  for (const variant of staleControlPayloads) {
+    await app.control
+      .updateTable("ingest_stage_admissions")
+      .set({ [variant.field]: variant.changed })
+      .where("id", "=", admission.id)
+      .execute();
+    await expect(coordinator.begin(handoff)).rejects.toThrow();
+    expect(
+      await app.control
+        .selectFrom("ingest_worker_slots")
+        .select(["state", "resource_generation"])
+        .where("id", "=", slot.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ state: "available", resource_generation: 5 });
+    expect(
+      await app.control
+        .selectFrom("planned_local_slot_upgrades")
+        .select(["upgrade_id"])
+        .where("slot_id", "=", slot.id)
+        .execute(),
+    ).toEqual([]);
+    await app.control
+      .updateTable("ingest_stage_admissions")
+      .set({ [variant.field]: variant.original })
+      .where("id", "=", admission.id)
+      .execute();
+    const restoredAdmission = await app.control
+      .selectFrom("ingest_stage_admissions")
+      .select([variant.field])
+      .where("id", "=", admission.id)
+      .executeTakeFirstOrThrow();
+    expect(restoredAdmission[variant.field]).toBe(variant.original);
+  }
+  return {
+    app,
+    interceptedKinds,
+    initialResource,
+    workerResourcesRoot,
+    journalPath,
+    modeMarkerPath,
+    modelCallsPath,
+    journalContents,
+    journalBefore,
+    modeMarkerBefore,
+    journalPrefixSha256,
+    modeMarkerContents,
+    modeMarkerSha256,
+    lifecycleParent,
+    unresolved,
+    slot,
+    registry,
+    oldResource,
+    handoff,
+    successorOwner,
+    coordinator,
+  };
+}
+
+async function reopenPlannedUpgradeDatabases(
+  app: wr<Fixture>,
+  databaseName: r<string>,
+): Promise<{
+  control: Kysely<ControlSchema>;
+  owner: Kysely<TenantSchema>;
+}> {
+  const controlIndex = controls.indexOf(app.control);
+  const ownerIndex = owners.indexOf(app.owner);
+  if (controlIndex < 0 || ownerIndex < 0)
+    throw new Error("Planned upgrade databases are not fixture-owned");
+  controls.splice(controlIndex, 1);
+  owners.splice(ownerIndex, 1);
+  await app.control.destroy();
+  await app.owner.destroy();
+  const control = await openControlDatabase(
+    `file:${join(app.directory, "control.db")}`,
+  );
+  controls.push(control);
+  const owner = await openTenantDatabase(
+    `file:${join(app.directory, `${databaseName}.db`)}`,
+  );
+  owners.push(owner);
+  for (const db of [control, owner]) {
+    const integrity = await sql<{
+      integrity_check: string;
+    }>`PRAGMA integrity_check`.execute(db);
+    expect(
+      integrity.rows.map(
+        (row: r<{ integrity_check: string }>) => row.integrity_check,
+      ),
+    ).toEqual(["ok"]);
+    const foreignKeys = await sql<{
+      table: string;
+    }>`PRAGMA foreign_key_check`.execute(db);
+    expect(foreignKeys.rows).toEqual([]);
+  }
+  return { control, owner };
+}
+
+type PlannedUpgradeLossPhase =
+  "slot_quarantined" | "candidate_created" | "candidate_verified" | "published";
+
+async function runPlannedUpgradeCoordinatorLoss(
+  cut: r<PlannedUpgradeLossPhase>,
+): Promise<void> {
+  const prepared = await preparePlannedLocalUpgrade();
+  const {
+    app,
+    workerResourcesRoot,
+    journalPath,
+    modeMarkerPath,
+    modelCallsPath,
+    journalContents,
+    journalBefore,
+    modeMarkerContents,
+    modeMarkerBefore,
+    journalPrefixSha256,
+    modeMarkerSha256,
+    unresolved,
+    slot,
+    registry,
+    oldResource,
+    handoff,
+    successorOwner,
+  } = prepared;
+  const coordinatorProcess = await startPlannedLocalUpgradeCoordinatorProcess({
+    controlDatabaseUrl: `file:${join(app.directory, "control.db")}`,
+    tenantDatabaseUrl: `file:${join(app.directory, `${registry.database_name}.db`)}`,
+    handoff,
+    owner: successorOwner,
+  });
+  let processKilled = false;
+  let upgradeId = "";
+  let candidate: PlannedLocalWorkerCreatedCandidate | null = null;
+  try {
+    const begun = await coordinatorProcess.begin();
+    expect(begun.phase).toBe("slot_quarantined");
+    upgradeId = begun.upgradeId;
+    if (cut !== "slot_quarantined") {
+      const created = await coordinatorProcess.createAndRecordCandidate();
+      expect(created.phase).toBe("candidate_created");
+      candidate = created.candidate;
+    }
+    if (cut === "candidate_verified" || cut === "published") {
+      expect((await coordinatorProcess.verifyCandidate()).phase).toBe(
+        "candidate_verified",
+      );
+    }
+    if (cut === "published")
+      expect((await coordinatorProcess.publish()).phase).toBe("published");
+    const exitCode = await coordinatorProcess.killAndWait();
+    processKilled = true;
+    expect(exitCode).not.toBe(0);
+  } finally {
+    if (!processKilled) await coordinatorProcess.killAndWait();
+  }
+  expect(upgradeId).not.toBe("");
+
+  const expectedSlot =
+    cut === "published"
+      ? { state: "available" as const, resource_generation: 6 }
+      : { state: "quarantined" as const, resource_generation: 5 };
+  const ownedDirectories = successorOwner.ownedDirectories();
+  if (cut === "slot_quarantined") {
+    expect(ownedDirectories).toEqual([]);
+    expect(existsSync(workerResourcesRoot)).toBe(false);
+  } else {
+    if (candidate === null)
+      throw new Error("Candidate creation ACK omitted its candidate");
+    expect(ownedDirectories.length).toBeGreaterThan(0);
+    for (const directory of ownedDirectories)
+      expect(existsSync(directory)).toBe(true);
+    const verifiedAfterLoss = await successorOwner.verifyUnreservedSuccessor(
+      candidate.resource,
+      candidate,
+    );
+    expect(verifiedAfterLoss.resourcePayload).toBe(candidate.resourcePayload);
+    expect(verifiedAfterLoss.workerOrigin).toBe(candidate.workerOrigin);
+  }
+
+  const { control, owner } = await reopenPlannedUpgradeDatabases(
+    app,
+    registry.database_name,
+  );
+  const slotAfterLoss = await control
+    .selectFrom("ingest_worker_slots")
+    .selectAll()
+    .where("id", "=", oldResource.slotId)
+    .executeTakeFirstOrThrow();
+  const slotResourcePayload = ingestResourceKey(
+    IngestResource.assert({
+      slotId: slotAfterLoss.id,
+      workerId: slotAfterLoss.worker_id,
+      machineId: slotAfterLoss.machine_id,
+      volumeId: slotAfterLoss.volume_id,
+      resourceGeneration: slotAfterLoss.resource_generation,
+    }),
+  );
+  expect({
+    state: slotAfterLoss.state,
+    resource_generation: slotAfterLoss.resource_generation,
+  }).toEqual(expectedSlot);
+
+  const upgrade = await control
+    .selectFrom("planned_local_slot_upgrades")
+    .selectAll()
+    .where("upgrade_id", "=", upgradeId)
+    .executeTakeFirstOrThrow();
+  expect(upgrade.phase).toBe(cut);
+  expect(upgrade.published_at !== null).toBe(cut === "published");
+  expect(upgrade.old_resource_payload).toBe(handoff.oldResourcePayload);
+  expect(upgrade.unresolved_batch_id).toBe(unresolved.batchId);
+  expect(upgrade.unresolved_batch_body_sha256).toBe(unresolved.bodySha256);
+  expect(upgrade.unresolved_batch_evidence_sha256).toBe(
+    handoff.unresolvedBatchEvidenceSha256,
+  );
+  expect(upgrade.historical_acceptance_count).toBe(0);
+  expect(upgrade.historical_acceptance_ids_payload).toBe("[]");
+  if (cut === "published") {
+    if (
+      upgrade.candidate_resource_payload === null ||
+      upgrade.candidate_worker_origin === null ||
+      upgrade.candidate_wss_path === null ||
+      upgrade.candidate_lifecycle_authority_id === null ||
+      upgrade.candidate_credential_digest === null ||
+      upgrade.candidate_clean_receipt_id === null ||
+      upgrade.candidate_verified_at === null
+    )
+      throw new Error("Published upgrade is missing its verified candidate");
+    expect([slotResourcePayload]).toEqual([upgrade.candidate_resource_payload]);
+    expect([
+      slotAfterLoss.worker_origin,
+      slotAfterLoss.wss_path,
+      slotAfterLoss.lifecycle_authority_id,
+      slotAfterLoss.credential_digest,
+      slotAfterLoss.clean_receipt_id,
+      slotAfterLoss.verified_at,
+    ]).toEqual([
+      upgrade.candidate_worker_origin,
+      upgrade.candidate_wss_path,
+      upgrade.candidate_lifecycle_authority_id,
+      upgrade.candidate_credential_digest,
+      upgrade.candidate_clean_receipt_id,
+      upgrade.candidate_verified_at,
+    ]);
+  } else {
+    expect([slotResourcePayload]).toEqual([handoff.oldResourcePayload]);
+    expect(slotAfterLoss.worker_origin).toBe(handoff.oldWorkerOrigin);
+    expect(slotAfterLoss.wss_path).toBe(handoff.oldWssPath);
+    expect(slotAfterLoss.lifecycle_authority_id).toBe(
+      handoff.oldLifecycleAuthorityId,
+    );
+    expect(slotAfterLoss.credential_digest).toBe(handoff.oldCredentialDigest);
+    expect(slotAfterLoss.clean_receipt_id).toBe(handoff.oldCleanReceiptId);
+    expect(slotAfterLoss.verified_at).toBe(handoff.oldVerifiedAt);
+  }
+  if (cut === "slot_quarantined") {
+    expect(upgrade.candidate_resource_payload).toBeNull();
+    expect(upgrade.candidate_creation_receipt_id).toBeNull();
+  } else {
+    expect(upgrade.candidate_resource_payload).not.toBeNull();
+    expect(upgrade.candidate_creation_receipt_id).not.toBeNull();
+  }
+  expect(upgrade.candidate_clean_receipt_id !== null).toBe(
+    cut === "candidate_verified" || cut === "published",
+  );
+
+  const batchEvidence = await owner
+    .transaction()
+    .execute((trx: wr<Transaction<TenantSchema>>) =>
+      readPlannedLocalBatchEvidence(trx, {
+        tenantId: handoff.tenantId,
+        databaseName: handoff.ownerDatabaseName,
+        batchId: handoff.unresolvedBatchId,
+        bodySha256: handoff.unresolvedBatchBodySha256,
+      }),
+    );
+  expect(plannedLocalEvidenceSha256(batchEvidence.projection)).toBe(
+    handoff.unresolvedBatchEvidenceSha256,
+  );
+  expect(
+    await control
+      .selectFrom("batch_terminal_acceptances")
+      .select(["acceptance_id"])
+      .where("owner_tenant_id", "=", handoff.tenantId)
+      .where("database_name", "=", handoff.ownerDatabaseName)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await control
+      .selectFrom("group_work_attempts")
+      .select(["attempt_id"])
+      .where("owner_tenant_id", "=", handoff.tenantId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await control
+      .selectFrom("group_suggestions")
+      .select(["id"])
+      .where("group_id", "=", handoff.groupId)
+      .execute(),
+  ).toEqual([]);
+  expect(
+    await control
+      .selectFrom("ingest_reservations")
+      .select(["id"])
+      .where("tenant_id", "=", handoff.tenantId)
+      .where("state", "in", ["reserving", "active", "quarantined"])
+      .execute(),
+  ).toEqual([]);
+
+  const journalAfter = lstatSync(journalPath);
+  expect({
+    dev: journalAfter.dev,
+    ino: journalAfter.ino,
+    size: journalAfter.size,
+    mode: journalAfter.mode & 0o777,
+  }).toEqual({
+    dev: journalBefore.dev,
+    ino: journalBefore.ino,
+    size: journalBefore.size,
+    mode: journalBefore.mode & 0o777,
+  });
+  expect(readFileSync(journalPath)).toEqual(journalContents);
+  expect(
+    createHash("sha256").update(readFileSync(journalPath)).digest("hex"),
+  ).toBe(journalPrefixSha256);
+  const modeMarkerAfter = lstatSync(modeMarkerPath);
+  expect(modeMarkerAfter.mode & 0o777).toBe(modeMarkerBefore.mode & 0o777);
+  expect(readFileSync(modeMarkerPath)).toEqual(modeMarkerContents);
+  expect(
+    createHash("sha256").update(readFileSync(modeMarkerPath)).digest("hex"),
+  ).toBe(modeMarkerSha256);
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(2);
+
+  let ownerCalls = 0;
+  const refusingOwner = {
+    async startUnreservedSuccessor() {
+      ownerCalls += 1;
+      throw new Error("Unexpected owner call");
+    },
+    async verifyUnreservedSuccessor() {
+      ownerCalls += 1;
+      throw new Error("Unexpected owner call");
+    },
+  };
+  const freshCoordinator = createPlannedLocalSlotUpgradeCoordinator(
+    control,
+    owner,
+    refusingOwner,
+  );
+  await expect(freshCoordinator.begin(handoff)).rejects.toThrow();
+  await expect(
+    freshCoordinator.createAndRecordCandidate(upgradeId),
+  ).rejects.toThrow("Planned upgrade is not owned by this coordinator");
+  await expect(freshCoordinator.verifyCandidate(upgradeId)).rejects.toThrow(
+    "Planned upgrade is not owned by this coordinator",
+  );
+  await expect(freshCoordinator.publish(upgradeId)).rejects.toThrow(
+    "Planned upgrade is not owned by this coordinator",
+  );
+  expect(ownerCalls).toBe(0);
+  expect(
+    await control
+      .selectFrom("planned_local_slot_upgrades")
+      .select(["phase", "published_at"])
+      .where("upgrade_id", "=", upgradeId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({
+    phase: cut,
+    published_at: cut === "published" ? expect.any(String) : null,
+  });
+  expect(
+    await control
+      .selectFrom("ingest_worker_slots")
+      .select(["state", "resource_generation"])
+      .where("id", "=", oldResource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toEqual(expectedSlot);
+
+  await successorOwner.close();
+  const ownerIndex = plannedUpgradeSuccessorOwners.indexOf(successorOwner);
+  if (ownerIndex < 0) throw new Error("Successor owner is not fixture-owned");
+  plannedUpgradeSuccessorOwners.splice(ownerIndex, 1);
+  for (const directory of ownedDirectories)
+    expect(existsSync(directory)).toBe(false);
+  expect(
+    await control
+      .selectFrom("planned_local_slot_upgrades")
+      .select(["phase", "published_at"])
+      .where("upgrade_id", "=", upgradeId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({
+    phase: cut,
+    published_at: cut === "published" ? expect.any(String) : null,
+  });
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(2);
+}
+
+for (const phase of [
+  "slot_quarantined",
+  "candidate_created",
+  "candidate_verified",
+  "published",
+] as const) {
+  test(
+    `records owner-surviving coordinator process loss after ${phase}`,
+    async () => runPlannedUpgradeCoordinatorLoss(phase),
+    360_000,
+  );
+}
+
+test("publishes a planned local successor only after the captured owner exits", async () => {
+  const {
+    app,
+    workerResourcesRoot,
+    journalPath,
+    modeMarkerPath,
+    modelCallsPath,
+    journalBefore,
+    lifecycleParent,
+    slot,
+    oldResource,
+    handoff,
+    coordinator,
+  } = await preparePlannedLocalUpgrade();
+  const { upgradeId } = await coordinator.begin(handoff);
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select(["state", "resource_generation"])
+      .where("id", "=", oldResource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ state: "quarantined", resource_generation: 5 });
+  await coordinator.createAndRecordCandidate(upgradeId);
+  await coordinator.verifyCandidate(upgradeId);
+  const candidateRootPresent = existsSync(workerResourcesRoot);
+  expect(candidateRootPresent).toBe(true);
+  const staleSlotTupleWrites: Array<{
+    name: string;
+    original: string;
+    changed: string;
+    write(value: string): Promise<unknown>;
+  }> = [
+    {
+      name: "worker origin",
+      original: slot.worker_origin,
+      changed: `${slot.worker_origin}/stale`,
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ worker_origin: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+    {
+      name: "WSS path",
+      original: slot.wss_path,
+      changed: "/stale-upload",
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ wss_path: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+    {
+      name: "lifecycle authority",
+      original: slot.lifecycle_authority_id,
+      changed: `${slot.lifecycle_authority_id}-stale`,
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ lifecycle_authority_id: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+    {
+      name: "credential digest",
+      original: slot.credential_digest,
+      changed: "f".repeat(64),
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ credential_digest: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+    {
+      name: "clean receipt",
+      original: slot.clean_receipt_id,
+      changed: `${slot.clean_receipt_id}-stale`,
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ clean_receipt_id: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+    {
+      name: "verification time",
+      original: slot.verified_at,
+      changed: "2026-10-08T00:00:00.000Z",
+      write: (value) =>
+        app.control
+          .updateTable("ingest_worker_slots")
+          .set({ verified_at: value })
+          .where("id", "=", slot.id)
+          .execute(),
+    },
+  ];
+  for (const variant of staleSlotTupleWrites) {
+    await variant.write(variant.changed);
+    await expect(coordinator.publish(upgradeId)).rejects.toThrow();
+    expect(
+      await app.control
+        .selectFrom("ingest_worker_slots")
+        .select(["state", "resource_generation"])
+        .where("id", "=", slot.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ state: "quarantined", resource_generation: 5 });
+    expect(
+      await app.control
+        .selectFrom("planned_local_slot_upgrades")
+        .select(["phase", "published_at"])
+        .where("upgrade_id", "=", upgradeId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ phase: "candidate_verified", published_at: null });
+    await variant.write(variant.original);
+  }
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select([
+        "worker_origin",
+        "wss_path",
+        "lifecycle_authority_id",
+        "credential_digest",
+        "clean_receipt_id",
+        "verified_at",
+      ])
+      .where("id", "=", slot.id)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({
+    worker_origin: slot.worker_origin,
+    wss_path: slot.wss_path,
+    lifecycle_authority_id: slot.lifecycle_authority_id,
+    credential_digest: slot.credential_digest,
+    clean_receipt_id: slot.clean_receipt_id,
+    verified_at: slot.verified_at,
+  });
+  await coordinator.publish(upgradeId);
+  expect(Number(readFileSync(modelCallsPath, "utf8"))).toBe(2);
+  expect(
+    await app.control
+      .selectFrom("planned_local_slot_upgrades")
+      .select(["phase", "published_at"])
+      .where("upgrade_id", "=", upgradeId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ phase: "published" });
+  expect(
+    await app.control
+      .selectFrom("ingest_worker_slots")
+      .select(["state", "resource_generation"])
+      .where("id", "=", oldResource.slotId)
+      .executeTakeFirstOrThrow(),
+  ).toMatchObject({ state: "available", resource_generation: 6 });
+  expect(
+    await app.control
+      .selectFrom("ingest_reservations")
+      .select(["id"])
+      .where("tenant_id", "=", app.scope.actorId)
+      .where("state", "in", ["reserving", "active", "quarantined"])
+      .execute(),
+  ).toEqual([]);
+}, 360_000);
 
 test("queues the final terminal hint while the native upload receipt is being saved", async () => {
   const app = await fixture();
@@ -2847,7 +4381,7 @@ test("publishes suggestions with both active memories from one chat and retains 
       !Array.isArray(packet.memories)
     )
       throw new Error("Suggestion fixture input is invalid");
-    expect(packet.memories.toSorted()).toEqual([...texts].sort());
+    expect([...packet.memories].sort()).toEqual([...texts].sort());
   }
   const suggestions = await app.control
     .selectFrom("group_suggestions")
@@ -3030,7 +4564,6 @@ test("observed source event reaches the authenticated worker from the Go Store",
     workerFence: 1,
   });
   expect(report.events).toContain("server:ready_for_body");
-  expect(report.events).toContain("client:binary");
   expect(report.events).toContain("server:received");
   expect(
     report.events.some((event: r<string>) =>
@@ -3055,10 +4588,17 @@ test("observed source event reaches the authenticated worker from the Go Store",
         "SELECT payload.raw_body, manifest.state FROM staged_batch_payloads AS payload JOIN staged_batch_manifests AS manifest ON manifest.tenant_id=payload.tenant_id AND manifest.batch_id=payload.batch_id WHERE manifest.tenant_id=? AND manifest.batch_id=?",
       )
       .get(app.scope.actorId, batchId);
-    expect(staged?.state).toBe("awaiting_normalization");
-    const body = JSON.parse(
-      Buffer.from(staged?.raw_body ?? []).toString("utf8"),
-    );
+    if (staged === null)
+      throw new Error("Observed source fixture has no staged payload");
+    expect(staged.state).toBe("awaiting_normalization");
+    expect(
+      report.events.filter((event: r<string>) =>
+        event.startsWith("client:binary:"),
+      ),
+    ).toEqual([
+      `client:binary:${createHash("sha256").update(staged.raw_body).digest("hex")}:${staged.raw_body.byteLength}`,
+    ]);
+    const body = JSON.parse(Buffer.from(staged.raw_body).toString("utf8"));
     expect(body.observations).toHaveLength(1);
     expect(
       body.observations.map(

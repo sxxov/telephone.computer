@@ -139,6 +139,27 @@ export const LocalPaidUploadTransport = type({
 });
 export type LocalPaidUploadTransport = typeof LocalPaidUploadTransport.infer;
 
+const LocalPaidChatTerminalLookupShape = type({
+  "+": "reject",
+  registrationId: OpaqueId,
+  sourceLinkId: OpaqueId,
+  ownerConnectionId: OpaqueId,
+  localConnectionId: LocalSourceInstanceId,
+  connectionGeneration: LocalSourceInstanceId,
+  linkEpoch: LocalSourceInstanceId,
+  batchId: OpaqueId,
+  windowId: LocalRecentSequence,
+  windowIdentityDigest: HexSha256,
+  bodySha256: HexSha256,
+});
+export const LocalPaidChatTerminalLookup =
+  LocalPaidChatTerminalLookupShape.narrow(
+    (input: r<typeof LocalPaidChatTerminalLookupShape.infer>) =>
+      new TextEncoder().encode(JSON.stringify(input)).byteLength <= 4096,
+  );
+export type LocalPaidChatTerminalLookup =
+  typeof LocalPaidChatTerminalLookup.infer;
+
 const PaidUploadEnvelope = {
   version: "1",
   connectionId: LocalSourceInstanceId,
@@ -170,6 +191,48 @@ export const LocalPaidUploadReady = type({
   observationCount: type("number.integer > 0").atMost(100),
 });
 export type LocalPaidUploadReady = typeof LocalPaidUploadReady.infer;
+
+export const LocalSavedPaidUploadTransport = type({
+  "+": "reject",
+  sessionId: OpaqueId,
+  reservationId: OpaqueId,
+  workerFence: SafeNonnegativeRevision.atLeast(1),
+  leaseId: OpaqueId,
+  leaseGeneration: SafeNonnegativeRevision,
+});
+export type LocalSavedPaidUploadTransport =
+  typeof LocalSavedPaidUploadTransport.infer;
+
+export const LocalSavedPaidUploadReady = type({
+  "+": "reject",
+  ...PaidUploadEnvelope,
+  kind: "'saved_ready'",
+  originalGeneration: LocalSourceInstanceId,
+  originalTransport: LocalSavedPaidUploadTransport,
+  subsetThrough: PreparationSequence,
+  encoderVersion: "1",
+  batchId: HexSha256,
+  bodyJson: type("string > 0").atMostLength(MAX_UPLOAD_BATCH_BYTES),
+  bodySha256: HexSha256,
+  bodyBytes: type("number.integer > 0").atMost(MAX_UPLOAD_BATCH_BYTES),
+  observationCount: type("number.integer > 0").atMost(100),
+  lookup: LocalPaidChatTerminalLookup,
+  lookupDigest: HexSha256,
+  bindingDigest: HexSha256,
+  memberDigest: HexSha256,
+});
+export type LocalSavedPaidUploadReady = typeof LocalSavedPaidUploadReady.infer;
+export const LocalSavedPaidUploadResult = LocalSavedPaidUploadReady.or({
+  "+": "reject",
+  version: "1",
+  kind: "'saved_blocked'",
+  connectionId: LocalSourceInstanceId,
+  generation: LocalSourceInstanceId,
+  batchId: HexSha256,
+  reason: "'source_changed' | 'source_unavailable' | 'batch_conflict'",
+});
+export type LocalSavedPaidUploadResult =
+  typeof LocalSavedPaidUploadResult.infer;
 
 export const LocalPaidUploadResult = LocalPaidUploadReady.or({
   "+": "reject",
