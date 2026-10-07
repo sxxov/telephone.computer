@@ -1,5 +1,13 @@
 # Current test handoff
 
+## Plan060 live update — first flow proven, second blocked
+
+The local backend and paired local-origin app are running. 060A passed automatic WhatsApp arrival → real cited memory/linked calendar → remount Show/Use → explicit quoted Send and visible Web Read receipt; relaunch retained pairing/send and did not repeat its3 known calls. Natural expiry destroyed its exact old resource and published a clean same-slot successor; retired-terminal API lookup still matched committed evidence. 060B automatically arrived and saved its second memory/calendar under the successor reservation, but first-slice single-memory retrieval/head assumptions prevent suggestion dispatch. Its2 calls are known, bringing this run to5 known/0 current unknown/7 of12 remaining. The now-retired B batch remains unresolved and preserved; ordinary new transport correctly refuses it. Sol's bounded multi-memory and exact saved-batch continuation proposal is with the planning sibling. See [Plan060](060-whatsapp-live-local-handoff.md). No current full-flow completion claim is made.
+
+## Current owner acceptance — 2026-10-07
+
+The owner rejects treating the completed local lifecycle slice as completion of the end-to-end user flow. [Plan060](060-whatsapp-live-local-handoff.md) is principal-approved A after Sol review: a running local backend and two real Simulator message→memory/calendar→suggestion Use→explicit quoted Send flows on the same tenant, separated by natural expiry and verified clean worker replacement. Implementation of the explicit fixture-only launch, one-way mode and shared12-call journal is in progress. The current paired app and Web session remain intact. A fresh read-only native baseline includes today's additional human activity. The live results above supersede those initial preconditions; full current acceptance remains open.
+
 ## Approved local reservation replacement verified — 2026-10-07
 
 The principal approves the reviewed partial local lifecycle in [Plan059](059-reservation-history-and-local-replacement.md): historical reservations, exact-resource local replacement, tenant terminal fencing, old-operation ownership, durable phases and direct manager lifetime. Implementation and local validation are complete; senior actual-diff review finds no remaining local correctness blocker. Automatic whole-reservation success/fatal reporting remains a separate contract; the production entrypoint stays unbound.

@@ -13,7 +13,7 @@ import {
 import { createServer } from "node:net";
 import { get as httpsGet } from "node:https";
 import { execFileSync } from "node:child_process";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   IngestResource,
@@ -44,6 +44,12 @@ export interface LocalWorkerConfig {
   tlsKeyPath?: string;
   controlCa?: string;
   modelCallsPath?: string;
+  realWorker?: {
+    entrypointPath: string;
+    openAIKey: string;
+    providerJournalPath: string;
+    providerModePath: string;
+  };
 }
 
 interface OwnedWorker {
@@ -120,6 +126,7 @@ async function launch(
   slotId: string,
   resourceGeneration: number,
   registerDirectory: r<(path: string) => void>,
+  journalIdentity: r<{ device: number; inode: number }> | null,
 ): Promise<OwnedWorker> {
   const root =
     config.rootDirectory ??
@@ -176,36 +183,73 @@ async function launch(
     resource,
   );
   const ca = readFileSync(config.tlsCertPath ?? cert, "utf8");
-  const child = Bun.spawn([process.execPath, "--no-env-file", workerScript], {
-    cwd: resolve("."),
-    env: {
-      PATH: process.env.PATH ?? "/usr/bin:/bin",
-      INGEST_SLOT_ID: resource.slotId,
-      INGEST_WORKER_ID: resource.workerId,
-      FLY_MACHINE_ID: resource.machineId,
-      INGEST_VOLUME_ID: resource.volumeId,
-      INGEST_RESOURCE_GENERATION: String(resource.resourceGeneration),
-      INGEST_WORKER_CREDENTIAL: credential,
-      INGEST_CONTROL_ORIGIN: config.controlOrigin,
-      INGEST_ORIGIN: workerOrigin,
-      INGEST_WSS_PATH: wssPath,
-      INGEST_SCRATCH_DIRECTORY: scratchDirectory,
-      INGEST_BIND_HOST: "127.0.0.1",
-      INGEST_TLS_CERT_PATH: config.tlsCertPath ?? cert,
-      INGEST_TLS_KEY_PATH: config.tlsKeyPath ?? key,
-      ...(config.controlCa === undefined
-        ? {}
-        : { LOCAL_CONTROL_CA: config.controlCa }),
-      ...(config.modelCallsPath === undefined
-        ? {}
-        : { LOCAL_MODEL_CALLS_PATH: config.modelCallsPath }),
-      OPENAI_API_KEY: "synthetic-local-lifecycle-key",
-      PORT: String(port),
+  const real = config.realWorker;
+  if (real !== undefined) {
+    for (const path of [real.entrypointPath, real.providerJournalPath]) {
+      const file = lstatSync(path);
+      if (
+        !file.isFile() ||
+        file.isSymbolicLink() ||
+        realpathSync(path) !== path
+      )
+        throw new Error("Local real worker file identity changed");
+      readFileSync(path);
+    }
+    const journal = lstatSync(real.providerJournalPath);
+    if (
+      journalIdentity === null ||
+      journal.dev !== journalIdentity.device ||
+      journal.ino !== journalIdentity.inode
+    )
+      throw new Error("Local provider journal was replaced");
+    if (existsSync(real.providerModePath)) {
+      const marker = lstatSync(real.providerModePath);
+      if (!marker.isFile() || marker.isSymbolicLink())
+        throw new Error("Local provider mode file changed");
+      readFileSync(real.providerModePath);
+    }
+  }
+  const child = Bun.spawn(
+    [process.execPath, "--no-env-file", real?.entrypointPath ?? workerScript],
+    {
+      cwd: resolve("."),
+      env: {
+        PATH: process.env.PATH ?? "/usr/bin:/bin",
+        INGEST_SLOT_ID: resource.slotId,
+        INGEST_WORKER_ID: resource.workerId,
+        FLY_MACHINE_ID: resource.machineId,
+        INGEST_VOLUME_ID: resource.volumeId,
+        INGEST_RESOURCE_GENERATION: String(resource.resourceGeneration),
+        INGEST_WORKER_CREDENTIAL: credential,
+        INGEST_CONTROL_ORIGIN: config.controlOrigin,
+        INGEST_ORIGIN: workerOrigin,
+        INGEST_WSS_PATH: wssPath,
+        INGEST_SCRATCH_DIRECTORY: scratchDirectory,
+        INGEST_BIND_HOST: "127.0.0.1",
+        INGEST_TLS_CERT_PATH: config.tlsCertPath ?? cert,
+        INGEST_TLS_KEY_PATH: config.tlsKeyPath ?? key,
+        ...(config.controlCa === undefined
+          ? {}
+          : { LOCAL_CONTROL_CA: config.controlCa }),
+        ...(config.modelCallsPath === undefined
+          ? {}
+          : { LOCAL_MODEL_CALLS_PATH: config.modelCallsPath }),
+        ...(real === undefined || journalIdentity === null
+          ? {}
+          : {
+              LOCAL_PROVIDER_JOURNAL_PATH: real.providerJournalPath,
+              LOCAL_PROVIDER_MODE_PATH: real.providerModePath,
+              LOCAL_PROVIDER_JOURNAL_DEVICE: String(journalIdentity.device),
+              LOCAL_PROVIDER_JOURNAL_INODE: String(journalIdentity.inode),
+            }),
+        OPENAI_API_KEY: real?.openAIKey ?? "synthetic-local-lifecycle-key",
+        PORT: String(port),
+      },
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
     },
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-  });
+  );
   const candidate: IngestReplacementCandidate = {
     resource,
     workerOrigin,
@@ -269,13 +313,72 @@ function requireExactWorker(
  * directories. Manager AbortSignals never own or dispose child processes.
  */
 export function createLocalIngestWorkerLifecycle(
-  config: r<LocalWorkerConfig>,
+  proposed: r<LocalWorkerConfig>,
 ): {
   lifecycle: IngestWorkerLifecycle;
   startOldWorker(resource: r<IngestResource>): Promise<void>;
   close(): Promise<void>;
   ownedDirectories(): string[];
 } {
+  const config: LocalWorkerConfig = {
+    ...proposed,
+    ...(proposed.realWorker === undefined
+      ? {}
+      : { realWorker: { ...proposed.realWorker } }),
+  };
+  const real = config.realWorker;
+  let journalIdentity: { device: number; inode: number } | null = null;
+  let journalPrefix: Buffer | null = null;
+  let journalFailed = false;
+  if (real !== undefined) {
+    if (
+      real.openAIKey.trim() === "" ||
+      real.openAIKey.trim() !== real.openAIKey ||
+      /[\r\n]/u.test(real.openAIKey)
+    )
+      throw new Error("Local real worker key is invalid");
+    for (const path of [
+      real.entrypointPath,
+      real.providerJournalPath,
+      real.providerModePath,
+    ]) {
+      if (!isAbsolute(path) || resolve(path) !== path || /[\0\r\n]/u.test(path))
+        throw new Error("Local real worker path is invalid");
+    }
+    const journal = lstatSync(real.providerJournalPath);
+    if (
+      !journal.isFile() ||
+      journal.isSymbolicLink() ||
+      realpathSync(real.providerJournalPath) !== real.providerJournalPath
+    )
+      throw new Error("Local provider journal is not an owned regular file");
+    journalIdentity = { device: journal.dev, inode: journal.ino };
+    journalPrefix = readFileSync(real.providerJournalPath);
+  }
+  const checkJournal = (): void => {
+    if (real === undefined) return;
+    if (journalFailed)
+      throw new Error("Local provider journal continuity failed");
+    try {
+      const metadata = lstatSync(real.providerJournalPath);
+      const bytes = readFileSync(real.providerJournalPath);
+      if (
+        journalIdentity === null ||
+        journalPrefix === null ||
+        !metadata.isFile() ||
+        metadata.isSymbolicLink() ||
+        metadata.dev !== journalIdentity.device ||
+        metadata.ino !== journalIdentity.inode ||
+        bytes.length < journalPrefix.length ||
+        !bytes.subarray(0, journalPrefix.length).equals(journalPrefix)
+      )
+        throw new Error("Local provider journal continuity changed");
+      journalPrefix = bytes;
+    } catch {
+      journalFailed = true;
+      throw new Error("Local provider journal continuity failed");
+    }
+  };
   const authorityId = config.authorityId;
   const owned = new Map<string, OwnedWorker>();
   const correlations = new Map<
@@ -293,12 +396,14 @@ export function createLocalIngestWorkerLifecycle(
     const existing = owned.get(key);
     if (existing !== undefined) return existing;
     const starting = (async () => {
+      checkJournal();
       const worker = await launch(
         config,
         resource,
         resource.slotId,
         resource.resourceGeneration,
         (path) => directories.add(path),
+        journalIdentity,
       );
       owned.set(key, worker);
       directories.add(worker.directory);
@@ -325,6 +430,11 @@ export function createLocalIngestWorkerLifecycle(
       ]);
       if (!graceful) worker.child.kill("SIGKILL");
       await worker.child.exited;
+      try {
+        checkJournal();
+      } catch {
+        // Unknown provider state blocks a new child, never exact old disposal.
+      }
       if (
         existsSync(worker.directory) &&
         realpathSync(worker.directory) !== worker.directory
@@ -431,12 +541,14 @@ export function createLocalIngestWorkerLifecycle(
       } = { worker: null, promise: completion.promise };
       correlations.set(operation.candidateOperationId, correlation);
       void (async () => {
+        checkJournal();
         const worker = await launch(
           config,
           null,
           operation.old.resource.slotId,
           operation.nextResourceGeneration,
           (path) => directories.add(path),
+          journalIdentity,
         );
         owned.set(ingestResourceKey(worker.resource), worker);
         correlation.worker = worker;
@@ -465,6 +577,7 @@ export function createLocalIngestWorkerLifecycle(
       )
         return { ...resultIdentity(operation), kind: "invalid" };
       try {
+        checkJournal();
         await worker.ready;
         const root = lstatSync(worker.scratchDirectory);
         if (

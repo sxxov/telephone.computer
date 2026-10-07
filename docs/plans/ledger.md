@@ -1,5 +1,13 @@
 # Planning ledger
 
+## Plan060 live update — first flow proven, second blocked
+
+The local backend and paired local-origin app are running. 060A passed automatic WhatsApp arrival → real cited memory/linked calendar → remount Show/Use → explicit quoted Send and visible Web Read receipt; relaunch retained pairing/send and did not repeat its3 known calls. Natural expiry destroyed its exact old resource and published a clean same-slot successor; retired-terminal API lookup still matched committed evidence. 060B automatically arrived and saved its second memory/calendar under the successor reservation, but first-slice single-memory retrieval/head assumptions prevent suggestion dispatch. Its2 calls are known, bringing this run to5 known/0 current unknown/7 of12 remaining. The now-retired B batch remains unresolved and preserved; ordinary new transport correctly refuses it. Sol's bounded multi-memory and exact saved-batch continuation proposal is with the planning sibling. See [Plan060](060-whatsapp-live-local-handoff.md). No current full-flow completion claim is made.
+
+## Continue to actual WhatsApp user-flow acceptance — 2026-10-07
+
+The owner says the work is not done without end-to-end user-flow proof. Root continues from the verified Plan059 partial local slice with principal-approved A in [Plan060](060-whatsapp-live-local-handoff.md): the same running local backend/tenant through two real Simulator suggestion Use/explicit quoted Send flows, app relaunch, and natural expiry/verified successor processing. Root/Lunas implement the exact fixture-only launch/accounting seam; Sol performs actual-diff review before live startup. Initial preconditions were: preserved fresh live-WAL baseline, logged-in Web, paired app1account/2chats, and verified existing signed local-origin native16/lease-fixed artifact. The live update above supersedes the initial status. Backend/host restart remains a distinct unresolved lifecycle design; no owner decision currently blocks execution.
+
 ## Approved local reservation replacement verified — 2026-10-07
 
 Principal approves A, the partial local B implementation before persistent local hosting. [Plan059](059-reservation-history-and-local-replacement.md) implementation and local validation are complete: authored control016/tenant015 migrations, historical operation selection, terminal write guards, exact quarantine/fence/reopen, durable replacement phases and directly owned manager shutdown. Senior actual-diff review finds no remaining local correctness blocker. The production entrypoint remains unbound; whole-reservation success/fatal reporting and retained/hosted-store upgrades remain separate.

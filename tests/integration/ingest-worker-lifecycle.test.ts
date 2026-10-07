@@ -1,12 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Kysely } from "kysely";
 import {
   IngestResource,
@@ -60,8 +64,14 @@ const services: IngestReservationService[] = [];
 const managers: IngestRecycleManager[] = [];
 const lifecycles: Array<ReturnType<typeof createLocalIngestWorkerLifecycle>> =
   [];
+const inheritedValues = new Map<string, string | undefined>();
 
 afterEach(async () => {
+  for (const [name, value] of inheritedValues) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  inheritedValues.clear();
   for (const manager of managers) await manager.close();
   for (const service of services) await service.close();
   for (const lifecycle of lifecycles) await lifecycle.close();
@@ -77,9 +87,92 @@ afterEach(async () => {
   rootDirectories.length = 0;
 });
 
-test("actual child and scratch replacement retains old history and published successor", async () => {
+async function runLifecycleIntegration(realWorkerMode: boolean): Promise<void> {
   const root = mkdtempSync(join("/private/tmp", "telephone-local-lifecycle-"));
   rootDirectories.push(root);
+  const expectedProviderKey = "synthetic-local-provider-key-for-launch-test";
+  let realWorker:
+    | {
+        entrypointPath: string;
+        openAIKey: string;
+        providerJournalPath: string;
+        providerModePath: string;
+      }
+    | undefined;
+  let launchMarkerPath: ((workerId: string) => string) | undefined;
+  let modeMarker: string | undefined;
+  let journalIdentity: { device: number; inode: number } | undefined;
+  if (realWorkerMode) {
+    const providerJournalPath = join(root, "provider-journal.bin");
+    writeFileSync(providerJournalPath, "synthetic local journal header\n", {
+      mode: 0o600,
+    });
+    const identity = lstatSync(providerJournalPath);
+    journalIdentity = { device: identity.dev, inode: identity.ino };
+    const providerModePath = join(root, "provider-mode.json");
+    modeMarker = JSON.stringify({
+      version: 1,
+      runId: "synthetic-local-worker-probe",
+      journalDevice: identity.dev,
+      journalInode: identity.ino,
+      enabledAt: new Date().toISOString(),
+    });
+    writeFileSync(providerModePath, modeMarker, { mode: 0o600, flag: "wx" });
+    const entrypointPath = join(root, "local-worker-probe.ts");
+    const localWorkerEntry = fileURLToPath(
+      new URL("../fixtures/ingest-local-worker.ts", import.meta.url),
+    );
+    launchMarkerPath = (workerId) =>
+      `${providerModePath}.${workerId}.launch.json`;
+    writeFileSync(
+      entrypointPath,
+      `import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { startLocalIngestWorker } from ${JSON.stringify(localWorkerEntry)};
+const env = process.env;
+const worker = startLocalIngestWorker(env);
+const journal = lstatSync(env.LOCAL_PROVIDER_JOURNAL_PATH ?? "");
+const marker = {
+  providerJournalPath: env.LOCAL_PROVIDER_JOURNAL_PATH,
+  providerModePath: env.LOCAL_PROVIDER_MODE_PATH,
+  providerModeContents: readFileSync(env.LOCAL_PROVIDER_MODE_PATH ?? "", "utf8"),
+  expectedJournalDevice: env.LOCAL_PROVIDER_JOURNAL_DEVICE,
+  expectedJournalInode: env.LOCAL_PROVIDER_JOURNAL_INODE,
+  observedJournalDevice: String(journal.dev),
+  observedJournalInode: String(journal.ino),
+  openAIKeyDigest: createHash("sha256").update(env.OPENAI_API_KEY ?? "").digest("hex"),
+  slotId: env.INGEST_SLOT_ID,
+  workerId: env.INGEST_WORKER_ID,
+  machineId: env.FLY_MACHINE_ID,
+  volumeId: env.INGEST_VOLUME_ID,
+  resourceGeneration: env.INGEST_RESOURCE_GENERATION,
+  credentialDigest: createHash("sha256").update(env.INGEST_WORKER_CREDENTIAL ?? "").digest("hex"),
+  inheritedNames: ["LOCAL_LIFECYCLE_PARENT_SENTINEL", "FLY_APP_NAME", "FLY_API_TOKEN", "TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"].filter((name) => Object.hasOwn(env, name)),
+};
+writeFileSync(env.LOCAL_PROVIDER_MODE_PATH + "." + env.INGEST_WORKER_ID + ".launch.json", JSON.stringify(marker), { mode: 0o600, flag: "wx" });
+process.once("SIGTERM", () => { void worker.close(); });
+process.once("SIGINT", () => { void worker.close(); });
+console.log("LISTENING " + worker.server.url);
+`,
+      { mode: 0o600, flag: "wx" },
+    );
+    realWorker = {
+      entrypointPath,
+      openAIKey: expectedProviderKey,
+      providerJournalPath,
+      providerModePath,
+    };
+    for (const name of [
+      "LOCAL_LIFECYCLE_PARENT_SENTINEL",
+      "FLY_APP_NAME",
+      "FLY_API_TOKEN",
+      "TURSO_DATABASE_URL",
+      "TURSO_AUTH_TOKEN",
+    ]) {
+      inheritedValues.set(name, process.env[name]);
+      process.env[name] = `synthetic-parent-${name}`;
+    }
+  }
   const control = await openControlDatabase(`file:${join(root, "control.db")}`);
   controls.push(control);
   await migrateControl(control);
@@ -191,9 +284,37 @@ test("actual child and scratch replacement retains old history and published suc
     credentialSecret: secret,
     controlOrigin: "https://localhost:4443",
     rootDirectory: root,
+    ...(realWorker === undefined ? {} : { realWorker }),
   });
   lifecycles.push(lifecycleOwner);
   await lifecycleOwner.startOldWorker(resource);
+  if (realWorker !== undefined) {
+    const markerPath = launchMarkerPath?.(resource.workerId);
+    if (markerPath === undefined)
+      throw new Error("Configured worker launch marker path missing");
+    const launchMarker = JSON.parse(readFileSync(markerPath, "utf8"));
+    expect(launchMarker).toMatchObject({
+      providerJournalPath: realWorker.providerJournalPath,
+      providerModePath: realWorker.providerModePath,
+      providerModeContents: modeMarker,
+      expectedJournalDevice: String(journalIdentity?.device),
+      expectedJournalInode: String(journalIdentity?.inode),
+      observedJournalDevice: String(journalIdentity?.device),
+      observedJournalInode: String(journalIdentity?.inode),
+      openAIKeyDigest: createHash("sha256")
+        .update(expectedProviderKey)
+        .digest("hex"),
+      slotId: resource.slotId,
+      workerId: resource.workerId,
+      machineId: resource.machineId,
+      volumeId: resource.volumeId,
+      resourceGeneration: String(resource.resourceGeneration),
+      credentialDigest: ingestWorkerCredentialDigest(
+        deriveIngestWorkerCredential(secret, resource),
+      ),
+      inheritedNames: [],
+    });
+  }
   const oldDirectoryBefore = lifecycleOwner.ownedDirectories();
 
   const requested = await service.requestReplacement(
@@ -248,6 +369,31 @@ test("actual child and scratch replacement retains old history and published suc
     .ownedDirectories()
     .filter((path) => existsSync(path));
   expect(candidateDirectories).toHaveLength(1);
+  if (realWorker !== undefined) {
+    const markerPath = launchMarkerPath?.(slot.worker_id);
+    if (markerPath === undefined)
+      throw new Error("Configured candidate launch marker path missing");
+    const launchMarker = JSON.parse(readFileSync(markerPath, "utf8"));
+    expect(launchMarker).toMatchObject({
+      providerJournalPath: realWorker.providerJournalPath,
+      providerModePath: realWorker.providerModePath,
+      providerModeContents: modeMarker,
+      expectedJournalDevice: String(journalIdentity?.device),
+      expectedJournalInode: String(journalIdentity?.inode),
+      observedJournalDevice: String(journalIdentity?.device),
+      observedJournalInode: String(journalIdentity?.inode),
+      openAIKeyDigest: createHash("sha256")
+        .update(expectedProviderKey)
+        .digest("hex"),
+      slotId: resource.slotId,
+      workerId: slot.worker_id,
+      machineId: slot.machine_id,
+      volumeId: slot.volume_id,
+      resourceGeneration: String(slot.resource_generation),
+      credentialDigest: slot.credential_digest,
+      inheritedNames: [],
+    });
+  }
   const candidateScratch = join(candidateDirectories[0]!, "scratch");
   expect(existsSync(candidateScratch)).toBe(true);
   await manager.close();
@@ -260,4 +406,16 @@ test("actual child and scratch replacement retains old history and published suc
   await Promise.all([closeOne, closeTwo]);
   expect(existsSync(candidateDirectories[0]!)).toBe(false);
   expect(existsSync(sentinel)).toBe(true);
-}, 30_000);
+}
+
+test(
+  "actual child and scratch replacement retains old history and published successor",
+  async () => runLifecycleIntegration(false),
+  30_000,
+);
+
+test(
+  "configured real worker receives only explicit local provider and identity settings",
+  async () => runLifecycleIntegration(true),
+  30_000,
+);

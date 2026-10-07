@@ -11,6 +11,7 @@
         "@types/node": "26.6.3",
         "@typescript-eslint/parser": "8.70.1",
         "@typescript-eslint/utils": "8.70.1",
+        "arktype": "2.2.5",
         "eslint": "10.11.0",
         "kysely": "0.28.17",
         "kysely-libsql": "0.7.1",

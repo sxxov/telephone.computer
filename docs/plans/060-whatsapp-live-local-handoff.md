@@ -1,0 +1,91 @@
+# Prove the WhatsApp user flow with a running local backend
+
+Status: **Principal approves A after Sol research review; implementation in progress**. 2026-10-07, Asia/Kuala_Lumpur. Approval expressly covers the resolved references/files, fixture-only launch object, ignored composition, one-way operator mode, retained journal and12-call run cap. The owner rejects treating Plan059's local lifecycle tests as completion of the end-to-end user flow. This plan keeps one local backend running through actual iOS Simulator use and expiry-triggered successor processing. It does not require host or backend-process restart. No further generic permission round is needed within this scope.
+
+## Outcome and boundaries
+
+Use the retained paired iOS26.5 Simulator and the already-authorized WhatsApp self-chat. On the same fresh synthetic actor/group/tenant and native assignment, prove two distinct labelled source messages: automatic arrival, real cited memory and persisted linked calendar, replyability and group-owned suggestion, Show/Use, explicit quoted Send, and ordinary app relaunch. Between messages, let the existing120second reservation expiry and Plan059 manager destroy the exact old child/scratch and verify a clean replacement in the same fixed slot. Process the second message with a genuine successor reservation. Leave the local backend running for the owner to use.
+
+The prior Plan058 proof remains bounded historical evidence; its disposable derived database was removed. Plan059's834-test checkpoint proves the reviewed partial local lifecycle, not this device/provider composition. The current Simulator has additional human activity, so capture a new live-WAL content-free baseline rather than asserting equality with yesterday's complete state. Preserve every existing preparation, frozen batch, window, terminal, send and source lineage; no reset/relink/uninstall/native repair is selected.
+
+Fly/infrastructure spending remains deferred. Use local owner/control databases, existing persistent Simulator CA, and direct bounded OpenAI calls under C92. No network-layer inspection, chat polling, provider broker, new production API/wire, whole-reservation success inference, host supervisor or PID discovery. Calendar proof is persisted derived data; no new calendar screen is proposed.
+
+## Reviewed references and resolved files
+
+Sol recommends the existing actual-child owner in [the local fixture](../../tests/fixtures/ingest-local-lifecycle.ts), the direct manager composition in [the integration](../../tests/integration/observed-work-path.test.ts), and the already-reviewed ignored Plan058 control/auth/provider/evidence scripts. The current native upload path rotates its reservation operation ID after its cached reservation deadline; a fully settled new message can therefore request a successor without a wire change.
+
+| Path | Change |
+| --- | --- |
+| `tests/fixtures/ingest-local-lifecycle.ts` | One explicit optional test-only real-worker launch object; default synthetic child remains the canonical fixture |
+| `tests/fixtures/ingest-provider-journal.ts`, `tests/ingest/provider-journal.test.ts` | Actual shared bounded journal logic and consumed offline cap, corruption, generation and interleaved-result checks required by principal |
+| `package.json`, `bun.lock` | Consume the journal tests and declare their direct ArkType dev dependency at the existing2.2.5 pin; script-free cached installation, no production dependency change |
+| `docs/scratch/plan060-retained-local.ts` | Fresh local auth/group/tenant setup, verified initial child/slot, direct recycle manager, one-way real marker, bounded status, owned close; keep backend alive for handoff |
+| `docs/scratch/plan060-live-worker.ts` | Actual ingest child entry, explicit control CA, direct fake/real provider transport, one retained fsynced content-free journal shared across child generations |
+| `docs/scratch/plan060-retained-local-evidence.ts` | Independently read current control/tenant/native metadata and correlate source, derived rows, terminal/ACK, replacement and successor; exclusive snapshot outputs |
+| `docs/scratch/plan060-native-before.json` | Already-captured read-only live-WAL counts/digests of the ten existing native projection tables; ignored0600 |
+| `docs/plans/060-whatsapp-live-local-handoff.md`, `007-current-test-handoff.md`, `ledger.md` | Approval, actual runtime/UI/provider accounting, open decisions and exact running-service handoff |
+
+The proposed fixture-only seam is explicit rather than an arbitrary environment map:
+
+```ts
+export interface LocalWorkerConfig {
+  // Existing reviewed fields stay in place.
+  realWorker?: {
+    entrypointPath: string;
+    openAIKey: string;
+    providerJournalPath: string;
+    providerModePath: string;
+  };
+}
+```
+
+When present, both initial and replacement children run that reviewed ignored entrypoint. Pass only those exact operator-side values plus existing INGEST/CA fields; no Fly/Turso tokens, full parent environment or key reaches the app. The current synthetic entrypoint and key remain the default. Keep correlation registration, captured process capability, independent inspection, late-callback lifetime and exact owned-directory disposal unchanged.
+
+The child is the sole journal writer. The parent exclusively creates the initial journal before any child starts; each child loads its predecessor's entries only after exact predecessor exit. Use a bounded append-only journal with fsynced content-free dispatch/result records, preserving one inode across generations. The stable owner captures the initial device/inode once and passes that derived identity with the explicit launch allowlist; check it before launch and child read/write so a replaced file cannot reset allowance. Validate the full bounded event sequence and run identity. Interleaved completions operate on current state rather than overwriting another in-flight entry. Missing/truncated/corrupt/replaced state or a durable-write failure blocks dispatch. An inherited current-run in-flight/unknown entry blocks further paid dispatch; never reset the budget on replacement or automatically retry unknown work. Use a fixed total cap of12 dispatched real calls across this run, regardless of outcome/generation, with bounded request/response sizes, gpt-6-luna/store:false and existing request deadlines. Retain45 prior known calls and one historical unknown separately; these baseline entries do not themselves block this independent authorized run. Fake usage is excluded.
+
+Absence of the separately protected mode marker initially means fake. The parent atomically publishes/fsyncs a validated one-way real marker only after historical windows have authoritative terminal/native ACK, their existing reservation naturally expires, and an independently verified clean replacement is available and unreserved. This excludes all old admitted fake work without a new idle-status wire. The marker binds run identity and original journal device/inode; children never create/remove/reset it. Invalid marker state, or a missing marker after a real dispatch, blocks work rather than silently selecting fake. It lives outside scratch and replacement children read the same marker. This is an operator test mechanism, not a product mode or entitlement.
+
+## Step-by-step execution
+
+1. Preserve the fresh native baseline and verify the matching signed local-origin native16/lease-fixed artifact before any in-place app update. Reuse localhost:52569/control and127.0.0.1:52570/initial worker if the artifact confirms that origin; do not rebuild merely to change a test label. A successor may use its independently allocated loopback TLS port from the existing adapter.
+2. After principal selection, implement the explicit fixture seam and ignored composition. Start a genuinely fresh private directory with migrated local control/tenant databases, verified synthetic auth/pilot group and explicit zero-chat selection. Boot/inspect the actual initial child and empty scratch before publishing that exact slot. Attach the manager before reconciliation/admission. Never publish a clean receipt from an unverified callback.
+3. Run focused actual-child and fixture checks, then Sol reviews the actual diff and ignored composition before live startup. Validate the real journal logic without provider egress, including interleaved completion, cap, uncertain writes/results, replaced/corrupt state and generation transition. Test both initial and replacement entrypoint launch paths and the unchanged default fake child. Verify configured CA/leaf correct-host success and crossed-host failure for control and actual independently allocated successor endpoints. Preserve the production entrypoint boundary.
+4. Install the already-verified signed local-origin app in place, preserving pairing and today's baseline. Sign in normally, select the fresh paid group, and use ordinary Add this chat for only the observed self-chat. Settle genuine historical windows through existing preparation/upload/continuation in fake mode, preserving their real cursor/body/digest. Do not inject, skip or re-envelope an old obligation.
+5. Freeze the synthetic meaning rubric, wait for the stronger settled-backlog/expiry/clean-available boundary, create the one-way real marker, and send the first labelled question from visible WhatsApp Web. Verify automatic native arrival, actual real provider usage, cited memory/calendar semantics, positive replyability, same group ready suggestion, authoritative ALL and native ACK. Remount/Show/Use must fill the owned composer. Review the actual text; explicitly quote/send it, with an attribution edit if needed and that quality limitation recorded. Confirm decrypted delivered text in Web. No automatic paid retry.
+6. Relaunch the app with the same backend alive. Verify pairing, saved send, draft/Show state and no duplicate provider dispatch/send. Let the existing expiry timer and manager finish actual exact old-child/scratch destruction and clean same-slot publication. Independently verify old accepted-terminal read and generation increment; keep the original deadline unchanged.
+7. Freeze the second rubric, send a second distinct labelled synthetic self-chat question, process it on the same actor/group/tenant through a genuinely new reservation, and repeat memory/calendar/suggestion/Use/explicit quoted Send. The first send may itself produce source events; traverse their real ordering and authorization without skipping, converting them to fake or manipulating cursors to manufacture a three-call target. Count any extra real calls toward12; cap/unknown exhaustion is a truthful stop, not permission for a fresh journal. Correlate the second target to the successor resource/fence and retained owner DB. Compare all pre-existing native projections after excluding only exact new identities, not timestamp guesses; account separately for legitimate later human additions.
+8. Leave the backend running with its current child owner/manager and the paired app configured for it. Record the exact local invocation, synthetic sign-in, endpoints, status/stop controls, aggregate paid usage and current reservation/replacement status privately. Track content-free acceptance in the handoff/ledger and commit only approved source/docs. This is a running local handoff, not production hosting.
+
+## Stop and restart decision gate
+
+On explicit stop, reject new admission, drain service/manager, then close the stable child owner and exact scratch resources, then close database handles. Retain control/tenant files for read-only derived evidence, but mark/refuse that directory as a restart input. A persisted available slot cannot recover a lost Bun.Subprocess capability. No stopped run may be booted as a fresh executable with old slot authority. Resumable backend/host restart requires a separately reviewed offline-slot/supervisor capability design; it does not block this running-service user-flow proof.
+
+Whole-reservation completed/fatal reporting, unresolved admitted-incomplete native envelopes and unknown provider replay remain separate contracts. Batch ALL, native ACK and chat lease release do not terminalize a whole reservation. If a genuine settled fresh flow hits a new protocol contradiction, bring evidence and pickable proposals to Sol and then principal; request an owner decision only if consensus cannot resolve the requirement.
+
+## Current evidence
+
+Read-only baseline2026-10-07: lineage1; preparation scopes5/windows8/members35; upload batches8/members9/terminals6; upload windows3; sends9; observations16. Simulator ordinary UI retains one paired account/two chats and the authorized Web session is logged in. The verified local-origin app is now installed in place and signs into the fresh local backend; the original pairing remains. The backend is running in fake mode with zero paid calls and one explicit self-chat assignment. Historical genuine windows through local sequence16 have been traversed, with two authoritative committed terminals and native ACKs. Natural expiry has published generation3 after two replacements. Full current user-flow acceptance remains open.
+
+The first child startup exposed a fixture TLS setup error: its health probe used the configured worker certificate as its trust store, which had contained only the leaf. Sol reproduced issuer verification failure with the leaf alone and success with root or leaf+root. The ignored parent now writes a private full chain through the existing certificate-path field; persistent leaf/root files stay intact. Empty-directory shutdown uses `rmdirSync`. Failed pre-admission startup directories retain evidence; no source or provider work occurred in them.
+
+The dedicated backlog check initially compared native ledger kind `event` with normalized wire kind `message`. Matching sequence/event hashes and terminal binding/body checks are already true; the helper is being corrected against the actual encoder mapping before real mode can be enabled. The failed evidence is retained. No journal reset, provider retry or native state repair is selected.
+
+
+## Live proof and discovered continuation gate
+
+2026-10-07: Real mode was enabled only after the corrected dedicated backlog artifact passed and matched the current tenant terminal batch set. The failed member-kind artifact remains separately retained. The configured CA verified both control and the independently allocated generation3 worker; crossed-host probes failed hostname validation.
+
+**060A passed the bounded user flow.** Web sent the frozen Oriole question; the open Simulator conversation automatically displayed local sequence17 without Refresh. Three real provider calls settled known. Independent metadata correlated its one cited active memory, linked active calendar interval `2026-10-23T06:30:00.000Z`–`07:00:00.000Z` with `+08:00` source timezone, positive replyability, published group-owned suggestion/dependency, committed terminal and matching native ACK. Remount/Show read the same suggestion without another model call; Use filled the composer. The actual model text had the correct date/time but omitted conversation attribution. Root added the synthetic label and attribution, selected Reply to the exact source, and explicitly sent. App showed Accepted by WhatsApp; visible Web showed the decrypted text, exact quoted source and Read status. Normal app relaunch retained pairing and the one accepted send. Screenshots and private row/receipt evidence remain in the protected run directory.
+
+Generation3 naturally expired at its original deadline; the manager completed tenant tombstone, exact child/scratch destruction and verified generation4 publication in the same slot. A separate authenticated existing terminal-lookup API read after retirement returned HTTP200 committed, matching native/control payloads and independent owner snapshot membership. No timeout was extended.
+
+**060B exposed a real design blocker and is not complete.** Its distinct Cedar question automatically appeared at local sequence18. The same tenant/group processed it under generation4/fence4. Extraction and classification settled known; the second memory/calendar were saved. No suggestion provider call was dispatched. Total run usage is5 known calls, no current unknown/in-flight,7 of12 remaining. Retrieval reads only one memory per chat and reports further pages, which observed material rejects; its head reader independently rejects two active memories. Those first-slice assumptions stop an ordinary second memory in one chat. Generation4 later naturally expired and generation5 is clean/AVAILABLE. The original saved B upload has no committed terminal; native continuation correctly blocks a new transport while that obligation is unresolved. No reset, re-envelope, unknown retry or false terminal was performed.
+
+Sol has sent a grounded recommendation for bounded complete multi-memory material plus an exact saved-batch continuation contract. Root raised the issue and pickable proposals to the planning sibling. Internal contract cardinality, late-commit drift checks, reuse of known work receipts and runtime-upgrade ownership need a reviewed follow-up before application edits. The running fixture and original B obligation remain intact. This is a partial live proof, not completion of Plan060.
+
+All ten pre-existing native projection digests still match the fresh baseline after excluding only exact new group-linked rows, the one observed new send command and the two UI-correlated source event IDs. No source lineage or prior native row was reset.
+
+
+### Fixture verification checkpoint
+
+Root typecheck and lint pass on Bun1.4.2. New journal tests pass6/28, including interleaved settlements,12-call cap, inherited unknown/in-flight state, durable-write failure, original-inode continuity and invalid resource-generation transitions. Actual-child tests pass2/38 for unchanged default and configured entrypoint initial/replacement launches with exact environment isolation. Required lint regression tests pass6/192. Explicit ignored-script typecheck and ESLint cover the live worker, retained parent and independent evidence helper. This is focused fixture evidence; the prior834-test checkpoint is not reported as rerun here.
