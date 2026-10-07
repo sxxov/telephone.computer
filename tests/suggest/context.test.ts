@@ -354,6 +354,99 @@ test("conflicting reply and memory evidence is rejected", () => {
   ).toEqual({ kind: "conflicting_evidence" });
 });
 
+test("context accepts repeated candidates with identical assignment provenance", () => {
+  const window = candidateWindow(
+    [
+      candidate("owner-a", "assignment-a", "memory-a"),
+      candidate("owner-a", "assignment-a", "memory-b"),
+    ],
+    {
+      coverage: {
+        knownChats: 1,
+        readyChats: 1,
+        visitedChats: 1,
+        readChats: 1,
+        unavailableChats: 0,
+        unvisitedChats: 0,
+        furtherMemoryPages: 0,
+        overBudgetChats: 0,
+      },
+    },
+  );
+  const result = assembleSuggestionContext(
+    targetFor(),
+    window,
+    sourceContext(),
+    1_000,
+  );
+  expect(result.kind).toBe("assembled");
+  if (result.kind === "assembled") {
+    expect(result.packet.memories).toHaveLength(2);
+    expect(result.packet.coverage.visitedChats).toBe(1);
+  }
+});
+
+test("context rejects inconsistent owner, chat, or epoch for one assignment", () => {
+  const first = candidate("owner-a", "assignment-a", "memory-a");
+  const differentOwner = {
+    ...candidate("owner-b", "assignment-a", "memory-b"),
+    chat: { ...first.chat },
+  };
+  const differentChat = {
+    ...candidate("owner-a", "assignment-a", "memory-b"),
+    chat: { ...first.chat, conversationId: "other-chat" },
+  };
+  const differentEpoch = {
+    ...candidate("owner-a", "assignment-a", "memory-b"),
+    assignmentEpoch: 2,
+  };
+
+  for (const inconsistent of [differentOwner, differentChat, differentEpoch]) {
+    expect(
+      assembleSuggestionContext(
+        targetFor(),
+        candidateWindow([first, inconsistent], {
+          coverage: {
+            knownChats: 1,
+            readyChats: 1,
+            visitedChats: 1,
+            readChats: 1,
+            unavailableChats: 0,
+            unvisitedChats: 0,
+            furtherMemoryPages: 0,
+            overBudgetChats: 0,
+          },
+        }),
+        sourceContext(),
+        1_000,
+      ),
+    ).toEqual({ kind: "conflicting_evidence" });
+  }
+});
+
+test("context accepts eight candidates and rejects a ninth", () => {
+  const eight = Array.from({ length: 8 }, (_, index) =>
+    candidate("owner-a", `assignment-${index}`, `memory-${index}`),
+  );
+  expect(
+    assembleSuggestionContext(
+      targetFor(),
+      candidateWindow(eight),
+      sourceContext(),
+      1_000,
+    ).kind,
+  ).toBe("assembled");
+  const nine = [...eight, candidate("owner-a", "assignment-8", "memory-8")];
+  expect(
+    assembleSuggestionContext(
+      targetFor(),
+      candidateWindow(nine),
+      sourceContext(),
+      1_000,
+    ),
+  ).toEqual({ kind: "budget_exceeded" });
+});
+
 test("equal memory IDs from distinct owners remain separate evidence", () => {
   const candidates = [
     candidate("owner-a", "assignment-a", "memory-shared-id"),

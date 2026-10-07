@@ -88,6 +88,7 @@ import {
   checkObservedWorkSources,
   readVerifiedExtractionOutcome,
   readObservedChatMemoryHeads,
+  observedMemoryProjectionDigest,
   type ObservedGroupReceipt,
 } from "../../storage/src/observed-work.js";
 import {
@@ -4503,14 +4504,22 @@ export class IngestReservationService {
       heads === null ||
       heads.some((head: r<(typeof heads)[number]>, index: number) => {
         const assignment = assignments[index];
-        const candidate = window.candidates.find(
+        const candidates = window.candidates.filter(
           (item: r<(typeof window.candidates)[number]>) =>
             item.assignmentId === assignment?.id,
         );
         return (
-          head.memoryId !== (candidate?.memory.id ?? null) ||
-          (candidate !== undefined &&
-            candidate.assignmentEpoch !== assignment?.epoch)
+          candidates.length !== head.memories.length ||
+          candidates.some(
+            (candidate: r<(typeof candidates)[number]>, memoryIndex: number) =>
+              candidate.assignmentEpoch !== assignment?.epoch ||
+              candidate.ownerTenantId !== assignment?.owner_tenant_id ||
+              canonicalChatKey(candidate.chat) !==
+                canonicalChatKey(head.chat) ||
+              candidate.memory.id !== head.memories[memoryIndex]?.memoryId ||
+              observedMemoryProjectionDigest(candidate.memory) !==
+                head.memories[memoryIndex]?.projectionDigest,
+          )
         );
       })
     )
@@ -4547,13 +4556,16 @@ export class IngestReservationService {
         .digest("hex"),
       contextRevision: work.context_material_digest,
       memoryRevision: createHash("sha256")
-        .update("telephone.observed-suggestion-memory.v1\0")
+        .update("telephone.observed-suggestion-memory.v2\0")
         .update(
           JSON.stringify(
             heads.map((head: r<(typeof heads)[number]>) => [
               canonicalChatKey(head.chat),
-              head.memoryId === null ? [0] : [1, head.memoryId],
-              head.headDigest === null ? [0] : [1, head.headDigest],
+              head.memories.map((memory: r<(typeof head.memories)[number]>) => [
+                memory.memoryId,
+                memory.projectionDigest,
+                memory.headDigest,
+              ]),
             ]),
           ),
         )
@@ -4563,7 +4575,7 @@ export class IngestReservationService {
       replyLanguage: "the language of the target message",
     };
     const materialDigest = createHash("sha256")
-      .update("telephone.observed-group-material.v1\0")
+      .update("telephone.observed-group-material.v2\0")
       .update(
         JSON.stringify([
           workKey,
@@ -4619,8 +4631,11 @@ export class IngestReservationService {
           ],
           heads.map((head: r<(typeof heads)[number]>) => [
             canonicalChatKey(head.chat),
-            head.memoryId === null ? [0] : [1, head.memoryId],
-            head.headDigest === null ? [0] : [1, head.headDigest],
+            head.memories.map((memory: r<(typeof head.memories)[number]>) => [
+              memory.memoryId,
+              memory.projectionDigest,
+              memory.headDigest,
+            ]),
           ]),
         ]),
       )

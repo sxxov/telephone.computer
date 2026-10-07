@@ -29,6 +29,8 @@ import { OpaqueId } from "@telephone/contracts/source";
 import {
   ObservedWorkStep,
   MAX_OBSERVED_STEP_BYTES,
+  MAX_OBSERVED_READ_BYTES,
+  MAX_OBSERVED_GROUP_MATERIAL_BYTES,
   LookupIngestTerminal,
   ReadCommonSuggestion,
 } from "@telephone/contracts/observed-work";
@@ -150,7 +152,11 @@ export function createControlHandler(
           const encoded = JSON.stringify(result);
           if (
             Buffer.byteLength(encoded, "utf8") >
-            (input.kind === "prior_heads" ? 256 * 1024 : 4096)
+            (input.kind === "prior_heads"
+              ? 256 * 1024
+              : input.kind === "group_material"
+                ? MAX_OBSERVED_GROUP_MATERIAL_BYTES
+                : MAX_OBSERVED_READ_BYTES)
           )
             return Response.json(
               { kind: "pending" },

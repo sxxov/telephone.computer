@@ -4,6 +4,7 @@ import {
   AcceptedPaidChatTerminal,
   LookupIngestTerminal,
   LookupIngestTerminalResult,
+  MAX_OBSERVED_GROUP_MATERIAL_BYTES,
   MAX_OBSERVED_READ_BYTES,
   MAX_OBSERVED_STEP_BYTES,
   ObservedAttemptResult,
@@ -919,7 +920,18 @@ test("group material is strict, bounded, and reports unsupported coverage as zer
       },
       next: null,
     },
-    heads: [{ chat, memoryId: "memory-a", headDigest: "d".repeat(64) }],
+    heads: [
+      {
+        chat,
+        memories: [
+          {
+            memoryId: "memory-a",
+            projectionDigest: "e".repeat(64),
+            headDigest: "d".repeat(64),
+          },
+        ],
+      },
+    ],
   };
   expect(ObservedGroupMaterial.allows(material)).toBe(true);
   expect(
@@ -967,6 +979,55 @@ test("group material is strict, bounded, and reports unsupported coverage as zer
       window: { ...material.window, extra: true },
     }),
   ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      heads: [
+        {
+          ...material.heads[0]!,
+          memories: [{ ...material.heads[0]!.memories[0]!, unknown: "extra" }],
+        },
+      ],
+    }),
+  ).toBe(false);
+
+  const memoryProof = (index: number) => ({
+    memoryId: `memory-${index}`,
+    projectionDigest: "e".repeat(64),
+    headDigest: "d".repeat(64),
+  });
+  const chatProof = (conversationId: string, memories: r<object[]>) => ({
+    chat: { ...chat, conversationId },
+    memories,
+  });
+  const eightMemoryHeads = {
+    ...material,
+    heads: [
+      chatProof(
+        "chat-eight",
+        Array.from({ length: 8 }, (_, index) => memoryProof(index)),
+      ),
+    ],
+  };
+  expect(ObservedGroupMaterial.allows(eightMemoryHeads)).toBe(true);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      heads: [
+        chatProof(
+          "chat-eight",
+          Array.from({ length: 8 }, (_, index) => memoryProof(index)),
+        ),
+        chatProof("chat-one", [memoryProof(8)]),
+      ],
+    }),
+  ).toBe(false);
+  expect(
+    ObservedGroupMaterial.allows({
+      ...material,
+      heads: [chatProof("chat-duplicate", []), chatProof("chat-duplicate", [])],
+    }),
+  ).toBe(false);
 
   const candidate = material.window.candidates[0]!;
   const emptyText = {
@@ -990,12 +1051,21 @@ test("group material is strict, bounded, and reports unsupported coverage as zer
           ...candidate,
           memory: {
             ...candidate.memory,
-            content: "x".repeat(MAX_OBSERVED_READ_BYTES - overhead),
+            content:
+              "é".repeat(
+                Math.floor((MAX_OBSERVED_GROUP_MATERIAL_BYTES - overhead) / 2),
+              ) +
+              ((MAX_OBSERVED_GROUP_MATERIAL_BYTES - overhead) % 2 === 0
+                ? ""
+                : "x"),
           },
         },
       ],
     },
   };
+  expect(new TextEncoder().encode(JSON.stringify(exactLimit)).byteLength).toBe(
+    MAX_OBSERVED_GROUP_MATERIAL_BYTES,
+  );
   expect(ObservedGroupMaterial.allows(exactLimit)).toBe(true);
   expect(
     ObservedGroupMaterial.allows({

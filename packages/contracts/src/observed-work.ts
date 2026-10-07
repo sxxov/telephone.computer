@@ -6,12 +6,13 @@ import {
   CanonicalUtcInstant,
   MemoryExtractionCandidate,
 } from "./memory.js";
-import { CanonicalChatRef } from "./source.js";
+import { CanonicalChatRef, canonicalChatKey } from "./source.js";
 import { LocalContextTimeOrder, MAX_CONTEXT_CALLS } from "./context.js";
 import { LocalSourceInstanceId, OpaqueId, SourceMessageRef } from "./source.js";
 import { HexSha256 } from "./upload.js";
 
 export const MAX_OBSERVED_READ_BYTES = 4096;
+export const MAX_OBSERVED_GROUP_MATERIAL_BYTES = 64 * 1024;
 export const MAX_OBSERVED_STEP_BYTES = 8192;
 export const MAX_TERMINAL_RECOVERY_BATCHES = 10;
 export const MAX_TERMINAL_RECOVERY_MS = 30_000;
@@ -391,16 +392,32 @@ export const ObservedGroupMaterial = type({
   heads: type({
     "+": "reject",
     chat: CanonicalChatRef,
-    memoryId: OpaqueId.or("null"),
-    headDigest: HexSha256.or("null"),
+    memories: type({
+      "+": "reject",
+      memoryId: OpaqueId,
+      projectionDigest: HexSha256,
+      headDigest: HexSha256,
+    })
+      .array()
+      .atMostLength(8),
   })
     .array()
     .atLeastLength(1)
     .atMostLength(8),
 }).narrow(
-  (input: r<object>) =>
+  (input: r<{ heads: { chat: CanonicalChatRef; memories: object[] }[] }>) =>
+    input.heads.reduce(
+      (count: number, head: r<(typeof input.heads)[number]>) =>
+        count + head.memories.length,
+      0,
+    ) <= 8 &&
+    new Set(
+      input.heads.map((head: r<(typeof input.heads)[number]>) =>
+        canonicalChatKey(head.chat),
+      ),
+    ).size === input.heads.length &&
     new TextEncoder().encode(JSON.stringify(input)).byteLength <=
-    MAX_OBSERVED_READ_BYTES,
+      MAX_OBSERVED_GROUP_MATERIAL_BYTES,
 );
 export type ObservedGroupMaterial = typeof ObservedGroupMaterial.infer;
 export const ObservedSuggestionAttempt = type({

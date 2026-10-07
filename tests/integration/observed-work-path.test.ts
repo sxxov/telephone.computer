@@ -37,6 +37,8 @@ import {
   ReadCommonSuggestion,
   ReadCommonSuggestionResult,
   LookupIngestTerminal,
+  MAX_OBSERVED_GROUP_MATERIAL_BYTES,
+  MAX_OBSERVED_READ_BYTES,
 } from "@telephone/contracts/observed-work";
 import {
   IngestClientFrame,
@@ -182,6 +184,7 @@ interface Fixture {
   providerCalls: string[];
   providerUserInputs: string[];
   providerSuggestionRequestDigests: string[];
+  observedWorkResponseCancellationKinds: string[];
   scope: TestScope;
   secondCookie: string;
   handle(request: r<Request>): Promise<Response>;
@@ -201,6 +204,9 @@ interface FixtureOptions {
   beforeControlRequest?: (path: string) => Promise<void>;
   beforeTerminalLookup?: () => Promise<void>;
   beforeProviderRequest?: (format: string) => Promise<void>;
+  observedWorkResponseBytes?: Partial<
+    Record<"group_material" | "reserve_suggestion", number>
+  >;
   ownerPlugin?: KyselyPlugin;
   providerOutputText?: (
     format: string,
@@ -491,6 +497,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
   const providerCalls: string[] = [];
   const providerUserInputs: string[] = [];
   const providerSuggestionRequestDigests: string[] = [];
+  const observedWorkResponseCancellationKinds: string[] = [];
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,
   );
@@ -609,7 +616,77 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
             headers: { "Content-Type": "application/json" },
           });
         }
-        const response = await trustedRequest(url, init);
+        let response = await trustedRequest(url, init);
+        if (path === "observed-work" && typeof init.body === "string") {
+          const requestBody: unknown = JSON.parse(init.body);
+          if (
+            typeof requestBody === "object" &&
+            requestBody !== null &&
+            "kind" in requestBody &&
+            (requestBody.kind === "group_material" ||
+              requestBody.kind === "reserve_suggestion")
+          ) {
+            const kind = requestBody.kind;
+            const targetBytes = options.observedWorkResponseBytes?.[kind];
+            if (targetBytes !== undefined) {
+              const original = new Uint8Array(await response.arrayBuffer());
+              if (original.byteLength > targetBytes)
+                throw new Error(
+                  "Observed-work fixture response exceeded its target",
+                );
+              const padded = new Uint8Array(targetBytes);
+              padded.set(original);
+              padded.fill(0x20, original.byteLength);
+              const responseLimit =
+                kind === "group_material"
+                  ? MAX_OBSERVED_GROUP_MATERIAL_BYTES
+                  : MAX_OBSERVED_READ_BYTES;
+              const chunks =
+                targetBytes > responseLimit
+                  ? [
+                      padded.subarray(0, responseLimit),
+                      padded.subarray(responseLimit),
+                    ]
+                  : [padded];
+              let nextChunk = 0;
+              const headers = new Headers(response.headers);
+              headers.delete("content-length");
+              response = new Response(
+                new ReadableStream<Uint8Array>(
+                  {
+                    pull(
+                      controller: wr<
+                        ReadableStreamDefaultController<Uint8Array>
+                      >,
+                    ) {
+                      const chunk = chunks[nextChunk];
+                      nextChunk += 1;
+                      if (chunk === undefined) {
+                        if (targetBytes <= responseLimit) controller.close();
+                        return;
+                      }
+                      controller.enqueue(chunk);
+                      if (
+                        nextChunk === chunks.length &&
+                        targetBytes <= responseLimit
+                      )
+                        controller.close();
+                    },
+                    cancel() {
+                      observedWorkResponseCancellationKinds.push(kind);
+                    },
+                  },
+                  { highWaterMark: 0 },
+                ),
+                {
+                  status: response.status,
+                  statusText: response.statusText,
+                  headers,
+                },
+              );
+            }
+          }
+        }
         await options.beforeControlRPC?.(path);
         controlRPCPaths.push(path);
         return response;
@@ -957,6 +1034,7 @@ async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
     providerCalls,
     providerUserInputs,
     providerSuggestionRequestDigests,
+    observedWorkResponseCancellationKinds,
     scope,
     secondCookie: await signIn(ownerEmail),
     handle,
@@ -2679,6 +2757,231 @@ test("publishes both suggestions from the final superseding memory and calendar 
   ).toEqual([
     { text: "Synthetic suggested reply" },
     { text: "Synthetic suggested reply" },
+  ]);
+}, 120_000);
+
+test("publishes suggestions with both active memories from one chat and retains every dependency", async () => {
+  const texts = [
+    "The Oriole review is scheduled for 2026-10-23. Can you confirm?",
+    "The Cedar call is scheduled for 2026-11-02. Can you confirm?",
+  ];
+  const app = await fixture({
+    providerOutputText(format: string, userInput: string): string | undefined {
+      if (format !== "memory_extraction_v2") return undefined;
+      const decoded: unknown = JSON.parse(userInput);
+      if (
+        typeof decoded !== "object" ||
+        decoded === null ||
+        !("sources" in decoded) ||
+        !("memories" in decoded) ||
+        !("calendarEntries" in decoded)
+      )
+        throw new Error("Memory extraction fixture input is invalid");
+      const material = MemoryExtractionMaterial.assert({
+        completeForJob: true,
+        sources: decoded.sources,
+        memories: decoded.memories,
+        calendarEntries: decoded.calendarEntries,
+      });
+      const source = material.sources.find(
+        (item: r<(typeof material.sources)[number]>) => item.primary,
+      );
+      if (source === undefined)
+        throw new Error("Primary fixture source is missing");
+      const date = source.normalizedText.includes("Oriole")
+        ? "2026-10-23"
+        : "2026-11-02";
+      const endDate = source.normalizedText.includes("Oriole")
+        ? "2026-10-24"
+        : "2026-11-03";
+      return JSON.stringify({
+        candidate: {
+          content: source.normalizedText,
+          sourceRefIds: [source.sourceRefId],
+          supersedesIds: [],
+          calendar: [
+            {
+              kind: "date",
+              previousEntryId: null,
+              fromDate: date,
+              toDate: endDate,
+            },
+          ],
+        },
+      });
+    },
+  });
+  const report = await runUploadBuilder(app, "two-originals", {
+    messageTexts: texts,
+  });
+  expect(report.errors).toEqual([null]);
+  expect(report.results[0]).toMatchObject({
+    kind: "committed",
+    subsetThrough: "2",
+  });
+  expect(app.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+    "memory_extraction_v2",
+    "replyability_v1",
+    "reply_suggestion_v1",
+    "reply_suggestion_v1",
+  ]);
+  const memories = await app.owner
+    .selectFrom("memory_events as memory")
+    .innerJoin("memory_active as active", "active.memory_id", "memory.id")
+    .select(["memory.id", "memory.content"])
+    .execute();
+  expect(
+    memories
+      .map((memory: r<(typeof memories)[number]>) => memory.content)
+      .sort(),
+  ).toEqual([...texts].sort());
+  expect(app.providerUserInputs).toHaveLength(2);
+  for (const input of app.providerUserInputs) {
+    const packet: unknown = JSON.parse(input);
+    if (
+      typeof packet !== "object" ||
+      packet === null ||
+      !("memories" in packet) ||
+      !Array.isArray(packet.memories)
+    )
+      throw new Error("Suggestion fixture input is invalid");
+    expect(packet.memories.toSorted()).toEqual([...texts].sort());
+  }
+  const suggestions = await app.control
+    .selectFrom("group_suggestions")
+    .select("id")
+    .where("group_id", "=", app.scope.groupId)
+    .execute();
+  expect(suggestions).toHaveLength(2);
+  for (const suggestion of suggestions) {
+    const dependencies = await app.control
+      .selectFrom("suggestion_dependencies")
+      .select(["owner_tenant_id", "memory_id"])
+      .where("suggestion_id", "=", suggestion.id)
+      .execute();
+    expect(dependencies).toHaveLength(2);
+    expect(
+      dependencies
+        .map((dependency: r<(typeof dependencies)[number]>) => [
+          dependency.owner_tenant_id,
+          dependency.memory_id,
+        ])
+        .sort(),
+    ).toEqual(
+      memories
+        .map((memory: r<(typeof memories)[number]>) => [
+          app.scope.actorId,
+          memory.id,
+        ])
+        .sort(),
+    );
+  }
+  expect(
+    await app.owner.selectFrom("memory_citations").selectAll().execute(),
+  ).toHaveLength(2);
+  expect(
+    await app.owner
+      .selectFrom("calendar_entries")
+      .select("from_date")
+      .orderBy("from_date")
+      .execute(),
+  ).toEqual([{ from_date: "2026-10-23" }, { from_date: "2026-11-02" }]);
+  expect(
+    report.nativeCalls.filter(
+      (call: r<BuilderReport["nativeCalls"][number]>) =>
+        call.method === "recordPaidChatTerminal",
+    ),
+  ).toHaveLength(1);
+}, 120_000);
+
+test("streams group material at its exact UTF-8 limit and cancels one byte over before suggestion dispatch", async () => {
+  const exact = await fixture({
+    observedWorkResponseBytes: {
+      group_material: MAX_OBSERVED_GROUP_MATERIAL_BYTES,
+      reserve_suggestion: MAX_OBSERVED_READ_BYTES,
+    },
+    providerOutputText(format: string, userInput: string): string | undefined {
+      if (format !== "memory_extraction_v2") return undefined;
+      const decoded: unknown = JSON.parse(userInput);
+      if (
+        typeof decoded !== "object" ||
+        decoded === null ||
+        !("sources" in decoded) ||
+        !("memories" in decoded) ||
+        !("calendarEntries" in decoded)
+      )
+        throw new Error("Memory extraction fixture input is invalid");
+      const material = MemoryExtractionMaterial.assert({
+        completeForJob: true,
+        sources: decoded.sources,
+        memories: decoded.memories,
+        calendarEntries: decoded.calendarEntries,
+      });
+      const source = material.sources.find(
+        (item: r<(typeof material.sources)[number]>) => item.primary,
+      );
+      if (source === undefined)
+        throw new Error("Primary fixture source is missing");
+      return JSON.stringify({
+        candidate: {
+          content: "會議".repeat(500),
+          sourceRefIds: [source.sourceRefId],
+          supersedesIds: material.memories.map(
+            (memory: r<(typeof material.memories)[number]>) => memory.id,
+          ),
+          calendar: [],
+        },
+      });
+    },
+  });
+  const exactReport = await runUploadBuilder(exact, "ordinary-original");
+  expect(exactReport.errors).toEqual([null]);
+  expect(exactReport.results[0]).toMatchObject({ kind: "committed" });
+  expect(exact.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+    "reply_suggestion_v1",
+  ]);
+  expect(exact.observedWorkResponseCancellationKinds).toEqual([]);
+
+  const oversized = await fixture({
+    observedWorkResponseBytes: {
+      group_material: MAX_OBSERVED_GROUP_MATERIAL_BYTES + 1,
+    },
+  });
+  const oversizedReport = await runUploadBuilder(
+    oversized,
+    "ordinary-original",
+  );
+  expect(oversizedReport.errors).toEqual([null]);
+  expect(oversizedReport.results[0]).toMatchObject({ kind: "received" });
+  expect(oversized.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+  ]);
+  expect(oversized.observedWorkResponseCancellationKinds).toEqual([
+    "group_material",
+  ]);
+
+  const unchangedLimit = await fixture({
+    observedWorkResponseBytes: {
+      reserve_suggestion: MAX_OBSERVED_READ_BYTES + 1,
+    },
+  });
+  const unchangedLimitReport = await runUploadBuilder(
+    unchangedLimit,
+    "ordinary-original",
+  );
+  expect(unchangedLimitReport.errors).toEqual([null]);
+  expect(unchangedLimitReport.results[0]).toMatchObject({ kind: "received" });
+  expect(unchangedLimit.providerCalls).toEqual([
+    "memory_extraction_v2",
+    "replyability_v1",
+  ]);
+  expect(unchangedLimit.observedWorkResponseCancellationKinds).toEqual([
+    "reserve_suggestion",
   ]);
 }, 120_000);
 

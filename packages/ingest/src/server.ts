@@ -51,7 +51,11 @@ import {
 } from "../../storage/src/source-original-identity.js";
 import { processObservedWork } from "./observed-work.js";
 import type { OpenAIRequest } from "../../suggest/src/openai-responses.js";
-import { MAX_OBSERVED_STEP_BYTES } from "@telephone/contracts/observed-work";
+import {
+  MAX_OBSERVED_STEP_BYTES,
+  MAX_OBSERVED_READ_BYTES,
+  MAX_OBSERVED_GROUP_MATERIAL_BYTES,
+} from "@telephone/contracts/observed-work";
 import {
   terminalLookupBytes,
   terminalBindingBytes,
@@ -626,7 +630,9 @@ export function createIngestServer(
           path === "observed-work"
             ? body.kind === "prior_heads"
               ? 256 * 1024
-              : 4096
+              : body.kind === "group_material"
+                ? MAX_OBSERVED_GROUP_MATERIAL_BYTES
+                : MAX_OBSERVED_READ_BYTES
             : path === "source-original"
               ? MAX_SOURCE_ORIGINAL_RESULT_BYTES
               : path.startsWith("context-")

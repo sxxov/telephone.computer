@@ -383,7 +383,7 @@ function groupMaterial(
       },
       next: null,
     },
-    heads: [{ chat, memoryId: null, headDigest: null }],
+    heads: [{ chat, memories: [] }],
   });
 }
 

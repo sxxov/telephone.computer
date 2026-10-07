@@ -314,7 +314,7 @@ function assignmentSet(count: number, ownerTenantId = "owner-a") {
   }));
 }
 
-test("candidate windows visit assignments fairly and continue after eight chats", async () => {
+test("candidate windows bound total memories and continue after eight chats", async () => {
   const fixture = await openFixture();
   const owner = await addOwner(fixture, "owner-a");
   const assignments = assignmentSet(10);
@@ -340,14 +340,19 @@ test("candidate windows visit assignments fairly and continue after eight chats"
   expect(
     first.candidates.map((item: r<GroupMemoryCandidate>) => item.assignmentId),
   ).toEqual(
-    assignments.slice(0, 8).map((item: r<AssignmentFixture>) => item.id),
+    assignments
+      .slice(0, 4)
+      .flatMap((item: r<AssignmentFixture>) => [item.id, item.id]),
   );
   expect(
     first.candidates.map((item: r<GroupMemoryCandidate>) => item.memory.id),
   ).toEqual(
     assignments
-      .slice(0, 8)
-      .map((_: r<AssignmentFixture>, index: number) => `memory-${index}-new`),
+      .slice(0, 4)
+      .flatMap((_: r<AssignmentFixture>, index: number) => [
+        `memory-${index}-new`,
+        `memory-${index}-old`,
+      ]),
   );
   expect(first.coverage).toEqual({
     knownChats: 10,
@@ -356,7 +361,7 @@ test("candidate windows visit assignments fairly and continue after eight chats"
     readChats: 8,
     unavailableChats: 0,
     unvisitedChats: 2,
-    furtherMemoryPages: 8,
+    furtherMemoryPages: 4,
     overBudgetChats: 0,
   });
   expect(first.next).toEqual({
@@ -377,10 +382,87 @@ test("candidate windows visit assignments fairly and continue after eight chats"
   expect(second.kind).toBe("candidates");
   if (second.kind !== "candidates") return;
   expect(second.scope).toEqual(first.scope);
+  expect(second.candidates).toHaveLength(4);
+  expect(
+    second.candidates.map((item: r<GroupMemoryCandidate>) => [
+      item.assignmentId,
+      item.memory.id,
+    ]),
+  ).toEqual([
+    ["assignment-08", "memory-8-new"],
+    ["assignment-08", "memory-8-old"],
+    ["assignment-09", "memory-9-new"],
+    ["assignment-09", "memory-9-old"],
+  ]);
+  expect(second.next).toBeNull();
+});
+
+test("candidate window reports a later ninth memory as incomplete", async () => {
+  const fixture = await openFixture();
+  const owner = await addOwner(fixture, "owner-a");
+  const assignments = assignmentSet(5);
+  await seedGroup(fixture, assignments);
+  for (const [index, assignment] of assignments.slice(0, 4).entries()) {
+    await addMemory(owner, assignment.chatId, `memory-${index}-old`, 1);
+    await addMemory(owner, assignment.chatId, `memory-${index}-new`, 2);
+  }
+  const last = assignments[4];
+  if (last === undefined) throw new Error("Last assignment fixture missing");
+  await addMemory(owner, last.chatId, "memory-ninth", 1);
+
+  const result = await readGroupCandidateWindow(
+    fixture.controlDb,
+    fixture.resolveTenant,
+    "reader-a",
+    "group-a",
+  );
+  expect(result.kind).toBe("candidates");
+  if (result.kind !== "candidates") return;
+  expect(result.candidates).toHaveLength(8);
+  expect(
+    result.candidates.every(
+      (item: r<GroupMemoryCandidate>) => item.assignmentId !== last.id,
+    ),
+  ).toBe(true);
+  expect(result.coverage).toMatchObject({
+    visitedChats: 5,
+    readChats: 5,
+    furtherMemoryPages: 1,
+  });
+});
+
+test("candidate window continues to a ninth assignment", async () => {
+  const fixture = await openFixture();
+  const owner = await addOwner(fixture, "owner-a");
+  const assignments = assignmentSet(9);
+  await seedGroup(fixture, assignments);
+  for (const assignment of assignments) {
+    await addMemory(owner, assignment.chatId, `memory-${assignment.chatId}`, 1);
+  }
+
+  const first = await readGroupCandidateWindow(
+    fixture.controlDb,
+    fixture.resolveTenant,
+    "reader-a",
+    "group-a",
+  );
+  expect(first.kind).toBe("candidates");
+  if (first.kind !== "candidates") return;
+  expect(first.candidates).toHaveLength(8);
+  expect(first.next?.afterAssignmentId).toBe("assignment-07");
+
+  const second = await readGroupCandidateWindow(
+    fixture.controlDb,
+    fixture.resolveTenant,
+    "reader-a",
+    "group-a",
+    first.next,
+  );
+  expect(second.kind).toBe("candidates");
+  if (second.kind !== "candidates") return;
   expect(
     second.candidates.map((item: r<GroupMemoryCandidate>) => item.assignmentId),
-  ).toEqual(["assignment-08", "assignment-09"]);
-  expect(second.next).toBeNull();
+  ).toEqual(["assignment-08"]);
 });
 
 test("candidate identity keeps duplicate memory ids scoped to separate owners", async () => {
@@ -558,6 +640,43 @@ test("candidate fan-out returns access_changed when group access is revoked mid-
         .updateTable("paid_groups")
         .set({ access_revision: 1 })
         .where("id", "=", "group-a")
+        .execute();
+    }
+    return fixture.resolveTenant(tenantId, databaseName);
+  };
+  expect(
+    await readGroupCandidateWindow(
+      fixture.controlDb,
+      resolver,
+      "reader-a",
+      "group-a",
+    ),
+  ).toEqual({ kind: "access_changed" });
+});
+
+test("candidate fan-out revalidates an empty assignment before returning", async () => {
+  const fixture = await openFixture();
+  const owner = await addOwner(fixture, "owner-a");
+  const assignments = assignmentSet(2);
+  const firstAssignment = assignments[0];
+  const emptyAssignment = assignments[1];
+  if (firstAssignment === undefined || emptyAssignment === undefined) {
+    throw new Error("Assignment fixtures missing");
+  }
+  await seedGroup(fixture, assignments);
+  await addMemory(owner, firstAssignment.chatId, "memory-a", 1);
+
+  let revoked = false;
+  const resolver = async (
+    tenantId: r<string>,
+    databaseName: r<string>,
+  ): Promise<Kysely<TenantSchema>> => {
+    if (!revoked) {
+      revoked = true;
+      await fixture.controlDb
+        .updateTable("chat_assignments")
+        .set({ active: 0 })
+        .where("id", "=", emptyAssignment.id)
         .execute();
     }
     return fixture.resolveTenant(tenantId, databaseName);

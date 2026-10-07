@@ -94,11 +94,12 @@ export type GroupCandidateResult =
 
 interface CandidateAssignmentRow {
   id: string;
+  chat_key: string;
   owner_tenant_id: string;
   epoch: number;
-  owner_active: number | null;
+  owner_active: 0 | 1 | null;
   database_name: string | null;
-  tenant_ready: number | null;
+  tenant_ready: 0 | 1 | null;
   network: CanonicalChatRef["network"] | null;
   account_id: string | null;
   realm_id: string | null;
@@ -435,7 +436,7 @@ export async function readGroupCandidateWindow(
   const roster = await beforeCandidateDeadline(
     () =>
       sql<CandidateAssignmentRow>`
-      SELECT assignment.id, assignment.owner_tenant_id, assignment.epoch,
+      SELECT assignment.id, assignment.chat_key, assignment.owner_tenant_id, assignment.epoch,
         owner.active AS owner_active, tenant.database_name,
         tenant.ready AS tenant_ready, chat.network, chat.account_id,
         chat.realm_id, chat.conversation_id
@@ -463,6 +464,7 @@ export async function readGroupCandidateWindow(
   let unavailableChats = 0;
   let furtherMemoryPages = 0;
   let overBudgetChats = 0;
+  let selectedMemories = 0;
   for (const assignment of roster.rows) {
     if (
       assignment.owner_active !== 1 ||
@@ -487,7 +489,8 @@ export async function readGroupCandidateWindow(
       | { kind: "identity_mismatch" }
       | {
           kind: "page";
-          page: Awaited<ReturnType<typeof readOwnerActiveMemories>>;
+          memories: ActiveMemory[];
+          hasMore: boolean;
         };
     try {
       observation = await beforeCandidateDeadline(
@@ -507,9 +510,52 @@ export async function readGroupCandidateWindow(
           ) {
             return { kind: "identity_mismatch" as const };
           }
+          const remaining = 8 - selectedMemories;
+          const rows = await sql<Omit<ActiveMemory, "sourceRefIds">>`
+            SELECT memory.id, memory.content,
+              memory.recorded_at AS recordedAt,
+              memory.source_start_at AS sourceStartAt,
+              memory.source_end_at AS sourceEndAt,
+              memory.extraction_version AS extractionVersion
+            FROM memory_events AS memory
+            JOIN memory_active AS active ON active.memory_id=memory.id
+            WHERE memory.network=${chat.network}
+              AND memory.account_id=${chat.accountId}
+              AND memory.realm_id IS ${chat.realmId ?? null}
+              AND memory.conversation_id=${chat.conversationId}
+              AND NOT EXISTS (
+                SELECT 1 FROM memory_citations AS citation
+                JOIN source_refs AS source ON source.id=citation.source_ref_id
+                LEFT JOIN source_heads AS head ON head.message_key=source.message_key
+                LEFT JOIN source_parent_heads AS parent ON parent.parent_key=source.parent_key
+                WHERE citation.memory_id=memory.id AND
+                  (parent.status IS NOT 'active' OR source.status IS NOT 'present'
+                    OR head.current_source_ref_id IS NOT citation.source_ref_id)
+              )
+            ORDER BY memory.source_start_at DESC, memory.recorded_at DESC, memory.id DESC
+            LIMIT ${remaining + 1}
+          `.execute(tenantDb);
+          const memories: ActiveMemory[] = [];
+          for (const memory of rows.rows.slice(0, remaining)) {
+            const citations = await tenantDb
+              .selectFrom("memory_citations")
+              .select("source_ref_id")
+              .where("memory_id", "=", memory.id)
+              .orderBy("source_ref_id")
+              .limit(MAX_CANDIDATE_CITATIONS + 1)
+              .execute();
+            memories.push({
+              ...memory,
+              sourceRefIds: citations.map(
+                (citation: r<(typeof citations)[number]>) =>
+                  citation.source_ref_id,
+              ),
+            });
+          }
           return {
             kind: "page" as const,
-            page: await readOwnerActiveMemories(tenantDb, chat, 1),
+            memories,
+            hasMore: rows.rows.length > remaining,
           };
         },
         deadline,
@@ -524,56 +570,67 @@ export async function readGroupCandidateWindow(
       return { kind: "tenant_identity_mismatch" };
     }
     readChats++;
-    if (observation.page.next !== null) furtherMemoryPages++;
-    const memory = observation.page.memories[0];
-    if (memory === undefined) continue;
-    const candidate: GroupMemoryCandidate = {
-      assignmentId: assignment.id,
-      assignmentEpoch: assignment.epoch,
-      ownerTenantId: assignment.owner_tenant_id,
-      chat,
-      memory,
-    };
-    if (
-      memory.sourceRefIds.length > MAX_CANDIDATE_CITATIONS ||
-      Buffer.byteLength(JSON.stringify(candidate), "utf8") > MAX_CANDIDATE_BYTES
-    ) {
-      overBudgetChats++;
-      continue;
+    if (observation.hasMore) furtherMemoryPages++;
+    selectedMemories += observation.memories.length;
+    let overBudget = false;
+    for (const memory of observation.memories) {
+      const candidate: GroupMemoryCandidate = {
+        assignmentId: assignment.id,
+        assignmentEpoch: assignment.epoch,
+        ownerTenantId: assignment.owner_tenant_id,
+        chat,
+        memory,
+      };
+      if (
+        memory.sourceRefIds.length < 1 ||
+        memory.sourceRefIds.length > MAX_CANDIDATE_CITATIONS ||
+        Buffer.byteLength(JSON.stringify(candidate), "utf8") >
+          MAX_CANDIDATE_BYTES
+      ) {
+        overBudget = true;
+        continue;
+      }
+      candidates.push(candidate);
     }
-    candidates.push(candidate);
+    if (overBudget) overBudgetChats++;
   }
 
-  for (const candidate of candidates) {
+  for (const assignment of roster.rows) {
     const stillAssigned = await beforeCandidateDeadline(
       () =>
         db
           .selectFrom("chat_assignments as assignment")
-          .innerJoin(
+          .leftJoin(
             "memberships as owner",
             "owner.group_id",
             "assignment.group_id",
           )
-          .innerJoin(
+          .leftJoin(
             "tenants as tenant",
             "tenant.tenant_id",
             "assignment.owner_tenant_id",
           )
-          .innerJoin(
+          .leftJoin(
             "owner_chat_bindings as chat",
             "chat.chat_key",
             "assignment.chat_key",
           )
           .select("assignment.id")
-          .where("assignment.id", "=", candidate.assignmentId)
+          .where("assignment.id", "=", assignment.id)
           .where("assignment.group_id", "=", groupId)
-          .where("assignment.owner_tenant_id", "=", candidate.ownerTenantId)
-          .where("assignment.epoch", "=", candidate.assignmentEpoch)
+          .where("assignment.owner_tenant_id", "=", assignment.owner_tenant_id)
+          .where("assignment.chat_key", "=", assignment.chat_key)
+          .where("assignment.epoch", "=", assignment.epoch)
           .where("assignment.active", "=", 1)
           .whereRef("owner.tenant_id", "=", "assignment.owner_tenant_id")
-          .where("owner.active", "=", 1)
-          .where("tenant.ready", "=", 1)
+          .where("owner.active", "is", assignment.owner_active)
+          .where("tenant.ready", "is", assignment.tenant_ready)
+          .where("tenant.database_name", "is", assignment.database_name)
           .whereRef("chat.owner_tenant_id", "=", "assignment.owner_tenant_id")
+          .where("chat.network", "is", assignment.network)
+          .where("chat.account_id", "is", assignment.account_id)
+          .where("chat.realm_id", "is", assignment.realm_id)
+          .where("chat.conversation_id", "is", assignment.conversation_id)
           .executeTakeFirst(),
       deadline,
       inFlight,

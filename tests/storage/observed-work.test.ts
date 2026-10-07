@@ -56,6 +56,16 @@ const tenantId = "tenant-observed-work-a";
 const databaseName = "tenant-observed-work-a-db";
 const reservationId = "reservation-observed-work-a";
 const ownerConnectionId = "owner-observed-work-a";
+const chatA = {
+  network: "whatsapp",
+  accountId: "account-a",
+  conversationId: "chat-a",
+} as const;
+const chatB = {
+  network: "whatsapp",
+  accountId: "account-a",
+  conversationId: "chat-b",
+} as const;
 const resource = IngestResource.assert({
   slotId: "slot-a",
   workerId: "worker-a",
@@ -162,11 +172,7 @@ async function received(
   }>,
 ): Promise<{ grant: IngestSocketGrant; input: FirstOriginalInput }> {
   const batchId = args.batchId;
-  const chat = args.chat ?? {
-    network: "whatsapp",
-    accountId: "account-a",
-    conversationId: "chat-a",
-  };
+  const chat = args.chat ?? chatA;
   const grant = grantFor(args.device, batchId, chat);
   const members = args.members ?? [
     {
@@ -251,12 +257,8 @@ async function seedPriorHeads(
   count: number,
   contentLength = 32,
   startIndex = 0,
+  chat: r<IngestScope["chat"]> = chatA,
 ): Promise<void> {
-  const chat = {
-    network: "whatsapp",
-    accountId: "account-a",
-    conversationId: "chat-a",
-  } as const;
   for (let offset = 0; offset < count; offset++) {
     const index = startIndex + offset;
     const id = `prior-memory-${String(index).padStart(3, "0")}`;
@@ -307,8 +309,9 @@ async function admitCaptured(
   f: wr<Awaited<ReturnType<typeof fixture>>>,
   batchId: string,
   device: "a" | "b" = "a",
+  chat: r<IngestScope["chat"]> = chatA,
 ) {
-  const captured = await received(f, { batchId, device });
+  const captured = await received(f, { batchId, device, chat });
   const frozen = await freezeFirstOriginalProposal(f.db, captured.input);
   if (frozen.kind !== "frozen")
     throw new Error(`Expected proposal, got ${frozen.kind}`);
@@ -403,7 +406,7 @@ async function prepareFinalization(
   f: wr<Awaited<ReturnType<typeof fixture>>>,
   batchId: string,
   replyable: boolean,
-  includePriorHeads = false,
+  priorHeadCount = 0,
 ): Promise<{
   input: FinalizeObservedWorkInput;
   workKey: string;
@@ -411,7 +414,8 @@ async function prepareFinalization(
   grant: IngestSocketGrant;
 }> {
   const admitted = await admitCaptured(f, batchId);
-  if (includePriorHeads) await seedPriorHeads(f, admitted.sourceRefId, 1);
+  if (priorHeadCount > 0)
+    await seedPriorHeads(f, admitted.sourceRefId, priorHeadCount);
   const resolved = await f.writer.resolveOrSealRequiredWork(
     resolveInput(f, batchId, admitted.grant.scope),
   );
@@ -515,6 +519,24 @@ async function prepareFinalization(
       resultDigest: "e".repeat(64),
     },
   };
+}
+
+async function expectPendingFinalization(
+  f: wr<Awaited<ReturnType<typeof fixture>>>,
+  prepared: r<Awaited<ReturnType<typeof prepareFinalization>>>,
+): Promise<void> {
+  let publishCalls = 0;
+  expect(
+    await f.writer.finalizeObservedWork(
+      prepared.input,
+      async (_proof: r<ObservedFinalProof>) => {
+        publishCalls++;
+        return prepared.groupReceipt;
+      },
+      async (candidate: r<ObservedTerminalCandidate>) => accepted(candidate),
+    ),
+  ).toEqual({ kind: "pending" });
+  expect(publishCalls).toBe(0);
 }
 
 function accepted(
@@ -1775,6 +1797,75 @@ test("sealed prior-head output stays within 100 rows per kind and 256 KiB", asyn
   );
 });
 
+test("observed chat memory sets are ordered and bounded across assigned chats", async () => {
+  const twoMemories = await fixture();
+  const oneChat = await admitCaptured(twoMemories, "batch-observed-heads-two");
+  await seedPriorHeads(twoMemories, oneChat.sourceRefId, 2);
+  const twoHeads = await readObservedChatMemoryHeads(twoMemories.db, [chatA]);
+  if (twoHeads === null) throw new Error("Expected two observed memories");
+  expect(twoHeads).toHaveLength(1);
+  expect(
+    twoHeads[0]?.memories.map(
+      (memory: r<{ memoryId: string }>) => memory.memoryId,
+    ),
+  ).toEqual(["prior-memory-001", "prior-memory-000"]);
+  for (const memory of twoHeads[0]!.memories) {
+    expect(memory.projectionDigest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(memory.headDigest).toMatch(/^[0-9a-f]{64}$/u);
+  }
+
+  const eightMemories = await fixture();
+  const chatASource = await admitCaptured(
+    eightMemories,
+    "batch-observed-heads-eight-a",
+    "a",
+    chatA,
+  );
+  const chatBSource = await admitCaptured(
+    eightMemories,
+    "batch-observed-heads-eight-b",
+    "b",
+    chatB,
+  );
+  await seedPriorHeads(eightMemories, chatASource.sourceRefId, 4, 32, 0, chatA);
+  await seedPriorHeads(eightMemories, chatBSource.sourceRefId, 4, 32, 4, chatB);
+  const eightHeads = await readObservedChatMemoryHeads(eightMemories.db, [
+    chatA,
+    chatB,
+  ]);
+  if (eightHeads === null) throw new Error("Expected eight observed memories");
+  expect(
+    eightHeads.map((head: r<(typeof eightHeads)[number]>) => head.chat),
+  ).toEqual([chatA, chatB]);
+  expect(
+    eightHeads.map(
+      (head: r<(typeof eightHeads)[number]>) => head.memories.length,
+    ),
+  ).toEqual([4, 4]);
+  expect(
+    eightHeads.flatMap((head: r<(typeof eightHeads)[number]>) => head.memories),
+  ).toHaveLength(8);
+
+  const nineMemories = await fixture();
+  const ninthChatA = await admitCaptured(
+    nineMemories,
+    "batch-observed-heads-nine-a",
+    "a",
+    chatA,
+  );
+  const ninthChatB = await admitCaptured(
+    nineMemories,
+    "batch-observed-heads-nine-b",
+    "b",
+    chatB,
+  );
+  await seedPriorHeads(nineMemories, ninthChatA.sourceRefId, 8, 32, 0, chatA);
+  await seedPriorHeads(nineMemories, ninthChatB.sourceRefId, 1, 32, 8, chatB);
+  expect(
+    await readObservedChatMemoryHeads(nineMemories.db, [chatA, chatB]),
+  ).toBeNull();
+});
+
 test("no-suggestion finalization commits and exact replay reuses one batch terminal", async () => {
   const f = await fixture();
   const prepared = await prepareFinalization(
@@ -2113,6 +2204,94 @@ test("publish-time source mutation invalidates proof and prevents terminal accep
   ).toEqual([]);
 });
 
+test("empty, added, and removed memory sets invalidate finalization before publication", async () => {
+  const empty = await fixture();
+  const emptyPrepared = await prepareFinalization(
+    empty,
+    "batch-final-empty-to-nonempty",
+    false,
+  );
+  expect(emptyPrepared.input.heads[0]?.memories).toEqual([]);
+  const emptySource = await empty.db
+    .selectFrom("extraction_work_sources")
+    .select("source_ref_id")
+    .where("work_key", "=", emptyPrepared.workKey)
+    .where("role", "=", "source")
+    .executeTakeFirstOrThrow();
+  await seedPriorHeads(empty, emptySource.source_ref_id, 1);
+  await expectPendingFinalization(empty, emptyPrepared);
+
+  const added = await fixture();
+  const addedPrepared = await prepareFinalization(
+    added,
+    "batch-final-added-memory",
+    false,
+    2,
+  );
+  const firstMemoryId = addedPrepared.input.heads[0]?.memories[0]?.memoryId;
+  if (firstMemoryId === undefined)
+    throw new Error("Expected observed memory set");
+  const citation = await added.db
+    .selectFrom("memory_citations")
+    .select("source_ref_id")
+    .where("memory_id", "=", firstMemoryId)
+    .executeTakeFirstOrThrow();
+  await seedPriorHeads(added, citation.source_ref_id, 1, 32, 2);
+  await expectPendingFinalization(added, addedPrepared);
+
+  const removed = await fixture();
+  const removedPrepared = await prepareFinalization(
+    removed,
+    "batch-final-removed-memory",
+    false,
+    2,
+  );
+  const removedMemoryId = removedPrepared.input.heads[0]?.memories[1]?.memoryId;
+  if (removedMemoryId === undefined)
+    throw new Error("Expected second observed memory");
+  await removed.db
+    .deleteFrom("memory_active")
+    .where("memory_id", "=", removedMemoryId)
+    .execute();
+  await expectPendingFinalization(removed, removedPrepared);
+});
+
+test("memory content and citation drift invalidate finalization before publication", async () => {
+  const changedContent = await fixture();
+  const contentPrepared = await prepareFinalization(
+    changedContent,
+    "batch-final-content-drift",
+    false,
+    1,
+  );
+  const contentMemoryId = contentPrepared.input.heads[0]?.memories[0]?.memoryId;
+  if (contentMemoryId === undefined)
+    throw new Error("Expected observed memory for content drift");
+  await changedContent.db
+    .updateTable("memory_events")
+    .set({ content: "x".repeat(48) })
+    .where("id", "=", contentMemoryId)
+    .execute();
+  await expectPendingFinalization(changedContent, contentPrepared);
+
+  const changedCitations = await fixture();
+  const citationPrepared = await prepareFinalization(
+    changedCitations,
+    "batch-final-citation-drift",
+    false,
+    1,
+  );
+  const citationMemoryId =
+    citationPrepared.input.heads[0]?.memories[0]?.memoryId;
+  if (citationMemoryId === undefined)
+    throw new Error("Expected observed memory for citation drift");
+  await changedCitations.db
+    .deleteFrom("memory_citations")
+    .where("memory_id", "=", citationMemoryId)
+    .execute();
+  await expectPendingFinalization(changedCitations, citationPrepared);
+});
+
 test("source, memory, and calendar head changes invalidate finalization before publication", async () => {
   const staleSource = await fixture();
   const sourcePrepared = await prepareFinalization(
@@ -2148,11 +2327,10 @@ test("source, memory, and calendar head changes invalidate finalization before p
     staleMemory,
     "batch-final-stale-memory",
     false,
-    true,
+    1,
   );
-  const memoryId = memoryPrepared.input.heads[0]?.memoryId;
-  if (memoryId === null || memoryId === undefined)
-    throw new Error("Expected observed memory head");
+  const memoryId = memoryPrepared.input.heads[0]?.memories[0]?.memoryId;
+  if (memoryId === undefined) throw new Error("Expected observed memory head");
   await staleMemory.db
     .deleteFrom("memory_active")
     .where("memory_id", "=", memoryId)
@@ -2175,10 +2353,10 @@ test("source, memory, and calendar head changes invalidate finalization before p
     staleCalendar,
     "batch-final-stale-calendar",
     false,
-    true,
+    1,
   );
-  const calendarMemory = calendarPrepared.input.heads[0]?.memoryId;
-  if (calendarMemory === null || calendarMemory === undefined)
+  const calendarMemory = calendarPrepared.input.heads[0]?.memories[0]?.memoryId;
+  if (calendarMemory === undefined)
     throw new Error("Expected observed calendar memory");
   await staleCalendar.db
     .updateTable("calendar_entries")

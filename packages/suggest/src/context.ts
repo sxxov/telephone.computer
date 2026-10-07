@@ -116,8 +116,7 @@ export function assembleSuggestionContext(
   if (
     coverageValues.some(
       (value: number) => !Number.isInteger(value) || value < 0,
-    ) ||
-    window.coverage.visitedChats < window.candidates.length
+    )
   ) {
     return { kind: "conflicting_evidence" };
   }
@@ -155,16 +154,23 @@ export function assembleSuggestionContext(
   }
 
   const memories = new Set<string>();
-  const assignments = new Set<string>();
+  const assignments = new Map<string, string>();
   let citationCount = 0;
   for (const candidate of window.candidates) {
     const memoryKey = JSON.stringify([
       candidate.ownerTenantId,
       candidate.memory.id,
     ]);
+    const assignmentKey = JSON.stringify([
+      candidate.ownerTenantId,
+      canonicalChatKey(candidate.chat),
+      candidate.assignmentEpoch,
+    ]);
+    const previousAssignment = assignments.get(candidate.assignmentId);
     if (
       memories.has(memoryKey) ||
-      assignments.has(candidate.assignmentId) ||
+      (previousAssignment !== undefined &&
+        previousAssignment !== assignmentKey) ||
       candidate.assignmentEpoch < 1 ||
       !Number.isInteger(candidate.assignmentEpoch) ||
       candidate.memory.sourceRefIds.length > 8 ||
@@ -174,9 +180,11 @@ export function assembleSuggestionContext(
       return { kind: "conflicting_evidence" };
     }
     memories.add(memoryKey);
-    assignments.add(candidate.assignmentId);
+    assignments.set(candidate.assignmentId, assignmentKey);
     citationCount += candidate.memory.sourceRefIds.length;
   }
+  if (window.coverage.visitedChats < assignments.size)
+    return { kind: "conflicting_evidence" };
   if (citationCount > MAX_CONTEXT_CITATIONS) {
     return { kind: "budget_exceeded" };
   }

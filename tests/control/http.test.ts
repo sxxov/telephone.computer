@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test, vi } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -13,6 +13,14 @@ import {
   RegisterChatBindingsResult,
 } from "@telephone/contracts/control";
 import { canonicalChatKey } from "@telephone/contracts/source";
+import {
+  MAX_OBSERVED_GROUP_MATERIAL_BYTES,
+  MAX_OBSERVED_READ_BYTES,
+  ObservedGroupMaterial,
+  ObservedPriorHeads,
+  ObservedWorkStep,
+  type ObservedGroupMaterial as GroupMaterial,
+} from "@telephone/contracts/observed-work";
 
 import {
   createControlAuth,
@@ -63,6 +71,194 @@ test("session-backed group routes enforce grants, selection and revocation", asy
       "http://localhost:8080",
     );
     const handle = createControlHandler(auth, db, new GroupService(db), ingest);
+    const observedService = ingest;
+    if (observedService === undefined)
+      throw new Error("Ingest service was not created");
+    const observedSpy = vi.spyOn(observedService, "observedWorkStep");
+    try {
+      const route = (step: r<ObservedWorkStep>): Promise<Response> =>
+        handle(
+          new Request("http://localhost:8080/internal/ingest/observed-work", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${"a".repeat(64)}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(step),
+          }),
+        );
+      const groupChat = {
+        network: "whatsapp" as const,
+        accountId: "account-a",
+        conversationId: "chat-a",
+      };
+      const parsedGroupStep = ObservedWorkStep.assert({
+        kind: "group_material",
+        reservationId: "reservation-a",
+        grantId: "grant-a",
+        socketId: "socket-a",
+        claimId: "claim-a",
+        batchId: "batch-a",
+        memberIndex: 0,
+        digestVersion: 1,
+        semanticDigest: "a".repeat(64),
+        workKey: "b".repeat(64),
+        classificationReceiptId: "c".repeat(64),
+      });
+      if (parsedGroupStep.kind !== "group_material")
+        throw new Error("Expected group material work step");
+      const groupStep = parsedGroupStep;
+      const baseMaterial = ObservedGroupMaterial.assert({
+        kind: "group_material",
+        workKey: groupStep.workKey,
+        classificationReceiptId: groupStep.classificationReceiptId,
+        effectiveReplyable: true,
+        materialDigest: "d".repeat(64),
+        target: {
+          groupId: "group-a",
+          targetKey: "target-a",
+          mappings: [
+            {
+              ownerTenantId: "owner-a",
+              chatKey: canonicalChatKey(groupChat),
+              sourceRefId: "source-a",
+            },
+          ],
+          sourceRevision: "source-v1",
+          contextRevision: "context-v1",
+          memoryRevision: "memory-v1",
+          modelRevision: "model-v1",
+          promptRevision: "prompt-v1",
+          replyLanguage: "en",
+        },
+        window: {
+          kind: "candidates",
+          scope: { actorId: "owner-a", groupId: "group-a", accessRevision: 1 },
+          candidates: [
+            {
+              assignmentId: "assignment-a",
+              assignmentEpoch: 1,
+              ownerTenantId: "owner-a",
+              chat: groupChat,
+              memory: {
+                id: "memory-a",
+                content: "",
+                recordedAt: "2026-10-03T01:02:03.123Z",
+                sourceStartAt: "2026-10-03T01:00:00.000Z",
+                sourceEndAt: "2026-10-03T02:00:00.000Z",
+                extractionVersion: "extract-v1",
+                sourceRefIds: ["source-a"],
+              },
+            },
+          ],
+          coverage: {
+            knownChats: 1,
+            readyChats: 1,
+            visitedChats: 1,
+            readChats: 1,
+            unavailableChats: 0,
+            unvisitedChats: 0,
+            furtherMemoryPages: 0,
+            overBudgetChats: 0,
+          },
+          next: null,
+        },
+        heads: [
+          {
+            chat: groupChat,
+            memories: [
+              {
+                memoryId: "memory-a",
+                projectionDigest: "e".repeat(64),
+                headDigest: "f".repeat(64),
+              },
+            ],
+          },
+        ],
+      });
+      const materialWithContent = (content: string): GroupMaterial => ({
+        ...baseMaterial,
+        window: {
+          ...baseMaterial.window,
+          candidates: [
+            {
+              ...baseMaterial.window.candidates[0]!,
+              memory: {
+                ...baseMaterial.window.candidates[0]!.memory,
+                content,
+              },
+            },
+          ],
+        },
+      });
+      const overhead = new TextEncoder().encode(
+        JSON.stringify(materialWithContent("")),
+      ).byteLength;
+      const remainingBytes = MAX_OBSERVED_GROUP_MATERIAL_BYTES - overhead;
+      const exactContent =
+        "é".repeat(Math.floor(remainingBytes / 2)) +
+        (remainingBytes % 2 === 0 ? "" : "x");
+      const exactMaterial = materialWithContent(exactContent);
+      expect(
+        new TextEncoder().encode(JSON.stringify(exactMaterial)).byteLength,
+      ).toBe(MAX_OBSERVED_GROUP_MATERIAL_BYTES);
+      observedSpy.mockImplementation(async () => exactMaterial);
+      const exactResponse = await route(groupStep);
+      expect(exactResponse.status).toBe(200);
+      expect(await exactResponse.json()).toEqual(exactMaterial);
+
+      const oversizedMaterial = materialWithContent(`${exactContent}x`);
+      observedSpy.mockImplementation(async () => oversizedMaterial);
+      const oversizedResponse = await route(groupStep);
+      expect(oversizedResponse.status).toBe(200);
+      expect(await oversizedResponse.json()).toEqual({ kind: "pending" });
+
+      const parsedOrdinaryStep = ObservedWorkStep.assert({
+        kind: "reserve_extraction",
+        reservationId: "reservation-a",
+        grantId: "grant-a",
+        socketId: "socket-a",
+        claimId: "claim-a",
+        batchId: "batch-a",
+        memberIndex: 0,
+        digestVersion: 1,
+        semanticDigest: "a".repeat(64),
+        workKey: "b".repeat(64),
+        inputDigest: "c".repeat(64),
+        deadlineAt: "2026-10-07T00:00:00.000Z",
+      });
+      if (parsedOrdinaryStep.kind !== "reserve_extraction")
+        throw new Error("Expected ordinary extraction work step");
+      const ordinaryStep = parsedOrdinaryStep;
+      const largeOrdinaryResult = ObservedPriorHeads.assert({
+        kind: "prior_heads",
+        workKey: ordinaryStep.workKey,
+        memories: [
+          {
+            id: "memory-a",
+            connectionId: "connection-a",
+            chat: groupChat,
+            content: "x".repeat(MAX_OBSERVED_READ_BYTES + 1),
+            recordedAt: "2026-10-03T01:02:03.123Z",
+            sourceStartAt: "2026-10-03T01:00:00.000Z",
+            sourceEndAt: "2026-10-03T02:00:00.000Z",
+            extractionVersion: "extract-v1",
+            sourceRefIds: ["source-a"],
+            calendarHeadIds: [],
+            superseded: false,
+            sourceInvalid: false,
+          },
+        ],
+        calendarEntries: [],
+      });
+      expect(MAX_OBSERVED_READ_BYTES).toBe(4096);
+      observedSpy.mockImplementation(async () => largeOrdinaryResult);
+      const ordinaryResponse = await route(ordinaryStep);
+      expect(ordinaryResponse.status).toBe(200);
+      expect(await ordinaryResponse.json()).toEqual({ kind: "pending" });
+    } finally {
+      observedSpy.mockRestore();
+    }
     const origin = "http://localhost:8080";
     const signup = await handle(
       new Request(`${origin}/api/auth/sign-up/email`, {

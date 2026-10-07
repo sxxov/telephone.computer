@@ -1517,6 +1517,9 @@ export class TenantWriter {
         (head: r<FinalizeObservedWorkInput["heads"][number]>) => ({
           ...head,
           chat: { ...head.chat },
+          memories: head.memories.map(
+            (memory: r<(typeof head.memories)[number]>) => ({ ...memory }),
+          ),
         }),
       ),
     };

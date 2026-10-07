@@ -177,6 +177,7 @@ import {
   type AcceptedPaidChatTerminal,
   type ObservedMemberCommitted,
   type ObservedContextProof,
+  type ObservedGroupMaterial,
 } from "@telephone/contracts/observed-work";
 import { CalendarCandidate } from "@telephone/contracts/memory";
 import { MAX_EXTRACTION_PACKET_BYTES } from "../../memory/src/extraction-packet.js";
@@ -197,8 +198,25 @@ import {
 
 export interface ObservedChatMemoryHead {
   chat: CanonicalChatRef;
-  memoryId: string | null;
-  headDigest: string | null;
+  memories: {
+    memoryId: string;
+    projectionDigest: string;
+    headDigest: string;
+  }[];
+}
+
+export function observedMemoryProjectionDigest(
+  memory: r<ObservedGroupMaterial["window"]["candidates"][number]["memory"]>,
+): string {
+  return observedDigest("telephone.observed-memory-projection.v1", [
+    memory.id,
+    memory.content,
+    memory.recordedAt,
+    memory.sourceStartAt,
+    memory.sourceEndAt,
+    memory.extractionVersion,
+    [...memory.sourceRefIds].sort(utf8Order),
+  ]);
 }
 export interface FinalizeObservedWorkInput {
   tenantId: string;
@@ -234,8 +252,8 @@ export interface ObservedTerminalCandidate {
   observationTerminals: ObservedWorkTables["observation_terminals"][];
 }
 
-// The first group window admits one current memory per owned chat. More pages
-// remain unavailable; a missing chat is never represented as an empty head.
+// Every visited chat has an explicit ordered set. Overflow remains unavailable;
+// an empty set is produced only after a successful eligible-memory read.
 export async function readObservedChatMemoryHeads(
   db: r<Kysely<TenantSchema> | Transaction<TenantSchema>>,
   chats: r<readonly CanonicalChatRef[]>,
@@ -248,6 +266,7 @@ export async function readObservedChatMemoryHeads(
   )
     return null;
   const result: ObservedChatMemoryHead[] = [];
+  let memoryCount = 0;
   for (const proposed of chats) {
     const chat = CanonicalChatRef.assert(proposed);
     const memories = await db
@@ -269,68 +288,85 @@ export async function readObservedChatMemoryHeads(
            OR head.current_source_ref_id IS NOT citation.source_ref_id)
       )`,
       )
-      .orderBy("memory.id")
-      .limit(2)
+      .orderBy("memory.source_start_at", "desc")
+      .orderBy("memory.recorded_at", "desc")
+      .orderBy("memory.id", "desc")
+      .limit(8 - memoryCount + 1)
       .execute();
-    if (memories.length > 1) return null;
-    const memory = memories[0];
-    if (memory === undefined) {
-      result.push({ chat: { ...chat }, memoryId: null, headDigest: null });
-      continue;
-    }
-    const citations = await db
-      .selectFrom("memory_citations")
-      .select("source_ref_id")
-      .where("memory_id", "=", memory.id)
-      .orderBy("source_ref_id")
-      .limit(9)
-      .execute();
-    if (citations.length < 1 || citations.length > 8) return null;
-    const calendars = await db
-      .selectFrom("calendar_entries as calendar")
-      .selectAll("calendar")
-      .where("calendar.memory_id", "=", memory.id)
-      .where(
-        sql<boolean>`NOT EXISTS(SELECT 1 FROM calendar_entries AS successor WHERE successor.previous_entry_id=calendar.id)`,
-      )
-      .orderBy("calendar.id")
-      .limit(101)
-      .execute();
-    if (calendars.length > 100) return null;
-    const headDigest = observedDigest(
-      "telephone.observed-chat-memory-head.v1",
-      [
-        memory.id,
-        memory.connection_id,
-        canonicalChatKey(chat),
-        memory.content,
-        memory.recorded_at,
-        memory.source_start_at,
-        memory.source_end_at,
-        memory.extraction_version,
-        citations
-          .map(
+    if (memories.length > 8 - memoryCount) return null;
+    memoryCount += memories.length;
+    const head: ObservedChatMemoryHead = { chat: { ...chat }, memories: [] };
+    for (const memory of memories) {
+      const citations = await db
+        .selectFrom("memory_citations")
+        .select("source_ref_id")
+        .where("memory_id", "=", memory.id)
+        .orderBy("source_ref_id")
+        .limit(9)
+        .execute();
+      if (citations.length < 1 || citations.length > 8) return null;
+      const calendars = await db
+        .selectFrom("calendar_entries as calendar")
+        .selectAll("calendar")
+        .where("calendar.memory_id", "=", memory.id)
+        .where(
+          sql<boolean>`NOT EXISTS(SELECT 1 FROM calendar_entries AS successor WHERE successor.previous_entry_id=calendar.id)`,
+        )
+        .orderBy("calendar.id")
+        .limit(101)
+        .execute();
+      if (calendars.length > 100) return null;
+      const headDigest = observedDigest(
+        "telephone.observed-chat-memory-head.v1",
+        [
+          memory.id,
+          memory.connection_id,
+          canonicalChatKey(chat),
+          memory.content,
+          memory.recorded_at,
+          memory.source_start_at,
+          memory.source_end_at,
+          memory.extraction_version,
+          citations
+            .map(
+              (citation: r<(typeof citations)[number]>) =>
+                citation.source_ref_id,
+            )
+            .sort(utf8Order),
+          calendars.map((calendar: r<(typeof calendars)[number]>) => [
+            calendar.id,
+            calendar.memory_id,
+            calendar.previous_entry_id,
+            calendar.connection_id,
+            calendar.chat_key,
+            calendar.recorded_at,
+            calendar.kind,
+            calendar.from_at,
+            calendar.to_at,
+            calendar.from_date,
+            calendar.to_date,
+            calendar.time_zone,
+            calendar.time_zone_source_ref_id,
+          ]),
+        ],
+      );
+      head.memories.push({
+        memoryId: memory.id,
+        projectionDigest: observedMemoryProjectionDigest({
+          id: memory.id,
+          content: memory.content,
+          recordedAt: memory.recorded_at,
+          sourceStartAt: memory.source_start_at,
+          sourceEndAt: memory.source_end_at,
+          extractionVersion: memory.extraction_version,
+          sourceRefIds: citations.map(
             (citation: r<(typeof citations)[number]>) => citation.source_ref_id,
-          )
-          .sort(utf8Order),
-        calendars.map((calendar: r<(typeof calendars)[number]>) => [
-          calendar.id,
-          calendar.memory_id,
-          calendar.previous_entry_id,
-          calendar.connection_id,
-          calendar.chat_key,
-          calendar.recorded_at,
-          calendar.kind,
-          calendar.from_at,
-          calendar.to_at,
-          calendar.from_date,
-          calendar.to_date,
-          calendar.time_zone,
-          calendar.time_zone_source_ref_id,
-        ]),
-      ],
-    );
-    result.push({ chat: { ...chat }, memoryId: memory.id, headDigest });
+          ),
+        }),
+        headDigest,
+      });
+    }
+    result.push(head);
   }
   return result;
 }
@@ -355,18 +391,23 @@ export function validateObservedFinalization(
   )
     throw new Error("Invalid observed finalization");
   const chats = new Set<string>();
+  const memories = new Set<string>();
   for (const head of input.heads) {
     CanonicalChatRef.assert(head.chat);
     const key = canonicalChatKey(head.chat);
-    if (
-      chats.has(key) ||
-      (head.memoryId === null) !== (head.headDigest === null)
-    )
+    if (chats.has(key) || head.memories.length > 8)
       throw new Error("Invalid observed finalization heads");
     chats.add(key);
-    if (head.memoryId !== null) OpaqueId.assert(head.memoryId);
-    if (head.headDigest !== null) HexSha256.assert(head.headDigest);
+    for (const memory of head.memories) {
+      OpaqueId.assert(memory.memoryId);
+      HexSha256.assert(memory.projectionDigest);
+      HexSha256.assert(memory.headDigest);
+      if (memories.has(memory.memoryId))
+        throw new Error("Invalid observed finalization heads");
+      memories.add(memory.memoryId);
+    }
   }
+  if (memories.size > 8) throw new Error("Invalid observed finalization heads");
   if (Buffer.byteLength(JSON.stringify(input), "utf8") > 8192)
     throw new Error("Observed finalization exceeds limit");
 }
@@ -508,11 +549,24 @@ async function readObservedFinalProof(
   if (
     heads === null ||
     heads.length !== input.heads.length ||
-    heads.some(
-      (head: r<ObservedChatMemoryHead>, index: number) =>
-        head.memoryId !== input.heads[index]?.memoryId ||
-        head.headDigest !== input.heads[index]?.headDigest,
-    )
+    heads.some((head: r<ObservedChatMemoryHead>, index: number) => {
+      const expected = input.heads[index];
+      return (
+        expected === undefined ||
+        head.memories.length !== expected.memories.length ||
+        head.memories.some(
+          (memory: r<(typeof head.memories)[number]>, memoryIndex: number) => {
+            const prior = expected.memories[memoryIndex];
+            return (
+              prior === undefined ||
+              memory.memoryId !== prior.memoryId ||
+              memory.projectionDigest !== prior.projectionDigest ||
+              memory.headDigest !== prior.headDigest
+            );
+          },
+        )
+      );
+    })
   )
     return null;
   return {
@@ -953,6 +1007,7 @@ export type RequiredWorkResult =
   | { kind: "unavailable" | "conflict" | "stale_source" | "over_budget" };
 
 type ObservedDigestDomain =
+  | "telephone.observed-memory-projection.v1"
   | "telephone.observed-snapshot.v1"
   | "telephone.observed-members.v1"
   | "telephone.observed-source-heads.v1"
