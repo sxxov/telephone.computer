@@ -110,6 +110,7 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | C100 | `r`/`re`/`wr` carry Tielot meaning: parameters are readonly by default (`prefer-readonly-parameter-types` allowing `r`/`re`/`wr`), `wr` only for arguments the function writes (checked by `wr-must-write`), `re` for nested-only writes, and `wr.unsafe` as the explicit copy-avoiding escape. Infrastructure handles are allowlisted. Following Tielot, inferred callback parameters are not annotated (supersedes the callback clause of C67 and the no-`wr.unsafe` rule of the old ownership requirements) | User answer, 2026-10-09; reference `~/Documents/projects/tielot/src/utilities/type/mutability` and its ESLint config |
 | C101 | Q54 declined: the control DB stays on Turso. Build `packages/control-db` for optimistic concurrency (short non-interactive transactions, no I/O inside a transaction, conflict-retry, CAS claims with `UPDATE … RETURNING`, no AUTOINCREMENT, no triggers) on `@libsql/client` first. Adopt Turso MVCC (`BEGIN CONCURRENT` on a `tursodb` database via `@tursodatabase/serverless`) once the P1-02b spike passes the control-db concurrency suite; as of 2026-10-09 it is an early preview and the engine manual calls `mvcc` mode not production ready | User answer, 2026-10-09 ("use mvcc?"); research in plan064 P1-02b |
 | C102 | Q55 accepted: device data uses OS-level protection only (plan064 M6); no app-level database encryption | User answer, 2026-10-09 |
+| C103 | Any job that holds a tenant's chats on the server runs on its own Fly Machine, and the machine is app-cleared and platform-recreated before it hosts another tenant. Content-free jobs (email, provisioning, tenant migration, outbox) run in the API replicas. Refines C96's mechanism: a pooled machine may be reused only through a platform recreate (a Machines API update with `persist_rootfs: never` and no volumes, or destroy and create); plan064 recreates before every job | User answer, 2026-10-09; Fly docs: [restart wipes the ephemeral rootfs](https://fly.io/docs/apps/restart/), [`persist_rootfs`](https://community.fly.io/t/your-rootfs-reboot-resistant-try-persist-rootfs/26146) |
 
 ## Open architectural questions
 
@@ -163,7 +164,7 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | Q53 | Approve the local native libSQL/public Kysely transaction adapter to resolve failed-BEGIN reuse? | C88 withholds approval and requires proof of the upstream cause/setup audit. [Causal evidence](../research/2026-10-01T00-45-41.libsql-failed-begin-causal-audit.md) now isolates failed prepared-statement cleanup; plan016 request withdrawn. | Native adapter not selected; C89/Plan043 closes the strict local receipt gate using the owner-selected test workaround |
 | Q54 | Declined 2026-10-09 (see C101): Postgres for the control DB. The control DB stays on Turso, with MVCC adoption gated by a spike |
 | Q55 | Accepted 2026-10-09 (see C102): OS-level device data protection only |
-| Q56 | Adopt Sentry (`@sentry/bun` in the services, `@sentry/react-native` in the app) with request bodies, headers and message content scrubbed? Proposed default: logger-only until approved | Open; blocks only the Sentry steps of plan064 P1-01 and M2 |
+| Q56 | Adopt Sentry (`@sentry/bun` in the services, `@sentry/react-native` in the app) with request bodies, headers and message content scrubbed? Proposed default: logger-only until approved | Open; blocks only the Sentry steps of plan064 P1-01 and M2a |
 
 Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09–Q11 were resolved by C04–C06. Q12/Q13 are resolved by C11/C12; the interaction part of Q14 is resolved by C13.
 
@@ -174,6 +175,8 @@ Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09�
 3. Apply C81–C83/C92 and [provider requirements](ai-provider.md); validate OpenAI access/quality with bounded calls and shared content-free usage accounting under the latest paid-testing authorization. Retain production disclosure/residency and native/source/remote-database evidence gates.
 
 ## Proposed selections requiring plan review
+
+Historical. The [target architecture](../architecture/target.md) supersedes these selections wherever they differ (C94).
 
 - Expo development builds with native modules; first coordinated candidate versions are recorded in [Sprint 1](../plans/003-sprint-1-foundation-and-feasibility.md), subject to actual feasibility checks.
 - Plain TypeScript on the selected runtime, with compatible typed lint and explicit mutability contracts; no macro transformer or publication gate (C65).

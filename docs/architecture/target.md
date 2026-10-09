@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C102), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C103), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -13,7 +13,7 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 | API (`apps/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
 | Control DB (`packages/control-db`, Turso; C101) | Turso (libSQL now, MVCC `tursodb` after P1-02b) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
 | Tenant DB (`packages/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
-| Ingest worker (`apps/ingest-worker`, Bun) | one Fly Machine per job, auto-destroyed | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
+| Ingest worker (`apps/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
 | LLM gateway (`packages/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
 | Notification relay (`apps/notification-relay`, later) | Fly app | push registrations | message content |
 
@@ -47,8 +47,8 @@ Use these names in code. A new domain term needs a row here first.
 | Name | Meaning | Legacy name(s) it replaces |
 | --- | --- | --- |
 | job | one durable, content-free unit of work in `control-db.jobs` | reservation, saga, continuation |
-| worker job | a job whose worker receives raw content (`window`, `history`, `source_change`, `suggest`, `refine`); it runs on its own fresh Fly Machine (C96) | ingest reservation |
-| control job | a content-free job that runs inside the API replicas (`send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`) | saga step |
+| worker job | a job whose worker receives raw content (`window`, `history`, `source_change`, `suggest`, `refine`); it runs alone on its own Fly Machine, recreated before every job (C103) | ingest reservation |
+| control job | a content-free job that runs inside the API replicas (`send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`, `source_delete`, `embed_backfill`) | saga step |
 | lease generation | the per-job counter bumped by each claim; capabilities and lease operations carry it | — |
 | lease | a job's time-limited claim by one worker | reservation TTL |
 | fence | a per-(tenant, chat) generation number that rejects stale commits | worker fence, claim fence, resource generation |
@@ -67,13 +67,13 @@ Use these names in code. A new domain term needs a row here first.
 
 1. The device's sync service holds the chat's upload lock (`control-db.upload_locks`: tenant, chat, device, generation, expires_at; renewed by heartbeat).
 2. The device sends `POST /v2/chats/{chat}/windows` with a content-free window descriptor (chat, sequence range, message count, digest). The API enqueues a job, idempotent on (tenant, chat, window digest). Live windows get priority over history windows.
-3. The machine manager starts a Fly Machine for the job with `auto_destroy: true`, `restart: { policy: "no" }`, a pinned image digest, ephemeral rootfs and the job capability in its environment.
+3. The machine manager gives the job a clean machine. It recreates an idle pooled machine through a Machines API update carrying the job's capability in its environment, or creates a new machine when none is idle. Every worker machine has a pinned image digest, `restart: { policy: "no" }`, `persist_rootfs: "never"` and no volumes, so an update reboots it with fresh memory and a fresh root filesystem (C103).
 4. The worker calls `claim`. The API leases the job, bumps the (tenant, chat) fence and checks entitlement and funding. It returns the fence and the job descriptor.
 5. The device connects to the worker. The API routes it with `fly-replay` to the machine id, and the device authenticates with its session plus the job id. The device streams the window. The worker validates it against the contracts into an in-memory buffer capped at 16 MiB.
 6. The worker embeds the window and calls `POST /internal/v2/jobs/{id}/memory-context`. The API searches the owner tenant DB and returns the top-k relevant active memories for the chat.
 7. The worker runs the pipeline: normalize, extract (one LLM call per window, returning 0..k memories each with citations), validate against the admitted window, classify replyability for incoming messages in the window, and generate suggestions for replyable targets (§4.2). Context-tool calls to the device share the same WebSocket, multiplexed and budgeted per job.
 8. The worker calls `commit` with the structured results: memories, citations, supersessions, invalidations, calendar entries, replyability, suggestions and usage. Results contain derived text only. The API applies them as described in §5.4.
-9. The worker exits and the machine is destroyed. If the worker crashes, the lease expires, the reaper requeues the job, and the fence bump rejects any late commit from the old worker.
+9. The worker clears its scratch directory and exits (app-cleared). The machine stops and is marked `dirty`; it runs nothing again until the platform recreates it for its next job, and it is destroyed when it fails a recreate or idles past its TTL. If the worker crashes, the lease expires, the reaper requeues the job, and the fence bump rejects any late commit from the old worker.
 
 Per job this is about five worker→API calls: claim, heartbeat, memory-context, group-search for suggestions, and commit. Legacy made about sixteen per message.
 
@@ -86,7 +86,7 @@ Per job this is about five worker→API calls: claim, heartbeat, memory-context,
 
 ### 4.3 Source edits and deletes
 
-The sync service detects an edit or delete and enqueues a `source_change` job. For an edit, the device streams the new revision to the worker. The worker plans invalidations for every memory citing the old revision, re-extracts the affected window, and commits invalidations, new memories, supersessions and outbox rows in one batch. Cache invalidation follows through the outbox (§5.5). Stale revision results fail the fence and digest checks.
+The sync service detects an edit or delete. A delete needs no content, so it is a `source_delete` control job that invalidates only the memories citing the deleted source (C06, C33) and writes outbox rows. An edit is a `source_change` worker job. For an edit, the device streams the new revision to the worker. The worker plans invalidations for every memory citing the old revision, re-extracts the affected window, and commits invalidations, new memories, supersessions and outbox rows in one batch. Cache invalidation follows through the outbox (§5.5). Stale revision results fail the fence and digest checks.
 
 ### 4.4 Whole-history import
 
@@ -94,7 +94,7 @@ The sync service splits history into windows by day and token budget, oldest fir
 
 ### 4.5 Capacity
 
-`MAX_WORKER_MACHINES` is the pool. When it is exhausted, jobs stay `queued` with a visible queue position. Enqueue rejects with `capacity_exhausted` only when queue depth passes `MAX_QUEUED_JOBS` (refinement of C11 in C97). A queued job is never moved to a machine that ever ran another tenant.
+`MAX_WORKER_MACHINES` is the pool. When it is exhausted, jobs stay `queued` with a visible queue position. Enqueue rejects with `capacity_exhausted` only when queue depth passes `MAX_QUEUED_JOBS` (refinement of C11 in C97). A machine runs a new job only after the platform recreates it (C103).
 
 ## 5. Data
 
@@ -118,7 +118,7 @@ Tables:
   - Claim is one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, lease_generation=lease_generation+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`.
   - A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers. Zero rows returned means retry.
   - Worker jobs are claimed by their own fresh machine (§4.1). Control jobs are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick.
-- **Workers:** `upload_locks`, `worker_machines(machine_id, job_id, image_digest, state, created_at, destroyed_at)`.
+- **Workers:** `upload_locks`, `worker_machines(machine_id, state, job_id, image_digest, recreated_at, created_at, destroyed_at)`. States: `creating → idle → assigned → running → dirty → assigned (after a recreate) | destroyed`. A `dirty` machine is never started without a recreate.
 - **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, body, created_at, generation)` and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
 - **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, created_at)`, `tenant_outbox_pending(tenant_id, since)`.
 
@@ -221,7 +221,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Logging.** `platform/logger` writes JSON lines. Event names are dotted lowercase constants. Field names come from an allowlist of ids, kinds, counts, durations, error class and error code. Unknown fields throw in tests and are dropped in production. This is how "no raw logs" is met: there are logs, and they cannot carry content.
 - **Correlation.** Request ids propagate API → worker → device context calls.
 - **Metrics.** Job states, queue depth and age, lease expiries, LLM latency, tokens and cost, tenant pool hit rate, and retrieval coverage.
-- **Crash reporting.** Sentry on the mobile app and both services, with message content scrubbed. Adoption is in plan 064 P1-01 and M2.
+- **Crash reporting.** Sentry on the mobile app and both services, with message content scrubbed, pending the owner's answer to Q56. Adoption is in plan 064 P1-01 and M2a.
 
 ## 10. Mobile
 
@@ -236,7 +236,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 
 - **Change events** carry `{ chatKeys, maxSequence }`.
 - **Database access.** One writer and a pool of WAL readers. Reads do not take the runtime mutex.
-- **One schema** generates the Go structs, the TS types and the bridge dispatcher. The bridge has one generated `call(method, json)` instead of 28 hand-written methods in each of Swift and Kotlin.
+- **One schema** generates the Go structs, the TS types and the bridge dispatcher. The bridge has one generated `call(method, json)` instead of 26 hand-written methods in each of Swift and Kotlin.
 
 ### Sync service (Go)
 
@@ -267,7 +267,7 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 
 - One Dockerfile with two targets (`api`, `ingest-worker`) on `oven/bun:<packageManager version>`, pinned by digest.
 - The Fly app `api` runs at least 2 machines with no autostop. Its `release_command` migrates the control DB.
-- Ingest worker machines are created only through the Machines API by the machine manager.
+- Worker machines are created, recreated and destroyed only by the machine manager through the Machines API.
 - Secrets come from Fly secrets per environment. Each service validates its environment with one ArkType `Env` schema, which also generates `.env.example`.
 - The control DB is a Turso database: libSQL now, a `tursodb` MVCC database after P1-02b. Locally and in CI it is a local file.
 - Fly provisioning stays deferred and no money is spent (C70/C71/C73/C80) until the user lifts that.

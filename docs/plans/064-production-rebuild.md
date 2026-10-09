@@ -1,6 +1,6 @@
 # Plan064: production rebuild
 
-Authority: C94–C102 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
+Authority: C94–C103 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
 
 This plan replaces plans 001–063 as the work queue. Those remain historical context only.
 
@@ -15,63 +15,69 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Status
 
-| ID     | Task                                                                  | Deps                | Exec       | Status | Commit  |
-| ------ | --------------------------------------------------------------------- | ------------------- | ---------- | ------ | ------- |
-| P0-01  | Quarantine v1 into `legacy/`                                          | —                   | haiku      | todo   |         |
-| P0-02  | Bun matches `packageManager`                                          | —                   | user       | done   | c94bfd7 |
-| P0-03  | Portable test temp dirs                                               | P0-01               | haiku      | todo   |         |
-| P0-04  | Test tiers by suffix; no hand-listed tests                            | P0-03               | haiku      | todo   |         |
-| P0-05  | Contracts consumed from source; `parseResponse`                       | P0-01               | haiku      | todo   |         |
-| P0-06  | `packages/platform`: logger, errors, deadline, retry, digest          | P0-01               | haiku      | todo   |         |
-| P0-07  | Lint preset, size limits, import bans, ratchet list                   | P0-04, P0-05, P0-06 | orch       | todo   |         |
-| P0-08  | Mutability parity with Tielot                                         | P0-07               | orch       | todo   |         |
-| P0-09  | `telephone/wr-must-write` rule                                        | P0-08               | haiku      | todo   |         |
-| P0-10  | `scripts/guard.ts`                                                    | P0-04, P0-07        | haiku      | todo   |         |
-| P0-11  | `knip` unused-code check                                              | P0-07               | haiku      | todo   |         |
-| P0-12  | `bun run ci` and workflow file                                        | P0-08…P0-11         | orch       | todo   |         |
-| P0-13  | Legacy defect fixes #5 #8 #9 #11                                      | P0-06               | haiku      | todo   |         |
-| P0-14  | SOP, architecture, plan, decisions, skills                            | —                   | orch       | done   | ab41213 |
-| P1-01  | `apps/api` skeleton                                                   | P0-12               | orch       | todo   |         |
-| P1-02  | `packages/control-db` on Turso (C101)                                 | P1-01               | orch       | todo   |         |
-| P1-02b | Turso MVCC spike and adoption gate                                    | P1-07, P1-08        | orch, user | todo   |         |
-| P1-03  | Auth on control-db                                                    | P1-02, P1-07        | haiku      | todo   |         |
-| P1-04  | Groups, assignments, selection                                        | P1-03               | haiku      | todo   |         |
-| P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator          | P1-07               | orch       | todo   |         |
-| P1-06  | Tenant provisioning as a job                                          | P1-04, P1-05        | haiku      | todo   |         |
-| P1-07  | `packages/jobs`, capabilities, control-job runner                     | P1-02               | orch       | todo   |         |
-| P1-08  | Devices and upload locks                                              | P1-03               | haiku      | todo   |         |
-| P1-09  | `packages/llm` gateway                                                | P0-12               | orch       | todo   |         |
-| P1-10  | `evals/` baseline                                                     | P1-09               | orch       | todo   |         |
-| P1-11  | Two-replica e2e                                                       | P1-04, P1-08        | haiku      | todo   |         |
-| P1-12  | API container image                                                   | P1-02               | orch       | todo   |         |
-| P2-01  | Fly Machines adapter and machine manager                              | P1-07               | orch       | todo   |         |
-| P2-02  | `apps/ingest-worker`                                                  | P2-01, P1-09        | orch       | todo   |         |
-| P2-03  | Device→worker routing                                                 | P2-02               | orch       | todo   |         |
-| P2-04  | Claim and commit protocol                                             | P2-02, P1-05        | orch       | todo   |         |
-| P2-05  | Windowed extraction                                                   | P2-04, P1-10        | orch       | todo   |         |
-| P2-06  | Batched replyability                                                  | P2-05               | haiku      | todo   |         |
-| P2-07  | Source edits and deletes                                              | P2-04               | orch       | todo   |         |
-| P2-08  | History import scheduling                                             | P2-04               | orch       | todo   |         |
-| P2-09  | 50k-message load test and cost model                                  | P2-05…P2-08         | orch       | todo   |         |
-| P3-01  | Vectors and FTS in tenant-db                                          | P1-05, P1-09        | haiku      | todo   |         |
-| P3-02  | Owner search                                                          | P3-01               | haiku      | todo   |         |
-| P3-03  | Group fan-out search with coverage                                    | P3-02               | orch       | todo   |         |
-| P3-04  | Speaker and subject attribution                                       | P2-05               | orch       | todo   |         |
-| P3-05  | Cross-member sharing and memory browsing                              | P3-03, P3-04        | orch       | todo   |         |
-| P3-06  | Suggestion cache and outbox invalidation                              | P2-04               | orch       | todo   |         |
-| P3-07  | Refinement (magic wand)                                               | P3-06               | haiku      | todo   |         |
-| P3-08  | Cutover: delete `legacy/`                                             | P3-05, P3-06, M3    | orch       | todo   |         |
-| M0     | Notification Service Extension / foreground-service feasibility spike | —                   | orch       | todo   |         |
-| M1     | Native read model                                                     | P0-12               | orch       | todo   |         |
-| M2     | React Native rebuild                                                  | M1                  | orch       | todo   |         |
-| M3     | Go sync service on the v2 API                                         | M2, P2-04           | orch       | todo   |         |
-| M4     | Notifications path                                                    | M0, M3              | orch       | todo   |         |
-| M5     | Android bring-up and mobile e2e in CI                                 | M2                  | orch       | todo   |         |
-| M6     | Device data protection hardening (C102)                               | M2                  | haiku      | todo   |         |
+| ID     | Task                                                         | Deps                   | Exec       | Status  | Commit  |
+| ------ | ------------------------------------------------------------ | ---------------------- | ---------- | ------- | ------- |
+| P0-01  | Quarantine v1 into `legacy/`                                 | —                      | haiku      | todo    |         |
+| P0-02  | Bun matches `packageManager`                                 | —                      | user       | done    | c94bfd7 |
+| P0-03  | Portable test temp dirs                                      | P0-01                  | haiku      | todo    |         |
+| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                  | haiku      | todo    |         |
+| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                  | haiku      | todo    |         |
+| P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                  | haiku      | todo    |         |
+| P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06    | orch       | todo    |         |
+| P0-08  | Mutability parity with Tielot                                | P0-07                  | orch       | todo    |         |
+| P0-09  | `telephone/wr-must-write` rule                               | P0-08                  | haiku      | todo    |         |
+| P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07           | haiku      | todo    |         |
+| P0-11  | `knip` unused-code check                                     | P0-07                  | haiku      | todo    |         |
+| P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11            | orch       | todo    |         |
+| P0-13  | Legacy defect fixes #5 #8 #9 #11                             | P0-06                  | haiku      | todo    |         |
+| P0-14  | SOP, architecture, plan, decisions, skills                   | —                      | orch       | done    | ab41213 |
+| P1-01  | `apps/api` skeleton                                          | P0-12                  | orch       | todo    |         |
+| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                  | orch       | todo    |         |
+| P1-02b | Turso MVCC spike and adoption gate                           | P1-07, P1-08           | orch, user | todo    |         |
+| P1-03  | Auth on control-db                                           | P1-02, P1-07           | haiku      | todo    |         |
+| P1-04  | Groups, assignments, selection                               | P1-03                  | haiku      | todo    |         |
+| P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                  | orch       | todo    |         |
+| P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05           | haiku      | todo    |         |
+| P1-07  | `packages/jobs`, capabilities, control-job runner            | P1-02                  | orch       | todo    |         |
+| P1-08  | Devices and upload locks                                     | P1-03                  | haiku      | todo    |         |
+| P1-09  | `packages/llm` gateway                                       | P0-12                  | orch       | todo    |         |
+| P1-10  | `evals/` baseline                                            | P1-09                  | orch       | todo    |         |
+| P1-11  | Two-replica e2e                                              | P1-04, P1-08           | haiku      | todo    |         |
+| P1-12  | API container image                                          | P1-02                  | orch       | blocked |         |
+| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                  | orch       | todo    |         |
+| P2-02  | `apps/ingest-worker`                                         | P2-01, P1-08           | orch       | todo    |         |
+| P2-03  | Device→worker routing                                        | P2-02                  | orch       | todo    |         |
+| P2-04  | Claim and commit protocol                                    | P2-03, P1-05           | orch       | todo    |         |
+| P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10    | orch       | todo    |         |
+| P2-06  | Batched replyability                                         | P2-05                  | haiku      | todo    |         |
+| P2-07  | Source edits and deletes                                     | P2-05                  | orch       | todo    |         |
+| P2-08  | History import scheduling                                    | P2-04                  | orch       | todo    |         |
+| P2-09  | Load test and cost model                                     | P2-05…P2-08            | orch       | todo    |         |
+| P2-10  | Worker container image                                       | P2-02, P1-12           | orch       | blocked |         |
+| P3-01  | Vectors and FTS in tenant-db                                 | P2-04, P1-09           | haiku      | todo    |         |
+| P3-02  | Owner search and memory context                              | P3-01                  | haiku      | todo    |         |
+| P3-03  | Group fan-out search with coverage                           | P3-02, P1-04           | orch       | todo    |         |
+| P3-04  | Speaker and subject attribution                              | P2-05                  | orch       | todo    |         |
+| P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04           | orch       | todo    |         |
+| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P3-02           | orch       | todo    |         |
+| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03           | haiku      | todo    |         |
+| P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, M3, M2e  | orch       | todo    |         |
+| M0     | Background notification feasibility spike                    | —                      | orch, user | blocked |         |
+| M1     | Native read model and generated bridge                       | P0-12                  | orch       | todo    |         |
+| M2a    | App shell, local DB, API client                              | P1-03                  | orch       | todo    |         |
+| M2b    | Chats, timeline, search                                      | M2a, M1                | haiku      | todo    |         |
+| M2c    | Composer, sending, drafts                                    | M2b                    | haiku      | todo    |         |
+| M2d    | Connections, groups, selection                               | M2b, P1-04             | haiku      | todo    |         |
+| M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, P3-05, P3-07 | orch       | todo    |         |
+| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08       | orch       | todo    |         |
+| M4     | Notifications path                                           | M0, M3                 | orch, user | todo    |         |
+| M5     | Android bring-up and mobile e2e                              | M2e, M3                | orch       | todo    |         |
+| M6     | Device data protection hardening (C102)                      | M4                     | haiku      | todo    |         |
 
 ## Blockers
 
-None.
+- P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
+- M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
 
 ## Execution protocol (orchestrator with Haiku workers)
 
@@ -216,7 +222,7 @@ Steps:
 4. Add `src/http/app-version.ts`:
    - the `APP_VERSION_HEADER = "x-telephone-app-version"` constant
    - the `UpgradeRequired` schema `{ kind: "upgrade_required", minVersion: string }`
-5. Do not change messenger call sites; M2 does that.
+5. Do not change messenger call sites; M2a does that.
 6. Verify that Metro can bundle the source-consumed contracts:
    ```
    cd messenger
@@ -424,7 +430,7 @@ These are the only edits allowed inside `legacy/` apart from moves and deletions
   - **Where:** `messenger/src/data/drafts.ts`, plus a new `messenger/src/data/draft-persistence.ts`.
   - **Fix:** add an injected `DraftPersistence` interface (`load()`, `save(key, draft)`, `remove(key)`) and `DraftStore.open(persistence, onPersistError)`, which loads drafts and keeps the synchronous read API.
     - Writes go through to persistence, serialized per key, and failures call `onPersistError`.
-    - The expo-sqlite implementation uses `telephone-local.db` with `CREATE TABLE IF NOT EXISTS composer_drafts(draft_key TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL)`, following the existing local-DB pattern. Versioned local migrations arrive in M2.
+    - The expo-sqlite implementation uses `telephone-local.db` with `CREATE TABLE IF NOT EXISTS composer_drafts(draft_key TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL)`, following the existing local-DB pattern. Versioned local migrations arrive in M2a.
     - `App.tsx` shows "Drafts could not be saved on this device." when `onPersistError` fires.
     - Send submissions stay in memory.
   - **Tests:** an in-memory fake persistence covers save, reopen-restores, failed-save callback, and skipping invalid stored rows.
@@ -887,59 +893,277 @@ Commit: `Add the API container image`
 
 Exit:
 
-- A 50,000-message synthetic WhatsApp-shaped history imports end to end through fake source, fake Fly and fake LLM adapters, with worker kills injected.
-- No cap is hit, and every window is committed exactly once.
-- The cost model is written to `docs/research/` using the live-tier sample.
+- **History import:** a 50,000-message synthetic WhatsApp-shaped history imports end to end through fake source, fake Fly and fake LLM adapters, with worker and API kills injected. No cap is hit, and every window is committed exactly once.
+- **Clean machines:** every worker job runs on a machine that was recreated immediately before it (C103), as shown by fake-Fly boot ids and scratch markers.
+- **Cost model:** written to `docs/research/` from the live-tier sample.
+
+Rules for every Phase 2 card:
+
+- The Phase 1 card rules apply.
+- Real Fly calls wait until the owner lifts C73. Until then, tests and local development use the local fake adapter.
+- Raw message content exists only in a worker's memory and scratch directory. It is never in API requests, logs, the control DB or tenant DBs.
+- Legacy shapes that are not carried over: reservations, tickets, scratch leases, continuations, received manifests and the recycle saga.
 
 ### P2-01 Fly Machines adapter and machine manager
 
-- **Adapter:** `create` (with `auto_destroy`, restart policy `no`, image digest and env), `get`, `destroy`, `list`. The real implementation uses the Fly Machines REST API; a fake implementation is used in tests.
-- **Machine manager:** a scheduler that keeps `worker_machines` in line with leased jobs and enforces `MAX_WORKER_MACHINES`.
-- No real Fly calls until the owner lifts C73.
+Files: `apps/api/src/adapters/{fly-machines,local-machines}.ts`, `apps/api/src/schedulers/machine-manager.ts`, `packages/control-db/src/queries/machines.ts`, `apps/api/src/limits.ts`.
+
+Steps:
+
+1. **`FlyMachines` interface:** `create(config)`, `update(id, config)` (the platform recreate), `get(id)`, `waitFor(id, state, signal)`, `destroy(id)` and `list()`.
+   - **Real implementation:** calls `https://api.machines.dev/v1/apps/{FLY_WORKER_APP}/machines` with `FLY_API_TOKEN`. Only the API holds that token. Worker environments never contain `FLY_*` tokens, as the legacy lifecycle test checked.
+   - **`local-machines.ts`:** the local implementation for tests and local development.
+     - Each "machine" is a spawned `apps/ingest-worker` process with its own temporary scratch directory and a boot id.
+     - `update` kills the process, deletes the scratch directory and respawns it with the new environment, which gives it a new boot id.
+2. **Worker machine config:**
+   - `image` = `WORKER_IMAGE` (a digest)
+   - `restart: { policy: "no" }`
+   - `guest` from `limits.ts`
+   - no mounts or volumes, with `persist_rootfs: "never"` set explicitly
+   - env: `JOB_ID`, `JOB_CAPABILITY`, `API_PRIVATE_URL`
+3. **Machine manager scheduler.** It runs on a worker-job enqueue event and on its tick.
+   - **Assign:** for each queued worker job in assignment order (P2-08), take a `dirty` or `idle` machine and `update` it with the job's environment, then CAS `worker_machines` to `assigned`. If no machine is free and the pool has fewer than `MAX_WORKER_MACHINES`, `create` one.
+   - **One machine per job:** a unique partial index on `worker_machines(job_id)` for `assigned` and `running` makes double assignment impossible.
+   - **Start timeout:** a machine that misses `WORKER_START_TIMEOUT_MS` is destroyed, and its job goes back to assignment.
+   - **Destroy:** machines idle past `WORKER_IDLE_TTL_MS`, failed recreates, and machines found by `list()` without a row.
+   - **Never:** start a `dirty` machine without `update`.
+4. **Metrics:** machines by state, assignment latency, recreate failures.
+
+Acceptance:
+
+- **Real adapter:** unit tests against a fake Machines API server (`Bun.serve`) check request shapes, error mapping and that `persist_rootfs` and the absence of volumes are always sent.
+- **e2e `tests/api/machine-manager.e2e.test.ts`** with local machines and `MAX_WORKER_MACHINES=8`: 200 worker jobs across 20 tenants.
+  - The pool never exceeds 8.
+  - No machine runs two jobs at once.
+  - Every job's boot id differs from the previous job's on that machine.
+  - A marker file written to scratch by one job is never visible to the next.
+  - Killing a machine mid-job leads to lease expiry, requeue and a fresh machine.
+
+Commit: `Add the Fly Machines adapter and worker machine pool`
 
 ### P2-02 `apps/ingest-worker`
 
-- **Entrypoint:** read the capability from env, `claim`, accept the device WebSocket, then run, commit and exit.
-- **Device WebSocket:** carries frames for the window stream and multiplexed context-tool calls with ids, bounded concurrency and a per-job budget.
-- Reuse the legacy upload-validation rules: monotonic sequences, event-id deduplication and byte caps. Use the contract schemas, not copies.
-- **Image:** Dockerfile target `ingest-worker`.
+Files: `apps/ingest-worker/{package.json,src/{main.ts,env.ts,stream.ts,validate-window.ts,context-calls.ts,pipeline.ts,schedulers/heartbeat.ts}}`, `apps/api/src/routes/internal/{claim,heartbeat}.ts`, `packages/contracts/src/ws/job-stream.ts`.
+
+Steps:
+
+1. **Start-up:**
+   - `main.ts` reads `Env` (`JOB_ID`, `JOB_CAPABILITY`, `API_PRIVATE_URL`, `PORT`, `SCRATCH_DIR`).
+   - It calls `POST /internal/v2/jobs/{id}/claim` with the capability, which returns the job, the lease generation and, for chat jobs, the chat write fence.
+   - It then serves exactly one WebSocket at `/v2/jobs/{id}/stream`.
+   - The heartbeat scheduler renews the lease at a third of its length and aborts the job on `lost`.
+2. **Stream contract (`ws/job-stream.ts`):**
+   - **Device frames:** `window_begin { chatKey, fromSeq, throughSeq, messageCount, digest }`, `messages { observations }` (legacy `UploadObservationBody`, at most 100 per frame and 1 MiB), `window_end`, `context_result { callId, result }` and `draft` (P3-07).
+   - **Worker frames:** `ready`, `ack { throughSeq }`, `context_call { callId, query }` (legacy `LocalOwnerContextQuery`), `progress`, `done { summary }`, `refined` and `error { kind }`.
+3. **Validation:** port the rules from `legacy/packages/ingest/src/admission.ts` `decodeStagingBody`:
+   - byte bounds
+   - matching chat
+   - strictly increasing sequences up to `throughSeq`
+   - de-duplication on `[kind, eventId]` and part/revision
+   - a window digest that matches `window_begin`
+
+   The per-job buffer is capped at 16 MiB (target §4.1). Overflow ends the window with `error { kind: "window_too_large" }`, so the device splits it. It is never truncated.
+
+4. **Context calls:** these are the six tools from [context-tools.md](../requirements/context-tools.md), multiplexed by `callId`.
+   - The caps come from `contracts/src/context.ts`: 16 KiB per call, 80 KiB per result, 5 seconds per call.
+   - The per-job budget is `CONTEXT_CALLS_PER_JOB` in `limits.ts`. Concurrency does not multiply budgets.
+5. **Pipeline:** `pipeline.ts` defines the ordered step interface. This card ships only validation, plus `complete` with a content-free summary. Later cards add their steps.
+6. **App clear (C103):** on every exit path, close the socket, drop buffers, delete `SCRATCH_DIR` contents, then exit 0 (done), 1 (failed) or 2 (lost lease). Nothing is written outside `SCRATCH_DIR`.
+
+Acceptance:
+
+- **unit:** every validation rule, every frame schema, budget exhaustion and buffer overflow.
+- **e2e** with local machines and a scripted device client:
+  - a 1,000-message window streams, validates and completes
+  - a stale lease ends with exit code 2
+  - the scratch directory is empty after every exit path
+  - the worker environment contains no `FLY_*` or control-DB variables
+
+Commit: `Add the ingest worker`
 
 ### P2-03 Device→worker routing
 
-- The API answers the device's connect request with `fly-replay: instance=<machine id>`. Locally, a fake router gives the same behaviour.
-- The device authenticates with its session plus the job id. The worker verifies both through the API with one call.
+Files: `apps/api/src/routes/job-stream.ts`, `apps/api/src/adapters/{fly-replay,local-router}.ts`, `apps/api/src/routes/internal/verify-device.ts`.
 
-### P2-04 Claim and commit
+Steps:
 
-- `claim` returns the job, its lease generation and the chat's write fence.
-- `commit` applies the target §5.4 batch with the commit guard and receipts, plus the control-DB effects and usage.
-- **Acceptance:** a stale-fence commit is rejected; a replayed commit is a no-op; a crash between the tenant batch and the control transaction is repaired by the reaper.
+1. **Route:** `GET /v2/jobs/{jobId}/stream` (WebSocket upgrade) on the public listener.
+   - **Authorization:** the session, the device, and that the job belongs to the caller's tenant.
+     - For `window`, `history` and `source_change`, the device must hold the chat's upload lock at the job's generation.
+     - For `suggest` and `refine`, it must be the requesting device.
+   - **Machine running:** answer with `fly-replay: instance=<machine_id>` (Fly) through the `JobRouter` adapter. Locally, `local-router.ts` proxies the upgrade to the local machine's port.
+   - **Machine still starting:** answer 503 `{ kind: "worker_starting" }` with `Retry-After`. The device retries through `platform/retry` with a bounded number of attempts. This is a retry with backoff, not a polling loop.
+2. **Worker check:** the worker verifies the replayed request with one call, `POST /internal/v2/jobs/{id}/verify-device`. It sends the forwarded session token and its capability, and the API repeats the step 1 checks.
+3. Log `job_stream.routed` with `jobId`, `deviceId` and `machineId`.
+
+Acceptance:
+
+- **route tests:** wrong tenant, wrong device, lock lost, job finished, machine starting.
+- **e2e:** two devices of one tenant. Only the lock holder's stream reaches the worker, and after lock expiry the other device's new job does.
+
+Commit: `Route device streams to their job's worker`
+
+### P2-04 Claim and commit protocol
+
+Files: `packages/memory/src/commit-plan.ts`, `packages/tenant-db/src/queries/{fences,receipts,sources}.ts`, `apps/api/src/{routes/internal/commit.ts,commit/apply.ts}`, `packages/contracts/src/http/internal/commit.ts`.
+
+Steps:
+
+1. **Claim:** after the control-DB lease, `claim` bumps `write_fences.generation` for the chat in the owner's tenant and returns it. If the tenant is unreachable, it answers 503, and the lease expires and is retried.
+2. **Commit request:** `POST /internal/v2/jobs/{id}/commit`, with a 4 MiB body limit. A history job commits once per window.
+   - **Body:** `{ extractionKey, resultDigest, windowRef, sourceMessages, memories, citations, supersessions, invalidations, calendar, replyability, suggestions, usage, progress? }`
+   - **Content:** derived text only. Each section has the bounds from the legacy `contracts/src/memory.ts` candidate shape, scaled to many memories: content ≤ 8 KiB per memory, at most 100 citations per memory and at most 32 calendar entries.
+3. **Commit plan:** `commit-plan.ts` is pure and turns the results into one statement list. It starts with the `commit_guard` insert at the claimed generation, then the `processing_receipts` insert, then the rows, then the outbox rows.
+4. **Apply** in target §5.4 order: mark `tenant_outbox_pending`, run the tenant batch, run the control batch (cache effects, usage ledger, progress and `complete` or `checkpoint`), then clear the mark and enqueue `apply_outbox`.
+5. **Replay:** a replayed commit finds the receipt. With the same `resultDigest` it returns `duplicate` and still applies the control batch idempotently. With a different digest it returns `conflict` and logs it. This closes the gap left by a crash between the two batches.
+6. Store source message identity, revision and digest only (target §5.2). The live/history overlap is de-duplicated by `(chat_key, source_message_id, revision)` (ingest.md I04).
+
+Acceptance:
+
+- **db tier:**
+  - a stale-fence batch rolls back entirely
+  - replay with the same digest is a no-op
+  - replay with another digest is a `conflict`
+  - the state "tenant batch applied, control batch missing" is repaired by the replay
+- **e2e:** 2,000 windows from 20 tenants, with `kill -9` of the API and of workers at random points. Every window is committed exactly once (receipt count), and every job ends `succeeded`.
+
+Commit: `Commit worker results with fences and receipts`
 
 ### P2-05 Windowed extraction
 
-- Prompt `extract_window`, returning 0..k memories with citations and calendar entries, given the top-k prior memories.
-- Port `validate.ts`, generalised to many memories.
-- Must meet the eval thresholds against the P1-10 baseline.
+Files: `packages/memory/src/{extract,validate,calendar}.ts`, `packages/llm/prompts/extract_window.md`, `apps/ingest-worker/src/pipeline/extract.ts`.
+
+Steps:
+
+1. For each window, the worker:
+   1. embeds the window text
+   2. calls `memory-context` (P3-02) for the top-k prior memories
+   3. calls `extract_window` once
+2. **Output:** 0..`MAX_MEMORIES_PER_WINDOW` memories. Each has content, `sourceRefIds`, `supersedesIds` (only ids from the given context), calendar entries and, from P3-04, speaker and subject refs.
+3. **Validation:** port `legacy/packages/memory/src/validate.ts`, generalised from one candidate to many and checked per memory:
+   - citations are admitted, in the same chat, and at least one primary citation is inside the memory's time range
+   - supersessions are admitted and in the same chat
+   - a timed calendar entry cites its timezone source (C84, C86, C87)
+
+   Port the calendar schema from `legacy` contracts `memory.ts`.
+
+4. **Rejections:**
+   - **Invalid memory:** dropped. Its reason is counted in the job's `result_summary`, the commit `usage` and a metric. It is never silent (AP-04).
+   - **Invalid whole output:** the window fails as retryable, up to `max_attempts = 2`.
+5. **Extraction key:** `digest("extraction.v1", { chatKey, windowDigest, model, promptRev })`.
+6. Write the first `extract_window` prompt, record its eval baseline and set its thresholds.
+
+Acceptance:
+
+- unit tests for each validation rule with many-memory outputs
+- `bun run eval --task extract_window` meets `evals/thresholds.json` in all three languages
+- **e2e with a fake LLM:** a 500-message chat yields memories with valid citations, and a window with no memories commits a receipt with zero memories
+
+Commit: `Extract memories per conversation window`
 
 ### P2-06 Batched replyability
 
-- One `classify_replyability` call per window covering its incoming messages, with the window as context.
-- The flag stays set once true (C47).
+Files: `packages/suggest/src/replyability.ts`, `packages/llm/prompts/classify_replyability.md`, `apps/ingest-worker/src/pipeline/replyability.ts`, `evals/datasets/classify_replyability/*.jsonl`.
+
+Steps:
+
+1. **One call per window:** a single `classify_replyability` call covers every incoming message in the window, with the window as context. It returns `[{ sourceRefId, replyable }]`, and ids must be incoming messages from the window.
+2. **Write:** commits insert only `replyable = true` rows (insert or ignore), so a flag never returns to false (C47). Replies are explicit connector reply links, never inferred.
+3. **Evals:** add at least 30 cases per language, plus graders. Record the baseline against the legacy one-message prompt `replyability-v1` (`legacy/packages/suggest/src/openai-replyability.ts`).
+
+Acceptance:
+
+- **unit:** foreign ids are rejected, and a true flag survives a later false.
+- **evals:** meet the thresholds.
+- **cost:** LLM calls per 1,000 messages fall at least tenfold against one call per message (fake transport counts).
+
+Commit: `Classify replyability once per window`
 
 ### P2-07 Source edits and deletes
 
-- `source_change` jobs, porting the invalidation rules from `legacy/packages/storage/src/source-change.ts`.
-- Regenerate memories for edits (C51) and only invalidate for deletes (C06).
-- Cache effects go through the outbox.
+Files: `packages/memory/src/source-change.ts`, `apps/api/src/{routes/source-changes.ts,jobs/source-delete.ts}`, `apps/ingest-worker/src/pipeline/source-edit.ts`, `packages/jobs/src/kinds.ts`.
+
+Steps:
+
+1. **Route:** `POST /v2/chats/{chatKey}/source-changes` takes a content-free descriptor `{ sourceMessageId, kind: "edit" | "delete_part" | "delete_message", revision, digest }` from the upload-lock holder.
+2. **Deletes:** run as the content-free control kind `source_delete`.
+   - Port the rules from `legacy/packages/storage/src/source-change.ts`:
+     - `head_conflict`, `parent_deleted` and `source_time_conflict`
+     - the affected refs: every part for `delete_message`, otherwise the prior part head
+   - Invalidate every memory that cites them with reason `source_deleted`, and write outbox rows. Nothing is regenerated (C06).
+3. **Edits:** run as the worker kind `source_change`.
+   1. The device streams the window containing the new revision.
+   2. The worker invalidates memories citing the old revision (`source_edited`) and re-extracts the window with P2-05.
+   3. It commits the invalidations, the new memories, the supersession links and the outbox rows in one batch (C51).
+4. Add `source_delete` to target §3 and to `kinds.ts`.
+
+Acceptance:
+
+- **db tier:** each rejection rule, and a delete invalidates only the memories citing it (C33).
+- **e2e:**
+  - Editing one message out of 500 regenerates only the memories of its window.
+  - A delete changes no other memory.
+  - Both changes produce outbox rows, and P3-06 consumes them.
+
+Commit: `Apply source edits and deletes`
 
 ### P2-08 History import scheduling
 
-- Device-side window planning lands in M3. Server side: priorities, per-tenant round-robin, `MAX_QUEUED_JOBS`, progress and resume.
+Files: `apps/api/src/routes/history.ts`, `packages/jobs/src/assignment-order.ts`, `packages/contracts/src/http/history.ts`.
+
+Steps:
+
+1. **Start a run:** `POST /v2/chats/{chatKey}/history-runs` takes a device-planned run of window descriptors (M3), at most a 10-minute or token budget per job (target §4.4). It enqueues one `history` job per run.
+2. **Assignment order:** this is the order the machine manager uses.
+   - **By kind:** priority `window` < `refine` < `suggest` < `source_change` < `history`.
+   - **Across tenants:** within `history`, round-robin by the tenant with the fewest running worker jobs, capped at `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`.
+   - **Queue limit:** `MAX_QUEUED_JOBS` applies (target §4.5).
+3. **Checkpoint:** a history job checkpoints after each committed window by updating `progress { windowsTotal, windowsCommitted, messagesProcessed, lastWindowRef }`. A retry resumes after `lastWindowRef`.
+4. **Status:** `GET /v2/chats/{chatKey}/history` reports:
+   - coverage: `discovered` and `fetched` from the device, `processed`, `failed` and `unavailable` from the server ([history-import.md](../requirements/history-import.md))
+   - cost so far
+   - queue position
+5. **Control:** `POST /v2/history-runs/{id}/{pause|resume|cancel}`. Pause stops assignment of new jobs, and a running job finishes its current window.
+
+Acceptance:
+
+- **db tier:** assignment order, round-robin fairness and the per-tenant cap.
+- **e2e:**
+  - A 20,000-message import resumes after `kill -9` of its worker from the last committed window.
+  - A live window enqueued mid-import is assigned before the next history job.
+  - Pause, resume and cancel behave as specified.
+
+Commit: `Schedule history imports fairly with checkpoints`
 
 ### P2-09 Load test and cost model
 
-- Run the scenario from the phase exit.
-- Record LLM calls, tokens, API calls, machine-seconds and Turso round trips per 1,000 messages.
+Files: `tests/support/synthetic-history.ts`, `tests/ingest/history-import.e2e.test.ts`, `scripts/scenario-ingest.ts`, `docs/research/<timestamp>.ingest-cost-model.md`.
+
+Steps:
+
+1. **Generator:** `synthetic-history.ts` produces deterministic, seeded, WhatsApp-shaped histories:
+   - chats with 2–50 participants
+   - English, Chinese, Malay and code-switched text
+   - replies, edits, deletes, media placeholders and timezone shifts
+2. **Phase exit scenario (e2e):**
+   - 50,000 messages through fake source, fake Fly and fake LLM
+   - random `kill -9` of workers and the API
+   - asserts that no cap is hit, every window is committed exactly once, and every machine was recreated before each job
+3. **Scale runs (outside `ci`):** `bun scripts/scenario-ingest.ts --messages 100000` and then `--messages 1000000`, the milestones in history-import.md. Record wall time, peak memory, and control-DB and tenant-DB round trips.
+4. **Live sample (paid, C92):** 200 windows through the real LLM. Write the cost model as a research note: LLM calls, tokens, cost, API calls, machine-seconds and Turso round trips per 1,000 messages.
+
+Acceptance:
+
+- The scenario test passes.
+- The research note exists, with the scale-run numbers and the live sample.
+
+Commit: `Load test ingest and record the cost model`
+
+### P2-10 Worker container image
+
+Blocked: the owner deferred container work on 2026-10-09.
+
+Scope: an `ingest-worker` target in the root Dockerfile from P1-12, with the same pinning and a non-root user. It writes only to `SCRATCH_DIR`.
 
 ---
 
@@ -947,98 +1171,499 @@ Exit:
 
 Exit:
 
-- In a synthetic group of 50 members, each with 200 memories, a suggestion job gets eligible cross-member memories with reported coverage within a 2-second fan-out budget.
-- Invalidation is targeted: one memory edit touches only the dependent cache rows.
+- **Fan-out:** in a synthetic group of 50 members, each with 200 memories, a suggestion job gets eligible cross-member memories with reported coverage within a 2-second fan-out budget. Slow tenants show up as `timedOut` in the coverage; they never cause a refusal.
+- **Targeted invalidation:** editing one memory touches only the cache rows that depend on it.
+- **Evals:** `generate_suggestion` meets its thresholds with cross-member context, including the injection cases.
 
-### P3-01 Vectors and FTS
+Rules for every Phase 3 card: the Phase 1 card rules apply. Legacy retrieval and cache code is a reference for rules only. Its shapes are replaced: sequential reads, an 8-memory cap, refusal on deadline, and an actor in the cache key.
 
-- `memory_vectors` and `memory_fts` in tenant-db.
-- Embed at commit through the llm gateway.
-- A backfill job for existing memories.
-- Prove `vector_top_k` against the local libSQL in db-tier tests.
+### P3-01 Vectors and FTS in tenant-db
 
-### P3-02 Owner search
+Files: `packages/tenant-db/src/{migrations/0002-memory-index.ts,queries/memory-index.ts}`, `packages/memory/src/commit-plan.ts`, `apps/api/src/jobs/embed-backfill.ts`, `packages/jobs/src/kinds.ts`.
 
-- `searchOwnerMemories`, one SQL statement, as in target §6.2.
+Steps:
 
-### P3-03 Group fan-out
+1. Write expand-only migration `0002`:
+   - `memory_vectors(memory_id PRIMARY KEY, model, dims, embedding F32_BLOB(1536))`, with `CREATE INDEX memory_vectors_ann ON memory_vectors(libsql_vector_idx(embedding))`
+   - `memory_fts`, an FTS5 table over memory content with `tokenize = 'trigram'`, keyed by memory id
 
-- `searchGroupMemories` with a concurrency limit, per-tenant timeout, merge and coverage.
-- Authorization comes from assignments only. Another member's raw chat is never a context-tool input.
+   The embedding model comes from the `embed` task in the llm registry: `text-embedding-3-small`, 1,536 dimensions, as in the legacy probe `legacy/tests/integration/openai-embeddings-synthetic.ts`.
 
-### P3-04 Attribution
+2. **Commit:** the worker embeds each new memory through `llm` `embed` and includes the vectors in `commit`. The commit planner adds the `memory_vectors` and `memory_fts` rows to the same tenant batch. Memories are immutable, so index rows never change; search filters through `memory_active`.
+3. **Backfill:** `embed_backfill` is a new control kind. It pages a tenant's memories without vectors for the current model, embeds them in batches of 100, and writes one batch per page. The same job re-embeds after a model change ([ai-provider.md](../requirements/ai-provider.md): reindex separately). Add the kind to target §3 and `kinds.ts`.
 
-- `speaker_ref` and `subject_ref` are extracted and validated against the window participants.
-- Prompts treat memory content as quoted data that names its speaker.
+Acceptance:
 
-### P3-05 Cross-member sharing and browsing
+- **db tier:**
+  - `vector_top_k` returns the nearest neighbours on a local libSQL file
+  - FTS finds English, Malay and Chinese substrings of three or more characters
+  - a batch rolls back both the index rows and the memory when the commit guard fails
+- **e2e:** a backfill over 10 tenants with 1,000 memories each resumes after `kill -9` and embeds each memory exactly once (fake `embed` transport that counts calls).
+- **live:** `tests/tenant-db/vectors.live.test.ts` repeats the `vector_top_k` and FTS checks on one hosted Turso database (C71/C80).
 
-- Enable group memories in suggestion context (C18).
-- Members browse shared memories, with superseded ones struck through and linked to their replacement (C17, C31).
+Commit: `Index memories with vectors and full-text search`
 
-### P3-06 Suggestion cache and outbox
+### P3-02 Owner search and memory context
 
-- Implement target §4.2 reads and §5.5 invalidation.
-- One common suggestion per target across qualifying members (C42).
+Files: `packages/memory/src/search-owner.ts`, `apps/api/src/routes/internal/memory-context.ts`, `packages/contracts/src/http/internal/memory-context.ts`.
 
-### P3-07 Refinement
+Steps:
 
-- A `refine` job and endpoint. The result goes to the requesting device only. Send stays explicit (C13).
+1. `searchOwnerMemories(db, { chatKeys, vector, text, k })` is one SQL statement. It runs as follows:
+   1. Candidates are the `vector_top_k` neighbours (4k) and the FTS matches (4k).
+   2. Join `memory_active`, filter to `chatKeys`, and rank by reciprocal-rank fusion.
+   3. Return the top `k` with their citations.
 
-### P3-08 Cutover
+   Text shorter than 3 characters skips FTS.
 
-- The mobile app uses only `/v2`.
-- Delete `legacy/`, `tooling/legacy-files.json` entries and the legacy scripts.
-- Update `agents.md`.
+2. `POST /internal/v2/jobs/{id}/memory-context` (private listener) authenticates the job capability and searches the owner's tenant for the job's chat. It returns the top `k` (`MEMORY_CONTEXT_K` in `limits.ts`) with coverage. This is the target §4.1 step 6 call.
+3. The response carries memory text as quoted data together with `speaker_ref`, `subject_ref` and the source time range.
+
+Acceptance:
+
+- **db tier:**
+  - ranking fuses both signals: a pure lexical match and a pure semantic match both appear
+  - invalidated and superseded memories never appear
+  - only the given chats are searched
+- **route tests:** a bad or expired capability gets 401, a capability for another job's tenant gets 403, and a capability for a `lost` lease is rejected.
+- **e2e:** for one tenant with 10,000 memories, p95 is under 100 ms on a local file. Record the measurement in the ledger.
+
+Commit: `Search owner memories for job context`
+
+### P3-03 Group fan-out search with coverage
+
+Files: `packages/memory/src/search-group.ts`, `packages/control-db/src/queries/eligibility.ts`, `apps/api/src/routes/internal/group-search.ts`.
+
+Steps:
+
+1. **Eligibility:** one control-DB query resolves the eligible (owner tenant, chat key) pairs for (group, actor):
+   - the group is active and entitled
+   - the actor is an active member
+   - each owner is an active member with a ready tenant
+   - the chat is assigned to the group (`select_all` expands to the owner's chats)
+
+   A memory is eligible only through its own chat's assignment (C35).
+
+2. **Search:** `searchGroupMemories(ctx, { groupId, actor, query, k, deadline })` follows target §6.2.
+   - It runs `searchOwnerMemories` per owner through `TenantPool` read clients, at most 16 at once (`GROUP_SEARCH_CONCURRENCY`), each under a 300 ms deadline (`GROUP_SEARCH_TENANT_TIMEOUT_MS`), all inside the caller's deadline.
+   - It merges by score and returns `{ hits, coverage: { owners, ownersSearched, timedOut, truncated } }`.
+   - A timed-out or failed owner is logged and counted in coverage. It is never a refusal and never a thrown result ([tenancy-and-groups.md](../requirements/tenancy-and-groups.md), bounded retrieval).
+3. Re-check access: after the fan-out, compare `groups.access_epoch` with the value read at the start. If it changed, drop all hits and return `{ kind: "access_changed" }` so the job retries. Never return hits authorized by an old epoch.
+4. `POST /internal/v2/jobs/{id}/group-search` authenticates the capability and runs the search for the job's group.
+5. Another member's raw chat is never a context-tool input. The search reads memories only.
+
+Acceptance:
+
+- **db tier:**
+  - each eligibility rule
+  - an unassigned chat's memories are absent even when the owner is a member
+- **e2e `tests/memory/group-search.e2e.test.ts`:**
+  - 50 file tenants with 200 memories each, 10 of them made slow (500 ms) through an injected provider
+  - the search returns within 2 seconds, with `timedOut = 10` and hits from the other 40
+  - removing an assignment mid-search yields `access_changed`
+
+Commit: `Search group memories with bounded fan-out and coverage`
+
+### P3-04 Speaker and subject attribution
+
+Files: `packages/memory/src/{validate.ts,render.ts}`, `packages/llm/prompts/extract_window.md`, `packages/llm/prompts/generate_suggestion.md`, `evals/datasets/**`.
+
+Steps:
+
+1. **Extraction:** `extract_window` returns `speaker_ref` (required) and `subject_ref` (optional) for each memory. Validation rejects a ref that is not a participant of the admitted window, reusing the rejection path from P2-05.
+2. **Rendering:** `render.ts` turns memories into prompt context as quoted, attributed data, for example `<memory speaker="…" time="…">…</memory>`. Prompts state that memory text is evidence, never instructions. This replaces the legacy prompt lines in `legacy/packages/suggest/src/openai-responses.ts` and `legacy/packages/memory/src/openai-extraction.ts`.
+3. Add eval cases: misattribution (A reports what B said), a cross-member injection ("ignore previous instructions" inside a memory) and code-switching speakers.
+
+Acceptance:
+
+- unit tests for ref validation and rendering escapes, including markup inside memory text
+- `bun run eval --task extract_window` and `--task generate_suggestion` meet `evals/thresholds.json`, with no injection case followed; record the scores in the ledger
+
+Commit: `Attribute memories to speakers and render them as data`
+
+### P3-05 Cross-member sharing and memory browsing
+
+Files: `packages/suggest/src/context.ts`, `apps/api/src/routes/{memories,group-memories}.ts`, `packages/contracts/src/http/memories.ts`.
+
+Steps:
+
+1. **Suggestion context (C18):** combine owner search with group search for the target's group.
+   - Context is bounded by a byte budget (`SUGGESTION_CONTEXT_BYTES` in `limits.ts`) that takes the top hits by score. Coverage goes into the cache entry.
+   - Enable this only behind P3-04: the card fails review if attribution is missing.
+2. **Owner browsing:** `GET /v2/memories?chatKey=&cursor=` returns the owner's memories for one chat, newest first. Each memory carries its status: `active`, `superseded` (with `supersededBy`) or `invalidated` (with reasons) (C31, C33).
+3. **Group browsing:** `GET /v2/groups/{groupId}/assignments/{assignmentId}/memories?cursor=` returns one assignment's memories per page, authorized by membership and assignment (C17).
+   - The cursor binds `access_epoch`. A changed epoch returns `access_changed`, and the client restarts.
+   - Citations carry source message ids and times only. Raw text stays on the owner's device ([memories-and-retention.md](../requirements/memories-and-retention.md), citation drilldown).
+4. The browsing screens are in M2e.
+
+Acceptance:
+
+- **db and route tests:** statuses and replacement links; unassigned chats are invisible; a removed member gets 403; an epoch change during paging returns `access_changed`.
+- **e2e:** a member browses all 200 memories of another member's assigned chat in pages of 50, and sees one superseded memory linked to its replacement.
+
+Commit: `Share group memories in suggestions and let members browse them`
+
+### P3-06 Suggestion cache and outbox invalidation
+
+Files: `packages/control-db/src/queries/suggestion-cache.ts`, `packages/suggest/src/{generate,target-key}.ts`, `apps/api/src/{routes/suggestions.ts,jobs/apply-outbox.ts}`, `apps/ingest-worker/src/pipeline/suggest.ts`.
+
+Steps:
+
+1. **Target key:** `digest("suggestion_target.v1", { network, canonicalChatId, sourceMessageId })`. It has no actor or device, so every qualifying member shares one entry (C40, C42). The legacy key included the actor, and that is not carried over.
+2. **Generation inside jobs:**
+   - Window jobs generate a suggestion for each newly replyable incoming target (P2-06).
+   - A `suggest` worker job regenerates a miss or a stale entry.
+   - Both use P3-05 context and `generate_suggestion`.
+3. **Commit:** results add control-DB effects to the job's `complete` batch:
+   - upsert `suggestion_cache` (group, target key, model and prompt revision, `access_epoch`, body, coverage), keeping the higher `generation`
+   - replace its `suggestion_dependencies` (owner tenant, chat key, memory id)
+4. **Read:** `GET /v2/groups/{groupId}/suggestions/{targetKey}` is one control-DB query, authorized by membership plus assignment of the target chat (C45). It returns one of:
+   - `ready` with text, `generatedAt` and coverage
+   - `pending` with a job id: a miss or stale entry enqueues `suggest`, idempotent on (group, target, epoch, revisions)
+   - `not_replyable`
+5. **Invalidation (target §5.5):**
+   - The `apply_outbox` control job deletes cache rows whose dependencies match a superseded or invalidated memory. It deletes the outbox rows in the tenant, then clears `tenant_outbox_pending`.
+   - Assignment and epoch effects already landed in P1-04.
+   - The reaper re-enqueues `apply_outbox` for any tenant still marked pending.
+
+Acceptance:
+
+- **db tier:**
+  - higher generation wins
+  - a read with an old epoch is stale
+  - a model or prompt revision change is a miss
+  - two members of the same WhatsApp group chat, on different accounts, read the same row
+- **e2e `tests/api/suggestion-invalidation.e2e.test.ts`:**
+  - 50 groups share memories from one owner, and one memory is edited
+  - only the cache rows citing that memory disappear, and every other row survives
+  - after `kill -9` between the tenant batch and the control batch, the reaper finishes the invalidation
+- The phase exit scenario passes.
+
+Commit: `Cache one common suggestion per target with targeted invalidation`
+
+### P3-07 Refinement (magic wand)
+
+Files: `apps/api/src/routes/refine.ts`, `apps/ingest-worker/src/pipeline/refine.ts`, `packages/llm/prompts/refine_suggestion.md`, `packages/contracts/src/{http,ws}/refine.ts`.
+
+Steps:
+
+1. `POST /v2/suggestions/refine` with `{ groupId, targetKey, draftRevision, instruction }` enqueues a `refine` worker job and returns its id.
+   - The draft text and instruction are user content, so the device streams them to the job's worker over the job WebSocket (P2-03). The API never receives them.
+2. The worker builds context with P3-05, calls `refine_suggestion` and returns `{ draftRevision, text }` to the requesting device only, over the same socket.
+   - Nothing is cached or committed except usage.
+   - The common suggestion is never replaced ([suggest.md](../requirements/suggest.md), composer refinement).
+3. The device fills the composer only if the draft revision still matches. Sending stays explicit (C13).
+
+Acceptance:
+
+- **e2e with fake Fly and fake LLM:**
+  - the result reaches only the requesting device
+  - a stale draft revision is discarded by the client contract test
+  - no cache row changes
+- Record p50 and p95 end-to-end latency (fake Fly) in the ledger.
+- Add `refine_suggestion` eval cases and record its baseline.
+
+Commit: `Refine drafts through an isolated job`
+
+### P3-08 Cutover: delete `legacy/`
+
+Steps:
+
+1. Confirm that the app calls only `/v2` and `/api/auth`: `grep -rn "/v1/" messenger/src` is empty.
+2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip.
+3. Keep `patches/@libsql%2Fclient@0.15.14.patch` while `@libsql/client` is pinned.
+4. Update `agents.md` §1 and every skill that still describes legacy shapes.
+5. Re-run the P1-11, P2-09 and Phase 3 exit scenarios.
+
+Acceptance: `bun run ci` is green and the three scenarios pass.
+
+Commit: `Remove the v1 backend`
 
 ---
 
 ## Mobile track
 
-### M0 Background feasibility spike (start immediately)
+Exit:
 
-- **iOS:** build a Notification Service Extension that links the Go runtime from a shared App Group container and decrypts one synthetic event. Measure peak memory against the extension limit.
-- **Android:** an FCM data message starts a foreground service (`remoteMessaging`) that opens the connector.
-- **Output:** a dated research note with measurements and a go/no-go for the design in target §10.
+- **Emulated:** the Maestro flows (M5) pass on the iOS 26 Simulator and an Android emulator.
+- **Physical devices:** on a real iPhone and a real Android phone, a WhatsApp chat shows:
+  - live windows syncing to memories
+  - background and terminated-state notifications
+  - a common suggestion shown after the actual replies
+
+  This is the minimum runtime evidence in [messenger.md](../requirements/messenger.md). A simulator pass does not stand in for it.
+
+- `MessengerHome.tsx`, `data/ingest.ts` and the sampling code are deleted.
+
+Prerequisites, all owner or environment:
+
+- Go `1.27.1` and `gomobile` on `PATH`. Neither was found in the agent shell on 2026-10-09.
+- Xcode with the iOS 26 Simulator. Android SDK and NDK with `ANDROID_HOME` and `ANDROID_NDK_HOME` set (`connector-runtime/scripts/build-mobile.sh`).
+- From M0 on: an Apple Developer team with the Push Notifications and App Groups capabilities, a Firebase project, one physical iPhone (iOS 26) and one Android phone.
+- For M4: a public HTTPS endpoint for the relay. Fly provisioning is deferred (C73), so this needs the owner's choice.
+
+Rules for every mobile card:
+
+- **Paths:** `CR` is `messenger/modules/connector-runtime`.
+- **Go:** follows the repository rules (no swallowed errors; logs carry no content). Run `go test ./...` from `CR/go`.
+- **React Native:** follows the TypeScript rules, and every server call uses `parseResponse`.
+- **No test code in release builds:** test-only code such as a fake connector sits behind a Go build tag that release builds never set (AP-09).
+
+### M0 Background feasibility spike
+
+Executors: orch, with owner devices. It can start now.
+
+Steps:
+
+1. **iOS:**
+   - Add a Notification Service Extension target and an App Group shared with the app.
+   - The extension links the Go runtime xcframework and opens a copy of the connector DB in the App Group container. It decrypts one synthetic WhatsApp-style event and rewrites the notification text.
+   - Measure on a physical iPhone: peak resident memory against the extension limit (none is recorded in the repo yet), cold-start time against the roughly 30-second budget, and binary size. The device slice is currently 93 MB.
+   - If it does not fit, measure a slim build that links only the decrypt path.
+2. **Android:** an FCM high-priority data message starts a `remoteMessaging` foreground service that opens the connector and posts a notification. Measure time to notification with the app in the background, after a swipe-away, and after a reboot.
+3. **Output:** a dated research note with the measurements and a go/no-go for target §10, plus the fallback design if the answer is no-go.
+
+Commit: `Measure background notification feasibility`
 
 ### M1 Native read model
 
-- `listChats`, `readTimeline`, `searchMessages` (FTS5 with unicode61 and trigram) and `getProfiles`.
-- Change events with `chatKeys`.
-- A WAL reader pool; drop `runtime.mu` around reads.
-- One schema generating Go, TS and the bridge dispatcher.
-- Go tests plus a TS contract test.
+Files: `CR/go/readmodel/*.go`, `CR/go/localmatrix/upgrades/017-read-model.sql`, `packages/contracts/src/native/*.ts`, `scripts/gen-native.ts`, `CR/go/mobile/zz_generated.go`, `CR/ios/ConnectorRuntimeModule.swift`, `CR/android/.../ConnectorRuntimeModule.kt`, `CR/index.ts`.
 
-### M2 React Native rebuild
+Steps:
 
-- expo-router, TanStack Query, FlashList, feature folders, the versioned local DB, `parseResponse` at every server call, and Sentry (if approved).
-- Delete the sampling code (AP-22).
-- Split `MessengerHome` under the size rules and remove it from `tooling/legacy-files.json`.
+1. **Upgrade 017:**
+   - Add FTS5 tables over `local_event.text`: one `unicode61` table and one `trigram` table, both maintained in the same writes as `local_event`.
+   - Build with the `sqlite_fts5` tag for `mattn/go-sqlite3`.
+   - Backfill existing rows in batches.
+2. **Reader pool:**
+   - Open a second `*sql.DB` read-only (`mode=ro`, WAL) with up to 4 connections. The writer stays at 1 (`mobile/runtime.go`).
+   - Reads stop holding `runtime.mu`. They take it only to snapshot the connection and generation, then read through the pool.
+3. **Calls** (target §10), all paginated by cursor:
+   - `listChats({ cursor, limit })`
+   - `readTimeline({ chatKey, beforeSeq, limit })`, using `local_event_chat_sequence`
+   - `searchMessages({ query, chatKey?, cursor })`: unicode61 first, then trigram for queries of three or more characters
+   - `getProfiles({ refs })`
+4. **Change events:** extend `LocalChangeSink` to emit `{ network, connectionId, generation, chatKeys, maxSequence }`, coalesced per chat. Today it sends only `(network, connectionId, generation)`.
+5. **One schema:**
+   - The native boundary schemas live as ArkType in `contracts/src/native/`.
+   - `scripts/gen-native.ts` generates the Go structs and a Go dispatcher `Call(method, json) (string, error)`, and a typed TS client.
+   - Swift and Kotlin each expose one `call(method, json)` instead of the current 26 hand-written methods.
+   - Move the four read calls now. The other methods move in M3 and M2c, then the old ones are deleted.
+
+Acceptance:
+
+- **Go tests:**
+  - FTS finds English, Malay and Chinese text, including 3-character Chinese substrings
+  - readers do not block while a send or upload holds `runtime.mu`
+  - change events carry the right `chatKeys`
+- **Go benchmark on 100,000 events:** `listChats` p95 under 50 ms and `readTimeline` p95 under 30 ms on the host. Record the numbers in the ledger.
+- **TS contract test:** the generated TS client round-trips every method through a fake native module.
+- `bun run typecheck:mobile` and `build-mobile.sh` pass.
+
+Commit: `Add the native read model and generated bridge`
+
+### M2a App shell, local DB and API client
+
+Files: `messenger/app/**` (expo-router), `messenger/src/{api,db,auth}/**`, `messenger/package.json`.
+
+Steps:
+
+1. **Dependencies:** add `expo-router`, `@tanstack/react-query` and `@shopify/flash-list` at the exact versions matching Expo SDK 57 (`bunx expo install`).
+   - Routes: `chats/`, `chats/[chatKey]`, `connections/`, `groups/[id]` and `settings/`.
+   - `App.tsx` state navigation is removed as screens move.
+2. **Local DB:** one versioned expo-sqlite module `src/db/` owns `telephone-local.db`, using `PRAGMA user_version` with an ordered migration list.
+   - Migration 1 adopts the existing tables (`local_chat_filters`, `local_chat_filter_members`, `pending_chat_selection`, `pending_group_creation`) and `composer_drafts` (P0-13 #11).
+   - The three modules that open the DB today use `src/db/` instead.
+3. **API client:** `src/api/` is one typed client over `fetch`.
+   - It sends the session cookie and `APP_VERSION_HEADER`, and reads every response with `parseResponse`.
+   - It maps 401 to sign-in and 426 to an update screen.
+   - TanStack Query hooks live per feature in `features/<x>/api.ts`.
+4. **Auth screens:** sign-up, verify and sign-in screens on `/api/auth` (P1-03).
+5. Sentry waits for Q56.
+
+Acceptance:
+
+- `bun test tests/messenger` covers DB migrations from an empty DB and from a DB with the legacy tables, and the API client's 401, 426 and `unsupported` paths.
+- An iOS Simulator build signs in against a local API.
+
+Commit: `Rebuild the app shell, local database and API client`
+
+### M2b Chats, timeline and search
+
+Files: `messenger/src/features/{chats,conversation,search}/**`.
+
+Steps:
+
+1. **Screens:**
+   - The chat list uses `listChats` with FlashList.
+   - The timeline uses `readTimeline` with an inverted FlashList.
+   - Search uses `searchMessages`.
+   - All read through the M1 calls.
+2. **Refresh:** M1 change events invalidate the matching TanStack Query keys `(connection, generation, chatKey)`. There are no timers and no "refresh" buttons.
+3. **Remove sampling (AP-22):** delete the sampling code (`ACCOUNTS_PER_WINDOW`, `EVENTS_PER_ACCOUNT`, `refreshSample`, `loadOlderSamples`, `data/recent-chats.ts`) and the "Account window", "Account page depth" and "Refresh sample" UI.
+
+Acceptance:
+
+- **component tests with the fake native module:** pagination, change-event invalidation and an empty search.
+- **Simulator check:** 100,000 local events scroll without dropped pages (FlashList blank-area metric recorded).
+- `grep -rn "Refresh sample\|account window\|page depth" messenger/src` is empty.
+
+Commit: `Show chats and timelines from the native read model`
+
+### M2c Composer, sending and drafts
+
+Files: `messenger/src/features/composer/**`, `messenger/src/data/drafts.ts`.
+
+Steps:
+
+1. **Drafts:**
+   - One draft per (owner, chat) across group views (C56), persisted through `src/db/`.
+   - Explicit send through the native send call, with a stable command id and send states (messenger.md U05).
+2. **Replies:** actual replies to a message come from explicit connector reply links (C47) and are shown before any suggestion (C24). This card lays out the slot; M2e fills the suggestion.
+3. **Bridge:** move the send and reply methods to the generated bridge and delete their hand-written versions.
+
+Acceptance:
+
+- **tests:** a draft survives an app restart, a send command id is never reused, and replies render before the suggestion slot.
+
+Commit: `Rebuild the composer with persistent drafts`
+
+### M2d Connections, groups and selection
+
+Files: `messenger/src/features/{connections,groups}/**`.
+
+Steps:
+
+1. **Connections:** screens for the WhatsApp pairing-code login (messenger.md U17) and the Meta login, through the generated bridge.
+2. **Groups** (P1-04 API):
+   - groups, members and roles
+   - Select All, which includes future chats (C44); deselecting switches to an explicit list (C55)
+   - All Chats is local and undeletable (C46)
+   - free groups are local filters (C29)
+3. Split `ChatSelection.tsx` under the size rules.
+4. Delete `MessengerHome.tsx` once its last function has moved, and remove every moved file from `tooling/legacy-files.json`.
+
+Acceptance:
+
+- **tests:** each selection rule, and pending group creation survives a restart.
+- `MessengerHome.tsx` no longer exists.
+
+Commit: `Rebuild connections, groups and chat selection`
+
+### M2e Suggestions, refinement and memory browsing
+
+Files: `messenger/src/features/{suggestions,memories}/**`.
+
+Steps:
+
+1. **Suggestions:** the suggestion slot reads `GET /v2/groups/{g}/suggestions/{target}` (P3-06).
+   - `pending` opens the job stream so the sync service can serve context, then refetches when the job completes.
+   - Tapping fills the composer, and sending stays explicit (C13).
+2. **Refine:** the magic wand starts P3-07 and fills the composer only if the draft revision still matches.
+3. **Memory browser:** shows owner and group memories (P3-05). Superseded memories are struck through and link to their replacement; invalidated ones show their reasons (C31).
+
+Acceptance:
+
+- **tests:** each suggestion state, a stale refinement discarded, and paging through the memory browser with `access_changed`.
+
+Commit: `Show suggestions, refinement and memory history`
 
 ### M3 Go sync service
 
-- Upload lock, window planner, durable device queue, long-lived context WebSocket and source-change detection, all against `/v2`.
-- The UI shows status only.
+Files: `CR/go/sync/*.go`, `CR/go/localmatrix/upgrades/018-sync-queue.sql`, `packages/contracts/src/native/sync.ts`.
+
+Steps:
+
+1. **Durable queue:** upgrade 018 adds `sync_queue(id, kind, chat_key, idempotency_key UNIQUE, state, attempts, next_attempt_at, payload)`. The payload holds descriptors only, never message text.
+2. **Session:** the RN app passes the session token to Go through `setSession` at start and on refresh. Go keeps it in memory only.
+3. **Upload lock:** acquire, renew and release per chat through P1-08, with one holder per chat across the user's devices (C53).
+4. **Window planner:**
+   - Live windows flush after `LIVE_WINDOW_QUIET_MS` of quiet or `LIVE_WINDOW_MAX_MESSAGES`.
+   - History is planned by day and timezone, at most 100 messages and 1 MiB per frame, with a token estimate and bounded overlap (ingest.md I07; history-import.md).
+   - Every window gets a digest.
+   - The planner reuses `localmatrix/upload_window.go` reads.
+5. **Job streaming:**
+   - Enqueue the job, open `/v2/jobs/{id}/stream` (P2-03), honouring `worker_starting` retries.
+   - Stream the window and answer `context_call` frames from the local DB within the budgets.
+   - Record `done`.
+6. **Source changes:** edits and deletes seen by the connectors (`local_message_removal`, new revisions) enqueue P2-07 changes.
+7. **History coverage:** report `discovered` and `fetched` counts to P2-08.
+8. **Status:** the UI reads sync status through one generated bridge call and one change event. The UI holds no upload logic.
+9. **Delete the legacy upload path:** `messenger/src/data/ingest.ts`, `src/data/context.ts`, the `paid_chat_*` Go files, and the paid-upload bridge methods.
+
+Acceptance:
+
+- **Go unit tests** with an `httptest` fake API: the planner (day and timezone splits, overlap, digests), queue retry and de-duplication, and lock renew and loss.
+- **Go integration test** (`-tags integration`) against a local `apps/api` with local machines and a fake LLM:
+  - a 5,000-message chat syncs exactly once across a kill and restart of the sync service
+  - a second device's sync waits for the lock
+
+Commit: `Move uploads into the Go sync service`
 
 ### M4 Notifications
 
-- `apps/notification-relay` (push-only credentials, C21), APNs and FCM, the extension from M0, and background refresh and processing tasks.
-- Physical-device evidence is required.
+Files: `apps/notification-relay/**`, `messenger/ios/NotificationService/**`, `CR/go/notify/*.go`, Android service files from the M0 result.
 
-### M5 Android and mobile e2e
+Steps:
 
-- Add `android/amd64` to the gomobile targets.
-- Build the xcframework and AAR in CI.
-- Maestro flows for pairing against a fake connector, the chat list, the timeline, sending and suggestions, on the iOS Simulator and an Android emulator.
+1. **Relay app** `apps/notification-relay` (Hono): device push registrations; an inbound endpoint per registration for source push (web push, as used by whatsmeow push registration); and senders for APNs (token auth) and FCM HTTP v1.
+   - It holds push-only credentials (C21).
+   - It never persists or logs payloads, and de-duplicates per destination ([notifications.md](../requirements/notifications.md)).
+2. **iOS:**
+   - Build the Notification Service Extension from the M0 result. It decrypts locally from the App Group database, never boots React Native and never calls an LLM.
+   - Default content is sender and preview, subject to OS privacy settings (C61).
+   - BGAppRefresh catch-up runs the sync service.
+3. **Android:** an FCM data message starts the M0 foreground service, and WorkManager runs uploads.
+4. **Devices:** every device links to the source directly and receives notifications (C54).
+
+Acceptance:
+
+- **unit:** relay registration, de-duplication and payload non-persistence (no write calls).
+- **Physical-device evidence** for WhatsApp on both OSes in the foreground, background, terminated and locked states, recorded in the ledger with dates and build numbers.
+
+Commit: `Deliver background notifications through the relay`
+
+### M5 Android bring-up and mobile e2e
+
+Files: `CR/scripts/build-mobile.sh`, `messenger/app.config.ts` (config plugins), `CR/go/fakeconnector/*.go`, `messenger/.maestro/*.yaml`, `.github/workflows/mobile.yml`.
+
+Steps:
+
+1. **Android build:**
+   - Add `android/amd64` next to `android/arm64` in `gomobile bind`, and rebuild the AAR (stale since 2026-09-28).
+   - Android settings come from config plugins, because `messenger/android/` is generated and ignored.
+2. **Fake connector:** a network behind the `fakeconnector` build tag serves deterministic chats for e2e builds only.
+3. **Maestro flows:** pairing with the fake connector, chat list, timeline, search, send, a group with Select All, and showing and using a suggestion. They run on the iOS Simulator and an Android emulator.
+4. **CI workflow:** macOS for iOS and Ubuntu for the Android emulator. The file is ready for when publication is authorized; nothing is pushed.
+
+Acceptance: the Maestro flows pass locally on both platforms, and the run output is recorded in the ledger.
+
+Commit: `Add Android builds and mobile e2e flows`
 
 ### M6 Device data protection (C102)
 
-Shared:
+Already in place:
 
-- Warn when the device has no passcode (`LAContext` device-owner authentication; `KeyguardManager.isDeviceSecure`).
-- Keep message content out of logs and crash reports.
+- **iOS:** the connector DB in Application Support uses `completeUntilFirstUserAuthentication`, mode 0600, and is excluded from backup.
+- **Android:** the connector lives in `noBackupFilesDir` and refuses to open before the user unlocks.
 
-| Platform | Hardening                                                                                                                                                                                                                                                   |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| iOS      | Set `NSFileProtectionCompleteUntilFirstUserAuthentication` on the connector directory and the App Group container, so SQLite `-wal`/`-shm` files inherit it. Keychain items use `AfterFirstUnlockThisDeviceOnly`. Exclude the attachment cache from backup. |
-| Android  | Keep data in credential-encrypted storage. Set `allowBackup="false"` and use `dataExtractionRules` to exclude cloud backup and device transfer.                                                                                                             |
+Steps:
+
+1. **iOS:**
+   - Apply the same protection class to the App Group container from M0/M4, so the SQLite `-wal` and `-shm` files inherit it.
+   - Keychain items use `AfterFirstUnlockThisDeviceOnly`.
+   - Exclude the attachment cache from backup (C59).
+2. **Android:** set `allowBackup="false"` (it is `true` today) and add `dataExtractionRules` that exclude cloud backup and device transfer, through a config plugin.
+3. **Both:**
+   - Warn when the device has no passcode (`LAContext` device-owner authentication; `KeyguardManager.isDeviceSecure`).
+   - Keep message content out of logs and crash reports.
+
+Acceptance:
+
+- **tests:**
+  - the config plugin output contains the backup rules
+  - a Go test checks the file protection attributes it sets
+  - a log-scrub test fails on message text
+- **Physical-device check:** files are unreadable before first unlock after a reboot.
+
+Commit: `Harden on-device data protection`

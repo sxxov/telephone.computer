@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Plan064 Phases 2, 3 and mobile detailed — 2026-10-09
+
+C103 records the owner's isolation rule. A job that holds tenant chats runs alone on a Fly Machine, and the machine is cleared and recreated before another tenant; plan064 recreates through a Machines API update before every job. Phases 2 and 3 and the mobile track (M2 split into M2a–M2e) now have full cards. The order runs across phases: P2-04 → P3-01 → P3-02 → P2-05. Deletes become the content-free control job `source_delete`. Docker work (P1-12, P2-10) is deferred, and M0 waits for the owner's mobile prerequisites.
+
 ## Plan064 Phase 1 cards detailed — 2026-10-09
 
 Q54 was declined, so the control DB stays on Turso (C101), with MVCC gated by P1-02b; Q55 was accepted (C102). Bun 1.4.2 is installed, and `context-transport` passes 10/10 on it, so P0-02 is done. Phase 1 cards now name files, steps, scenarios and commits, and a new P1-12 container card waits for Docker and disk. Each local `file:` libSQL write retry reopens the client, because the failed-statement bug is still open upstream on 0.18.0. Jobs gain `lease_generation` and the worker/control job classes. Q56 (Sentry) is open.
