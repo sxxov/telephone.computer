@@ -17,7 +17,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 | ID     | Task                                                         | Deps                              | Exec       | Status  | Commit  |
 | ------ | ------------------------------------------------------------ | --------------------------------- | ---------- | ------- | ------- |
-| P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | todo    |         |
+| P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | blocked |         |
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | todo    |         |
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | todo    |         |
@@ -80,6 +80,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Blockers
 
+- P0-01: the Bun 1.4.2 baseline has 904 pass, 20 fail and 0 skip; all failures need the missing `/private/tmp/telephone-go-toolchain/go/bin/go`. The card permits matching baseline failures, but agents.md §2.7 requires a green gate before committing and quarantine is not applied until P0-04; options: the owner restores Go 1.27.1 at that path with its offline dependencies, or revises the prerequisite/quarantine sequencing so the gate can pass.
 - P1-02c: waits for the owner to enable Turso concurrent writes in the dashboard.
 - P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
 - M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
