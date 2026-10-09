@@ -13,7 +13,7 @@ Read [requirements](../../../docs/requirements/messenger.md) and current decisio
 
 2. All Chats is undeletable/local and cannot upgrade or invite. Paid groups are created separately. Unlimited free filters stay local; Select All includes future chats; deselecting switches to explicit selection and stops future inclusion. AI belongs to paid groups.
 
-3. Render actual replies before the common suggestion. Persistent replyability is not an unanswered-only condition.
+3. Render actual replies before the common suggestion options (C104). Persistent replyability is not an unanswered-only condition.
 
 4. Keep one owner/chat draft across group views. Tap fills composer; wand refinement binds group/context and draft revision, never overwriting newer edits or a switched group. Sending and source account routing remain explicit.
 

@@ -86,9 +86,9 @@ The full list is in decisions.md. Never violate these:
 - **Worker isolation.** Every job that holds a tenant's chats on the server runs alone on its own Fly Machine. The app clears the job's data at exit, and the platform recreates the machine (fresh memory and root filesystem) before it hosts another job (C96, C103). Content-free control jobs run inside the API replicas.
 - **Memories.** Memories are immutable, carry citations, and use supersession plus one-to-many invalidations. Source deletion invalidates only the memories that cite it. Edits invalidate and regenerate (C06, C10, C33, C51).
 - **Sharing.** Memories stay in owner tenant DBs; there is no group memory DB. Sharing requires every contributing chat to be assigned. Assignment removal revokes access and invalidates dependent caches (C12, C16, C17, C35).
-- **Suggestion cache.** The cache is group-owned and holds one common suggestion per target. Membership and assignment authorize reads (C20, C42, C45).
+- **Suggestion cache.** The cache is group-owned and holds one common set of suggestion options per target (default 3). Membership and assignment authorize reads (C20, C42, C45, C104).
 - **Groups.** Free groups are local filters. All Chats is local and undeletable. Paid groups are always created new; Select All includes future chats (C29, C44, C46, C55).
-- **Replyability.** Once a message is flagged replyable it stays flagged. Only explicit connector reply links count as replies. The UI shows replies before the suggestion; tapping fills the composer; sending is explicit (C13, C24, C47).
+- **Replyability.** Once a message is flagged replyable it stays flagged. Only explicit connector reply links count as replies. The UI shows replies before the suggestion options; tapping one fills the composer; sending is explicit (C24, C47, C104).
 - **Group size.** There is no group size cap. Bound the work and report coverage (C19).
 - **Platforms and languages.** iOS 26+ and Android phones. English UI; English, Chinese and Malay understanding (C28, C50, C60).
 - **Model.** OpenAI, with `gpt-6-luna` for reasoning (C81).

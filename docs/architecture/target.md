@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C103), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C104), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -60,6 +60,7 @@ Use these names in code. A new domain term needs a row here first.
 | extraction key | digest of a window's inputs plus model and prompt version, used for idempotency | seal, work key |
 | result | what a job produced, committed atomically | terminal, terminal binding |
 | coverage | how much of a requested retrieval was actually searched | budget refusal |
+| suggestion options | the distinct alternative replies generated together for one target in one group; the user taps one into the composer (C104) | suggestion, base suggestion |
 
 ## 4. Core flows
 
@@ -79,10 +80,10 @@ Per job this is about five worker→API calls: claim, heartbeat, memory-context,
 
 ### 4.2 Suggestions
 
-- **Generate.** This happens inside a job, because only workers may hold raw content. For each replyable target, the worker calls `POST /internal/v2/jobs/{id}/group-search` with the query embedding and text. The API runs the fan-out (§6.2) with membership and assignment authorization, then returns eligible memories with coverage. The worker generates one suggestion with the LLM and includes it in `commit`.
+- **Generate.** This happens inside a job, because only workers may hold raw content. For each replyable target, the worker calls `POST /internal/v2/jobs/{id}/group-search` with the query embedding and text. The API runs the fan-out (§6.2) with membership and assignment authorization, then returns eligible memories with coverage. The worker makes one `generate_suggestion` call that returns `SUGGESTION_OPTIONS` (default 3) distinct options, and includes them in `commit` (C104).
 - **Read.** `GET /v2/groups/{group}/suggestions/{target}` is one control-DB query. Authorization is membership plus assignment of the target chat. The key is (group, target, model_rev, prompt_rev), and the entry is valid when its `access_epoch` equals the group's current epoch. No tenant DB is opened on a read.
 - **Regenerate.** A miss or a stale entry enqueues a `suggest` job, and the device streams the needed context to that job's worker.
-- **Refine.** The magic-wand action is a `refine` job with the user's instruction. Its result replaces nothing in the cache. It goes to the requesting device only and fills the composer.
+- **Refine.** The magic-wand action is a `refine` job with the user's instruction. It revises the composer draft, whether that started as one of the options or as the user's own text. Its result replaces nothing in the cache. It goes to the requesting device only and fills the composer.
 
 ### 4.3 Source edits and deletes
 
@@ -119,7 +120,7 @@ Tables:
   - A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers. Zero rows returned means retry.
   - Worker jobs are claimed by their own fresh machine (§4.1). Control jobs are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick.
 - **Workers:** `upload_locks`, `worker_machines(machine_id, state, job_id, image_digest, recreated_at, created_at, destroyed_at)`. States: `creating → idle → assigned → running → dirty → assigned (after a recreate) | destroyed`. A `dirty` machine is never started without a recreate.
-- **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, body, created_at, generation)` and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
+- **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, options, coverage, created_at, generation)` (`options` is a JSON array of `{ text }`, in the model's order) and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
 - **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, created_at)`, `tenant_outbox_pending(tenant_id, since)`.
 
 ### 5.2 Tenant DB (libSQL; squashed new baseline, C95)

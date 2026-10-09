@@ -25,7 +25,7 @@ Group-owned `group_suggestions` and `suggestion_dependencies` tables in control 
 
 Canonical source identity distinguishes connector, network account/realm where needed, conversation and message/revision. Owner-local connection IDs are not comparable across users. Never merge by display name or assume every network uses globally unique thread IDs. Common suggestions must avoid unsupported viewer-specific identity/availability claims; sending remains explicit.
 
-The published suggestion slot is unique per group/canonical chat/canonical message. Generation versions may vary with context/memory changes, but all readers use one current published version. Compare-and-set publication rejects stale concurrent generations; do not split active suggestions by local connection alias, requesting tenant, or viewer locale. Select reply language from the conversation/group context. Private composer/wand revisions do not replace the common published suggestion.
+The published suggestion slot is unique per group/canonical chat/canonical message and holds that target's set of options (C104). Generation versions may vary with context/memory changes, but all readers use one current published version. Compare-and-set publication rejects stale concurrent generations; do not split active suggestions by local connection alias, requesting tenant, or viewer locale. Select reply language from the conversation/group context. Private composer/wand revisions do not replace the common published suggestion.
 
 ## Proposed endpoints
 
@@ -40,7 +40,7 @@ Source-window tools can expand only the requesting owner's raw conversation. Ano
 
 ## Composer refinement — confirmed feature
 
-One suggested reply is shown; tapping fills the composer. A magic-wand action accepts a further prompt to revise that draft. Proposed `POST /v1/suggestions/refine` receives the authorized source/context reference, active group, current draft text/revision, and user instruction. Raw draft/instruction context is transient; do not write request bodies to durable logs.
+Several alternative replies are shown (C104; `SUGGESTION_OPTIONS`, default 3); tapping one fills the composer. A magic-wand action accepts a further prompt to revise that draft. Proposed `POST /v1/suggestions/refine` receives the authorized source/context reference, active group, current draft text/revision, and user instruction. Raw draft/instruction context is transient; do not write request bodies to durable logs.
 
 The response binds to the submitted draft revision. If the user types while the model runs, do not overwrite their newer text. Show the proposed revision for explicit acceptance or mark it outdated. Bound refinement tokens, attempts, latency, and cost; preserve the current draft on failure. Sending remains separate. Refinement changes the requesting user's composer draft, not the group's common base suggestion. Keep its text/instruction transient on the server; no tenant-owned authoritative refinement cache. Exact UI belongs in S01/U01.
 
@@ -54,7 +54,7 @@ Once a message is classified replyable, it remains so regardless of age or wheth
 
 Metadata has four states: unknown, indexing, complete-with-candidates, complete-with-none. “No entry yet” is not proof of non-replyability.
 
-Within the reply display, show actual replies first and one suggestion after them. Reserve a consistent suggestion slot before showing an indexed message row, or reserve a provisional slot while index coverage is unknown. New actual replies may intentionally change the reply list; asynchronous suggestion loading must not move existing content. On load/error, preserve the promised geometry for visible rows. Long text goes to the composer or an explicitly expanded surface; do not grow a skeleton into unlimited inline text.
+Within the reply display, show actual replies first and the suggestion options after them, each as a single-line preview. Reserve a consistent suggestion slot before showing an indexed message row, or reserve a provisional slot while index coverage is unknown. New actual replies may intentionally change the reply list; asynchronous suggestion loading must not move existing content. On load/error, preserve the promised geometry for visible rows. Long text goes to the composer or an explicitly expanded surface; do not grow a skeleton into unlimited inline text.
 
 Validate message-row coordinates and scroll anchor with delayed, cached, streamed, empty, and failed responses; test Dynamic Type and Android font scaling. Screen-reader announcements must not move focus.
 

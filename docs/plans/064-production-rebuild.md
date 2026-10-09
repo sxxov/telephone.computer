@@ -1,6 +1,6 @@
 # Plan064: production rebuild
 
-Authority: C94–C103 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
+Authority: C94–C104 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
 
 This plan replaces plans 001–063 as the work queue. Those remain historical context only.
 
@@ -822,9 +822,9 @@ Steps:
 1. **Datasets:** `evals/datasets/<task>/<lang>.jsonl`, with at least 30 cases per language (en, zh, ms) for `extract_window` and for `generate_suggestion`.
    - All cases are synthetic.
    - They include code-switching, prompt injection, timezone and long-history cases.
-2. **Graders:** deterministic graders check the schema, citation validity and calendar correctness. An LLM-judge rubric scores suggestions.
+2. **Graders:** deterministic graders check the schema, citation validity and calendar correctness. For suggestions they also check that there are `SUGGESTION_OPTIONS` options and that they are distinct after case and whitespace folding. An LLM-judge rubric scores each option and whether the set offers meaningfully different replies; reports give the best, the mean and the distinctness score.
 3. **Command:** `bun run eval --task <id> [--prompt <rev>] [--model <id>]` reports score and cost. Runs are written to the ignored `evals/runs/`.
-4. **Baseline:** run `generate_suggestion` once with the ported prompt (paid; C92) and record the cost in the usage ledger.
+4. **Baseline:** port the legacy prompt (`reply-suggestion-v3`) and change it to return `SUGGESTION_OPTIONS` options in one call (C104). Run `generate_suggestion` once (paid; C92) and record the cost in the usage ledger.
    - Commit `evals/baselines/generate_suggestion.json`, with thresholds equal to the baseline minus a stated tolerance.
    - The first `extract_window` prompt records its own baseline in P2-05.
 
@@ -1311,14 +1311,15 @@ Steps:
 
 1. **Target key:** `digest("suggestion_target.v1", { network, canonicalChatId, sourceMessageId })`. It has no actor or device, so every qualifying member shares one entry (C40, C42). The legacy key included the actor, and that is not carried over.
 2. **Generation inside jobs:**
-   - Window jobs generate a suggestion for each newly replyable incoming target (P2-06).
+   - Window jobs generate the options for each newly replyable incoming target (P2-06).
    - A `suggest` worker job regenerates a miss or a stale entry.
-   - Both use P3-05 context and `generate_suggestion`.
+   - Both use P3-05 context and one `generate_suggestion` call per target, which returns `SUGGESTION_OPTIONS` options (default 3, in `limits.ts` with a rationale; C104).
+   - Each option is at most 4,000 characters (the legacy cap). Options must be distinct after case and whitespace folding. If fewer than `SUGGESTION_OPTIONS` valid options come back, store the valid ones in order and count the shortfall in the job summary and a metric; never pad. Zero valid options is `invalid_output`.
 3. **Commit:** results add control-DB effects to the job's `complete` batch:
-   - upsert `suggestion_cache` (group, target key, model and prompt revision, `access_epoch`, body, coverage), keeping the higher `generation`
+   - upsert `suggestion_cache` (group, target key, model and prompt revision, `access_epoch`, options, coverage), keeping the higher `generation`
    - replace its `suggestion_dependencies` (owner tenant, chat key, memory id)
 4. **Read:** `GET /v2/groups/{groupId}/suggestions/{targetKey}` is one control-DB query, authorized by membership plus assignment of the target chat (C45). It returns one of:
-   - `ready` with text, `generatedAt` and coverage
+   - `ready` with `options` (each `{ text }`, in order), `generatedAt` and coverage
    - `pending` with a job id: a miss or stale entry enqueues `suggest`, idempotent on (group, target, epoch, revisions)
    - `not_replyable`
 5. **Invalidation (target §5.5):**
@@ -1332,14 +1333,15 @@ Acceptance:
   - higher generation wins
   - a read with an old epoch is stale
   - a model or prompt revision change is a miss
-  - two members of the same WhatsApp group chat, on different accounts, read the same row
+  - two members of the same WhatsApp group chat, on different accounts, read the same row and the same options
+  - a two-option result is stored without padding, and a zero-option result fails as `invalid_output`
 - **e2e `tests/api/suggestion-invalidation.e2e.test.ts`:**
   - 50 groups share memories from one owner, and one memory is edited
   - only the cache rows citing that memory disappear, and every other row survives
   - after `kill -9` between the tenant batch and the control batch, the reaper finishes the invalidation
 - The phase exit scenario passes.
 
-Commit: `Cache one common suggestion per target with targeted invalidation`
+Commit: `Cache common suggestion options per target with targeted invalidation`
 
 ### P3-07 Refinement (magic wand)
 
@@ -1351,7 +1353,7 @@ Steps:
    - The draft text and instruction are user content, so the device streams them to the job's worker over the job WebSocket (P2-03). The API never receives them.
 2. The worker builds context with P3-05, calls `refine_suggestion` and returns `{ draftRevision, text }` to the requesting device only, over the same socket.
    - Nothing is cached or committed except usage.
-   - The common suggestion is never replaced ([suggest.md](../requirements/suggest.md), composer refinement).
+   - The common options are never replaced ([suggest.md](../requirements/suggest.md), composer refinement). The wand revises the composer draft, whichever option it started from.
 3. The device fills the composer only if the draft revision still matches. Sending stays explicit (C13).
 
 Acceptance:
@@ -1389,7 +1391,7 @@ Exit:
 - **Physical devices:** on a real iPhone and a real Android phone, a WhatsApp chat shows:
   - live windows syncing to memories
   - background and terminated-state notifications
-  - a common suggestion shown after the actual replies
+  - the common suggestion options shown after the actual replies
 
   This is the minimum runtime evidence in [messenger.md](../requirements/messenger.md). A simulator pass does not stand in for it.
 
@@ -1519,7 +1521,7 @@ Steps:
 1. **Drafts:**
    - One draft per (owner, chat) across group views (C56), persisted through `src/db/`.
    - Explicit send through the native send call, with a stable command id and send states (messenger.md U05).
-2. **Replies:** actual replies to a message come from explicit connector reply links (C47) and are shown before any suggestion (C24). This card lays out the slot; M2e fills the suggestion.
+2. **Replies:** actual replies to a message come from explicit connector reply links (C47) and are shown before any suggestions (C24). This card lays out the slot, sized for `SUGGESTION_OPTIONS` single-line previews; M2e fills it.
 3. **Bridge:** move the send and reply methods to the generated bridge and delete their hand-written versions.
 
 Acceptance:
@@ -1556,9 +1558,9 @@ Files: `messenger/src/features/{suggestions,memories}/**`.
 
 Steps:
 
-1. **Suggestions:** the suggestion slot reads `GET /v2/groups/{g}/suggestions/{target}` (P3-06).
+1. **Suggestions:** the suggestion slot reads `GET /v2/groups/{g}/suggestions/{target}` (P3-06) and shows each option as a single-line preview (C104).
    - `pending` opens the job stream so the sync service can serve context, then refetches when the job completes.
-   - Tapping fills the composer, and sending stays explicit (C13).
+   - Tapping an option fills the composer with its full text, and sending stays explicit (C104). Fewer options than `SUGGESTION_OPTIONS` keep the slot's size.
 2. **Refine:** the magic wand starts P3-07 and fills the composer only if the draft revision still matches.
 3. **Memory browser:** shows owner and group memories (P3-05). Superseded memories are struck through and link to their replacement; invalidated ones show their reasons (C31).
 
@@ -1633,7 +1635,7 @@ Steps:
    - Add `android/amd64` next to `android/arm64` in `gomobile bind`, and rebuild the AAR (stale since 2026-09-28).
    - Android settings come from config plugins, because `messenger/android/` is generated and ignored.
 2. **Fake connector:** a network behind the `fakeconnector` build tag serves deterministic chats for e2e builds only.
-3. **Maestro flows:** pairing with the fake connector, chat list, timeline, search, send, a group with Select All, and showing and using a suggestion. They run on the iOS Simulator and an Android emulator.
+3. **Maestro flows:** pairing with the fake connector, chat list, timeline, search, send, a group with Select All, and showing the options and using one. They run on the iOS Simulator and an Android emulator.
 4. **CI workflow:** macOS for iOS and Ubuntu for the Android emulator. The file is ready for when publication is authorized; nothing is pushed.
 
 Acceptance: the Maestro flows pass locally on both platforms, and the run output is recorded in the ledger.

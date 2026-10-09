@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Several suggestion options per message — 2026-10-09
+
+C104: each replyable message gets several alternative suggestions per group (default 3, `SUGGESTION_OPTIONS`) from one call, superseding C13's single suggestion; C42 still makes them common to all members. The target cache stores `options`, and the requirements, skills, P1-10 graders, P3-06, P3-07, M2c, M2e and M5 are updated.
+
 ## Plan064 Phases 2, 3 and mobile detailed — 2026-10-09
 
 C103 records the owner's isolation rule. A job that holds tenant chats runs alone on a Fly Machine, and the machine is cleared and recreated before another tenant; plan064 recreates through a Machines API update before every job. Phases 2 and 3 and the mobile track (M2 split into M2a–M2e) now have full cards. The order runs across phases: P2-04 → P3-01 → P3-02 → P2-05. Deletes become the content-free control job `source_delete`. Docker work (P1-12, P2-10) is deferred, and M0 waits for the owner's mobile prerequisites.
