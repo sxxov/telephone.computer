@@ -7,7 +7,7 @@ This plan replaces plans 001–063 as the work queue. Those remain historical co
 ## How to use this plan
 
 1. Pick the first task whose status is `todo` and whose `deps` are all `done`. Tasks in different tracks may run in parallel when their `files` do not overlap.
-2. Do exactly what the card says. If the card is wrong or blocked, set its status to `blocked`, write one line under **Blockers** naming the fact and the options, and stop that task.
+2. Do exactly what the card says. If the card is wrong or blocked, set its status to `blocked`, write one line under **Blockers** naming the fact and the options, commit that, and end the run ([agents.md](../../agents.md) §2).
 3. A task is `done` only when its **Acceptance** commands pass, `bun run ci` is green (once P0-12 lands), and a commit exists. Record the commit hash in the status table.
 4. Every task must also satisfy the [definition of done](../../agents.md#definition-of-done).
 
@@ -15,67 +15,73 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Status
 
-| ID     | Task                                                         | Deps                   | Exec       | Status  | Commit  |
-| ------ | ------------------------------------------------------------ | ---------------------- | ---------- | ------- | ------- |
-| P0-01  | Quarantine v1 into `legacy/`                                 | —                      | haiku      | todo    |         |
-| P0-02  | Bun matches `packageManager`                                 | —                      | user       | done    | c94bfd7 |
-| P0-03  | Portable test temp dirs                                      | P0-01                  | haiku      | todo    |         |
-| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                  | haiku      | todo    |         |
-| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                  | haiku      | todo    |         |
-| P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                  | haiku      | todo    |         |
-| P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06    | orch       | todo    |         |
-| P0-08  | Mutability parity with Tielot                                | P0-07                  | orch       | todo    |         |
-| P0-09  | `telephone/wr-must-write` rule                               | P0-08                  | haiku      | todo    |         |
-| P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07           | haiku      | todo    |         |
-| P0-11  | `knip` unused-code check                                     | P0-07                  | haiku      | todo    |         |
-| P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11            | orch       | todo    |         |
-| P0-13  | Legacy defect fixes #5 #8 #9 #11                             | P0-06                  | haiku      | todo    |         |
-| P0-14  | SOP, architecture, plan, decisions, skills                   | —                      | orch       | done    | ab41213 |
-| P1-01  | `apps/api` skeleton                                          | P0-12                  | orch       | todo    |         |
-| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                  | orch       | todo    |         |
-| P1-02b | Turso MVCC spike and adoption gate                           | P1-07, P1-08           | orch, user | todo    |         |
-| P1-03  | Auth on control-db                                           | P1-02, P1-07           | haiku      | todo    |         |
-| P1-04  | Groups, assignments, selection                               | P1-03                  | haiku      | todo    |         |
-| P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                  | orch       | todo    |         |
-| P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05           | haiku      | todo    |         |
-| P1-07  | `packages/jobs`, capabilities, control-job runner            | P1-02                  | orch       | todo    |         |
-| P1-08  | Devices and upload locks                                     | P1-03                  | haiku      | todo    |         |
-| P1-09  | `packages/llm` gateway                                       | P0-12                  | orch       | todo    |         |
-| P1-10  | `evals/` baseline                                            | P1-09                  | orch       | todo    |         |
-| P1-11  | Two-replica e2e                                              | P1-04, P1-08           | haiku      | todo    |         |
-| P1-12  | API container image                                          | P1-02                  | orch       | blocked |         |
-| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                  | orch       | todo    |         |
-| P2-02  | `apps/ingest-worker`                                         | P2-01, P1-08           | orch       | todo    |         |
-| P2-03  | Device→worker routing                                        | P2-02                  | orch       | todo    |         |
-| P2-04  | Claim and commit protocol                                    | P2-03, P1-05           | orch       | todo    |         |
-| P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10    | orch       | todo    |         |
-| P2-06  | Batched replyability                                         | P2-05                  | haiku      | todo    |         |
-| P2-07  | Source edits and deletes                                     | P2-05                  | orch       | todo    |         |
-| P2-08  | History import scheduling                                    | P2-04                  | orch       | todo    |         |
-| P2-09  | Load test and cost model                                     | P2-05…P2-08            | orch       | todo    |         |
-| P2-10  | Worker container image                                       | P2-02, P1-12           | orch       | blocked |         |
-| P3-01  | Vectors and FTS in tenant-db                                 | P2-04, P1-09           | haiku      | todo    |         |
-| P3-02  | Owner search and memory context                              | P3-01                  | haiku      | todo    |         |
-| P3-03  | Group fan-out search with coverage                           | P3-02, P1-04           | orch       | todo    |         |
-| P3-04  | Speaker and subject attribution                              | P2-05                  | orch       | todo    |         |
-| P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04           | orch       | todo    |         |
-| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P3-02           | orch       | todo    |         |
-| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03           | haiku      | todo    |         |
-| P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, M3, M2e  | orch       | todo    |         |
-| M0     | Background notification feasibility spike                    | —                      | orch, user | blocked |         |
-| M1     | Native read model and generated bridge                       | P0-12                  | orch       | todo    |         |
-| M2a    | App shell, local DB, API client                              | P1-03                  | orch       | todo    |         |
-| M2b    | Chats, timeline, search                                      | M2a, M1                | haiku      | todo    |         |
-| M2c    | Composer, sending, drafts                                    | M2b                    | haiku      | todo    |         |
-| M2d    | Connections, groups, selection                               | M2b, P1-04             | haiku      | todo    |         |
-| M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, P3-05, P3-07 | orch       | todo    |         |
-| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08       | orch       | todo    |         |
-| M4     | Notifications path                                           | M0, M3                 | orch, user | todo    |         |
-| M5     | Android bring-up and mobile e2e                              | M2e, M3                | orch       | todo    |         |
-| M6     | Device data protection hardening (C102)                      | M4                     | haiku      | todo    |         |
+| ID     | Task                                                         | Deps                              | Exec       | Status  | Commit  |
+| ------ | ------------------------------------------------------------ | --------------------------------- | ---------- | ------- | ------- |
+| P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | todo    |         |
+| P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
+| P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | todo    |         |
+| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | todo    |         |
+| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | todo    |         |
+| P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
+| P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |
+| P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | todo    |         |
+| P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | todo    |         |
+| P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
+| P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
+| P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
+| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06                             | haiku      | todo    |         |
+| P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
+| P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
+| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
+| P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
+| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked |         |
+| P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | todo    |         |
+| P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | todo    |         |
+| P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | todo    |         |
+| P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | todo    |         |
+| P1-07  | `packages/jobs`, capabilities, control-job runner            | P1-02                             | orch       | todo    |         |
+| P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | todo    |         |
+| P1-09  | `packages/llm` gateway                                       | P0-12                             | orch       | todo    |         |
+| P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
+| P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | todo    |         |
+| P1-12  | API container image                                          | P1-02                             | orch       | blocked |         |
+| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | todo    |         |
+| P2-02  | `apps/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
+| P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
+| P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | todo    |         |
+| P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | todo    |         |
+| P2-06  | Batched replyability                                         | P2-05                             | haiku      | todo    |         |
+| P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
+| P2-08  | History import scheduling                                    | P2-04                             | orch       | todo    |         |
+| P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
+| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | blocked |         |
+| P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
+| P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | todo    |         |
+| P3-02  | Owner search and memory context                              | P3-01                             | haiku      | todo    |         |
+| P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | todo    |         |
+| P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | todo    |         |
+| P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | todo    |         |
+| P3-05b | Memory text search                                           | P3-05                             | haiku      | blocked |         |
+| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | todo    |         |
+| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo    |         |
+| P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
+| M0     | Background notification feasibility spike                    | —                                 | orch, user | blocked |         |
+| M1     | Native read model and generated bridge                       | P0-12                             | orch       | todo    |         |
+| M1b    | Device message search                                        | M1, M2b                           | orch       | blocked |         |
+| M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
+| M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
+| M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | todo    |         |
+| M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | todo    |         |
+| M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
+| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | todo    |         |
+| M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
+| M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
+| M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
 
 ## Blockers
 
+- P1-02c: waits for the owner to enable Turso concurrent writes in the dashboard.
+- M1b, P3-05b: wait for the owner's answer to Q57 (what short Chinese queries should match).
 - P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
 - M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
 
@@ -97,6 +103,8 @@ Codex follows the same loop without worktrees: one card, acceptance, commit, the
 
 Goal: every later change lands in a repository that a machine checks: a green CI gate, strict rules for new code, and v1 quarantined.
 
+Rule for every card that creates a package or app: declare it in the root workspaces (`packages/*` and `apps/*` are already globs after P0-01), add it as a `workspace:*` dependency wherever it is imported (including the root `devDependencies` for tests), run `bun install`, and commit `bun.lock`. This needs network access.
+
 Exit:
 
 - `bun run ci` is green on a clean clone.
@@ -106,7 +114,7 @@ Exit:
 
 Why: new code must never be mistaken for, or mixed with, v1 (AP-01…AP-23).
 
-First, before moving anything, record the baseline on Bun 1.4.2. Run `bun run test` and `bun run test:build`, then write the pass, fail and skip counts and any failing test names to the ledger.
+First, before moving anything, record the baseline on Bun 1.4.2. Run `bun run build`, `bun run test` and `bun run test:build`, then write the pass, fail and skip counts and every failing test name to the ledger. Expected baseline failures include tests that need a local Go toolchain (`tests/ingest/observed-work-path.test.ts` runs `/private/tmp/telephone-go-toolchain/go/bin/go`).
 
 Steps:
 
@@ -118,7 +126,7 @@ Steps:
    git mv packages/memory legacy/packages/memory
    git mv packages/suggest legacy/packages/suggest
    ```
-2. Move the v1 test directories with `git mv` into `legacy/tests/`: `tests/{control,fixtures,ingest,integration,memory,storage,suggest,toolchain}`.
+2. Move the v1 test directories with `git mv` into `legacy/tests/`: `tests/{control,fixtures,ingest,integration,memory,storage,suggest,toolchain}`. Keep `tests/fixtures/terminal-binding.json` where it is: `tests/contracts/terminal-binding.test.ts` and the Go test `messenger/modules/connector-runtime/go/localmatrix/terminal_binding_test.go` read it.
 3. Move the two tests that import the v1 backend:
    ```
    git mv tests/contracts/first-original-admission.test.ts legacy/tests/contracts/
@@ -126,25 +134,30 @@ Steps:
    ```
 4. Rename the moved package names to `@telephone/legacy-control`, `@telephone/legacy-ingest`, `@telephone/legacy-storage`, `@telephone/legacy-memory` and `@telephone/legacy-suggest`. First confirm with `grep` that nothing imports the old names.
 5. Update the root `package.json`:
-   - workspaces become `["packages/*", "legacy/packages/*", "messenger"]`
-   - `build:backend`, `build:ingest`, `test` and `format:check` paths point into `legacy/`
+   - workspaces become `["packages/*", "apps/*", "legacy/packages/*", "messenger"]`
+   - `build:backend`, `build:ingest`, `test`, `test:build` and `format:check` paths point into `legacy/`
 6. Fix the imports that the move breaks:
    - `legacy/packages/*/src` importing `../../contracts/src/<m>.js` → `@telephone/contracts/<m>`. Add any missing `exports` entry, such as `./terminal-binding`, to `packages/contracts/package.json`.
    - `legacy/tests/**` importing `../../packages/contracts/src/...` → `../../../packages/contracts/src/...`.
    - `legacy/tests/**` importing `../../messenger/...` → `../../../messenger/...`.
    - Keep relative imports between legacy packages, and between legacy tests and legacy packages. They resolve unchanged.
+   - Fix the non-import path references in moved files too. Find them with `grep -rn '\.\./' legacy/tests legacy/packages --include='*.ts' --include='*.json'` and check each:
+     - `new URL("../../", import.meta.url)` used as the repo root, and `new URL("../../messenger/…")` strings
+     - dynamic `await import("../../messenger/…")`
+     - `resolve(import.meta.dirname, "../..")` in the toolchain smoke tests, which must still find the root `.build/`
+     - tsconfig `extends` and `include` in `legacy/packages/*/tsconfig.json` (for example `../../tsconfig.base.json` becomes `../../../tsconfig.base.json`)
 7. Add `legacy/packages/**/dist` wherever `packages/**/dist` appears: `tsconfig.json` exclude, `eslint.config.mjs` ignores, `.gitignore`, `.prettierignore`.
 8. Add `legacy/README.md` with exactly three lines:
    - "Frozen v1 code."
    - "Do not add code here. Only plan064-listed fixes and deletions."
    - "Deleted at P3-08."
-9. Run `bun install` (lockfile workspace paths change), then `bun install --frozen-lockfile --ignore-scripts`.
+9. Create `tests/quarantine.json`. Every test that failed in the baseline gets an entry `{ "file", "owner": "codex", "reason", "until" }`, with `until` at most 14 days out (P0-10 enforces it). Until P0-04's runner reads the file, the baseline failures are simply expected.
+10. Run `bun install` (lockfile workspace paths change), then `bun install --frozen-lockfile --ignore-scripts`.
 
 Acceptance:
 
 - `bun run lint`, `bun run typecheck` and `bun run typecheck:mobile` pass.
-- `bun run test` and `bun run test:build` match the recorded baseline counts.
-- `bun run build && bun run test:build` pass.
+- `bun run build`, `bun run test` and `bun run test:build` match the recorded baseline counts and failing names.
 
 Commit: `Move v1 backend and its tests into legacy`
 
@@ -154,20 +167,24 @@ Done 2026-10-09. The owner installed Bun 1.4.2. `tests/ingest/context-transport.
 
 ### P0-03 Portable test temp dirs
 
-Why: 75 hard-coded `/private/tmp` paths only work on macOS (AP-10).
+Why: hard-coded `/private/tmp` paths (76 lines in 57 files on 2026-10-09) only work on macOS, and tests leave directories behind (AP-10).
 
 Steps:
 
 1. Create `tests/support/tmp.ts` exporting:
    - `testTmpRoot(): string`, returning `realpathSync(process.env.TELEPHONE_TEST_TMP ?? "/tmp")`. The `/tmp` default keeps Unix-socket paths short, and it is `/private/tmp` on macOS.
    - `makeTempDir(prefix: string): Promise<string>`, which calls `mkdtemp(join(testTmpRoot(), prefix))`.
-2. Replace every `"/private/tmp"` literal under `tests/` and `legacy/tests/` with `testTmpRoot()`, importing it relatively.
-3. Make no other changes to the tests.
+2. Replace every `/private/tmp` use under `tests/` and `legacy/tests/`:
+   - bare `"/private/tmp"` literals and `mkdtempSync("/private/tmp/…")` calls → `testTmpRoot()` and `makeTempDir()`
+   - canonical-path assertions (for example `tests/ingest/config.test.ts`) → paths built from `testTmpRoot()`
+   - Go toolchain locations (`GOCACHE`, `GOPATH` and the `go` binary in `observed-work-path`) → `process.env.TELEPHONE_GO_BIN` (default `go` on `PATH`) and directories from `makeTempDir()`
+3. Every test removes the directories it created when it ends (`afterAll` or `finally`). Today the e2e tests leave `telephone-staging-wss-*` and `telephone-context-responder-*` directories behind.
+4. Make no other changes to the tests.
 
 Acceptance:
 
 - `grep -rn '/private/tmp' tests legacy/tests` is empty.
-- `bun run test` matches the P0-01 result.
+- `bun run test` matches the P0-01 result, and afterwards `ls /tmp | grep telephone-` is empty.
 
 Commit: `Use portable temporary directories in tests`
 
@@ -179,30 +196,30 @@ Steps:
 
 1. Rename every test file to `<name>.<tier>.test.<ext>` with `git mv` in the same directory, so relative imports stay valid. Pick the first tier that matches:
 
-   | Tier   | Matches when the file…                                                                                                                   |
-   | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-   | `live` | calls OpenAI or Turso over the network, reads `OPENAI_API_KEY` or a Turso token, or its name contains `openai-`, `-synthetic` or `turso` |
-   | `e2e`  | spawns processes (`spawn`, `Bun.spawn`), starts servers (`Bun.serve`, TLS, WebSocket), uses `openssl`, or reads `.build/`                |
-   | `db`   | opens SQLite or libSQL (`createClient`, `Database`, `Kysely`)                                                                            |
-   | `unit` | anything else                                                                                                                            |
+   | Tier   | Matches when the file…                                                                                                                                                                                                                                 |
+   | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | `live` | makes real network calls to OpenAI or Turso (on 2026-10-09 only `tests/integration/turso.test.ts`). Files named `openai-*`, `*-synthetic` or `turso` that use fake transports are not live, and reading a key only to hash or redact it does not count |
+   | `e2e`  | spawns processes (`spawn`, `Bun.spawn`), starts servers (`Bun.serve`, TLS, WebSocket), uses `openssl`, or reads `.build/`                                                                                                                              |
+   | `db`   | opens SQLite or libSQL (`createClient`, `Database`, `Kysely`)                                                                                                                                                                                          |
+   | `unit` | anything else                                                                                                                                                                                                                                          |
 
-2. Create `tests/support/live.ts` exporting `describeLive`, which is `describe` when `process.env.TELEPHONE_LIVE_TESTS === "1"` and `describe.skip` otherwise. Use it in place of the top-level `describe` in every `live` file.
-3. Replace the root `test` script with:
-   - `test:unit` = `bun --no-env-file test .unit.test.`
-   - `test:db` = `bun --no-env-file test .db.test.`
-   - `test:e2e` = `bun --no-env-file test .e2e.test.`
-   - `test:live` = `TELEPHONE_LIVE_TESTS=1 bun test .live.test.`
+2. Create `tests/support/live.ts` exporting `describeLive(name, requiredEnv, fn)`. It is `describe` when `TELEPHONE_LIVE_TESTS === "1"` and every `requiredEnv` key is set, and `describe.skip` otherwise. Wrap each live file's tests in it, and move any import-time environment checks (for example `turso.test.ts` throwing when `TURSO_TEST_DATABASE_URL` is missing) inside it.
+3. Add `scripts/test.ts <tier>`. It runs `bun --no-env-file test .<tier>.test.` with one `--path-ignore-patterns` per `tests/quarantine.json` entry, and for `live` sets `TELEPHONE_LIVE_TESTS=1` and keeps `.env`. Replace the root `test` script with:
+   - `test:unit`, `test:db`, `test:e2e`, `test:scenario`, `test:live` = `bun scripts/test.ts <tier>`
    - `test` = `bun run test:unit && bun run test:db && bun run test:e2e`
+
+   The `scenario` tier (`.scenario.test.`) holds the realistic-volume phase scenarios. It runs outside `test` and `ci`, and phase exits require it.
+
 4. Files previously missing from the list (`turso`, toolchain smoke) now run in their tier.
 5. Write the classification table into the commit body (file → tier → reason).
 
 Acceptance:
 
-- Every `*.test.*` file has a tier suffix.
-- `bun run test` runs at least as many tests as before, and failures match the baseline.
-- `bun run test:live` without credentials reports skips, not failures.
+- Every `*.test.*` file in `git ls-files` has a tier suffix.
+- `bun run test` runs at least as many tests as before, apart from quarantined files, and failures match the baseline.
+- `bun --no-env-file test .live.test.` reports skips, not failures.
 
-Commit: `Classify tests into unit, db, e2e and live tiers`
+Commit: `Classify tests into unit, db, e2e, scenario and live tiers`
 
 ### P0-05 Contracts consumed from source
 
@@ -210,11 +227,11 @@ Why: a clean clone failed typecheck because of the gitignored `dist`, and tests 
 
 Steps:
 
-1. In `packages/contracts/package.json`, point every `exports` entry at `./src/<m>.ts`, one per file in `src/`. Remove `build:contracts` from the root scripts and `build`. Delete `packages/contracts/dist` and its tsconfig emit settings.
+1. In `packages/contracts/package.json`, use pattern exports: `"./*": "./src/*.ts"` and `"./http/*": "./src/http/*.ts"` (add `ws/*` and `native/*` the same way when those folders appear). Remove `build:contracts` from the root scripts and `build`. Delete `packages/contracts/dist` and its tsconfig emit settings.
 2. Replace every relative import of `packages/contracts/src/...`, under `tests/`, `legacy/` and `messenger/`, with `@telephone/contracts/<m>`.
 3. Add `src/parse-response.ts`. It exports `parseResponse<S>(schema, data)`, which:
    - parses with undeclared keys deleted (ArkType `onUndeclaredKey("delete")`)
-   - maps a failed match on a `kind` union to `{ kind: "unsupported" }`
+   - maps a failed match to `{ kind: "unsupported" }` when the schema is a union whose branches each have a literal `kind` and the input's `kind` is a string not among them
    - returns `ArkErrors` for any other mismatch
 
    Add unit tests in `tests/contracts/parse-response.unit.test.ts`.
@@ -223,7 +240,8 @@ Steps:
    - the `APP_VERSION_HEADER = "x-telephone-app-version"` constant
    - the `UpgradeRequired` schema `{ kind: "upgrade_required", minVersion: string }`
 5. Do not change messenger call sites; M2a does that.
-6. Verify that Metro can bundle the source-consumed contracts:
+6. Add `scripts/contract-snapshots.ts`, which writes the JSON Schema of every exported schema to `packages/contracts/snapshots/<module>.json`, and `tests/contracts/snapshots.unit.test.ts`, which fails when the generated schemas differ from the committed snapshots (target §8). Updating a snapshot is a deliberate commit whose body says whether the change is breaking; a breaking change needs a new route version.
+7. Verify that Metro can bundle the source-consumed contracts. If Metro cannot resolve the `./x.js` specifiers in contracts source to `.ts` files, switch contracts to extensionless relative imports with `moduleResolution: "bundler"` (this card allows it) and re-run:
    ```
    cd messenger
    bunx expo export --platform ios --output-dir "$(mktemp -d)"
@@ -240,15 +258,15 @@ Commit: `Consume contracts from source and add tolerant response parsing`
 
 Why: shared, tested replacements for hand-rolled infrastructure (AP-04, AP-06, AP-13, AP-14).
 
-Files: `packages/platform/package.json` (name `@telephone/platform`; `exports` per module; no dependencies, only `node:crypto`) and `src/{logger,errors,deadline,retry,digest}.ts`. Tests: `tests/platform/*.unit.test.ts`.
+Files: `packages/platform/package.json` (name `@telephone/platform`; `exports` per module; no dependencies, only `node:crypto`) and `src/{logger,errors,deadline,retry,digest}.ts`. Tests: `tests/platform/*.unit.test.ts`. Add `"@telephone/platform": "workspace:*"` to the root `devDependencies` so tests can import it, run `bun install`, and commit `bun.lock`.
 
-| Module     | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `logger`   | `createLogger({ service, sink?, strict? })` returns `{ debug, info, warn, error }(event, fields)`. `event` matches `/^[a-z]+(\.[a-z_]+)+$/`. Allowed `fields`: `requestId`, `jobId`, `tenantId`, `groupId`, `deviceId`, `machineId`, `kind`, `state`, `code`, `errorClass`, `attempt`, `count`, `bytes`, `durationMs`, `status`, `method`, `route`, `model`, `task`, `tokensIn`, `tokensOut`, `costMicros`, `schemaVersion`. Strings must match `/^[A-Za-z0-9_.:\/-]{1,128}$/`; numbers and booleans pass. In strict mode (default when `NODE_ENV === "test"`), an unknown field or bad value throws; otherwise it is dropped and `droppedFields` is added. The sink defaults to one JSON line on stdout. |
-| `errors`   | `errorFields(e: unknown)` returns `{ errorClass, code? }`, never the message. `class AppError extends Error { code: string }`, constructed with `{ cause }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `deadline` | `deadline(ms, parent?)` returns `AbortSignal.any([parent, AbortSignal.timeout(ms)])`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `retry`    | `retry(fn, { attempts, baseMs, maxMs, isRetryable, retryAfterMs?, signal })`: full-jitter exponential backoff that honours `retryAfterMs(error)` and stops on abort.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `digest`   | `canonicalJson(value)` (sorted keys; rejects `undefined`, functions and non-finite numbers) and `digest(domain, value)` = SHA-256 hex of `domain + "\u0000" + canonicalJson(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Module     | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `logger`   | `createLogger({ service, sink?, strict? })` returns `{ debug, info, warn, error }(event, fields)`. `event` matches `/^[a-z]+(\.[a-z_]+)+$/`. Allowed `fields`: `requestId`, `jobId`, `tenantId`, `groupId`, `deviceId`, `machineId`, `kind`, `state`, `code`, `errorClass`, `attempt`, `count`, `bytes`, `durationMs`, `status`, `method`, `route`, `model`, `task`, `tokensIn`, `tokensOut`, `costMicros`, `schemaVersion`, `port`. Strings must match `/^[A-Za-z0-9_.:\/-]{1,128}$/`; numbers and booleans pass. In strict mode (default when `NODE_ENV === "test"`), an unknown field or bad value throws; otherwise it is dropped and `droppedFields` is added. The sink defaults to one JSON line on stdout. |
+| `errors`   | `errorFields(e: unknown)` returns `{ errorClass, code? }`, never the message. `class AppError extends Error { code: string }`, constructed as `new AppError(code, { cause })`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `deadline` | `deadline(ms, parent?)` returns `AbortSignal.any([parent, AbortSignal.timeout(ms)])`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `retry`    | `retry(fn, { attempts, baseMs, maxMs, isRetryable, retryAfterMs?, signal })`: full-jitter exponential backoff that honours `retryAfterMs(error)` and stops on abort.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `digest`   | `canonicalJson(value)` (sorted keys; rejects `undefined`, functions and non-finite numbers) and `digest(domain, value)` = SHA-256 hex of `domain + "\u0000" + canonicalJson(value)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Acceptance:
 
@@ -275,14 +293,14 @@ Steps:
        - `console.*` outside `packages/platform` and `scripts/`
        - `setTimeout`/`setInterval` in `apps/**` outside `apps/*/src/schedulers/**`
        - `fetch(` in `packages/{memory,suggest}` and in `apps/**` outside `apps/*/src/adapters/**` (AP-13)
-     - `no-restricted-imports` banning `**/packages/*/src/**`, `../../*/src/**` and anything under `legacy/`, in non-legacy files.
+     - `no-restricted-imports` banning `**/packages/*/src/**`, `../../*/src/**` and anything under `legacy/`, in non-legacy files. `tests/messenger/**` may import `../../messenger/src/**`, because the app is not a package.
    - **Shape, everything except `legacy/**` and files in `tooling/legacy-files.json`:**
      - `max-lines` 400, or 800 for tests (`skipBlankLines`, `skipComments`)
      - `max-lines-per-function` 80 (off for tests)
      - `complexity` 15
      - `max-depth` 4
-3. Generate `tooling/legacy-files.json` from the files that currently violate the shape rules. It should contain `messenger/src` and `packages/contracts` files only. If a safety rule has more than 40 violations in non-legacy files, add those files to the list for that rule too and report the counts. Otherwise fix the violations.
-4. Add one deliberately invalid fixture per new rule under `tests/lint/fixtures/invalid/`, plus a test asserting each rule fires.
+3. Generate `tooling/legacy-files.json` from the files that currently violate the shape rules. Expect `messenger/App.tsx` and other `messenger` files, `packages/contracts` files, and over-long tests (for example `tests/contracts/observed-work.test.ts` at about 1,300 lines). Report the list in the commit body. If a safety rule has more than 40 violations in non-legacy files, add those files to the list for that rule too and report the counts. Otherwise fix the violations.
+4. Add one deliberately invalid fixture per new rule under `tests/lint/fixtures/<rule>/invalid/`, plus a test asserting each rule fires. The existing harness `tests/lint/parameter-mutability.test.mjs` expects every invalid fixture to fire only the mutability rule, so give it its own folder or generalise it.
 
 Acceptance: `bun run lint` passes, and the lint tests prove that every rule fires.
 
@@ -355,7 +373,7 @@ Why: rules that lint cannot express. Run it as `bun scripts/guard.ts`. Each chec
 Checks:
 
 1. `Bun.version` equals the `packageManager` version.
-2. `tooling/legacy-files.json` adds nothing compared with `git show HEAD:tooling/legacy-files.json`, and every listed file exists.
+2. `tooling/legacy-files.json` adds nothing compared with `git show $TELEPHONE_RATCHET_BASE:tooling/legacy-files.json` (default `HEAD`; the CI workflow sets the pull request's base), and every listed file exists.
 3. No `/private/tmp` under `tests/` or `legacy/tests/`.
 4. Every test file has a tier suffix. Every `.live.` test imports `describeLive`.
 5. In `packages/*` and `apps/*`:
@@ -363,11 +381,12 @@ Checks:
    - the declared workspace dependencies follow the layering in target §2
    - nothing imports from `legacy/`
 6. Outside `legacy/` and the ratchet list:
-   - no `over_budget` or `exceeds budget`
+   - no `over_budget` or `exceeds budget` (`packages/contracts/src/terminal-binding.ts`, a legacy contract deleted at P3-08, is exempt by name)
    - no `fixture`, `planned_local` or `synthetic` identifiers in `packages/**` or `apps/**`
    - no `Refresh sample`, `account window` or `page depth` in `messenger/src`
 7. `.env.example` contains every environment key read by the service config modules: today `legacy/packages/{control,ingest}/src/config.ts`, later `apps/*/src/env.ts`.
-8. Every `tests/quarantine.json` entry has `file`, `owner`, `reason` and an `until` date that has not passed. Quarantined files are excluded from the test scripts through `TELEPHONE_TEST_EXCLUDE`, which `tests/support/quarantine.ts` reads.
+8. Every `tests/quarantine.json` entry has `file`, `owner`, `reason` and an `until` date that has not passed, and every listed file exists. `scripts/test.ts` (P0-04) excludes them.
+9. No `.assert(` call on a value named `response` or `payload` in `messenger/src` (AP-11).
 
 Also fix the current drift: add `INGEST_RPC_SECRET`, `INGEST_*` and `FLY_MACHINE_ID` to `.env.example`, with placeholder values.
 
@@ -384,7 +403,7 @@ Steps:
 1. Add the dev dependency `knip` at the exact current version.
 2. `knip.json` covers the workspaces `packages/*`, `apps/*` and `messenger`. Ignore `legacy/**`.
 3. Run it in production mode (`knip --production`) so that exports used only by tests are reported.
-4. Fix what it reports outside the ratchet list. For example, delete `messenger/src/features/chats/LocalInbox.tsx` after confirming with `grep` that nothing imports it. Record any remaining findings by file in `knip.json` `ignore`, and add matching entries to `tooling/legacy-files.json`.
+4. Fix what it reports outside the ratchet list. For example, delete `messenger/src/features/conversation/LocalInbox.tsx` after confirming with `grep` that nothing imports it. Record any remaining findings by file in `knip.json` `ignore`, with a one-line reason each. Do not add them to `tooling/legacy-files.json`, which only shrinks.
 
 Acceptance: `bun run knip` passes.
 
@@ -395,7 +414,7 @@ Commit: `Detect unused files and exports`
 Script order:
 
 1. `bun scripts/guard.ts`
-2. `format:check` (Prettier over the whole repository, with `.prettierignore`)
+2. `format:check`: Prettier over code and configuration (`packages`, `apps`, `messenger`, `tests`, `scripts`, `tooling` and root config files). `.prettierignore` excludes `docs/`, `legacy/` and Markdown. This card may make one formatting-only commit, `Format code with Prettier`, before adding the gate.
 3. `lint`
 4. `typecheck`
 5. `typecheck:mobile`
@@ -413,11 +432,11 @@ Commit: `Add the ci gate`
 
 ### P0-13 Legacy defect fixes
 
-These are the only edits allowed inside `legacy/` apart from moves and deletions. Each fix gets a test that fails before it and passes after.
+Apart from moves, deletions and the mechanical test edits in P0-01, P0-03, P0-04 and P0-05, these are the only edits allowed inside `legacy/`. Each fix gets a test that fails before it and passes after.
 
 - **#9, swallowed errors (diagnosability only).**
   - **Where:** the 19 bare `catch {` blocks in `legacy/packages/control/src/http.ts`, the startup catch in `legacy/packages/control/src/index.ts`, and the `catch` blocks in `legacy/packages/ingest/src/index.ts`.
-  - **Fix:** bind the error, log `errorFields(error)` with `route` through a module-level `createLogger({ service: "control" })` (or `"ingest"`), and rethrow startup failures as `new Error("…", { cause: error })`.
+  - **Fix:** bind the error, log `errorFields(error)` with `route` through a module-level `createLogger({ service: "control" })` (or `"ingest"`), and rethrow startup failures as `new AppError("startup_failed", { cause: error })`.
   - **Keep:** response bodies and status codes unchanged. The frozen v1 app depends on them, and the correct 500 mapping lands in P1-01.
   - **Test:** a handler whose service throws logs one `http.handler_failed` line with `errorClass` and no message text.
 - **#5, cache revision self-comparison.**
@@ -463,6 +482,8 @@ Rules for every Phase 1 card:
 - Tests go under `tests/<package or app>/` with tier suffixes. Database tests use one file per test under `testTmpRoot()`.
 - Pin new dependencies to the exact versions the card names. Any other new dependency needs the owner.
 - A card may extend the `prefer-readonly-parameter-types` allowlist (P0-08) only with the handles it names.
+- Time-based limits (lease length, backoff, sweep tick, TTLs) and the clock are parameters with `limits.ts` defaults, so tests pass short values and a manual clock. Test entrypoints that compose an app with fakes live in `tests/support/` (for example `api-harness.ts`), never in `apps/`.
+- Realistic-volume runs go in the `scenario` tier; their `e2e` counterparts use small volumes so `bun run ci` stays fast.
 - Finish with the card's acceptance commands and `bun run ci`, both green.
 
 ### P1-01 `apps/api` skeleton
@@ -489,7 +510,7 @@ Steps:
    `ActorContext` arrives in P1-03.
 
 6. `/ready` runs the readiness checks given to `createApp`, each with a 1-second deadline, and answers 503 naming any failing check. P1-02 adds the control-DB check.
-7. `src/main.ts` loads the env and starts both listeners with `Bun.serve`. On SIGTERM it stops accepting, waits up to `SHUTDOWN_GRACE_MS` for in-flight requests (with `AbortSignal.timeout`, not a timer), and exits 0.
+7. `src/server.ts` exports `startServers(app, env)`, which starts both listeners with `Bun.serve` and logs `api.listening` with `port` for each (`PORT=0` picks an ephemeral port). `src/main.ts` loads the env and calls it. On SIGTERM it stops accepting, waits up to `SHUTDOWN_GRACE_MS` for in-flight requests (with `AbortSignal.timeout`, not a timer), and exits 0.
 8. Do not add Sentry (Q56). Logging stays logger-only until the owner approves it.
 
 Acceptance:
@@ -500,7 +521,8 @@ Acceptance:
   - 426 with an `UpgradeRequired` body for a missing or old version on `/v2/*`
   - a throwing route returns 500 with the request id and logs exactly one `http.unhandled_error` line, with `errorClass` and no message text
   - 413 above the body limit; `/metrics` is absent from the public listener
-- `tests/api/main.e2e.test.ts` spawns `main.ts` on ephemeral ports and calls both listeners. It sends SIGTERM during a slow request, then asserts that the request completes and the process exits 0.
+- `tests/api/main.e2e.test.ts` spawns `main.ts` with `PORT=0`, reads the ports from the `api.listening` lines and calls both listeners.
+- `tests/api/shutdown.e2e.test.ts` spawns `tests/support/api-harness.ts`, which calls `startServers` with an app whose readiness check is slow. It sends SIGTERM during a slow `/ready`, then asserts that the request completes and the process exits 0.
 
 Commit: `Add the v2 API skeleton`
 
@@ -535,7 +557,7 @@ Steps:
    - **Why:** in the pinned native binding a failed statement is never reset, so it poisons later COMMITs ([causal audit](../research/2026-10-01T00-45-41.libsql-failed-begin-causal-audit.md); [upstream issue 352](https://github.com/tursodatabase/libsql-client-ts/issues/352) is still open on 0.18.0).
    - **Scope:** the plan043 patch covers only `transaction()`, not `batch()` or `execute()`. C89 permits close-then-reconnect for local file libSQL.
 5. Query modules never open interactive transactions (`db.transaction()`). A multi-statement write is one `batch`. The only exception is Better Auth's adapter (P1-03).
-6. The baseline migration `0001-baseline.ts` creates every target §5.1 table:
+6. The baseline migration `0001-baseline.ts` creates every target §5.1 table, including `history_runs`, `replyable_targets`, `chat_progress`, `invalidated_memories` and the partial unique indexes on `jobs` (idempotency key among non-final jobs, one leased fencing job per chat, one queued `apply_outbox` per tenant). Where target §5.1 names a table without columns (`devices`, `source_accounts`, `chats`, `groups`, `entitlements`, `pilot_grants`), port the columns from `legacy/packages/storage/migrations/control/*.ts`, dropping reservation, ingest and publication columns:
    - **Ids and times:** Better Auth tables are copied from `legacy/packages/storage/migrations/control/003-better-auth.ts` and keep Better Auth ids. All other ids are TEXT UUIDv7, and times are INTEGER epoch milliseconds.
    - **Constraints:** a CHECK on every enum column, and `json_valid()` on JSON columns.
    - **Indexes:**
@@ -562,9 +584,9 @@ Acceptance:
 
 Commit: `Add the control database package`
 
-### P1-02b Turso MVCC spike and adoption gate
+### P1-02b Turso MVCC spike: local leg
 
-Executors: orch, with one owner step. Do the local leg first.
+The remote leg is P1-02c. The go/no-go is recorded after both.
 
 Steps:
 
@@ -572,17 +594,25 @@ Steps:
    - Write a Kysely dialect over `@tursodatabase/database@0.8.2`. It sets `PRAGMA journal_mode = 'mvcc'` and starts both `batch` writes and Kysely transactions with `BEGIN CONCURRENT`; Better Auth needs the transactions. Adapter, compiler and introspector come from Kysely's SQLite pieces. C101's MVCC direction approves this custom dialect.
    - Allowlist that package's database and connection handles.
 2. On the local engine, run the P1-02 baseline and the P1-02, P1-07 and P1-08 concurrency suites. Record whether each feature we use works under MVCC: `RETURNING`, partial and unique indexes, CHECK constraints and `UPDATE … WHERE id = (SELECT …)`.
-3. **Owner step:** enable concurrent writes under Settings → General in the Turso dashboard. This is an account setting, so the orchestrator does not change it.
-4. **Remote leg:**
-   - Create one free `tursodb` database (C71/C80).
-   - Run the same suites over `@tursodatabase/serverless@1.4.1`.
-   - Delete the database.
-5. Measure claims per second and the conflict rate at 4, 16 and 64 writers. Compare libSQL file, libSQL remote, Turso MVCC local and Turso MVCC remote.
-6. Write a dated research note, then record the go/no-go as a decision.
+3. Measure claims per second and the conflict rate at 4, 16 and 64 writers, comparing libSQL file with Turso MVCC local.
+4. Write a dated research note with the local results and a recommendation.
+
+Commit: `Evaluate Turso MVCC locally for the control database`
+
+### P1-02c Turso MVCC spike: remote leg and adoption gate
+
+Blocked until the owner enables concurrent writes under Settings → General in the Turso dashboard. That is an account setting, so the executor does not change it.
+
+Steps:
+
+1. Create one free `tursodb` database (C71/C80).
+2. Run the P1-02b suites over `@tursodatabase/serverless@1.4.1`, and measure as in P1-02b, adding libSQL remote and Turso MVCC remote.
+3. Delete the database.
+4. Extend the research note, then ask the owner to record the go/no-go as a decision.
    - **Go:** `openControlDb` picks the driver from the URL in one place, and the suites run on both drivers in CI.
    - **No-go:** stay on libSQL, and check again when Turso marks MVCC production-ready.
 
-Commit: `Evaluate Turso MVCC for the control database`
+Commit: `Evaluate Turso MVCC remotely for the control database`
 
 ### P1-03 Auth
 
@@ -590,7 +620,7 @@ Files: `apps/api/src/{auth/*.ts,mail/smtp.ts,jobs/send-email.ts,routes/me.ts}`, 
 
 Steps:
 
-1. Mount Better Auth 1.7.6 with `@better-auth/expo` at `/api/auth/*` on the public listener. Use `ControlDb.db` with `type: "sqlite"` and `transaction: true`.
+1. Mount Better Auth with `better-auth@1.7.6`, `@better-auth/kysely-adapter@1.7.6` and `@better-auth/expo@1.7.6` (the legacy pins) at `/api/auth/*` on the public listener. Use `ControlDb.db` with `type: "sqlite"` and `transaction: true`.
    - Port the configuration from `legacy/packages/control/src/auth.ts`:
      - email and password
      - verification required, sent on sign-up and on sign-in
@@ -599,7 +629,7 @@ Steps:
    - Legacy has no phone sign-in, and none is added.
 2. **Email:** Better Auth's send callbacks enqueue a `send_email` control job and return.
    - **Payload:** `{ template: "verify_email" | "reset_password", to, url }`.
-   - **Handler:** sends through the SMTP sender ported from `legacy/packages/control/src/email.ts` (nodemailer at the legacy version), with a 30-second deadline. Inject the mail transport as a parameter.
+   - **Handler:** sends through the SMTP sender ported from `legacy/packages/control/src/email.ts` (`nodemailer@10.0.12`, the legacy pin), with a 30-second deadline. Inject the mail transport as a parameter.
    - **Cleanup:** when the job reaches a final state, its payload is cleared to `{}`, because the link is a credential.
    - **Config:** SMTP keys go into `Env`.
 3. **`ActorContext` middleware:** resolves the session once per request into `{ userId, sessionId }`. A `/v2/*` request without a session gets 401 `{ kind: "unauthenticated" }`.
@@ -631,9 +661,9 @@ Steps:
    - Select All, and explicit selection
 3. Rules:
    - **All Chats** is local only and has no server row (C46).
-   - **Paid groups** are always created new (C29).
+   - **Paid groups** are always created new (C46).
    - **Select All** includes future chats (C44). Deselecting a chat after Select All switches the group to an explicit list without that chat (C55).
-   - **Cache effects:** assignment removal deletes that group's `suggestion_cache` rows whose dependencies match (owner, chat) in the same `batch` (target §5.5). Membership and entitlement changes increment `groups.access_epoch` in the same `batch`.
+   - **Cache effects:** assignment removal deletes that group's `suggestion_cache` rows whose dependencies match (owner, chat) and increments `groups.access_epoch`, in the same `batch` (target §5.5). Membership and entitlement changes also increment `groups.access_epoch` in the same `batch`.
 
 Acceptance:
 
@@ -667,7 +697,7 @@ Steps:
    - The `fleet-migrator` scheduler enqueues a canary of 1% of out-of-date tenants (at least one). The rest are enqueued only after every canary job succeeds.
    - `FLEET_MIGRATION_CONCURRENCY` (default 8, in `limits.ts` with a rationale) caps concurrent `migrate_tenant` leases.
    - After a tenant migrates, a CAS on `tenants.schema_version` records it.
-   - Migration lists are injected, so tests supply their own N−1 and N lists without adding test code to the package (AP-09).
+   - Migration lists are injected, so tests supply their own N−1 and N lists without adding test code to the package (AP-09). The e2e test runs the API through `tests/support/api-harness.ts` with those lists and `TENANT_DB_FILE_ROOT` (a new `Env` key for the file provider).
 
 Acceptance:
 
@@ -676,7 +706,7 @@ Acceptance:
   - `commit_guard` rejects a wrong generation and rolls back the whole batch
   - a reader at version N−1 works against a database at N
   - the pool reopens a client after token expiry and evicts at capacity
-- **`tests/tenant-db/fleet-migrator.e2e.test.ts`:**
+- **`tests/tenant-db/fleet-migrator.scenario.test.ts`** (a 20-tenant version runs in `e2e`):
   1. 1,000 file-backed tenants start at N−1.
   2. Kill the API with `kill -9` mid-run, then restart it.
   3. Every tenant ends at version N, migrated exactly once according to its receipt.
@@ -693,13 +723,13 @@ Steps:
 1. Port `legacy/packages/control/src/{provisioning,provision-tenant,turso,tenants}.ts` onto `packages/jobs`:
    - `provision_tenant` is a control job that keeps per-step provider receipts in `jobs.progress`.
    - A retry resumes at the first step without a receipt.
-2. The Turso provider creates the database in the configured group, mints read-only and full-access tokens with expiry, and deletes databases. The Turso Platform API client lives in `apps/api/src/adapters/`, the only place `apps/**` may call `fetch`.
+2. `turso-provider.ts` takes an injected `TursoPlatform` interface: create a database in the configured group, mint read-only and full-access tokens with expiry, delete a database. Its implementation is `apps/api/src/adapters/turso-platform.ts`, and `apps/api/src/main.ts` injects it. Add the AP-19 lint rule: importing that adapter anywhere except `main.ts` fails, with a fixture proving it fires.
 3. Creating or joining a paid group enqueues provisioning for each member tenant that has no database.
 
 Acceptance:
 
 - `tests/api/provisioning.e2e.test.ts` runs against a fake Platform API server (`Bun.serve`) that fails once at each step in turn. Every run ends with exactly one database per tenant and no orphaned database.
-- `tests/tenant-db/turso-provider.live.test.ts` creates, opens and deletes one real database in the free group (C71/C80). It runs only through `bun run test:live`.
+- `tests/tenant-db/turso-provider.live.test.ts` creates, opens and deletes one real database in the free group (C71/C80), using `TURSO_ORGANIZATION`, `TURSO_GROUP` and `TURSO_GROUP_API_TOKEN` from `.env`. It runs only through `bun run test:live`.
 
 Commit: `Provision tenant databases through jobs`
 
@@ -711,14 +741,17 @@ Steps:
 
 1. Lifecycle, with every write through `withWriteRetry`:
 
-   | Call                                                                  | Behaviour                                                                                           | Results                                                            |
-   | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-   | `enqueue`                                                             | `capacity_exhausted` when the queued count passes `MAX_QUEUED_JOBS` (target §4.5)                   | `enqueued`, `duplicate` with the existing id, `capacity_exhausted` |
-   | `claim({ kinds, owner, leaseMs })`                                    | the one-statement claim from target §5.1                                                            | a job, or `null`                                                   |
-   | `heartbeat({ jobId, owner, leaseGeneration, leaseMs })`               | extends the lease                                                                                   | `ok`, `lost`                                                       |
-   | `complete({ jobId, owner, leaseGeneration, resultSummary, effects })` | CAS on owner and lease generation, in one `batch` with the caller's effect statements               | `ok`, `lost`                                                       |
-   | `fail({ jobId, owner, leaseGeneration, retryable, errorCode })`       | requeues with a full-jitter `run_after` (5 s base, 10 min cap), or `failed_final` at `max_attempts` | `ok`, `lost`                                                       |
-   | `reap(now)`                                                           | requeues expired leases; each counts as a failed attempt                                            | —                                                                  |
+   | Call                                                                  | Behaviour                                                                                                                                                              | Results                                                            |
+   | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+   | `enqueue`                                                             | `capacity_exhausted` when the queued count passes `maxQueuedJobs` (a parameter; target §4.5)                                                                           | `enqueued`, `duplicate` with the existing id, `capacity_exhausted` |
+   | `claim({ kinds, owner, leaseMs })`                                    | control jobs: the one-statement claim from target §5.1                                                                                                                 | a job, or `null`                                                   |
+   | `claimById({ jobId, machineId, leaseMs })`                            | worker jobs: claims the job assigned to that machine (target §5.1); a second leased fencing job for the same chat violates the partial unique index and returns `busy` | the job with its lease generation, `busy`, or `not_claimable`      |
+   | `heartbeat({ jobId, owner, leaseGeneration, leaseMs })`               | extends the lease. Answers `yield` to a `history` job when a queued `window` job for the same chat exists (target §4.4)                                                | `ok`, `yield`, `lost`                                              |
+   | `checkpoint({ jobId, owner, leaseGeneration, progress, effects })`    | CAS, then writes `progress` in one `batch` with the caller's effect statements                                                                                         | `ok`, `lost`                                                       |
+   | `complete({ jobId, owner, leaseGeneration, resultSummary, effects })` | CAS on owner and lease generation, in one `batch` with the caller's effect statements                                                                                  | `ok`, `lost`                                                       |
+   | `fail({ jobId, owner, leaseGeneration, retryable, errorCode })`       | requeues with a full-jitter `run_after` (5 s base, 10 min cap), or `failed_final` at `max_attempts`                                                                    | `ok`, `lost`                                                       |
+   | `release({ jobId, owner, leaseGeneration, retryAfterMs })`            | requeues without counting an attempt, for failures outside the job (for example a tenant DB that is unreachable at claim)                                              | `ok`, `lost`                                                       |
+   | `reap(now)`                                                           | requeues expired leases; each counts as a failed attempt                                                                                                               | —                                                                  |
 
 2. `kinds.ts`, the kind registry. Each kind declares:
    - its class (target §3)
@@ -727,17 +760,18 @@ Steps:
 
    **Control kinds:** `send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`. **Worker kinds:** `window`, `history`, `source_change`, `suggest`, `refine`; their handlers arrive in Phases 2–3.
 
-3. **Capability tokens:** an HMAC over (job id, lease generation, expiry). Port the HMAC and timing-safe comparison from `legacy/packages/control/src/ingest-worker-credentials.ts`.
+3. **Capability tokens:** an HMAC over (job id, machine id, expiry), minted when the machine manager assigns the job (P2-01). Every worker call carries the capability plus the lease generation from `claimById`. Port the HMAC and timing-safe comparison from `legacy/packages/control/src/ingest-worker-credentials.ts`.
 4. **Schedulers in `apps/api/src/schedulers/`:**
    - `control-jobs` runs control kinds inside the API replicas, up to `CONTROL_JOB_CONCURRENCY` at once. It claims right after a local enqueue (an event) and on every `JOB_SWEEP_MS` tick, which covers `run_after` retries and work left by other replicas.
    - `reaper` runs on the same tick.
-   - Limits live in `limits.ts`, each with a rationale.
+   - Limits live in `apps/api/src/limits.ts` (target §12), each with a rationale, and are passed to `packages/jobs` as parameters.
 5. **Metrics, by kind:** `jobs_queued`, `jobs_leased`, `job_queue_age_ms`, `job_lease_expired_total`.
 
 Acceptance:
 
 - `tests/jobs/*.db.test.ts` covers:
-  - every transition, including each `lost` path
+  - every transition, including each `lost` path, `yield` and `checkpoint`
+  - `claimById` returns `busy` while another fencing job for the chat is leased
   - duplicates and `capacity_exhausted`
   - backoff and final failure
   - a tampered or expired capability is rejected
@@ -798,8 +832,9 @@ Steps:
    - `costs.ts` prices input, output, reasoning and cached tokens per model, each with its source URL and date.
    - When usage is unknown, a valid output still returns `ok`, with `usage: { known: false, reservedCostMicros }` (P0-13 #8).
    - A funded request is never repeated automatically.
-5. **Media:** move embeddings, transcription and vision out of `legacy/tests/integration/openai-*-synthetic.ts`.
-6. **Telemetry:** log `llm.call` with `task`, `model`, `durationMs`, `tokensIn`, `tokensOut`, `costMicros` and the failure kind.
+5. **Media:** copy and adapt embeddings, transcription and vision from `legacy/tests/integration/openai-*-synthetic.ts`; do not `git mv` them, because legacy tests import them. Names in `packages/` must not contain `synthetic` (P0-10). `embed` passes `dimensions: EMBEDDING_DIMS` (512).
+6. **Tool loop:** `callStructured` accepts `tools` and an `onToolCall` callback and runs a bounded loop (at most the caller's call budget), as in target §6.1.
+7. **Telemetry:** log `llm.call` with `task`, `model`, `durationMs`, `tokensIn`, `tokensOut`, `costMicros` and the failure kind.
 
 Acceptance:
 
@@ -815,7 +850,7 @@ Commit: `Add the LLM gateway`
 
 ### P1-10 `evals/`
 
-Files: `evals/{datasets,graders,baselines}/…`, `evals/thresholds.json`, `scripts/eval.ts`.
+Files: `evals/{datasets,graders,baselines}/…`, `evals/thresholds.json`, `scripts/eval.ts`, `packages/contracts/src/limits.ts`, `packages/llm/{src/tasks.ts,prompts/generate_suggestion.md}`.
 
 Steps:
 
@@ -824,8 +859,8 @@ Steps:
    - They include code-switching, prompt injection, timezone and long-history cases.
 2. **Graders:** deterministic graders check the schema, citation validity and calendar correctness. For suggestions they also check that there are `SUGGESTION_OPTIONS` options and that they are distinct after case and whitespace folding. An LLM-judge rubric scores each option and whether the set offers meaningfully different replies; reports give the best, the mean and the distinctness score.
 3. **Command:** `bun run eval --task <id> [--prompt <rev>] [--model <id>]` reports score and cost. Runs are written to the ignored `evals/runs/`.
-4. **Baseline:** port the legacy prompt (`reply-suggestion-v3`) and change it to return `SUGGESTION_OPTIONS` options in one call (C104). Run `generate_suggestion` once (paid; C92) and record the cost in the usage ledger.
-   - Commit `evals/baselines/generate_suggestion.json`, with thresholds equal to the baseline minus a stated tolerance.
+4. **Baseline:** create `packages/contracts/src/limits.ts` with `SUGGESTION_OPTIONS = 3` and its rationale (target §12). Port the legacy prompt (`reply-suggestion-v3`) and change it to return `SUGGESTION_OPTIONS` options in one call (C104). Run `generate_suggestion` once (paid; C92) and add a row to `docs/plans/usage.md`.
+   - Commit `evals/baselines/generate_suggestion.json`. Each threshold is the larger of the baseline minus a stated tolerance and an absolute floor written in `evals/thresholds.json`, so a weak baseline cannot lower the bar.
    - The first `extract_window` prompt records its own baseline in P2-05.
 
 Acceptance:
@@ -838,7 +873,7 @@ Commit: `Add the evaluation harness and suggestion baseline`
 
 ### P1-11 Two-replica e2e
 
-Files: `tests/api/two-replicas.e2e.test.ts`, `tests/support/api-cluster.ts`.
+Files: `tests/api/two-replicas.scenario.test.ts`, `tests/api/two-replicas.e2e.test.ts` (a small version), `tests/support/api-cluster.ts`.
 
 Scenario:
 
@@ -854,9 +889,9 @@ Assertions:
 - Every acknowledged write is present.
 - Every job succeeds exactly once by the end of the run.
 - No lock is ever held past its expiry.
-- A request that hit the dead replica either completed or failed with a connection error, and the client's idempotent retry then succeeded.
+- For every request that hit the dead replica, the driver reads the resulting state through the live replica: the operation happened fully or not at all, never partly. The driver then repeats only the operations that did not happen.
 
-Acceptance: the test passes in under 3 minutes.
+Acceptance: `bun run test:scenario` passes the scenario, with seeded kill points, in under 3 minutes.
 
 Commit: `Prove two API replicas share no in-memory authority`
 
@@ -912,7 +947,7 @@ Steps:
 
 1. **`FlyMachines` interface:** `create(config)`, `update(id, config)` (the platform recreate), `get(id)`, `waitFor(id, state, signal)`, `destroy(id)` and `list()`.
    - **Real implementation:** calls `https://api.machines.dev/v1/apps/{FLY_WORKER_APP}/machines` with `FLY_API_TOKEN`. Only the API holds that token. Worker environments never contain `FLY_*` tokens, as the legacy lifecycle test checked.
-   - **`local-machines.ts`:** the local implementation for tests and local development.
+   - **`local-machines.ts`:** the local implementation for tests and local development. Its registry of machines lives in a file under `LOCAL_MACHINES_ROOT`, shared by both API replicas and surviving an API `kill -9`, so the pool cap never lives in process memory (AP-01).
      - Each "machine" is a spawned `apps/ingest-worker` process with its own temporary scratch directory and a boot id.
      - `update` kills the process, deletes the scratch directory and respawns it with the new environment, which gives it a new boot id.
 2. **Worker machine config:**
@@ -920,21 +955,23 @@ Steps:
    - `restart: { policy: "no" }`
    - `guest` from `limits.ts`
    - no mounts or volumes, with `persist_rootfs: "never"` set explicitly
+   - one `http` service on the job port with `autostart: false` and `autostop: "off"`, so the Fly proxy can route `fly-replay` to the machine but never boots a dirty machine or suspends one
    - env: `JOB_ID`, `JOB_CAPABILITY`, `API_PRIVATE_URL`
 3. **Machine manager scheduler.** It runs on a worker-job enqueue event and on its tick.
-   - **Assign:** for each queued worker job in assignment order (P2-08), take a `dirty` or `idle` machine and `update` it with the job's environment, then CAS `worker_machines` to `assigned`. If no machine is free and the pool has fewer than `MAX_WORKER_MACHINES`, `create` one.
+   - **Assign:** for each queued worker job in assignment order (`priority, created_at` until P2-08 refines it), first CAS a `dirty` or `idle` `worker_machines` row to `assigned` with the job id, then `update` the machine with the job's environment, holding a Machines API lease on it during the update. If no machine is free and the pool has fewer than `MAX_WORKER_MACHINES`, insert a `creating` row first, then `create`. The machine manager skips a fencing job whose chat already has a leased or assigned fencing job.
    - **One machine per job:** a unique partial index on `worker_machines(job_id)` for `assigned` and `running` makes double assignment impossible.
    - **Start timeout:** a machine that misses `WORKER_START_TIMEOUT_MS` is destroyed, and its job goes back to assignment.
-   - **Destroy:** machines idle past `WORKER_IDLE_TTL_MS`, failed recreates, and machines found by `list()` without a row.
+   - **Destroy:** machines idle past `WORKER_IDLE_TTL_MS`, failed recreates, and machines found by `list()` without a row (rows in `creating` are never orphans).
+   - **Crash recovery:** when the reaper requeues a worker job, the same batch marks its machine `dirty` and clears its job id.
    - **Never:** start a `dirty` machine without `update`.
 4. **Metrics:** machines by state, assignment latency, recreate failures.
 
 Acceptance:
 
 - **Real adapter:** unit tests against a fake Machines API server (`Bun.serve`) check request shapes, error mapping and that `persist_rootfs` and the absence of volumes are always sent.
-- **e2e `tests/api/machine-manager.e2e.test.ts`** with local machines and `MAX_WORKER_MACHINES=8`: 200 worker jobs across 20 tenants.
+- **scenario `tests/api/machine-manager.scenario.test.ts`** with local machines, two API replicas and `MAX_WORKER_MACHINES=8`: 200 worker jobs across 20 tenants (a 20-job version runs in `e2e`).
   - The pool never exceeds 8.
-  - No machine runs two jobs at once.
+  - No machine runs two jobs at once, and two replicas never assign the same machine.
   - Every job's boot id differs from the previous job's on that machine.
   - A marker file written to scratch by one job is never visible to the next.
   - Killing a machine mid-job leads to lease expiry, requeue and a fresh machine.
@@ -943,17 +980,18 @@ Commit: `Add the Fly Machines adapter and worker machine pool`
 
 ### P2-02 `apps/ingest-worker`
 
-Files: `apps/ingest-worker/{package.json,src/{main.ts,env.ts,stream.ts,validate-window.ts,context-calls.ts,pipeline.ts,schedulers/heartbeat.ts}}`, `apps/api/src/routes/internal/{claim,heartbeat}.ts`, `packages/contracts/src/ws/job-stream.ts`.
+Files: `apps/ingest-worker/{package.json,src/{main.ts,env.ts,limits.ts,stream.ts,validate-window.ts,context-calls.ts,pipeline.ts,adapters/api-client.ts,schedulers/heartbeat.ts}}`, `apps/api/src/routes/internal/{claim,heartbeat,checkpoint,fail}.ts`, `packages/contracts/src/{limits.ts,ws/job-stream.ts,http/internal/jobs.ts}`.
 
 Steps:
 
 1. **Start-up:**
    - `main.ts` reads `Env` (`JOB_ID`, `JOB_CAPABILITY`, `API_PRIVATE_URL`, `PORT`, `SCRATCH_DIR`).
-   - It calls `POST /internal/v2/jobs/{id}/claim` with the capability, which returns the job, the lease generation and, for chat jobs, the chat write fence.
-   - It then serves exactly one WebSocket at `/v2/jobs/{id}/stream`.
-   - The heartbeat scheduler renews the lease at a third of its length and aborts the job on `lost`.
+   - It calls `POST /internal/v2/jobs/{id}/claim` with the capability (`claimById`), which returns the job, the lease generation and, for a fencing job, the chat's write fence.
+   - All API calls go through `src/adapters/api-client.ts`, the worker's only `fetch`. The worker uses `claim`, `heartbeat`, `checkpoint`, `fail` and (P2-04) `commit`. A failure the worker cannot recover from calls `fail` before exiting.
+   - It then serves exactly one WebSocket at `/v2/jobs/{id}/stream`, redeeming the device's stream ticket with one API call (P2-03). If no device connects within `DEVICE_CONNECT_TIMEOUT_MS`, it calls `fail` with `device_absent`.
+   - The heartbeat scheduler renews the lease at a third of its length, aborts the job on `lost`, and on `yield` finishes the current window and then exits (P2-08).
 2. **Stream contract (`ws/job-stream.ts`):**
-   - **Device frames:** `window_begin { chatKey, fromSeq, throughSeq, messageCount, digest }`, `messages { observations }` (legacy `UploadObservationBody`, at most 100 per frame and 1 MiB), `window_end`, `context_result { callId, result }` and `draft` (P3-07).
+   - **Device frames:** `window_begin { chatKey, fromSeq, throughSeq, messageCount, digest, selfSenderIds, participants }` (`participants` maps sender refs to display names, at most `MAX_WINDOW_PARTICIPANTS`; the worker needs both for replyability and attribution), `events { sourceMessageEvents }` (the legacy `UploadObservationBody` schema ported and renamed `SourceMessageEvent`; at most `MAX_FRAME_EVENTS` per frame and `MAX_FRAME_BYTES`), `window_end`, `context_result { callId, result }` and `draft { draftRevision, text, instruction }` (used by P3-07).
    - **Worker frames:** `ready`, `ack { throughSeq }`, `context_call { callId, query }` (legacy `LocalOwnerContextQuery`), `progress`, `done { summary }`, `refined` and `error { kind }`.
 3. **Validation:** port the rules from `legacy/packages/ingest/src/admission.ts` `decodeStagingBody`:
    - byte bounds
@@ -962,11 +1000,12 @@ Steps:
    - de-duplication on `[kind, eventId]` and part/revision
    - a window digest that matches `window_begin`
 
-   The per-job buffer is capped at 16 MiB (target §4.1). Overflow ends the window with `error { kind: "window_too_large" }`, so the device splits it. It is never truncated.
+   The per-job buffer is capped at `WINDOW_BUFFER_BYTES` (16 MiB, target §4.1). Overflow ends the window with `error { kind: "window_too_large" }`, so the device splits it. It is never truncated.
 
 4. **Context calls:** these are the six tools from [context-tools.md](../requirements/context-tools.md), multiplexed by `callId`.
-   - The caps come from `contracts/src/context.ts`: 16 KiB per call, 80 KiB per result, 5 seconds per call.
-   - The per-job budget is `CONTEXT_CALLS_PER_JOB` in `limits.ts`. Concurrency does not multiply budgets.
+   - The caps come from `packages/contracts/src/limits.ts` (target §12): 16 KiB per call, 80 KiB per result, 5 seconds per call. Create that file in this card, moving the constants from `contracts/src/context.ts` and `upload.ts`.
+   - The per-job budget is `CONTEXT_CALLS_PER_JOB` in `apps/ingest-worker/src/limits.ts`. Concurrency does not multiply budgets.
+   - `context-calls.ts` implements the gateway's `onToolCall` callback (P1-09), so the LLM's tool calls become `context_call` frames.
 5. **Pipeline:** `pipeline.ts` defines the ordered step interface. This card ships only validation, plus `complete` with a content-free summary. Later cards add their steps.
 6. **App clear (C103):** on every exit path, close the socket, drop buffers, delete `SCRATCH_DIR` contents, then exit 0 (done), 1 (failed) or 2 (lost lease). Nothing is written outside `SCRATCH_DIR`.
 
@@ -981,27 +1020,32 @@ Acceptance:
 
 Commit: `Add the ingest worker`
 
-### P2-03 Device→worker routing
+### P2-03 Window enqueue and device→worker routing
 
-Files: `apps/api/src/routes/job-stream.ts`, `apps/api/src/adapters/{fly-replay,local-router}.ts`, `apps/api/src/routes/internal/verify-device.ts`.
+Files: `apps/api/src/routes/{windows,job-stream}.ts`, `apps/api/src/adapters/{fly-replay,local-router}.ts`, `apps/api/src/routes/{stream-ticket,internal/redeem-stream-ticket}.ts`, `packages/contracts/src/http/{windows,stream}.ts`.
 
 Steps:
 
-1. **Route:** `GET /v2/jobs/{jobId}/stream` (WebSocket upgrade) on the public listener.
-   - **Authorization:** the session, the device, and that the job belongs to the caller's tenant.
-     - For `window`, `history` and `source_change`, the device must hold the chat's upload lock at the job's generation.
-     - For `suggest` and `refine`, it must be the requesting device.
-   - **Machine running:** answer with `fly-replay: instance=<machine_id>` (Fly) through the `JobRouter` adapter. Locally, `local-router.ts` proxies the upgrade to the local machine's port.
-   - **Machine still starting:** answer 503 `{ kind: "worker_starting" }` with `Retry-After`. The device retries through `platform/retry` with a bounded number of attempts. This is a retry with backoff, not a polling loop.
-2. **Worker check:** the worker verifies the replayed request with one call, `POST /internal/v2/jobs/{id}/verify-device`. It sends the forwarded session token and its capability, and the API repeats the step 1 checks.
-3. Log `job_stream.routed` with `jobId`, `deviceId` and `machineId`.
+1. **Enqueue:** `POST /v2/chats/{chatKey}/windows` with a content-free descriptor `{ fromSeq, throughSeq, messageCount, digest }` (target §4.1 step 2).
+   - The device must hold the chat's upload lock (P1-08).
+   - The funding group is the active, entitled group with the oldest assignment of the chat (C48). With none, the answer is `not_entitled`: chats outside paid groups get no AI processing (C46).
+   - Enqueue a `window` job idempotent on (tenant, chat, digest), with the funding group in `group_id` and the upload-lock generation in its payload. Answer `{ jobId }` or `capacity_exhausted`.
+2. **Ticket:** `POST /v2/jobs/{jobId}/stream-ticket` (session-authenticated) returns a single-use ticket bound to (job, device, machine), valid for `STREAM_TICKET_TTL_MS`. Authorization:
+   - the session, the device, and that the job belongs to the caller's tenant
+   - for `window`, `history` and `source_change`, the device must hold the chat's upload lock at the generation recorded in the job's payload
+   - for `suggest` and `refine`, it must be the requesting device
+3. **Route:** `GET /v2/jobs/{jobId}/stream` (WebSocket upgrade) on the public listener carries only the ticket, never the session cookie, because the replayed request reaches the worker.
+   - **Machine running:** answer with `fly-replay: app=<FLY_WORKER_APP>;instance=<machine_id>` (Fly) through the `JobRouter` adapter. Locally, `local-router.ts` proxies the upgrade to the local machine's port.
+   - **Job queued or machine starting:** answer 503 `{ kind: "queued", position }` or `{ kind: "worker_starting" }` with a server-chosen `Retry-After` (longer for later queue positions). The device retries with bounded attempts (AP-13's sanctioned device wait).
+4. **Worker check:** the worker redeems the ticket with one call, `POST /internal/v2/jobs/{id}/redeem-stream-ticket`, sending the ticket and its capability. The API checks that the ticket is unused, unexpired and bound to this job and machine, then marks it used.
+5. Log `job_stream.routed` with `jobId`, `deviceId` and `machineId`.
 
 Acceptance:
 
-- **route tests:** wrong tenant, wrong device, lock lost, job finished, machine starting.
+- **route tests:** enqueue without the lock, enqueue for an unassigned chat (`not_entitled`), duplicate enqueue, and funding-group choice across two groups; tickets for the wrong tenant, the wrong device, a lost lock and a finished job; a reused or expired ticket; a queued job and a starting machine.
 - **e2e:** two devices of one tenant. Only the lock holder's stream reaches the worker, and after lock expiry the other device's new job does.
 
-Commit: `Route device streams to their job's worker`
+Commit: `Enqueue windows and route device streams to their worker`
 
 ### P2-04 Claim and commit protocol
 
@@ -1009,23 +1053,22 @@ Files: `packages/memory/src/commit-plan.ts`, `packages/tenant-db/src/queries/{fe
 
 Steps:
 
-1. **Claim:** after the control-DB lease, `claim` bumps `write_fences.generation` for the chat in the owner's tenant and returns it. If the tenant is unreachable, it answers 503, and the lease expires and is retried.
+1. **Claim:** for a fencing job (`window`, `history`, `source_change`), after the control-DB lease `claim` bumps `write_fences.generation` for the chat in the owner's tenant and returns it. If the tenant is unreachable, it answers 503, and the lease expires and is retried. `suggest` and `refine` jobs write no tenant rows and take no fence.
 2. **Commit request:** `POST /internal/v2/jobs/{id}/commit`, with a 4 MiB body limit. A history job commits once per window.
    - **Body:** `{ extractionKey, resultDigest, windowRef, sourceMessages, memories, citations, supersessions, invalidations, calendar, replyability, suggestions, usage, progress? }`
    - **Content:** derived text only. Each section has the bounds from the legacy `contracts/src/memory.ts` candidate shape, scaled to many memories: content ≤ 8 KiB per memory, at most 100 citations per memory and at most 32 calendar entries.
-3. **Commit plan:** `commit-plan.ts` is pure and turns the results into one statement list. It starts with the `commit_guard` insert at the claimed generation, then the `processing_receipts` insert, then the rows, then the outbox rows.
-4. **Apply** in target §5.4 order: mark `tenant_outbox_pending`, run the tenant batch, run the control batch (cache effects, usage ledger, progress and `complete` or `checkpoint`), then clear the mark and enqueue `apply_outbox`.
-5. **Replay:** a replayed commit finds the receipt. With the same `resultDigest` it returns `duplicate` and still applies the control batch idempotently. With a different digest it returns `conflict` and logs it. This closes the gap left by a crash between the two batches.
+3. **Commit plan:** `commit-plan.ts` is pure and turns the results into one statement list. It starts with the `commit_guard` insert at the claimed generation, then the `processing_receipts` insert, then the rows, then the outbox rows, and ends by deleting the guard row. The API recognises a guard abort structurally (`SQLITE_CONSTRAINT_TRIGGER`, or `SQLITE_CONSTRAINT` with the guard's RAISE message over Hrana) and answers `stale_fence`.
+4. **Apply** in target §5.4 order: increment `tenant_outbox_pending.pending_seq`, run the tenant batch, then run the control batch: cache effects, `replyable_targets`, the `chat_progress` watermark, usage keyed by (job, attempt, task), progress, `complete` or `checkpoint`, and the `apply_outbox` enqueue (at most one queued per tenant). `apply_outbox` clears the mark (P3-06).
+5. **Replay:** the receipt is authoritative. A commit whose extraction key already has a receipt returns `already_committed`, whatever its digest (a retried LLM call can give different output). The API then records the attempt's usage, completes or checkpoints the job, and drops the rest of the new results. Suggestions dropped this way regenerate on a read miss. This closes the gap left by a crash between the two batches.
 6. Store source message identity, revision and digest only (target §5.2). The live/history overlap is de-duplicated by `(chat_key, source_message_id, revision)` (ingest.md I04).
 
 Acceptance:
 
 - **db tier:**
   - a stale-fence batch rolls back entirely
-  - replay with the same digest is a no-op
-  - replay with another digest is a `conflict`
+  - a replay with the same or a different digest returns `already_committed` and changes no tenant row
   - the state "tenant batch applied, control batch missing" is repaired by the replay
-- **e2e:** 2,000 windows from 20 tenants, with `kill -9` of the API and of workers at random points. Every window is committed exactly once (receipt count), and every job ends `succeeded`.
+- **e2e:** 100 windows from 5 tenants with seeded kills. **scenario:** 2,000 windows from 20 tenants, with seeded `kill -9` of the API and of workers, and a fake LLM that returns different output on every call. In both, every window is committed exactly once (receipt count) and every job ends `succeeded`.
 
 Commit: `Commit worker results with fences and receipts`
 
@@ -1039,7 +1082,7 @@ Steps:
    1. embeds the window text
    2. calls `memory-context` (P3-02) for the top-k prior memories
    3. calls `extract_window` once
-2. **Output:** 0..`MAX_MEMORIES_PER_WINDOW` memories. Each has content, `sourceRefIds`, `supersedesIds` (only ids from the given context), calendar entries and, from P3-04, speaker and subject refs.
+2. **Output:** 0..`MAX_MEMORIES_PER_WINDOW` memories. Each has content, `sourceMessageIds` (citations), `supersedesIds` (only ids from the given context), calendar entries and, from P3-04, speaker and subject refs.
 3. **Validation:** port `legacy/packages/memory/src/validate.ts`, generalised from one candidate to many and checked per memory:
    - citations are admitted, in the same chat, and at least one primary citation is inside the memory's time range
    - supersessions are admitted and in the same chat
@@ -1051,6 +1094,7 @@ Steps:
    - **Invalid memory:** dropped. Its reason is counted in the job's `result_summary`, the commit `usage` and a metric. It is never silent (AP-04).
    - **Invalid whole output:** the window fails as retryable, up to `max_attempts = 2`.
 5. **Extraction key:** `digest("extraction.v1", { chatKey, windowDigest, model, promptRev })`.
+   - Until P2-11 lands, media messages carry no text; count them as `mediaSkipped` in the job summary, so coverage shows them.
 6. Write the first `extract_window` prompt, record its eval baseline and set its thresholds.
 
 Acceptance:
@@ -1067,13 +1111,15 @@ Files: `packages/suggest/src/replyability.ts`, `packages/llm/prompts/classify_re
 
 Steps:
 
-1. **One call per window:** a single `classify_replyability` call covers every incoming message in the window, with the window as context. It returns `[{ sourceRefId, replyable }]`, and ids must be incoming messages from the window.
-2. **Write:** commits insert only `replyable = true` rows (insert or ignore), so a flag never returns to false (C47). Replies are explicit connector reply links, never inferred.
-3. **Evals:** add at least 30 cases per language, plus graders. Record the baseline against the legacy one-message prompt `replyability-v1` (`legacy/packages/suggest/src/openai-replyability.ts`).
+1. **One call per window:** a single `classify_replyability` call covers every incoming message in the window, with the window as context. It returns `[{ sourceMessageId, replyable }]`, and ids must be incoming messages from the window.
+2. **Write:** the commit's control batch inserts a `replyable_targets` row (insert or ignore) for each replyable target and advances `chat_progress`, so a flag never returns to false (C47). Replies are explicit connector reply links, never inferred.
+3. **List:** `GET /v2/groups/{groupId}/replyable?chatKey=&from=&to=&cursor=` returns the chat's target keys in a half-open time range with a stable cursor, plus the `chat_progress` watermark, so the app can tell "not processed yet" from "no reply needed" ([suggest.md](../requirements/suggest.md) S01, S11, S12). Membership plus assignment of the chat authorizes it.
+4. **Evals:** add at least 30 cases per language, plus graders. Record the baseline against the legacy one-message prompt `replyability-v1` (`legacy/packages/suggest/src/openai-replyability.ts`).
 
 Acceptance:
 
 - **unit:** foreign ids are rejected, and a true flag survives a later false.
+- **route tests:** listing pagination, the watermark, and 403 for a non-member or an unassigned chat.
 - **evals:** meet the thresholds.
 - **cost:** LLM calls per 1,000 messages fall at least tenfold against one call per message (fake transport counts).
 
@@ -1091,11 +1137,12 @@ Steps:
      - `head_conflict`, `parent_deleted` and `source_time_conflict`
      - the affected refs: every part for `delete_message`, otherwise the prior part head
    - Invalidate every memory that cites them with reason `source_deleted`, and write outbox rows. Nothing is regenerated (C06).
+   - Write a `deleted` tombstone in `source_messages` even if the message was never committed. A trigger on `memory_citations` aborts any later commit batch that cites a deleted or older revision, so a window extracted before the delete fails and is retried without it.
 3. **Edits:** run as the worker kind `source_change`.
    1. The device streams the window containing the new revision.
-   2. The worker invalidates memories citing the old revision (`source_edited`) and re-extracts the window with P2-05.
+   2. The worker re-extracts the window with P2-05. The commit plan computes the invalidations in SQL (`INSERT INTO memory_invalidations SELECT … FROM memory_citations WHERE` the cited revision is older), because the worker cannot read the tenant DB.
    3. It commits the invalidations, the new memories, the supersession links and the outbox rows in one batch (C51).
-4. Add `source_delete` to target §3 and to `kinds.ts`.
+4. Add `source_delete` to `kinds.ts`; target §3 already lists it.
 
 Acceptance:
 
@@ -1103,7 +1150,8 @@ Acceptance:
 - **e2e:**
   - Editing one message out of 500 regenerates only the memories of its window.
   - A delete changes no other memory.
-  - Both changes produce outbox rows, and P3-06 consumes them.
+  - Both changes produce outbox rows.
+  - A delete that lands between a window's extraction and its commit makes that commit fail and the retry omit the deleted message.
 
 Commit: `Apply source edits and deletes`
 
@@ -1113,23 +1161,23 @@ Files: `apps/api/src/routes/history.ts`, `packages/jobs/src/assignment-order.ts`
 
 Steps:
 
-1. **Start a run:** `POST /v2/chats/{chatKey}/history-runs` takes a device-planned run of window descriptors (M3), at most a 10-minute or token budget per job (target §4.4). It enqueues one `history` job per run.
+1. **Start a run:** `POST /v2/chats/{chatKey}/history-runs` takes a device-planned run of window descriptors (M3), creates a `history_runs` row (from the P1-02 baseline), and splits the windows into `history` jobs of at most a 10-minute or token budget each (target §4.4).
 2. **Assignment order:** this is the order the machine manager uses.
    - **By kind:** priority `window` < `refine` < `suggest` < `source_change` < `history`.
    - **Across tenants:** within `history`, round-robin by the tenant with the fewest running worker jobs, capped at `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`.
    - **Queue limit:** `MAX_QUEUED_JOBS` applies (target §4.5).
-3. **Checkpoint:** a history job checkpoints after each committed window by updating `progress { windowsTotal, windowsCommitted, messagesProcessed, lastWindowRef }`. A retry resumes after `lastWindowRef`.
+3. **Checkpoint and yield:** a history job checkpoints after each committed window (`checkpoint`, updating `progress { windowsTotal, windowsCommitted, messagesProcessed, lastWindowRef }` and `history_runs.windows_committed`). A retry resumes after `lastWindowRef`. When its heartbeat answers `yield`, the job finishes the current window, checkpoints, ends and is requeued, so a waiting live window for the same chat runs next (ingest.md I08).
 4. **Status:** `GET /v2/chats/{chatKey}/history` reports:
    - coverage: `discovered` and `fetched` from the device, `processed`, `failed` and `unavailable` from the server ([history-import.md](../requirements/history-import.md))
    - cost so far
    - queue position
-5. **Control:** `POST /v2/history-runs/{id}/{pause|resume|cancel}`. Pause stops assignment of new jobs, and a running job finishes its current window.
+5. **Control:** `POST /v2/history-runs/{id}/{pause|resume|cancel}` changes `history_runs.state`. The machine manager assigns no job of a paused or cancelled run; a running job finishes its current window, then ends; cancel also cancels the run's queued jobs.
 
 Acceptance:
 
 - **db tier:** assignment order, round-robin fairness and the per-tenant cap.
 - **e2e:**
-  - A 20,000-message import resumes after `kill -9` of its worker from the last committed window.
+  - A 2,000-message import (20,000 in the `scenario` tier) resumes after `kill -9` of its worker from the last committed window.
   - A live window enqueued mid-import is assigned before the next history job.
   - Pause, resume and cancel behave as specified.
 
@@ -1137,7 +1185,7 @@ Commit: `Schedule history imports fairly with checkpoints`
 
 ### P2-09 Load test and cost model
 
-Files: `tests/support/synthetic-history.ts`, `tests/ingest/history-import.e2e.test.ts`, `scripts/scenario-ingest.ts`, `docs/research/<timestamp>.ingest-cost-model.md`.
+Files: `tests/support/synthetic-history.ts`, `tests/ingest/history-import.scenario.test.ts`, `scripts/scenario-ingest.ts`, `docs/research/<timestamp>.ingest-cost-model.md`.
 
 Steps:
 
@@ -1145,9 +1193,9 @@ Steps:
    - chats with 2–50 participants
    - English, Chinese, Malay and code-switched text
    - replies, edits, deletes, media placeholders and timezone shifts
-2. **Phase exit scenario (e2e):**
+2. **Phase exit scenario (`scenario` tier):**
    - 50,000 messages through fake source, fake Fly and fake LLM
-   - random `kill -9` of workers and the API
+   - seeded `kill -9` of workers and the API, and a nondeterministic fake LLM
    - asserts that no cap is hit, every window is committed exactly once, and every machine was recreated before each job
 3. **Scale runs (outside `ci`):** `bun scripts/scenario-ingest.ts --messages 100000` and then `--messages 1000000`, the milestones in history-import.md. Record wall time, peak memory, and control-DB and tenant-DB round trips.
 4. **Live sample (paid, C92):** 200 windows through the real LLM. Write the cost model as a research note: LLM calls, tokens, cost, API calls, machine-seconds and Turso round trips per 1,000 messages.
@@ -1165,6 +1213,24 @@ Blocked: the owner deferred container work on 2026-10-09.
 
 Scope: an `ingest-worker` target in the root Dockerfile from P1-12, with the same pinning and a non-root user. It writes only to `SCRATCH_DIR`.
 
+### P2-11 Media normalization
+
+Files: `packages/contracts/src/ws/job-stream.ts`, `apps/ingest-worker/src/pipeline/media.ts`.
+
+Steps:
+
+1. **Frames:** `attachment_begin { eventId, mime, bytes, digest }`, then binary chunks of at most `MAX_FRAME_BYTES`, then `attachment_end`. No base64 ([ingest.md](../requirements/ingest.md), wire flow). Attachments count toward `WINDOW_BUFFER_BYTES`; an attachment too large to fit is skipped and counted, never truncated.
+2. **Normalize:** the worker writes attachment bytes only to `SCRATCH_DIR` (cleared at exit, C103). Audio goes to `transcribe`, images to `describe_media` (P1-09); other types are counted as skipped.
+3. The derived text joins extraction as quoted data attached to its message. Nothing raw is committed.
+4. The device side streams attachments in M3.
+
+Acceptance:
+
+- **unit:** frame validation, size caps and the digest check.
+- **e2e with fake transcription:** an audio message's derived text appears in a memory citing that message, a skipped attachment is counted in the summary, and scratch is empty after exit.
+
+Commit: `Normalize media into text inside the worker`
+
 ---
 
 ## Phase 3: retrieval and suggestions
@@ -1177,31 +1243,29 @@ Exit:
 
 Rules for every Phase 3 card: the Phase 1 card rules apply. Legacy retrieval and cache code is a reference for rules only. Its shapes are replaced: sequential reads, an 8-memory cap, refusal on deadline, and an actor in the cache key.
 
-### P3-01 Vectors and FTS in tenant-db
+### P3-01 Memory vectors in tenant-db
 
 Files: `packages/tenant-db/src/{migrations/0002-memory-index.ts,queries/memory-index.ts}`, `packages/memory/src/commit-plan.ts`, `apps/api/src/jobs/embed-backfill.ts`, `packages/jobs/src/kinds.ts`.
 
 Steps:
 
-1. Write expand-only migration `0002`:
-   - `memory_vectors(memory_id PRIMARY KEY, model, dims, embedding F32_BLOB(1536))`, with `CREATE INDEX memory_vectors_ann ON memory_vectors(libsql_vector_idx(embedding))`
-   - `memory_fts`, an FTS5 table over memory content with `tokenize = 'trigram'`, keyed by memory id
+1. Write expand-only migration `0002` with `memory_vectors(memory_id PRIMARY KEY, model, dims, embedding F32_BLOB(EMBEDDING_DIMS))` and `CREATE INDEX memory_vectors_ann ON memory_vectors(libsql_vector_idx(embedding, 'compress_neighbors=float8', 'max_neighbors=32'))`. The default index settings cost about 0.7 MB per 1,536-dimension memory ([Turso vectors](https://docs.turso.tech/features/ai-and-embeddings)). `EMBEDDING_DIMS` is 512 and is a parameter, so tests use small vectors. Full-text search is P3-05b.
 
-   The embedding model comes from the `embed` task in the llm registry: `text-embedding-3-small`, 1,536 dimensions, as in the legacy probe `legacy/tests/integration/openai-embeddings-synthetic.ts`.
+   The embedding model comes from the `embed` task in the llm registry: `text-embedding-3-small` with `dimensions: 512`.
 
-2. **Commit:** the worker embeds each new memory through `llm` `embed` and includes the vectors in `commit`. The commit planner adds the `memory_vectors` and `memory_fts` rows to the same tenant batch. Memories are immutable, so index rows never change; search filters through `memory_active`.
-3. **Backfill:** `embed_backfill` is a new control kind. It pages a tenant's memories without vectors for the current model, embeds them in batches of 100, and writes one batch per page. The same job re-embeds after a model change ([ai-provider.md](../requirements/ai-provider.md): reindex separately). Add the kind to target §3 and `kinds.ts`.
+2. **Commit:** the worker embeds each new memory through `llm` `embed` and includes the vectors in `commit`. The commit planner adds the `memory_vectors` rows to the same tenant batch. Memories are immutable, so index rows never change; search filters through `memory_active`.
+3. **Backfill:** `embed_backfill` is a new control kind. It pages a tenant's memories without vectors for the current model, embeds them in batches of 100, and writes one batch per page. The same job re-embeds after a model change ([ai-provider.md](../requirements/ai-provider.md): reindex separately). Add the kind to `kinds.ts`; target §3 already lists it.
 
 Acceptance:
 
 - **db tier:**
   - `vector_top_k` returns the nearest neighbours on a local libSQL file
-  - FTS finds English, Malay and Chinese substrings of three or more characters
+  - on 5,000 synthetic memories, recall@10 against exact `vector_distance_cos` is at least 0.9; record it and the bytes per memory in the ledger
   - a batch rolls back both the index rows and the memory when the commit guard fails
 - **e2e:** a backfill over 10 tenants with 1,000 memories each resumes after `kill -9` and embeds each memory exactly once (fake `embed` transport that counts calls).
-- **live:** `tests/tenant-db/vectors.live.test.ts` repeats the `vector_top_k` and FTS checks on one hosted Turso database (C71/C80).
+- **live:** `tests/tenant-db/vectors.live.test.ts` repeats the `vector_top_k` check on one hosted Turso database (C71/C80).
 
-Commit: `Index memories with vectors and full-text search`
+Commit: `Index memories with vectors`
 
 ### P3-02 Owner search and memory context
 
@@ -1209,24 +1273,22 @@ Files: `packages/memory/src/search-owner.ts`, `apps/api/src/routes/internal/memo
 
 Steps:
 
-1. `searchOwnerMemories(db, { chatKeys, vector, text, k })` is one SQL statement. It runs as follows:
-   1. Candidates are the `vector_top_k` neighbours (4k) and the FTS matches (4k).
-   2. Join `memory_active`, filter to `chatKeys`, and rank by reciprocal-rank fusion.
+1. `searchOwnerMemories(db, { chatKeys, vector, text?, k })` is one SQL statement. `text` comes only from a query the user typed (P3-05); worker calls pass the vector only (target §4.1 step 6). It runs as follows:
+   1. Candidates: when the given chats have at most `EXACT_SEARCH_MAX_ROWS` active memories, an exact `vector_distance_cos` scan over them; otherwise the `vector_top_k` neighbours (8k). With `text`, add the FTS matches (P3-05b).
+   2. Join `memory_active`, filter to `chatKeys`, and rank (reciprocal-rank fusion when both signals exist).
    3. Return the top `k` with their citations.
 
-   Text shorter than 3 characters skips FTS.
-
-2. `POST /internal/v2/jobs/{id}/memory-context` (private listener) authenticates the job capability and searches the owner's tenant for the job's chat. It returns the top `k` (`MEMORY_CONTEXT_K` in `limits.ts`) with coverage. This is the target §4.1 step 6 call.
+2. `POST /internal/v2/jobs/{id}/memory-context` (private listener) takes `{ vector }`, authenticates the job capability and searches the owner's tenant for the job's chat. Its request schema has no text field. It returns the top `k` (`MEMORY_CONTEXT_K` in `limits.ts`) with coverage. This is the target §4.1 step 6 call.
 3. The response carries memory text as quoted data together with `speaker_ref`, `subject_ref` and the source time range.
 
 Acceptance:
 
 - **db tier:**
-  - ranking fuses both signals: a pure lexical match and a pure semantic match both appear
+  - with text, ranking fuses both signals: a pure lexical match and a pure semantic match both appear; without text, results are pure vector ranking
   - invalidated and superseded memories never appear
   - only the given chats are searched
 - **route tests:** a bad or expired capability gets 401, a capability for another job's tenant gets 403, and a capability for a `lost` lease is rejected.
-- **e2e:** for one tenant with 10,000 memories, p95 is under 100 ms on a local file. Record the measurement in the ledger.
+- **e2e:** for one tenant with 10,000 memories, record p50 and p95 on a local file in the ledger. This is a measurement, not a gate.
 
 Commit: `Search owner memories for job context`
 
@@ -1248,8 +1310,8 @@ Steps:
    - It runs `searchOwnerMemories` per owner through `TenantPool` read clients, at most 16 at once (`GROUP_SEARCH_CONCURRENCY`), each under a 300 ms deadline (`GROUP_SEARCH_TENANT_TIMEOUT_MS`), all inside the caller's deadline.
    - It merges by score and returns `{ hits, coverage: { owners, ownersSearched, timedOut, truncated } }`.
    - A timed-out or failed owner is logged and counted in coverage. It is never a refusal and never a thrown result ([tenancy-and-groups.md](../requirements/tenancy-and-groups.md), bounded retrieval).
-3. Re-check access: after the fan-out, compare `groups.access_epoch` with the value read at the start. If it changed, drop all hits and return `{ kind: "access_changed" }` so the job retries. Never return hits authorized by an old epoch.
-4. `POST /internal/v2/jobs/{id}/group-search` authenticates the capability and runs the search for the job's group.
+3. Re-check access: after the fan-out, compare `groups.access_epoch` with the value read at the start. If it changed, drop all hits and return `{ kind: "access_changed" }` so the job retries. Never return hits authorized by an old epoch. A successful response carries the epoch it was authorized under, for P3-06.
+4. `POST /internal/v2/jobs/{id}/group-search` takes `{ vector }` (no text), authenticates the capability and runs the search for the job's group.
 5. Another member's raw chat is never a context-tool input. The search reads memories only.
 
 Acceptance:
@@ -1257,10 +1319,11 @@ Acceptance:
 - **db tier:**
   - each eligibility rule
   - an unassigned chat's memories are absent even when the owner is a member
-- **e2e `tests/memory/group-search.e2e.test.ts`:**
-  - 50 file tenants with 200 memories each, 10 of them made slow (500 ms) through an injected provider
+- **scenario `tests/memory/group-search.scenario.test.ts`** (a 5-tenant version runs in `e2e`):
+  - 50 file tenants with 200 memories each, 10 of them made slow (500 ms) through an injected asynchronous provider (file clients are synchronous, so only the injected delay exercises the timeout)
   - the search returns within 2 seconds, with `timedOut = 10` and hits from the other 40
-  - removing an assignment mid-search yields `access_changed`
+  - removing an assignment mid-search yields `access_changed`, because unassignment increments `access_epoch` (P1-04)
+- The live tier records real fan-out latency against hosted tenants once P1-06 can create them.
 
 Commit: `Search group memories with bounded fan-out and coverage`
 
@@ -1294,7 +1357,7 @@ Steps:
 3. **Group browsing:** `GET /v2/groups/{groupId}/assignments/{assignmentId}/memories?cursor=` returns one assignment's memories per page, authorized by membership and assignment (C17).
    - The cursor binds `access_epoch`. A changed epoch returns `access_changed`, and the client restarts.
    - Citations carry source message ids and times only. Raw text stays on the owner's device ([memories-and-retention.md](../requirements/memories-and-retention.md), citation drilldown).
-4. The browsing screens are in M2e.
+4. The browsing screens are in M2e. Text search is P3-05b.
 
 Acceptance:
 
@@ -1302,6 +1365,22 @@ Acceptance:
 - **e2e:** a member browses all 200 memories of another member's assigned chat in pages of 50, and sees one superseded memory linked to its replacement.
 
 Commit: `Share group memories in suggestions and let members browse them`
+
+### P3-05b Memory text search
+
+Blocked on Q57 (what a 1–2 character Chinese query should match).
+
+Steps:
+
+1. Add `memory_fts` to tenant-db, maintained in the commit batch, with the tokenization Q57 selects. The recommended option is FTS5 `unicode61` with `remove_diacritics 2`, plus write-time Chinese unigram and bigram tokens, so 1–2 character queries hit the index.
+2. `GET /v2/memories/search?q=&chatKey=` runs `searchOwnerMemories` with the typed text and its embedding (computed by the API through `llm` `embed`; the query is user input, not message content).
+3. The search screen is in M2e.
+
+Acceptance:
+
+- **db tier:** English, Malay (diacritics) and Chinese queries of 1, 2 and 3+ characters find their memories, and no query scans more than its chat's rows.
+
+Commit: `Search memories by text`
 
 ### P3-06 Suggestion cache and outbox invalidation
 
@@ -1311,31 +1390,34 @@ Steps:
 
 1. **Target key:** `digest("suggestion_target.v1", { network, canonicalChatId, sourceMessageId })`. It has no actor or device, so every qualifying member shares one entry (C40, C42). The legacy key included the actor, and that is not carried over.
 2. **Generation inside jobs:**
-   - Window jobs generate the options for each newly replyable incoming target (P2-06).
-   - A `suggest` worker job regenerates a miss or a stale entry.
+   - Window jobs generate the options for each newly replyable incoming target, for the job's funding group only (P2-06). Other groups get theirs on a read miss.
+   - A `suggest` worker job regenerates a miss or a stale entry for one group. The requesting device streams the target and up to `SUGGEST_CONTEXT_MESSAGES` preceding messages, and the model can ask for more through context calls (P2-02).
    - Both use P3-05 context and one `generate_suggestion` call per target, which returns `SUGGESTION_OPTIONS` options (default 3, in `limits.ts` with a rationale; C104).
    - Each option is at most 4,000 characters (the legacy cap). Options must be distinct after case and whitespace folding. If fewer than `SUGGESTION_OPTIONS` valid options come back, store the valid ones in order and count the shortfall in the job summary and a metric; never pad. Zero valid options is `invalid_output`.
 3. **Commit:** results add control-DB effects to the job's `complete` batch:
-   - upsert `suggestion_cache` (group, target key, model and prompt revision, `access_epoch`, options, coverage), keeping the higher `generation`
+   - upsert `suggestion_cache` (group, target key, model and prompt revision, `access_epoch`, options, coverage, `generation` = the producing job id) as `INSERT … SELECT … WHERE` the group's `access_epoch` still equals the epoch the group search returned `AND NOT EXISTS` an `invalidated_memories` marker for any dependency; on conflict keep the larger `generation`
    - replace its `suggestion_dependencies` (owner tenant, chat key, memory id)
 4. **Read:** `GET /v2/groups/{groupId}/suggestions/{targetKey}` is one control-DB query, authorized by membership plus assignment of the target chat (C45). It returns one of:
    - `ready` with `options` (each `{ text }`, in order), `generatedAt` and coverage
    - `pending` with a job id: a miss or stale entry enqueues `suggest`, idempotent on (group, target, epoch, revisions)
-   - `not_replyable`
+   - `not_replyable`, when no `replyable_targets` row exists for the target and the chat's watermark covers it
+   - `not_processed`, when the watermark does not cover it yet
 5. **Invalidation (target §5.5):**
-   - The `apply_outbox` control job deletes cache rows whose dependencies match a superseded or invalidated memory. It deletes the outbox rows in the tenant, then clears `tenant_outbox_pending`.
+   - The `apply_outbox` control job reads `pending_seq`, deletes cache rows whose dependencies match a superseded or invalidated memory, writes `invalidated_memories` markers, deletes the outbox rows in the tenant, then runs `DELETE FROM tenant_outbox_pending WHERE tenant_id = ? AND pending_seq = :readSeq` and re-enqueues itself if outbox rows remain.
+   - `invalidated_memories` markers older than twice the longest lease are swept by the reaper.
    - Assignment and epoch effects already landed in P1-04.
    - The reaper re-enqueues `apply_outbox` for any tenant still marked pending.
 
 Acceptance:
 
 - **db tier:**
-  - higher generation wins
+  - the newer job's generation wins over an older one finishing later
+  - a commit whose search epoch is stale, or whose dependency was invalidated after the search, writes no cache row
   - a read with an old epoch is stale
   - a model or prompt revision change is a miss
   - two members of the same WhatsApp group chat, on different accounts, read the same row and the same options
   - a two-option result is stored without padding, and a zero-option result fails as `invalid_output`
-- **e2e `tests/api/suggestion-invalidation.e2e.test.ts`:**
+- **scenario `tests/api/suggestion-invalidation.scenario.test.ts`** (a 5-group version runs in `e2e`):
   - 50 groups share memories from one owner, and one memory is edited
   - only the cache rows citing that memory disappear, and every other row survives
   - after `kill -9` between the tenant batch and the control batch, the reaper finishes the invalidation
@@ -1349,12 +1431,12 @@ Files: `apps/api/src/routes/refine.ts`, `apps/ingest-worker/src/pipeline/refine.
 
 Steps:
 
-1. `POST /v2/suggestions/refine` with `{ groupId, targetKey, draftRevision, instruction }` enqueues a `refine` worker job and returns its id.
-   - The draft text and instruction are user content, so the device streams them to the job's worker over the job WebSocket (P2-03). The API never receives them.
+1. `POST /v2/suggestions/refine` with `{ groupId, targetKey, draftRevision }` enqueues a `refine` worker job and returns its id.
+   - The draft text and instruction are user content, so the device streams them to the job's worker in a `draft` frame (P2-02) over the job WebSocket (P2-03). The API never receives them.
 2. The worker builds context with P3-05, calls `refine_suggestion` and returns `{ draftRevision, text }` to the requesting device only, over the same socket.
    - Nothing is cached or committed except usage.
    - The common options are never replaced ([suggest.md](../requirements/suggest.md), composer refinement). The wand revises the composer draft, whichever option it started from.
-3. The device fills the composer only if the draft revision still matches. Sending stays explicit (C13).
+3. The device fills the composer only if the draft revision still matches. Sending stays explicit (C104).
 
 Acceptance:
 
@@ -1419,10 +1501,12 @@ Steps:
 
 1. **iOS:**
    - Add a Notification Service Extension target and an App Group shared with the app.
-   - The extension links the Go runtime xcframework and opens a copy of the connector DB in the App Group container. It decrypts one synthetic WhatsApp-style event and rewrites the notification text.
-   - Measure on a physical iPhone: peak resident memory against the extension limit (none is recorded in the repo yet), cold-start time against the roughly 30-second budget, and binary size. The device slice is currently 93 MB.
+   - First establish what the source push carries: does WhatsApp's push to a registered companion include ciphertext the extension can decrypt, or must the extension open a connection to fetch the message?
+   - The extension links the Go runtime and opens the real connector store in the App Group container, not a copy: decrypting advances ratchet state, so a copy diverges.
+   - Measure on a physical iPhone: peak resident memory against the extension limit (about 24 MB is commonly reported; none is recorded in the repo), time against the roughly 30-second budget, and binary size (the device slice is 93 MB).
+   - Show that the app and extension release SQLite locks in the App Group before suspension (avoiding `0xdead10cc` terminations).
    - If it does not fit, measure a slim build that links only the decrypt path.
-2. **Android:** an FCM high-priority data message starts a `remoteMessaging` foreground service that opens the connector and posts a notification. Measure time to notification with the app in the background, after a swipe-away, and after a reboot.
+2. **Android:** an FCM high-priority data message starts work that opens the connector and posts a notification. Compare a `remoteMessaging` foreground service, a `shortService` foreground service and expedited WorkManager, including the Play Console declaration each needs. Measure time to notification with the app in the background, after a swipe-away and after a reboot.
 3. **Output:** a dated research note with the measurements and a go/no-go for target §10, plus the fallback design if the answer is no-go.
 
 Commit: `Measure background notification feasibility`
@@ -1434,28 +1518,24 @@ Files: `CR/go/readmodel/*.go`, `CR/go/localmatrix/upgrades/017-read-model.sql`, 
 Steps:
 
 1. **Upgrade 017:**
-   - Add FTS5 tables over `local_event.text`: one `unicode61` table and one `trigram` table, both maintained in the same writes as `local_event`.
-   - Build with the `sqlite_fts5` tag for `mattn/go-sqlite3`.
-   - Backfill existing rows in batches.
+   - Add the read-model indexes the calls below need. Message text search is M1b.
 2. **Reader pool:**
    - Open a second `*sql.DB` read-only (`mode=ro`, WAL) with up to 4 connections. The writer stays at 1 (`mobile/runtime.go`).
    - Reads stop holding `runtime.mu`. They take it only to snapshot the connection and generation, then read through the pool.
 3. **Calls** (target §10), all paginated by cursor:
    - `listChats({ cursor, limit })`
    - `readTimeline({ chatKey, beforeSeq, limit })`, using `local_event_chat_sequence`
-   - `searchMessages({ query, chatKey?, cursor })`: unicode61 first, then trigram for queries of three or more characters
    - `getProfiles({ refs })`
 4. **Change events:** extend `LocalChangeSink` to emit `{ network, connectionId, generation, chatKeys, maxSequence }`, coalesced per chat. Today it sends only `(network, connectionId, generation)`.
 5. **One schema:**
    - The native boundary schemas live as ArkType in `contracts/src/native/`.
    - `scripts/gen-native.ts` generates the Go structs and a Go dispatcher `Call(method, json) (string, error)`, and a typed TS client.
    - Swift and Kotlin each expose one `call(method, json)` instead of the current 26 hand-written methods.
-   - Move the four read calls now. The other methods move in M3 and M2c, then the old ones are deleted.
+   - Move the three read calls now. The other methods move in M3 and M2c, then the old ones are deleted.
 
 Acceptance:
 
 - **Go tests:**
-  - FTS finds English, Malay and Chinese text, including 3-character Chinese substrings
   - readers do not block while a send or upload holds `runtime.mu`
   - change events carry the right `chatKeys`
 - **Go benchmark on 100,000 events:** `listChats` p95 under 50 ms and `readTimeline` p95 under 30 ms on the host. Record the numbers in the ledger.
@@ -1463,6 +1543,22 @@ Acceptance:
 - `bun run typecheck:mobile` and `build-mobile.sh` pass.
 
 Commit: `Add the native read model and generated bridge`
+
+### M1b Device message search
+
+Blocked on Q57.
+
+Files: `CR/go/localmatrix/upgrades/018-message-search.sql`, `CR/go/readmodel/search.go`, `CR/scripts/build-mobile.sh`.
+
+Steps:
+
+1. Add FTS5 over `local_event.text` with the tokenization Q57 selects (the recommendation matches P3-05b), maintained in the same writes as `local_event`, and backfill existing rows in batches.
+2. Build with the `sqlite_fts5` tag for `mattn/go-sqlite3`, in `go test` and in `gomobile bind` (`build-mobile.sh`).
+3. Add `searchMessages({ query, chatKey?, cursor })` to the generated bridge, and the search screen (`messenger/src/features/search/**`) on it.
+
+Acceptance: Go tests find English, Malay and Chinese text with 1, 2 and 3+ character queries, within one chat and across chats.
+
+Commit: `Search device messages`
 
 ### M2a App shell, local DB and API client
 
@@ -1490,23 +1586,22 @@ Acceptance:
 
 Commit: `Rebuild the app shell, local database and API client`
 
-### M2b Chats, timeline and search
+### M2b Chats and timeline
 
-Files: `messenger/src/features/{chats,conversation,search}/**`.
+Files: `messenger/src/features/{chats,conversation}/**`.
 
 Steps:
 
 1. **Screens:**
    - The chat list uses `listChats` with FlashList.
    - The timeline uses `readTimeline` with an inverted FlashList.
-   - Search uses `searchMessages`.
-   - All read through the M1 calls.
+   - Both read through the M1 calls. The search screen arrives with M1b.
 2. **Refresh:** M1 change events invalidate the matching TanStack Query keys `(connection, generation, chatKey)`. There are no timers and no "refresh" buttons.
 3. **Remove sampling (AP-22):** delete the sampling code (`ACCOUNTS_PER_WINDOW`, `EVENTS_PER_ACCOUNT`, `refreshSample`, `loadOlderSamples`, `data/recent-chats.ts`) and the "Account window", "Account page depth" and "Refresh sample" UI.
 
 Acceptance:
 
-- **component tests with the fake native module:** pagination, change-event invalidation and an empty search.
+- **component tests with the fake native module:** pagination and change-event invalidation.
 - **Simulator check:** 100,000 local events scroll without dropped pages (FlashList blank-area metric recorded).
 - `grep -rn "Refresh sample\|account window\|page depth" messenger/src` is empty.
 
@@ -1521,7 +1616,7 @@ Steps:
 1. **Drafts:**
    - One draft per (owner, chat) across group views (C56), persisted through `src/db/`.
    - Explicit send through the native send call, with a stable command id and send states (messenger.md U05).
-2. **Replies:** actual replies to a message come from explicit connector reply links (C47) and are shown before any suggestions (C24). This card lays out the slot, sized for `SUGGESTION_OPTIONS` single-line previews; M2e fills it.
+2. **Replies:** actual replies to a message come from explicit connector reply links (C47) and are shown before any suggestions (C24). This card lays out the slot, sized for `SUGGESTION_OPTIONS` (from `@telephone/contracts/limits`) single-line previews, and reserves it for every target in the P2-06 replyable listing; M2e fills it.
 3. **Bridge:** move the send and reply methods to the generated bridge and delete their hand-written versions.
 
 Acceptance:
@@ -1559,10 +1654,10 @@ Files: `messenger/src/features/{suggestions,memories}/**`.
 Steps:
 
 1. **Suggestions:** the suggestion slot reads `GET /v2/groups/{g}/suggestions/{target}` (P3-06) and shows each option as a single-line preview (C104).
-   - `pending` opens the job stream so the sync service can serve context, then refetches when the job completes.
+   - `pending` asks the sync service (M3) through the bridge to serve the job's stream, then refetches when the sync service reports the job done. The UI holds no streaming logic.
    - Tapping an option fills the composer with its full text, and sending stays explicit (C104). Fewer options than `SUGGESTION_OPTIONS` keep the slot's size.
 2. **Refine:** the magic wand starts P3-07 and fills the composer only if the draft revision still matches.
-3. **Memory browser:** shows owner and group memories (P3-05). Superseded memories are struck through and link to their replacement; invalidated ones show their reasons (C31).
+3. **Memory browser:** shows owner and group memories and owner memory search (P3-05). Superseded memories are struck through and link to their replacement; invalidated ones show their reasons (C31).
 
 Acceptance:
 
@@ -1572,12 +1667,12 @@ Commit: `Show suggestions, refinement and memory history`
 
 ### M3 Go sync service
 
-Files: `CR/go/sync/*.go`, `CR/go/localmatrix/upgrades/018-sync-queue.sql`, `packages/contracts/src/native/sync.ts`.
+Files: `CR/go/sync/*.go`, `CR/go/localmatrix/upgrades/019-sync-queue.sql`, `packages/contracts/src/native/sync.ts`.
 
 Steps:
 
-1. **Durable queue:** upgrade 018 adds `sync_queue(id, kind, chat_key, idempotency_key UNIQUE, state, attempts, next_attempt_at, payload)`. The payload holds descriptors only, never message text.
-2. **Session:** the RN app passes the session token to Go through `setSession` at start and on refresh. Go keeps it in memory only.
+1. **Durable queue:** upgrade 019 adds `sync_queue(id, kind, chat_key, idempotency_key UNIQUE, state, attempts, next_attempt_at, payload)`. The payload holds descriptors only, never message text.
+2. **Session:** the session token lives in the platform keychain with `AfterFirstUnlockThisDeviceOnly` (SecureStore today). Background entry points (BGAppRefresh, the FCM-started service, WorkManager) run without React Native, so the native layer reads the token and passes it to Go. Go keeps it in memory only.
 3. **Upload lock:** acquire, renew and release per chat through P1-08, with one holder per chat across the user's devices (C53).
 4. **Window planner:**
    - Live windows flush after `LIVE_WINDOW_QUIET_MS` of quiet or `LIVE_WINDOW_MAX_MESSAGES`.
@@ -1586,7 +1681,7 @@ Steps:
    - The planner reuses `localmatrix/upload_window.go` reads.
 5. **Job streaming:**
    - Enqueue the job, open `/v2/jobs/{id}/stream` (P2-03), honouring `worker_starting` retries.
-   - Stream the window and answer `context_call` frames from the local DB within the budgets.
+   - Stream the window, including attachments (P2-11), and answer `context_call` frames from the local DB within the budgets.
    - Record `done`.
 6. **Source changes:** edits and deletes seen by the connectors (`local_message_removal`, new revisions) enqueue P2-07 changes.
 7. **History coverage:** report `discovered` and `fetched` counts to P2-08.

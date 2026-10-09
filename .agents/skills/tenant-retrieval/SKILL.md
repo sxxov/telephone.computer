@@ -3,13 +3,13 @@ name: tenant-retrieval
 description: "Work on Kysely/Turso migrations, tenant vectors, and authorized group memory retrieval."
 ---
 
-> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, pool-exhaustion errors, tickets, scratch volumes or leases, volume destruction, continuations or sagas describes `legacy/`, and so does any rule that refuses to queue.
 
 # tenant retrieval
 
 Read [docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md](../../../docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md) and current decisions before work.
 
-1. Use the selected Turso engine and proven Kysely dialect. Remote transaction/vector tests are required; plain local SQLite is not equivalent evidence.
+1. Use the selected Turso engine and proven Kysely dialect. Local-file db-tier tests are CI evidence. Claims about hosted Turso behaviour need a live-tier test against a hosted database; the two are not interchangeable.
 
 2. Keep vectors in the owner DB. Fan out only to current authorized members and eligible assigned-chat memories with bounded concurrency.
 

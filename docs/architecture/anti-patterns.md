@@ -11,7 +11,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 - **Seen:** `legacy/packages/control/src/ingest-reservations.ts`. The `#owners`, `#starting` and `#expiryTimers` maps decided who held a reservation. A reservation missing from this process's map was refused, and every boot quarantined every active reservation in the database. Separately, `groups.ts` serialized all group writes through one in-process promise chain.
 - **Rule:** the database row is the authority, read and changed inside the transaction that acts on it. In-memory structures are caches that may vanish at any time. The system must behave identically with 2 API replicas and after `kill -9`.
 - **Instead:** a `jobs` lease with a fence, a CAS `UPDATE … RETURNING`, unique and partial indexes, and the reaper.
-- **Enforced by:** the two-replica e2e test (P1-11). Lint `no-restricted-syntax` bans `setTimeout`/`setInterval` in `apps/**`, except in `apps/api/src/schedulers/**`. Review.
+- **Enforced by:** the two-replica e2e test (P1-11). Lint `no-restricted-syntax` bans `setTimeout`/`setInterval` in `apps/**`, except in `apps/*/src/schedulers/**`. Review.
 
 ### AP-02 Built but not wired
 
@@ -53,7 +53,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - Remote interactive transactions holding the tenant write lock across network round trips.
   - A tenant read inside a control transaction.
 - **Rule:** claim, then local work, then one atomic commit. Never await another service, the network or an LLM while a DB transaction is open. Write in batches, never row by row with `await` inside a loop.
-- **Enforced by:** review. The `platform` DB helpers expose `batch()`; interactive transactions are allowed only inside `control-db` query modules.
+- **Enforced by:** review. Query modules use single statements or `batch()`. Better Auth's adapter is the only interactive transaction (plan064 P1-02).
 
 ### AP-06 Re-proving the world
 
@@ -111,7 +111,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 - **Rule:**
   - Assert behaviour through public interfaces.
   - Shared builders live in `tests/support/`.
-  - Use temporary directories from `withTempDir()`.
+  - Use temporary directories from `testTmpRoot()` and `makeTempDir()` (`tests/support/tmp.ts`), and remove them when the test ends.
   - Tests are discovered by tier suffix (`.unit`, `.db`, `.e2e`, `.live` before `.test.ts`).
   - Live tests skip unless `TELEPHONE_LIVE_TESTS=1`.
 - **Enforced by:** lint `max-lines` for tests. `guard` checks tier suffixes, `/private/tmp` and the live-test gate.
@@ -120,7 +120,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 
 - **Seen:** 281 `"+": "reject"` schemas, with the app calling `.assert()` on server responses. Any new response field would break every installed app.
 - **Rule:** requests are strict; responses go through `parseResponse()` (target §8).
-- **Enforced by:** `guard` rejects `.assert(` on a value named `response`/`payload` in `messenger/src`. JSON Schema snapshots in CI.
+- **Enforced by:** `guard` rejects `.assert(` on a value named `response`/`payload` in `messenger/src` (plan064 P0-10). JSON Schema snapshots in CI (P0-05).
 
 ### AP-12 Hard-coded policy and network specifics
 
@@ -128,7 +128,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - The literal `'whatsapp'` inside authorization queries, even though Instagram and Messenger are core networks.
   - Inline TTLs (120 s), timeouts (30 s, 5 s) and caps.
   - A hostname regex that rejected regional Turso hosts.
-- **Rule:** limits live in one `limits.ts` per package as named constants, each with a one-line rationale. The network is the `Network` enum from contracts; queries never name a network.
+- **Rule:** limits live as named constants, each with a one-line rationale, in the `limits.ts` of the package or app that owns them (target §12). Limits the app must also know live in `packages/contracts/src/limits.ts`. Libraries receive operational limits as parameters. The network is the `Network` enum from contracts; queries never name a network.
 - **Enforced by:** review.
 
 ### AP-13 Hand-rolled infrastructure
@@ -148,7 +148,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   | Durable work | `packages/jobs` |
   | Deadlines | `AbortSignal.timeout` / `AbortSignal.any` |
   | Retries | `platform/retry` |
-  | Waiting | events and promises, never polling |
+  | Waiting | events and promises, never polling. Schedulers under `apps/*/src/schedulers/` may run periodic sweeps (reaper, control jobs, machine manager). A device waiting for a queued job retries with the server's `Retry-After` and bounded attempts (target §4.1 step 5) |
 
 - **Enforced by:** lint bans `fetch(` in `packages/{memory,suggest}` and in `apps/**` outside adapters. Review.
 
@@ -206,7 +206,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 
 - **Seen:** every tenant DB open made 2 Turso Platform API calls, minted a full-access token and ran about 10 schema-introspection queries. A suggestion read could do this 33 times.
 - **Rule:** only `TenantPool` opens tenant DBs. Handlers never call provider management APIs.
-- **Enforced by:** lint bans importing the Turso platform client outside `packages/tenant-db` and `apps/api/src/schedulers`.
+- **Enforced by:** lint bans importing `apps/api/src/adapters/turso-platform` anywhere except `apps/api/src/main.ts`, which injects it into `TenantPool` and the provisioning job (plan064 P1-06).
 
 ### AP-20 Exact version gates and frozen fingerprints
 

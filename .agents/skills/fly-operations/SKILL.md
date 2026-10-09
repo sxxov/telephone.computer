@@ -1,20 +1,16 @@
 ---
 name: fly-operations
-description: "Operate fixed Fly ingest pools, worker/volume replacement and content-free recovery evidence."
+description: "Run the worker machine pool on the Fly Machines API: assign by recreate, destroy, reconcile."
 ---
 
-> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, pool-exhaustion errors, tickets, scratch volumes or leases, volume destruction, continuations or sagas describes `legacy/`, and so does any rule that refuses to queue.
 
 # fly operations
 
-Read [requirements](../../../docs/requirements/ingest.md) and current decisions before work.
+Read [target](../../../docs/architecture/target.md) §4.1, §4.5, §5.1 (`worker_machines`) and §11, plus decisions C96 and C103.
 
-1. Pool slots are exclusive and fixed-capacity; exhausted slots error. Replacement restores an existing slot, not expansion.
-
-2. Control-plane reset fences work, destroys exact old Machine/volume IDs, reconciles deletion, provisions fresh resources, verifies clean boot, then unlocks. Never destroy unrelated storage.
-
-3. Keep infrastructure encryption; no app scratch encryption. Explicitly disable and verify raw-volume automatic snapshots on every replacement.
-
-4. Retain content-free lifecycle/checkpoint state outside scratch; reconcile uncertain create/delete responses to avoid orphan resources. Failed reset stays unavailable.
-
-5. Deploy pinned, typechecked/linted Bun artifacts only within authorized scope. Prove routing/replay/destruction/clean replacement on staging; config inspection is not runtime evidence.
+1. Only the machine manager in `apps/api` calls the Machines API, through `apps/api/src/adapters/fly-machines.ts`. Workers never hold `FLY_*` tokens.
+2. Assign a job by updating an `idle` or `dirty` machine with the job's environment. The update reboots it with fresh memory and a fresh root filesystem (`persist_rootfs: "never"`, no volumes). Create a machine only when none is free and the pool is below `MAX_WORKER_MACHINES`. Never start a `dirty` machine without an update.
+3. Destroy machines that fail a recreate, miss the start timeout or idle past their TTL. Reconcile `list()` against `worker_machines` and destroy orphans.
+4. No real Fly calls, deploys or provisioning until the owner lifts C73. Tests and local development use `local-machines.ts`.
+5. Evidence types are distinct: local-machines tests are CI evidence, not Fly evidence. A Fly claim needs a live run against a real app.

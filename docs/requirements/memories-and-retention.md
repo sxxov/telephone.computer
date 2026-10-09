@@ -1,5 +1,7 @@
 # Memories and retention
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: per-chat immutable memory, historical sharing, and one-to-many source invalidations confirmed. C81–C83 select OpenAI and accept standard retention for authorized private-chat tests; production disclosure/residency remain open. See [provider policy](ai-provider.md).
 
 ## Durable memory model

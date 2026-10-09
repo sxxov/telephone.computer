@@ -1,5 +1,7 @@
 # Product requirements
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: draft for review. Confirmed requirements retain stable IDs. Detailed behavior marked “proposed” remains subject to [decisions](decisions.md).
 
 ## Product
@@ -29,7 +31,7 @@ An **application group** is either a device-local free chat filter or a paid sub
 
 Launch device scope is iPhone and Android phones; tablet layouts follow later. Devices link directly to the source network where supported and receive notifications independently. A per-chat upload lock admits only one device at a time for memory summarisation; this does not establish a permanent writer device or restrict message sending.
 
-One selected network, two real users in a paid test group, two phones across iOS/Android, ephemeral ingest, one day of source-cited memories, and one visible reply suggestion with an explicit send action. This is an implementation milestone, not a reduction of the final release scope.
+One selected network, two real users in a paid test group, two phones across iOS/Android, ephemeral ingest, one day of source-cited memories, and one visible set of reply suggestion options (C104) with an explicit send action. This is an implementation milestone, not a reduction of the final release scope.
 
 ## Interaction decisions
 

@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C104), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C104), 2026-10-09; consistency fixes from the handover review on the same day. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -22,7 +22,7 @@ Authority rule: a decision that must be correct after a restart, or consistent a
 ## 2. Package layering
 
 ```text
-contracts → platform → control-db, tenant-db → llm → jobs → memory, suggest → apps/api, apps/ingest-worker
+contracts → platform → control-db, tenant-db → llm → jobs → memory → suggest → apps/api, apps/ingest-worker, apps/notification-relay
 ```
 
 A package may import only packages to its left, through the package name (`@telephone/x`), and must declare each one in its `package.json`. `scripts/guard.ts` enforces this. `legacy/` is outside the graph: new code never imports it.
@@ -31,14 +31,15 @@ A package may import only packages to its left, through the package name (`@tele
 | --- | --- |
 | `contracts` | ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
 | `platform` | logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
-| `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `groups`, `assignments`, `jobs`, `machines`, `upload-locks`, `suggestion-cache`, `usage`). |
-| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool`, fleet migrator, and query modules (`sources`, `memories`, `calendar`, `replyability`, `receipts`, `search`, `outbox`). |
+| `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `tenants`, `devices`, `groups`, `assignments`, `eligibility`, `jobs`, `history-runs`, `machines`, `upload-locks`, `replyable-targets`, `suggestion-cache`, `usage`). |
+| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `apps/api`. |
 | `llm` | the gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
 | `jobs` | the job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
 | `memory` | windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
 | `suggest` | replyability, context assembly, generation, refinement, cache policy. |
-| `apps/api` | Hono routes, middleware, Better Auth, thin handlers, schedulers (control-job runner, reaper, machine manager, fleet migrator, outbox applier), adapters (Fly Machines, Turso Platform API). |
-| `apps/ingest-worker` | one entrypoint that runs one job and exits. |
+| `apps/api` | Hono routes, middleware, Better Auth, thin handlers, control-job handlers (including `apply_outbox` and `migrate_tenant`), schedulers (control-job runner, reaper, machine manager, fleet migrator), adapters (Fly Machines, Turso Platform API, job router). |
+| `apps/ingest-worker` | one entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |
+| `apps/notification-relay` | push registrations and the APNs and FCM senders (M4). It imports only `contracts` and `platform`. |
 
 ## 3. Glossary
 
@@ -49,14 +50,20 @@ Use these names in code. A new domain term needs a row here first.
 | job | one durable, content-free unit of work in `control-db.jobs` | reservation, saga, continuation |
 | worker job | a job whose worker receives raw content (`window`, `history`, `source_change`, `suggest`, `refine`); it runs alone on its own Fly Machine, recreated before every job (C103) | ingest reservation |
 | control job | a content-free job that runs inside the API replicas (`send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`, `source_delete`, `embed_backfill`) | saga step |
-| lease generation | the per-job counter bumped by each claim; capabilities and lease operations carry it | — |
+| lease generation | the per-job counter bumped by each claim; heartbeat, checkpoint, complete and fail carry it | — |
+| fencing job | a worker job that writes a chat's memories (`window`, `history`, `source_change`). It bumps the chat's fence at claim, and at most one is leased per (tenant, chat) | — |
+| dirty machine | a stopped worker machine that ran a job; it must be recreated before its next job (C103) | quarantined slot |
+| history run | a device-planned sequence of history windows for one chat, split into `history` jobs; the unit of pause, resume and cancel | import manifest |
+| checkpoint | a history job's durable record of its last committed window, in `jobs.progress` | continuation |
+| target | one replyable message, keyed by `digest(network, canonical chat, source message id)`; the unit of suggestion caching | slot, target ref |
+| source message event | one message, edit or delete as streamed from the device to a worker | observation |
 | lease | a job's time-limited claim by one worker | reservation TTL |
-| fence | a per-(tenant, chat) generation number that rejects stale commits | worker fence, claim fence, resource generation |
-| capability | an HMAC-signed, expiring token naming one job, given to its worker | ticket, grant, step authority |
+| fence | a per-(tenant, chat) generation number, bumped when a fencing job is claimed, that rejects stale commits | worker fence, claim fence, resource generation |
+| capability | an HMAC-signed, expiring token over (job id, machine id, expiry), minted at assignment into that machine's environment | ticket, grant, step authority |
 | upload lock | which of a user's devices may stream a chat | chat lease |
 | window | a contiguous range of one chat's messages processed together | batch, chunk, day job |
 | source message | identity, revision and digest of one message; never its content | source ref, observation, original |
-| upload receipt | the record that a window's bytes were received and validated | received manifest |
+| processing receipt | the tenant-DB row, keyed by extraction key, recording that a window's results were committed; it makes replays no-ops | received manifest, terminal |
 | extraction key | digest of a window's inputs plus model and prompt version, used for idempotency | seal, work key |
 | result | what a job produced, committed atomically | terminal, terminal binding |
 | coverage | how much of a requested retrieval was actually searched | budget refusal |
@@ -67,31 +74,31 @@ Use these names in code. A new domain term needs a row here first.
 ### 4.1 Live message to memories
 
 1. The device's sync service holds the chat's upload lock (`control-db.upload_locks`: tenant, chat, device, generation, expires_at; renewed by heartbeat).
-2. The device sends `POST /v2/chats/{chat}/windows` with a content-free window descriptor (chat, sequence range, message count, digest). The API enqueues a job, idempotent on (tenant, chat, window digest). Live windows get priority over history windows.
-3. The machine manager gives the job a clean machine. It recreates an idle pooled machine through a Machines API update carrying the job's capability in its environment, or creates a new machine when none is idle. Every worker machine has a pinned image digest, `restart: { policy: "no" }`, `persist_rootfs: "never"` and no volumes, so an update reboots it with fresh memory and a fresh root filesystem (C103).
-4. The worker calls `claim`. The API leases the job, bumps the (tenant, chat) fence and checks entitlement and funding. It returns the fence and the job descriptor.
-5. The device connects to the worker. The API routes it with `fly-replay` to the machine id, and the device authenticates with its session plus the job id. The device streams the window. The worker validates it against the contracts into an in-memory buffer capped at 16 MiB.
-6. The worker embeds the window and calls `POST /internal/v2/jobs/{id}/memory-context`. The API searches the owner tenant DB and returns the top-k relevant active memories for the chat.
+2. The device sends `POST /v2/chats/{chat}/windows` with a content-free window descriptor (chat, sequence range, message count, digest). The API checks that the device holds the upload lock, picks the funding group (the active, entitled group with the oldest assignment of that chat, C48; none means `not_entitled`), and enqueues a `window` job, idempotent on (tenant, chat, window digest). The job records the funding group and the upload-lock generation. Live windows get priority over history windows.
+3. The machine manager gives the job a clean machine. It recreates an `idle` or `dirty` pooled machine through a Machines API update carrying the job's capability in its environment, or creates a new machine when none is idle. Every worker machine has a pinned image digest, `restart: { policy: "no" }`, `persist_rootfs: "never"` and no volumes, so an update reboots it with fresh memory and a fresh root filesystem (C103).
+4. The worker claims its own job with its capability. The API checks entitlement and funding, leases the job (bumping its lease generation) and, for a fencing job, bumps the chat's fence in the owner's tenant. It returns the job descriptor, the lease generation and the fence.
+5. The device asks the API for a short-lived, single-use stream ticket (`POST /v2/jobs/{id}/stream-ticket`, session-authenticated), then opens the job WebSocket with only that ticket; no session cookie or token reaches a worker. The API answers the upgrade with `fly-replay: app=<worker app>;instance=<machine id>`, and the worker redeems the ticket with one API call. While the job is still queued or its machine is starting, the API answers 503 with the queue position and a server-chosen `Retry-After`, and the device retries with bounded attempts. The device streams the window. The worker validates it against the contracts into an in-memory buffer capped at 16 MiB.
+6. The worker embeds the window and calls `POST /internal/v2/jobs/{id}/memory-context` with the embedding only; worker calls to the API never carry message text. The API searches the owner tenant DB and returns the top-k relevant active memories for the chat.
 7. The worker runs the pipeline: normalize, extract (one LLM call per window, returning 0..k memories each with citations), validate against the admitted window, classify replyability for incoming messages in the window, and generate suggestions for replyable targets (§4.2). Context-tool calls to the device share the same WebSocket, multiplexed and budgeted per job.
-8. The worker calls `commit` with the structured results: memories, citations, supersessions, invalidations, calendar entries, replyability, suggestions and usage. Results contain derived text only. The API applies them as described in §5.4.
+8. The worker calls `commit` once per window with the structured results: memories, citations, supersessions, invalidations, calendar entries, replyability, suggestions and usage. Results contain derived text only. The API applies them as described in §5.4.
 9. The worker clears its scratch directory and exits (app-cleared). The machine stops and is marked `dirty`; it runs nothing again until the platform recreates it for its next job, and it is destroyed when it fails a recreate or idles past its TTL. If the worker crashes, the lease expires, the reaper requeues the job, and the fence bump rejects any late commit from the old worker.
 
-Per job this is about five worker→API calls: claim, heartbeat, memory-context, group-search for suggestions, and commit. Legacy made about sixteen per message.
+Per job this is about five kinds of worker→API call: claim, heartbeat, memory-context, group-search for suggestions, and commit (or fail). Legacy made about sixteen per message.
 
 ### 4.2 Suggestions
 
-- **Generate.** This happens inside a job, because only workers may hold raw content. For each replyable target, the worker calls `POST /internal/v2/jobs/{id}/group-search` with the query embedding and text. The API runs the fan-out (§6.2) with membership and assignment authorization, then returns eligible memories with coverage. The worker makes one `generate_suggestion` call that returns `SUGGESTION_OPTIONS` (default 3) distinct options, and includes them in `commit` (C104).
-- **Read.** `GET /v2/groups/{group}/suggestions/{target}` is one control-DB query. Authorization is membership plus assignment of the target chat. The key is (group, target, model_rev, prompt_rev), and the entry is valid when its `access_epoch` equals the group's current epoch. No tenant DB is opened on a read.
-- **Regenerate.** A miss or a stale entry enqueues a `suggest` job, and the device streams the needed context to that job's worker.
-- **Refine.** The magic-wand action is a `refine` job with the user's instruction. It revises the composer draft, whether that started as one of the options or as the user's own text. Its result replaces nothing in the cache. It goes to the requesting device only and fills the composer.
+- **Generate.** This happens inside a job, because only workers may hold raw content. For each replyable target, the worker calls `POST /internal/v2/jobs/{id}/group-search` with the query embedding. The API runs the fan-out (§6.2) with membership and assignment authorization, then returns eligible memories with coverage. The worker makes one `generate_suggestion` call that returns `SUGGESTION_OPTIONS` (default 3) distinct options, and includes them in `commit` (C104). A window job generates options for its funding group only; other groups the chat is assigned to get theirs on a read miss, through a `suggest` job they fund (C48). The group-search response carries the `access_epoch` it was authorized under, and the commit writes the cache row only if that epoch is still current and none of its memories has been invalidated since (§5.5).
+- **Read.** `GET /v2/groups/{group}/suggestions/{target}` is one control-DB query. Authorization is membership plus assignment of the target chat. The key is (group, target, model_rev, prompt_rev), and the entry is valid when its `access_epoch` equals the group's current epoch. No tenant DB is opened on a read. Replyability lives in the control DB (`replyable_targets`), so a read can answer `not_replyable`, and `GET /v2/groups/{group}/replyable` lists a chat's targets with a processing watermark, so the app can tell "not processed yet" from "no reply needed".
+- **Regenerate.** A miss or a stale entry enqueues a `suggest` job. The requesting device streams the target and its preceding messages to that job's worker, which can ask for more through context calls; a device that does not connect within `DEVICE_CONNECT_TIMEOUT_MS` fails the job as `device_absent`, and the next read enqueues a new one.
+- **Refine.** The magic-wand action is a `refine` job. The device streams the draft and the instruction to the job's worker; the API never receives them. It revises the composer draft, whether that started as one of the options or as the user's own text. Its result replaces nothing in the cache. It goes to the requesting device only and fills the composer.
 
 ### 4.3 Source edits and deletes
 
-The sync service detects an edit or delete. A delete needs no content, so it is a `source_delete` control job that invalidates only the memories citing the deleted source (C06, C33) and writes outbox rows. An edit is a `source_change` worker job. For an edit, the device streams the new revision to the worker. The worker plans invalidations for every memory citing the old revision, re-extracts the affected window, and commits invalidations, new memories, supersessions and outbox rows in one batch. Cache invalidation follows through the outbox (§5.5). Stale revision results fail the fence and digest checks.
+The sync service detects an edit or delete. A delete needs no content, so it is a `source_delete` control job that invalidates only the memories citing the deleted source (C06, C33) and writes outbox rows. An edit is a `source_change` worker job. For an edit, the device streams the new revision to the worker. The worker plans invalidations for every memory citing the old revision, re-extracts the affected window, and commits invalidations, new memories, supersessions and outbox rows in one batch. Cache invalidation follows through the outbox (§5.5). A delete writes a `deleted` tombstone in `source_messages` even when the message was never committed, and a trigger on `memory_citations` aborts any commit batch that cites a deleted or superseded revision, so a window processed before the delete is retried without it. Edit invalidations are computed inside the commit batch in SQL from `memory_citations`, not by the worker.
 
 ### 4.4 Whole-history import
 
-The sync service splits history into windows by day and token budget, oldest first, and enqueues one `history` job per run of windows. A run stops at a time budget of about 10 minutes or a token budget, so machine start-up is amortized. A job checkpoints after each committed window by updating the job's `progress` field. A retried job resumes at the last committed window. History jobs use per-tenant round-robin so one large import cannot starve other tenants, and live windows always go first.
+The sync service splits history into windows by day and token budget, oldest first, and enqueues one `history` job per run of windows. A run stops at a time budget of about 10 minutes or a token budget, so machine start-up is amortized. A job checkpoints after each committed window by updating the job's `progress` field, and a retried job resumes at the last committed window. Runs live in `history_runs`, which owns pause, resume and cancel. History jobs use per-tenant round-robin so one large import cannot starve other tenants. Live windows always go first: when a live window for the same chat is waiting, the heartbeat answers `yield`, and the history job ends after its current window and is requeued from its checkpoint.
 
 ### 4.5 Capacity
 
@@ -114,14 +121,20 @@ Tables:
 - **Better Auth:** `user`, `session`, `account`, `verification`.
 - **Tenancy and devices:** `tenants(user_id PK, db_name, db_host, schema_version, state)`, `devices`, `source_accounts`, `chats(canonical identity per network enum)`.
 - **Groups:** `groups`, `group_members(role: owner|admin|member)`, `group_assignments(chat or select_all)`, `groups.access_epoch`, `entitlements`, `pilot_grants`.
-- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key UNIQUE, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, lease_generation, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text.
+- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, lease_generation, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text. `idempotency_key` is unique among jobs that are not `failed_final` or `cancelled` (a partial unique index), so a failed job does not block a later retry of the same work.
   - States: `queued → leased → succeeded | failed_retryable → queued | failed_final | cancelled`.
-  - Claim is one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, lease_generation=lease_generation+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`.
-  - A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers. Zero rows returned means retry.
-  - Worker jobs are claimed by their own fresh machine (§4.1). Control jobs are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick.
+  - **Control jobs** are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick, with one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, lease_generation=lease_generation+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND kind IN (…) AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`. A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers, and zero rows returned means retry.
+  - **Worker jobs** are claimed by id by the machine they were assigned to: the API checks that the capability's machine id matches `worker_machines.job_id`, then runs `UPDATE jobs SET state='leased', … WHERE id = ? AND state='queued' RETURNING *`.
+  - **Fencing jobs:** a unique partial index on `jobs(tenant_id, chat_key) WHERE state = 'leased' AND kind IN ('window', 'history', 'source_change')` keeps at most one leased per chat. The machine manager never assigns a second one.
+  - `group_id` is the funding group (§4.1 step 2). The payload of a chat job carries the upload-lock generation it was enqueued under.
+- **History:** `history_runs(id, tenant_id, chat_key, state active|paused|cancelled|done, windows_total, windows_committed, created_at, updated_at)`. A paused or cancelled run gets no new job assignments.
+- **Replyability:** `replyable_targets(target_key PK, network, canonical_chat_id, source_message_id, sent_at, classified_at)`, insert-only so a flag never clears (C47), and `chat_progress(tenant_id, chat_key, processed_through_seq, processed_through_at, updated_at)` as the processing watermark. Both are written in the commit's control batch.
 - **Workers:** `upload_locks`, `worker_machines(machine_id, state, job_id, image_digest, recreated_at, created_at, destroyed_at)`. States: `creating → idle → assigned → running → dirty → assigned (after a recreate) | destroyed`. A `dirty` machine is never started without a recreate.
-- **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, options, coverage, created_at, generation)` (`options` is a JSON array of `{ text }`, in the model's order) and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
-- **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, created_at)`, `tenant_outbox_pending(tenant_id, since)`.
+  - The manager inserts the `creating` row before calling create, and moves a machine to `assigned` by CAS before calling update, so two replicas never assign one machine and the orphan sweep never destroys a machine being created.
+  - When the reaper requeues a worker job, the same batch marks its machine `dirty`.
+  - Worker machines have an `http` service for the job port with `autostart: false` and `autostop: "off"`, so the Fly proxy never boots a dirty machine or suspends one.
+- **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, options, coverage, created_at, generation)` (`options` is a JSON array of `{ text }`, in the model's order; `generation` is the producing job's id, a UUIDv7, and an upsert keeps the larger), `invalidated_memories(owner_tenant_id, memory_id, invalidated_at)` (markers written by `apply_outbox`, kept at least twice the longest lease), and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
+- **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, attempt, created_at)` keyed by (job, attempt, task), and `tenant_outbox_pending(tenant_id PK, pending_seq, since)`.
 
 ### 5.2 Tenant DB (libSQL; squashed new baseline, C95)
 
@@ -132,8 +145,8 @@ About fourteen tables, replacing legacy's forty-three. Ingest bookkeeping does n
 | Sources | `source_messages(id, chat_key, source_message_id, revision, sent_at, sender_ref, status present\|edited\|deleted, content_digest)` |
 | Memories (immutable) | `memories(id, chat_key, content, subject_ref, speaker_ref, source_start_at, source_end_at, extraction_key, model_rev, prompt_rev, created_at)`, `memory_citations`, `memory_supersessions`, `memory_invalidations`, `memory_active` (rebuildable projection) |
 | Calendar | `calendar_entries` (keep the legacy CHECK constraints and timezone rules, C84/C86/C87) |
-| Retrieval | `memory_vectors(memory_id PK, model, dims, embedding F32_BLOB)` with `libsql_vector_idx`; `memory_fts` (FTS5, trigram tokenizer for Chinese/Malay) |
-| Processing | `replyable_messages`, `processing_receipts(extraction_key PK, result_digest, committed_at)`, `outbox(id, kind, memory_id, chat_key, created_at)`, `write_fences(chat_key PK, generation)`, `commit_guard` (see 5.4), `schema_migrations` |
+| Retrieval | `memory_vectors(memory_id PK, model, dims, embedding F32_BLOB(EMBEDDING_DIMS))` with `libsql_vector_idx(embedding, 'compress_neighbors=float8', 'max_neighbors=32')`; `memory_fts` for user-typed search, whose short-Chinese-query semantics wait for Q57 |
+| Processing | `processing_receipts(extraction_key PK, result_digest, committed_at)`, `outbox(id, kind, memory_id, chat_key, created_at)`, `write_fences(chat_key PK, generation)`, `commit_guard` (see 5.4), `schema_migrations` |
 
 ### 5.3 Tenant connections and migrations
 
@@ -143,21 +156,21 @@ About fourteen tables, replacing legacy's forty-three. Ingest bookkeeping does n
 
 ### 5.4 Commit (fenced, atomic, idempotent)
 
-The API turns a worker's results into one libSQL `batch([...], "write")` against the owner tenant. The first statement is `INSERT INTO commit_guard(chat_key, expected_generation) VALUES (?, ?)`. A `BEFORE INSERT` trigger on `commit_guard` raises `ABORT` unless `expected_generation` equals `write_fences.generation` for that chat. The batch also inserts the processing receipt keyed by the extraction key, so a replayed commit is a no-op.
+The API turns a worker's results into one libSQL `batch([...], "write")` against the owner tenant. The first statement is `INSERT INTO commit_guard(chat_key, expected_generation) VALUES (?, ?)`. A `BEFORE INSERT` trigger on `commit_guard` raises `ABORT` unless `expected_generation` equals `write_fences.generation` for that chat. The batch also inserts the processing receipt keyed by the extraction key, and its last statement deletes the guard row. The receipt is authoritative: a later commit for the same extraction key returns `already_committed` whatever its digest, because a retried LLM call can produce different output; the job then completes with the committed results, and only its usage is recorded.
 
 Sequence:
 
-1. Mark `tenant_outbox_pending`.
+1. Mark `tenant_outbox_pending` (increment `pending_seq`).
 2. Apply the tenant batch, which includes the outbox rows.
-3. Apply cache effects and the usage ledger in one control-DB transaction, and complete the job.
-4. Clear the pending mark.
+3. Apply cache effects, the usage ledger and the job's `complete` or `checkpoint` in one control-DB batch, which also enqueues `apply_outbox` for the tenant (at most one queued per tenant, by a partial unique index).
+4. `apply_outbox` applies the outbox rows, deletes them, and clears the mark with `DELETE … WHERE tenant_id = ? AND pending_seq = :readSeq`, re-enqueueing itself if rows remain.
 
-The reaper re-applies the outbox for any tenant left marked. Never hold a DB transaction open while awaiting another service.
+The reaper enqueues `apply_outbox` for any tenant left marked. Never hold a DB transaction open while awaiting another service.
 
 ### 5.5 Cache invalidation
 
-- **Memory invalidated or superseded:** the outbox applier deletes cache rows whose dependencies match (owner_tenant_id, memory_id).
-- **Assignment removed:** delete that group's rows whose dependencies match (owner_tenant_id, chat_key).
+- **Memory invalidated or superseded:** `apply_outbox` deletes cache rows whose dependencies match (owner_tenant_id, memory_id) and writes an `invalidated_memories` marker, so a job that searched before the invalidation cannot write a cache row citing it afterwards.
+- **Assignment removed:** delete that group's rows whose dependencies match (owner_tenant_id, chat_key), and increment `groups.access_epoch` in the same batch.
 - **Membership or entitlement changed:** increment `groups.access_epoch`. Rows with an old epoch are ignored on read and swept later.
 - **Model or prompt version changed:** handled by the cache key.
 
@@ -177,18 +190,19 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
            | { known: false; reservedCostMicros: number };
 ```
 
+- **Context tools.** `callStructured` accepts `tools` and an `onToolCall` callback for a bounded tool loop (at most `CONTEXT_CALLS_PER_JOB` calls). The worker implements the callback with the device context calls (§4.1 step 7), so the context tools (C32) stay on the device.
 - **Task registry.** A config file maps each task to its model, reasoning effort, output-token cap, timeout and prompt id. The reasoning model is `gpt-6-luna` (C81). A dated snapshot name matches its family.
 - **Prompts.** Prompts live in `packages/llm/prompts/<id>.md`. The prompt revision is the first 12 hex characters of the SHA-256 of the file.
 - **Retries and limits.** Jittered retries on 429 and 5xx honour `Retry-After`. There are global and per-tenant token buckets and a circuit breaker.
-- **Cost and usage.** A cost table covers reasoning and cached tokens. When usage is unknown, the gateway keeps the reserved cost in the ledger and still returns a valid output (C83, AI provider failure row). It never automatically repeats a funded request.
+- **Cost and usage.** A cost table covers reasoning and cached tokens. When usage is unknown, the gateway keeps the reserved cost in the ledger and still returns a valid output (the provider-failure row in [ai-provider.md](../requirements/ai-provider.md)). It never automatically repeats a funded request.
 - **Telemetry.** Content-free fields only: task, model, latency, token counts and failure reason. A rejected payload may go to the job's in-memory evaluation sink only; it is never logged.
 - **Embeddings, transcription and vision.** These move here from `legacy/tests/integration/openai-*-synthetic.ts`.
 
 ### 6.2 Retrieval
 
-- `searchOwnerMemories(db, { chatKeys, vector, text, k })` is one SQL statement joining the vector index, FTS and `memory_active`.
+- `searchOwnerMemories(db, { chatKeys, vector, text?, k })` is one SQL statement joining the vector index, FTS and `memory_active`. `text` comes only from a query the user typed into the app's memory search; calls made for a worker pass the vector only.
 - `searchGroupMemories(ctx, { groupId, actor, query, k, deadline })` resolves the eligible (owner, chat) pairs from assignments, queries each owner's tenant in parallel, merges by score and returns `{ hits, coverage: { owners, ownersSearched, timedOut, truncated } }`.
-  - It runs at most 16 queries at once with a 300 ms per-tenant timeout.
+  - It runs at most `GROUP_SEARCH_CONCURRENCY` (16) queries at once, each under `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300 ms).
   - Coverage is reported to callers and stored on the cache entry. It is never a reason to refuse (requirement: bound the work and report coverage).
 - Memories carry `speaker_ref` and `subject_ref`. Cross-member sharing (C18) is enabled only after this attribution lands, because other members' free text is an injection vector.
 
@@ -272,3 +286,15 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 - Secrets come from Fly secrets per environment. Each service validates its environment with one ArkType `Env` schema, which also generates `.env.example`.
 - The control DB is a Turso database: libSQL now, a `tursodb` MVCC database after P1-02b. Locally and in CI it is a local file.
 - Fly provisioning stays deferred and no money is spent (C70/C71/C73/C80) until the user lifts that.
+
+## 12. Limits
+
+Each limit is a named constant with a one-line rationale, in the file that owns it (AP-12). Libraries (`jobs`, `memory`, `suggest`, `tenant-db`) take limits as parameters from the app that calls them.
+
+| File | Constants |
+| --- | --- |
+| `packages/contracts/src/limits.ts` (shared with the app) | `SUGGESTION_OPTIONS` (3, C104), `MAX_FRAME_BYTES` (1 MiB), `MAX_FRAME_EVENTS` (100), `MAX_CONTEXT_CALL_BYTES` (16 KiB), `MAX_CONTEXT_RESULT_BYTES` (80 KiB), `MAX_CONTEXT_CALL_MS` (5,000) |
+| `apps/api/src/limits.ts` | `BODY_LIMIT_BYTES`, `DEVICE_CONNECT_TIMEOUT_MS`, `STREAM_TICKET_TTL_MS`, `MAX_QUEUED_JOBS`, `MAX_WORKER_MACHINES`, `WORKER_START_TIMEOUT_MS`, `WORKER_IDLE_TTL_MS`, `CONTROL_JOB_CONCURRENCY`, `JOB_SWEEP_MS`, `UPLOAD_LOCK_TTL_MS`, `FLEET_MIGRATION_CONCURRENCY`, `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`, `MEMORY_CONTEXT_K`, `GROUP_SEARCH_CONCURRENCY` (16), `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300), `SUGGESTION_CONTEXT_BYTES` |
+| `apps/ingest-worker/src/limits.ts` | `WINDOW_BUFFER_BYTES` (16 MiB), `CONTEXT_CALLS_PER_JOB`, `MAX_MEMORIES_PER_WINDOW`, `SUGGEST_CONTEXT_MESSAGES` |
+| `packages/llm/src/tasks.ts` | `EMBEDDING_DIMS` (512), each task's output-token cap and timeout |
+| `messenger/modules/connector-runtime/go/sync/limits.go` | `LIVE_WINDOW_QUIET_MS`, `LIVE_WINDOW_MAX_MESSAGES` |

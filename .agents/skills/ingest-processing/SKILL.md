@@ -1,20 +1,16 @@
 ---
 name: ingest-processing
-description: "Implement exclusive ingest reservations, bounded scratch jobs, destructive reset and replay receipts."
+description: "Implement worker jobs: claim, device streaming, validation, extraction pipeline and fenced commits."
 ---
 
-> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, pool-exhaustion errors, tickets, scratch volumes or leases, volume destruction, continuations or sagas describes `legacy/`, and so does any rule that refuses to queue.
 
 # ingest processing
 
-Read [requirements](../../../docs/requirements/ingest.md) and current decisions before work.
+Read [target](../../../docs/architecture/target.md) §4.1, §4.3–§4.5 and §5.1–§5.4, then [ingest requirements](../../../docs/requirements/ingest.md) for product intent.
 
-1. Reserve a whole clean worker for one tenant. Pool exhaustion errors; do not silently queue, share across tenants or auto-expand. Authenticated devices of the same tenant may use its reservation.
-
-2. Bind worker, volume and generation; verify the fence in the final tenant commit transaction. Scratch receipt is not a durable derived commit. Use separate per-chat device upload leases; reject stale uploads, but allow valid already-admitted jobs to finish under the worker fence. Read the device/lease contract before changing concurrency.
-
-3. Success, fatal failure and crash use the same control-managed destruction of old Machine and scratch volume. Verify a fresh clean replacement before unlock; failed/uncertain reset stays quarantined.
-
-4. Bound upload, media, context, jobs and retries. Checkpoint large histories outside scratch and retain client replay until commit.
-
-5. No app encryption, normal infrastructure encryption, no raw snapshots/logs. Test crashes at every commit/destroy/create boundary and reject stale callbacks.
+1. A worker job (`window`, `history`, `source_change`, `suggest`, `refine`) runs alone on a machine the platform recreated for it (C103). When capacity runs out, jobs wait in the queue and show their position; enqueue rejects with `capacity_exhausted` only past `MAX_QUEUED_JOBS` (C97).
+2. The worker claims its own job with its capability and keeps the lease alive by heartbeat. A fencing job (`window`, `history`, `source_change`) bumps the chat's write fence at claim, and only one fencing job per (tenant, chat) is leased at a time.
+3. Raw content lives only in worker memory and `SCRATCH_DIR`. It is never in API requests, logs, the control DB or tenant DBs. Calls to the API carry derived results and embeddings only.
+4. Validate the device stream once at the boundary, then run the pipeline and send one commit per window: the commit guard, the receipt and the rows go in one tenant batch, then the control batch. Replays are no-ops through receipts.
+5. Every exit path clears scratch, then exits. Test `kill -9` of the worker and the API at each boundary, and check that a stale lease or fence is rejected.

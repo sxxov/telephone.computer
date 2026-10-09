@@ -1,5 +1,7 @@
 # Devices and per-chat upload leases
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: C50/C53/C54 confirm phones-only MVP, independent source links and notifications, and one device streaming a given chat for memory summarisation at a time. The lease mechanics below are the implementation proposal; no device or concurrency proof has run.
 
 ## Device behavior

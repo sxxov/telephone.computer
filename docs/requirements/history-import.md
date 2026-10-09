@@ -1,5 +1,7 @@
 # Entire-history imports
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: required by C25. Support large available histories without assuming every connector can retrieve every historical message or attachment.
 
 ## Import contract

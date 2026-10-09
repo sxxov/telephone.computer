@@ -1,5 +1,7 @@
 # Shared WSS message-context tools
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: toolset approved by C32; bounded contract details proposed. Both memory extraction and suggestion/refinement use the same definitions and implementation.
 
 ## Contract and ownership

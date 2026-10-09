@@ -1,5 +1,14 @@
 # Planning ledger
 
+## Handover review fixes — 2026-10-09
+
+Three independent reviews (Phase 0–1 executability, cross-document consistency, Phase 2–3 and mobile soundness) found blockers. Fixes:
+- **Raw content:** none reaches the API (embedding-only worker searches, stream tickets instead of forwarded cookies, refine drafts over the socket).
+- **Jobs and machines:** one fencing job per chat, with history yielding to live windows; claim by id, checkpoint and release; CAS-before-update machine assignment, with no proxy autostart of dirty machines.
+- **Commits and cache:** authoritative receipts, epoch- and invalidation-guarded cache writes, delete tombstones, and replyability in the control DB.
+- **Repo and process:** a scenario test tier, quarantine via `scripts/test.ts`, workspace wiring, an SOP gate before P0-12, banners on requirements and skills, and target §12 limits.
+- **New cards and questions:** P1-02c, P2-11, P3-05b and M1b; Q57 (short Chinese search) is open.
+
 ## Several suggestion options per message — 2026-10-09
 
 C104: each replyable message gets several alternative suggestions per group (default 3, `SUGGESTION_OPTIONS`) from one call, superseding C13's single suggestion; C42 still makes them common to all members. The target cache stores `options`, and the requirements, skills, P1-10 graders, P3-06, P3-07, M2c, M2e and M5 are updated.

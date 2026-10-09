@@ -1,5 +1,7 @@
 # Messenger client requirements
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: iOS 26+ and Android phones for MVP; tablets later. Local free filters, paid groups, background notifications, and reply-before-suggestion layout confirmed; native proof remains required. Multiple devices read/send through their own source links and receive notifications. Only one device streams a given chat for memory summarisation at a time, under a chat-upload lock (C53/C54).
 
 ## Client boundaries

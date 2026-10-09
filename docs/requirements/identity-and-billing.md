@@ -1,5 +1,7 @@
 # Identity, roles, and group billing
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: simple conventional selection delegated by Q16; Stripe preferred by Q17. See [research](../research/2026-09-27T20-52-44.simple-auth-and-group-billing.md).
 
 ## Selected planning direction

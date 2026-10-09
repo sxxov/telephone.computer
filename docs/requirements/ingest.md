@@ -1,5 +1,7 @@
 # Ingest service and destructive reset lifecycle
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: whole-machine pooling, delete-before-unlock, and fresh-instance/volume replacement confirmed. No standalone numeric raw TTL is selected.
 
 ## Responsibilities

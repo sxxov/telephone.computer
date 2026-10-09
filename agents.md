@@ -15,25 +15,25 @@ This file is named `agents.md` at the owner's request. If your tool does not loa
 The repository is mid-rebuild (C94).
 - `legacy/` is the frozen v1 implementation. Never add code there; only plan064-listed fixes and deletions are allowed.
 - New code goes in `packages/*` and `apps/*` under the full rules.
-- `messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` are frozen until their M-task replaces them.
+- `messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` (created by P0-07) are frozen until their M-task replaces them, except for edits a plan064 card explicitly requires (for example lint fixes in P0-07 and P0-09, and drafts in P0-13).
 
 ## 2. Task loop
 
-1. **Pick.** Take the first plan064 task whose status is `todo` and whose deps are all `done`. Do not invent tasks or reorder phases.
+1. **Pick.** Take the first plan064 task, in status-table order, whose status is `todo` and whose deps are all `done`. Do not invent tasks or reorder phases. A task whose Exec column includes `user` has an owner step: do the agent part, then stop at the owner step and record it as a blocker.
 2. **Read.** Read the task card, the target sections it cites, and the banned-pattern list.
 3. **Check scope.** The card is your approved scope. Work outside it needs the owner's approval, which you get by asking in chat. Silence or elapsed time is not approval.
-4. **Stop on a contradiction.** If the card contradicts the code, the requirements or this file, set the task to `blocked`, write one line under **Blockers** (the fact plus the options), and stop. Never deliver a narrower behaviour silently (AP-23).
+4. **Stop on a contradiction.** If the card contradicts the code, a decision, this file, or a requirement's product intent, set the task to `blocked`, write one line under **Blockers** (the fact plus the options), commit that, and stop: do not start another task in the same run. Mechanism text in requirement files (reservations, scratch volumes, `/v1` routes, table names) is superseded by target.md and is not a contradiction. Never deliver a narrower behaviour silently (AP-23).
 5. **Implement.** Make the smallest change that meets the card. Wire the capability to a real entrypoint (AP-02).
-6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.live`).
-7. **Run the gate.** Run the card's acceptance commands, then `bun run ci`. Both must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass.
-8. **Record.** Set the task to `done` with the commit hash. Add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario). Then commit.
+6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.scenario`, `.live`). Use an injected clock, short leases and seeded fault injection instead of wall-clock waits and unseeded randomness. Record latency numbers; do not gate CI on them.
+7. **Run the gate.** Run the card's acceptance commands, then `bun run ci`. Until P0-12 creates `bun run ci`, run `bun run lint`, `bun run typecheck`, `bun run typecheck:mobile` and `bun run test` instead. Both must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass.
+8. **Record.** Commit the change with the card's commit subject. Then set the task to `done` with that commit's hash, add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario), and commit that as `Record <task id> done`.
 
 ## 3. Definition of done
 
 A change is done only when all of these hold:
-- `bun run ci` is green on a clean checkout.
+- `bun run ci` is green on a clean checkout (before P0-12: the step 7 commands).
 - The capability is reachable from an app entrypoint and exercised by an integration or e2e test.
-- The phase's named scenario passes when the change affects it (plan064 phase **Exit** lines). Scenarios exercise realistic volume, for example 50,000 messages or 50 group members. A single manual run is not evidence.
+- The phase's named scenario passes (`bun run test:scenario`) when the change affects it (plan064 phase **Exit** lines). Scenarios exercise realistic volume, for example 50,000 messages or 50 group members. A single manual run is not evidence.
 - New behaviour emits allowlisted logs or metrics at its boundary.
 - No banned pattern is introduced.
 
@@ -76,7 +76,7 @@ Expected outcomes are discriminated `{ kind: … }` results. Exceptions are for 
 Configuration comes from one ArkType `Env` per app. `.env.example` lists every key. Secrets never go in tracked files.
 
 ### Tests
-Use `tests/support/` builders, `testTmpRoot()` and `describeLive`. Live tests run only through `bun run test:live`, with paid usage tracked in the usage ledger.
+Use `tests/support/` builders, `testTmpRoot()`, `makeTempDir()` and `describeLive`. Live tests run only through `bun run test:live`. Record every paid run (live tests, evals, cost samples) as one row in [docs/plans/usage.md](docs/plans/usage.md).
 
 ## 6. Product invariants
 
@@ -99,9 +99,9 @@ The full list is in decisions.md. Never violate these:
 
 | Path | Purpose | Rule |
 | --- | --- | --- |
-| `docs/architecture/` | How the system is built | Change it only with a decision. It overrides older plans and skills. |
+| `docs/architecture/` | How the system is built | Change it only with a decision, except adding a glossary row for a new term (AP-17). It overrides older plans, skills and mechanism text in requirement files. |
 | `docs/requirements/` | What the product must do; decision status | Update after owner decisions. Keep stable IDs. |
-| `docs/plans/` | Plan064 work queue and ledger | Status changes and blockers only; no narratives. Ledger entries are at most 5 lines. |
+| `docs/plans/` | Plan064 work queue and ledger | Executors change only statuses, commit hashes and blockers; no narratives. Ledger entries are at most 5 lines. |
 | `docs/research/` | Dated, cited findings | File name `YYYY-MM-DDTHH-mm-ss.title.md` (Asia/Kuala_Lumpur). Primary-source URLs. Facts, inferences and uncertainties kept separate. |
 | `docs/scratch/` | Ignored notes | Never force-add it. Production never depends on it. No credentials or private chats in tracked files. |
 | `.agents/skills/` | Focused workflows | Where a skill conflicts with `docs/architecture/`, the architecture wins. |
@@ -119,7 +119,7 @@ Write plainly. If a sentence needs a decision id to make sense, link the decisio
 
 ## 9. Skills
 
-Load only the skill the task needs. A skill whose description mentions reservations, scratch volumes, continuations or sagas describes `legacy/`; target.md wins.
+Skills are plain Markdown at `.agents/skills/<name>/SKILL.md`; read the one the task needs. Where a skill describes reservations, pool-exhaustion errors, scratch volumes, continuations or sagas, it describes `legacy/`; target.md wins.
 
 | Skill | Use for |
 | --- | --- |

@@ -1,5 +1,7 @@
 # Tenancy, local groups, and paid groups
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: revised through C49. The original server-backed free-tier cardinality rules are superseded. See [decisions](decisions.md).
 
 ## Two group lifecycles

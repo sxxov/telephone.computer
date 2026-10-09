@@ -1,5 +1,7 @@
 # AI provider and validation policy
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: OpenAI, Luna preference and private-test retention are confirmed by C81–C83. C92 authorizes paid model testing for the WhatsApp flow and supersedes the initial US$5 approval gate. Preserve bounded calls and content-free usage accounting. Bounded synthetic suggestion, replyability, embedding, transcription and printed-image probes have returned valid results; general integration and representative multilingual quality remain unproven. See the [runnable handoff](../plans/007-current-test-handoff.md) for exact proof, unfinished checks and invocations, and [current research](../research/2026-09-30T06-18-12.openai-luna-provider-selection.md) for sources. Specialized-model access is proved for these probes; production model/dimension adoption remains a separate reviewed step.
 
 ## Provider boundary

@@ -1,5 +1,7 @@
 # Notifications and background synchronization
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: background notifications required for MVP (C36); server push-only credentials approved (C21). On-device network sessions/decryption keys remain local. Minimum iOS 26 and phones-only launch are confirmed. Notifications must support multiple devices per user under C52–C54; chat-upload lock ownership does not control notification eligibility.
 
 ## Proposed package

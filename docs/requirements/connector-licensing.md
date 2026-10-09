@@ -1,5 +1,7 @@
 # Connector licensing and open-source release scope
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Authority: C63/C74/C75. The user selects the `mautrix` bridge family for the three core networks, stops the direct `whatsmeow` spike, keeps testing internal until release, and defers the exact source/notice delivery boundary to release review before distribution. [Research and provisional component map](../research/2026-09-27T22-28-44.connector-reuse-and-source-disclosure.md) supplies the evidence; license requirements and unresolved legal scope are not user feature decisions.
 
 | ID | Requirement | Acceptance |

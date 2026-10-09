@@ -1,5 +1,7 @@
 # Foundational MVP, scaling, and economics
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Status: OpenAI / `gpt-6-luna` is selected under C81. C82 authorizes US$5 total initial validation; commercial pricing and ongoing operating budgets remain proposals.
 
 ## Confirmed direction

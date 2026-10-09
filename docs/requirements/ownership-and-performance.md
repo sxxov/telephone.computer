@@ -1,5 +1,7 @@
 # Parameter ownership and runtime performance
 
+> **Rebuild note (C94).** The product intent and requirement IDs here still hold. Mechanism text (reservations, pool-exhaustion errors, tickets, scratch volumes and leases, terminal resets, `/v1` routes, table and package names) is superseded by the [target architecture](../architecture/target.md) and decisions C95–C104. Where they differ, the target wins.
+
 Authority: C100 (2026-10-09) restores the Tielot semantics. It supersedes the callback clause of C67 and the previous text of this file, which banned `wr.unsafe`. C65/C66 still apply: no macro toolchain, and Bun is the backend runtime. Reference implementation (read-only): `~/Documents/projects/tielot/src/utilities/type/mutability/{r,re,wr}.d.ts`, `src/utilities/type/abstract/Mark.ts`, and the `prefer-readonly-parameter-types` block of its `eslint.config.js`.
 
 ## Purpose
