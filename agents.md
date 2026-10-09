@@ -83,7 +83,7 @@ Use `tests/support/` builders, `testTmpRoot()` and `describeLive`. Live tests ru
 The full list is in decisions.md. Never violate these:
 
 - **Device custody.** Source sessions, decryption keys and raw history stay on the device (C21, C54). Raw message content reaches the server only inside an ingest worker's memory for the life of one job. It is never written to control or tenant databases, logs, queues or snapshots (C22, C97).
-- **Worker isolation.** Every job runs on its own freshly created Fly Machine, destroyed at exit; no machine ever serves a second job (C96).
+- **Worker isolation.** Every worker job (one whose worker receives raw content) runs on its own freshly created Fly Machine, destroyed at exit; no machine ever serves a second job (C96). Content-free control jobs run inside the API replicas.
 - **Memories.** Memories are immutable, carry citations, and use supersession plus one-to-many invalidations. Source deletion invalidates only the memories that cite it. Edits invalidate and regenerate (C06, C10, C33, C51).
 - **Sharing.** Memories stay in owner tenant DBs; there is no group memory DB. Sharing requires every contributing chat to be assigned. Assignment removal revokes access and invalidates dependent caches (C12, C16, C17, C35).
 - **Suggestion cache.** The cache is group-owned and holds one common suggestion per target. Membership and assignment authorize reads (C20, C42, C45).

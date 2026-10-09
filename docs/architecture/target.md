@@ -37,7 +37,7 @@ A package may import only packages to its left, through the package name (`@tele
 | `jobs` | the job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
 | `memory` | windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
 | `suggest` | replyability, context assembly, generation, refinement, cache policy. |
-| `apps/api` | Hono routes, middleware, Better Auth, thin handlers, schedulers (reaper, machine manager, fleet migrator, outbox applier), Fly Machines adapter. |
+| `apps/api` | Hono routes, middleware, Better Auth, thin handlers, schedulers (control-job runner, reaper, machine manager, fleet migrator, outbox applier), adapters (Fly Machines, Turso Platform API). |
 | `apps/ingest-worker` | one entrypoint that runs one job and exits. |
 
 ## 3. Glossary
@@ -47,6 +47,9 @@ Use these names in code. A new domain term needs a row here first.
 | Name | Meaning | Legacy name(s) it replaces |
 | --- | --- | --- |
 | job | one durable, content-free unit of work in `control-db.jobs` | reservation, saga, continuation |
+| worker job | a job whose worker receives raw content (`window`, `history`, `source_change`, `suggest`, `refine`); it runs on its own fresh Fly Machine (C96) | ingest reservation |
+| control job | a content-free job that runs inside the API replicas (`send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`) | saga step |
+| lease generation | the per-job counter bumped by each claim; capabilities and lease operations carry it | — |
 | lease | a job's time-limited claim by one worker | reservation TTL |
 | fence | a per-(tenant, chat) generation number that rejects stale commits | worker fence, claim fence, resource generation |
 | capability | an HMAC-signed, expiring token naming one job, given to its worker | ticket, grant, step authority |
@@ -100,7 +103,7 @@ The sync service splits history into windows by day and token budget, oldest fir
 The control DB runs on Turso and is designed for optimistic concurrency, so it works on the single-writer libSQL engine today and on MVCC `BEGIN CONCURRENT` after P1-02b, with the same queries.
 
 - **Transactions.** Write transactions are short and non-interactive. Prefer one statement or one `batch()`. Never do network I/O inside one.
-- **Conflicts.** Every write goes through `withWriteRetry()`, which retries busy and conflict errors with jitter. These are `SQLITE_BUSY` on libSQL, and `Busy`/`BusySnapshot` or a "conflict" message on MVCC.
+- **Conflicts.** Every write goes through `withWriteRetry()`, which retries busy and conflict errors with jitter. These are `SQLITE_BUSY` on libSQL, and `Busy`/`BusySnapshot` or a "conflict" message on MVCC. A local `file:` client is closed and reopened before each retry, because the pinned native binding leaves a failed statement un-reset and it poisons later COMMITs (C89).
 - **Contention.** Avoid hot rows. No global counters; per-group counters such as `access_epoch` are acceptable.
 - **Ids.** Primary keys are TEXT UUIDv7. No AUTOINCREMENT, which degrades under MVCC.
 - **Schema.** No triggers; enforce invariants with CHECK constraints, unique indexes and CAS `UPDATE … WHERE state = ? RETURNING`. JSON columns are TEXT validated by contracts.
@@ -110,10 +113,11 @@ Tables:
 - **Better Auth:** `user`, `session`, `account`, `verification`.
 - **Tenancy and devices:** `tenants(user_id PK, db_name, db_host, schema_version, state)`, `devices`, `source_accounts`, `chats(canonical identity per network enum)`.
 - **Groups:** `groups`, `group_members(role: owner|admin|member)`, `group_assignments(chat or select_all)`, `groups.access_epoch`, `entitlements`, `pilot_grants`.
-- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key UNIQUE, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, fence, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text.
+- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key UNIQUE, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, lease_generation, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text.
   - States: `queued → leased → succeeded | failed_retryable → queued | failed_final | cancelled`.
-  - Claim is one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, fence=fence+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`.
+  - Claim is one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, lease_generation=lease_generation+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`.
   - A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers. Zero rows returned means retry.
+  - Worker jobs are claimed by their own fresh machine (§4.1). Control jobs are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick.
 - **Workers:** `upload_locks`, `worker_machines(machine_id, job_id, image_digest, state, created_at, destroyed_at)`.
 - **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, body, created_at, generation)` and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
 - **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, created_at)`, `tenant_outbox_pending(tenant_id, since)`.

@@ -163,6 +163,7 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | Q53 | Approve the local native libSQL/public Kysely transaction adapter to resolve failed-BEGIN reuse? | C88 withholds approval and requires proof of the upstream cause/setup audit. [Causal evidence](../research/2026-10-01T00-45-41.libsql-failed-begin-causal-audit.md) now isolates failed prepared-statement cleanup; plan016 request withdrawn. | Native adapter not selected; C89/Plan043 closes the strict local receipt gate using the owner-selected test workaround |
 | Q54 | Declined 2026-10-09 (see C101): Postgres for the control DB. The control DB stays on Turso, with MVCC adoption gated by a spike |
 | Q55 | Accepted 2026-10-09 (see C102): OS-level device data protection only |
+| Q56 | Adopt Sentry (`@sentry/bun` in the services, `@sentry/react-native` in the app) with request bodies, headers and message content scrubbed? Proposed default: logger-only until approved | Open; blocks only the Sentry steps of plan064 P1-01 and M2 |
 
 Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09–Q11 were resolved by C04–C06. Q12/Q13 are resolved by C11/C12; the interaction part of Q14 is resolved by C13.
 

@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Plan064 Phase 1 cards detailed — 2026-10-09
+
+Q54 was declined, so the control DB stays on Turso (C101), with MVCC gated by P1-02b; Q55 was accepted (C102). Bun 1.4.2 is installed, and `context-transport` passes 10/10 on it, so P0-02 is done. Phase 1 cards now name files, steps, scenarios and commits, and a new P1-12 container card waits for Docker and disk. Each local `file:` libSQL write retry reopens the client, because the failed-statement bug is still open upstream on 0.18.0. Jobs gain `lease_generation` and the worker/control job classes. Q56 (Sentry) is open.
+
 ## Production rebuild authorized — 2026-10-09
 
 After an architecture audit, the owner authorized the rebuild (C94–C100). The work queue is now [plan064](064-production-rebuild.md), governed by the [target architecture](../architecture/target.md), the [banned patterns](../architecture/anti-patterns.md) and the new `agents.md` SOP. Plans 001–063 and the entries below are history. Q54 (Postgres control DB) and Q55 (OS-level device data protection) await confirmation. P0-02 needs a local Bun 1.4.2 install.
