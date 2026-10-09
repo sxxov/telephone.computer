@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C100), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C102), 2026-10-09. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -11,7 +11,7 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 | Messenger core (Go, `messenger/modules/connector-runtime`) | phone | source sessions and keys, raw message history, local chat index and search, send outbox, device sync queue | server state |
 | Messenger UI (React Native, `messenger/src`) | phone | nothing authoritative; persisted drafts and local filters live in its local DB | business rules, upload orchestration |
 | API (`apps/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
-| Control DB (`packages/control-db`, Postgres, pending Q54) | managed Postgres | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
+| Control DB (`packages/control-db`, Turso; C101) | Turso (libSQL now, MVCC `tursodb` after P1-02b) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
 | Tenant DB (`packages/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
 | Ingest worker (`apps/ingest-worker`, Bun) | one Fly Machine per job, auto-destroyed | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
 | LLM gateway (`packages/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
@@ -31,7 +31,7 @@ A package may import only packages to its left, through the package name (`@tele
 | --- | --- |
 | `contracts` | ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
 | `platform` | logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
-| `control-db` | Postgres Kysely schema, migrations, and one query module per aggregate (`identity`, `groups`, `assignments`, `jobs`, `machines`, `upload-locks`, `suggestion-cache`, `usage`). |
+| `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `groups`, `assignments`, `jobs`, `machines`, `upload-locks`, `suggestion-cache`, `usage`). |
 | `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool`, fleet migrator, and query modules (`sources`, `memories`, `calendar`, `replyability`, `receipts`, `search`, `outbox`). |
 | `llm` | the gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
 | `jobs` | the job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
@@ -95,14 +95,25 @@ The sync service splits history into windows by day and token budget, oldest fir
 
 ## 5. Data
 
-### 5.1 Control DB (Postgres; squashed new baseline, C95)
+### 5.1 Control DB (Turso; squashed new baseline, C95, C101)
+
+The control DB runs on Turso and is designed for optimistic concurrency, so it works on the single-writer libSQL engine today and on MVCC `BEGIN CONCURRENT` after P1-02b, with the same queries.
+
+- **Transactions.** Write transactions are short and non-interactive. Prefer one statement or one `batch()`. Never do network I/O inside one.
+- **Conflicts.** Every write goes through `withWriteRetry()`, which retries busy and conflict errors with jitter. These are `SQLITE_BUSY` on libSQL, and `Busy`/`BusySnapshot` or a "conflict" message on MVCC.
+- **Contention.** Avoid hot rows. No global counters; per-group counters such as `access_epoch` are acceptable.
+- **Ids.** Primary keys are TEXT UUIDv7. No AUTOINCREMENT, which degrades under MVCC.
+- **Schema.** No triggers; enforce invariants with CHECK constraints, unique indexes and CAS `UPDATE … WHERE state = ? RETURNING`. JSON columns are TEXT validated by contracts.
+
+Tables:
 
 - **Better Auth:** `user`, `session`, `account`, `verification`.
 - **Tenancy and devices:** `tenants(user_id PK, db_name, db_host, schema_version, state)`, `devices`, `source_accounts`, `chats(canonical identity per network enum)`.
 - **Groups:** `groups`, `group_members(role: owner|admin|member)`, `group_assignments(chat or select_all)`, `groups.access_epoch`, `entitlements`, `pilot_grants`.
-- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key UNIQUE, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, fence, run_after, progress jsonb, payload jsonb, result_summary jsonb, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text.
+- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key UNIQUE, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, fence, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload` and `result_summary` are content-free; a schema check rejects free text.
   - States: `queued → leased → succeeded | failed_retryable → queued | failed_final | cancelled`.
-  - Claim uses `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`.
+  - Claim is one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, fence=fence+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`.
+  - A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers. Zero rows returned means retry.
 - **Workers:** `upload_locks`, `worker_machines(machine_id, job_id, image_digest, state, created_at, destroyed_at)`.
 - **Suggestions:** `suggestion_cache(group_id, target_key, model_rev, prompt_rev, access_epoch, body, created_at, generation)` and `suggestion_dependencies(suggestion_id, owner_tenant_id, chat_key, memory_id)` with an index on (owner_tenant_id, memory_id) and on (owner_tenant_id, chat_key).
 - **Accounting:** `usage_ledger(job_id, group_id, tenant_id, task, model, input_tokens, output_tokens, reasoning_tokens, cached_tokens, cost_micros, usage_known, reserved_cost_micros, created_at)`, `tenant_outbox_pending(tenant_id, since)`.
@@ -244,7 +255,7 @@ It owns the upload lock, the window planner, a durable device job queue, the lon
 | iOS | APNs relay plus a Notification Service Extension sharing an App Group database; BGAppRefresh/BGProcessing for catch-up |
 | Android | FCM data messages, a foreground service for the connector, WorkManager for uploads |
 
-### Data at rest (pending Q55)
+### Data at rest (C102)
 
 Protection is OS-level only, with the hardening checklist in plan 064 M6. There is no app-level database encryption.
 
@@ -254,4 +265,5 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 - The Fly app `api` runs at least 2 machines with no autostop. Its `release_command` migrates the control DB.
 - Ingest worker machines are created only through the Machines API by the machine manager.
 - Secrets come from Fly secrets per environment. Each service validates its environment with one ArkType `Env` schema, which also generates `.env.example`.
+- The control DB is a Turso database: libSQL now, a `tursodb` MVCC database after P1-02b. Locally and in CI it is a local file.
 - Fly provisioning stays deferred and no money is spent (C70/C71/C73/C80) until the user lifts that.

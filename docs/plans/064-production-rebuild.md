@@ -1,6 +1,6 @@
 # Plan064: production rebuild
 
-Authority: C94–C100 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
+Authority: C94–C102 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
 
 This plan replaces plans 001–063 as the work queue. Those remain historical context only.
 
@@ -30,9 +30,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-11 | `knip` unused-code check | P0-07 | haiku | todo | |
 | P0-12 | `bun run ci` and workflow file | P0-08…P0-11 | orch | todo | |
 | P0-13 | Legacy defect fixes #5 #8 #9 #11 | P0-06 | haiku | todo | |
-| P0-14 | SOP, architecture, plan, decisions, skills | — | orch | done | (this commit) |
+| P0-14 | SOP, architecture, plan, decisions, skills | — | orch | done | ab41213 |
 | P1-01 | `apps/api` skeleton | P0-12 | orch | todo | |
-| P1-02 | `packages/control-db` on Postgres (Q54) | P0-12 | orch | todo | |
+| P1-02 | `packages/control-db` on Turso (C101) | P0-12 | orch | todo | |
+| P1-02b | Turso MVCC spike and adoption gate | P1-02 | orch | todo | |
 | P1-03 | Auth on control-db | P1-01, P1-02 | haiku | todo | |
 | P1-04 | Groups, assignments, selection | P1-03 | haiku | todo | |
 | P1-05 | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P0-12 | orch | todo | |
@@ -65,12 +66,11 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3 | Go sync service on the v2 API | M2, P2-04 | orch | todo | |
 | M4 | Notifications path | M0, M3 | orch | todo | |
 | M5 | Android bring-up and mobile e2e in CI | M2 | orch | todo | |
-| M6 | Device data protection hardening (Q55) | M2 | haiku | todo | |
+| M6 | Device data protection hardening (C102) | M2 | haiku | todo | |
 
 ## Blockers
 
 - P0-02 needs the owner to install Bun 1.4.2 locally. The 9 failing `context-transport` tests are attributed to a 1.3.9 WebSocket listener-stop bug.
-- P1-02 waits for confirmation of Q54 (Postgres for the control DB).
 
 ## Execution protocol (orchestrator with Haiku workers)
 
@@ -227,7 +227,7 @@ Commit: `Consume contracts from source and add tolerant response parsing`
 
 Why: shared, tested replacements for hand-rolled infrastructure (AP-04, AP-06, AP-13, AP-14).
 
-Files: `packages/platform/package.json` (name `@telephone/platform`; `exports` per module; dependencies `arktype`) and `src/{logger,errors,deadline,retry,digest}.ts`. Tests: `tests/platform/*.unit.test.ts`.
+Files: `packages/platform/package.json` (name `@telephone/platform`; `exports` per module; no dependencies, only `node:crypto`) and `src/{logger,errors,deadline,retry,digest}.ts`. Tests: `tests/platform/*.unit.test.ts`.
 
 | Module | Contract |
 | --- | --- |
@@ -387,23 +387,27 @@ Commit: `Add the ci gate`
 
 ### P0-13 Legacy defect fixes
 
-These are the only edits allowed inside `legacy/` apart from moves and deletions. Each fix gets a db- or unit-tier test that fails before it and passes after.
+These are the only edits allowed inside `legacy/` apart from moves and deletions. Each fix gets a test that fails before it and passes after.
 
-- **#9, swallowed errors.**
-  - **Where:** `legacy/packages/control/src/http.ts` catch-alls (around lines 334 and 384), and the startup catch blocks in both `index.ts` files.
-  - **Fix:** catch with a binding and log `errorFields(error)` plus the route through `@telephone/platform/logger`.
-  - **Keep:** the existing response bodies, except that an unexpected exception returns 500 `{ kind: "internal_error" }` instead of a domain refusal.
+- **#9, swallowed errors (diagnosability only).**
+  - **Where:** the 19 bare `catch {` blocks in `legacy/packages/control/src/http.ts`, the startup catch in `legacy/packages/control/src/index.ts`, and the `catch` blocks in `legacy/packages/ingest/src/index.ts`.
+  - **Fix:** bind the error, log `errorFields(error)` with `route` through a module-level `createLogger({ service: "control" })` (or `"ingest"`), and rethrow startup failures as `new Error("…", { cause: error })`.
+  - **Keep:** response bodies and status codes unchanged. The frozen v1 app depends on them, and the correct 500 mapping lands in P1-01.
+  - **Test:** a handler whose service throws logs one `http.handler_failed` line with `errorClass` and no message text.
 - **#5, cache revision self-comparison.**
-  - **Where:** `legacy/packages/control/src/ingest-reservations.ts` around line 1364.
-  - **Fix:** take the model and prompt revisions from the same constants the publish path writes, not from the saved row.
-  - **Test:** a publication with an older prompt revision reads as a miss.
-- **#8, valid output discarded when usage is unknown.**
-  - **Where:** `legacy/packages/memory/src/openai-extraction.ts` around lines 356 and 370.
-  - **Fix:** return the `candidate` / `no_candidate` result with `usage.kind === "unknown"`. Callers keep the reservation as the charge (ai-provider failure row).
-  - **First:** trace every caller of the `usage_unknown` kind. If a caller's change exceeds 40 lines, set this sub-item to `blocked` and leave the fix to P1-09.
+  - **Where:** `legacy/packages/control/src/ingest-reservations.ts` around lines 1367–1368.
+  - **Fix:** pass `OPENAI_SUGGESTION_MODEL` and `OPENAI_SUGGESTION_PROMPT`, the constants the publish path writes at around line 5752, instead of `saved.model_revision` and `saved.prompt_revision`.
+  - **Test:** a publication whose stored `prompt_revision` is older reads as `missing`.
+- **#8, valid output discarded when usage is unknown: moved to P1-09.**
+  - **Why:** known usage is part of the v1 result types (`KnownExtractionUsage`) in all three OpenAI clients and the control-plane commit path, so a legacy fix exceeds this card's 40-line limit. The gateway requirement is in target §6.1.
 - **#11, drafts lost on restart.**
-  - **Where:** `messenger/src/data/drafts.ts`.
-  - **Fix:** persist `DraftStore` drafts in the app's expo-sqlite database (one `drafts(owner_id, chat_key, text, updated_at)` table, created by a versioned migration). Submissions stay in memory.
+  - **Where:** `messenger/src/data/drafts.ts`, plus a new `messenger/src/data/draft-persistence.ts`.
+  - **Fix:** add an injected `DraftPersistence` interface (`load()`, `save(key, draft)`, `remove(key)`) and `DraftStore.open(persistence, onPersistError)`, which loads drafts and keeps the synchronous read API.
+    - Writes go through to persistence, serialized per key, and failures call `onPersistError`.
+    - The expo-sqlite implementation uses `telephone-local.db` with `CREATE TABLE IF NOT EXISTS composer_drafts(draft_key TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at TEXT NOT NULL)`, following the existing local-DB pattern. Versioned local migrations arrive in M2.
+    - `App.tsx` shows "Drafts could not be saved on this device." when `onPersistError` fires.
+    - Send submissions stay in memory.
+  - **Tests:** an in-memory fake persistence covers save, reopen-restores, failed-save callback, and skipping invalid stored rows.
 
 Commit: one commit per item, for example `Log unexpected control errors instead of masking them`.
 
@@ -422,7 +426,7 @@ Done in this commit:
 ## Phase 1: control plane v2
 
 Exit:
-- Two `apps/api` replicas against one Postgres pass the e2e suite, including a replica killed mid-request.
+- Two `apps/api` replicas against one control DB pass the e2e suite, including a replica killed mid-request.
 - The fleet migrator upgrades 1,000 local tenant DBs with bounded concurrency and resumes after being killed.
 - An eval baseline is recorded.
 
@@ -434,11 +438,19 @@ Exit:
 - **Sentry:** add it with scrubbing of request bodies and headers, if the owner approves the dependency. Otherwise ship logger-only.
 - **Acceptance:** route tests via `app.request()`, a 426 below the minimum app version, and a 500 path that logs `errorClass` with the request id.
 
-### P1-02 `packages/control-db` (pending Q54)
-- **Stack:** Kysely with the Postgres dialect and one migration list with a runner.
+### P1-02 `packages/control-db` (Turso, C101)
+- **Stack:** Kysely with `kysely-libsql` over `@libsql/client`, and one migration list with a runner. Follow the target §5.1 rules: no triggers, no AUTOINCREMENT, TEXT UUIDv7 ids.
+- **Retry:** `withWriteRetry(fn)` treats `SQLITE_BUSY` and MVCC conflict errors as retryable, using `platform/retry`.
 - **Baseline:** one squashed migration for the target §5.1 tables.
-- **Local and CI database:** `compose.yaml` with `postgres:<pinned>`, and a Postgres service in the CI workflow. The db-tier tests use one schema per test file.
+- **Database:** a local file database for the db and e2e tiers, one file per test, created under `testTmpRoot()`. No Docker.
 - **Query modules:** one per aggregate, each with db-tier tests.
+- **Concurrency suite:** `tests/control-db/concurrency.e2e.test.ts` runs 10 processes claiming jobs and taking locks against one database file. It asserts no double lease, no lost update, and that every claim finishes within the retry budget. P1-02b reuses it.
+
+### P1-02b Turso MVCC spike and adoption gate
+- **Dialect:** write a Kysely dialect over `@tursodatabase/database` (local) and `@tursodatabase/serverless` (remote) that begins write transactions with `BEGIN CONCURRENT` after `PRAGMA journal_mode = 'mvcc'`. The adapter, compiler and introspector come from Kysely's SQLite pieces. The custom dialect is approved by C101's MVCC direction.
+- **Check:** run the P1-02 baseline migration and the concurrency suite on it. Check whether the features we use work under MVCC: `RETURNING`, partial and unique indexes, CHECK constraints, `UPDATE … WHERE id = (SELECT …)`.
+- **Measure:** claims per second and the conflict rate at 4, 16 and 64 writers, against libSQL.
+- **Output:** a dated research note, then a go/no-go. Go means switching the control-db dialect in one place. No-go stays on libSQL, and the next check comes when Turso marks MVCC production-ready.
 
 ### P1-03 Auth
 - Better Auth on control-db. Port the email and phone flows from `legacy/packages/control/src/auth.ts`.
@@ -485,7 +497,7 @@ Exit:
 - Record the baseline scores and cost in `evals/baselines/`.
 
 ### P1-11 Two-replica e2e
-- Start two API processes on one Postgres and drive auth, groups, jobs and locks through both, alternating between them.
+- Start two API processes on one control DB file and drive auth, groups, jobs and locks through both, alternating between them.
 - Kill one replica mid-request, then assert no lost or duplicated job and no stuck lock.
 
 ---
@@ -613,7 +625,7 @@ Exit:
 - Build the xcframework and AAR in CI.
 - Maestro flows for pairing against a fake connector, the chat list, the timeline, sending and suggestions, on the iOS Simulator and an Android emulator.
 
-### M6 Device data protection (Q55)
+### M6 Device data protection (C102)
 
 Shared:
 - Warn when the device has no passcode (`LAContext` device-owner authentication; `KeyguardManager.isDeviceSecure`).
