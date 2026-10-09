@@ -3,6 +3,8 @@ name: notification-relay
 description: "Implement the Bun source-push relay, approved credential custody and APNs/FCM delivery."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # notification relay
 
 Read [requirements](../../../docs/requirements/notifications.md) and current decisions before work.

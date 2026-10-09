@@ -1,5 +1,7 @@
 # Current test handoff
 
+> Legacy context (C94, 2026-10-09). This handoff describes the v1 Simulator flow now in `legacy/`. The current evidence gate is `bun run ci` plus the plan064 phase scenarios.
+
 ## Retained WhatsApp user flow completed — 2026-10-08
 
 [Plan060](060-whatsapp-live-local-handoff.md#completed-retained-user-flow-proof--2026-10-08)'s bounded two-message foreground proof is complete on the same paired account/actor/group/tenant. Exact saved B continuation reuses extraction/classification and adds only one real missing suggestion; original ALL/native ACK, both cited-memory dependencies, persisted linked calendar, untouched correct date/time/chat attribution, remount Show/Use, explicit quoted Send, visible Web Read and ordinary app relaunch pass. All ten native projections persist across install/relaunch; all original projections match after exact approved additions are excluded. A's prior manual attribution correction remains a separate model-quality gap.

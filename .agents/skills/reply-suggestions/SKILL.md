@@ -3,6 +3,8 @@ name: reply-suggestions
 description: "Implement permanent replyability, group-owned common suggestions, refinement and cache invalidation."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # reply suggestions
 
 Read [requirements](../../../docs/requirements/suggest.md) and current decisions before work.

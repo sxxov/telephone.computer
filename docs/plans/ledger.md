@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Production rebuild authorized — 2026-10-09
+
+After an architecture audit, the owner authorized the rebuild (C94–C100). The work queue is now [plan064](064-production-rebuild.md), governed by the [target architecture](../architecture/target.md), the [banned patterns](../architecture/anti-patterns.md) and the new `agents.md` SOP. Plans 001–063 and the entries below are history. Q54 (Postgres control DB) and Q55 (OS-level device data protection) await confirmation. P0-02 needs a local Bun 1.4.2 install.
+
 ## Retained WhatsApp user flow completed — 2026-10-08
 
 [Plan060](060-whatsapp-live-local-handoff.md#completed-retained-user-flow-proof--2026-10-08)'s bounded two-message foreground proof is complete on the same paired account/actor/group/tenant. Exact saved B continuation reuses extraction/classification and adds only one real missing suggestion; original ALL/native ACK, both cited-memory dependencies, persisted linked calendar, untouched correct date/time/chat attribution, remount Show/Use, explicit quoted Send, visible Web Read and ordinary app relaunch pass. All ten native projections persist across install/relaunch; all original projections match after exact approved additions are excluded. A's prior manual attribution correction remains a separate model-quality gap.

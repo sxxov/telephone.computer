@@ -1,32 +1,33 @@
 ---
 name: runtime-performance
-description: "Write and review allocation-conscious TypeScript with r/re/wr parameter intent, caller-owned output, and measured V8/JavaScriptCore/Hermes optimization guidance."
+description: "Apply r/re/wr parameter mutability (Tielot semantics), avoid defensive copies, use caller-owned output on hot paths, and measure performance claims on Bun/Hermes."
 ---
 
 # Runtime performance
 
-Use while writing first-party TypeScript, reviewing hot paths or evaluating an allocation/deoptimization claim in this project. Read [ownership/performance requirements](../../../docs/requirements/ownership-and-performance.md) and current decisions first. The former macro/compiler dependency is removed; do not restore it or its release gate.
+Read [ownership requirements](../../../docs/requirements/ownership-and-performance.md) (C100) first.
 
-## Code-writing defaults
+## Writing signatures
 
-- Express parameter read/write intent with canonical `r<T>` / `re<T>` / `wr<T>` intent on reference parameters, including callbacks (C67). Read [ownership](references/ownership.md) when designing signatures, callbacks, out parameters or reuse lifetimes. These are erased types, not a borrow checker.
-- Prefer a caller-owned `wr<Result>` and primitive status/void over repeatedly creating composite internal results. Preserve independent identity at immutable event, React, API and persistence boundaries when required. Reset and ownership semantics must be clear at the call site.
-- Keep frequently accessed records and arrays regular: consistent construction, deliberate value types, in-bounds dense iteration, bounded buffering. Read [deoptimization traps](references/deopt-traps.md) for specific mechanisms and counterexamples.
-- Reuse only within a proven lifetime. No module singleton request scratch, early async reuse, generic pools, unsafe casts, broad lint suppressions or global serialization to disguise aliasing problems. Preserve per-tenant isolation and raw-data deletion.
-- Keep straightforward code until profiling identifies a real cost. A new helper, wrapper or specialized implementation needs an actual reusable purpose or measured improvement; do not make the program harder to optimize by creating abstraction churn.
+- Parameters are readonly by default; lint enforces this. Choose the wrapper by what the function does to the argument:
 
-## Executable checks
+  | The function… | Use |
+  | --- | --- |
+  | does not write it | `r<T>`, or an already-readonly type |
+  | writes nested fields only | `re<T>` |
+  | writes it, or it is caller-owned output | `wr<T>` |
 
-Run `bun run lint`, `bun run typecheck`, and `bun test tests/lint`. The canonical declarations live in `types/mutability.d.ts`; the typed rule lives in `tooling/eslint/require-parameter-mutability.mjs`. Preserve strict callback coverage, canonical symbol resolution and negative fixtures when changing tooling. Read the requirements for opaque unknown, generics, aliases and any payloads. Do not wrap a parameter blindly or add inline suppressions.
+  `telephone/wr-must-write` rejects a `wr`/`re` that is never written.
+- Do not annotate inferred callback parameters. Put intent on the signature that receives the callback.
+- Infrastructure handles (Kysely, libSQL `Client`, `Request`, `WebSocket`, `AbortSignal`) are allowlisted. Do not wrap them.
+- Received an `r` value and need to mutate it to avoid a copy? Use `const w = x as wr.unsafe<typeof x>` with a comment naming the copy saved. No other mutability cast is allowed.
+- Do not copy `r` inputs defensively. Copy only when you retain a value past an `await` that the caller controls, and say so in a comment. `structuredClone` and the JSON round-trip are lint errors outside `packages/platform`.
 
-## Evidence discipline
+## Caller-owned output
 
-Identify the runtime before explaining a mechanism: Bun uses JavaScriptCore; the React Native client uses the selected Hermes release; Node/Chrome use V8. V8 guidance is not proof of production Bun or phone behavior. If the project changes runtimes, update this boundary from current decisions.
+Use `out: wr<T>` for repeated composite results on a hot path, for example per-message parsing in a window or vector math. Allocate the output once per job or loop, define its reset and failure semantics, and never share it across overlapping async calls. Elsewhere, return values. See [ownership reference](references/ownership.md).
 
-Allocation, GC pressure, retained heap, slow paths and deoptimization are different observations. Never claim returning an object always deoptimizes or that an out parameter guarantees stack allocation. TypeScript readonly annotations do not change runtime layouts.
+## Evidence
 
-For a performance change, follow [measurement](references/measurement.md): prove correctness and overlapping-call isolation, then compare representative workloads on the actual runtime. Keep engine diagnostics out of production code. No benchmark is required for every ordinary edit; quantitative performance claims require evidence.
-
-## Review output
-
-Explain the ownership boundary, concrete cost being addressed, target runtime/version, evidence and remaining limits. Distinguish a mandatory project convention from an optional optimization hypothesis. A type/lint pass is not lifetime safety, zero-allocation or runtime-performance proof.
+- Name the runtime. Bun runs on JavaScriptCore and the app on Hermes; V8 guidance is not evidence for either. See [deopt traps](references/deopt-traps.md).
+- Measure before and after on a representative workload ([measurement](references/measurement.md)). Lint and types passing is not a performance claim.

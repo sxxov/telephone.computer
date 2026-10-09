@@ -2,6 +2,8 @@
 
 Current working specification for `telephone.computer`. Start with [decisions](decisions.md); later user clarifications override earlier proposals.
 
+**Rebuild in progress (C94).** Work queue: [plan064](../plans/064-production-rebuild.md). How it is built: [target architecture](../architecture/target.md). What not to do: [banned patterns](../architecture/anti-patterns.md). These override plans 001–063 and the skills where they conflict.
+
 - [Sprint 1: foundation and feasibility](../plans/003-sprint-1-foundation-and-feasibility.md)
 - [Current implementation continuation](../plans/006-sprint-continuation-to-suggestions.md)
 - [Current runnable test handoff](../plans/007-current-test-handoff.md)

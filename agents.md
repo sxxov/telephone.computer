@@ -1,81 +1,143 @@
 # Agent instructions — telephone.computer
 
-This is a specification-driven project. Read [the current decisions](docs/requirements/decisions.md), [implementation plan](docs/plans/001-implementation-sprint.md), and [ledger](docs/plans/ledger.md) before changing application code. This file is named `agents.md` as requested by the project owner; if a tool does not discover it automatically, load it explicitly.
+This file is named `agents.md` at the owner's request. If your tool does not load it automatically, load it explicitly. These are standing operating procedures: follow them exactly.
 
-**Current implementation style (C65–C68):** plain TypeScript, explicit parameter mutability, caller-owned output preference and measured allocation/deoptimization guidance replace the former macro toolchain. Bun remains the backend runtime; strict canonical intent includes reference callbacks. Run `bun run lint`, `bun run typecheck`, and `bun test tests/lint`. The old publication gate is superseded. [Plan 004](docs/plans/004-ownership-and-runtime-performance.md) defines the ownership/lint policy; C77 authorizes the reviewed [continuation plan](docs/plans/006-sprint-continuation-to-suggestions.md). Continue independent approved work while individual gates remain open; keep [the test handoff](docs/plans/007-current-test-handoff.md) current.
+## 1. Where things are
 
-## Working agreement
+| You need | Read |
+| --- | --- |
+| What to do next | [Plan064](docs/plans/064-production-rebuild.md): the only work queue |
+| How the system must be built | [Target architecture](docs/architecture/target.md) |
+| What you must not do | [Banned patterns](docs/architecture/anti-patterns.md) (AP-01…AP-23) |
+| Product requirements and decision status | [Decisions](docs/requirements/decisions.md), [requirements index](docs/requirements/index.md) |
+| Progress | [Ledger](docs/plans/ledger.md) (newest first) |
 
-1. Ask questions to clarify requirements. Distinguish confirmed user decisions from proposals and research findings.
-2. Inspect actual files and project conventions. Present a full step-by-step implementation plan with resolved file paths and code snippets showing fit before writing application code.
-3. Get explicit approval for any out-of-convention code, even when the user requested the outcome. Do not infer approval from silence or elapsed time.
-4. Simplify first. Every changed code hunk needs a concrete reason. Avoid single-use abstraction helpers, blind casts/checks, escape hatches, compatibility flags, or speculative frameworks. Ask before adding them.
-5. Implement only the reviewed scope. Pause on an architectural contradiction; record the blocking fact and alternatives instead of silently changing requirements.
-6. Update the ledger as work progresses. Separate static/source evidence from runtime, physical-device, staging, and production evidence.
+The repository is mid-rebuild (C94).
+- `legacy/` is the frozen v1 implementation. Never add code there; only plan064-listed fixes and deletions are allowed.
+- New code goes in `packages/*` and `apps/*` under the full rules.
+- `messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` are frozen until their M-task replaces them.
 
-## Repository documentation
+## 2. Task loop
 
-| Path | Purpose | Update rule |
+1. **Pick.** Take the first plan064 task whose status is `todo` and whose deps are all `done`. Do not invent tasks or reorder phases.
+2. **Read.** Read the task card, the target sections it cites, and the banned-pattern list.
+3. **Check scope.** The card is your approved scope. Work outside it needs the owner's approval, which you get by asking in chat. Silence or elapsed time is not approval.
+4. **Stop on a contradiction.** If the card contradicts the code, the requirements or this file, set the task to `blocked`, write one line under **Blockers** (the fact plus the options), and stop. Never deliver a narrower behaviour silently (AP-23).
+5. **Implement.** Make the smallest change that meets the card. Wire the capability to a real entrypoint (AP-02).
+6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.live`).
+7. **Run the gate.** Run the card's acceptance commands, then `bun run ci`. Both must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass.
+8. **Record.** Set the task to `done` with the commit hash. Add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario). Then commit.
+
+## 3. Definition of done
+
+A change is done only when all of these hold:
+- `bun run ci` is green on a clean checkout.
+- The capability is reachable from an app entrypoint and exercised by an integration or e2e test.
+- The phase's named scenario passes when the change affects it (plan064 phase **Exit** lines). Scenarios exercise realistic volume, for example 50,000 messages or 50 group members. A single manual run is not evidence.
+- New behaviour emits allowlisted logs or metrics at its boundary.
+- No banned pattern is introduced.
+
+Report evidence by type: CI, scenario, metrics, simulator, physical device, staging, production. Never let one type stand in for another, and never claim a gate you did not run.
+
+## 4. Non-negotiable rules
+
+Each rule references the banned pattern it prevents.
+
+1. **State.** The database row is the authority. In-memory state is cache only, and the system must work with 2 API replicas and after `kill -9` (AP-01).
+2. **Limits.** A limit bounds one unit of work. Paginate, split, take the top-k, or return partial results with coverage. Never permanently refuse, and never drop acknowledged work (AP-03, AP-04).
+3. **Errors.** No bare `catch`. Never map an unknown exception to a domain result. Log errors at the boundary with `@telephone/platform/logger`. Never log message content, prompts or model output (AP-04, AP-14).
+4. **Work shape.** Use claim → work → one atomic commit. Never await a network call while a database transaction is open. Write in batches, not with an `await` per row (AP-05).
+5. **Validation.** Validate once at the boundary, then pass `r<T>`. Authorize once per request or job. No defensive deep copies (AP-06).
+6. **Size.** Source files at most 400 lines, functions at most 80, complexity at most 15, nesting depth at most 4, test files at most 800 lines. Lint enforces these, and the ratchet list only shrinks (AP-07).
+7. **Packages.** Import other packages by name, declare them as dependencies, and follow the layering in target §2. Never import from `legacy/` (AP-08).
+8. **Test code.** No test-only code, tables or exports in production packages. Inject fakes through parameters (AP-09, AP-10).
+9. **Contracts.** Requests are strict. Clients read responses with `parseResponse` (AP-11).
+10. **Policy and naming.** Limits live in `limits.ts` with a rationale for each. The source network is the `Network` enum. Use the names in target §3; add a glossary row before adding a term (AP-12, AP-17).
+11. **Infrastructure.** Use the standard pieces: Hono, `packages/jobs`, `packages/llm`, `platform/retry`, `AbortSignal.timeout`/`any`. No polling (AP-13).
+12. **AI.** Prompt and model changes pass `bun run eval` thresholds. Extract per window with relevant context (AP-18).
+
+`noInlineConfig` is on: you cannot disable lint in a file. If a rule is wrong for a case, stop and ask. Never edit lint configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to get past a failure unless your card says to.
+
+## 5. Code conventions
+
+### Parameter mutability (C100, Tielot semantics)
+- Parameters are readonly by default, enforced by `prefer-readonly-parameter-types`.
+- Use `wr<T>` only when the function writes that argument; `telephone/wr-must-write` checks this.
+- Use `re<T>` when it writes nested fields but not the top level. `r<T>` is deeply readonly.
+- `wr.unsafe<T>` is the one sanctioned way to mutate `r` data in place to avoid a copy. Use it as `const w = x as wr.unsafe<typeof x>` with a comment explaining the saved copy.
+- Infrastructure handles (Kysely, libSQL client, Request, WebSocket and so on) are allowlisted and take no wrapper.
+- Caller-owned output parameters (`out: wr<T>`) are allowed where a hot path justifies them.
+- See [ownership requirements](docs/requirements/ownership-and-performance.md).
+
+### Results and errors
+Expected outcomes are discriminated `{ kind: … }` results. Exceptions are for the unexpected. Use `AppError` with `cause` when rethrowing.
+
+### Configuration
+Configuration comes from one ArkType `Env` per app. `.env.example` lists every key. Secrets never go in tracked files.
+
+### Tests
+Use `tests/support/` builders, `testTmpRoot()` and `describeLive`. Live tests run only through `bun run test:live`, with paid usage tracked in the usage ledger.
+
+## 6. Product invariants
+
+The full list is in decisions.md. Never violate these:
+
+- **Device custody.** Source sessions, decryption keys and raw history stay on the device (C21, C54). Raw message content reaches the server only inside an ingest worker's memory for the life of one job. It is never written to control or tenant databases, logs, queues or snapshots (C22, C97).
+- **Worker isolation.** Every job runs on its own freshly created Fly Machine, destroyed at exit; no machine ever serves a second job (C96).
+- **Memories.** Memories are immutable, carry citations, and use supersession plus one-to-many invalidations. Source deletion invalidates only the memories that cite it. Edits invalidate and regenerate (C06, C10, C33, C51).
+- **Sharing.** Memories stay in owner tenant DBs; there is no group memory DB. Sharing requires every contributing chat to be assigned. Assignment removal revokes access and invalidates dependent caches (C12, C16, C17, C35).
+- **Suggestion cache.** The cache is group-owned and holds one common suggestion per target. Membership and assignment authorize reads (C20, C42, C45).
+- **Groups.** Free groups are local filters. All Chats is local and undeletable. Paid groups are always created new; Select All includes future chats (C29, C44, C46, C55).
+- **Replyability.** Once a message is flagged replyable it stays flagged. Only explicit connector reply links count as replies. The UI shows replies before the suggestion; tapping fills the composer; sending is explicit (C13, C24, C47).
+- **Group size.** There is no group size cap. Bound the work and report coverage (C19).
+- **Platforms and languages.** iOS 26+ and Android phones. English UI; English, Chinese and Malay understanding (C28, C50, C60).
+- **Model.** OpenAI, with `gpt-6-luna` for reasoning (C81).
+- **Spending.** No infrastructure money may be spent, and Fly provisioning is deferred, until the owner lifts C70/C71/C73/C80. Paid OpenAI calls are only for authorized validation (C92).
+- **Licensing.** Connector licensing obligations are a stop gate ([connector-licensing.md](docs/requirements/connector-licensing.md)). No repository publication is authorized.
+
+## 7. Documentation rules
+
+| Path | Purpose | Rule |
 | --- | --- | --- |
-| `docs/scratch/` | Ignored notes, experiments, temporary validation artifacts | Never force-add, relocate to bypass ignore, or make production code depend on it. Preserve user-supplied artifacts. Never put credentials or private conversations in tracked files. |
-| `docs/requirements/` | Current core product/system requirements | Update after user decisions; preserve stable IDs and decision status; link affected stories. |
-| `docs/research/` | Cited research snapshots | New filename `YYYY-MM-DDTHH-mm-ss.research-title.md` in Asia/Kuala_Lumpur, with date/timezone, primary-source URLs, facts, inferences, uncertainties, and validation boundaries. Correct errors visibly; create a new dated note for material refreshes. |
-| `docs/plans/` | Discovery/implementation sprints and progress ledger | Keep current statuses, acceptance criteria, dependencies, blockers, and evidence. Never mark blocked work done. |
-| `.agents/skills/` | Lean domain workflows | One focused folder and `SKILL.md` per capability, with YAML name/description. Link authoritative requirements; avoid copying them wholesale. Add only when a distinct workflow merits it. |
-| `agents.md` | Shared conventions and workflow | Change when an approved decision changes how agents should work. |
-| `readme.md` | Requested title-only README | Keep exactly the project title unless the user requests expansion. |
+| `docs/architecture/` | How the system is built | Change it only with a decision. It overrides older plans and skills. |
+| `docs/requirements/` | What the product must do; decision status | Update after owner decisions. Keep stable IDs. |
+| `docs/plans/` | Plan064 work queue and ledger | Status changes and blockers only; no narratives. Ledger entries are at most 5 lines. |
+| `docs/research/` | Dated, cited findings | File name `YYYY-MM-DDTHH-mm-ss.title.md` (Asia/Kuala_Lumpur). Primary-source URLs. Facts, inferences and uncertainties kept separate. |
+| `docs/scratch/` | Ignored notes | Never force-add it. Production never depends on it. No credentials or private chats in tracked files. |
+| `.agents/skills/` | Focused workflows | Where a skill conflicts with `docs/architecture/`, the architecture wins. |
+| `readme.md` | Title only | Keep it that way unless the owner asks. |
 
-The supplied experiment under scratch is an unaudited reference with recorded failed checks, not the application scaffold. Research [audit](docs/research/2026-09-27T19-28-06.reference-artifact-audit.md) describes relevant differences.
+Write plainly. If a sentence needs a decision id to make sense, link the decision instead.
 
-## Confirmed implementation boundaries
+## 8. Git
 
-- React Native on iOS 26+ and Android phones for MVP; tablets later. Multiple devices link directly to sources where supported and receive notifications. One per-chat upload lock controls streaming for memory summarisation; it is not a permanent writer role or a send restriction. Keep it separate from the exclusive tenant worker reservation. TypeScript backend on Bun; ArkType contracts; Kysely; per-user Turso memories; Fly.io.
-- Unlimited free groups are local chat filters with no server AI or server group record. All Chats is undeletable and local, with no upgrade/invitation/AI-cache identity. Paid groups must always be newly created with selected chats or Select All including future chats; never convert a local filter in place. Do not restore the original one-free-group constraint.
-- Paid groups share eligible historical memories from assigned chats across members. Raw chats/sending remain owner-local; assignment removal revokes access and cache dependencies. Each memory belongs to one chat; all contributing chats must be assigned.
-- Suggestion caches are group-owned, never tenant-owned. Only group-assigned target chats may have entries. Same account/group-chat views show one common suggestion; group membership/entitlement and assignment authorize reads; client IDs only match display locations. Do not add a source-access proof/approval flow.
-- Memories/vectors remain in owner DBs; no group memory DB. No maximum group size is defined. Bound work and expose retrieval coverage without inventing a membership cap.
-- Malaysia first: English, Chinese, Malay; WhatsApp/Instagram/Facebook Messenger core; TikTok conditional. Entire available history must import resumably with bounded chunks. Pricing remains undecided; admins manage the paid group's card and Stripe is preferred. The first requesting group funds each tenant-scoped deduplicated extraction; other authorized groups reuse without another extraction charge. Paused paid-group state is recoverable for 30 days, then its cache/membership state is deleted; owner memory history stays separate.
-- C76 makes WhatsApp phone-number/device-code pairing the primary flow, with the transient code displayed in ordinary React Native UI. Do not restore dedicated native QR isolation, PNG APIs/cache or custom pairing views. Reconcile prior QR work under plan 005; the actual connector and persistent session/key storage remain on-device.
-- Source sessions/decryption keys stay on-device; server push-only credentials are approved. Background notifications are required. Use the proposed notifications package; iOS continued-processing tasks do not replace a push relay/NSE.
-- No application encryption for ingest scratch; retain infrastructure encryption. Every completed/fatal/crashed reservation destroys its old worker and scratch volume. Verify a fresh clean replacement before unlock. No raw logs, snapshots, durable queues or transcript archives.
-- Whole-machine exclusive ingest pool; exhausted capacity errors. Replacement restores existing capacity and is distinct from unauthorized expansion. Only exact owned scratch resources may be destroyed by the future implementation.
-- Memories are immutable with citations/supersession and one-to-many FK invalidations. Source deletion invalidates associated memories only. Source edits invalidate old evidence and automatically regenerate corrected memories through the authorized processing flow; retain history and reject stale revision results. Account deletion permits erasure. Superseded history is struck through with replacement links.
-- Model-classified replyability persists after replies/age. Use only explicit connector reply-to links for actual replies; show them before one suggestion; tap fills composer; wand refines; send is explicit. Cache staleness is different from replyability.
-- Deselecting after Select All switches to explicit chat selection and stops future inclusion. Keep one local composer draft per owner/chat across group views; late group-specific AI output must not overwrite it. No manual memory invalidation in MVP.
-- Android minimum comes from native-stack tests. Keep fetched text locally and attachments in an on-demand removable cache, with pending send/upload files protected. English UI first; English/Chinese/Malay message and AI support from launch. Notifications default to sender/message preview under OS privacy and user settings. Replacement phones use source-native relinking/history; no custom transfer/export feature in MVP.
-- Final pricing, included AI allowances and live collection are deferred until pilot evidence. Pilot test entitlements are explicitly operator-granted and server-authorized; retain group/job usage accounting without retroactive billing.
-- Memory/suggestion pipelines share bounded read-only WSS previous/next/offset/ID/search/date/date-range tools. Raw peer chats are not made accessible by a shared-memory grant. Media preprocessors may inspect attachments; memory/reply LLMs see normalized text.
-- C81–C83 select OpenAI with `gpt-6-luna` for reasoning and standard retention for authorized private-chat tests. C92 authorizes paid WhatsApp-flow validation using arranged credits and supersedes the historical initial US$5 approval gate; keep calls bounded and account for known/unknown usage across agents. Start synthetic; follow [provider policy](docs/requirements/ai-provider.md). Bounded synthetic Luna, embedding and transcription probes have verified the tested access/request shapes; see the [test handoff](docs/plans/007-current-test-handoff.md). Production specialized-model adoption, general quality and production residency/disclosure still need evidence. Infrastructure no-spend and Fly deferral remain. Better Auth/Expo and owner/admin/member roles remain the auth direction.
-- C74 stops the unexecuted direct `whatsmeow` spike and selects on-device `mautrix/whatsapp` plus `mautrix/meta` candidates for the three core networks. C75 keeps connector tests internal until release and defers the exact source/notice delivery boundary to review before external distribution. Read [licensing requirements](docs/requirements/connector-licensing.md); Beeper-specific exceptions are not ours, and an earlier applicable obligation remains a stop gate. No repository publication is authorized.
-- Prefer caller-owned output and explicit parameter read/write intent. Reuse must respect async lifetimes, reentrancy and tenant isolation. Allocation reduction is a measured target; no promise of allocation-free network/provider/library internals. See the current ownership/performance revision for enforcement scope.
+- Check `git status` and the branch before editing. Preserve unrelated changes.
+- Local commits are authorized (C79). The subject is sentence case and starts with a verb, for example "Add group memory requirements".
+- One task means one commit or a few small ones.
+- Never force-add ignored files, rewrite published history or push. Publication is not authorized.
+- Adjacent repositories, such as `~/Documents/projects/tielot`, are read-only references.
 
-## Skills routing
+## 9. Skills
 
-Load only the skill relevant to the work:
+Load only the skill the task needs. A skill whose description mentions reservations, scratch volumes, continuations or sagas describes `legacy/`; target.md wins.
 
-- `requirements-research`: requirements changes, current-source research, decision/ledger updates.
-- `api-contracts`: ArkType HTTP/WebSocket/native boundary shapes.
-- `tenant-groups`: identity, membership, roles, entitlements, tenant authorization.
-- `mobile-connectors`: native source-network integrations and credential custody.
-- `messenger-ui`: navigation, composition, media, accessibility, reply slots.
-- `mobile-notifications`: native background delivery and recovery evidence.
-- `ingest-processing`: leases, scratch, day jobs, receipts, replay.
-- `media-normalization`: text normalization from media/location evidence.
-- `memory-history`: citations, append-only events, supersession, invalidation.
-- `tenant-retrieval`: Kysely/Turso, vectors, migrations, authorized group search.
-- `reply-suggestions`: replyability index, context, cache, generation state.
-- `runtime-performance`: parameter mutability, caller-owned outputs, V8 traps, target-runtime measurements and lifetime safety.
-- `fly-operations`: placement, scratch retention, deployment and recovery.
-- `acceptance-evidence`: cross-service/privacy/mobile acceptance and claims.
-- `context-tools`: shared WSS context RPC and source authorization.
-- `history-imports`: whole-history pagination, checkpoints, coverage and fair scheduling.
-- `notification-relay`: backend source-push custody, routing and delivery.
-- `group-billing`: admin-managed payments, entitlement changes and suspended recovery.
-
-## Git and scope
-
-Check actual Git status/branch before edits and preserve unrelated work. Before any commit, inspect repo-local history. The user-selected convention is a simple sentence-case subject beginning with a verb, such as “Add group memory requirements”. Do not stage/commit/change history without authorization. Never force-add or move ignored files to make them tracked.
-
-Git was initialized on `main` by explicit user request. Scratch ignore behavior was verified. C79 subsequently authorized the implementation agent to stage and commit local sprint work; preserve ignored/private files and unrelated changes. External publication remains unauthorized.
-
-Do not add documentation to a project without a docs folder; this project already has one. Adjacent repositories are read-only references unless modification is expressly authorized.
+| Skill | Use for |
+| --- | --- |
+| `requirements-research` | decisions, research and requirement updates |
+| `api-contracts` | ArkType boundary shapes |
+| `tenant-groups` | identity, roles, membership, entitlements |
+| `tenant-retrieval` | tenant-db, vectors, search, migrations |
+| `memory-history` | citations, supersession, invalidation |
+| `reply-suggestions` | replyability, generation, cache |
+| `ingest-processing` | jobs, workers, commits |
+| `history-imports` | window planning, scheduling, progress |
+| `context-tools` | device context RPC |
+| `media-normalization` | media to text |
+| `mobile-connectors` | native bridges, credential custody |
+| `messenger-ui` | screens, navigation, composer |
+| `mobile-notifications` | background delivery on device |
+| `notification-relay` | push relay service |
+| `fly-operations` | machines, deploy |
+| `group-billing` | payments and entitlements |
+| `runtime-performance` | mutability, hot paths, measurement |
+| `acceptance-evidence` | scenarios and evidence |

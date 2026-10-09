@@ -3,6 +3,8 @@ name: context-tools
 description: "Maintain the shared bounded WSS message-context toolset for memory and suggestion agents."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # context tools
 
 Read [requirements](../../../docs/requirements/context-tools.md) and current decisions before work.

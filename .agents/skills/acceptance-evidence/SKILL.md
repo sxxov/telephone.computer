@@ -1,18 +1,21 @@
 ---
 name: acceptance-evidence
-description: "Verify group isolation, native delivery, destructive reset and evidence quality before completion claims."
+description: "Decide whether a change is done: ci gate, named realistic-volume scenarios, metrics, and correctly labelled device/staging evidence."
 ---
 
-# acceptance evidence
+# Acceptance evidence
 
-Read [requirements](../../../docs/requirements/../plans/001-implementation-sprint.md) and current decisions before work.
+Read [agents.md §3](../../../agents.md#3-definition-of-done) and the **Exit** line of the current plan064 phase.
 
-1. Update the ledger with actual source/static, runtime, physical-device, staging or production evidence; do not substitute one for another.
+1. `bun run ci` must be green on a clean checkout. Never skip, loosen or quarantine a check to get there; quarantine needs an owner, a reason and a date (`tests/quarantine.json`).
+2. The capability must be reachable from an app entrypoint and exercised end to end through public interfaces. A unit test of an unwired function is not acceptance (AP-02).
+3. Scenarios use realistic volume and failure injection:
+   - 50,000-message history with worker kills (Phase 2)
+   - 2 API replicas with one killed mid-request (Phase 1)
+   - a 50-member group with 200 memories each (Phase 3)
 
-2. Exercise local free filters, undeletable All Chats/new paid-group creation, Select All future assignment, group cache authorization, fenced commits, replay, invalidation and revocation.
-
-3. Test terminal worker/volume destruction and fresh clean replacement, including manager crashes and orphan reconciliation. API deletion is not proof of physical-media zeroization.
-
-4. Use physical iOS/Android notification/lifecycle evidence and measured suggestion row geometry/draft races.
-
-5. Use synthetic or expressly consented fixtures; never commit private chats. Keep unverified gates open.
+   One successful manual run is not evidence (AP-15).
+4. Check metrics or logs for the scenario: counts, durations, cost. Logs are allowlisted fields only and never contain content.
+5. Label each piece of evidence by type: ci, scenario, metrics, simulator, physical device, staging, production. Notifications and background behaviour need physical-device evidence.
+6. Use only synthetic fixtures, or fixtures the owner has expressly consented to. Never commit private chats.
+7. Ledger entry: at most 5 lines, naming the commit, the gate result and the scenario result.

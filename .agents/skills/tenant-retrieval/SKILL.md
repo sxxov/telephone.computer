@@ -3,6 +3,8 @@ name: tenant-retrieval
 description: "Work on Kysely/Turso migrations, tenant vectors, and authorized group memory retrieval."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # tenant retrieval
 
 Read [docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md](../../../docs/research/2026-09-27T19-28-03.turso-kysely-and-tenant-isolation.md) and current decisions before work.

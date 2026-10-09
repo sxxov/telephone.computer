@@ -3,6 +3,8 @@ name: api-contracts
 description: "Define ArkType HTTP and WebSocket contracts shared by messenger, ingest, suggest, and control."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # api contracts
 
 Read [docs/requirements/ingest.md](../../../docs/requirements/ingest.md) and current decisions before work.

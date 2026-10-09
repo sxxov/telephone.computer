@@ -3,6 +3,8 @@ name: mobile-notifications
 description: "Implement native iOS 26+/Android push handling and source catch-up with the relay."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # mobile notifications
 
 Read [requirements](../../../docs/requirements/notifications.md) and current decisions before work.

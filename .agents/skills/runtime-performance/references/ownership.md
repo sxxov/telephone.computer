@@ -5,11 +5,11 @@ The authoritative policy and implementation status are in [requirements](../../.
 ## Meaning and limits
 
 - `r<T>`: deep readonly view through type-fest's `ReadonlyDeep<T>` plus the optional Tielot marker.
-- `re<T>`: shallow `Readonly<T>`. A nested object, Map or callback can still have effects; shallow constness is a deliberate contract, not equivalent to deep readonly.
-- `wr<T>`: writable-intent view of `T` plus the marker. It does not remove readonly members, acquire a lock or prove the caller owns the value exclusively.
+- `re<T>`: shallow `Readonly<T>` plus the marker. Use it only when the function writes nested fields but not the top level; `wr-must-write` checks that a nested write exists.
+- `wr<T>`: the function **writes** this argument (in place or as caller-owned output). Lint makes every other parameter readonly, and `wr-must-write` rejects an unwritten `wr`. It does not acquire a lock or prove exclusive ownership.
 - The optional unique-symbol marker preserves alias presentation. It is not a runtime token or an unforgeable brand. Do not emit a runtime symbol/property just to implement it.
 - Neither alias guarantees that a method is pure. Treat effectful SDK/class methods according to their behavior; do not label a handle deeply immutable merely because its method properties are readonly.
-- Do not use the deprecated Tielot `wr.unsafe` pattern, broad casts or copied permissive lint settings to force a call through.
+- `wr.unsafe<T>` (C100) is the one sanctioned way to mutate data received as `r` in place to avoid a copy: `const w = x as wr.unsafe<typeof x>`, with a comment naming the copy saved. Any other cast that changes mutability is banned.
 
 ## Out parameters
 
@@ -51,6 +51,6 @@ Input timestamp validity is established at its actual boundary, not by repeating
 
 ## Lint is narrower than ownership
 
-The implemented typed rule requires canonical wrappers on reference parameters, including inferred callbacks. It accepts transparent aliases and rejects unrelated lookalikes. Scalars and opaque unknown may stay plain; generic T extends unknown still needs intent. Top-level any and any wrapper payloads fail. See the requirements for exact branch and syntax behavior. Run bun run lint, bun run typecheck and bun test tests/lint.
+Enforcement (C100, Tielot parity): `@typescript-eslint/prefer-readonly-parameter-types`, with `r`, `re`, `wr`, readonly collections and infrastructure handles allowlisted, `ignoreInferredTypes` and `treatMethodsAsReadonly`. On top of that, `telephone/wr-must-write`. Inferred callback parameters inherit intent from the declared signature and are not annotated. Run `bun run lint`, `bun run typecheck` and `bun test tests/lint`.
 
-This enforcement cannot prove effect safety, exclusive borrowing or no escape. Do not replace it with the looser standard readonly rule, skip inferred reference parameters or add an autofix that chooses mutation permission.
+This cannot prove effect safety, exclusive borrowing or the absence of an escape. Infrastructure handles mutate through methods and are reviewed by behaviour, not wrapper.

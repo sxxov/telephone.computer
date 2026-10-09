@@ -3,6 +3,8 @@ name: mobile-connectors
 description: "Integrate native source-network adapters while keeping login sessions and decryption keys on-device."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # mobile connectors
 
 Read [docs/research/2026-09-27T19-28-00.connector-and-notification-feasibility.md](../../../docs/research/2026-09-27T19-28-00.connector-and-notification-feasibility.md) and current decisions before work.

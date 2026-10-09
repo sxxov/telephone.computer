@@ -3,6 +3,8 @@ name: history-imports
 description: "Implement large available-history pagination, resumable manifests, bounded jobs and fair live processing."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # history imports
 
 Read [requirements](../../../docs/requirements/history-import.md) and current decisions before work.

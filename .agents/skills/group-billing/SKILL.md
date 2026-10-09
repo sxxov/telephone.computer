@@ -3,6 +3,8 @@ name: group-billing
 description: "Implement admin-managed paid-group billing, entitlements, paid-group creation and suspended recovery."
 ---
 
+> Rebuild in progress (C94). Where this skill conflicts with [target architecture](../../../docs/architecture/target.md), [banned patterns](../../../docs/architecture/anti-patterns.md) or [plan064](../../../docs/plans/064-production-rebuild.md), those win. Text about reservations, scratch volumes, continuations or sagas describes `legacy/`.
+
 # group billing
 
 Read [requirements](../../../docs/requirements/identity-and-billing.md) and current decisions before work.
