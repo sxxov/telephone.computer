@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C104), 2026-10-09; consistency fixes from the handover review on the same day. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C105), 2026-10-09; consistency fixes from the handover review on the same day. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -145,7 +145,7 @@ About fourteen tables, replacing legacy's forty-three. Ingest bookkeeping does n
 | Sources | `source_messages(id, chat_key, source_message_id, revision, sent_at, sender_ref, status present\|edited\|deleted, content_digest)` |
 | Memories (immutable) | `memories(id, chat_key, content, subject_ref, speaker_ref, source_start_at, source_end_at, extraction_key, model_rev, prompt_rev, created_at)`, `memory_citations`, `memory_supersessions`, `memory_invalidations`, `memory_active` (rebuildable projection) |
 | Calendar | `calendar_entries` (keep the legacy CHECK constraints and timezone rules, C84/C86/C87) |
-| Retrieval | `memory_vectors(memory_id PK, model, dims, embedding F32_BLOB(EMBEDDING_DIMS))` with `libsql_vector_idx(embedding, 'compress_neighbors=float8', 'max_neighbors=32')`; `memory_fts` for user-typed search, whose short-Chinese-query semantics wait for Q57 |
+| Retrieval | `memory_vectors(memory_id PK, model, dims, embedding F32_BLOB(EMBEDDING_DIMS))` with `libsql_vector_idx(embedding, 'compress_neighbors=float8', 'max_neighbors=32')`; `memory_fts` for user-typed search: text goes into an FTS5 `unicode61` index with `remove_diacritics 2` (case- and diacritic-insensitive for English and Malay), and each run of Chinese characters is also written as its single characters and overlapping two-character pairs (C105) |
 | Processing | `processing_receipts(extraction_key PK, result_digest, committed_at)`, `outbox(id, kind, memory_id, chat_key, created_at)`, `write_fences(chat_key PK, generation)`, `commit_guard` (see 5.4), `schema_migrations` |
 
 ### 5.3 Tenant connections and migrations
@@ -246,7 +246,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 | --- | --- |
 | `listChats({ cursor, limit })` | chat key, network, title, avatar, last event, unread count |
 | `readTimeline({ chatKey, beforeSeq, limit })` | one chat's events, using `local_event_chat_sequence` |
-| `searchMessages({ query, chatKey?, cursor })` | matches from FTS5 with unicode61 and trigram tokenizers |
+| `searchMessages({ query, chatKey?, cursor })` | matches from FTS5: text goes into an FTS5 `unicode61` index with `remove_diacritics 2` (case- and diacritic-insensitive for English and Malay), and each run of Chinese characters is also written as its single characters and overlapping two-character pairs (C105) |
 | `getProfiles({ refs })` | profiles for the given refs |
 
 - **Change events** carry `{ chatKeys, maxSequence }`.

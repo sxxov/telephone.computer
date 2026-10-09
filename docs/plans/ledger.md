@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Text search tokenization decided — 2026-10-09
+
+C105 answers Q57: FTS5 `unicode61` with diacritics removed, plus write-time Chinese single characters and two-character pairs, so short Chinese queries use the index. M1b and P3-05b are unblocked and share test vectors in `tests/fixtures/search-tokenization.json`.
+
 ## Handover review fixes — 2026-10-09
 
 Three independent reviews (Phase 0–1 executability, cross-document consistency, Phase 2–3 and mobile soundness) found blockers. Fixes:

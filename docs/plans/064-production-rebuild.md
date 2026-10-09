@@ -1,6 +1,6 @@
 # Plan064: production rebuild
 
-Authority: C94–C104 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
+Authority: C94–C105 (2026-10-09). Design: [target architecture](../architecture/target.md). Banned patterns: [anti-patterns](../architecture/anti-patterns.md). How to work: [agents.md](../../agents.md).
 
 This plan replaces plans 001–063 as the work queue. Those remain historical context only.
 
@@ -61,13 +61,13 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | todo    |         |
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | todo    |         |
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | todo    |         |
-| P3-05b | Memory text search                                           | P3-05                             | haiku      | blocked |         |
+| P3-05b | Memory text search                                           | P3-05                             | haiku      | todo    |         |
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | todo    |         |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo    |         |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Background notification feasibility spike                    | —                                 | orch, user | blocked |         |
 | M1     | Native read model and generated bridge                       | P0-12                             | orch       | todo    |         |
-| M1b    | Device message search                                        | M1, M2b                           | orch       | blocked |         |
+| M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | todo    |         |
@@ -81,7 +81,6 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 ## Blockers
 
 - P1-02c: waits for the owner to enable Turso concurrent writes in the dashboard.
-- M1b, P3-05b: wait for the owner's answer to Q57 (what short Chinese queries should match).
 - P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
 - M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
 
@@ -1368,11 +1367,14 @@ Commit: `Share group memories in suggestions and let members browse them`
 
 ### P3-05b Memory text search
 
-Blocked on Q57 (what a 1–2 character Chinese query should match).
+Tokenization follows C105. One rule, implemented in TypeScript here and in Go in M1b, is checked against shared test vectors in `tests/fixtures/search-tokenization.json`:
+
+- **Index:** FTS5 `unicode61` with `remove_diacritics 2`. Each run of Chinese characters is also written as its single characters and overlapping two-character pairs (`明天见` → `明 天 见 明天 天见`).
+- **Query:** a 1-character Chinese term matches its character, and a 2-character term its pair. A longer term matches all of its pairs, and the matched rows are then checked with `instr()` for the exact substring. Other terms use `unicode61` with prefix matching.
 
 Steps:
 
-1. Add `memory_fts` to tenant-db, maintained in the commit batch, with the tokenization Q57 selects. The recommended option is FTS5 `unicode61` with `remove_diacritics 2`, plus write-time Chinese unigram and bigram tokens, so 1–2 character queries hit the index.
+1. Add `memory_fts` to tenant-db, maintained in the commit batch, with the C105 tokenization, and create `tests/fixtures/search-tokenization.json` if M1b has not.
 2. `GET /v2/memories/search?q=&chatKey=` runs `searchOwnerMemories` with the typed text and its embedding (computed by the API through `llm` `embed`; the query is user input, not message content).
 3. The search screen is in M2e.
 
@@ -1546,13 +1548,13 @@ Commit: `Add the native read model and generated bridge`
 
 ### M1b Device message search
 
-Blocked on Q57.
+Tokenization follows C105 and the shared vectors in `tests/fixtures/search-tokenization.json` (P3-05b); whichever of M1b and P3-05b lands first creates that file.
 
 Files: `CR/go/localmatrix/upgrades/018-message-search.sql`, `CR/go/readmodel/search.go`, `CR/scripts/build-mobile.sh`.
 
 Steps:
 
-1. Add FTS5 over `local_event.text` with the tokenization Q57 selects (the recommendation matches P3-05b), maintained in the same writes as `local_event`, and backfill existing rows in batches.
+1. Add FTS5 over `local_event.text` with the C105 tokenization, maintained in the same writes as `local_event`, and backfill existing rows in batches.
 2. Build with the `sqlite_fts5` tag for `mattn/go-sqlite3`, in `go test` and in `gomobile bind` (`build-mobile.sh`).
 3. Add `searchMessages({ query, chatKey?, cursor })` to the generated bridge, and the search screen (`messenger/src/features/search/**`) on it.
 
