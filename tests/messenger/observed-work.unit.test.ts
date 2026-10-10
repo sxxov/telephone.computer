@@ -483,7 +483,7 @@ test("observed control reads preserve source part and revision identity", async 
   globalThis.fetch = Object.assign(
     async (
       input: r<RequestInfo | URL>,
-      init?: re<RequestInit>,
+      init?: r<RequestInit>,
     ): Promise<Response> => {
       const body = String(init?.body);
       calls.push({
@@ -563,7 +563,7 @@ test("continuation claim enforces the request, response bound, identity, and sta
   globalThis.fetch = Object.assign(
     async (
       input: r<RequestInfo | URL>,
-      init?: re<RequestInit>,
+      init?: r<RequestInit>,
     ): Promise<Response> => {
       calls.push({
         url: String(input),

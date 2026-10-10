@@ -10,9 +10,11 @@ test("group creation sends one scoped cookie and reuses exact retry body", async
   globalThis.fetch = Object.assign(
     async (
       input: r<RequestInfo | URL>,
-      init?: re<RequestInit>,
+      init?: r<RequestInit>,
     ): Promise<Response> => {
-      const headers = new Headers(init?.headers);
+      // native Headers takes a mutable HeadersInit and copies it; this avoids making a mutable copy only for typing
+      const w = init as wr.unsafe<typeof init>;
+      const headers = new Headers(w?.headers);
       sent.push({
         url: String(input),
         cookie: headers.get("Cookie"),

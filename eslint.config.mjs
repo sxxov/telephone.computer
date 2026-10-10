@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
+import wrMustWrite from "./tooling/eslint/wr-must-write.mjs";
 
 const ratchet = JSON.parse(
   readFileSync(new URL("./tooling/legacy-files.json", import.meta.url), "utf8"),
@@ -162,6 +163,7 @@ export default [
     linterOptions: { noInlineConfig: true },
     plugins: {
       "@typescript-eslint": tseslint.plugin,
+      telephone: { rules: { "wr-must-write": wrMustWrite } },
     },
     rules: {
       "@typescript-eslint/prefer-readonly-parameter-types": [
@@ -174,6 +176,11 @@ export default [
         },
       ],
     },
+  },
+  {
+    files: typedFiles,
+    ignores: ["legacy/**"],
+    rules: { "telephone/wr-must-write": "error" },
   },
   ...[
     "no-floating-promises",

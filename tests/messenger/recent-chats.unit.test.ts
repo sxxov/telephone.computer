@@ -91,7 +91,7 @@ function edit(
 
 function sample(
   scope: r<LinkedLocalAccount>,
-  events: re<RecentEvent[]>,
+  events: r<RecentEvent[]>,
   nextOlderThan?: r<string>,
 ): RecentChatSample {
   const page = {

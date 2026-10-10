@@ -118,7 +118,11 @@ function setString(
   const parent = parentPath === "" ? value : value[parentPath];
   if (typeof parent !== "object" || parent === null || Array.isArray(parent))
     throw new Error("Opaque ID fixture parent is not an object");
-  (parent as Record<string, unknown>)[property] = next;
+  if (parentPath === "") {
+    (value as Record<string, unknown>)[property] = next;
+  } else {
+    (value[parentPath] as Record<string, unknown>)[property] = next;
+  }
 }
 
 test("saved upload terminal lookup keeps its 4096-byte boundary", () => {

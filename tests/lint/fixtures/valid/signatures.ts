@@ -47,7 +47,7 @@ export const opaqueCallback: (value: unknown) => unknown = value => value;
 export class Example {
   constructor(public state: wr<RecordValue>) {}
   method(input: r<RecordValue>): number { return input.value; }
-  set value(input: re<RecordValue>) { this.state.nested.value = input.nested.value; }
+  set value(input: r<RecordValue>) { this.state.nested.value = input.nested.value; }
 }
 
 export interface Signatures {

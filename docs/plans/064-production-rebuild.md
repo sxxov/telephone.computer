@@ -25,7 +25,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | done    | 69b1869 |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | done    | f558b70 |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | done    | 46523fc |
-| P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | todo    |         |
+| P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | doing   |         |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
@@ -361,9 +361,13 @@ Rule `tooling/eslint/wr-must-write.mjs`. For each parameter annotated `wr<…>` 
 - an assignment, update or `delete` whose target is a member expression rooted at the parameter, or at a `const` alias initialised from a member of it (one level);
 - a call whose callee is a member expression rooted at the parameter or alias. A method call counts as a possible write.
 - the parameter passed as an argument where the resolved parameter type (via the type checker) is annotated `wr<…>` or `re<…>`;
-- the parameter escaping: returned, assigned to a property, or pushed into a collection.
+- the parameter escaping: returned, assigned to a property, or pushed into a collection, including object-literal property values and array-literal elements. Escapes count only for expressions whose type may hold a reference. Primitive, literal, enum, all-primitive union and branded-primitive types do not count; `unknown`, `any` and unconstrained type parameters do.
 
-For `re<…>`, only writes below the top level count.
+For `re<…>`, only below-root evidence counts (subtree writes, subtree method calls, subtree handoffs and escapes, or the whole root passed to an `re` parameter); root writes, root method calls, whole-root escapes and whole-root handoffs to `wr` do not. Intent is checked per represented wrapper in unions, intersections and resolved aliases. Lexical references in nested functions count; shadowed names do not; bodiless signatures are skipped.
+
+Assertions (`as`, `satisfies`, `!`) and parentheses are transparent when locating a write target.
+
+The rule's own semantics are tested in isolation; full-config fixtures use only forms the readonly policy accepts (agents.md §5).
 
 Fixtures cover each write form, each escape form, a never-written case and an alias case. Enable the rule for everything except `legacy/**`.
 

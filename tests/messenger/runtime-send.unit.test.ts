@@ -53,7 +53,7 @@ await mock.module("../../messenger/modules/connector-runtime", () => ({
     ) => invoke("reply", [connectionId, generation, source]),
     addListener: (
       event: r<"onLocalChange">,
-      listener: wr<(change: unknown) => void>,
+      listener: r<(change: unknown) => void>,
     ) => {
       if (event !== "onLocalChange") throw new Error("Unexpected native event");
       localChangeListener = listener;

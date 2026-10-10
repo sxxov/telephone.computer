@@ -103,7 +103,11 @@ function setString(
   const parent = parentPath === "" ? value : value[parentPath];
   if (typeof parent !== "object" || parent === null || Array.isArray(parent))
     throw new Error("Opaque ID fixture parent is not an object");
-  (parent as Record<string, unknown>)[property] = next;
+  if (parentPath === "") {
+    (value as Record<string, unknown>)[property] = next;
+  } else {
+    (value[parentPath] as Record<string, unknown>)[property] = next;
+  }
 }
 
 test("admitted continuation claims are strict and byte bounded", () => {

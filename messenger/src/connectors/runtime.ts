@@ -58,7 +58,7 @@ import { ConnectorRuntime } from "../../modules/connector-runtime";
 
 export function subscribeConnectorChanges(
   connection: r<LocalConnection>,
-  changed: wr<() => void>,
+  changed: r<() => void>,
 ): { remove(): void } {
   const handle = { ...LocalConnection.assert(connection) };
   return ConnectorRuntime.addListener("onLocalChange", (change) => {

@@ -35,13 +35,13 @@ export type RecentPageReader = (
 ) => Promise<LocalRecentEventPage>;
 
 export interface RecentChatSampleAdvance {
-  samples: RecentChatSample[];
+  samples: r<RecentChatSample>[];
   advancedIndexes: number[];
   failedIndexes: number[];
 }
 
 export async function advanceRecentChatSamples(
-  samples: re<RecentChatSample[]>,
+  samples: r<RecentChatSample[]>,
   readPage: r<RecentPageReader>,
   isCurrent: r<() => boolean>,
 ): Promise<RecentChatSampleAdvance | null> {
@@ -109,9 +109,9 @@ export function roundRobinAccounts(
 }
 
 export function recentChatRows(
-  samples: re<RecentChatSample[]>,
-): RecentChatRow[] {
-  const rowsByKey = new Map<string, RecentChatRow>();
+  samples: r<RecentChatSample[]>,
+): r<RecentChatRow>[] {
+  const rowsByKey = new Map<string, r<RecentChatRow>>();
   const sampleCount = Math.min(samples.length, MAX_RECENT_ACCOUNTS);
   for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
     const sample = samples[sampleIndex];

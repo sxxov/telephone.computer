@@ -44,17 +44,30 @@ describe("readonly parameter ownership", () => {
       const expected = readFileSync(file, "utf8")
         .split("\n")
         .flatMap((line, index) => {
-          const marker = line.match(/\/\/ expect-(readonly|handle-name)$/);
+          const marker = line.match(
+            /\/\/ expect-(readonly-next|readonly-wr|readonly-re|readonly|handle-name|wr-re|wr|re)$/,
+          );
           return marker
-            ? [
-                {
-                  line: index + 1,
-                  ruleId:
-                    marker[1] === "readonly"
-                      ? readonlyRule
-                      : "no-restricted-syntax",
-                },
-              ]
+            ? (marker[1] === "readonly-next"
+                ? ["readonly"]
+                : marker[1].startsWith("readonly-") || marker[1] === "wr-re"
+                  ? marker[1].split("-")
+                  : [marker[1]]
+              ).map((kind) => ({
+                line:
+                  index +
+                  (marker[1].startsWith("readonly-") ||
+                  kind === "wr" ||
+                  kind === "re"
+                    ? 2
+                    : 1),
+                ruleId:
+                  kind === "readonly"
+                    ? readonlyRule
+                    : kind === "handle-name"
+                      ? "no-restricted-syntax"
+                      : "telephone/wr-must-write",
+              }))
             : [];
         });
       expect(expected.length).toBeGreaterThan(0);
@@ -69,7 +82,10 @@ describe("readonly parameter ownership", () => {
       for (const message of result.messages) {
         if (message.ruleId === "no-restricted-syntax")
           expect(message.message).toBe(collisionMessage);
-        else expect(message.messageId).toBe("shouldBeReadonly");
+        else if (message.ruleId === readonlyRule)
+          expect(message.messageId).toBe("shouldBeReadonly");
+        else
+          expect(["neverWritten", "neverNested"]).toContain(message.messageId);
         expect(message.severity).toBe(2);
         expect(message.fix).toBeUndefined();
         expect(message.suggestions).toBeUndefined();
@@ -104,6 +120,24 @@ describe("readonly parameter ownership", () => {
           : [];
       });
     expect(expected.length).toBe(7);
+    const writeFixture = resolve(fixtures, "invalid/wr-must-write.ts");
+    expected.push(
+      ...readFileSync(writeFixture, "utf8")
+        .split("\n")
+        .flatMap((line, index) => {
+          const marker = line.match(/\/\/ expect-type-error (\d+)$/);
+          return marker
+            ? [{ file: writeFixture, line: index + 2, code: Number(marker[1]) }]
+            : [];
+        }),
+    );
+    expected.sort((left, right) =>
+      left.file < right.file
+        ? -1
+        : left.file > right.file
+          ? 1
+          : left.line - right.line,
+    );
     expect(
       diagnostics.map((diagnostic) => ({
         file: diagnostic.file?.fileName,
