@@ -64,7 +64,7 @@ Each rule references the banned pattern it prevents.
 - Parameters are readonly by default, enforced by `prefer-readonly-parameter-types`.
 - Use `wr<T>` only when the function writes that argument; `telephone/wr-must-write` checks this.
 - Use `re<T>` when it writes nested fields but not the top level. `r<T>` is deeply readonly.
-- In a union, put the intent on each member: `r<A> | wr<B>` or `wr<A> | wr<B>`, never `wr<A | B>`. The readonly lint rule loses the `wr` intent when TypeScript distributes it over a union. `r<A | B>` is fine.
+- Unions may carry intent per member (`r<A> | wr<B>`) or as a whole (`r<A | B>`, `wr<A | B>`); every member needs one. An intersection with a written part is wrapped whole in `wr`, with readonly parts kept in `r`: `wr<r<A> & { extra: number }>`. The readonly lint rule rejects `r<A> & wr<B>` (measured in plan064 P0-08).
 - As in Tielot, `readonly T[]`, `ReadonlySet` and `ReadonlyMap` pass the lint shallowly. If the function must not write their elements either, use `r<…>`.
 - `wr.unsafe<T>` is the one sanctioned way to mutate `r` data in place to avoid a copy. Use it as `const w = x as wr.unsafe<typeof x>` with a comment explaining the saved copy.
 - Infrastructure handles (Kysely, libSQL client, Request, WebSocket and so on) are allowlisted and take no wrapper.
