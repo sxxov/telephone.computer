@@ -6,7 +6,7 @@ import {
 import * as Crypto from "expo-crypto";
 import * as SQLite from "expo-sqlite";
 
-export const ALL_CHATS_ID = "all-chats";
+const ALL_CHATS_ID = "all-chats";
 
 export interface LocalChatFilter {
   id: string;

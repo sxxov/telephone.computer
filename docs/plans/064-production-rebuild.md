@@ -27,7 +27,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | done    | 46523fc |
 | P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | done    | e68a1d8 |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | done    | 15112a9 |
-| P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
+| P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | doing   |         |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06                             | haiku      | todo    |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
@@ -412,9 +412,11 @@ Why: built-but-unwired code (AP-02, AP-09).
 Steps:
 
 1. Add the dev dependency `knip` at the exact current version.
-2. `knip.json` covers the workspaces `packages/*`, `apps/*` and `messenger`. Ignore `legacy/**`.
+2. `knip.jsonc` covers the workspaces `packages/*`, `apps/*` and `messenger`. Ignore `legacy/**`.
 3. Run it in production mode (`knip --production`) so that exports used only by tests are reported.
-4. Fix what it reports outside the ratchet list. For example, delete `messenger/src/features/conversation/LocalInbox.tsx` after confirming with `grep` that nothing imports it. Record any remaining findings by file in `knip.json` `ignore`, with a one-line reason each. Do not add them to `tooling/legacy-files.json`, which only shrinks.
+4. Fix what it reports outside frozen files. Whole files proven unused may be deleted even if ratchet-listed, removing their ratchet entries; unused exports inside frozen files are recorded in Knip's ignore with the M-card that replaces them. For example, delete `messenger/src/features/conversation/LocalInbox.tsx` after confirming with `grep` that nothing imports it. Record any remaining findings by file in `knip.jsonc` `ignore`, with a one-line comment per entry. Do not add them to `tooling/legacy-files.json`, which only shrinks.
+
+Each consuming card removes its matching `knip.jsonc` ignore entry when it lands.
 
 Acceptance: `bun run knip` passes.
 
@@ -1468,7 +1470,7 @@ Commit: `Refine drafts through an isolated job`
 Steps:
 
 1. Confirm that the app calls only `/v2` and `/api/auth`: `grep -rn "/v1/" messenger/src` is empty.
-2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip.
+2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip and the legacy-consumer `knip.jsonc` ignores.
 3. Keep `patches/@libsql%2Fclient@0.15.14.patch` while `@libsql/client` is pinned.
 4. Update `agents.md` §1 and every skill that still describes legacy shapes.
 5. Re-run the P1-11, P2-09 and Phase 3 exit scenarios.

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://unpkg.com/knip@6.41.0/schema-jsonc.json",
+  "includeEntryExports": true,
+  "ignore": [
+    // Frozen v1 is outside the production rebuild graph.
+    "legacy/**",
+    // pure checks exported for unit tests and dispatched by the CLI (P0-10); permanent interface.
+    "scripts/guard-checks.ts",
+    // pure checks exported for unit tests and dispatched by the CLI (P0-10); permanent interface.
+    "scripts/guard.ts",
+    // dynamic contract import and snapshot writer (P0-05); permanent interface.
+    "scripts/contract-snapshots.ts",
+    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
+    "packages/contracts/src/ingest.ts",
+    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
+    "packages/contracts/src/connector.ts",
+    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
+    "packages/contracts/src/observed-work.ts",
+    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
+    "packages/contracts/src/context.ts",
+    // legacy consumers until P3-08.
+    "packages/contracts/src/terminal-binding.ts",
+    // legacy consumers until P3-08.
+    "packages/contracts/src/memory.ts",
+    // legacy consumers until P3-08.
+    "packages/contracts/src/ingest-lifecycle.ts",
+    // legacy consumers until P3-08.
+    "packages/contracts/src/suggestions.ts",
+    // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
+    "packages/contracts/src/parse-response.ts",
+    // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
+    "packages/contracts/src/http/app-version.ts",
+    // first consumer P0-13.
+    "packages/platform/src/logger.ts",
+    // first consumer P0-13.
+    "packages/platform/src/errors.ts",
+    // first consumers P1-02/P1-07.
+    "packages/platform/src/retry.ts",
+    // first consumers P1-02/P1-07.
+    "packages/platform/src/deadline.ts",
+    // first consumer P2-04.
+    "packages/platform/src/digest.ts",
+    // frozen; replaced by the generated bridge in M1/M3.
+    "messenger/src/connectors/runtime.ts",
+    // frozen; replaced in M2b.
+    "messenger/src/data/reply-groups.ts",
+  ],
+  "ignoreDependencies": [
+    // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.
+    "expo-updates",
+  ],
+  "ignoreWorkspaces": ["legacy/**"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/test.ts!",
+        "scripts/contract-snapshots.ts!",
+        "scripts/guard.ts!",
+      ],
+      "project": ["scripts/**/*.ts!", "types/**/*.d.ts!"],
+    },
+    "packages/*": { "project": ["src/**/*.ts!"] },
+    "apps/*": {
+      "entry": ["src/main.ts!"],
+      "project": ["src/**/*.{ts,tsx}!"],
+    },
+    "messenger": {
+      "entry": ["index.ts!"],
+      "project": [
+        "index.ts!",
+        "App.tsx!",
+        "src/**/*.{ts,tsx}!",
+        "modules/**/*.{ts,tsx}!",
+      ],
+    },
+  },
+}
