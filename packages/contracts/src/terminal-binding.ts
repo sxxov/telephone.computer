@@ -3,11 +3,7 @@ import { IngestScope } from "./control";
 import { StageDeclaration, PersistedReceivedSource } from "./ingest";
 import { LocalRecentSequence } from "./connector";
 import { LookupIngestTerminal } from "./observed-work";
-import {
-  OpaqueId,
-  SafeNonnegativeRevision,
-  SourceMessageRef,
-} from "./source";
+import { OpaqueId, SafeNonnegativeRevision, SourceMessageRef } from "./source";
 
 export const TERMINAL_LOOKUP_DOMAIN = "telephone.terminal-lookup.lp1";
 export const TERMINAL_BINDING_DOMAIN = "telephone.terminal-binding.lp1";
