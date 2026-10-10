@@ -1,15 +1,15 @@
 import { type } from "arktype";
 
-import { LocalPaidChatTerminalLookup } from "./connector.js";
+import { LocalPaidChatTerminalLookup } from "./connector";
 import {
   CalendarCandidate,
   CanonicalUtcInstant,
   MemoryExtractionCandidate,
-} from "./memory.js";
-import { CanonicalChatRef, canonicalChatKey } from "./source.js";
-import { LocalContextTimeOrder, MAX_CONTEXT_CALLS } from "./context.js";
-import { OpaqueId, SourceMessageRef } from "./source.js";
-import { HexSha256 } from "./upload.js";
+} from "./memory";
+import { CanonicalChatRef, canonicalChatKey } from "./source";
+import { LocalContextTimeOrder, MAX_CONTEXT_CALLS } from "./context";
+import { OpaqueId, SourceMessageRef } from "./source";
+import { HexSha256 } from "./upload";
 
 export const MAX_OBSERVED_READ_BYTES = 4096;
 export const MAX_OBSERVED_GROUP_MATERIAL_BYTES = 64 * 1024;

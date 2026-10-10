@@ -6,7 +6,7 @@ import {
   SourceMessageRef,
   sourceParentKey,
   sourcePartKey,
-} from "../../packages/contracts/src/source";
+} from "@telephone/contracts/source";
 
 const chat = CanonicalChatRef.assert({
   network: "whatsapp",

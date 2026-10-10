@@ -1,0 +1,328 @@
+{
+  "CalendarCandidate": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "fromAt": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "instant",
+              "range"
+            ]
+          },
+          "previousEntryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "timeZoneSourceRefId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "toAt": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "fromAt",
+          "kind",
+          "previousEntryId",
+          "timeZone",
+          "timeZoneSourceRefId",
+          "toAt"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "kind": {
+            "const": "date"
+          },
+          "previousEntryId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "toDate": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "fromDate",
+          "kind",
+          "previousEntryId",
+          "toDate"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "cancel"
+          },
+          "previousEntryId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "previousEntryId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "CalendarDate": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "CalendarTimeZone": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "maxLength": 100,
+    "minLength": 1,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "CanonicalUtcInstant": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "MemoryContent": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "maxLength": 8192,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "MemoryExtractionCandidate": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "calendar": {
+        "type": "array",
+        "maxItems": 32,
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fromAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "kind": {
+                  "enum": [
+                    "instant",
+                    "range"
+                  ]
+                },
+                "previousEntryId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "timeZone": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "timeZoneSourceRefId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "toAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "fromAt",
+                "kind",
+                "previousEntryId",
+                "timeZone",
+                "timeZoneSourceRefId",
+                "toAt"
+              ],
+              "additionalProperties": false,
+              "x-unjsonifiable": [
+                "predicate"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "fromDate": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "kind": {
+                  "const": "date"
+                },
+                "previousEntryId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "toDate": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "fromDate",
+                "kind",
+                "previousEntryId",
+                "toDate"
+              ],
+              "additionalProperties": false,
+              "x-unjsonifiable": [
+                "predicate"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "cancel"
+                },
+                "previousEntryId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "previousEntryId"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "content": {
+        "type": "string",
+        "maxLength": 8192,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "sourceRefIds": {
+        "type": "array",
+        "maxItems": 100,
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        }
+      },
+      "supersedesIds": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "calendar",
+      "content",
+      "sourceRefIds",
+      "supersedesIds"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  }
+}

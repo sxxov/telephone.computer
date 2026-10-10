@@ -25,6 +25,11 @@ export default {
     function classify(type, seen = new Set()) {
       if (type.flags & ts.TypeFlags.Any) return "any";
       if (type.flags & (scalarFlags | ts.TypeFlags.Unknown)) return "plain";
+      const symbol = type.aliasSymbol ?? type.getSymbol();
+      if (symbol?.name === "Type" && symbol.declarations?.some(declaration =>
+        /\/node_modules\/(?:arktype\/|@ark\/)/.test(
+          declaration.getSourceFile().fileName.replaceAll("\\", "/"),
+        ))) return "plain";
       if (seen.has(type)) return "reference";
       const next = new Set(seen).add(type);
       if (type.isUnionOrIntersection()) {

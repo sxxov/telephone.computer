@@ -4,9 +4,9 @@ import {
   LocalRecentSequence,
   LocalPreparationCursor,
   MAX_LOCAL_TEXT_LENGTH,
-} from "./connector.js";
-import { IngestScope, IngestResource, ingestResourceKey } from "./control.js";
-import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
+} from "./connector";
+import { IngestScope, IngestResource, ingestResourceKey } from "./control";
+import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload";
 import {
   CanonicalChatRef,
   MAX_OPAQUE_ID_LENGTH,
@@ -14,9 +14,9 @@ import {
   SourceMessageRef,
   SourceNetwork,
   canonicalChatKey,
-} from "./source.js";
+} from "./source";
 
-export { MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
+export { MAX_UPLOAD_BATCH_BYTES } from "./upload";
 
 const NonnegativeSafeInteger = type("number.integer >= 0").atMost(
   Number.MAX_SAFE_INTEGER,

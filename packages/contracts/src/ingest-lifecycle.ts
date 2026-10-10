@@ -1,8 +1,8 @@
 import { type } from "arktype";
-import { IngestResource } from "./control.js";
-import { CanonicalUtcInstant } from "./memory.js";
-import { OpaqueId, SafeNonnegativeRevision } from "./source.js";
-import { HexSha256 } from "./upload.js";
+import { IngestResource } from "./control";
+import { CanonicalUtcInstant } from "./memory";
+import { OpaqueId, SafeNonnegativeRevision } from "./source";
+import { HexSha256 } from "./upload";
 
 export const IngestResourceTuple = type([
   OpaqueId,

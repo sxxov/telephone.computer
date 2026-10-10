@@ -27,12 +27,12 @@ import {
   WhatsAppLoginStatus,
   WhatsAppPreparationLink,
   WhatsAppPhoneNumber,
-} from "../../packages/contracts/src/connector";
+} from "@telephone/contracts/connector";
 import {
   LocalSourceInstanceId,
   OpaqueId,
   SourceMessageRef,
-} from "../../packages/contracts/src/source";
+} from "@telephone/contracts/source";
 
 const chat = {
   network: "whatsapp",

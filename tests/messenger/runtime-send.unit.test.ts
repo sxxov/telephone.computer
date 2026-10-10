@@ -10,16 +10,16 @@ import type {
   LocalSendPage,
   LocalSendRecord,
   LocalSendStatus,
-} from "../../packages/contracts/src/connector.js";
+} from "@telephone/contracts/connector";
 import type {
   CanonicalChatRef,
   SourceMessageRef,
-} from "../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import {
   LocalSendCommand as LocalSendCommandSchema,
   MAX_LOCAL_REPLY_TARGET_BYTES,
   MAX_LOCAL_SEND_PAGE_BYTES,
-} from "../../packages/contracts/src/connector.js";
+} from "@telephone/contracts/connector";
 
 const calls: { name: string; args: string[] }[] = [];
 let handlers: Record<string, (args: r<string[]>) => Promise<string>> = {};

@@ -1,3 +1,5 @@
+import type { Type } from "arktype";
+
 export type RecordValue = { value: number; nested: { value: number } };
 export type Input<T> = r<T>;
 export type Identity<T> = T;
@@ -7,6 +9,8 @@ declare function scalar(value: string | number | boolean | bigint | symbol | nul
 declare function opaque(value: unknown): void;
 declare function impossible(value: never): void;
 declare function genericScalar<T extends string | number>(value: T): void;
+declare function arkSchema(schema: Type): void;
+declare function constrainedArkSchema<S extends Type>(schema: S): void;
 type Identifier = string & { readonly brand: unique symbol };
 declare function identifier(value: Identifier): void;
 declare function read(value: r<RecordValue>): void;

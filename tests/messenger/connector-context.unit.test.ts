@@ -1,6 +1,6 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 
-import type { LocalConnection } from "../../packages/contracts/src/connector.js";
+import type { LocalConnection } from "@telephone/contracts/connector";
 import {
   MAX_LOCAL_CONTEXT_ITEMS,
   MAX_LOCAL_CONTEXT_REQUEST_BYTES,
@@ -10,7 +10,7 @@ import {
   type LocalContextSource,
   type LocalOwnerContextQuery,
   type LocalOwnerContextResult,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 
 interface NativeCall {
   network: string;

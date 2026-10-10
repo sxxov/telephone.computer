@@ -100,10 +100,9 @@ const ingestModule = new URL(
   "../../../messenger/src/data/ingest.ts",
   import.meta.url,
 ).href;
-const connectorContractsModule = new URL(
-  "../../../packages/contracts/src/connector.ts",
-  import.meta.url,
-).href;
+const connectorContractsModule = import.meta.resolve(
+  "@telephone/contracts/connector",
+);
 const secureStoreModule = realpathSync(
   join(
     repository,

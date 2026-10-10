@@ -8,7 +8,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "../../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import {
   openTenantDatabase,
   TenantWriter,

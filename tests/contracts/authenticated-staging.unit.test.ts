@@ -5,9 +5,9 @@ import {
   IngestServerFrame,
   StageAdmission,
   StageDeclaration,
-} from "../../packages/contracts/src/ingest";
-import type { IngestScope } from "../../packages/contracts/src/control";
-import { MAX_UPLOAD_BATCH_BYTES } from "../../packages/contracts/src/upload";
+} from "@telephone/contracts/ingest";
+import type { IngestScope } from "@telephone/contracts/control";
+import { MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/upload";
 
 const chat = {
   network: "whatsapp",

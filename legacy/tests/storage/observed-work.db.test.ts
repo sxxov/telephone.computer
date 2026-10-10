@@ -15,17 +15,17 @@ import {
   IngestResource,
   ingestResourceKey,
   type IngestScope,
-} from "../../../packages/contracts/src/control.js";
+} from "@telephone/contracts/control";
 import {
   IngestLease,
   type ReceivedMember,
   type StageDeclaration,
   type IngestSocketGrant,
-} from "../../../packages/contracts/src/ingest.js";
+} from "@telephone/contracts/ingest";
 import {
   canonicalChatKey,
   type SourceMessageRef,
-} from "../../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import {
   commitClaimedFirstOriginal,

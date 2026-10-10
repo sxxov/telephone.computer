@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-import { OpaqueId, SourceMessageRef } from "./source.js";
+import { OpaqueId, SourceMessageRef } from "./source";
 
 export const MAX_SUGGESTION_TEXT_LENGTH = 8_000;
 

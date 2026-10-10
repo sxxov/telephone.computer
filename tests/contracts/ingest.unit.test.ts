@@ -16,8 +16,8 @@ import {
   UploadObservationBody,
   type IngestReceipt as IngestReceiptValue,
   type UploadObservationBody as UploadObservationBodyValue,
-} from "../../packages/contracts/src/ingest";
-import type { CanonicalChatRef } from "../../packages/contracts/src/source";
+} from "@telephone/contracts/ingest";
+import type { CanonicalChatRef } from "@telephone/contracts/source";
 
 const chat: CanonicalChatRef = {
   network: "whatsapp",

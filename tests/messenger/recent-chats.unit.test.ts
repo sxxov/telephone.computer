@@ -4,8 +4,8 @@ import type {
   LocalConnection,
   LocalConnectorEvent,
   LocalRecentEventPage,
-} from "../../packages/contracts/src/connector.js";
-import type { SourceNetwork } from "../../packages/contracts/src/source.js";
+} from "@telephone/contracts/connector";
+import type { SourceNetwork } from "@telephone/contracts/source";
 import type { LinkedLocalAccount } from "../../messenger/src/connectors/runtime.js";
 import {
   advanceRecentChatSamples,

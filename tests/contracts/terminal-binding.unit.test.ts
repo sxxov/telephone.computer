@@ -13,8 +13,8 @@ import {
   terminalMemberBytes,
   TerminalUploadBinding,
   type TerminalNativeMember,
-} from "../../packages/contracts/src/terminal-binding.js";
-import { LookupIngestTerminal } from "../../packages/contracts/src/observed-work.js";
+} from "@telephone/contracts/terminal-binding";
+import { LookupIngestTerminal } from "@telephone/contracts/observed-work";
 
 interface GoldenVector {
   name: string;

@@ -21,7 +21,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | done    | 9957126 |
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | done    | 13fe9ab |
-| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | todo    |         |
+| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | doing   |         |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | todo    |         |
@@ -229,17 +229,19 @@ Steps:
 1. In `packages/contracts/package.json`, use pattern exports: `"./*": "./src/*.ts"` and `"./http/*": "./src/http/*.ts"` (add `ws/*` and `native/*` the same way when those folders appear). Remove `build:contracts` from the root scripts and `build`. Delete `packages/contracts/dist` and its tsconfig emit settings.
 2. Replace every relative import of `packages/contracts/src/...`, under `tests/`, `legacy/` and `messenger/`, with `@telephone/contracts/<m>`.
 3. Add `src/parse-response.ts`. It exports `parseResponse<S>(schema, data)`, which:
-   - parses with undeclared keys deleted (ArkType `onUndeclaredKey("delete")`)
+   - accepts undeclared keys at every depth without rejecting them (ArkType `onDeepUndeclaredKey("ignore")`; `"delete"` cannot build unions with overlapping branches). Unknown keys pass through untyped, so callers copy declared fields rather than storing or forwarding a parsed response whole. Only a top-level `kind` union maps an unknown `kind` to `unsupported`
    - maps a failed match to `{ kind: "unsupported" }` when the schema is a union whose branches each have a literal `kind` and the input's `kind` is a string not among them
    - returns `ArkErrors` for any other mismatch
 
    Add unit tests in `tests/contracts/parse-response.unit.test.ts`.
 
+   Treat ArkType `Type` as an infrastructure handle in `tooling/eslint/require-parameter-mutability.mjs`: a declared type or type parameter's base constraint resolves to symbol `Type` with a declaration under `arktype` or `@ark/` in `node_modules`. Classify it as `plain`; never match by name alone. Add a valid `schema: S` with `S extends Type` case and an invalid unwrapped object case to the existing lint tests. Nothing else changes. Use `schema: S` with `S extends Type` in `parseResponse`, with no casts.
+
 4. Add `src/http/app-version.ts`:
    - the `APP_VERSION_HEADER = "x-telephone-app-version"` constant
    - the `UpgradeRequired` schema `{ kind: "upgrade_required", minVersion: string }`
 5. Do not change messenger call sites; M2a does that.
-6. Add `scripts/contract-snapshots.ts`, which writes the JSON Schema of every exported schema to `packages/contracts/snapshots/<module>.json`, and `tests/contracts/snapshots.unit.test.ts`, which fails when the generated schemas differ from the committed snapshots (target §8). Updating a snapshot is a deliberate commit whose body says whether the change is breaking; a breaking change needs a new route version.
+6. Add `scripts/contract-snapshots.ts`, which writes the JSON Schema of every exported schema to `packages/contracts/snapshots/<module>.json`, converting constraints JSON Schema cannot express through ArkType's `fallback` option into the structural base plus an `x-unjsonifiable` list of constraint codes (never skipping a schema; the constraints themselves are covered by unit tests), and `tests/contracts/snapshots.unit.test.ts`, which fails when the generated schemas differ from the committed snapshots (target §8). Updating a snapshot is a deliberate commit whose body says whether the change is breaking; a breaking change needs a new route version.
 7. Verify that Metro can bundle the source-consumed contracts. If Metro cannot resolve the `./x.js` specifiers in contracts source to `.ts` files, switch contracts to extensionless relative imports with `moduleResolution: "bundler"` (this card allows it) and re-run:
    ```
    cd messenger
@@ -325,6 +327,7 @@ Steps:
      - package `kysely`: `Kysely`, `Transaction`
      - package `@libsql/client`: `Client`
      - package `bun`: `ServerWebSocket`
+     - package `arktype`: `Type` (ArkType schemas are immutable handles; see P0-05)
 
    Later cards add handles only by name (Phase 1 rules).
    - `checkParameterProperties: true`

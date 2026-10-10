@@ -9,12 +9,12 @@ import {
   type ContextSocketGrant,
   type ContextServerFrame as ContextServerFrameType,
   type LocalOwnerContextResult as LocalOwnerContextResultType,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 import {
   IssueContextTicket,
   ReserveIngestResult,
   type IngestScope,
-} from "../../packages/contracts/src/control.js";
+} from "@telephone/contracts/control";
 import type { LinkedLocalAccount } from "../../messenger/src/connectors/runtime.js";
 import type { CookieClient } from "../../messenger/src/data/control.js";
 import { realpathSync } from "node:fs";

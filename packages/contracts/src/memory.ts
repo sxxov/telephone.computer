@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-import { OpaqueId } from "./source.js";
+import { OpaqueId } from "./source";
 
 export const MAX_MEMORY_CONTENT_BYTES = 8 * 1024;
 export const MAX_MEMORY_CANDIDATE_BYTES = 64 * 1024;

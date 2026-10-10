@@ -7,7 +7,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "../../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 
 import { migrateTenant } from "../../packages/storage/src/migrate.js";
 import {

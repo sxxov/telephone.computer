@@ -5,9 +5,9 @@ import type {
   LocalConnectorEvent,
   LocalEventPage,
   LocalRecentEventPage,
-} from "../../packages/contracts/src/connector.js";
-import { LocalEventPage as LocalEventPageSchema } from "../../packages/contracts/src/connector.js";
-import { LocalRecentEventPage as LocalRecentEventPageSchema } from "../../packages/contracts/src/connector.js";
+} from "@telephone/contracts/connector";
+import { LocalEventPage as LocalEventPageSchema } from "@telephone/contracts/connector";
+import { LocalRecentEventPage as LocalRecentEventPageSchema } from "@telephone/contracts/connector";
 import { recentChatRows } from "../../messenger/src/data/recent-chats.js";
 
 type RecentEvent = Extract<LocalConnectorEvent, { kind: "message" }>;

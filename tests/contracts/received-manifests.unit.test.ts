@@ -14,8 +14,8 @@ import {
   type IngestSocketGrant,
   type StageDeclaration as StageDeclarationValue,
   type UploadObservationBody as UploadObservationBodyValue,
-} from "../../packages/contracts/src/ingest";
-import { MAX_LOCAL_TEXT_LENGTH } from "../../packages/contracts/src/connector";
+} from "@telephone/contracts/ingest";
+import { MAX_LOCAL_TEXT_LENGTH } from "@telephone/contracts/connector";
 
 const chat = {
   network: "whatsapp",

@@ -1,15 +1,15 @@
 import { type } from "arktype";
-import { IngestScope } from "./control.js";
-import { IngestSocketGrant } from "./ingest.js";
-import { HexSha256 } from "./upload.js";
-import { CalendarDate, CalendarTimeZone } from "./memory.js";
+import { IngestScope } from "./control";
+import { IngestSocketGrant } from "./ingest";
+import { HexSha256 } from "./upload";
+import { CalendarDate, CalendarTimeZone } from "./memory";
 
 import {
   LocalSourceInstanceId,
   SourceNetwork,
   sourcePartKey,
   type SourceNetwork as SourceNetworkValue,
-} from "./source.js";
+} from "./source";
 
 export const MAX_LOCAL_CONTEXT_ITEMS = 16;
 export const MAX_LOCAL_CONTEXT_REQUEST_BYTES = 8192;

@@ -9,7 +9,7 @@ import {
   MAX_MEMORY_CANDIDATE_BYTES,
   MAX_MEMORY_CONTENT_BYTES,
   MemoryExtractionCandidate,
-} from "../../packages/contracts/src/memory";
+} from "@telephone/contracts/memory";
 
 const candidate = {
   content: "The appointment is on 2026-10-03.",

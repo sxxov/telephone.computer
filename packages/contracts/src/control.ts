@@ -6,8 +6,8 @@ import {
   OpaqueId,
   SafeNonnegativeRevision,
   SourceNetwork,
-} from "./source.js";
-import { HexSha256 } from "./upload.js";
+} from "./source";
+import { HexSha256 } from "./upload";
 
 const GroupName = type("string > 0").atMostLength(120).matching(/\S/);
 const SelectionRevision = type("number.integer >= 0");

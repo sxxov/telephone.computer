@@ -1,0 +1,1255 @@
+{
+  "CandidateCreation": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "type": "object",
+            "properties": {
+              "creationReceiptId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "credentialDigest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "resource": {
+                "type": "object",
+                "properties": {
+                  "machineId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "resourceGeneration": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 1
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "volumeId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "workerId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "machineId",
+                  "resourceGeneration",
+                  "slotId",
+                  "volumeId",
+                  "workerId"
+                ],
+                "additionalProperties": false
+              },
+              "workerOrigin": {
+                "type": "string",
+                "pattern": "^https:\\/\\/",
+                "maxLength": 512
+              },
+              "wssPath": {
+                "type": "string",
+                "pattern": "^\\/",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "creationReceiptId",
+              "credentialDigest",
+              "resource",
+              "workerOrigin",
+              "wssPath"
+            ],
+            "additionalProperties": false
+          },
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "candidate"
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidate",
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "unknown"
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "CandidateInspection": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "type": "object",
+            "properties": {
+              "creationReceiptId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "credentialDigest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "resource": {
+                "type": "object",
+                "properties": {
+                  "machineId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "resourceGeneration": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 1
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "volumeId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "workerId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "machineId",
+                  "resourceGeneration",
+                  "slotId",
+                  "volumeId",
+                  "workerId"
+                ],
+                "additionalProperties": false
+              },
+              "workerOrigin": {
+                "type": "string",
+                "pattern": "^https:\\/\\/",
+                "maxLength": 512
+              },
+              "wssPath": {
+                "type": "string",
+                "pattern": "^\\/",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "creationReceiptId",
+              "credentialDigest",
+              "resource",
+              "workerOrigin",
+              "wssPath"
+            ],
+            "additionalProperties": false
+          },
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "candidate"
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidate",
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "in_progress",
+              "not_dispatched",
+              "unknown"
+            ]
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "CandidateVerification": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "type": "object",
+            "properties": {
+              "creationReceiptId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "credentialDigest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "resource": {
+                "type": "object",
+                "properties": {
+                  "machineId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "resourceGeneration": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 1
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "volumeId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "workerId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "machineId",
+                  "resourceGeneration",
+                  "slotId",
+                  "volumeId",
+                  "workerId"
+                ],
+                "additionalProperties": false
+              },
+              "workerOrigin": {
+                "type": "string",
+                "pattern": "^https:\\/\\/",
+                "maxLength": 512
+              },
+              "wssPath": {
+                "type": "string",
+                "pattern": "^\\/",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "creationReceiptId",
+              "credentialDigest",
+              "resource",
+              "workerOrigin",
+              "wssPath"
+            ],
+            "additionalProperties": false
+          },
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "cleanReceiptId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "verified"
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "verificationDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "verifiedAt": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "candidate",
+          "candidateOperationId",
+          "cleanReceiptId",
+          "kind",
+          "oldResource",
+          "replacementId",
+          "verificationDigest",
+          "verifiedAt"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "invalid",
+              "unknown"
+            ]
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "IngestLifecycleOperation": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "candidateOperationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "lifecycleAuthorityId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "nextResourceGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 1
+      },
+      "old": {
+        "type": "object",
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "resource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "tenantId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "workerFence": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reservationId",
+          "resource",
+          "tenantId",
+          "workerFence"
+        ],
+        "additionalProperties": false
+      },
+      "replacementId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "candidateOperationId",
+      "lifecycleAuthorityId",
+      "nextResourceGeneration",
+      "old",
+      "replacementId"
+    ],
+    "additionalProperties": false
+  },
+  "IngestReplacementCandidate": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "creationReceiptId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "credentialDigest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      },
+      "resource": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "resourceGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          },
+          "slotId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "volumeId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "workerId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "machineId",
+          "resourceGeneration",
+          "slotId",
+          "volumeId",
+          "workerId"
+        ],
+        "additionalProperties": false
+      },
+      "workerOrigin": {
+        "type": "string",
+        "pattern": "^https:\\/\\/",
+        "maxLength": 512
+      },
+      "wssPath": {
+        "type": "string",
+        "pattern": "^\\/",
+        "maxLength": 256
+      }
+    },
+    "required": [
+      "creationReceiptId",
+      "credentialDigest",
+      "resource",
+      "workerOrigin",
+      "wssPath"
+    ],
+    "additionalProperties": false
+  },
+  "IngestReservationIdentity": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "reservationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "resource": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "resourceGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          },
+          "slotId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "volumeId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "workerId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "machineId",
+          "resourceGeneration",
+          "slotId",
+          "volumeId",
+          "workerId"
+        ],
+        "additionalProperties": false
+      },
+      "tenantId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "workerFence": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "reservationId",
+      "resource",
+      "tenantId",
+      "workerFence"
+    ],
+    "additionalProperties": false
+  },
+  "IngestResourceTuple": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "array",
+    "minItems": 5,
+    "prefixItems": [
+      {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 1
+      }
+    ],
+    "items": false
+  },
+  "IngestTerminalReason": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "completed",
+      "crashed",
+      "expired",
+      "fatal",
+      "startup"
+    ]
+  },
+  "OldResourceDestruction": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "candidateOperationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "kind": {
+        "enum": [
+          "acknowledged",
+          "unknown"
+        ]
+      },
+      "oldResource": {
+        "type": "object",
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "resourceGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          },
+          "slotId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "volumeId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "workerId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "machineId",
+          "resourceGeneration",
+          "slotId",
+          "volumeId",
+          "workerId"
+        ],
+        "additionalProperties": false
+      },
+      "replacementId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "candidateOperationId",
+      "kind",
+      "oldResource",
+      "replacementId"
+    ],
+    "additionalProperties": false
+  },
+  "OldResourceInspection": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "destructionReceiptId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "absent"
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "verificationDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "verifiedAt": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "candidateOperationId",
+          "destructionReceiptId",
+          "kind",
+          "oldResource",
+          "replacementId",
+          "verificationDigest",
+          "verifiedAt"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "candidateOperationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "present",
+              "unknown"
+            ]
+          },
+          "oldResource": {
+            "type": "object",
+            "properties": {
+              "machineId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "resourceGeneration": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 1
+              },
+              "slotId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "volumeId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "workerId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "machineId",
+              "resourceGeneration",
+              "slotId",
+              "volumeId",
+              "workerId"
+            ],
+            "additionalProperties": false
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "candidateOperationId",
+          "kind",
+          "oldResource",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "ReplacementFenceResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "enum": [
+          "fenced",
+          "identity_mismatch",
+          "unavailable"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "ReplacementPageResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "afterId": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "count": {
+        "type": "integer",
+        "maximum": 64,
+        "minimum": 0
+      },
+      "kind": {
+        "const": "page"
+      }
+    },
+    "required": [
+      "afterId",
+      "count",
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "ReplacementRequestResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "identity_mismatch",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "requested"
+          },
+          "replacementId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "replacementId"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "ReplacementRunResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "enum": [
+          "complete",
+          "invalid_evidence",
+          "stale_claim",
+          "unavailable",
+          "unknown"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  }
+}

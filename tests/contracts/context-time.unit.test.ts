@@ -11,7 +11,7 @@ import {
   type LocalContextFound as Found,
   type LocalOwnerContextQuery as Query,
   type LocalOwnerContextResult as Result,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 
 const chat = {
   network: "whatsapp",

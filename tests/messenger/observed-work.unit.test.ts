@@ -9,16 +9,16 @@ import type {
   LocalPaidUploadResult,
   LocalPaidUploadTransport,
   LocalSavedPaidUploadResult,
-} from "../../packages/contracts/src/connector.js";
-import { ReadCommonSuggestion } from "../../packages/contracts/src/observed-work.js";
+} from "@telephone/contracts/connector";
+import { ReadCommonSuggestion } from "@telephone/contracts/observed-work";
 import type {
   AcceptedPaidChatTerminal,
   LookupIngestTerminal,
-} from "../../packages/contracts/src/observed-work.js";
+} from "@telephone/contracts/observed-work";
 import type {
   ClaimAdmittedContinuation,
   ClaimAdmittedContinuationResult,
-} from "../../packages/contracts/src/ingest.js";
+} from "@telephone/contracts/ingest";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 type NativeListArgs = [string, string, string, string, string, string, number];

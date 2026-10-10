@@ -15,7 +15,7 @@ import {
   ReplacementPageResult,
   ReplacementRequestResult,
   ReplacementRunResult,
-} from "../../packages/contracts/src/ingest-lifecycle.js";
+} from "@telephone/contracts/ingest-lifecycle";
 
 const oldResource = {
   slotId: "slot-a",

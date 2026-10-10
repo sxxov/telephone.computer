@@ -1,13 +1,13 @@
 import { type } from "arktype";
-import { IngestScope } from "./control.js";
-import { StageDeclaration, PersistedReceivedSource } from "./ingest.js";
-import { LocalRecentSequence } from "./connector.js";
-import { LookupIngestTerminal } from "./observed-work.js";
+import { IngestScope } from "./control";
+import { StageDeclaration, PersistedReceivedSource } from "./ingest";
+import { LocalRecentSequence } from "./connector";
+import { LookupIngestTerminal } from "./observed-work";
 import {
   OpaqueId,
   SafeNonnegativeRevision,
   SourceMessageRef,
-} from "./source.js";
+} from "./source";
 
 export const TERMINAL_LOOKUP_DOMAIN = "telephone.terminal-lookup.lp1";
 export const TERMINAL_BINDING_DOMAIN = "telephone.terminal-binding.lp1";

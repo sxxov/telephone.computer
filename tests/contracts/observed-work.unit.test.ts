@@ -23,9 +23,9 @@ import {
   ReadCommonSuggestionResult,
   SealedObservedWork,
   type LookupIngestTerminal as Lookup,
-} from "../../packages/contracts/src/observed-work.js";
-import { MemoryExtractionCandidate } from "../../packages/contracts/src/memory.js";
-import type { SourceMessageRef } from "../../packages/contracts/src/source.js";
+} from "@telephone/contracts/observed-work";
+import { MemoryExtractionCandidate } from "@telephone/contracts/memory";
+import type { SourceMessageRef } from "@telephone/contracts/source";
 
 const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
 const digest = "a".repeat(64);

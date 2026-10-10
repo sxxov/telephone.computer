@@ -9,7 +9,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "../../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import { tenantFoundation } from "../../packages/storage/migrations/tenant/001-foundation.js";
 import { tenantIdentityMigration } from "../../packages/storage/migrations/tenant/002-tenant-identity.js";
 import { tenantReplyabilityMigration } from "../../packages/storage/migrations/tenant/003-replyability.js";

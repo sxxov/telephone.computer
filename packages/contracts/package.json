@@ -3,50 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./ingest-lifecycle": {
-      "types": "./dist/ingest-lifecycle.d.ts",
-      "default": "./dist/ingest-lifecycle.js"
-    },
-    "./context": {
-      "types": "./dist/context.d.ts",
-      "default": "./dist/context.js"
-    },
-    "./upload": {
-      "types": "./dist/upload.d.ts",
-      "default": "./dist/upload.js"
-    },
-    "./source": {
-      "types": "./dist/source.d.ts",
-      "default": "./dist/source.js"
-    },
-    "./ingest": {
-      "types": "./dist/ingest.d.ts",
-      "default": "./dist/ingest.js"
-    },
-    "./suggestions": {
-      "types": "./dist/suggestions.d.ts",
-      "default": "./dist/suggestions.js"
-    },
-    "./connector": {
-      "types": "./dist/connector.d.ts",
-      "default": "./dist/connector.js"
-    },
-    "./memory": {
-      "types": "./dist/memory.d.ts",
-      "default": "./dist/memory.js"
-    },
-    "./control": {
-      "types": "./dist/control.d.ts",
-      "default": "./dist/control.js"
-    },
-    "./observed-work": {
-      "types": "./dist/observed-work.d.ts",
-      "default": "./dist/observed-work.js"
-    },
-    "./terminal-binding": {
-      "types": "./dist/terminal-binding.d.ts",
-      "default": "./dist/terminal-binding.js"
-    }
+    "./*": "./src/*.ts",
+    "./http/*": "./src/http/*.ts"
   },
   "dependencies": {
     "arktype": "2.2.5"

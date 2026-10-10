@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import {
   ReadCommonSuggestionResult,
   type ReadCommonSuggestion,
-} from "../../packages/contracts/src/observed-work.js";
+} from "@telephone/contracts/observed-work";
 import type {
   CanonicalChatRef,
   SourceMessageRef,
-} from "../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import type {
   CookieClient,
   readCommonSuggestion,

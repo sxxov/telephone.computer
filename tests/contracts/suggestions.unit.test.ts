@@ -6,7 +6,7 @@ import {
   ReplyabilityClassification,
   SuggestionState,
   type SuggestionState as SuggestionStateValue,
-} from "../../packages/contracts/src/suggestions";
+} from "@telephone/contracts/suggestions";
 
 const target = {
   groupId: "paid-group-1",

@@ -13,7 +13,7 @@ import {
   type LocalContextSource as LocalContextSourceValue,
   type LocalOwnerContextQuery as LocalOwnerContextQueryValue,
   type LocalOwnerContextResult as LocalOwnerContextResultValue,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 
 const chat = {
   network: "whatsapp",

@@ -9,7 +9,7 @@ import {
   type LocalContextFound as LocalContextFoundValue,
   type LocalContextSearchCursor as LocalContextSearchCursorValue,
   type LocalOwnerContextQuery as LocalOwnerContextQueryValue,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 
 const chat = {
   network: "whatsapp",

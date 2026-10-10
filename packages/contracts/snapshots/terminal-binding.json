@@ -1,0 +1,263 @@
+{
+  "TerminalUploadBinding": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "declaration": {
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "bodyBytes": {
+            "type": "integer",
+            "maximum": 1048576,
+            "exclusiveMinimum": 0
+          },
+          "bodySha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "encoderVersion": {
+            "const": 1
+          },
+          "leaseGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "leaseId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "observationCount": {
+            "type": "integer",
+            "maximum": 100,
+            "exclusiveMinimum": 0
+          },
+          "scopeId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "subsetAfter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "x-unjsonifiable": [
+                  "predicate"
+                ]
+              },
+              {
+                "const": "0"
+              }
+            ]
+          },
+          "subsetThrough": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "windowAfter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$",
+                "x-unjsonifiable": [
+                  "predicate"
+                ]
+              },
+              {
+                "const": "0"
+              }
+            ]
+          },
+          "windowId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "windowIdentityDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "windowThrough": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "batchId",
+          "bodyBytes",
+          "bodySha256",
+          "encoderVersion",
+          "leaseGeneration",
+          "leaseId",
+          "observationCount",
+          "scopeId",
+          "subsetAfter",
+          "subsetThrough",
+          "windowAfter",
+          "windowId",
+          "windowIdentityDigest",
+          "windowThrough"
+        ],
+        "additionalProperties": false
+      },
+      "reservationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "scope": {
+        "type": "object",
+        "properties": {
+          "accessRevision": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "actorId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "assignmentEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "assignmentId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "chat": {
+            "type": "object",
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "conversationId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "network": {
+                "enum": [
+                  "facebook_messenger",
+                  "instagram",
+                  "whatsapp"
+                ]
+              },
+              "realmId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "accountId",
+              "conversationId",
+              "network"
+            ],
+            "additionalProperties": false
+          },
+          "connectionGeneration": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{48}$",
+            "maxLength": 48
+          },
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{48}$",
+            "maxLength": 48
+          },
+          "groupId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "linkEpoch": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{48}$",
+            "maxLength": 48
+          },
+          "ownerConnectionId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "registrationId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "ruleRevision": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "sessionId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "sourceLinkId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "accessRevision",
+          "actorId",
+          "assignmentEpoch",
+          "assignmentId",
+          "chat",
+          "connectionGeneration",
+          "connectionId",
+          "groupId",
+          "linkEpoch",
+          "ownerConnectionId",
+          "registrationId",
+          "ruleRevision",
+          "sessionId",
+          "sourceLinkId"
+        ],
+        "additionalProperties": false
+      },
+      "workerFence": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "declaration",
+      "reservationId",
+      "scope",
+      "workerFence"
+    ],
+    "additionalProperties": false
+  }
+}

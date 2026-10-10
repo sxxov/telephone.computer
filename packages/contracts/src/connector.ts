@@ -7,8 +7,8 @@ import {
   SafeNonnegativeRevision,
   SourceMessageRef,
   SourceNetwork,
-} from "./source.js";
-import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload.js";
+} from "./source";
+import { HexSha256, MAX_UPLOAD_BATCH_BYTES } from "./upload";
 
 export const MAX_LOCAL_PAGE_EVENTS = 100;
 export const MAX_LOCAL_TEXT_LENGTH = 32_000;

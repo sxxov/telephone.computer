@@ -28,15 +28,15 @@ import {
   type LocalContextSource as LocalContextSourceValue,
   type LocalOwnerContextQuery as LocalOwnerContextQueryValue,
   type LocalOwnerContextResult as LocalOwnerContextResultValue,
-} from "../../packages/contracts/src/context.js";
+} from "@telephone/contracts/context";
 import {
   IssueContextTicket,
   IssueContextTicketResult,
-} from "../../packages/contracts/src/control.js";
+} from "@telephone/contracts/control";
 import {
   IngestClientFrame,
   IngestServerFrame,
-} from "../../packages/contracts/src/ingest.js";
+} from "@telephone/contracts/ingest";
 
 const chat = {
   network: "whatsapp",

@@ -4,11 +4,11 @@ import type {
   LocalConnection,
   LocalSendRecord,
   LocalSendStatus,
-} from "../../packages/contracts/src/connector.js";
+} from "@telephone/contracts/connector";
 import type {
   CanonicalChatRef,
   SourceMessageRef,
-} from "../../packages/contracts/src/source.js";
+} from "@telephone/contracts/source";
 import { DraftStore } from "../../messenger/src/data/drafts.js";
 
 const owner = "owner-a";

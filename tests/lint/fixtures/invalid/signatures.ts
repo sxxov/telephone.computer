@@ -1,5 +1,8 @@
 import type { RecordValue, Example } from "../valid/signatures";
 
+type Type = { value: string };
+declare function fakeArkSchema<S extends Type>(schema: S): void; // expect-intent
+
 declare function missing(value: RecordValue): void; // expect-intent
 declare function readonlyMissing(value: Readonly<RecordValue>): void; // expect-intent
 declare function array(value: readonly number[]): void; // expect-intent

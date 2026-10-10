@@ -7,9 +7,9 @@ import {
   LocalPaidUploadRecord,
   LocalPaidUploadResult,
   MAX_LOCAL_TEXT_LENGTH,
-} from "../../packages/contracts/src/connector";
-import { LocalRecentSequence } from "../../packages/contracts/src/connector";
-import { MAX_UPLOAD_BATCH_BYTES } from "../../packages/contracts/src/upload";
+} from "@telephone/contracts/connector";
+import { LocalRecentSequence } from "@telephone/contracts/connector";
+import { MAX_UPLOAD_BATCH_BYTES } from "@telephone/contracts/upload";
 
 const chat = {
   network: "whatsapp",
