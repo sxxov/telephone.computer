@@ -17,7 +17,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 | ID     | Task                                                         | Deps                              | Exec       | Status  | Commit  |
 | ------ | ------------------------------------------------------------ | --------------------------------- | ---------- | ------- | ------- |
-| P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | doing   |         |
+| P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | done    | 35af629 |
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | todo    |         |
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | todo    |         |

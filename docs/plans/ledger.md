@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-01 done — 2026-10-10
+
+- **Change**: `35af629` moves the five v1 backend packages and their tests to `legacy/`, repairs workspace/build/import/asset paths, keeps the shared terminal-binding fixture in place, and adds the frozen-code README plus an empty quarantine for the refreshed green baseline.
+- **CI, local working tree, clean after commit**: all commands used `--no-env-file`; lint, root typecheck, mobile typecheck and test pass (gate 4/4). Test: 924 pass / 0 fail / 0 skip, 11,998 assertions, 107 files; build exit 0; build smoke: 2 pass / 0 fail / 0 skip, 28 assertions. Updated install and frozen-lockfile install passed; `git status --porcelain` was empty after the implementation commit.
+- **Metrics**: full suite 1,364.83 s; build smoke 2.94 s. These are test runtimes, not product latency evidence or CI thresholds.
+- **Unexpected**: the first support smoke attempt failed 0/2 under sandbox listener restrictions; the permitted no-env rerun passed 2/0 without code changes. CTO answer `20261010T080645Z-P0-01.md` and SOP commit `28e05d8` authorize one green final-tree acceptance/gate run; the two later CLI path edits received fresh static/build/smoke checks and had no importing or executing tests.
+- **Evidence scope**: no scenario is affected; no simulator, physical-device, staging or production evidence. One proven test directory was removed; free disk 7.7 GiB. No blocker or owner action remains for this card.
+
 ## P0-01 refreshed baseline — 2026-10-10
 
 - **CI baseline** at `e4c88a1`, Bun 1.4.2: `bun run build` exit 0; `bun run test` 924 pass / 0 fail / 0 skip, 11,998 assertions across 107 files (1,409.24 s); `bun run test:build` 2 pass / 0 fail / 0 skip, 28 assertions (3.80 s). There are no failing test names. Tests ran with `--no-env-file`; Go compiler concurrency was bounded with `GOFLAGS='-mod=readonly -p=1'`.
