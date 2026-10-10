@@ -28,7 +28,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | done    | e68a1d8 |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | done    | 15112a9 |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | done    | d2444c1 |
-| P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
+| P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | doing   |         |
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06                             | haiku      | todo    |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
@@ -427,7 +427,7 @@ Commit: `Detect unused files and exports`
 Script order:
 
 1. `bun scripts/guard.ts`
-2. `format:check`: Prettier over code and configuration (`packages`, `apps`, `messenger`, `tests`, `scripts`, `tooling` and root config files). `.prettierignore` excludes `docs/`, `legacy/` and Markdown. This card may make one formatting-only commit, `Format code with Prettier`, before adding the gate.
+2. `format:check`: Prettier over `js`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts`, `json`, `jsonc`, `yml` and `yaml` code and configuration (`packages`, `apps`, `messenger`, including frozen files, `tests`, `scripts`, `tooling` and root config files). `.prettierignore` excludes `docs/`, `legacy/`, Markdown, `bun.lock`, generated output (`packages/contracts/snapshots/**`, `.build/`, `dist/`) and exact-byte fixtures found by a raw-read/hash/byte-comparison inventory. Make a separate formatting-only commit, `Format code with Prettier`, containing only formatting changes and `.prettierignore`; list exact-byte exclusions in its body. Its gate is lint, root typecheck, mobile typecheck, build, unit and db tests, with foreground numeric exits; the final full CI run covers e2e.
 3. `lint`
 4. `typecheck`
 5. `typecheck:mobile`
@@ -437,9 +437,11 @@ Script order:
 9. `build`
 10. `test:e2e`
 
-Add `.github/workflows/ci.yml`: `oven-sh/setup-bun@v2` reading `package.json`, then `bun install --frozen-lockfile --ignore-scripts`, then `bun run ci` on `ubuntu-latest`. The file is ready for when publication is authorized; nothing is pushed.
+Use `--no-env-file` at every stage, preserving this order.
 
-Acceptance: on a fresh `git worktree add` of `main`, `bun install --frozen-lockfile --ignore-scripts && bun run ci` exits 0.
+Add `.github/workflows/ci.yml`: `actions/checkout`, `actions/setup-go` with Go `1.27.1`, and `oven-sh/setup-bun@v2` reading `package.json`, using current action major versions verified from their official repositories. Run `go mod download` with `GOFLAGS=-mod=readonly` in `messenger/modules/connector-runtime/go` before `bun install --frozen-lockfile --ignore-scripts` and `bun run ci` on `ubuntu-latest`. Add OpenSSL/compiler setup only if the official image inventory lacks them. Cite action versions and source URLs in the commit body. The file is ready for when publication is authorized; nothing is pushed or executed on a runner.
+
+Acceptance: `bun run ci` exits 0 on the final dirty tree; commit, then create a fresh `git worktree add` of that commit under `/private/tmp`, run `bun install --frozen-lockfile --ignore-scripts && bun run ci` in the foreground with numeric exit 0, and remove the worktree. Record done only after the fresh run passes; ask the orchestrator before repairing a fresh-run failure. Evidence is local CI only; the workflow has not been executed.
 
 Commit: `Add the ci gate`
 
