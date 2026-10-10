@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-06 done — 2026-10-10
+
+- **Change**: `69b1869` exports logger, errors, deadline, retry and digest from the dependency-free platform workspace; adds the root dependency, lock entry and five public unit files. Exact deadline/retry corrections follow CTO `20261010T111313Z-P0-06.md`; SOP commit `a441ac4` permits library completion here, with the first consumer and integration evidence assigned to P0-13.
+- **CI, local working tree, clean after commit**: no-env platform acceptance 30 pass / 0 fail, 120 assertions across five files; lint, root typecheck, mobile typecheck and full test pass (gate 4/4). Unit 434/0, db 402/0, e2e 137/0: 973 pass / 0 fail, 12,200 assertions across 117 files. Foreground session 14596 tool exit 0 matches durable `P0_06_GATE_EXIT=0`; frozen install and diff checks pass, existing tests are unchanged, implementation-commit status is clean.
+- **Metrics**: focused platform 13 ms; unit 6.15 s, db 40.64 s, e2e 1,301.08 s. These are test runtimes, not product latency or CI thresholds. Retry tests use fixed randomness and recording sleep; the native deadline test uses only the CTO-authorized short timer.
+- **Unexpected**: sandbox install EPERM passed with permission; initial lint's six missing readonly callback annotations were fixed without rule changes. Initial focused acceptance 29/1 expected RangeError for a negative native deadline; Bun throws TypeError, and the corrected public test passes. Logger follows the card's number acceptance; JSON serialization converts nonfinite numbers to null.
+- **Evidence scope and environment**: no scenario is affected; no simulator, physical-device, staging or production evidence. No consumer or paid call was added. Direct `telephone-*` temp entries are absent; free disk 7.4 GiB. No blocker or owner action remains.
+
 ## P0-05 done — 2026-10-10
 
 - **Change**: `0e268bb` consumes contracts from source, repairs 80 references, adds tolerant response parsing and the app-version contract, snapshots every schema, and recognizes ArkType's immutable schema handle by symbol provenance. Card corrections follow CTO `20261010T101922Z-P0-05.md` and `20261010T103140Z-P0-05.md`; the CTO separately committed target §8 as `37e28da`. Existing runtime validation is unchanged; messenger parser rollout remains M2a.
