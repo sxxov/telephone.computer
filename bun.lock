@@ -7,6 +7,7 @@
       "devDependencies": {
         "@libsql/client": "0.15.14",
         "@telephone/contracts": "workspace:*",
+        "@telephone/platform": "workspace:*",
         "@types/bun": "1.4.2",
         "@types/node": "26.6.3",
         "@typescript-eslint/parser": "8.70.1",
@@ -89,6 +90,9 @@
       "dependencies": {
         "arktype": "2.2.5",
       },
+    },
+    "packages/platform": {
+      "name": "@telephone/platform",
     },
   },
   "patchedDependencies": {
@@ -439,6 +443,8 @@
     "@telephone/legacy-suggest": ["@telephone/legacy-suggest@workspace:legacy/packages/suggest"],
 
     "@telephone/messenger": ["@telephone/messenger@workspace:messenger"],
+
+    "@telephone/platform": ["@telephone/platform@workspace:packages/platform"],
 
     "@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 

@@ -1,0 +1,12 @@
+{
+  "name": "@telephone/platform",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./logger": "./src/logger.ts",
+    "./errors": "./src/errors.ts",
+    "./deadline": "./src/deadline.ts",
+    "./retry": "./src/retry.ts",
+    "./digest": "./src/digest.ts"
+  }
+}
