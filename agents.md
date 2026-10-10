@@ -32,7 +32,7 @@ The repository is mid-rebuild (C94).
 
 A change is done only when all of these hold:
 - `bun run ci` is green on exactly the committed tree (before P0-12: the step 7 commands), and on a fresh checkout at P0-12 and every phase exit.
-- The capability is reachable from an app entrypoint and exercised by an integration or e2e test.
+- The capability is reachable from an app entrypoint and exercised by an integration or e2e test. A library card that lands before any consumer exists (for example P0-06) is done with its exports and unit evidence. The first card that consumes it supplies the entrypoint and the integration evidence (P0-13 for `platform`).
 - The phase's named scenario passes (`bun run test:scenario`) when the change affects it (plan064 phase **Exit** lines). Scenarios exercise realistic volume, for example 50,000 messages or 50 group members. A single manual run is not evidence.
 - New behaviour emits allowlisted logs or metrics at its boundary.
 - No banned pattern is introduced.
