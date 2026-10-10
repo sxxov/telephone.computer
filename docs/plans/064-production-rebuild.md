@@ -26,7 +26,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | done    | f558b70 |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | done    | 46523fc |
 | P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | done    | e68a1d8 |
-| P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
+| P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | doing   |         |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06                             | haiku      | todo    |         |
@@ -394,8 +394,10 @@ Checks:
    - no `fixture`, `planned_local` or `synthetic` identifiers in `packages/**` or `apps/**`
    - no `Refresh sample`, `account window` or `page depth` in `messenger/src`
 7. `.env.example` contains every environment key read by the service config modules: today `legacy/packages/{control,ingest}/src/config.ts`, later `apps/*/src/env.ts`.
-8. Every `tests/quarantine.json` entry has `file`, `owner`, `reason` and an `until` date that has not passed, and every listed file exists. `scripts/test.ts` (P0-04) excludes them.
-9. No `.assert(` call on a value named `response` or `payload` in `messenger/src` (AP-11).
+8. Every `tests/quarantine.json` entry has `file`, `owner`, `reason` and an `until` ISO date within [today, today + 14 days] (UTC, inclusive), so an entry can never be set more than 14 days ahead, and every listed file exists. `scripts/test.ts` (P0-04) excludes them.
+9. No `.assert(` call on a value named `response` or `payload` in `messenger/src` (AP-11). Existing calls are counted in `tooling/response-assert-baseline.json` (18 in `messenger/src/data/control.ts` on 2026-10-11), which may only shrink.
+
+Lexical checks read tracked source files, and the guard's matcher data is built from split strings. Check 6(b) is identifier-only (AST). Check 9 flags `.assert(response | payload | x.response | x.payload)`.
 
 Also fix the current drift: add `INGEST_RPC_SECRET`, `INGEST_*` and `FLY_MACHINE_ID` to `.env.example`, with placeholder values.
 
@@ -1585,6 +1587,7 @@ Steps:
    - Migration 1 adopts the existing tables (`local_chat_filters`, `local_chat_filter_members`, `pending_chat_selection`, `pending_group_creation`) and `composer_drafts` (P0-13 #11).
    - The three modules that open the DB today use `src/db/` instead.
 3. **API client:** `src/api/` is one typed client over `fetch`.
+   - Migrate `messenger/src/data/control.ts` to `parseResponse` and delete `tooling/response-assert-baseline.json`.
    - It sends the session cookie and `APP_VERSION_HEADER`, and reads every response with `parseResponse`.
    - It maps 401 to sign-in and 426 to an update screen.
    - TanStack Query hooks live per feature in `features/<x>/api.ts`.
