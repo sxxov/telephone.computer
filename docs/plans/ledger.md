@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-03 done — 2026-10-10
+
+- **Change**: `9957126` adds `tests/support/tmp.ts`, updates 57 test/fixture files to portable paths and owned-directory cleanup, and uses default durable Go caches with offline flags. CTO correction `20261010T082736Z-P0-03.md` is applied verbatim to the card.
+- **CI, local working tree, clean after commit**: no-env lint, root typecheck, mobile typecheck and full test pass (gate 4/4); full suite 924 pass / 0 fail, 11,998 assertions, 107 files. Build passes; build smoke 2/0 with 28 assertions; frozen install and `git diff --check` pass. Both literal acceptance searches are empty. Numeric full-test exit was not captured because of a wrapper bug; CTO `20261010T090516Z-P0-03.md` verified the complete green footer and no errors. Implementation-commit status was clean.
+- **Metrics**: full suite 1,352.01 s; build smoke 2.86 s; focused checks 64/0 with 415 assertions across 9 files in 1.80 s. These are test runtimes, not product latency or thresholds.
+- **Unexpected**: initial install hit sandbox EPERM and passed with permission; four introduced TS2322 errors were corrected before the final typecheck. The post-run zsh wrapper used readonly `status`; future captures use a task-specific variable. No check was skipped or loosened.
+- **Evidence scope**: no scenario is affected; no simulator, physical-device, staging or production evidence. Post-suite `/tmp` has no `telephone-*` entries; free disk 7.0 GiB. No blocker or owner action remains.
+
 ## P0-01 done — 2026-10-10
 
 - **Change**: `35af629` moves the five v1 backend packages and their tests to `legacy/`, repairs workspace/build/import/asset paths, keeps the shared terminal-binding fixture in place, and adds the frozen-code README plus an empty quarantine for the refreshed green baseline.
