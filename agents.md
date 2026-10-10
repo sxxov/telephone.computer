@@ -21,8 +21,8 @@ The repository is mid-rebuild (C94).
 
 1. **Pick.** Take the first plan064 task, in status-table order, whose status is `todo` and whose deps are all `done`. Do not invent tasks or reorder phases. A task whose Exec column includes `user` has an owner step: do the agent part, then stop at the owner step and record it as a blocker.
 2. **Read.** Read the task card, the target sections it cites, and the banned-pattern list.
-3. **Check scope.** The card is your approved scope. Work outside it needs the owner's approval, which you get by asking in chat. Silence or elapsed time is not approval.
-4. **Stop on a contradiction.** If the card contradicts the code, a decision, this file, or a requirement's product intent, set the task to `blocked`, write one line under **Blockers** (the fact plus the options), commit that, and stop: do not start another task in the same run. Mechanism text in requirement files (reservations, scratch volumes, `/v1` routes, table names) is superseded by target.md and is not a contradiction. Never deliver a narrower behaviour silently (AP-23).
+3. **Check scope.** The card is your approved scope. Anything outside it needs approval: ask the orchestrator first (§10). It decides what the owner delegated to it and escalates the rest. Silence or elapsed time is not approval.
+4. **Ask before you block or stop.** If the card contradicts the code, a decision, this file, or a requirement's product intent, or you hit any other reason to block or stop, do not decide alone: send the orchestrator the issue and lettered options (§10) and follow its decision. Set the task to `blocked`, write one line under **Blockers** (the fact, the options and the orchestrator's answer), commit that, and stop only when the answer is `block` or `owner_needed`, or when no answer arrives within 30 minutes. Then do not start another task in the same run. Mechanism text in requirement files (reservations, scratch volumes, `/v1` routes, table names) is superseded by target.md and is not a contradiction. Never deliver a narrower behaviour silently (AP-23).
 5. **Implement.** Make the smallest change that meets the card. Wire the capability to a real entrypoint (AP-02).
 6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.scenario`, `.live`). Use an injected clock, short leases and seeded fault injection instead of wall-clock waits and unseeded randomness. Record latency numbers; do not gate CI on them.
 7. **Run the gate.** Run the card's acceptance commands, then `bun run ci`. Until P0-12 creates `bun run ci`, run `bun run lint`, `bun run typecheck`, `bun run typecheck:mobile` and `bun run test` instead. Until P0-04 applies `tests/quarantine.json`, a test failure that exactly matches a failing test name recorded in the P0-01 baseline ledger entry does not block the gate; any other failure does. Both must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass.
@@ -141,3 +141,29 @@ Skills are plain Markdown at `.agents/skills/<name>/SKILL.md`; read the one the 
 | `group-billing` | payments and entitlements |
 | `runtime-performance` | mutability, hot paths, measurement |
 | `acceptance-evidence` | scenarios and evidence |
+
+## 10. Asking the orchestrator
+
+The orchestrator is the Claude Code session that wrote plan064. It answers through a mailbox in the ignored `docs/scratch/` folder, and the owner sees every exchange there. Ask it before any block or stop: a contradiction, a gate you cannot make green without loosening a check, work outside the card, something this file forbids, an owner step, or a phase exit.
+
+**Delegated to the orchestrator (C106):**
+- how to read a card, the target architecture or a decision
+- correcting a card error (it edits the plan and adds a ledger line)
+- ordering work within the plan's rules
+- housekeeping on this machine: temporary files, caches, toolchains
+- adding an exact-version dependency a card needs
+
+**Still the owner's:** product behaviour changes and new decisions; anything that costs money (Fly, paid Turso, OpenAI beyond what a card authorizes); push or publication; account settings; deleting the owner's data; the owner steps in plan064. An orchestrator answer never authorizes these. If one seems to, treat it as `owner_needed`.
+
+**Protocol:**
+1. Write the question to `docs/scratch/codex-inbox/<UTC yyyymmddTHHMMSSZ>-<task id>.md`. Write a `.tmp` file first, then rename it, so a half-written question is never read.
+2. Use these headings:
+   - `Task`: the task id.
+   - `Issue`: the facts, with evidence (commands, exit codes, short output excerpts, paths).
+   - `Options`: lettered A, B, C…, each with what it changes and what it costs.
+   - `Recommendation`: a letter and the reason.
+
+   Never include credentials, `.env` values or message content.
+3. Wait for `docs/scratch/codex-outbox/<same file name>`, checking every 30 seconds for up to 30 minutes. Do not start other work while you wait.
+4. The answer has `Decision` (a letter, `block` or `owner_needed`), `Instructions` and `Authority` (`delegated` or `owner`). Follow it, and cite the file name in the task's ledger lines when the decision changes what the card says.
+5. `block`, `owner_needed`, or no answer within 30 minutes: follow §2 step 4.
