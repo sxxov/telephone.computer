@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-12 done — 2026-10-11
+
+- **Change**: `340b592` adds the ten-stage no-env CI gate and the publication-ready GitHub workflow with verified action majors, Bun 1.4.2 and Go 1.27.1. Separate formatting commit `966ea05` adds exact-byte exclusions and formats two source files; 134 supported files retain equivalent syntax/output and 24 fixture/snapshot/lock invariants. The workflow has not run on GitHub.
+- **CI, local working tree**: formatting acceptance passes lint, root/mobile typechecks, build, unit and db (6/6; 852 pass / 0 fail). Final serial CI passes all ten stages: unit 450/0, db 402/0, e2e 166/0, totaling 1,018/0 with 12,750 assertions across 121 outer files. CI exit 0 by in-command marker; the independent tool exit was not retained. CTO acceptance preserves this log as P0-15's serial baseline.
+- **CI, fresh checkout**: owner sequencing runs exactly one detached worktree at P0-15 commit `dcdafa59`; frozen ignore-scripts install, CI and slow each have immediate numeric exit 0, with independent foreground tool and wrapper exit 0. CI 1,003/0 with 11,906 assertions across 122 files; slow 19/0 with 869 assertions across 5 files. The 14-check final audit verifies exact 1,018 baseline plus four runner cases, committed hashes, clean checkout and owned temporary-root cleanup; the worktree and its ignored outputs are removed.
+- **Authority**: CTO replies `20261010T184627Z-P0-12.md` and `20261010T193756Z-P0-12.md` approve the formatting-only light gate and baseline exit-capture exception; the owner-approved sequencing is recorded in the card.
+- **Metrics, unexpected and evidence scope**: serial CI UTC 19:12:53–19:36:29 is 23m36s; fresh install 3.00 s, CI 124.517 s and slow 951.632 s (UTC 22:02:30–22:20:32). These are local test runtimes. The initial capture parser and readonly shell-variable errors were repaired without changing a check; earlier captures remain retained. No affected scenario, simulator, physical-device, staging or production evidence, paid call, blocker or owner action; clean main checkout and 6.4 GiB free after worktree removal.
+
 ## Fast default test selection planned — 2026-10-11
 
 C107 (owner): timing-bound tests move to a `slow` tier that is excluded from `bun run ci`, and test files run in parallel. Card P0-15 runs immediately after P0-12's commit and before P0-13. P0-12's fresh-checkout acceptance runs once afterwards, with `ci` and `test:slow`. On 2026-10-11 every case taking 5 s or more was in legacy integration tests plus one old Messenger view test, so the tier is expected to empty at P3-08.
