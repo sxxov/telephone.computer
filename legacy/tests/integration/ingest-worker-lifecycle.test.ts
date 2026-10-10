@@ -1,9 +1,9 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -88,7 +88,7 @@ afterEach(async () => {
 });
 
 async function runLifecycleIntegration(realWorkerMode: boolean): Promise<void> {
-  const root = mkdtempSync(join("/private/tmp", "telephone-local-lifecycle-"));
+  const root = await makeTempDir("telephone-local-lifecycle-");
   rootDirectories.push(root);
   const expectedProviderKey = "synthetic-local-provider-key-for-launch-test";
   let realWorker:

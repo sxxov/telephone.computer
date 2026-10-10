@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely } from "kysely";
@@ -37,8 +38,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(): string {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-calendar-"));
+async function tempDir(): Promise<string> {
+  const directory = await makeTempDir("telephone-calendar-");
   directories.push(directory);
   return directory;
 }
@@ -147,7 +148,7 @@ function input(fields: r<Partial<CommitMemoryInput>> = {}): CommitMemoryInput {
 
 test("fresh and repeated migration retain source rows and enforce calendar variant CHECKs", async () => {
   const db = await openTenantDatabase(
-    `file:${join(tempDir(), "source-preserved.db")}`,
+    `file:${join(await tempDir(), "source-preserved.db")}`,
   );
   databases.push(db);
   await migrateThroughFive(db);
@@ -272,7 +273,7 @@ test("fresh and repeated migration retain source rows and enforce calendar varia
 
 test("migration 006 refuses preexisting foreign-key violations before DDL", async () => {
   const db = await openTenantDatabase(
-    `file:${join(tempDir(), "legacy-fk.db")}`,
+    `file:${join(await tempDir(), "legacy-fk.db")}`,
   );
   databases.push(db);
   await migrateThroughFive(db);
@@ -318,7 +319,7 @@ test("migration 006 refuses preexisting foreign-key violations before DDL", asyn
 });
 
 test("migration 006 refuses populated legacy memory state without changing it", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const db = await openTenantDatabase(`file:${join(directory, "legacy.db")}`);
   databases.push(db);
   await migrateThroughFive(db);
@@ -349,7 +350,7 @@ test("migration 006 refuses populated legacy memory state without changing it", 
 });
 
 test("migration 006 refuses a populated legacy receipt without adding digest or calendar schema", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const db = await openTenantDatabase(
     `file:${join(directory, "legacy-receipt.db")}`,
   );
@@ -381,7 +382,7 @@ test("migration 006 refuses a populated legacy receipt without adding digest or 
 });
 
 test("date, timed, cancellation and reinstatement history append atomically", async () => {
-  const { db, writer } = await openTenant(tempDir());
+  const { db, writer } = await openTenant(await tempDir());
   await addSource(db, "source-a");
   await addSource(db, "source-b", "message-b");
   await addSource(db, "source-c", "message-c");
@@ -509,7 +510,7 @@ test("date, timed, cancellation and reinstatement history append atomically", as
 });
 
 test("invalidated latest head can be corrected and predecessor rows never resurrect", async () => {
-  const { db, writer } = await openTenant(tempDir());
+  const { db, writer } = await openTenant(await tempDir());
   await addSource(db, "source-a");
   await addSource(db, "source-b", "message-b");
   await writer.commitMemory(
@@ -610,7 +611,7 @@ test("invalidated latest head can be corrected and predecessor rows never resurr
 });
 
 test("invalid or already advanced predecessor is rejected without claiming a receipt", async () => {
-  const { db, writer } = await openTenant(tempDir());
+  const { db, writer } = await openTenant(await tempDir());
   await addSource(db, "source-a");
   await addSource(db, "source-b", "message-b");
   await writer.commitMemory(
@@ -722,7 +723,7 @@ test("invalid or already advanced predecessor is rejected without claiming a rec
 });
 
 test("multi-range supersession requires explicitly re-emitting unchanged active survivors", async () => {
-  const { db, writer } = await openTenant(tempDir());
+  const { db, writer } = await openTenant(await tempDir());
   await addSource(db, "source-a");
   await addSource(db, "source-b", "message-b");
   await addSource(db, "source-c", "message-c");
@@ -891,7 +892,7 @@ test("multi-range supersession requires explicitly re-emitting unchanged active 
 });
 
 test("independent processes racing one calendar head yield one commit and one typed loser", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const { db, writer } = await openTenant(directory, "race.db");
   await addSource(db, "source-a");
   await addSource(db, "source-b", "message-b");

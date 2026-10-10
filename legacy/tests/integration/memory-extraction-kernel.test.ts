@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { MemoryExtractionCandidate } from "@telephone/contracts/memory";
@@ -67,9 +68,7 @@ interface KernelFixture {
 }
 
 async function openFixture(): Promise<KernelFixture> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-memory-extraction-kernel-"),
-  );
+  const directory = await makeTempDir("telephone-memory-extraction-kernel-");
   directories.push(directory);
   const db = await openTenantDatabase(`file:${join(directory, "owner.db")}`);
   await migrateTenant(db);

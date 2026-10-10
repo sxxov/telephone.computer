@@ -1,11 +1,21 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { makeTempDir } from "../../../tests/support/tmp.js";
+import { afterEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../../..");
 
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories)
+    rmSync(directory, { recursive: true, force: true });
+  directories.length = 0;
+});
+
 test("built backend serves health and rejects unknown paths", async () => {
-  const directory = mkdtempSync("/private/tmp/telephone-control-smoke-");
+  const directory = await makeTempDir("telephone-control-smoke-");
+  directories.push(directory);
   const child = Bun.spawn(
     [
       process.execPath,
@@ -70,6 +80,5 @@ test("built backend serves health and rejects unknown paths", async () => {
   } finally {
     child.kill();
     await child.exited;
-    rmSync(directory, { recursive: true, force: true });
   }
 });

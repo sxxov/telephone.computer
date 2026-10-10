@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -53,9 +54,7 @@ async function setup(): Promise<{
   writer: TenantWriter;
   databasePath: string;
 }> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-source-change-"),
-  );
+  const directory = await makeTempDir("telephone-source-change-");
   directories.push(directory);
   const databasePath = join(directory, "tenant.db");
   const db = await openTenantDatabase(`file:${databasePath}`);

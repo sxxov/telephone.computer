@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -40,8 +41,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(prefix: r<string>): string {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+async function tempDir(prefix: r<string>): Promise<string> {
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   return directory;
 }
@@ -156,7 +157,7 @@ async function insertLegacyRows(db: wr<Kysely<ControlSchema>>): Promise<void> {
 
 test("physical control 013 to 014 preserves every old row and reservation metadata count", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-context-grants-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-context-grants-"), "control.db")}`,
   );
   databases.push(db);
   await migrate(db, through013);
@@ -218,7 +219,7 @@ test("physical control 013 to 014 preserves every old row and reservation metada
 });
 
 test("latest registry opens and repeats control 018, and current/016/015 down/up is safe", async () => {
-  const path = `file:${join(tempDir("telephone-context-latest-"), "control.db")}`;
+  const path = `file:${join(await tempDir("telephone-context-latest-"), "control.db")}`;
   let db = await openControlDatabase(path);
   databases.push(db);
   await migrateControl(db);
@@ -291,7 +292,7 @@ test("latest registry opens and repeats control 018, and current/016/015 down/up
 
 test("014 binds request, reservation resource and call ticket lineage with physical uniqueness and state checks", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-context-constraints-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-context-constraints-"), "control.db")}`,
   );
   databases.push(db);
   await migrate(db, through014);
@@ -469,7 +470,7 @@ test("014 down refuses each captured context table before schema, counters or hi
     "ingest_context_usage",
   ] as const) {
     const db = await openControlDatabase(
-      `file:${join(tempDir(`telephone-context-down-${table}-`), "control.db")}`,
+      `file:${join(await tempDir(`telephone-context-down-${table}-`), "control.db")}`,
     );
     databases.push(db);
     await migrate(db, through014);
@@ -523,7 +524,7 @@ test("014 down refuses each captured context table before schema, counters or hi
 
 test("014 rolls back all new DDL and migration history when a later context table collides", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-context-rollback-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-context-rollback-"), "control.db")}`,
   );
   databases.push(db);
   await migrate(db, through013);

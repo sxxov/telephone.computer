@@ -1,5 +1,6 @@
+import { makeTempDir } from "../support/tmp.js";
 import { expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -203,12 +204,10 @@ test("installation helper scenario", async () => {
 async function runIsolatedScenario(
   scenario: (typeof scenarios)[number],
 ): Promise<void> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-installation-test-"),
-  );
+  const directory = await makeTempDir("telephone-installation-test-");
   const script = join(directory, "installation.test.ts");
-  writeFileSync(script, childProgram(scenario));
   try {
+    writeFileSync(script, childProgram(scenario));
     const child = Bun.spawn([process.execPath, "test", script], {
       stdout: "pipe",
       stderr: "pipe",

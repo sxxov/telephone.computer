@@ -1,6 +1,7 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
 
@@ -131,24 +132,28 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempPath(prefix: string, filename: string): string {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+async function tempPath(prefix: string, filename: string): Promise<string> {
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   return `file:${join(directory, filename)}`;
 }
 
 async function openControl(
-  path = tempPath("telephone-continuation-control-", "control.db"),
+  path: r<string> | undefined = undefined,
 ): Promise<Kysely<ControlSchema>> {
-  const db = await openControlDatabase(path);
+  const databaseUrl =
+    path ?? (await tempPath("telephone-continuation-control-", "control.db"));
+  const db = await openControlDatabase(databaseUrl);
   controlDbList.push(db);
   return db;
 }
 
 async function openTenant(
-  path = tempPath("telephone-continuation-tenant-", "tenant.db"),
+  path: r<string> | undefined = undefined,
 ): Promise<Kysely<TenantSchema>> {
-  const db = await openTenantDatabase(path);
+  const databaseUrl =
+    path ?? (await tempPath("telephone-continuation-tenant-", "tenant.db"));
+  const db = await openTenantDatabase(databaseUrl);
   tenantDbList.push(db);
   return db;
 }
@@ -593,7 +598,7 @@ async function oldTenantFixture(): Promise<{
 }
 
 test("control 018 preserves prior rows and keeps continuation history immutable", async () => {
-  const controlPath = tempPath("telephone-continuation-control-", "control.db");
+  const controlPath = await tempPath("telephone-continuation-control-", "control.db");
   const db = await openControl(controlPath);
   await migrateThrough(db, controlThrough017);
   await seedControlHistory(db);
@@ -711,7 +716,7 @@ test("control 018 preserves prior rows and keeps continuation history immutable"
 });
 
 test("tenant 016 preserves admitted known receipts and binds continuation parents", async () => {
-  const tenantPath = tempPath("telephone-continuation-tenant-", "tenant.db");
+  const tenantPath = await tempPath("telephone-continuation-tenant-", "tenant.db");
   const db = await openTenant(tenantPath);
   await migrateThrough(db, tenantThrough015);
   await seedTenantHistory(db);

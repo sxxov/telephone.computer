@@ -1,6 +1,7 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -269,9 +270,7 @@ afterEach(async () => {
 async function fixture(
   options: r<FixtureOptions> = {},
 ): Promise<ReservationFixture> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-ingest-reservations-"),
-  );
+  const directory = await makeTempDir("telephone-ingest-reservations-");
   directories.push(directory);
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,

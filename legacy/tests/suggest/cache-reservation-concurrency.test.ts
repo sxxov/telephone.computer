@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { type Kysely, type Transaction } from "kysely";
@@ -47,7 +48,7 @@ async function fixture(): Promise<{
   first: Kysely<ControlSchema>;
   second: Kysely<ControlSchema>;
 }> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-cache-race-"));
+  const directory = await makeTempDir("telephone-cache-race-");
   directories.push(directory);
   const url = `file:${join(directory, "control.db")}`;
   const first = await openControlDatabase(url);

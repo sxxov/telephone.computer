@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   sql,
@@ -31,7 +32,7 @@ const connectionId = "connection-a";
 const recordedAt = "2026-09-29T00:00:00.000Z";
 
 async function database() {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-calendar-"));
+  const directory = await makeTempDir("telephone-calendar-");
   directories.push(directory);
   const url = `file:${join(directory, "tenant.db")}`;
   const db = await openTenantDatabase(url);

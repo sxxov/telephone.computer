@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { testTmpRoot } from "../../../tests/support/tmp.js";
 
 import { readIngestConfig } from "../../packages/ingest/src/config.js";
 
@@ -12,10 +14,10 @@ const local = {
   INGEST_CONTROL_ORIGIN: "https://control.example.test",
   INGEST_ORIGIN: "https://worker.example.test",
   INGEST_WSS_PATH: "/internal/ingest/socket",
-  INGEST_SCRATCH_DIRECTORY: "/private/tmp/telephone-ingest-scratch",
+  INGEST_SCRATCH_DIRECTORY: join(testTmpRoot(), "telephone-ingest-scratch"),
   INGEST_BIND_HOST: "127.0.0.1",
-  INGEST_TLS_CERT_PATH: "/private/tmp/telephone-ingest-tls/cert.pem",
-  INGEST_TLS_KEY_PATH: "/private/tmp/telephone-ingest-tls/key.pem",
+  INGEST_TLS_CERT_PATH: join(testTmpRoot(), "telephone-ingest-tls", "cert.pem"),
+  INGEST_TLS_KEY_PATH: join(testTmpRoot(), "telephone-ingest-tls", "key.pem"),
   PORT: "0",
 };
 
@@ -32,10 +34,10 @@ test("worker config returns exact synthetic resource and private transport setti
     controlOrigin: "https://control.example.test",
     workerOrigin: "https://worker.example.test",
     wssPath: "/internal/ingest/socket",
-    scratchDirectory: "/private/tmp/telephone-ingest-scratch",
+    scratchDirectory: join(testTmpRoot(), "telephone-ingest-scratch"),
     bindHost: "127.0.0.1",
-    tlsCertPath: "/private/tmp/telephone-ingest-tls/cert.pem",
-    tlsKeyPath: "/private/tmp/telephone-ingest-tls/key.pem",
+    tlsCertPath: join(testTmpRoot(), "telephone-ingest-tls", "cert.pem"),
+    tlsKeyPath: join(testTmpRoot(), "telephone-ingest-tls", "key.pem"),
     port: 0,
   });
   expect(readIngestConfig({ ...local, PORT: "65535" }).port).toBe(65535);
@@ -154,9 +156,9 @@ test("WSS path is bounded and uses only its lowercase route alphabet", () => {
 
 test("scratch and TLS files require canonical absolute paths", () => {
   const paths = [
-    ["INGEST_SCRATCH_DIRECTORY", "/private/tmp/../tmp/scratch"],
+    ["INGEST_SCRATCH_DIRECTORY", `${testTmpRoot()}/../tmp/scratch`],
     ["INGEST_SCRATCH_DIRECTORY", "relative/scratch"],
-    ["INGEST_TLS_CERT_PATH", "/private/tmp/cert/../cert.pem"],
+    ["INGEST_TLS_CERT_PATH", `${testTmpRoot()}/cert/../cert.pem`],
     ["INGEST_TLS_KEY_PATH", "relative/key.pem"],
   ] as const;
   for (const [name, value] of paths) {

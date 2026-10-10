@@ -1,4 +1,5 @@
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import {
   existsSync,
   lstatSync,
@@ -163,11 +164,15 @@ async function launch(
   registerDirectory: r<(path: string) => void>,
   journalIdentity: r<{ device: number; inode: number }> | null,
 ): Promise<OwnedWorker> {
-  const root =
-    config.rootDirectory ??
-    mkdtempSync(join("/private/tmp", "tc-ingest-local-"));
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  const directory = realpathSync(mkdtempSync(join(root, "worker-")));
+  let directory: string;
+  if (config.rootDirectory === undefined) {
+    directory = await makeTempDir("tc-ingest-local-");
+  } else {
+    mkdirSync(config.rootDirectory, { recursive: true, mode: 0o700 });
+    directory = realpathSync(
+      mkdtempSync(join(config.rootDirectory, "worker-")),
+    );
+  }
   registerDirectory(directory);
   const scratchDirectory = join(directory, "scratch");
   mkdirSync(scratchDirectory, { mode: 0o700 });

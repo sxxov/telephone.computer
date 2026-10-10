@@ -1,6 +1,7 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type {
   Kysely,
@@ -95,9 +96,7 @@ async function fixture(
   resourceGeneration = resource.resourceGeneration,
 ): Promise<Fixture> {
   const fixtureResource = { ...resource, resourceGeneration };
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-ingest-recycle-"),
-  );
+  const directory = await makeTempDir("telephone-ingest-recycle-");
   directories.push(directory);
   const control = await openControlDatabase(
     `file:${join(directory, "control.db")}`,

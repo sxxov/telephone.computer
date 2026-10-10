@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -111,7 +112,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  const dir = mkdtempSync(join("/private/tmp", "telephone-observed-work-"));
+  const dir = await makeTempDir("telephone-observed-work-");
   dirs.push(dir);
   const db = await openTenantDatabase(`file:${join(dir, "tenant.db")}`);
   dbs.push(db);

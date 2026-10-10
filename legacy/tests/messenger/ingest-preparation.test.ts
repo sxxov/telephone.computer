@@ -1,7 +1,8 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import "../../../tests/messenger/expo-fetch-mock.js";
 
-import { expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -124,8 +125,17 @@ const expoFetchModule = realpathSync(
   ),
 );
 
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories)
+    rmSync(directory, { recursive: true, force: true });
+  directories.length = 0;
+});
+
 async function fixture(): Promise<Fixture> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-preparation-"));
+  const directory = await makeTempDir("telephone-preparation-");
+  directories.push(directory);
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   await migrateControl(db);
   const tenantDatabases: Kysely<TenantSchema>[] = [];
@@ -1196,9 +1206,8 @@ async function runWorker(
   owner: re<ReadyOwner>,
   scenario: string,
 ): Promise<WorkerReport> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-preparation-worker-"),
-  );
+  const directory = await makeTempDir("telephone-preparation-worker-");
+  directories.push(directory);
   const contextPath = join(directory, "context.json");
   const reportPath = join(directory, "report.json");
   const securePath = join(directory, "installation-id");
@@ -1218,9 +1227,9 @@ async function runWorker(
     installationId: crypto.randomUUID(),
     scenario,
   };
-  writeFileSync(contextPath, JSON.stringify(context));
-  writeFileSync(join(directory, "worker.test.ts"), workerProgram);
   try {
+    writeFileSync(contextPath, JSON.stringify(context));
+    writeFileSync(join(directory, "worker.test.ts"), workerProgram);
     const child = Bun.spawn(
       [process.execPath, "test", join(directory, "worker.test.ts")],
       {

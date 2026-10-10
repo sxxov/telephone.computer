@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -34,8 +35,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(prefix: r<string>): string {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+async function tempDir(prefix: r<string>): Promise<string> {
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   return directory;
 }
@@ -105,7 +106,7 @@ async function schemaSnapshot(db: r<Kysely<ControlSchema>>) {
 
 test("physical control 012 to 013 preserves group/cache rows, checks revisions and protects used revisions on down", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-source-cache-revision-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-source-cache-revision-"), "control.db")}`,
   );
   databases.push(db);
   await migrateUp(db, controlThrough012);
@@ -326,7 +327,7 @@ test("physical control 012 to 013 preserves group/cache rows, checks revisions a
 
 test("control 013 rolls back the first ALTER when its second ALTER fails", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-source-cache-revision-rollback-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-source-cache-revision-rollback-"), "control.db")}`,
   );
   databases.push(db);
   await migrateUp(db, controlThrough012);

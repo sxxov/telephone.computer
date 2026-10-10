@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { Migrator, sql } from "kysely";
 import {
@@ -46,7 +47,7 @@ function fixtureParentKey(messageId: r<string>): string {
 }
 
 test("positive replyability survives negative classifications and source revisions", async () => {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-replyable-"));
+  const directory = await makeTempDir("telephone-replyable-");
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   try {
     await migrateTenant(db);
@@ -251,9 +252,7 @@ test("positive replyability survives negative classifications and source revisio
 });
 
 test("replyability writes require current tenant and worker admission", async () => {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-replyable-admission-"),
-  );
+  const directory = await makeTempDir("telephone-replyable-admission-");
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   try {
     await migrateTenant(db);
@@ -461,9 +460,7 @@ test("replyability writes require current tenant and worker admission", async ()
 });
 
 test("forward migration preserves a positive latch until trusted original time is bound", async () => {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-replyable-time-"),
-  );
+  const directory = await makeTempDir("telephone-replyable-time-");
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   try {
     const prior = await new Migrator({

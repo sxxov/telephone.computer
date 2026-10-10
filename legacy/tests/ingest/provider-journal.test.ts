@@ -1,7 +1,7 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import {
   appendFileSync,
-  mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -39,10 +39,8 @@ afterEach(() => {
   directories.length = 0;
 });
 
-function journalPath(): string {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-provider-journal-"),
-  );
+async function journalPath(): Promise<string> {
+  const directory = await makeTempDir("telephone-provider-journal-");
   directories.push(directory);
   return join(directory, "provider.jsonl");
 }
@@ -64,8 +62,8 @@ function open(
   return writer;
 }
 
-test("append-only records preserve baseline separately and support concurrent interleaved settlements across generations", () => {
-  const path = journalPath();
+test("append-only records preserve baseline separately and support concurrent interleaved settlements across generations", async () => {
+  const path = await journalPath();
   const identity = create(path);
   expect(statSync(path).mode & 0o777).toBe(0o600);
   let writer = open(path, identity);
@@ -124,8 +122,8 @@ test("append-only records preserve baseline separately and support concurrent in
   expect(writer.snapshot().currentKnownUsage.totalTokens).toBe(49);
 });
 
-test("call, record, and byte caps stop dispatch before a thirteenth provider request", () => {
-  const path = journalPath();
+test("call, record, and byte caps stop dispatch before a thirteenth provider request", async () => {
+  const path = await journalPath();
   const identity = create(path);
   const writer = open(path, identity);
   for (let index = 0; index < MAX_PROVIDER_JOURNAL_CALLS; index++) {
@@ -141,8 +139,8 @@ test("call, record, and byte caps stop dispatch before a thirteenth provider req
   );
 });
 
-test("inherited in-flight and unknown work blocks later generations without inventing usage", () => {
-  const inFlightPath = journalPath();
+test("inherited in-flight and unknown work blocks later generations without inventing usage", async () => {
+  const inFlightPath = await journalPath();
   const inFlightIdentity = create(inFlightPath);
   let writer = open(inFlightPath, inFlightIdentity);
   writer.reserve(generationOne);
@@ -151,7 +149,7 @@ test("inherited in-flight and unknown work blocks later generations without inve
   expect(writer.snapshot().hasInFlight).toBe(true);
   expect(() => writer.reserve(generationOne)).toThrow("inherited in-flight");
 
-  const unknownPath = journalPath();
+  const unknownPath = await journalPath();
   const unknownIdentity = create(unknownPath);
   let unknownWriter = open(unknownPath, unknownIdentity);
   const callId = unknownWriter.reserve(generationOne);
@@ -173,14 +171,14 @@ test("inherited in-flight and unknown work blocks later generations without inve
   );
 });
 
-test("open validates run identity, complete JSONL records, transitions, and original inode", () => {
-  const wrongRunPath = journalPath();
+test("open validates run identity, complete JSONL records, transitions, and original inode", async () => {
+  const wrongRunPath = await journalPath();
   const wrongRunIdentity = create(wrongRunPath);
   expect(() => open(wrongRunPath, wrongRunIdentity, "another-run")).toThrow(
     "run identity",
   );
 
-  const truncatedPath = journalPath();
+  const truncatedPath = await journalPath();
   const truncatedIdentity = create(truncatedPath);
   const truncated = readFileSync(truncatedPath, "utf8");
   truncateSync(truncatedPath, Buffer.byteLength(truncated) - 1);
@@ -188,12 +186,12 @@ test("open validates run identity, complete JSONL records, transitions, and orig
     readProviderJournalSnapshot(truncatedPath, runId, truncatedIdentity),
   ).toThrow("truncated");
 
-  const corruptPath = journalPath();
+  const corruptPath = await journalPath();
   const corruptIdentity = create(corruptPath);
   appendFileSync(corruptPath, '{"kind":"reserve","extra":true}\n');
   expect(() => open(corruptPath, corruptIdentity)).toThrow();
 
-  const replacedPath = journalPath();
+  const replacedPath = await journalPath();
   const replacedIdentity = create(replacedPath);
   const archivedPath = replacedPath + ".original";
   renameSync(replacedPath, archivedPath);
@@ -203,8 +201,8 @@ test("open validates run identity, complete JSONL records, transitions, and orig
   );
 });
 
-test("uncertain settlement write failure latches the writer even after the path returns", () => {
-  const path = journalPath();
+test("uncertain settlement write failure latches the writer even after the path returns", async () => {
+  const path = await journalPath();
   const identity = create(path);
   const writer = open(path, identity);
   const callId = writer.reserve(generationOne);
@@ -217,8 +215,8 @@ test("uncertain settlement write failure latches the writer even after the path 
   expect(writer.snapshot().calls[0]?.status).toBe("in_flight");
 });
 
-test("resource hash and generation history rejects changed, decreasing, and reused generations", () => {
-  const changedHashPath = journalPath();
+test("resource hash and generation history rejects changed, decreasing, and reused generations", async () => {
+  const changedHashPath = await journalPath();
   const changedHashIdentity = create(changedHashPath);
   const changedHashWriter = open(changedHashPath, changedHashIdentity);
   changedHashWriter.reserve(generationOne);
@@ -229,7 +227,7 @@ test("resource hash and generation history rejects changed, decreasing, and reus
     }),
   ).toThrow("resource hash and generation");
 
-  const decreasingPath = journalPath();
+  const decreasingPath = await journalPath();
   const decreasingIdentity = create(decreasingPath);
   const decreasingWriter = open(decreasingPath, decreasingIdentity);
   decreasingWriter.reserve({
@@ -244,7 +242,7 @@ test("resource hash and generation history rejects changed, decreasing, and reus
     }),
   ).toThrow("resource hash and generation");
 
-  const reusedHashPath = journalPath();
+  const reusedHashPath = await journalPath();
   const reusedHashIdentity = create(reusedHashPath);
   const reusedHashWriter = open(reusedHashPath, reusedHashIdentity);
   reusedHashWriter.reserve(generationOne);

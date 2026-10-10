@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { expect, test, vi } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -78,9 +79,7 @@ function setString(
 }
 
 test("internal continuation route bounds requests, requires bearer-only auth, and fails closed on invalid results", async () => {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-continuation-http-"),
-  );
+  const directory = await makeTempDir("telephone-continuation-http-");
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   let ingest: IngestReservationService | undefined;
   try {

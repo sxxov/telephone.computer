@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { expect, test, vi } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -38,7 +39,7 @@ import { openControlDatabase } from "../../packages/storage/src/control.js";
 import { migrateControl } from "../../packages/storage/src/migrate.js";
 
 test("continuation claim route enforces bounded authenticated requests", async () => {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-claim-http-"));
+  const directory = await makeTempDir("telephone-claim-http-");
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   let ingest: IngestReservationService | undefined;
   try {
@@ -161,7 +162,7 @@ test("continuation claim route enforces bounded authenticated requests", async (
 });
 
 test("session-backed group routes enforce grants, selection and revocation", async () => {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-http-"));
+  const directory = await makeTempDir("telephone-http-");
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   let ingest: IngestReservationService | undefined;
   try {

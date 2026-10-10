@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { sql, type Kysely } from "kysely";
@@ -29,8 +30,8 @@ afterEach(async () => {
   tempDirectories.length = 0;
 });
 
-function temporaryDirectory(): string {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-receipts-"));
+async function temporaryDirectory(): Promise<string> {
+  const directory = await makeTempDir("telephone-receipts-");
   tempDirectories.push(directory);
   return directory;
 }
@@ -128,7 +129,7 @@ function memoryInput(
 
 describe("tenant persistence receipts", () => {
   test("migrations can be applied repeatedly and foreign keys reject missing rows", async () => {
-    const { db } = await tenantDatabase(temporaryDirectory());
+    const { db } = await tenantDatabase(await temporaryDirectory());
     await migrateTenant(db);
 
     await expect(
@@ -143,7 +144,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("storage rejects empty and oversized job keys before claiming a receipt", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     await expect(
       writer.commitMemory(memoryInput({ jobKey: "" })),
@@ -160,7 +161,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("a late calendar insert failure preserves existing active history and rolls back new state", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     await seedSource(db, "source-b", "message-b");
     expect(
@@ -278,7 +279,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("a lost-ACK retry returns the durable receipt without a second memory", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     expect(await writer.commitMemory(memoryInput())).toEqual({
       kind: "committed",
@@ -299,7 +300,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("a lost-ACK retry after restart returns the original receipt", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const first = await tenantDatabase(directory);
     await seedSource(first.db, "source-a");
     expect(await first.writer.commitMemory(memoryInput())).toEqual({
@@ -331,7 +332,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("semantic retries ignore regenerated attempt metadata but reject changed meaning", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a", "message-a");
     await seedSource(db, "source-b", "message-b");
     await seedSource(db, "source-c", "message-c");
@@ -491,7 +492,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("commit owns caller arrays and nested calendar values before queued execution", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a", "message-a");
     await seedSource(db, "source-b", "message-b");
     const blocker = writer.commitMemory(memoryInput());
@@ -550,7 +551,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("concurrent same-job writes return one durable receipt", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
 
     expect(
@@ -576,7 +577,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("concurrent distinct jobs both commit through one tenant writer", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
 
     expect(
@@ -600,7 +601,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("source invalidation removes active status and does not duplicate on retry", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     expect(await writer.commitMemory(memoryInput())).toEqual({
       kind: "committed",
@@ -639,7 +640,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("close drains queued commit and invalidation before destroying the handle", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const { db, writer } = await tenantDatabase(directory);
     await seedSource(db, "source-a");
 
@@ -683,7 +684,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("a source from another canonical chat cannot cite the new memory", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     expect(
       await writer.commitMemory(
@@ -698,7 +699,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("old worker fences and superseded source revisions are rejected", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     await db
       .updateTable("worker_fence")
@@ -726,7 +727,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("supersession preserves old history and moves the active projection", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     expect(await writer.commitMemory(memoryInput())).toEqual({
       kind: "committed",
@@ -773,7 +774,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("invalid replacement IDs leave no receipt, edge, or projection change", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     await writer.commitMemory(memoryInput());
     await db
@@ -839,7 +840,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("an invalidated old memory can link to a cited current replacement", async () => {
-    const { db, writer } = await tenantDatabase(temporaryDirectory());
+    const { db, writer } = await tenantDatabase(await temporaryDirectory());
     await seedSource(db, "source-a");
     await writer.commitMemory(memoryInput());
     expect(
@@ -870,7 +871,7 @@ describe("tenant persistence receipts", () => {
   });
 
   test("two Bun processes racing one job produce one durable result", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const { db: first } = await tenantDatabase(directory, "shared.db");
     await seedSource(first, "source-a");
     const contender = join(import.meta.dir, "receipt-contender.ts");
@@ -909,7 +910,7 @@ describe("tenant persistence receipts", () => {
   }, 10_000);
 
   test("two Bun processes racing a superseding job link once", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const { db: first, writer } = await tenantDatabase(directory, "shared.db");
     await seedSource(first, "source-a");
     await writer.commitMemory(memoryInput());

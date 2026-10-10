@@ -19,7 +19,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | ------ | ------------------------------------------------------------ | --------------------------------- | ---------- | ------- | ------- |
 | P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | done    | 35af629 |
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
-| P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | todo    |         |
+| P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | doing   |         |
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | todo    |         |
 | P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | todo    |         |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
@@ -176,7 +176,7 @@ Steps:
 2. Replace every `/private/tmp` use under `tests/` and `legacy/tests/`:
    - bare `"/private/tmp"` literals and `mkdtempSync("/private/tmp/…")` calls → `testTmpRoot()` and `makeTempDir()`
    - canonical-path assertions (for example `tests/ingest/config.test.ts`) → paths built from `testTmpRoot()`
-   - Go toolchain locations (`GOCACHE`, `GOPATH` and the `go` binary in `observed-work-path`) → `process.env.TELEPHONE_GO_BIN` (default `go` on `PATH`) and directories from `makeTempDir()`
+   - Go toolchain locations in `observed-work-path`: the `go` binary becomes `process.env.TELEPHONE_GO_BIN` (default `go` on `PATH`), and the test stops overriding `GOPATH`, `GOCACHE` and `GOMODCACHE`, so it uses the machine's Go environment; caches are never temporary directories. Keep `GOTOOLCHAIN=local`, `GOPROXY=off` and `GOFLAGS=-mod=readonly`.
 3. Every test removes the directories it created when it ends (`afterAll` or `finally`). Today the e2e tests leave `telephone-staging-wss-*` and `telephone-context-responder-*` directories behind.
 4. Make no other changes to the tests.
 

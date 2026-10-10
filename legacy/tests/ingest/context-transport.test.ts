@@ -1,3 +1,4 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import {
   afterAll,
   afterEach,
@@ -9,7 +10,7 @@ import {
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
@@ -131,8 +132,8 @@ let tlsKeyPath = "";
 let ca = "";
 let current: WorkerFixture | null = null;
 
-beforeAll(() => {
-  tlsDirectory = mkdtempSync("/private/tmp/telephone-context-transport-tls-");
+beforeAll(async () => {
+  tlsDirectory = await makeTempDir("telephone-context-transport-tls-");
   tlsCertPath = join(tlsDirectory, "server.pem");
   tlsKeyPath = join(tlsDirectory, "server-key.pem");
   execFileSync("openssl", [
@@ -268,7 +269,7 @@ function localResult(
 }
 
 beforeEach(async () => {
-  const directory = mkdtempSync("/private/tmp/telephone-context-transport-");
+  const directory = await makeTempDir("telephone-context-transport-");
   const scratchDirectory = join(directory, "scratch");
   mkdirSync(scratchDirectory);
   const port = await freePort();

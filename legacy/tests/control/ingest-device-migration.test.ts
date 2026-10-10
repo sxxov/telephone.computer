@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -51,9 +52,7 @@ async function migrateThrough007(db: wr<Kysely<ControlSchema>>): Promise<void> {
 }
 
 test("migration 008 adds ingest devices without changing existing control rows and enforces ownership constraints", async () => {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-device-migration-"),
-  );
+  const directory = await makeTempDir("telephone-device-migration-");
   directories.push(directory);
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   databases.push(db);

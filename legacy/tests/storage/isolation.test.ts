@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Kysely } from "kysely";
@@ -42,8 +43,8 @@ afterEach(async () => {
   tempDirectories.length = 0;
 });
 
-function temporaryDirectory(): string {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-isolation-"));
+async function temporaryDirectory(): Promise<string> {
+  const directory = await makeTempDir("telephone-isolation-");
   tempDirectories.push(directory);
   return directory;
 }
@@ -216,7 +217,7 @@ async function seedGroupScope(db: r<Kysely<ControlSchema>>): Promise<void> {
 
 describe("owner and paid-group isolation", () => {
   test("owner memories remain in separate tenant databases", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const { db: ownerA } = await tenantDatabase(directory, "owner-a.db");
     const { db: ownerB } = await tenantDatabase(directory, "owner-b.db");
 
@@ -246,7 +247,7 @@ describe("owner and paid-group isolation", () => {
   });
 
   test("separate owner writers commit the same job key independently", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const { db: ownerA, writer: writerA } = await tenantDatabase(
       directory,
       "owner-a.db",
@@ -334,7 +335,7 @@ describe("owner and paid-group isolation", () => {
   });
 
   test("active membership and assignment scope group-owned suggestion reads", async () => {
-    const db = await controlDatabase(temporaryDirectory());
+    const db = await controlDatabase(await temporaryDirectory());
     await seedGroupScope(db);
 
     expect(
@@ -378,7 +379,7 @@ describe("owner and paid-group isolation", () => {
   });
 
   test("assignment revocation advances its epoch and cascades cached dependencies", async () => {
-    const db = await controlDatabase(temporaryDirectory());
+    const db = await controlDatabase(await temporaryDirectory());
     await seedGroupScope(db);
 
     await revokeAssignment(db, "assignment-a");

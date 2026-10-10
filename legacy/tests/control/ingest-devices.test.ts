@@ -1,7 +1,8 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import "../../../tests/messenger/expo-fetch-mock.js";
 
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { RegisterIngestDeviceResult } from "@telephone/contracts/control";
@@ -58,7 +59,7 @@ afterEach(async () => {
 });
 
 async function fixture(): Promise<Fixture> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-devices-"));
+  const directory = await makeTempDir("telephone-devices-");
   directories.push(directory);
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   databases.push(db);

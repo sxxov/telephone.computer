@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Kysely } from "kysely";
@@ -45,17 +46,15 @@ afterEach(async () => {
   temporaryDirectories.length = 0;
 });
 
-function temporaryDirectory(): string {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-synthetic-path-"),
-  );
+async function temporaryDirectory(): Promise<string> {
+  const directory = await makeTempDir("telephone-synthetic-path-");
   temporaryDirectories.push(directory);
   return directory;
 }
 
 describe("synthetic connector-to-group path", () => {
   test("validates source pages, persists cited memories, and scopes suggestions to groups", async () => {
-    const directory = temporaryDirectory();
+    const directory = await temporaryDirectory();
     const tenantDb = await openTenantDatabase(
       `file:${join(directory, "owner.db")}`,
     );

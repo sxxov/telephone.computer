@@ -1,9 +1,9 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
-  mkdtempSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -424,7 +424,7 @@ async function closeSocket(client: r<SocketClient>): Promise<void> {
 }
 
 async function fixture(options: r<FixtureOptions> = {}): Promise<Fixture> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-staging-wss-"));
+  const directory = await makeTempDir("telephone-staging-wss-");
   directories.push(directory);
   const tlsDirectory = join(directory, "tls");
   const scratchDirectory = join(directory, "scratch");
@@ -984,9 +984,8 @@ async function runUploadBuilder(
       : scenario === "two-originals"
         ? 2
         : 1;
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-upload-builder-"),
-  );
+  const directory = await makeTempDir("telephone-upload-builder-");
+  directories.push(directory);
   const contextPath = join(directory, "context.json");
   const reportPath = join(directory, "report.json");
   const localScope = {
@@ -1114,9 +1113,8 @@ async function runContextResponder(
   );
   if (reservation.kind !== "reserved")
     throw new Error("Context reservation failed");
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-context-responder-"),
-  );
+  const directory = await makeTempDir("telephone-context-responder-");
+  directories.push(directory);
   const contextPath = join(directory, "context.json");
   const readyPath = join(directory, "ready.json");
   const reportPath = join(directory, "report.json");
@@ -1162,7 +1160,6 @@ async function runContextResponder(
       stderr: "inherit",
     },
   );
-  directories.push(directory);
   try {
     const ready = await within(
       (async () => {

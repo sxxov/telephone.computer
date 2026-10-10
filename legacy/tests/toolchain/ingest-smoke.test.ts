@@ -1,10 +1,10 @@
-import { expect, test } from "bun:test";
+import { makeTempDir } from "../../../tests/support/tmp.js";
+import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
 } from "node:fs";
@@ -61,6 +61,14 @@ async function freePorts(): Promise<readonly [number, number, number]> {
   }
 }
 
+const directories: string[] = [];
+
+afterEach(() => {
+  for (const directory of directories)
+    rmSync(directory, { recursive: true, force: true });
+  directories.length = 0;
+});
+
 test("built ingest worker starts from its packaged migrations and denies unauthenticated requests", async () => {
   const entrypoint = resolve(root, ".build/ingest/src/index.js");
   const migrationNames = [
@@ -75,7 +83,8 @@ test("built ingest worker starts from its packaged migrations and denies unauthe
     expect(readFileSync(path, "utf8").length).toBeGreaterThan(0);
   }
 
-  const directory = mkdtempSync("/private/tmp/telephone-ingest-smoke-");
+  const directory = await makeTempDir("telephone-ingest-smoke-");
+  directories.push(directory);
   const tlsDirectory = join(directory, "tls");
   const signalScratchDirectory = join(directory, "signal-scratch");
   const expiryScratchDirectory = join(directory, "expiry-scratch");
@@ -357,6 +366,5 @@ test("built ingest worker starts from its packaged migrations and denies unauthe
       }
     }
     control.stop(true);
-    rmSync(directory, { recursive: true, force: true });
   }
 });

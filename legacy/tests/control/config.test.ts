@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { testTmpRoot } from "../../../tests/support/tmp.js";
 
 import { readControlConfig } from "../../packages/control/src/config.js";
 
 const local = {
-  CONTROL_DATABASE_URL: "file:/private/tmp/telephone-control-test.db",
+  CONTROL_DATABASE_URL: `file:${join(testTmpRoot(), "telephone-control-test.db")}`,
   AUTH_BASE_URL: "http://localhost:8080",
   AUTH_SECRET: "test-secret-with-at-least-32-characters",
   INGEST_RPC_SECRET: "synthetic-ingest-rpc-secret-with-32-characters",

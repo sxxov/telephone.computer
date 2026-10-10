@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   Migrator,
@@ -70,16 +71,17 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function databasePath(): string {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-planned-upgrade-"),
-  );
+async function databasePath(): Promise<string> {
+  const directory = await makeTempDir("telephone-planned-upgrade-");
   directories.push(directory);
   return "file:" + join(directory, "control.db");
 }
 
-async function open(path = databasePath()): Promise<Kysely<ControlSchema>> {
-  const db = await openControlDatabase(path);
+async function open(
+  path: r<string> | undefined = undefined,
+): Promise<Kysely<ControlSchema>> {
+  const databaseUrl = path ?? (await databasePath());
+  const db = await openControlDatabase(databaseUrl);
   databases.push(db);
   return db;
 }
@@ -252,7 +254,7 @@ async function insertUpgrade(
 }
 
 test("017 and 018 upgrade a populated 016 control database without changing its prior graph or catalog", async () => {
-  const path = databasePath();
+  const path = await databasePath();
   const db = await open(path);
   await migrateThrough016(db);
   await seedExistingGraph(db);

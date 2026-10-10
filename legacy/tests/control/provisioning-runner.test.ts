@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -133,7 +134,7 @@ interface ProvisioningFixture {
 }
 
 async function openFixture(): Promise<ProvisioningFixture> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-runner-"));
+  const directory = await makeTempDir("telephone-runner-");
   directories.push(directory);
   const controlUrl = `file:${join(directory, "control.db")}`;
   const controlDb = await openControlDatabase(controlUrl);

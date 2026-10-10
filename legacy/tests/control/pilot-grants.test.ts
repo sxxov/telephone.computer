@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { sql, type Kysely } from "kysely";
@@ -28,9 +29,7 @@ async function openFixture(): Promise<{
   db: Kysely<ControlSchema>;
   directory: string;
 }> {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-pilot-grants-"),
-  );
+  const directory = await makeTempDir("telephone-pilot-grants-");
   directories.push(directory);
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   databases.push(db);

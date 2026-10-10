@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -39,8 +40,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(prefix: r<string>): string {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+async function tempDir(prefix: r<string>): Promise<string> {
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   return directory;
 }
@@ -121,7 +122,7 @@ async function migrateDown(db: wr<Kysely<ControlSchema>>): Promise<void> {
 
 test("migration 010 preserves control 009, binds source links to one actor, and refuses destructive down", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-source-link-migration-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-source-link-migration-"), "control.db")}`,
   );
   databases.push(db);
   await migrateThrough009(db);

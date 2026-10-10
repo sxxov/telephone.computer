@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -48,8 +49,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(prefix: r<string>): string {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+async function tempDir(prefix: r<string>): Promise<string> {
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   return directory;
 }
@@ -119,10 +120,10 @@ async function migrateDown<T>(
 
 test("physical 011 to 012 and 009 to 010 migrations preserve existing rows and begin with no ingest inventory", async () => {
   const control = await openControlDatabase(
-    `file:${join(tempDir("telephone-ingest-migration-control-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-ingest-migration-control-"), "control.db")}`,
   );
   const tenant = await openTenantDatabase(
-    `file:${join(tempDir("telephone-ingest-migration-tenant-"), "tenant.db")}`,
+    `file:${join(await tempDir("telephone-ingest-migration-tenant-"), "tenant.db")}`,
   );
   controlDbList.push(control);
   tenantDbList.push(tenant);
@@ -273,7 +274,7 @@ test("physical 011 to 012 and 009 to 010 migrations preserve existing rows and b
 
 test("control 012 rolls back earlier DDL and migration history when a later table already exists", async () => {
   const db = await openControlDatabase(
-    `file:${join(tempDir("telephone-ingest-migration-rollback-"), "control.db")}`,
+    `file:${join(await tempDir("telephone-ingest-migration-rollback-"), "control.db")}`,
   );
   controlDbList.push(db);
   await migrateToLatest(db, control011);

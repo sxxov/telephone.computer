@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -47,8 +48,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(): string {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-no-memory-"));
+async function tempDir(): Promise<string> {
+  const directory = await makeTempDir("telephone-no-memory-");
   directories.push(directory);
   return directory;
 }
@@ -162,7 +163,7 @@ async function seededWriter(): Promise<{
   db: Kysely<TenantSchema>;
   writer: TenantWriter;
 }> {
-  const result = await openDb(tempDir());
+  const result = await openDb(await tempDir());
   await claimTenantIdentity(result.db, "tenant-a", "tenant-a-db");
   await commitSource(result.writer, "primary", "source-a", "message-a", at);
   return result;
@@ -255,7 +256,7 @@ async function legacySnapshot(db: wr<Kysely<TenantSchema>>) {
 }
 
 test("schema 6 migration preserves committed history and leaves pending receipts pending", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const db = await openSchemaSix(directory);
   await seedSchemaSixRows(db);
   const before = await legacySnapshot(db);
@@ -399,7 +400,7 @@ test("schema 7 rejects ambiguous and corrupt schema 6 receipts before DDL", asyn
   ];
 
   for (const fixture of cases) {
-    const directory = tempDir();
+    const directory = await tempDir();
     const db = await openSchemaSix(
       directory,
       `${fixture.name.replaceAll(" ", "-")}.db`,
@@ -454,7 +455,7 @@ test("schema 7 rejects ambiguous and corrupt schema 6 receipts before DDL", asyn
 });
 
 test("schema 7 receipt CHECKs, uniqueness and memory foreign key remain enforced", async () => {
-  const { db } = await openDb(tempDir());
+  const { db } = await openDb(await tempDir());
   const valid: TenantSchema["processing_receipts"] = {
     job_key: "direct-no-candidate",
     receipt_id: "direct-no-candidate-receipt",
@@ -596,7 +597,7 @@ test("schema 7 receipt CHECKs, uniqueness and memory foreign key remain enforced
 });
 
 test("no-memory commit persists one terminal receipt and no derived memory or calendar", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const { db, writer } = await openDb(directory);
   await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
   await commitSource(writer, "primary", "source-a", "message-a", at);
@@ -1108,7 +1109,7 @@ test("memory and no-memory outcomes conflict in either commit order", async () =
 });
 
 test("independent database handles serialize identical no-memory commits to one receipt", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const { db, writer } = await openDb(directory);
   await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
   await commitSource(writer, "primary", "source-a", "message-a", at);
@@ -1150,7 +1151,7 @@ test("independent database handles serialize identical no-memory commits to one 
 });
 
 test("independent database handles racing memory and no-memory work leave one outcome", async () => {
-  const directory = tempDir();
+  const directory = await tempDir();
   const { db, writer } = await openDb(directory);
   await claimTenantIdentity(db, "tenant-a", "tenant-a-db");
   await commitSource(writer, "primary", "source-a", "message-a", at);

@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   Migrator,
@@ -79,14 +80,17 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function databasePath(): string {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-history-"));
+async function databasePath(): Promise<string> {
+  const directory = await makeTempDir("telephone-history-");
   directories.push(directory);
   return "file:" + join(directory, "control.db");
 }
 
-async function open(path = databasePath()): Promise<Kysely<ControlSchema>> {
-  const db = await openControlDatabase(path);
+async function open(
+  path: r<string> | undefined = undefined,
+): Promise<Kysely<ControlSchema>> {
+  const databaseUrl = path ?? (await databasePath());
+  const db = await openControlDatabase(databaseUrl);
   databases.push(db);
   return db;
 }
@@ -201,7 +205,7 @@ async function seedPopulated015(db: wr<Kysely<ControlSchema>>): Promise<void> {
 }
 
 test("016 preserves the populated reservation graph, saga rows, indexes, and FKs across reopen", async () => {
-  const path = databasePath();
+  const path = await databasePath();
   const db = await open(path);
   await migrate(db, through015);
   await seedPopulated015(db);
@@ -393,7 +397,7 @@ test("016 refuses unexpected pre/post schemas without recording migration histor
 });
 
 test("016 rolls back the reached final production DDL failure through the Kysely executor", async () => {
-  const path = databasePath();
+  const path = await databasePath();
   const db = await open(path);
   await migrate(db, through015);
   await seedPopulated015(db);
@@ -435,7 +439,7 @@ test("016 rolls back the reached final production DDL failure through the Kysely
 });
 
 test("Migrator recovers the actual 016 up commit with missing history after reopen", async () => {
-  const path = databasePath();
+  const path = await databasePath();
   const db = await open(path);
   await migrate(db, through015);
   await seedPopulated015(db);
@@ -470,7 +474,7 @@ test("Migrator recovers the actual 016 up commit with missing history after reop
 });
 
 test("Migrator recovers the actual 016 down commit with retained history after reopen", async () => {
-  const path = databasePath();
+  const path = await databasePath();
   const db = await open(path);
   await migrate(db, through016);
   const postSchema = await schemaSnapshot(db);

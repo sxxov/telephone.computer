@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { Migrator, sql, type Kysely, type Migration } from "kysely";
@@ -33,10 +34,8 @@ afterEach(async () => {
   directories.length = 0;
 });
 
-function tempDir(): string {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-received-manifest-migration-"),
-  );
+async function tempDir(): Promise<string> {
+  const directory = await makeTempDir("telephone-received-manifest-migration-");
   directories.push(directory);
   return directory;
 }
@@ -90,7 +89,7 @@ async function migrateDown(
 }
 
 async function openTenant(): Promise<Kysely<TenantSchema>> {
-  const db = await openTenantDatabase(`file:${join(tempDir(), "tenant.db")}`);
+  const db = await openTenantDatabase(`file:${join(await tempDir(), "tenant.db")}`);
   databases.push(db);
   return db;
 }

@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   sourceParentKey,
@@ -28,7 +29,7 @@ afterEach(async () => {
 });
 
 test("active memory pages exclude invalid, superseded and stale cited evidence", async () => {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-memory-page-"));
+  const directory = await makeTempDir("telephone-memory-page-");
   directories.push(directory);
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   await migrateTenant(db);

@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
@@ -20,17 +21,15 @@ afterEach(() => {
   transactions.length = 0;
 });
 
-function temporaryDirectory(): string {
-  const directory = mkdtempSync(
-    join("/private/tmp", "telephone-libsql-recovery-"),
-  );
+async function temporaryDirectory(): Promise<string> {
+  const directory = await makeTempDir("telephone-libsql-recovery-");
   directories.push(directory);
   return directory;
 }
 
-function openClient(): Client {
+async function openClient(): Promise<Client> {
   const client = createClient({
-    url: `file:${join(temporaryDirectory(), "database.db")}`,
+    url: `file:${join(await temporaryDirectory(), "database.db")}`,
   });
   clients.push(client);
   return client;
@@ -59,7 +58,7 @@ async function contendAndRecover(
   includeRead: boolean,
   moduleCreateClient: r<typeof createClient> = createClient,
 ): Promise<void> {
-  const directory = temporaryDirectory();
+  const directory = await temporaryDirectory();
   const url = `file:${join(directory, "database.db")}`;
   const first = moduleCreateClient({ url });
   const second = moduleCreateClient({ url });
@@ -105,7 +104,7 @@ test("CommonJS export recovers the same failed file transaction start", async ()
 });
 
 test("a detached read transaction survives another failed cached start", async () => {
-  const url = `file:${join(temporaryDirectory(), "database.db")}`;
+  const url = `file:${join(await temporaryDirectory(), "database.db")}`;
   const first = createClient({ url });
   const second = createClient({ url });
   clients.push(first, second);
@@ -134,7 +133,7 @@ test("a detached read transaction survives another failed cached start", async (
 });
 
 test("closed clients reject transactions without reconnecting", async () => {
-  const client = openClient();
+  const client = await openClient();
   client.close();
   await expect(client.transaction()).rejects.toMatchObject({
     code: "CLIENT_CLOSED",
@@ -143,7 +142,7 @@ test("closed clients reject transactions without reconnecting", async () => {
 });
 
 test("closing immediately after failed start prevents its recovery from reopening", async () => {
-  const directory = temporaryDirectory();
+  const directory = await temporaryDirectory();
   const url = `file:${join(directory, "database.db")}`;
   const first = createClient({ url });
   const second = createClient({ url });
@@ -161,7 +160,7 @@ test("closing immediately after failed start prevents its recovery from reopenin
 });
 
 test("close failure ends recovery with CLIENT_CLOSED and its cause", async () => {
-  const directory = temporaryDirectory();
+  const directory = await temporaryDirectory();
   const url = `file:${join(directory, "database.db")}`;
   const first = createClient({ url });
   const second = createClient({ url });
@@ -186,7 +185,7 @@ test("close failure ends recovery with CLIENT_CLOSED and its cause", async () =>
 });
 
 test("reconnect failure ends recovery with CLIENT_CLOSED and its cause", async () => {
-  const directory = temporaryDirectory();
+  const directory = await temporaryDirectory();
   const url = `file:${join(directory, "database.db")}`;
   const first = createClient({ url });
   const second = createClient({ url });
@@ -213,7 +212,7 @@ test("reconnect failure ends recovery with CLIENT_CLOSED and its cause", async (
 });
 
 test("nested BEGIN SQLITE_ERROR does not recover or discard existing data", async () => {
-  const client = openClient();
+  const client = await openClient();
   await initialize(client);
   await client.execute("BEGIN");
   const reconnect = spyOn(client, "reconnect");

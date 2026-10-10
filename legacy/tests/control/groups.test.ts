@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { CanonicalChatRef } from "@telephone/contracts/source";
@@ -45,7 +46,7 @@ async function openFixture(): Promise<{
   db: Kysely<ControlSchema>;
   groups: GroupService;
 }> {
-  const directory = mkdtempSync(join("/private/tmp", "telephone-groups-"));
+  const directory = await makeTempDir("telephone-groups-");
   directories.push(directory);
   const db = await openControlDatabase(`file:${join(directory, "control.db")}`);
   databases.push(db);

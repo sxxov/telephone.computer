@@ -1,5 +1,6 @@
+import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { sql, type Kysely } from "kysely";
@@ -33,7 +34,7 @@ afterEach(async () => {
 });
 
 async function openTenant(prefix: r<string>): Promise<Kysely<TenantSchema>> {
-  const directory = mkdtempSync(join("/private/tmp", prefix));
+  const directory = await makeTempDir(prefix);
   directories.push(directory);
   const db = await openTenantDatabase(`file:${join(directory, "tenant.db")}`);
   databases.push(db);
