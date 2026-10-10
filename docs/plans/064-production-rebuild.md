@@ -21,7 +21,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | done    | 9957126 |
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | done    | 13fe9ab |
-| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | doing   |         |
+| P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | done    | 0e268bb |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | todo    |         |

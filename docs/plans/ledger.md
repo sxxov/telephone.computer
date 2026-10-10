@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-05 done — 2026-10-10
+
+- **Change**: `0e268bb` consumes contracts from source, repairs 80 references, adds tolerant response parsing and the app-version contract, snapshots every schema, and recognizes ArkType's immutable schema handle by symbol provenance. Card corrections follow CTO `20261010T101922Z-P0-05.md` and `20261010T103140Z-P0-05.md`; the CTO separately committed target §8 as `37e28da`. Existing runtime validation is unchanged; messenger parser rollout remains M2a.
+- **CI, local working tree, clean after commit**: no-env lint, root typecheck, mobile typecheck and full test pass (gate 4/4). Unit 404/0, db 402/0, e2e 137/0: 943 pass / 0 fail, 12,080 assertions across 112 files; foreground tool exit 0 matches durable `P0_05_GATE_EXIT=0`. Build passes; build smoke 2/0 with 28 assertions; frozen install, diff checks and source/import/test-preservation audits pass. Implementation-commit status was clean.
+- **CI acceptance**: contracts `dist` is absent; all 165 prior schemas plus `UpgradeRequired` are represented in 13 module snapshots, with 76 carrying explicit constraint markers. Contract tests pass 127/0 with 1,587 assertions; intent-rule tests pass 6/0 with 196 assertions. iOS Expo export exits 0 after the card-authorized extensionless-import fallback, bundling 848 modules and producing 2,643,310 bytes of output. Bundling is not Hermes or device execution evidence.
+- **Metrics**: e2e tier 1,299.68 s; focused contracts 501 ms; intent-rule tests 4.05 s. These are test runtimes, not product latency or CI thresholds. No scenario is affected; no simulator, physical-device, staging or production evidence.
+- **Unexpected and environment**: sandbox install EPERM passed with permission; ArkType deep deletion could not construct overlapping unions, and readonly schema wrapping failed typecheck, resolved by the CTO's exact deep-ignore/handle corrections. The first Metro export failed to resolve `.js` source specifiers; the approved fallback passed. No direct `telephone-*` temp entries remain; unrelated daemon inventory permission error is excluded. Free disk 7.5 GiB. No blocker or owner action remains.
+
 ## P0-04 done — 2026-10-10
 
 - **Change**: `13fe9ab` classifies 110 existing tests by suffix, adds the tier runner, dotenv key filtering, live helper and five environment tests, and repairs build-smoke paths. The commit body records all 111 file classifications; the card correction follows CTO `20261010T091650Z-P0-04.md`. Lockfile and quarantine remain unchanged.
