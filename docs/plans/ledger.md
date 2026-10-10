@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P0-01 toolchain restored; disk blocker — 2026-10-10
+
+- **Environment**: the owner clarified that restoring Go is an authorized agent action. Restored `/private/tmp/telephone-go-toolchain/go/bin/go`; `go version` reports `go1.27.1 darwin/arm64`, and the archive SHA-256 matches the official release listing. Restored the pinned module cache; `go mod download` and offline `go mod verify` passed without changing `go.mod` or `go.sum`.
+- **CI**: offline `go test -c ./localmatrix` reported `no space left on device` and was interrupted; no refreshed baseline or gate completed. No source files moved. The earlier 904/20 baseline remains historical evidence, not a result after restoration.
+- **Blocked**: disk started at 1.2 GiB free; removing this run's interrupted Go build directory and partial compilation cache left 754 MiB free. The restored toolchain and modules remain available. Shared Bun download cache cleanup (878 MiB) needs approval under the card-scope rule; no scenario, simulator, device, staging or production evidence was collected.
+
 ## P0-01 baseline and gate blocker — 2026-10-09
 
 - **CI baseline** at `b486291`, Bun 1.4.2: `bun run build` exit 0; `bun run test` 904 pass / 20 fail / 0 skip, 11,329 assertions across 107 files (360.33 s); `bun run test:build` 2 pass / 0 fail / 0 skip, 28 assertions (3.56 s). `lint`, `typecheck` and `typecheck:mobile` exit 0; the pre-P0-12 gate has 3 passing commands and 1 failing command. Tests ran with `--no-env-file`.

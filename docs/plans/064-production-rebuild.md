@@ -80,7 +80,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Blockers
 
-- P0-01: the Bun 1.4.2 baseline has 904 pass, 20 fail and 0 skip; all failures need the missing `/private/tmp/telephone-go-toolchain/go/bin/go`. The card permits matching baseline failures, but agents.md §2.7 requires a green gate before committing and quarantine is not applied until P0-04; options: the owner restores Go 1.27.1 at that path with its offline dependencies, or revises the prerequisite/quarantine sequencing so the gate can pass.
+- P0-01: Go 1.27.1 and its pinned modules were restored and verified on 2026-10-10; installation is an authorized agent action. Offline localmatrix compilation then failed with `no space left on device`; after removing this run's temporary build directory and partial build cache, 754 MiB remained free. Options: free disk space, or approve clearing the 878 MiB shared Bun download cache outside this card's scope, then rerun the baseline.
 - P1-02c: waits for the owner to enable Turso concurrent writes in the dashboard.
 - P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
 - M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
