@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Fast default test selection planned — 2026-10-11
+
+C107 (owner): timing-bound tests move to a `slow` tier that is excluded from `bun run ci`, and test files run in parallel. Card P0-15 runs immediately after P0-12's commit and before P0-13. P0-12's fresh-checkout acceptance runs once afterwards, with `ci` and `test:slow`. On 2026-10-11 every case taking 5 s or more was in legacy integration tests plus one old Messenger view test, so the tier is expected to empty at P3-08.
+
 ## P0-11 done — 2026-10-11
 
 - **Change**: `d2444c1` pins Knip 6.41.0, adds production workspace scopes with entry-export checking and a public CLI positive/test-only-export negative test; deletes unreferenced LocalInbox and only its two ratchet entries, and makes ALL_CHATS_ID module-private. Exact annotated exceptions preserve public foundations and frozen partial interfaces; consuming cards remove their temporary entries.

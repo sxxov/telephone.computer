@@ -29,8 +29,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | done    | 15112a9 |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | done    | d2444c1 |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | doing   |         |
-| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06                             | haiku      | todo    |         |
+| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | todo    |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
+| P0-15 | Fast default test selection (C107) | P0-04 | orch | todo | |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
@@ -443,6 +444,8 @@ Add `.github/workflows/ci.yml`: `actions/checkout`, `actions/setup-go` with Go `
 
 Acceptance: `bun run ci` exits 0 on the final dirty tree; commit, then create a fresh `git worktree add` of that commit under `/private/tmp`, run `bun install --frozen-lockfile --ignore-scripts && bun run ci` in the foreground with numeric exit 0, and remove the worktree. Record done only after the fresh run passes; ask the orchestrator before repairing a fresh-run failure. Evidence is local CI only; the workflow has not been executed.
 
+Owner sequencing (2026-10-11): after the `Add the ci gate` commit, P0-15 runs before this card's fresh-checkout acceptance. That acceptance then runs once, on P0-15's commit, with `bun run ci` and `bun run test:slow`, and P0-12 and P0-15 are recorded together.
+
 Commit: `Add the ci gate`
 
 ### P0-13 Legacy defect fixes
@@ -481,6 +484,51 @@ Done in this commit:
 - decisions C94–C100 and Q54–Q55
 - ownership requirements
 - skill banners and rewrites
+
+
+### P0-15 Fast default test selection
+
+Why: the default gate takes about 23 minutes, and about 77% of that is legacy e2e cases waiting on real 120-second expiry and 30-second deadline timers. The owner decided that the default run excludes timing-bound tests and that test files run in parallel (C107).
+
+Steps:
+
+1. **Inventory.** From the per-case durations of the latest full run (P0-12's fresh-checkout `ci` log), list every test case that takes at least 5 seconds because it waits on real time: sleeps, expiry, deadlines, retry backoff or watchdogs. Put the list, with durations, in the commit body.
+2. **Slow tier.** Add the tier `slow` (suffix `.slow.test.`).
+   - Move each listed case, unchanged (same name, assertions and timeouts), into `<name>.slow.test.ts` next to its original file.
+   - Move the shared fixtures and helpers that the moved cases need into one support module next to them (for example `legacy/tests/integration/support/observed-work-path.ts`), imported by both files, with nothing duplicated.
+   - Frozen legacy and Messenger tests may be edited for this move only.
+3. **Selection.**
+   - `bun run test` is unit, db and e2e, the default selection (no `slow`, `scenario` or `live`).
+   - `bun run test:slow` runs the slow tier.
+   - `bun run test:all` is the default selection plus `slow`.
+   - `bun run ci` runs the default selection.
+4. **Parallel files.** `scripts/test.ts` runs the selected files across N worker processes, each `bun --no-env-file test <files…>`.
+   - N defaults to the CPU count minus one, at least 1, and `TELEPHONE_TEST_WORKERS` overrides it.
+   - This is file-level only: cases inside a file stay serial.
+   - Fix cross-file conflicts you find: bind to port 0 instead of a closed `freePort()`, and use per-file temporary roots.
+   - A file that truly must run alone is listed in `tests/exclusive.json` with a one-line reason, and runs after the parallel batch. It is never serialised silently.
+   - The runner prints per-file and total pass counts, and exits non-zero if any worker fails.
+5. **Gate rules** (agents.md §2 step 7 and §3, C107). The per-card gate is `bun run ci` (default selection). `bun run test:slow` is also required:
+   - (a) at every phase exit
+   - (b) at P3-08
+   - (c) for any card that changes files under `legacy/`, `messenger/src/data/ingest.ts`, `messenger/src/connectors/`, `messenger/modules/connector-runtime/`, or `packages/contracts/src/{ingest,connector,context,observed-work,terminal-binding}.ts`
+
+   Guard check 4 accepts the `slow` tier.
+6. **Proof.**
+   - (a) The serial baseline is P0-12's fresh-checkout run: record its per-tier counts and case names.
+   - (b) After the split, the default selection and the slow tier together have exactly the baseline's case names and pass counts. Count outer footers separately from nested child footers.
+   - (c) Run the parallel default selection twice, recording pass counts, wall time and that no `telephone-*` entries are left in the temporary root.
+   - (d) Run the slow tier green and record its wall time.
+
+7. **Lifetime.** The slow tier is temporary. On 2026-10-11 every slow case came from legacy tests: `observed-work-path`, `authenticated-staging` and `ingest-preparation`, plus one 5.1 s case in the old Messenger suggestion view, which M2e replaces. New v2 tests use injected clocks and short leases (agents.md §2 step 6), so they do not belong in it. P3-08 deletes the slow files with `legacy/`. If the tier is then empty, P3-08 also removes `test:slow`, the tier and C107's gate rule. Any slow test that remains must justify its real-time wait in its file header.
+
+Acceptance:
+
+- `bun run ci` exits 0, and its wall time is recorded in the ledger.
+- `bun run test:slow` exits 0.
+- Case-name parity with the baseline is shown.
+
+Commit: `Split slow tests and run test files in parallel`
 
 ---
 
@@ -1474,6 +1522,7 @@ Steps:
 1. Confirm that the app calls only `/v2` and `/api/auth`: `grep -rn "/v1/" messenger/src` is empty.
 2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip and the legacy-consumer `knip.jsonc` ignores.
 3. Keep `patches/@libsql%2Fclient@0.15.14.patch` while `@libsql/client` is pinned.
+   - The slow tier's files go with `legacy/`. If the tier is then empty, also remove `test:slow`, the `slow` tier and C107's gate rule (P0-15, lifetime).
 4. Update `agents.md` §1 and every skill that still describes legacy shapes.
 5. Re-run the P1-11, P2-09 and Phase 3 exit scenarios.
 
