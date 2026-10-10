@@ -20,7 +20,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | done    | 35af629 |
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | done    | 9957126 |
-| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | doing   |         |
+| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | done    | 13fe9ab |
 | P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | todo    |         |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |

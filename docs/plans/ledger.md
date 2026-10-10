@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-04 done — 2026-10-10
+
+- **Change**: `13fe9ab` classifies 110 existing tests by suffix, adds the tier runner, dotenv key filtering, live helper and five environment tests, and repairs build-smoke paths. The commit body records all 111 file classifications; the card correction follows CTO `20261010T091650Z-P0-04.md`. Lockfile and quarantine remain unchanged.
+- **CI, local working tree, clean after commit**: lint, root typecheck, mobile typecheck and full test pass (gate 4/4); unit 392/0, db 402/0, e2e 137/0 on the final tree, totaling 931 pass / 0 fail, 12,041 assertions across 110 files. The numeric exit was not captured (wrapper lost); CTO `20261010T100647Z-P0-04.md` verified the complete green footers. Build passes; build smoke 2/0 with 28 assertions; exact live acceptance 0 pass / 1 skip / 0 fail, exit 0; frozen install, suffix checks and diff checks pass.
+- **CI, fabricated dotenv canary**: S1/S2/S3 leaked false/true/true before the fix; the fixed runner passes 1/0 with one key removed. Clean driver and wrapper controls were empty; the child test added only `NODE_ENV`. CTO `20261010T092856Z-P0-04.md` authorized the clean probes; no credential values were printed or persisted.
+- **Metrics**: unit 6.20 s, db 36.08 s, e2e 1,301.81 s; build smoke 2.87 s. These are test runtimes, not product latency or CI thresholds. The future foreground exit capture was verified with tool exit 1 and durable `GATE_EXIT=1`.
+- **Unexpected and evidence scope**: initial install EPERM passed with permission; an initial probe that suppressed dotenv loading was corrected before implementation. No check was loosened. No scenario is affected; no simulator, physical-device, staging or production evidence. No `telephone-*` temp entries remain; free disk 6.9 GiB. No blocker or owner action remains.
+
 ## P0-03 done — 2026-10-10
 
 - **Change**: `9957126` adds `tests/support/tmp.ts`, updates 57 test/fixture files to portable paths and owned-directory cleanup, and uses default durable Go caches with offline flags. CTO correction `20261010T082736Z-P0-03.md` is applied verbatim to the card.
