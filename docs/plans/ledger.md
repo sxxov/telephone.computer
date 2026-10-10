@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-07 done — 2026-10-10
+
+- **Change**: `f558b70` adds the pinned lint preset, typed/core safety and shape rules, 15 physical invalid fixtures and a public ESLint harness; fixes 13 safety findings with no-op switch cases, awaited mock registration and a test error guard. Initial shape ratchet is exactly 24 files; the only safety exemption is `no-restricted-syntax`, 66 violations across exactly 17 files. Full lists/counts are in the commit body. Card corrections follow CTO `20261010T115646Z-P0-07.md` and `20261010T115854Z-P0-07.md`.
+- **CI, local working tree, clean after commit**: no-env lint, root typecheck, mobile typecheck and full test pass (gate 4/4). Unit 434/0, db 402/0, e2e 156/0: 992 pass / 0 fail, 12,357 assertions across 118 files. Foreground session 45001 tool exit 0 matches durable `P0_07_GATE_EXIT=0`; lint fixtures 25/0 with 353 assertions, affected tests 70/0 with 415 assertions; exact and frozen installs, ratchet reconciliation and diff checks pass. Prior test titles/assertions are unchanged; implementation-commit status is clean.
+- **Metrics**: lint fixtures 4.21 s, affected tests 392 ms; unit 6.04 s, db 47.04 s, e2e 1,302.47 s. These are test runtimes, not product latency or thresholds; their sum is not measured wall time.
+- **Unexpected**: the initial diagnostic read forbidden worktree files; its 8,970,230-byte copied-source artifact was deleted unopened, retaining only sanitized invocation/exit/deletion evidence. The replacement used explicit approved tracked paths and no copied source; the global forbidden-path ignore now protects lint. No files in the forbidden directory were changed.
+- **Evidence scope and environment**: no scenario is affected; no simulator, physical-device, staging or production evidence. A delayed support handoff was corrected before focused tests started; there was no hidden retry. No paid call or owner action; direct `telephone-*` temp entries are absent and free disk is 7.4 GiB. No blocker remains.
+
 ## P0-06 done — 2026-10-10
 
 - **Change**: `69b1869` exports logger, errors, deadline, retry and digest from the dependency-free platform workspace; adds the root dependency, lock entry and five public unit files. Exact deadline/retry corrections follow CTO `20261010T111313Z-P0-06.md`; SOP commit `a441ac4` permits library completion here, with the first consumer and integration evidence assigned to P0-13.
