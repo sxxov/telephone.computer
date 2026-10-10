@@ -20,6 +20,45 @@
         "typescript": "6.0.2",
       },
     },
+    "legacy/packages/control": {
+      "name": "@telephone/legacy-control",
+      "dependencies": {
+        "@better-auth/expo": "1.7.6",
+        "@better-auth/kysely-adapter": "1.7.6",
+        "@telephone/contracts": "workspace:*",
+        "arktype": "2.2.5",
+        "better-auth": "1.7.6",
+        "nodemailer": "10.0.12",
+      },
+    },
+    "legacy/packages/ingest": {
+      "name": "@telephone/legacy-ingest",
+      "dependencies": {
+        "@telephone/contracts": "workspace:*",
+        "arktype": "2.2.5",
+      },
+    },
+    "legacy/packages/memory": {
+      "name": "@telephone/legacy-memory",
+      "dependencies": {
+        "arktype": "2.2.5",
+      },
+    },
+    "legacy/packages/storage": {
+      "name": "@telephone/legacy-storage",
+      "dependencies": {
+        "@libsql/client": "0.15.14",
+        "@telephone/contracts": "workspace:*",
+        "kysely": "0.28.17",
+        "kysely-libsql": "0.7.1",
+      },
+    },
+    "legacy/packages/suggest": {
+      "name": "@telephone/legacy-suggest",
+      "dependencies": {
+        "arktype": "2.2.5",
+      },
+    },
     "messenger": {
       "name": "@telephone/messenger",
       "dependencies": {
@@ -47,44 +86,6 @@
     },
     "packages/contracts": {
       "name": "@telephone/contracts",
-      "dependencies": {
-        "arktype": "2.2.5",
-      },
-    },
-    "packages/control": {
-      "name": "@telephone/control",
-      "dependencies": {
-        "@better-auth/expo": "1.7.6",
-        "@better-auth/kysely-adapter": "1.7.6",
-        "arktype": "2.2.5",
-        "better-auth": "1.7.6",
-        "nodemailer": "10.0.12",
-      },
-    },
-    "packages/ingest": {
-      "name": "@telephone/ingest",
-      "dependencies": {
-        "@telephone/contracts": "workspace:*",
-        "arktype": "2.2.5",
-      },
-    },
-    "packages/memory": {
-      "name": "@telephone/memory",
-      "dependencies": {
-        "arktype": "2.2.5",
-      },
-    },
-    "packages/storage": {
-      "name": "@telephone/storage",
-      "dependencies": {
-        "@libsql/client": "0.15.14",
-        "@telephone/contracts": "workspace:*",
-        "kysely": "0.28.17",
-        "kysely-libsql": "0.7.1",
-      },
-    },
-    "packages/suggest": {
-      "name": "@telephone/suggest",
       "dependencies": {
         "arktype": "2.2.5",
       },
@@ -427,17 +428,17 @@
 
     "@telephone/contracts": ["@telephone/contracts@workspace:packages/contracts"],
 
-    "@telephone/control": ["@telephone/control@workspace:packages/control"],
+    "@telephone/legacy-control": ["@telephone/legacy-control@workspace:legacy/packages/control"],
 
-    "@telephone/ingest": ["@telephone/ingest@workspace:packages/ingest"],
+    "@telephone/legacy-ingest": ["@telephone/legacy-ingest@workspace:legacy/packages/ingest"],
 
-    "@telephone/memory": ["@telephone/memory@workspace:packages/memory"],
+    "@telephone/legacy-memory": ["@telephone/legacy-memory@workspace:legacy/packages/memory"],
+
+    "@telephone/legacy-storage": ["@telephone/legacy-storage@workspace:legacy/packages/storage"],
+
+    "@telephone/legacy-suggest": ["@telephone/legacy-suggest@workspace:legacy/packages/suggest"],
 
     "@telephone/messenger": ["@telephone/messenger@workspace:messenger"],
-
-    "@telephone/storage": ["@telephone/storage@workspace:packages/storage"],
-
-    "@telephone/suggest": ["@telephone/suggest@workspace:packages/suggest"],
 
     "@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 

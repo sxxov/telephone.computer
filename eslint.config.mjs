@@ -7,6 +7,7 @@ export default [
       "**/node_modules/**",
       "docs/scratch/**",
       "packages/**/dist/**",
+      "legacy/packages/**/dist/**",
       ".build/**",
       "tests/lint/fixtures/invalid/**",
       "tests/lint/fixtures/type-effects.ts",

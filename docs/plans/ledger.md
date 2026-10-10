@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P0-01 refreshed baseline — 2026-10-10
+
+- **CI baseline** at `e4c88a1`, Bun 1.4.2: `bun run build` exit 0; `bun run test` 924 pass / 0 fail / 0 skip, 11,998 assertions across 107 files (1,409.24 s); `bun run test:build` 2 pass / 0 fail / 0 skip, 28 assertions (3.80 s). There are no failing test names. Tests ran with `--no-env-file`; Go compiler concurrency was bounded with `GOFLAGS='-mod=readonly -p=1'`.
+- **Environment**: the approved `bun pm cache rm` completed; standard offline Go compilation then passed with restored Go 1.27.1 and pinned modules. This baseline supersedes the prerequisite-failure baseline for acceptance and quarantine. No source files moved before recording it.
+- **Evidence scope**: local CI baseline only; no scenario, simulator, device, staging or production evidence collected.
+
 ## P0-01 toolchain restored; disk blocker — 2026-10-10
 
 - **Environment**: the owner clarified that restoring Go is an authorized agent action. Restored `/private/tmp/telephone-go-toolchain/go/bin/go`; `go version` reports `go1.27.1 darwin/arm64`, and the archive SHA-256 matches the official release listing. Restored the pinned module cache; `go mod download` and offline `go mod verify` passed without changing `go.mod` or `go.sum`.

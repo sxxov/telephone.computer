@@ -2,6 +2,7 @@ node_modules/
 docs/scratch/
 .build/
 packages/*/dist/
+legacy/packages/*/dist/
 messenger/.expo/
 messenger/ios/
 messenger/android/

@@ -1,8 +1,0 @@
-{
-  "name": "@telephone/memory",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "arktype": "2.2.5"
-  }
-}

@@ -2,6 +2,7 @@
 node_modules/
 .build/
 packages/*/dist/
+legacy/packages/*/dist/
 messenger/.expo/
 messenger/ios/
 messenger/android/

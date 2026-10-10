@@ -42,6 +42,10 @@
     "./observed-work": {
       "types": "./dist/observed-work.d.ts",
       "default": "./dist/observed-work.js"
+    },
+    "./terminal-binding": {
+      "types": "./dist/terminal-binding.d.ts",
+      "default": "./dist/terminal-binding.js"
     }
   },
   "dependencies": {
