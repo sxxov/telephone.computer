@@ -64,6 +64,7 @@ Each rule references the banned pattern it prevents.
 - Parameters are readonly by default, enforced by `prefer-readonly-parameter-types`.
 - Use `wr<T>` only when the function writes that argument; `telephone/wr-must-write` checks this.
 - Use `re<T>` when it writes nested fields but not the top level. `r<T>` is deeply readonly.
+- Put one intent on a whole parameter type: write `r<A | B>` or `wr<A | B>`, not `r<A> | wr<B>`. The readonly lint rule cannot see intent inside a mixed union; when only one branch is written, declare the whole parameter `wr`.
 - `wr.unsafe<T>` is the one sanctioned way to mutate `r` data in place to avoid a copy. Use it as `const w = x as wr.unsafe<typeof x>` with a comment explaining the saved copy.
 - Infrastructure handles (Kysely, libSQL client, Request, WebSocket and so on) are allowlisted and take no wrapper.
 - Caller-owned output parameters (`out: wr<T>`) are allowed where a hot path justifies them.
