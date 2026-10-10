@@ -31,7 +31,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | done    | 340b592 |
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | todo    |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
-| P0-15 | Fast default test selection (C107) | P0-04 | orch | doing | |
+| P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
