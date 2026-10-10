@@ -227,7 +227,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 ## 8. Contracts
 
 - Request schemas are closed (`"+": "reject"`).
-- Clients parse responses with `parseResponse(schema, data)`. It drops undeclared keys and turns an unknown `kind` into `{ kind: "unsupported" }`, so the server can add fields and kinds without breaking installed apps.
+- Clients parse responses with `parseResponse(schema, data)`. It accepts undeclared keys at every depth and turns an unknown top-level `kind` into `{ kind: "unsupported" }`, so the server can add fields and kinds without breaking installed apps. Undeclared keys pass through untyped, so callers copy the declared fields instead of storing or forwarding a parsed response whole.
 - Shared primitives live once in `contracts/primitives.ts`: ids, bounded UTF-8 strings, SHA-256 hex, chat and source refs, network enum.
 - CI snapshots each schema as JSON Schema. A breaking diff needs a new route version.
 
