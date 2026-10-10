@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-11 done — 2026-10-11
+
+- **Change**: `d2444c1` pins Knip 6.41.0, adds production workspace scopes with entry-export checking and a public CLI positive/test-only-export negative test; deletes unreferenced LocalInbox and only its two ratchet entries, and makes ALL_CHATS_ID module-private. Exact annotated exceptions preserve public foundations and frozen partial interfaces; consuming cards remove their temporary entries.
+- **CI, local working tree, clean after commit**: Knip, focused CLI 1/0 with 5 assertions, main guard 9/0, lint, root typecheck, mobile typecheck and full test pass (gate 4/4). Unit 450/0, db 402/0, e2e 166/0: 1,018 pass / 0 fail, 12,750 assertions across 121 files, excluding nested child footers. Foreground session 99022 tool exit 0 matches durable `P0_11_GATE_EXIT=0`; both installs, all seven post-gate hashes, 27 preserved-source invariants, staged scope and diff checks pass.
+- **Authority**: CTO replies `20261010T174238Z-P0-11.md`, `20261010T174322Z-P0-11.md`, `20261010T180658Z-P0-11.md` authorize whole-file deletion after complete reference inventory, commented JSONC, exact foundation/frozen-interface annotations, permanent tooling interfaces, one inferred Expo dependency exemption and production-only tooling scope; the plan records consuming-card and P3-08 cleanup.
+- **Metrics and unexpected**: focused CLI 250 ms; unit 14.36 s, db 36.85 s, e2e 1,305.52 s; UTC 18:16:02–18:38:38 measures 22m36s wall time. These are test runtimes, not product latency. Bun's registry lookup failed; npm confirmed the exact latest pin. Initial Knip findings and two authored development-config fixture failures led to the CTO-approved production scope; no configured check was loosened. Earlier failed reports remain retained with file-row counts distinguished from symbol totals.
+- **Evidence scope and environment**: no scenario is affected; no simulator, physical-device, staging or production evidence. No paid call, owner action or blocker remains. Exact 50-prefix helper inventory and direct platform `telephone-*` inventory are empty; no cleanup was needed. Capture history is preserved; free disk is 7.2 GiB (7,530,140 KiB).
+
 ## P0-10 done — 2026-10-11
 
 - **Change**: `15112a9` adds nine pure policies, the tracked-file guard CLI, AST helpers and public CLI tests against temporary Git trees; adds 13 missing placeholder environment keys. Preparatory commits `bf42e50` and `474d46c` establish the response-assert baseline and correct its initial line-based count from 18 to 19. Per-file counts cannot detect same-count assertion substitution; M2a migrates the client to `parseResponse` and deletes the baseline.
