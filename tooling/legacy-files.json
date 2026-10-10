@@ -1,0 +1,49 @@
+{
+  "shape": [
+    "messenger/App.tsx",
+    "messenger/src/connectors/runtime.ts",
+    "messenger/src/data/common-suggestion-view.ts",
+    "messenger/src/data/context.ts",
+    "messenger/src/data/control.ts",
+    "messenger/src/data/ingest.ts",
+    "messenger/src/data/reply-groups.ts",
+    "messenger/src/features/account/AccountPanel.tsx",
+    "messenger/src/features/chats/MessengerHome.tsx",
+    "messenger/src/features/connections/MetaLoginForm.tsx",
+    "messenger/src/features/conversation/LocalInbox.tsx",
+    "messenger/src/features/conversation/RecentConversation.tsx",
+    "messenger/src/features/groups/ChatSelection.tsx",
+    "messenger/src/features/groups/PaidGroups.tsx",
+    "packages/contracts/src/connector.ts",
+    "packages/contracts/src/context.ts",
+    "packages/contracts/src/ingest.ts",
+    "packages/contracts/src/observed-work.ts",
+    "tests/contracts/connector.unit.test.ts",
+    "tests/contracts/observed-work.unit.test.ts",
+    "tests/messenger/connector-context.unit.test.ts",
+    "tests/messenger/context-responder.unit.test.ts",
+    "tests/messenger/observed-work.unit.test.ts",
+    "tooling/eslint/require-parameter-mutability.mjs"
+  ],
+  "safety": {
+    "no-restricted-syntax": [
+      "messenger/App.tsx",
+      "messenger/src/connectors/runtime.ts",
+      "messenger/src/data/common-suggestion-view.ts",
+      "messenger/src/data/context.ts",
+      "messenger/src/data/control.ts",
+      "messenger/src/data/drafts.ts",
+      "messenger/src/data/ingest.ts",
+      "messenger/src/data/recent-chats.ts",
+      "messenger/src/features/account/AccountPanel.tsx",
+      "messenger/src/features/chats/MessengerHome.tsx",
+      "messenger/src/features/connections/MetaLoginForm.tsx",
+      "messenger/src/features/conversation/LocalInbox.tsx",
+      "messenger/src/features/conversation/RecentConversation.tsx",
+      "messenger/src/features/groups/ChatSelection.tsx",
+      "messenger/src/features/groups/PaidGroups.tsx",
+      "tests/contracts/connector.unit.test.ts",
+      "tests/contracts/ingest.unit.test.ts"
+    ]
+  }
+}

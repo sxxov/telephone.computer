@@ -42,7 +42,7 @@ const nativeState: {
   forwardResponse: "",
 };
 
-mock.module("../../messenger/modules/connector-runtime", () => ({
+await mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
     async readEvents(
       network: r<string>,

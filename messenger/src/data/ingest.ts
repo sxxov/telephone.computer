@@ -404,6 +404,18 @@ export async function uploadPaidChat(
           throw new Error("Upload response invalid");
         const frame = IngestServerFrame.assert(JSON.parse(event.data));
         switch (frame.kind) {
+          case "attempts_exhausted":
+          case "batch_conflict":
+          case "not_authorized":
+          case "access_changed":
+          case "operation_conflict":
+          case "reservation_unavailable":
+          case "chat_upload_locked":
+          case "lease_expired":
+          case "invalid_payload":
+          case "capacity_exhausted":
+          case "reupload_required":
+            break;
           case "connected":
           case "lease":
           case "ready_for_body":

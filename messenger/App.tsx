@@ -115,6 +115,8 @@ export default function App() {
       const step = await nextWhatsAppPhoneLoginStep(connection, attemptId);
       if (activeAttempt.current?.attemptId !== attemptId) return;
       switch (step.status) {
+        case "starting":
+          break;
         case "phone_number_required":
           setPhoneRequired(true);
           setConnectorStatus(

@@ -1,31 +1,179 @@
-import parser from "@typescript-eslint/parser";
+import { readFileSync } from "node:fs";
+import tseslint from "typescript-eslint";
 import parameterMutability from "./tooling/eslint/require-parameter-mutability.mjs";
+
+const ratchet = JSON.parse(
+  readFileSync(new URL("./tooling/legacy-files.json", import.meta.url), "utf8"),
+);
+const codeFiles = ["**/*.{js,mjs,ts,tsx}"];
+const typedFiles = ["**/*.{ts,tsx}"];
+const testFiles = ["**/*.{unit,db,e2e,scenario,live}.test.{js,mjs,ts,tsx}"];
+const appFiles = ["apps/**/*.{js,mjs,ts,tsx}"];
+const commonSyntax = [
+  {
+    selector: "CatchClause:not([param])",
+    message: "Bind and handle the error, or rethrow it with cause.",
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name=JSON][callee.property.name=parse] > CallExpression[callee.object.name=JSON][callee.property.name=stringify]",
+    message: "Pass readonly data instead of cloning through JSON.",
+  },
+];
+const clone = {
+  selector:
+    "CallExpression:matches([callee.name=structuredClone],[callee.object.name=/^(globalThis|global|window)$/][callee.property.name=structuredClone],[callee.object.name=/^(globalThis|global|window)$/][callee.property.value=structuredClone])",
+  message: "Use readonly ownership; structuredClone belongs only in platform.",
+};
+const consoleUse = {
+  selector:
+    "MemberExpression:matches([object.name=console],[object.object.name=/^(globalThis|global|window)$/][object.property.name=console])",
+  message: "Use the allowlisted platform logger.",
+};
+const timer = {
+  selector:
+    "CallExpression:matches([callee.name=/^(setTimeout|setInterval)$/],[callee.object.name=/^(globalThis|global|window)$/][callee.property.name=/^(setTimeout|setInterval)$/],[callee.object.name=/^(globalThis|global|window)$/][callee.property.value=/^(setTimeout|setInterval)$/])",
+  message: "Use platform deadlines; app timers belong in schedulers.",
+};
+const fetchCall = {
+  selector:
+    "CallExpression:matches([callee.name=fetch],[callee.object.name=/^(globalThis|global|window)$/][callee.property.name=fetch],[callee.object.name=/^(globalThis|global|window)$/][callee.property.value=fetch])",
+  message: "Network calls belong in adapters or the LLM gateway.",
+};
+const outsidePlatform = [...commonSyntax, clone];
+const ordinarySyntax = [...outsidePlatform, consoleUse];
+const importGroups = [
+  "**/packages/*/src/**",
+  "../../*/src/**",
+  "**/legacy/**",
+  "legacy/**",
+  "@telephone/legacy-*",
+];
+
+function safety(ruleId, options, files = codeFiles, ignores = []) {
+  return {
+    files,
+    ignores: ["legacy/**", ...(ratchet.safety[ruleId] ?? []), ...ignores],
+    rules: { [ruleId]: options },
+  };
+}
 
 export default [
   {
     ignores: [
+      ".claude/**",
       "**/node_modules/**",
       "docs/scratch/**",
       "packages/**/dist/**",
       "legacy/packages/**/dist/**",
       ".build/**",
       "tests/lint/fixtures/invalid/**",
+      "tests/lint/fixtures/**/invalid/**",
       "tests/lint/fixtures/type-effects.ts",
     ],
   },
+  { linterOptions: { noInlineConfig: true } },
   {
-    files: ["**/*.ts", "**/*.tsx"],
+    files: typedFiles,
     languageOptions: {
-      parser,
+      parser: tseslint.parser,
       parserOptions: {
-        project: ["./tsconfig.json", "./messenger/tsconfig.json", "./tests/lint/fixtures/tsconfig.json"],
+        project: [
+          "./tsconfig.json",
+          "./messenger/tsconfig.json",
+          "./tests/lint/fixtures/tsconfig.json",
+        ],
         tsconfigRootDir: import.meta.dirname,
       },
     },
     linterOptions: { noInlineConfig: true },
     plugins: {
-      telephone: { rules: { "require-parameter-mutability": parameterMutability } },
+      "@typescript-eslint": tseslint.plugin,
+      telephone: {
+        rules: { "require-parameter-mutability": parameterMutability },
+      },
     },
     rules: { "telephone/require-parameter-mutability": "error" },
+  },
+  ...[
+    "no-floating-promises",
+    "no-misused-promises",
+    "only-throw-error",
+    "switch-exhaustiveness-check",
+  ].map((name) => safety(`@typescript-eslint/${name}`, "error", typedFiles)),
+  safety("no-restricted-syntax", ["error", ...commonSyntax]),
+  safety("no-restricted-syntax", ["error", ...outsidePlatform], codeFiles, [
+    "packages/platform/**",
+  ]),
+  safety("no-restricted-syntax", ["error", ...ordinarySyntax], codeFiles, [
+    "packages/platform/**",
+    "scripts/**",
+  ]),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, fetchCall],
+    ["packages/{memory,suggest}/**/*.{js,mjs,ts,tsx}"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, timer, fetchCall],
+    appFiles,
+    ["apps/*/src/adapters/**", "apps/*/src/schedulers/**"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, timer],
+    ["apps/*/src/adapters/**/*.{js,mjs,ts,tsx}"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, fetchCall],
+    ["apps/*/src/schedulers/**/*.{js,mjs,ts,tsx}"],
+  ),
+  safety("no-restricted-imports", [
+    "error",
+    { patterns: [{ group: importGroups, caseSensitive: true }] },
+  ]),
+  safety(
+    "no-restricted-imports",
+    [
+      "error",
+      {
+        patterns: [
+          {
+            group: [...importGroups, "!../../messenger/src/**"],
+            caseSensitive: true,
+          },
+        ],
+      },
+    ],
+    ["tests/messenger/**/*.{js,mjs,ts,tsx}"],
+  ),
+  {
+    files: codeFiles,
+    ignores: ["legacy/**", ...ratchet.shape],
+    rules: {
+      "max-lines": [
+        "error",
+        { max: 400, skipBlankLines: true, skipComments: true },
+      ],
+      "max-lines-per-function": [
+        "error",
+        { max: 80, skipBlankLines: true, skipComments: true },
+      ],
+      complexity: ["error", 15],
+      "max-depth": ["error", 4],
+    },
+  },
+  {
+    files: testFiles,
+    ignores: ["legacy/**", ...ratchet.shape],
+    rules: {
+      "max-lines": [
+        "error",
+        { max: 800, skipBlankLines: true, skipComments: true },
+      ],
+      "max-lines-per-function": "off",
+    },
   },
 ];

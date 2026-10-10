@@ -39,7 +39,8 @@
     "kysely-libsql": "0.7.1",
     "prettier": "3.9.9",
     "type-fest": "5.10.0",
-    "typescript": "6.0.2"
+    "typescript": "6.0.2",
+    "typescript-eslint": "8.70.1"
   },
   "patchedDependencies": {
     "@libsql/client@0.15.14": "patches/@libsql%2Fclient@0.15.14.patch",

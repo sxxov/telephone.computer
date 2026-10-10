@@ -36,7 +36,7 @@ const nativeState: NativeState = {
   releaseNative: null,
 };
 
-mock.module("../../messenger/modules/connector-runtime", () => ({
+await mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
     async readWhatsAppPreparationLink(): Promise<string> {
       nativeState.links++;
@@ -60,7 +60,7 @@ mock.module("../../messenger/modules/connector-runtime", () => ({
     },
   },
 }));
-mock.module(
+await mock.module(
   realpathSync(
     join(process.cwd(), "messenger/node_modules/expo-crypto/build/Crypto.js"),
   ),

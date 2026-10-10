@@ -79,6 +79,7 @@ test("terminal binding shared goldens fix typed fields, exact bytes, and SHA-256
           vector.name,
         ).toBe(vector.hex);
         break;
+      case undefined:
       default:
         throw new Error(`Unknown golden purpose: ${vector.purpose}`);
     }

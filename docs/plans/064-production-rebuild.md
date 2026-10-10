@@ -23,7 +23,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | done    | 13fe9ab |
 | P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | done    | 0e268bb |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | done    | 69b1869 |
-| P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |
+| P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | doing   |         |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | todo    |         |
 | P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | todo    |         |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
@@ -285,7 +285,7 @@ Steps:
 1. Add the dev dependency `typescript-eslint@8.70.1` (matches the installed parser and utils).
 2. Write `eslint.config.mjs` in three layers:
    - **Base, all TypeScript:** parser and project, `noInlineConfig: true`. The existing mutability rule stays until P0-08.
-   - **Safety, everything except `legacy/**`:**
+   - **Safety, everything except `legacy/**`:** the four typed rules apply to TS/TSX; the `no-restricted-syntax` and `no-restricted-imports` bans apply to JS/MJS/TS/TSX
      - `@typescript-eslint/no-floating-promises`, `no-misused-promises`, `only-throw-error` and `switch-exhaustiveness-check`
      - `no-restricted-syntax` banning:
        - `CatchClause:not([param])`
@@ -295,13 +295,13 @@ Steps:
        - `setTimeout`/`setInterval` in `apps/**` outside `apps/*/src/schedulers/**`
        - `fetch(` in `packages/{memory,suggest}` and in `apps/**` outside `apps/*/src/adapters/**` (AP-13)
      - `no-restricted-imports` banning `**/packages/*/src/**`, `../../*/src/**` and anything under `legacy/`, in non-legacy files. `tests/messenger/**` may import `../../messenger/src/**`, because the app is not a package.
-   - **Shape, everything except `legacy/**` and files in `tooling/legacy-files.json`:**
+   - **Shape, JS/MJS/TS/TSX except `legacy/**` and files in `tooling/legacy-files.json`:**
      - `max-lines` 400, or 800 for tests (`skipBlankLines`, `skipComments`)
      - `max-lines-per-function` 80 (off for tests)
      - `complexity` 15
      - `max-depth` 4
 3. Generate `tooling/legacy-files.json` from the files that currently violate the shape rules. Expect `messenger/App.tsx` and other `messenger` files, `packages/contracts` files, and over-long tests (for example `tests/contracts/observed-work.test.ts` at about 1,300 lines). Report the list in the commit body. If a safety rule has more than 40 violations in non-legacy files, add those files to the list for that rule too and report the counts. Otherwise fix the violations.
-4. Add one deliberately invalid fixture per new rule under `tests/lint/fixtures/<rule>/invalid/`, plus a test asserting each rule fires. The existing harness `tests/lint/parameter-mutability.test.mjs` expects every invalid fixture to fire only the mutability rule, so give it its own folder or generalise it.
+4. Add one deliberately invalid fixture per new rule under `tests/lint/fixtures/<rule>/invalid/`, plus a test asserting each rule fires. The existing harness `tests/lint/parameter-mutability.test.mjs` expects every invalid fixture to fire only the mutability rule, so give it its own folder or generalise it. App-scoped syntax rules are proven by resolving the configuration for an `apps/...` path (`calculateConfigForFile`) and linting a physical fixture with exactly those resolved rules. Also add `.claude/**` to the global ignores.
 
 Acceptance: `bun run lint` passes, and the lint tests prove that every rule fires.
 

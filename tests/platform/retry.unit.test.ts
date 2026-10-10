@@ -107,7 +107,10 @@ test("retry exhausts total attempts and rethrows the last error", async () => {
   await expect(
     retry(
       async () => {
-        throw errors[calls++];
+        const error = errors[calls++];
+        if (error === undefined)
+          throw new Error("Unexpected extra retry attempt");
+        throw error;
       },
       {
         attempts: 2,

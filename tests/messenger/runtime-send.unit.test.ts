@@ -25,7 +25,7 @@ const calls: { name: string; args: string[] }[] = [];
 let handlers: Record<string, (args: r<string[]>) => Promise<string>> = {};
 let localChangeListener: ((change: unknown) => void) | null = null;
 
-mock.module("../../messenger/modules/connector-runtime", () => ({
+await mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
     sendLocalMessage: (
       connectionId: r<string>,

@@ -32,7 +32,7 @@ const nativeState: {
   started: null,
 };
 
-mock.module("../../messenger/modules/connector-runtime", () => ({
+await mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
     async readLocalContext(
       network: r<string>,

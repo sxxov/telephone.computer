@@ -51,7 +51,7 @@ const nativeState: {
   savedUploadRaw: "{}",
 };
 
-mock.module("../../messenger/modules/connector-runtime", () => ({
+await mock.module("../../messenger/modules/connector-runtime", () => ({
   ConnectorRuntime: {
     async readPaidChatUpload(
       connectionId: r<string>,
@@ -866,8 +866,8 @@ test("recovery is bounded to one pending page and stops after actor cancellation
       return "123e4567-e89b-42d3-a456-426614174000";
     },
   };
-  mock.module(secureStorePath, () => secureStore);
-  mock.module(cryptoPath, () => ({
+  await mock.module(secureStorePath, () => secureStore);
+  await mock.module(cryptoPath, () => ({
     randomUUID: () => "123e4567-e89b-42d3-a456-426614174000",
   }));
 

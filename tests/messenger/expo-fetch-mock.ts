@@ -11,7 +11,7 @@ const expoFetchModule = realpathSync(
   ),
 );
 
-mock.module(expoFetchModule, () => ({
+await mock.module(expoFetchModule, () => ({
   fetch: (
     input: wr<RequestInfo | URL>,
     init?: wr<RequestInit>,
