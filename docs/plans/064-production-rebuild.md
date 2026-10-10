@@ -20,7 +20,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-01  | Quarantine v1 into `legacy/`                                 | —                                 | haiku      | done    | 35af629 |
 | P0-02  | Bun matches `packageManager`                                 | —                                 | user       | done    | c94bfd7 |
 | P0-03  | Portable test temp dirs                                      | P0-01                             | haiku      | done    | 9957126 |
-| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | todo    |         |
+| P0-04  | Test tiers by suffix; no hand-listed tests                   | P0-03                             | haiku      | doing   |         |
 | P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | todo    |         |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | todo    |         |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | todo    |         |
@@ -203,7 +203,7 @@ Steps:
    | `unit` | anything else                                                                                                                                                                                                                                          |
 
 2. Create `tests/support/live.ts` exporting `describeLive(name, requiredEnv, fn)`. It is `describe` when `TELEPHONE_LIVE_TESTS === "1"` and every `requiredEnv` key is set, and `describe.skip` otherwise. Wrap each live file's tests in it, and move any import-time environment checks (for example `turso.test.ts` throwing when `TURSO_TEST_DATABASE_URL` is missing) inside it.
-3. Add `scripts/test.ts <tier>`. It runs `bun --no-env-file test .<tier>.test.` with one `--path-ignore-patterns` per `tests/quarantine.json` entry, and for `live` sets `TELEPHONE_LIVE_TESTS=1` and keeps `.env`. Replace the root `test` script with:
+3. Add `scripts/test.ts <tier>`. It runs `bun --no-env-file test .<tier>.test.` with one `--path-ignore-patterns` per `tests/quarantine.json` entry. For every tier except `live`, it also removes from the child's environment every key named in the repository's `.env*` files (key names only; values are never logged), because a parent `bun run` has already loaded `.env` into the inherited environment. For `live` it sets `TELEPHONE_LIVE_TESTS=1` and keeps the environment. Replace the root `test` script with:
    - `test:unit`, `test:db`, `test:e2e`, `test:scenario`, `test:live` = `bun scripts/test.ts <tier>`
    - `test` = `bun run test:unit && bun run test:db && bun run test:e2e`
 
