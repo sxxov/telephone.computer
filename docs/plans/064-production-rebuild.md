@@ -395,7 +395,7 @@ Checks:
    - no `Refresh sample`, `account window` or `page depth` in `messenger/src`
 7. `.env.example` contains every environment key read by the service config modules: today `legacy/packages/{control,ingest}/src/config.ts`, later `apps/*/src/env.ts`.
 8. Every `tests/quarantine.json` entry has `file`, `owner`, `reason` and an `until` ISO date within [today, today + 14 days] (UTC, inclusive), so an entry can never be set more than 14 days ahead, and every listed file exists. `scripts/test.ts` (P0-04) excludes them.
-9. No `.assert(` call on a value named `response` or `payload` in `messenger/src` (AP-11). Existing calls are counted in `tooling/response-assert-baseline.json` (18 in `messenger/src/data/control.ts` on 2026-10-11), which may only shrink.
+9. No `.assert(` call on a value named `response` or `payload` in `messenger/src` (AP-11). Existing calls are counted in `tooling/response-assert-baseline.json` (19 in `messenger/src/data/control.ts` on 2026-10-11, corrected from a line-based miscount by AST inventory), which may only shrink. Parentheses, `!`, type assertions and `satisfies` around the argument or callee are transparent.
 
 Lexical checks read tracked source files, and the guard's matcher data is built from split strings. Check 6(b) is identifier-only (AST). Check 9 flags `.assert(response | payload | x.response | x.payload)`.
 
