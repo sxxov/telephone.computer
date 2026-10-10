@@ -25,7 +25,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | done    | 69b1869 |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | done    | f558b70 |
 | P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | done    | 46523fc |
-| P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | doing   |         |
+| P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | done    | e68a1d8 |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | todo    |         |
