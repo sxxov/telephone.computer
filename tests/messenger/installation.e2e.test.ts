@@ -228,7 +228,8 @@ async function runIsolatedScenario(
 }
 
 for (const scenario of scenarios) {
+  // spawns Bun test; Bun's 5 s default is not part of the behaviour under test
   test(`protected installation ID: ${scenario}`, async () => {
     await runIsolatedScenario(scenario);
-  });
+  }, 30_000);
 }

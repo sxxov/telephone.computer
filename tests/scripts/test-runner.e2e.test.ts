@@ -1,0 +1,234 @@
+import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { type } from "arktype";
+import { makeTempDir } from "../support/tmp.js";
+
+const runner = new URL("../../scripts/test.ts", import.meta.url).pathname;
+const Total = type({
+  event: "'test_total'",
+  files: "number",
+  pass: "number",
+  fail: "number",
+  expect: "number",
+  exit: "number",
+});
+
+async function repository(
+  run: r<(directory: string) => Promise<void>>,
+): Promise<void> {
+  const directory = await makeTempDir("telephone-test-runner-");
+  try {
+    await mkdir(join(directory, "tests"));
+    await writeFile(join(directory, "tests/quarantine.json"), "[]\n");
+    await writeFile(join(directory, "tests/exclusive.json"), "{}\n");
+    execFileSync("git", ["init", "--quiet", directory]);
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function run(
+  directory: string,
+  selection: string,
+): Promise<{ exit: number; stdout: string; stderr: string }> {
+  const child = Bun.spawn(
+    [process.execPath, "--no-env-file", runner, selection],
+    {
+      cwd: directory,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, TELEPHONE_TEST_WORKERS: "2" },
+    },
+  );
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { exit, stdout, stderr };
+}
+
+function total(stdout: string): typeof Total.infer {
+  const line = stdout
+    .split("\n")
+    .find((value) => value.startsWith('{"event":"test_total"'));
+  if (line === undefined) throw new Error("Missing runner summary");
+  return Total.assert(JSON.parse(line));
+}
+
+async function caseFile(
+  directory: string,
+  file: string,
+  body = "",
+): Promise<void> {
+  await writeFile(
+    join(directory, "tests", file),
+    `import { test } from "bun:test";\ntest(${JSON.stringify(file)}, async () => { ${body} });\n`,
+  );
+}
+
+// spawns the test runner; Bun's 5 s default is not part of the behaviour under test
+test("runner selection keeps default, slow and all distinct without live or scenario", async () => {
+  await repository(async (directory: string) => {
+    for (const tier of ["unit", "db", "e2e", "slow", "scenario", "live"]) {
+      await caseFile(directory, `selection.${tier}.test.ts`);
+    }
+    await appendFile(
+      join(directory, "tests/selection.unit.test.ts"),
+      'test.skip("selection skipped case", () => {});\n',
+    );
+    for (const [selection, count] of [
+      ["default", 3],
+      ["slow", 1],
+      ["all", 4],
+    ] as const) {
+      const result = await run(directory, selection);
+      expect(result.exit).toBe(0);
+      expect(total(result.stdout)).toMatchObject({
+        files: count,
+        pass: count,
+        fail: 0,
+        exit: 0,
+        skip: selection === "slow" ? 0 : 1,
+      });
+      expect(result.stderr).not.toContain("selection.live.test.ts:");
+      expect(result.stderr).not.toContain("selection.scenario.test.ts:");
+    }
+  });
+}, 30_000);
+
+// spawns the test runner; Bun's 5 s default is not part of the behaviour under test
+test("runner failure and missing outer footer remain failures while other files drain", async () => {
+  await repository(async (directory: string) => {
+    await caseFile(directory, "nested.child.test.ts");
+    const nested =
+      'const child = Bun.spawnSync([process.execPath, "--no-env-file", "test", new URL("./nested.child.test.ts", import.meta.url).pathname], { stdout: "inherit", stderr: "inherit" }); if (child.exitCode !== 0) throw new Error("nested fixture failed");';
+    await caseFile(directory, "accepted.unit.test.ts", nested);
+    await writeFile(
+      join(directory, "tests/failed.unit.test.ts"),
+      'import { test } from "bun:test"; test("fails", () => { throw new Error("expected runner failure"); });\n',
+    );
+    const failed = await run(directory, "unit");
+    expect(failed.exit).not.toBe(0);
+    expect(total(failed.stdout)).toMatchObject({
+      files: 2,
+      pass: 1,
+      fail: 1,
+      exit: 1,
+    });
+    await rm(join(directory, "tests/failed.unit.test.ts"));
+    await writeFile(
+      join(directory, "tests/missing.unit.test.ts"),
+      `${nested}\nprocess.exit(0);\n`,
+    );
+    const missing = await run(directory, "unit");
+    expect(missing.exit).not.toBe(0);
+    expect(total(missing.stdout)).toMatchObject({ files: 2, pass: 1, exit: 1 });
+    expect(missing.stdout).toContain('"footerValid":false');
+  });
+}, 30_000);
+
+// spawns the test runner; Bun's 5 s default is not part of the behaviour under test
+test("runner uses two file workers and keeps cases within each file serial", async () => {
+  await repository(async (directory: string) => {
+    const waiting: Array<() => void> = [];
+    const active = new Set<string>();
+    let maximum = 0;
+    let finished = 0;
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request: Request) {
+        const url = new URL(request.url);
+        if (url.pathname === "/finish") {
+          active.delete(url.searchParams.get("file") ?? "");
+          finished += 1;
+          return new Response();
+        }
+        active.add(url.searchParams.get("file") ?? "");
+        maximum = Math.max(maximum, active.size);
+        if (finished >= 2) return new Response();
+        const { promise, resolve } = Promise.withResolvers<void>();
+        waiting.push(resolve);
+        if (waiting.length === 2) for (const release of waiting) release();
+        await promise;
+        return new Response();
+      },
+    });
+    try {
+      for (const file of ["a", "b", "c"]) {
+        const origin = `http://127.0.0.1:${server.port}`;
+        await writeFile(
+          join(directory, `tests/${file}.unit.test.ts`),
+          `import { expect, test } from "bun:test";
+let firstDone = false;
+test("${file} first", async () => {
+  await fetch("${origin}/start?file=${file}");
+  await fetch("${origin}/finish?file=${file}");
+  firstDone = true;
+});
+test("${file} second", () => expect(firstDone).toBe(true));\n`,
+        );
+      }
+      const result = await run(directory, "unit");
+      expect(result.exit).toBe(0);
+      expect(total(result.stdout)).toMatchObject({
+        files: 3,
+        pass: 6,
+        fail: 0,
+      });
+      expect(maximum).toBe(2);
+      expect(finished).toBe(3);
+    } finally {
+      await server.stop(true);
+    }
+  });
+}, 30_000);
+
+// spawns the test runner; Bun's 5 s default is not part of the behaviour under test
+test("runner reports an explicit exclusive reason and runs it after the parallel batch", async () => {
+  await repository(async (directory: string) => {
+    let completed = 0;
+    let exclusiveAfterBatch = false;
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(request: Request) {
+        if (new URL(request.url).pathname === "/exclusive")
+          exclusiveAfterBatch = completed === 2;
+        else completed += 1;
+        return new Response();
+      },
+    });
+    try {
+      const origin = `http://127.0.0.1:${server.port}`;
+      for (const file of ["a.unit.test.ts", "b.unit.test.ts"]) {
+        await caseFile(directory, file, `await fetch("${origin}/done");`);
+      }
+      await caseFile(
+        directory,
+        "exclusive.unit.test.ts",
+        `await fetch("${origin}/exclusive");`,
+      );
+      const reason = "Synthetic shared resource verifies exclusive scheduling.";
+      await writeFile(
+        join(directory, "tests/exclusive.json"),
+        JSON.stringify({ "tests/exclusive.unit.test.ts": reason }),
+      );
+      const result = await run(directory, "unit");
+      expect(result.exit).toBe(0);
+      expect(total(result.stdout)).toMatchObject({
+        files: 3,
+        pass: 3,
+        fail: 0,
+      });
+      expect(exclusiveAfterBatch).toBe(true);
+      expect(result.stdout).toContain(reason);
+    } finally {
+      await server.stop(true);
+    }
+  });
+}, 30_000);

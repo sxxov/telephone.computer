@@ -1,175 +1,24 @@
 import { expect, test } from "bun:test";
-
 import {
-  ReadCommonSuggestionResult,
-  type ReadCommonSuggestion,
-} from "@telephone/contracts/observed-work";
+  DraftStore,
+  flush,
+  chat,
+  client,
+  scope,
+  source,
+  target,
+  input,
+  draftsFor,
+  makeView,
+  ready,
+} from "./common-suggestion-view.support.js";
 import type {
-  CanonicalChatRef,
-  SourceMessageRef,
-} from "@telephone/contracts/source";
-import type {
-  CookieClient,
-  readCommonSuggestion,
-} from "../../messenger/src/data/control.js";
-import {
-  CommonSuggestionView,
-  type CommonSuggestionScope,
-  type CommonSuggestionSnapshot,
-  type CommonSuggestionTarget,
-  type CommonSuggestionViewInput,
-} from "../../messenger/src/data/common-suggestion-view.js";
-import { DraftStore } from "../../messenger/src/data/drafts.js";
-
-interface DeferredReadResult {
-  promise: Promise<ReadCommonSuggestionResult>;
-  resolve(value: r<ReadCommonSuggestionResult>): void;
-  reject(reason: unknown): void;
-}
-
-interface ReadCall {
-  client: CookieClient;
-  origin: string;
-  request: ReadCommonSuggestion;
-  signal: AbortSignal;
-  isCurrent: () => boolean;
-  result: DeferredReadResult;
-}
-
-function deferred(): DeferredReadResult {
-  const {
-    promise,
-    resolve: resolveValue,
-    reject: rejectValue,
-  } = Promise.withResolvers<ReadCommonSuggestionResult>();
-  return {
-    promise,
-    resolve(value: r<ReadCommonSuggestionResult>): void {
-      resolveValue(ReadCommonSuggestionResult.assert(value));
-    },
-    reject(reason: unknown): void {
-      rejectValue(reason);
-    },
-  };
-}
-
-async function flush(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-}
-
-const chat: CanonicalChatRef = {
-  network: "whatsapp",
-  accountId: "account-a",
-  conversationId: "chat-a",
-};
-
-const client: CookieClient = { getCookie: async () => "synthetic-cookie" };
-
-function scope(
-  overrides: r<Partial<CommonSuggestionScope>> = {},
-): CommonSuggestionScope {
-  return {
-    client,
-    origin: "https://control.example.test",
-    actorId: "actor-a",
-    sessionId: "session-a",
-    groupId: "group-a",
-    accessRevision: 1,
-    ruleRevision: 1,
-    assignmentId: "assignment-a",
-    assignmentEpoch: 1,
-    connectionId: "local-owner-a",
-    generation: "generation-a",
-    ownerConnectionId: "owner-connection-a",
-    chat,
-    ...overrides,
-  };
-}
-
-function source(messageId: string, revisionId?: string): SourceMessageRef {
-  return {
-    chat,
-    messageId,
-    partId: "text",
-    ...(revisionId === undefined ? {} : { revisionId }),
-  };
-}
-
-function target(
-  messageId: string,
-  sequence: string,
-  text: string,
-  revisionId?: string,
-): CommonSuggestionTarget {
-  return { source: source(messageId, revisionId), sequence, text };
-}
-
-function input(
-  selectedScope: r<CommonSuggestionScope | null>,
-  visible: r<readonly CommonSuggestionTarget[]>,
-  uploadSeed: r<
-    NonNullable<CommonSuggestionViewInput["uploadSeed"]>
-  > | null = null,
-): CommonSuggestionViewInput {
-  return { scope: selectedScope, visible, uploadSeed };
-}
-
-function reader(calls: wr<ReadCall[]>): typeof readCommonSuggestion {
-  return (
-    selectedClient: r<CookieClient>,
-    origin: r<string>,
-    request: r<ReadCommonSuggestion>,
-    signal: r<AbortSignal>,
-    isCurrent: r<() => boolean>,
-  ): Promise<ReadCommonSuggestionResult> => {
-    const result = deferred();
-    calls.push({
-      client: selectedClient,
-      origin,
-      request,
-      signal,
-      isCurrent,
-      result,
-    });
-    return result.promise;
-  };
-}
-
-function draftsFor(selectedScope: r<CommonSuggestionScope>): DraftStore {
-  const drafts = new DraftStore();
-  drafts.selectGroup(
-    selectedScope.connectionId,
-    selectedScope.chat,
-    selectedScope.groupId,
-  );
-  return drafts;
-}
-
-function makeView(
-  drafts: wr<DraftStore>,
-  calls: wr<ReadCall[]>,
-  published: wr<Array<CommonSuggestionSnapshot | null>> = [],
-): CommonSuggestionView {
-  return new CommonSuggestionView(
-    drafts,
-    reader(calls),
-    (snapshot: r<CommonSuggestionSnapshot> | null) => {
-      published.push(snapshot);
-    },
-  );
-}
-
-function ready(call: r<ReadCall>, text: string): ReadCommonSuggestionResult {
-  return {
-    request: call.request,
-    kind: "ready",
-    suggestionId: `suggestion-${call.request.source.messageId}`,
-    text,
-  };
-}
+  CommonSuggestionScope,
+  CommonSuggestionSnapshot,
+  CommonSuggestionTarget,
+  CommonSuggestionViewInput,
+  ReadCall,
+} from "./common-suggestion-view.support.js";
 
 test("mount and message arrival do not read; explicit show sends only the three read fields", async () => {
   const selectedScope = scope();
@@ -254,43 +103,6 @@ test("aborts target A, coalesces B then C, and starts C only after A settles", a
   });
   await view.close();
 });
-
-test("times out at five seconds but holds the read slot until the actual request settles", async () => {
-  const selectedScope = scope();
-  const drafts = draftsFor(selectedScope);
-  const calls: ReadCall[] = [];
-  const view = makeView(drafts, calls);
-  const a = target("message-a", "1", "A");
-  const b = target("message-b", "2", "B");
-  const current = input(selectedScope, [a, b]);
-
-  view.show(current, a.source);
-  await flush();
-  const first = calls[0];
-  if (first === undefined)
-    throw new Error("Timed suggestion read did not start");
-  await new Promise<void>((resolve: r<() => void>) =>
-    setTimeout(resolve, 5_100),
-  );
-  expect(first.signal.aborted).toBe(true);
-  expect(view.snapshot(current)?.state).toMatchObject({
-    kind: "unavailable",
-    retryable: true,
-  });
-
-  view.show(current, b.source);
-  await flush();
-  expect(calls).toHaveLength(1);
-  first.result.resolve(ready(first, "timed out A"));
-  await flush();
-  const second = calls[1];
-  if (second === undefined)
-    throw new Error("Queued target B read did not start");
-  expect(second.request.source).toEqual(b.source);
-  second.result.resolve(ready(second, "current B"));
-  await flush();
-  await view.close();
-}, 8_000);
 
 test("A to B to A scope changes fence late ready and error replies", async () => {
   for (const settleAs of ["ready", "error"] as const) {

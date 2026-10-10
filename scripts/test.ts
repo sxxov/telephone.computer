@@ -1,34 +1,22 @@
-import quarantine from "../tests/quarantine.json";
 import { buildTestEnvironment, readDotenvKeys } from "./test-env.js";
+import { selectFiles, workerCount } from "./test-selection.js";
+import { runFiles } from "./test-workers.js";
 
-const tier = process.argv[2];
-if (
-  tier === undefined ||
-  !["unit", "db", "e2e", "scenario", "live"].includes(tier)
-) {
-  throw new Error("Usage: bun scripts/test.ts <unit|db|e2e|scenario|live>");
-}
-const args = [
-  process.execPath,
-  ...(tier === "live" ? [] : ["--no-env-file"]),
-  "test",
-  `.${tier}.test.`,
-];
-const entries: readonly { file: string }[] = quarantine;
-for (const entry of entries) args.push("--path-ignore-patterns", entry.file);
-const keys =
-  tier === "live"
-    ? []
-    : await readDotenvKeys(
-        process.cwd(),
-        process.env.NODE_ENV ?? "development",
-      );
-const { env, removedKeys } = buildTestEnvironment(tier, process.env, keys);
-if (tier !== "live") console.error(`dotenv keys removed: ${removedKeys}`);
-const child = Bun.spawn(args, {
-  stdin: "inherit",
-  stdout: "inherit",
-  stderr: "inherit",
-  env,
-});
-process.exit(await child.exited);
+const selection = process.argv[2] ?? "default";
+const directory = process.cwd();
+const files = await selectFiles(directory, selection);
+const live = selection === "live";
+const keys = live
+  ? []
+  : await readDotenvKeys(directory, process.env.NODE_ENV ?? "development");
+const { env, removedKeys } = buildTestEnvironment(selection, process.env, keys);
+if (!live) console.error(`dotenv keys removed: ${removedKeys}`);
+process.exit(
+  await runFiles(
+    files,
+    directory,
+    env,
+    workerCount(process.env.TELEPHONE_TEST_WORKERS),
+    live,
+  ),
+);

@@ -9,6 +9,7 @@ const configuration = readFileSync(
 );
 const cli = resolve(import.meta.dir, "../../node_modules/knip/bin/knip.js");
 
+// spawns Knip; Bun's 5 s default is not part of the behaviour under test
 test("production Knip accepts a reachable export and reports an export used only by a test", async () => {
   const root = await makeTempDir("telephone-knip-");
   try {
@@ -82,4 +83,4 @@ test("production Knip accepts a reachable export and reports an export used only
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);

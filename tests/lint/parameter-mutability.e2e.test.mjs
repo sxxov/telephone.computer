@@ -151,6 +151,7 @@ describe("readonly parameter ownership", () => {
     ).toEqual(expected);
   });
 
+  // spawns ESLint; Bun's 5 s default is not part of the behaviour under test
   test("real Bun ESLint CLI accepts genuine handles and rejects mutable parameters and name collisions", () => {
     const cli = resolve(root, "node_modules/eslint/bin/eslint.js");
     const valid = Bun.spawnSync(
@@ -194,5 +195,5 @@ describe("readonly parameter ownership", () => {
     } finally {
       rmSync(directory, { recursive: true });
     }
-  });
+  }, 30_000);
 });

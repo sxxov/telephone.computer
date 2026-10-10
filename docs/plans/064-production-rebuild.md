@@ -31,7 +31,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | doing   |         |
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | todo    |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
-| P0-15 | Fast default test selection (C107) | P0-04 | orch | todo | |
+| P0-15 | Fast default test selection (C107) | P0-04 | orch | doing | |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
@@ -503,8 +503,9 @@ Steps:
    - `bun run test:all` is the default selection plus `slow`.
    - `bun run ci` runs the default selection.
 4. **Parallel files.** `scripts/test.ts` runs the selected files across N worker processes, each `bun --no-env-file test <files…>`.
-   - N defaults to the CPU count minus one, at least 1, and `TELEPHONE_TEST_WORKERS` overrides it.
+   - N defaults to `max(1, floor(availableParallelism() / 3))`, and `TELEPHONE_TEST_WORKERS` overrides it. Chosen from 3 consecutive green default runs at 4 workers on a 12-way host (103.583, 104.848 and 103.992 seconds); 11 workers caused CPU-contention timeouts, and 8 and 6 workers also failed unchanged deadlines.
    - This is file-level only: cases inside a file stay serial.
+   - Cases that spawn a whole CLI subprocess set an explicit 30 s timeout; semantic deadlines are never changed.
    - Fix cross-file conflicts you find: bind to port 0 instead of a closed `freePort()`, and use per-file temporary roots.
    - A file that truly must run alone is listed in `tests/exclusive.json` with a one-line reason, and runs after the parallel batch. It is never serialised silently.
    - The runner prints per-file and total pass counts, and exits non-zero if any worker fails.
@@ -516,11 +517,11 @@ Steps:
    Guard check 4 accepts the `slow` tier.
 6. **Proof.**
    - (a) The serial baseline is P0-12's fresh-checkout run: record its per-tier counts and case names.
-   - (b) After the split, the default selection and the slow tier together have exactly the baseline's case names and pass counts. Count outer footers separately from nested child footers.
-   - (c) Run the parallel default selection twice, recording pass counts, wall time and that no `telephone-*` entries are left in the temporary root.
+   - (b) After the split, the default selection and the slow tier together have exactly the baseline's case names and pass counts. Count outer footers separately from nested child footers. New runner tests are reported separately as additions.
+   - (c) Run the parallel default selection three times, recording pass counts, wall time and that no `telephone-*` entries are left in the temporary root.
    - (d) Run the slow tier green and record its wall time.
 
-7. **Lifetime.** The slow tier is temporary. On 2026-10-11 every slow case came from legacy tests: `observed-work-path`, `authenticated-staging` and `ingest-preparation`, plus one 5.1 s case in the old Messenger suggestion view, which M2e replaces. New v2 tests use injected clocks and short leases (agents.md §2 step 6), so they do not belong in it. P3-08 deletes the slow files with `legacy/`. If the tier is then empty, P3-08 also removes `test:slow`, the tier and C107's gate rule. Any slow test that remains must justify its real-time wait in its file header.
+7. **Lifetime.** The slow tier is temporary. On 2026-10-11 every slow case came from legacy tests (including `observed-work-path`, `authenticated-staging`, `ingest-preparation` and `ingest-source-links`) plus one old Messenger view test, which M2e replaces. The step 1 rule decides the inventory; this list is descriptive. New v2 tests use injected clocks and short leases (agents.md §2 step 6), so they do not belong in it. P3-08 deletes the slow files with `legacy/`. If the tier is then empty, P3-08 also removes `test:slow`, the tier and C107's gate rule. Any slow test that remains must justify its real-time wait in its file header.
 
 Acceptance:
 

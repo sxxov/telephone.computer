@@ -90,6 +90,7 @@ describe("written parameter intent", () => {
     }
   });
 
+  // spawns ESLint; Bun's 5 s default is not part of the behaviour under test
   test("real Bun ESLint CLI accepts writes and rejects dishonest intent", () => {
     const cli = resolve(root, "node_modules/eslint/bin/eslint.js");
     const accepted = Bun.spawnSync([process.execPath, cli, valid], {
@@ -108,7 +109,7 @@ describe("written parameter intent", () => {
     expect(result.messages.every((message) => message.ruleId === ruleId)).toBe(
       true,
     );
-  });
+  }, 30_000);
 
   test("nonlegacy typed paths include frozen messenger while legacy stays excluded", async () => {
     const eslint = new ESLint({ cwd: root });

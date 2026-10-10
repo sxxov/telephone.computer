@@ -24,6 +24,8 @@
     "test:unit": "bun scripts/test.ts unit",
     "test:db": "bun scripts/test.ts db",
     "test:e2e": "bun scripts/test.ts e2e",
+    "test:slow": "bun scripts/test.ts slow",
+    "test:all": "bun scripts/test.ts all",
     "test:scenario": "bun scripts/test.ts scenario",
     "test:live": "bun scripts/test.ts live"
   },

@@ -585,6 +585,7 @@ test("guard snapshot distinguishes absent committed paths from revision errors",
   });
 });
 
+// spawns the guard; Bun's 5 s default is not part of the behaviour under test
 test("guard public CLI accepts a tracked tree and fails with a numeric exit for a bad tree", async () => {
   await repository({}, (root) => {
     const run = () =>
@@ -605,4 +606,4 @@ test("guard public CLI accepts a tracked tree and fails with a numeric exit for 
     expect(bad.exitCode).toBe(1);
     expect(bad.stderr.toString()).toContain("guard 4:");
   });
-});
+}, 30_000);
