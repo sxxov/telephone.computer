@@ -17,8 +17,13 @@ declare function read(value: r<RecordValue>): void;
 declare function shallow(value: re<RecordValue>): void;
 declare function write(value: wr<RecordValue>): void;
 declare function nullable(value?: r<RecordValue> | null): void;
+declare function nullableUnion(value: r<{ kind: "first"; value: number } | { kind: "second"; nested: { value: number } }> | null): void;
 declare function union(value: r<RecordValue> | wr<number[]> | string): void;
-declare function intersection(value: r<RecordValue> & wr<{ extra: number }>): void;
+declare function wholeUnion(value: wr<RecordValue | number[] | string>): void;
+declare function writtenArray(value: wr<number[]>): void;
+// shallow per Tielot; use r<…> when elements must not be written
+declare function shallowArray(value: readonly RecordValue[]): void;
+declare function intersection(value: wr<r<RecordValue> & { extra: number }>): void;
 declare function alias(value: Input<RecordValue>): void;
 declare function nestedAlias(value: Identity<Identity<Input<RecordValue>>>): void;
 declare function defaultAlias(value: DefaultInput): void;

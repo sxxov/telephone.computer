@@ -32,7 +32,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function validateOpenAIEmbeddingResponse(
-  value: re<unknown>,
+  value: unknown,
 ): EmbeddingValidation {
   if (!isRecord(value) || value.object !== "list" || value.model !== MODEL) {
     return { kind: "invalid_response" };

@@ -299,12 +299,21 @@ test("shape ratchets leave safety active and legacy disables only the new layers
       expect(resolved.rules["@typescript-eslint/no-floating-promises"][0]).toBe(
         2,
       );
-      expect(resolved.rules["telephone/require-parameter-mutability"][0]).toBe(
-        2,
-      );
+      expect(
+        resolved.rules["@typescript-eslint/prefer-readonly-parameter-types"][0],
+      ).toBe(2);
     }
     if (!ratchet.safety["no-restricted-syntax"].includes(path))
       expect(resolved.rules["no-restricted-syntax"][0]).toBe(2);
+    if (/\.tsx?$/.test(path)) {
+      expect(
+        resolved.rules["no-restricted-syntax"].some(
+          (option) =>
+            typeof option === "object" &&
+            option.selector?.includes("TSTypeAliasDeclaration"),
+        ),
+      ).toBe(true);
+    }
   }
   const legacy = await configured.calculateConfigForFile(
     resolve(root, "legacy/tests/example.unit.test.ts"),
@@ -314,7 +323,9 @@ test("shape ratchets leave safety active and legacy disables only the new layers
     legacy.rules["@typescript-eslint/no-floating-promises"],
   ).toBeUndefined();
   expect(legacy.rules["max-lines"]).toBeUndefined();
-  expect(legacy.rules["telephone/require-parameter-mutability"][0]).toBe(2);
+  expect(
+    legacy.rules["@typescript-eslint/prefer-readonly-parameter-types"][0],
+  ).toBe(2);
 });
 
 test("all typed safety rules and inline-config prevention are active on ordinary TypeScript", async () => {
@@ -329,4 +340,26 @@ test("all typed safety rules and inline-config prevention are active on ordinary
     "switch-exhaustiveness-check",
   ])
     expect(resolved.rules[`@typescript-eslint/${name}`][0]).toBe(2);
+});
+
+test("allowlisted declaration names are banned only in nonlegacy TypeScript outside the canonical declarations", async () => {
+  for (const [path, expected] of [
+    ["packages/platform/src/retry.ts", true],
+    ["apps/api/src/routes/example.ts", true],
+    ["apps/api/src/adapters/example.ts", true],
+    ["apps/api/src/schedulers/example.ts", true],
+    ["types/mutability.d.ts", false],
+    ["tooling/example.mjs", false],
+    ["legacy/tests/example.unit.test.ts", false],
+  ]) {
+    const resolved = await configured.calculateConfigForFile(
+      resolve(root, path),
+    );
+    const hasBan = (resolved.rules["no-restricted-syntax"] ?? []).some(
+      (option) =>
+        typeof option === "object" &&
+        option.selector?.includes("TSTypeAliasDeclaration"),
+    );
+    expect(hasBan).toBe(expected);
+  }
 });

@@ -908,7 +908,7 @@ test("decoder splits provisional, qualified and unresolved day bases and byte ch
 
   const largeBody = encodedObservationsBody(
     chat,
-    Array.from({ length: 12 }, (_: r<unknown>, index: r<number>) =>
+    Array.from({ length: 12 }, (_, index) =>
       message(index, "x".repeat(24_000)),
     ),
   );

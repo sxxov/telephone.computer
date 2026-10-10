@@ -778,7 +778,7 @@ async function runCoordinator(sessionId: string): Promise<void> {
         resolve: r<() => void>,
         reject: r<(reason?: re<unknown>) => void>,
       ) => {
-        process.stdout.write(bytes, (error: re<Error | null | undefined>) => {
+        process.stdout.write(bytes, (error) => {
           if (error !== undefined && error !== null) reject(error);
           else resolve();
         });

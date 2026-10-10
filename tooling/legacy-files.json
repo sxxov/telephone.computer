@@ -22,8 +22,7 @@
     "tests/contracts/observed-work.unit.test.ts",
     "tests/messenger/connector-context.unit.test.ts",
     "tests/messenger/context-responder.unit.test.ts",
-    "tests/messenger/observed-work.unit.test.ts",
-    "tooling/eslint/require-parameter-mutability.mjs"
+    "tests/messenger/observed-work.unit.test.ts"
   ],
   "safety": {
     "no-restricted-syntax": [

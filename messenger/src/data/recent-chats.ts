@@ -164,8 +164,8 @@ function compareSequences(left: r<string>, right: r<string>): number {
 }
 
 function compareObservedAt(
-  left: re<string | undefined>,
-  right: re<string | undefined>,
+  left: string | undefined,
+  right: string | undefined,
 ): number {
   if (left === undefined) return right === undefined ? 0 : 1;
   if (right === undefined) return -1;

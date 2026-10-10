@@ -127,7 +127,7 @@ async function freePort(): Promise<number> {
   const port = address.port;
   await new Promise<void>(
     (resolveClose: r<() => void>, reject: r<(reason?: unknown) => void>) =>
-      server.close((error: re<Error | undefined> = undefined) =>
+      server.close((error = undefined) =>
         error ? reject(error) : resolveClose(),
       ),
   );

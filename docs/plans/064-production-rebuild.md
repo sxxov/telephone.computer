@@ -24,7 +24,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-05  | Contracts consumed from source; `parseResponse`              | P0-01                             | haiku      | done    | 0e268bb |
 | P0-06  | `packages/platform`: logger, errors, deadline, retry, digest | P0-01                             | haiku      | done    | 69b1869 |
 | P0-07  | Lint preset, size limits, import bans, ratchet list          | P0-04, P0-05, P0-06               | orch       | done    | f558b70 |
-| P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | todo    |         |
+| P0-08  | Mutability parity with Tielot                                | P0-07                             | orch       | doing   |         |
 | P0-09  | `telephone/wr-must-write` rule                               | P0-08                             | haiku      | todo    |         |
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | todo    |         |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | todo    |         |
@@ -313,7 +313,7 @@ Why: `wr`/`re` must carry meaning (C100, AP-16). Reference: `~/Documents/project
 
 Steps:
 
-1. In `types/mutability.d.ts`, keep `r` and `wr` as they are. Make `re<T> = Readonly<T> & Mark` so the alias survives for the lint allowlist. Add:
+1. In `types/mutability.d.ts`, keep `r` and `wr` as they are. Make `Mark`'s phantom key `readonly`. This deviates from Tielot so that `r<Union>` stays readonly after TypeScript distributes the intersection and drops the alias (probe in 20261010T130759Z-P0-08). Make `re<T> = Readonly<T> & Mark` so the alias survives for the lint allowlist. Add:
    ```ts
    namespace wr {
      type unsafe<T> = T extends r<infer U> ? U : WritableDeep<T>;
@@ -325,9 +325,11 @@ Steps:
      - `"r"`, `"re"`, `"wr"`
      - lib `ReadonlySet`, `ReadonlyMap`, `ReadonlyArray`, `AbortSignal`, `Request`, `Response`, `Headers`, `URL`, `WebSocket`
      - package `kysely`: `Kysely`, `Transaction`
-     - package `@libsql/client`: `Client`
+     - package `@libsql/core`: `Client` (`@libsql/client` re-exports it from `@libsql/core`)
      - package `bun`: `ServerWebSocket`
      - package `arktype`: `Type` (ArkType schemas are immutable handles; see P0-05)
+
+   `prefer-readonly-parameter-types` matches type-alias allow entries by name before checking their package (typescript-eslint 8.70.1). Derive the allow-entry names into a `no-restricted-syntax` ban on local type aliases and interfaces with those names (except `types/mutability.d.ts`), so provenance holds.
 
    Later cards add handles only by name (Phase 1 rules).
    - `checkParameterProperties: true`
@@ -336,14 +338,15 @@ Steps:
 
    Apply it to all TypeScript, including `legacy/**`. If `legacy/**` produces more than 30 violations, disable it for `legacy/**` only and report the count.
 
-3. Delete `tooling/eslint/require-parameter-mutability.mjs`. Rewrite `tests/lint` so it proves:
+3. Delete `tooling/eslint/require-parameter-mutability.mjs`. Remove `tooling/eslint/require-parameter-mutability.mjs` from `tooling/legacy-files.json`; make no other ratchet changes. Rewrite `tests/lint` so it proves:
    - a mutable object parameter without a wrapper fails lint
    - `r<T>` mutation fails typecheck
    - `wr<T>` passes
+   - union intent per member and as a whole both pass; a member without intent fails; an intersection with a written part passes only when wrapped whole in `wr` (`r<A> & wr<B>` fails); `readonly T[]` passes shallowly as in Tielot; `wr.unsafe` keeps declared-readonly fields (expected compiler rejection) and unlocks `r`-added readonly
    - an inferred callback parameter is not flagged
    - `wr.unsafe` compiles
    - allowlisted handles pass
-4. Move `legacy/tests/toolchain/ownership.*` to `tests/lint/` if it still illustrates caller-owned output; otherwise delete it.
+4. Move `ownership.*` and `allocation.bench.ts`, which imports them, to `tests/lint/`.
 
 Acceptance: `bun run lint`, `bun run typecheck` and `bun test tests/lint` pass.
 

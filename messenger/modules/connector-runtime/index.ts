@@ -3,7 +3,7 @@ import { requireNativeModule } from "expo";
 interface ConnectorRuntimeNative {
   addListener(
     event: "onLocalChange",
-    listener: wr<(change: r<unknown>) => void>,
+    listener: wr<(change: unknown) => void>,
   ): { remove(): void };
   version(): string;
   open(network: string): Promise<string>;

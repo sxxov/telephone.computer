@@ -14,6 +14,9 @@ const files = [
 ];
 const validFiles = files.filter((file) => file.includes("/valid/"));
 const invalidFiles = files.filter((file) => file.includes("/invalid/"));
+const readonlyRule = "@typescript-eslint/prefer-readonly-parameter-types";
+const collisionMessage =
+  "Do not declare a local type named like an allowlisted handle: prefer-readonly-parameter-types matches allowlist entries by alias name, so this would bypass the readonly check.";
 const eslint = new ESLint({ cwd: root });
 const fixtureLint = new ESLint({
   cwd: root,
@@ -26,8 +29,8 @@ beforeAll(async () => {
   invalidResults = await fixtureLint.lintFiles(invalidFiles);
 });
 
-describe("canonical parameter intent", () => {
-  test("valid declarations and root-selected fixtures pass configured ESLint", async () => {
+describe("readonly parameter ownership", () => {
+  test("readonly wrappers, inferred callbacks, and genuine handles pass configured ESLint", async () => {
     const results = await eslint.lintFiles([
       "types/mutability.d.ts",
       ...validFiles,
@@ -41,8 +44,18 @@ describe("canonical parameter intent", () => {
       const expected = readFileSync(file, "utf8")
         .split("\n")
         .flatMap((line, index) => {
-          const marker = line.match(/\/\/ expect-(intent|any)$/);
-          return marker ? [{ line: index + 1, messageId: marker[1] }] : [];
+          const marker = line.match(/\/\/ expect-(readonly|handle-name)$/);
+          return marker
+            ? [
+                {
+                  line: index + 1,
+                  ruleId:
+                    marker[1] === "readonly"
+                      ? readonlyRule
+                      : "no-restricted-syntax",
+                },
+              ]
+            : [];
         });
       expect(expected.length).toBeGreaterThan(0);
       const result = invalidResults.find((result) => result.filePath === file);
@@ -50,11 +63,13 @@ describe("canonical parameter intent", () => {
       expect(
         result.messages.map((message) => ({
           line: message.line,
-          messageId: message.messageId,
+          ruleId: message.ruleId,
         })),
       ).toEqual(expected);
       for (const message of result.messages) {
-        expect(message.ruleId).toBe("telephone/require-parameter-mutability");
+        if (message.ruleId === "no-restricted-syntax")
+          expect(message.message).toBe(collisionMessage);
+        else expect(message.messageId).toBe("shouldBeReadonly");
         expect(message.severity).toBe(2);
         expect(message.fix).toBeUndefined();
         expect(message.suggestions).toBeUndefined();
@@ -62,7 +77,7 @@ describe("canonical parameter intent", () => {
     });
   }
 
-  test("compiler checks deep/shallow writes and preserves existing readonly properties", () => {
+  test("compiler enforces r/re/wr writes and compiles explicit wr.unsafe mutations", () => {
     const path = resolve(fixtures, "tsconfig.json");
     const parsed = ts.getParsedCommandLineOfConfigFile(
       path,
@@ -88,7 +103,7 @@ describe("canonical parameter intent", () => {
           ? [{ file: expectedFile, line: index + 2, code: Number(marker[1]) }]
           : [];
       });
-    expect(expected.length).toBe(5);
+    expect(expected.length).toBe(7);
     expect(
       diagnostics.map((diagnostic) => ({
         file: diagnostic.file?.fileName,
@@ -102,10 +117,15 @@ describe("canonical parameter intent", () => {
     ).toEqual(expected);
   });
 
-  test("real Bun ESLint CLI returns zero for valid files and nonzero for missing intent", () => {
+  test("real Bun ESLint CLI accepts genuine handles and rejects mutable parameters and name collisions", () => {
     const cli = resolve(root, "node_modules/eslint/bin/eslint.js");
     const valid = Bun.spawnSync(
-      [process.execPath, cli, "tests/lint/fixtures/valid/signatures.ts"],
+      [
+        process.execPath,
+        cli,
+        "tests/lint/fixtures/valid/signatures.ts",
+        "tests/lint/fixtures/valid/handles.ts",
+      ],
       { cwd: root },
     );
     expect(valid.exitCode).toBe(0);
@@ -133,7 +153,8 @@ describe("canonical parameter intent", () => {
       expect(
         result.messages.every(
           (message) =>
-            message.ruleId === "telephone/require-parameter-mutability",
+            message.ruleId === readonlyRule ||
+            message.ruleId === "no-restricted-syntax",
         ),
       ).toBe(true);
     } finally {

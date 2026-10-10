@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
-import parameterMutability from "./tooling/eslint/require-parameter-mutability.mjs";
 
 const ratchet = JSON.parse(
   readFileSync(new URL("./tooling/legacy-files.json", import.meta.url), "utf8"),
@@ -9,6 +8,48 @@ const codeFiles = ["**/*.{js,mjs,ts,tsx}"];
 const typedFiles = ["**/*.{ts,tsx}"];
 const testFiles = ["**/*.{unit,db,e2e,scenario,live}.test.{js,mjs,ts,tsx}"];
 const appFiles = ["apps/**/*.{js,mjs,ts,tsx}"];
+const readonlyAllow = [
+  "r",
+  "re",
+  "wr",
+  {
+    from: "lib",
+    name: [
+      "ReadonlySet",
+      "ReadonlyMap",
+      "ReadonlyArray",
+      "AbortSignal",
+      "Request",
+      "Response",
+      "Headers",
+      "URL",
+      "WebSocket",
+    ],
+  },
+  { from: "package", package: "kysely", name: ["Kysely", "Transaction"] },
+  { from: "package", package: "@libsql/core", name: "Client" },
+  { from: "package", package: "bun", name: "ServerWebSocket" },
+  { from: "package", package: "arktype", name: "Type" },
+];
+const readonlyNames = [
+  ...new Set(
+    readonlyAllow.flatMap((entry) =>
+      typeof entry === "string"
+        ? [entry]
+        : typeof entry.name === "string"
+          ? [entry.name]
+          : entry.name,
+    ),
+  ),
+]
+  .sort()
+  .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const localHandleName = {
+  selector: `TSTypeAliasDeclaration[id.name=/^(${readonlyNames})$/], TSInterfaceDeclaration[id.name=/^(${readonlyNames})$/]`,
+  message:
+    "Do not declare a local type named like an allowlisted handle: prefer-readonly-parameter-types matches allowlist entries by alias name, so this would bypass the readonly check.",
+};
 const commonSyntax = [
   {
     selector: "CatchClause:not([param])",
@@ -58,6 +99,38 @@ function safety(ruleId, options, files = codeFiles, ignores = []) {
   };
 }
 
+const syntaxLayers = [
+  safety("no-restricted-syntax", ["error", ...commonSyntax]),
+  safety("no-restricted-syntax", ["error", ...outsidePlatform], codeFiles, [
+    "packages/platform/**",
+  ]),
+  safety("no-restricted-syntax", ["error", ...ordinarySyntax], codeFiles, [
+    "packages/platform/**",
+    "scripts/**",
+  ]),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, fetchCall],
+    ["packages/{memory,suggest}/**/*.{js,mjs,ts,tsx}"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, timer, fetchCall],
+    appFiles,
+    ["apps/*/src/adapters/**", "apps/*/src/schedulers/**"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, timer],
+    ["apps/*/src/adapters/**/*.{js,mjs,ts,tsx}"],
+  ),
+  safety(
+    "no-restricted-syntax",
+    ["error", ...ordinarySyntax, fetchCall],
+    ["apps/*/src/schedulers/**/*.{js,mjs,ts,tsx}"],
+  ),
+];
+
 export default [
   {
     ignores: [
@@ -89,11 +162,18 @@ export default [
     linterOptions: { noInlineConfig: true },
     plugins: {
       "@typescript-eslint": tseslint.plugin,
-      telephone: {
-        rules: { "require-parameter-mutability": parameterMutability },
-      },
     },
-    rules: { "telephone/require-parameter-mutability": "error" },
+    rules: {
+      "@typescript-eslint/prefer-readonly-parameter-types": [
+        "error",
+        {
+          allow: readonlyAllow,
+          checkParameterProperties: true,
+          ignoreInferredTypes: true,
+          treatMethodsAsReadonly: true,
+        },
+      ],
+    },
   },
   ...[
     "no-floating-promises",
@@ -101,35 +181,26 @@ export default [
     "only-throw-error",
     "switch-exhaustiveness-check",
   ].map((name) => safety(`@typescript-eslint/${name}`, "error", typedFiles)),
-  safety("no-restricted-syntax", ["error", ...commonSyntax]),
-  safety("no-restricted-syntax", ["error", ...outsidePlatform], codeFiles, [
-    "packages/platform/**",
+  {
+    files: typedFiles,
+    ignores: ["legacy/**", "types/mutability.d.ts"],
+    rules: { "no-restricted-syntax": ["error", localHandleName] },
+  },
+  ...syntaxLayers.flatMap((layer) => [
+    layer,
+    {
+      ...layer,
+      files: layer.files.map((pattern) => [pattern, ...typedFiles]),
+      ignores: [...layer.ignores, "types/mutability.d.ts"],
+      rules: {
+        "no-restricted-syntax": [
+          "error",
+          ...layer.rules["no-restricted-syntax"].slice(1),
+          localHandleName,
+        ],
+      },
+    },
   ]),
-  safety("no-restricted-syntax", ["error", ...ordinarySyntax], codeFiles, [
-    "packages/platform/**",
-    "scripts/**",
-  ]),
-  safety(
-    "no-restricted-syntax",
-    ["error", ...ordinarySyntax, fetchCall],
-    ["packages/{memory,suggest}/**/*.{js,mjs,ts,tsx}"],
-  ),
-  safety(
-    "no-restricted-syntax",
-    ["error", ...ordinarySyntax, timer, fetchCall],
-    appFiles,
-    ["apps/*/src/adapters/**", "apps/*/src/schedulers/**"],
-  ),
-  safety(
-    "no-restricted-syntax",
-    ["error", ...ordinarySyntax, timer],
-    ["apps/*/src/adapters/**/*.{js,mjs,ts,tsx}"],
-  ),
-  safety(
-    "no-restricted-syntax",
-    ["error", ...ordinarySyntax, fetchCall],
-    ["apps/*/src/schedulers/**/*.{js,mjs,ts,tsx}"],
-  ),
   safety("no-restricted-imports", [
     "error",
     { patterns: [{ group: importGroups, caseSensitive: true }] },

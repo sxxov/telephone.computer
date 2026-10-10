@@ -73,7 +73,7 @@ for (let iteration = 0; iteration < MEASURED_ITERATIONS; iteration++) {
 const freshElapsedMs = performance.now() - freshStart;
 const freshHeapAfter = process.memoryUsage().heapUsed;
 
-console.log(
+process.stdout.write(
   JSON.stringify({
     runtime: `Bun ${Bun.version} / JavaScriptCore`,
     platform: `${process.platform} ${process.arch}`,
@@ -101,5 +101,5 @@ console.log(
     consumed,
     limitation:
       "Single-process microbenchmark on synthetic data; timing and heap deltas are not production performance evidence.",
-  }),
+  }) + "\n",
 );

@@ -61,7 +61,7 @@ export function subscribeConnectorChanges(
   changed: wr<() => void>,
 ): { remove(): void } {
   const handle = { ...LocalConnection.assert(connection) };
-  return ConnectorRuntime.addListener("onLocalChange", (change: r<unknown>) => {
+  return ConnectorRuntime.addListener("onLocalChange", (change) => {
     try {
       const event = LocalConnectorChange.assert(change);
       if (

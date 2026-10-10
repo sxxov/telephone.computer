@@ -95,11 +95,11 @@ interface JsonObject {
   [key: string]: JsonValue;
 }
 
-function sha256(value: re<string | Uint8Array>): string {
+function sha256(value: string | r<Uint8Array>): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function canonical(value: re<unknown>): string {
+function canonical(value: unknown): string {
   if (Array.isArray(value))
     return `[${value.map((entry: r<unknown>) => (entry === null || entry === undefined ? "null" : canonical(entry))).join(",")}]`;
   if (value !== null && typeof value === "object") {
@@ -115,7 +115,7 @@ function canonical(value: re<unknown>): string {
   return JSON.stringify(value) ?? "null";
 }
 
-export function plannedLocalEvidenceSha256(projection: re<unknown>): string {
+export function plannedLocalEvidenceSha256(projection: unknown): string {
   return sha256(canonical(projection));
 }
 

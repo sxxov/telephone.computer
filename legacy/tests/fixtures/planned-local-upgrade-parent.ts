@@ -497,7 +497,7 @@ function runParent(sessionId: string): void {
       ) => {
         process.stdout.write(
           bytes,
-          (error: re<Error | null | undefined> = undefined) => {
+          (error = undefined) => {
             if (error !== undefined && error !== null) rejectWrite(error);
             else resolveWrite();
           },
