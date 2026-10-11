@@ -33,7 +33,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-00 | Workspace layout and naming (C113) | P0-12 | orch | done | cb51681 |
-| P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | doing | |
+| P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | done | bb04e1e |
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
