@@ -232,4 +232,8 @@ export interface ControlSchema {
     pending_seq: number;
     since: number;
   };
+  job_lease_guards: {
+    job_id: string;
+    valid: 1;
+  };
 }

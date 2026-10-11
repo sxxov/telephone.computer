@@ -33,6 +33,7 @@
   "devDependencies": {
     "@telephone/api": "workspace:*",
     "@telephone/control-db": "workspace:*",
+    "@telephone/jobs": "workspace:*",
     "@libsql/client": "0.15.14",
     "@telephone/contracts": "workspace:*",
     "@telephone/platform": "workspace:*",

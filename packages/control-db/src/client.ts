@@ -2,7 +2,12 @@ import { createClient, type Client, type InStatement } from "@libsql/client";
 import { AppError, errorFields } from "@telephone/platform/errors";
 import type { createLogger } from "@telephone/platform/logger";
 import { writeWithRecovery } from "@telephone/platform/sqlite";
-import { Kysely, type Compilable, type RawBuilder } from "kysely";
+import {
+  Kysely,
+  type Compilable,
+  type CompiledQuery,
+  type RawBuilder,
+} from "kysely";
 import { ControlDbDialect } from "./dialect";
 import { CONTROL_DB_BUSY_TIMEOUT_MS } from "./limits";
 import type { ControlSchema } from "./schema";
@@ -13,13 +18,25 @@ type ControlDbOptions = {
   busyTimeoutMs?: number;
   logger: ReturnType<typeof createLogger>;
 };
-type ControlQuery = Compilable | RawBuilder<unknown>;
+type ControlQuery = Compilable | RawBuilder<unknown> | CompiledQuery<unknown>;
 type WriteRetryOptions = Omit<
   Parameters<typeof writeWithRecovery>[1],
   "recover" | "signal"
 >;
 
-class ControlDb {
+export interface ControlDb {
+  readonly db: Kysely<ControlSchema>;
+  run(query: r<ControlQuery>): ReturnType<Client["execute"]>;
+  batch(queries: r<readonly ControlQuery[]>): ReturnType<Client["batch"]>;
+  withWriteRetry<T>(
+    fn: r<() => Promise<T>>,
+    signal: AbortSignal,
+    options?: r<WriteRetryOptions>,
+  ): Promise<T>;
+  close(): Promise<void>;
+}
+
+class ControlDbClient implements ControlDb {
   #client: Client;
   #db: Kysely<ControlSchema>;
   readonly #options: r<ControlDbOptions>;
@@ -41,7 +58,7 @@ class ControlDb {
     const busyTimeout = options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
     if (!Number.isSafeInteger(busyTimeout) || busyTimeout < 0)
       throw new RangeError("Busy timeout must be a nonnegative safe integer");
-    const control = new ControlDb(options);
+    const control = new ControlDbClient(options);
     try {
       await control.#configure();
       return control;
@@ -78,6 +95,7 @@ class ControlDb {
   }
 
   #compile(query: r<ControlQuery>) {
+    if ("sql" in query) return query;
     return "isRawBuilder" in query ? query.compile(this.db) : query.compile();
   }
 
@@ -127,4 +145,4 @@ class ControlDb {
   }
 }
 
-export const openControlDb = ControlDb.open;
+export const openControlDb = ControlDbClient.open;

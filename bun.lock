@@ -9,6 +9,7 @@
         "@telephone/api": "workspace:*",
         "@telephone/contracts": "workspace:*",
         "@telephone/control-db": "workspace:*",
+        "@telephone/jobs": "workspace:*",
         "@telephone/platform": "workspace:*",
         "@types/bun": "1.4.2",
         "@types/node": "26.6.3",
@@ -30,6 +31,7 @@
       "dependencies": {
         "@telephone/contracts": "workspace:*",
         "@telephone/control-db": "workspace:*",
+        "@telephone/jobs": "workspace:*",
         "@telephone/platform": "workspace:*",
         "arktype": "2.2.5",
         "hono": "4.13.13",
@@ -116,6 +118,15 @@
         "@telephone/platform": "workspace:*",
         "kysely": "0.28.17",
         "kysely-libsql": "0.7.1",
+      },
+    },
+    "packages/jobs": {
+      "name": "@telephone/jobs",
+      "dependencies": {
+        "@telephone/contracts": "workspace:*",
+        "@telephone/control-db": "workspace:*",
+        "@telephone/platform": "workspace:*",
+        "arktype": "2.2.5",
       },
     },
     "packages/platform": {
@@ -551,6 +562,8 @@
     "@telephone/contracts": ["@telephone/contracts@workspace:packages/contracts"],
 
     "@telephone/control-db": ["@telephone/control-db@workspace:packages/control-db"],
+
+    "@telephone/jobs": ["@telephone/jobs@workspace:packages/jobs"],
 
     "@telephone/legacy-control": ["@telephone/legacy-control@workspace:legacy/packages/control"],
 

@@ -6,7 +6,8 @@
     "./client": "./src/client.ts",
     "./schema": "./src/schema.ts",
     "./migrate": "./src/migrate.ts",
-    "./limits": "./src/limits.ts"
+    "./limits": "./src/limits.ts",
+    "./queries/jobs": "./src/queries/jobs.ts"
   },
   "dependencies": {
     "@libsql/client": "0.15.14",

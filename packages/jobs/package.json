@@ -1,0 +1,16 @@
+{
+  "name": "@telephone/jobs",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./lifecycle": "./src/lifecycle.ts",
+    "./kinds": "./src/kinds.ts",
+    "./capability": "./src/capability.ts"
+  },
+  "dependencies": {
+    "@telephone/contracts": "workspace:*",
+    "@telephone/control-db": "workspace:*",
+    "@telephone/platform": "workspace:*",
+    "arktype": "2.2.5"
+  }
+}

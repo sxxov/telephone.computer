@@ -40,7 +40,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | todo    |         |
 | P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | todo    |         |
 | P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | todo    |         |
-| P1-07  | `packages/jobs`, capabilities, control-job runner            | P1-02                             | orch       | todo    |         |
+| P1-07  | `packages/jobs`, capabilities, control-job runner            | P1-02                             | orch       | doing   |         |
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | todo    |         |
 | P1-09  | `packages/llm` gateway                                       | P0-12                             | orch       | todo    |         |
 | P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
@@ -804,11 +804,11 @@ Commit: `Provision tenant databases through jobs`
 
 ### P1-07 `packages/jobs`
 
-Files: `packages/jobs/{package.json,src/{lifecycle.ts,kinds.ts,capability.ts}}`, `packages/control-db/src/queries/jobs.ts`, `apps/api/src/{limits.ts,schedulers/{control-jobs,reaper}.ts}`.
+Files: `packages/jobs/{package.json,src/{lifecycle.ts,kinds.ts,capability.ts}}`, `packages/control-db/src/queries/jobs.ts`, `apps/api/src/{limits.ts,schedulers/{control-jobs,reaper}.ts}`, `packages/control-db/src/migrations/0002-job-lease-guard.ts`, `packages/contracts/src/primitives.ts`.
 
 Steps:
 
-1. Lifecycle, with every write through `withWriteRetry`:
+1. Lifecycle, with every write through `withWriteRetry`. Handles (`ControlDb`, ArkType `Type`, `Clock`) are separate unwrapped parameters; the kind registry is a `ReadonlyMap`; plain data is `r<…>` (20261011T101037Z). Genuine handle declarations are listed as (file, name) exemptions from the P0-08 collision ban (20261011T101900Z):
 
    | Call                                                                  | Behaviour                                                                                                                                                              | Results                                                            |
    | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -822,12 +822,14 @@ Steps:
    | `release({ jobId, owner, leaseGeneration, retryAfterMs })`            | requeues without counting an attempt, for failures outside the job (for example a tenant DB that is unreachable at claim)                                              | `ok`, `lost`                                                       |
    | `reap(now)`                                                           | requeues expired leases; each counts as a failed attempt                                                                                                               | —                                                                  |
 
+Checkpoint, complete, fail and heartbeat batches start with the `job_lease_guards` guard insert (migration 0002) and end by deleting it; the guard CHECK aborts lost leases before caller effects (20261011T092903Z).
+
 2. `kinds.ts`, the kind registry. Each kind declares:
    - its class (target §3)
    - a content-free ArkType payload schema
    - `max_attempts` and lease length
 
-   **Control kinds:** `send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`. **Worker kinds:** `window`, `history`, `source_change`, `suggest`, `refine`; their handlers arrive in Phases 2–3.
+   **Control kinds:** `send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`, `source_delete`, `embed_backfill`. **Worker kinds:** `window`, `history`, `source_change`, `suggest`, `refine`; their handlers arrive in Phases 2–3. Chat keys are `ChatKey` digests; source ids and revisions reuse `OpaqueId`; history payloads reference `history_run_windows` by range (20261011T093350Z).
 
 3. **Capability tokens:** an HMAC over (job id, machine id, expiry), minted when the machine manager assigns the job (P2-01). Every worker call carries the capability plus the lease generation from `claimById`. Port the HMAC and timing-safe comparison from `legacy/packages/control/src/ingest-worker-credentials.ts`.
 4. **Schedulers in `apps/api/src/schedulers/`:**
@@ -1230,7 +1232,7 @@ Files: `apps/api/src/routes/history.ts`, `packages/jobs/src/assignment-order.ts`
 
 Steps:
 
-1. **Start a run:** `POST /v2/chats/{chatKey}/history-runs` takes a device-planned run of window descriptors (M3), creates a `history_runs` row (from the P1-02 baseline), and splits the windows into `history` jobs of at most a 10-minute or token budget each (target §4.4).
+1. **Start a run:** `POST /v2/chats/{chatKey}/history-runs` takes a device-planned run of window descriptors (M3), creates a `history_runs` row (from the P1-02 baseline), and splits the windows into `history` jobs of at most a 10-minute or token budget each (target §4.4). Store the run's window descriptors in `history_run_windows` (migration in P2-08); each `history` job covers at most 64 consecutive windows by index range.
 2. **Assignment order:** this is the order the machine manager uses.
    - **By kind:** priority `window` < `refine` < `suggest` < `source_change` < `history`.
    - **Across tenants:** within `history`, round-robin by the tenant with the fewest running worker jobs, capped at `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`.

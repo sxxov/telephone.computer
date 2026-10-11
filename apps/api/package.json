@@ -5,11 +5,13 @@
   "exports": {
     "./app": "./src/app.ts",
     "./env": "./src/env.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./schedulers/*": "./src/schedulers/*.ts"
   },
   "dependencies": {
     "@telephone/control-db": "workspace:*",
     "@telephone/contracts": "workspace:*",
+    "@telephone/jobs": "workspace:*",
     "@telephone/platform": "workspace:*",
     "arktype": "2.2.5",
     "hono": "4.13.13",

@@ -1,15 +1,19 @@
+import { migrateControlDb } from "@telephone/control-db/migrate";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { spawnApi } from "../support/api-process";
 import { makeControlDbFile } from "../support/control-db-file";
+import { makeControlDb } from "../support/control-db-fixture";
 
 test("actual API main starts both listeners and exits successfully on SIGTERM", async () => {
-  const file = await makeControlDbFile();
-  const process = spawnApi(
-    fileURLToPath(new URL("../../apps/api/src/main.ts", import.meta.url)),
-    file.url,
-  );
+  const fixture = await makeControlDb();
+  let process: ReturnType<typeof spawnApi> | undefined;
   try {
+    await migrateControlDb(fixture.control.db);
+    process = spawnApi(
+      fileURLToPath(new URL("../../apps/api/src/main.ts", import.meta.url)),
+      fixture.url,
+    );
     const ports = await process.ports;
     expect(ports.public).toBeGreaterThan(0);
     expect(ports.private).toBeGreaterThan(0);
@@ -29,11 +33,11 @@ test("actual API main starts both listeners and exits successfully on SIGTERM", 
     process.child.kill("SIGTERM");
     expect(await process.exited).toEqual({ code: 0, stderr: "" });
   } finally {
-    if (process.child.exitCode === null) process.child.kill("SIGKILL");
+    if (process?.child.exitCode === null) process.child.kill("SIGKILL");
     try {
-      await process.exited;
+      await process?.exited;
     } finally {
-      await file.cleanup();
+      await fixture.cleanup();
     }
   }
 });

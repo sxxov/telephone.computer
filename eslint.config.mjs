@@ -32,6 +32,14 @@ const readonlyAllow = [
   { from: "package", package: "bun", name: "ServerWebSocket" },
   { from: "package", package: "arktype", name: "Type" },
   { from: "package", package: "hono", name: ["Context", "Next"] },
+  {
+    from: "file",
+    path: "packages/control-db/src/client.ts",
+    name: "ControlDb",
+  },
+];
+const genuineHandleDeclarations = [
+  { file: "packages/control-db/src/client.ts", name: "ControlDb" },
 ];
 const readonlyNames = [
   ...new Set(
@@ -99,6 +107,41 @@ function safety(ruleId, options, files = codeFiles, ignores = []) {
     ignores: ["legacy/**", ...(ratchet.safety[ruleId] ?? []), ...ignores],
     rules: { [ruleId]: options },
   };
+}
+
+function handleCollisionLayers(layer) {
+  const files = [...new Set(genuineHandleDeclarations.map(({ file }) => file))];
+  const syntax = layer.rules["no-restricted-syntax"].slice(1);
+  return [
+    {
+      ...layer,
+      ignores: [...layer.ignores, ...files],
+      rules: { "no-restricted-syntax": ["error", ...syntax, localHandleName] },
+    },
+    ...files.map((file) => {
+      const exclusions = genuineHandleDeclarations
+        .filter((declaration) => declaration.file === file)
+        .map(({ name }) => `:not([id.name="${name}"])`)
+        .join("");
+      return {
+        ...layer,
+        files: layer.files.map((pattern) => [
+          ...(Array.isArray(pattern) ? pattern : [pattern]),
+          file,
+        ]),
+        rules: {
+          "no-restricted-syntax": [
+            "error",
+            ...syntax,
+            {
+              ...localHandleName,
+              selector: `TSTypeAliasDeclaration[id.name=/^(${readonlyNames})$/]${exclusions}, TSInterfaceDeclaration[id.name=/^(${readonlyNames})$/]${exclusions}`,
+            },
+          ],
+        },
+      };
+    }),
+  ];
 }
 
 const syntaxLayers = [
@@ -189,25 +232,18 @@ export default [
     "only-throw-error",
     "switch-exhaustiveness-check",
   ].map((name) => safety(`@typescript-eslint/${name}`, "error", typedFiles)),
-  {
+  ...handleCollisionLayers({
     files: typedFiles,
     ignores: ["legacy/**", "types/mutability.d.ts"],
-    rules: { "no-restricted-syntax": ["error", localHandleName] },
-  },
+    rules: { "no-restricted-syntax": ["error"] },
+  }),
   ...syntaxLayers.flatMap((layer) => [
     layer,
-    {
+    ...handleCollisionLayers({
       ...layer,
       files: layer.files.map((pattern) => [pattern, ...typedFiles]),
       ignores: [...layer.ignores, "types/mutability.d.ts"],
-      rules: {
-        "no-restricted-syntax": [
-          "error",
-          ...layer.rules["no-restricted-syntax"].slice(1),
-          localHandleName,
-        ],
-      },
-    },
+    }),
   ]),
   safety("no-restricted-imports", [
     "error",
