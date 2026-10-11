@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-08 blocked awaiting scope clarification — 2026-10-12
+
+- **Blocker:** the card requires a durable authenticated session/device binding, but the current session schema has no binding field or table. No P1-08 source code was written; the extra migration/schema/middleware scope, paid-chat acquisition/renewal eligibility and deterministic 30,000-ms race acceptance were asked in `20261011T220036Z-P1-08.md` at 22:00:36 UTC, with no reply confirmed at 22:30:47 UTC. Agents.md §2.4/§10 requires recording the blocker and ending this run.
+- **Options and action:** A adds nullable session `device_id`; B adds a binding table; C corrects the card. The queued question also asks whether refresh may replace a session binding and how a revoked installation responds. The orchestrator must answer the existing mailbox question, or the owner must explicitly choose its option and resolve those details, before implementation resumes.
+- **CI and evidence:** P1-08 acceptance and gate were not run because implementation never started. Source remains the exact P1-06 green tree (`b3100d3`, all ten CI stages, 1,368/0) with only plan/ledger records added; no P1-08 scenario, metrics, simulator, physical-device, staging, production, live or paid evidence is claimed.
+- **Watcher:** the ignored mailbox watcher remains armed without a timeout or response reminders. A complete reply is delivered once; after root reads and acknowledges its exact filename, the support relay adds only that consumed filename and immediately rearms, scanning after watch registration to cover the gap.
+
 ## P1-06 local implementation; live acceptance blocked — 2026-10-12
 
 - **Change:** `b3100d3` (`Provision tenant databases through jobs`) adds the injected Turso provider/adapter, finite ephemeral access tokens and fenced per-step provisioning receipts through the API entrypoint; group membership, tenant reservation and job enqueue commit atomically, with owner-readiness activation and typed collisions that never delete foreign databases. All 59 committed path/blob hashes match the final green CI tree; `bun.lock` is unchanged.
