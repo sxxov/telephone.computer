@@ -10,6 +10,9 @@
   - `telephone-local.db` in M2a, by migration
   - the upload-window domain in M3
   - the terminal-binding domains in P3-08
+- **Answer `20261011T130701Z-P1-00.md`:**
+  - It authorizes deleting stale move-related install links.
+  - It narrows the self-reference proof to Bun, `tsc`, ESLint and Knip, and makes a real `expo export` messenger bundle Metro's evidence. Codex applies that card-text change in its P1-00 docs edit.
 
 ## Plan update (orchestrator) — 2026-10-11
 
