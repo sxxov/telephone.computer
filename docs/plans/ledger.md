@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-04 done — 2026-10-12
+
+- **Change:** `f51b9fb` adds public `/v2/groups` creation, invitations, roles and membership, bounded selection and atomic assignment/cache updates; groups remain provisioning until P1-06.
+- **CI, acceptance:** Pinned offline-Go `bun --no-env-file run ci` passed all 10 stages: 1,281/0 tests, 25,275 assertions, 155 files; focused DB/API acceptance passed 18/0, 194 assertions. Committed 34-file digest matches the gate. P1-11's named scenario does not exist yet.
+- **Metrics:** 50 API members and 200 writes from five processes passed committed-epoch/cache invariants; CI contention 210.12 ms (focused 177.02 ms). No simulator, device, staging or production evidence.
+- **Authority and unexpected:** Owner's do-first instruction applies while Claude is unavailable; queued `20261011T155822Z-P1-04.md`, `20261011T160137Z-P1-04.md`, `20261011T161020Z-P1-04.md` cover durable invitations/idempotency/epochs, SQL conversion and the exact test dependency; future discovery epoch advancement belongs to its later consumer. Early filtered e2e failure lost its diagnostic; final retained focused and full CI runs passed.
+
 ## P1-03 done — 2026-10-11
 
 - **Change:** `bc4354c` (`Add authentication on the control database`) wires Better Auth, one session resolution and `/v2/me` into the API entrypoint; durable email jobs use the bounded SMTP transport, and final states clear credential payloads. Shared runtime composition, strict Env/contracts, snapshots and public-interface fixtures are included.

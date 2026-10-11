@@ -39,7 +39,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
-| P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | doing   |         |
+| P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
 | P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | todo    |         |
 | P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | todo    |         |
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
