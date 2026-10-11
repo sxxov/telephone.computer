@@ -86,8 +86,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - Owner inputs needed when their cards come up:
-  - **M0:** FCM credentials in `.secrets/` (`google-services.json`, `fcm-service-account.json`) and an Android phone or a Google Play emulator.
-  - **P1-13:** Sentry DSNs in `.env`.
+  - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
+  - **P1-13 and M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
   - **P1-12:** Docker Desktop running.
 
   Ask through the mailbox when a card needs one of them.
