@@ -120,7 +120,6 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | C110 | Android background notifications use Firebase Cloud Messaging (FCM) through the owner's Firebase project, and only its messaging. Pushes are content-free wake-ups; the device fetches and decrypts locally, so message content never passes through Google. Credentials stay out of Git (`.secrets/` locally, Fly secrets later) | User answer, 2026-10-11 (Firebase option A) |
 | C111 | Adopt Sentry for the API and the mobile app on the free tier. Message content, request bodies, headers and user identifiers are scrubbed before sending. Going beyond the free tier needs spending approval. Answers Q56 | User answer, 2026-10-11 (Sentry option A) |
 | C112 | Defer the paid Apple Developer Program until publication. Until then, iOS push is built and tested without Apple credentials (a fake APNs server in tests, simulator delivery where it works), and iOS physical-device push evidence (M0 iOS, M4 iOS) waits for the membership | User answer, 2026-10-11 |
-| C113 | The app identifier is `computer.telephone.chat` on both platforms (iOS bundle identifier and Android package), replacing `computer.telephone.messenger`. Register Firebase (and later Apple) apps under it | User answer, 2026-10-11 |
 
 ## Open architectural questions
 
