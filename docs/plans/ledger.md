@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Plan update (orchestrator) — 2026-10-11
+
+- **Next card:** P1-00 (C113) moves the tree to `packages/{common,server,client}/<name>`, with workspaces named `@<group>/<name>`. Tests mirror the tree, environment variables drop the `TELEPHONE_` prefix, and the product is always called telephone.computer. Target §2 describes the layout; the other docs keep old paths until P1-00 rewrites them.
+- **Cards rewritten:** P1-13 and M2a step 5 now follow Sentry's Hono-on-Bun and Expo guides, with data collection off, and P1-13 brings all of `.env.example` up to date. M2a's local DB is `telephone.computer.db`. M1 renames the connector runtime's bare-telephone identifiers. Earlier the same day, decisions C110–C112 added the M0 FCM, P1-13 Sentry and M0b iOS cards.
+- **Owner inputs supplied:** the FCM credentials are in `.secrets/`, and the Sentry DSNs are in `.env` and `.env.example`. P1-12 still needs Docker Desktop running. `@common`, a bare `#/` alias and env prefixes were considered and rejected: Bun 1.4.2 cannot resolve `#/`, and subpath imports work only inside one package.
+
 ## P1-07 done — 2026-10-11
 
 - **Change**: `adead5e` adds the durable job lifecycle, eleven strict content-free kinds and HMAC capabilities; atomic lease-guard batches, assignment/fencing, jittered retry, release and bounded reaping. Wires the API control runner, enqueue events, ticks, reaper and four per-kind metrics; adds the ChatKey contract/snapshot, public ControlDb interface and exact genuine-handle lint exemption. Capability consumption and real handlers follow their planned cards.
