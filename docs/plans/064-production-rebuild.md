@@ -609,6 +609,11 @@ Steps:
    - The layering check ranks modules as target §2 does, across both library packages. It keeps the `notification-relay` restriction.
    - Add two rules: `@client/messenger` imports only `@common/*`, and no package imports an app.
    - Port the guard unit tests and keep every other check.
+   - **Rename accounting for the ratchets.**
+     - `loadGuardSnapshot` records git's detected renames between the ratchet base and the current tree (`git diff -M --name-status -z <base>`) as a base-path → current-path map.
+     - `checkRatchet` and `checkResponseAssertions` map each base entry through that map before comparing. An entry is allowed only if it is in the base list or is the detected rename target of a base entry, and counts still cannot grow.
+     - Use no hard-coded path prefixes and no environment flags.
+     - Unit tests show that a renamed listed file passes, while an added entry, a grown count and an unlisted file renamed onto a listed path all fail.
    - Add failing fixtures for:
      - a rightward module import
      - a messenger import of `@server/common`
@@ -632,10 +637,19 @@ Steps:
 
 Acceptance:
 
-- **No old names:**
-  - `git grep -nE "@telephone/|TELEPHONE_"` finds nothing.
-  - Path references to `apps/`, root `messenger/`, or the old `packages/<m>` and `tests/<m>` paths remain only in the dated records.
-  - Bare "telephone" remains only in the dated records and in the M1 items.
+- **No old names.** These searches find nothing outside the exceptions listed below:
+  - `@telephone/|TELEPHONE_`
+  - path references to `apps/`, root `messenger/`, or the old `packages/<m>` and `tests/<m>` paths
+  - bare "telephone"
+
+  Exceptions:
+  - **Dated records:** `docs/research/**`, `docs/plans/ledger.md`, `docs/requirements/decisions.md`, and every `docs/plans/NNN-*.md` except plan064.
+  - **Plan064's own literals:** this card's mapping and acceptance text, and M1's naming step.
+  - **M1's identifiers** in the connector runtime: `com.telephone.connectors`, `com.telephone:connector-runtime-go`, `telephone.local` and the `telephone-<network>` bridge ids.
+
+  Write the exceptions as `git grep` pathspec exclusions, and record the exact commands and their empty output in the ledger.
+- **Ratchets:** applying the mapping to HEAD's `tooling/legacy-files.json` and `tooling/response-assert-baseline.json` gives exactly the new files, entry for entry and count for count.
+- **Slow tier:** not run. Under C108, a path-and-name move leaves legacy timing, expiry, recovery and deadline behaviour unchanged.
 - **Layout:**
   - `packages/` and `tests/` match target §2.
   - `git log --follow` on a moved file shows its history.
