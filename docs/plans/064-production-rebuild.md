@@ -35,7 +35,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
-| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked |         |
+| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | todo    |         |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | todo    |         |
 | P1-05  | `packages/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | todo    |         |
@@ -45,7 +45,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-09  | `packages/llm` gateway                                       | P0-12                             | orch       | todo    |         |
 | P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | todo    |         |
-| P1-12  | API container image                                          | P1-02                             | orch       | blocked |         |
+| P1-12  | API container image                                          | P1-02                             | orch       | todo |         |
+| P1-13 | Sentry for the API (C111) | P1-01 | orch | todo | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | todo    |         |
 | P2-02  | `apps/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
@@ -55,7 +56,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | todo    |         |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
-| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | blocked |         |
+| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | todo |         |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | todo    |         |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | todo    |         |
@@ -66,7 +67,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | todo    |         |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo    |         |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
-| M0     | Background notification feasibility spike                    | —                                 | orch, user | blocked |         |
+| M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | todo |         |
+| M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1     | Native read model and generated bridge                       | P0-12                             | orch       | todo    |         |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
@@ -81,9 +83,14 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Blockers
 
-- P1-02c: waits for the owner to enable Turso concurrent writes in the dashboard.
-- P1-12, P2-10: the owner deferred Docker and container work on 2026-10-09. Do not start them, or any other container image step, until the owner lifts the deferral.
-- M0 (and M4 after it) needs the owner's mobile prerequisites listed under **Mobile track**: an Apple Developer team with Push Notifications and App Groups, a Firebase project, and a physical iPhone and Android phone. M1 and later mobile cards also need Go 1.27.1 and `gomobile` on `PATH`.
+- M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
+- Owner inputs needed when their cards come up:
+  - **M0:** FCM credentials in `.secrets/` (`google-services.json`, `fcm-service-account.json`) and an Android phone or a Google Play emulator.
+  - **P1-13:** Sentry DSNs in `.env`.
+  - **P1-12:** Docker Desktop running.
+
+  Ask through the mailbox when a card needs one of them.
+- `gomobile` is installed by the orchestrator when M1 first needs it.
 
 ## Execution protocol (orchestrator with Haiku workers)
 
@@ -670,7 +677,7 @@ Commit: `Evaluate Turso MVCC locally for the control database`
 
 ### P1-02c Turso MVCC spike: remote leg and adoption gate
 
-Blocked until the owner enables concurrent writes under Settings → General in the Turso dashboard. That is an account setting, so the executor does not change it.
+The owner enabled concurrent writes in the Turso dashboard (C109).
 
 Steps:
 
@@ -993,6 +1000,26 @@ Acceptance:
 
 Commit: `Add the API container image`
 
+
+### P1-13 Sentry for the API (C111)
+
+Files: `apps/api/src/{sentry.ts,main.ts,env.ts}`, `apps/api/package.json`, `.env.example`, `tests/api/sentry.*.test.ts`.
+
+Steps:
+
+1. Add `@sentry/bun` at its exact current version, after checking the registry.
+2. In `main.ts`, initialise it only when `SENTRY_DSN_API` is set. When the key is absent, Sentry is off.
+3. Report only unhandled errors from the error mapper and process-level failures. Expected `{ kind }` results are never reported.
+4. **Scrubbing.** `beforeSend` and `beforeBreadcrumb` keep only error class, stack, route, request id and release, and drop everything else: request bodies, headers, cookies, query strings, user and IP data, and any breadcrumb carrying data. Unit tests feed an event containing each forbidden field and assert none survives.
+5. **Tests.** Tests inject a recording transport, so no test sends anything over the network.
+
+Acceptance:
+
+- unit tests for scrubbing
+- an e2e test where a throwing route produces exactly one captured event (via the injected transport) carrying the request id and no body or headers
+- `bun run ci`
+
+Commit: `Report API errors to Sentry with scrubbing`
 ---
 
 ## Phase 2: ingest v2
@@ -1558,7 +1585,7 @@ Prerequisites, all owner or environment:
 
 - Go `1.27.1` and `gomobile` on `PATH`. Neither was found in the agent shell on 2026-10-09.
 - Xcode with the iOS 26 Simulator. Android SDK and NDK with `ANDROID_HOME` and `ANDROID_NDK_HOME` set (`connector-runtime/scripts/build-mobile.sh`).
-- From M0 on: an Apple Developer team with the Push Notifications and App Groups capabilities, a Firebase project, one physical iPhone (iOS 26) and one Android phone.
+- From M0 on: the owner's Firebase project, with FCM credentials in `.secrets/` (C110), and an Android phone or a Google Play emulator. The Apple Developer Program, which iOS push and the App Groups capability need, waits until publication (C112): until then, iOS push is built against a fake APNs server, and iOS physical-device push evidence is blocked.
 - For M4: a public HTTPS endpoint for the relay. Fly provisioning is deferred (C73), so this needs the owner's choice.
 
 Rules for every mobile card:
@@ -1568,9 +1595,20 @@ Rules for every mobile card:
 - **React Native:** follows the TypeScript rules, and every server call uses `parseResponse`.
 - **No test code in release builds:** test-only code such as a fake connector sits behind a Go build tag that release builds never set (AP-09).
 
-### M0 Background feasibility spike
+### M0 Android background notification feasibility (FCM)
 
-Executors: orch, with owner devices. It can start now.
+Executors: orch. Needs the FCM credentials in `.secrets/` (C110) and an Android phone or a Google Play emulator.
+
+Steps:
+
+1. **Android:** an FCM high-priority data message starts work that opens the connector and posts a notification. Compare a `remoteMessaging` foreground service, a `shortService` foreground service and expedited WorkManager, including the Play Console declaration each needs. Measure time to notification with the app in the background, after a swipe-away and after a reboot.
+2. **Output:** a dated research note with the measurements and a go/no-go for the Android half of target §10, plus the fallback design if the answer is no-go.
+
+Commit: `Measure Android background notification feasibility`
+
+### M0b iOS notification extension feasibility
+
+Blocked until the owner buys the Apple Developer Program (C112): Push Notifications, and probably App Groups, are not available to a free personal team. Until then, the extension's decrypt path can be unit-tested, and `xcrun simctl push` used for display only.
 
 Steps:
 
@@ -1581,10 +1619,9 @@ Steps:
    - Measure on a physical iPhone: peak resident memory against the extension limit (about 24 MB is commonly reported; none is recorded in the repo), time against the roughly 30-second budget, and binary size (the device slice is 93 MB).
    - Show that the app and extension release SQLite locks in the App Group before suspension (avoiding `0xdead10cc` terminations).
    - If it does not fit, measure a slim build that links only the decrypt path.
-2. **Android:** an FCM high-priority data message starts work that opens the connector and posts a notification. Compare a `remoteMessaging` foreground service, a `shortService` foreground service and expedited WorkManager, including the Play Console declaration each needs. Measure time to notification with the app in the background, after a swipe-away and after a reboot.
-3. **Output:** a dated research note with the measurements and a go/no-go for target §10, plus the fallback design if the answer is no-go.
+2. **Output:** extend M0's research note with the iOS measurements and a go/no-go for the iOS half of target §10.
 
-Commit: `Measure background notification feasibility`
+Commit: `Measure iOS notification extension feasibility`
 
 ### M1 Native read model
 
@@ -1653,7 +1690,7 @@ Steps:
    - It maps 401 to sign-in and 426 to an update screen.
    - TanStack Query hooks live per feature in `features/<x>/api.ts`.
 4. **Auth screens:** sign-up, verify and sign-in screens on `/api/auth` (P1-03).
-5. Sentry waits for Q56.
+5. Add `@sentry/react-native` at its exact current version, with the scrubbing rules from P1-13 (C111): no message content, drafts, request bodies, headers or user identifiers. The DSN comes from build configuration.
 
 Acceptance:
 
@@ -1776,6 +1813,8 @@ Commit: `Move uploads into the Go sync service`
 ### M4 Notifications
 
 Files: `apps/notification-relay/**`, `messenger/ios/NotificationService/**`, `CR/go/notify/*.go`, Android service files from the M0 result.
+
+Until the Apple Developer Program exists (C112), build and test the APNs sender against a fake APNs server, and record Android physical-device evidence only. The iOS evidence step stays open and is recorded as a blocker.
 
 Steps:
 
