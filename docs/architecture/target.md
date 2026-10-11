@@ -25,42 +25,61 @@ Authority rule: a decision that must be correct after a restart, or consistent a
 > - `packages/<module>`, named `@telephone/<module>`
 > - `apps/api`, named `@telephone/api`
 > - `messenger/`
+> - `tests/<package or app>/`
 >
 > Read paths elsewhere in this file and in plan064 with that in mind. P1-00 rewrites them.
 
-All source lives in `packages/`. Each directory there is one Bun workspace package. Workspace packages have plain names with no npm scope, and depend on each other with `workspace:*`.
+All source lives in `packages/`, grouped by where the code runs. Each leaf package below is one Bun workspace package. Its name is its path under `packages/`, with the first directory as the npm scope when the package is nested. Packages depend on each other with `workspace:*`.
 
-| Workspace | Directory | Contents |
-| --- | --- | --- |
-| `common` | `packages/common` | The shared library modules below, one directory each under `src/`. |
-| `api` | `packages/api` | Hono routes, middleware, Better Auth, thin handlers and control-job handlers (including `apply_outbox` and `migrate_tenant`). Schedulers: control-job runner, reaper, machine manager, fleet migrator. Adapters: Fly Machines, Turso Platform API, job router. |
-| `ingest-worker` | `packages/ingest-worker` | One entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |
-| `notification-relay` | `packages/notification-relay` | Push registrations and the APNs and FCM senders (M4). |
-| `messenger` | `packages/messenger` | The React Native (Expo) app and its native connector runtime. |
+```text
+packages/
+  common/                  common               shared by server and client
+    contracts/
+  server/
+    common/                @server/common       shared by the server apps
+      platform/  control-db/  tenant-db/  llm/  jobs/  memory/  suggest/
+    api/                   @server/api
+    ingest-worker/         @server/ingest-worker
+    notification-relay/    @server/notification-relay
+  client/
+    messenger/             @client/messenger
+```
 
-Outside `packages/`, the repository holds only tooling and records: `tests/`, `evals/`, `scripts/`, `tooling/`, `types/`, `patches/` and `docs/`. `legacy/` also stays outside `packages/` until P3-08 deletes it.
+The two library packages, `common` and `@server/common`, hold one directory per module, directly under the package root (no `src/`). The apps keep `src/`.
 
-Modules in `common` are layered:
+`tests/` mirrors this tree: `tests/common/contracts/`, `tests/server/common/<module>/`, `tests/server/<app>/` and `tests/client/messenger/`. Repository-wide tests stay at the top of `tests/`: `scripts/`, `lint/`, `support/` and shared `fixtures/`. Go tests stay next to their Go code.
+
+Outside `packages/` and `tests/`, the repository holds only tooling and records: `evals/`, `scripts/`, `tooling/`, `types/`, `patches/` and `docs/`. `legacy/` also stays outside `packages/` until P3-08 deletes it.
+
+Modules are layered:
 
 ```text
 contracts → platform → control-db, tenant-db → llm → jobs → memory → suggest
 ```
 
 **Rules**, enforced by `scripts/guard.ts`:
-- A module may import only modules to its left. It imports them through the public subpath `common/<module>/<file>`.
-- `common` exports a closed list of subpaths per module, never `./*`.
-- Apps import `common` subpaths and declare `common` in their `package.json`.
-- `notification-relay` imports only `common/contracts` and `common/platform`.
-- `messenger` imports only `common/contracts`, so the app bundle never reaches server modules.
+- A module imports only modules to its left. It uses their public subpaths: `common/contracts/<file>` and `@server/common/<module>/<file>`.
+- Each library package exports a closed list of subpaths per module, never `./*`.
+- Server apps import `common` and `@server/common` and declare both in their `package.json`.
+- `@server/notification-relay` imports only `common/contracts` and `@server/common/platform`.
+- `@client/messenger` imports only `common`, so the app bundle never reaches server code.
 - No package imports an app.
 - `legacy/` is outside the graph: new code never imports it.
 
-| Module | Contents |
+| Package | Directory | Contents |
+| --- | --- | --- |
+| `common` | `packages/common` | The `contracts` module: ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
+| `@server/common` | `packages/server/common` | The server library modules, described in the table below. |
+| `@server/api` | `packages/server/api` | Hono routes, middleware, Better Auth, thin handlers and control-job handlers (including `apply_outbox` and `migrate_tenant`). Schedulers: control-job runner, reaper, machine manager, fleet migrator. Adapters: Fly Machines, Turso Platform API, job router. |
+| `@server/ingest-worker` | `packages/server/ingest-worker` | One entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |
+| `@server/notification-relay` | `packages/server/notification-relay` | Push registrations and the APNs and FCM senders (M4). |
+| `@client/messenger` | `packages/client/messenger` | The React Native (Expo) app and its native connector runtime. |
+
+| `@server/common` module | Contents |
 | --- | --- |
-| `contracts` | ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
 | `platform` | Logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
 | `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `tenants`, `devices`, `groups`, `assignments`, `eligibility`, `jobs`, `history-runs`, `machines`, `upload-locks`, `replyable-targets`, `suggestion-cache`, `usage`). |
-| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `api`. |
+| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `@server/api`. |
 | `llm` | The gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
 | `jobs` | The job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
 | `memory` | Windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
@@ -73,7 +92,8 @@ contracts → platform → control-db, tenant-db → llm → jobs → memory →
 | Where a dot is allowed | `telephone.computer`, for example the ESLint rule `telephone.computer/wr-must-write` |
 | Reverse-DNS identifiers | `computer.telephone.*` |
 | Slugs | `telephone-computer` |
-| Environment variables | `TELEPHONE_COMPUTER_` prefix |
+
+Environment variables take no product prefix. Each app reads its own `Env`, so names do not collide.
 
 ## 3. Glossary
 

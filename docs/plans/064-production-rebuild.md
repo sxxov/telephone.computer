@@ -552,7 +552,7 @@ Exit:
 
 Rules for every Phase 1 card:
 
-- Tests go under `tests/<package or app>/` with tier suffixes. Database tests use one file per test under `testTmpRoot()`.
+- Tests go under `tests/`, mirroring the package's path under `packages/` (target §2), with tier suffixes. Before P1-00 lands, that is `tests/<package or app>/`. Database tests use one file per test under `testTmpRoot()`.
 - Pin new dependencies to the exact versions the card names. Any other new dependency needs the owner.
 - A card may extend the `prefer-readonly-parameter-types` allowlist (P0-08) only with the handles it names.
 - Time-based limits (lease length, backoff, sweep tick, TTLs) and the clock are parameters with `limits.ts` defaults, so tests pass short values and a manual clock. Test entrypoints that compose an app with fakes live in `tests/support/` (for example `api-harness.ts`), never in `apps/`.
@@ -563,20 +563,28 @@ Rules for every Phase 1 card:
 
 Target §2 describes the layout, and this card moves the tree to it. The move is mechanical: no behaviour changes, and no check gets weaker. Run it as soon as no other card has uncommitted work.
 
-**Mapping.** Apply it to code, configuration, tests and the docs listed in step 7.
+**Mapping.** Apply it to code, configuration, tests and the docs listed in step 8.
 
 | From | To |
 | --- | --- |
-| `packages/<m>/src/…`, for each library package that exists when the card starts (today `contracts`, `platform`, `control-db`, `jobs`) | `packages/common/src/<m>/…` |
-| `@telephone/<m>/<sub>` | `common/<m>/<sub>` |
-| `apps/api/…` | `packages/api/…` |
-| `@telephone/api/<sub>` | `api/<sub>` |
-| `apps/<app>` in card text (`ingest-worker`, `notification-relay`) | `packages/<app>` |
-| repository-root `messenger/…` | `packages/messenger/…` |
-| `@telephone/messenger` | `messenger` |
+| `packages/contracts/src/…` | `packages/common/contracts/…` |
+| `@telephone/contracts/<sub>` | `common/contracts/<sub>` |
+| `packages/<m>/src/…`, for each other library package that exists when the card starts (today `platform`, `control-db`, `jobs`) | `packages/server/common/<m>/…` |
+| `@telephone/<m>/<sub>`, for the same packages | `@server/common/<m>/<sub>` |
+| `apps/api/…` | `packages/server/api/…` |
+| `@telephone/api/<sub>` | `@server/api/<sub>` |
+| `apps/<app>` in card text (`ingest-worker`, `notification-relay`) | `packages/server/<app>` |
+| `packages/<m>` in card text, for library packages not yet created (`tenant-db`, `llm`, `memory`, `suggest`) | `packages/server/common/<m>` |
+| repository-root `messenger/…` | `packages/client/messenger/…` |
+| `@telephone/messenger` | `@client/messenger` |
 | `@telephone/legacy-<x>` | `legacy-<x>` |
+| `tests/contracts/` | `tests/common/contracts/` |
+| `tests/<m>/`, for `platform`, `control-db` and `jobs` | `tests/server/common/<m>/` |
+| `tests/api/` | `tests/server/api/` |
+| `tests/messenger/` | `tests/client/messenger/` |
+| `tests/ios-ui/` | `tests/client/messenger/ios-ui/` |
 | `telephone/wr-must-write` | `telephone.computer/wr-must-write` |
-| `TELEPHONE_*` environment variables | `TELEPHONE_COMPUTER_*` |
+| `TELEPHONE_<X>` environment variables, for example `TELEPHONE_TEST_WORKERS` | `<X>`, for example `TEST_WORKERS` |
 
 Steps:
 
@@ -584,52 +592,59 @@ Steps:
    - Use `git mv`, so history follows the files.
    - Move the messenger's ignored, regenerable directories with it rather than deleting them: `node_modules`, `.expo`, `ios`, `android`, and the connector runtime's build outputs and xcframework.
    - If anything else would be left under an old path, ask before removing it.
-2. **`packages/common/package.json`.**
-   - Set `name: "common"`, `private: true` and `type: "module"`.
-   - Its dependencies are the union of the merged packages' dependencies, at the same exact versions.
-   - `exports` keeps exactly each module's current public subpaths, prefixed with the module name. For example, `./platform/logger` maps to `./src/platform/logger.ts`. `contracts` keeps its wildcard as `./contracts/*`. No `./*`.
+   - `tests/scripts/`, `tests/lint/` and `tests/support/` stay where they are. So do `tests/fixtures/`, `tests/exclusive.json` and `tests/quarantine.json`, except that a fixture only one area uses moves with that area's tests.
+2. **Library packages.**
+   - `packages/common/package.json` is named `common`, and `packages/server/common/package.json` is named `@server/common`.
+   - Both are `private: true` and `type: "module"`.
+   - Each package's dependencies are the union of its merged packages' dependencies, at the same exact versions.
+   - `exports` keeps exactly each module's current public subpaths, prefixed with the module name. For example, `./platform/logger` maps to `./platform/logger.ts`. `contracts` keeps its wildcard as `./contracts/*`. No `./*`.
 3. **Names and imports.**
-   - Rename the workspace packages to `api` and `messenger`, and the legacy packages to `legacy-<x>`.
-   - Set root `workspaces` to `["packages/*", "legacy/packages/*"]`. Each consumer declares `common` (and root tests declare `api`) as `workspace:*`.
+   - Rename the apps to `@server/api` and `@client/messenger`, and the legacy packages to `legacy-<x>`.
+   - Set root `workspaces` to `["packages/common", "packages/server/*", "packages/client/*", "legacy/packages/*"]`.
+   - Each consumer declares the packages it imports as `workspace:*`; root tests declare the ones they import.
    - Rewrite imports with the mapping. That includes `legacy/`, which this card may edit for these renames only.
-   - Imports between modules inside `common` use `common/<module>/<sub>` (package self-reference). First prove with a named-case map that these all resolve it: Bun, both `tsc` projects, ESLint, Knip and Metro. If any of them does not, ask before choosing another form.
+   - Modules inside `@server/common` import each other through `@server/common/<module>/<sub>` (package self-reference). First prove with a named-case map that these all resolve it: Bun, both `tsc` projects, ESLint, Knip and Metro. If any of them does not, ask before choosing another form.
 4. **Guard.**
-   - The layering check ranks the modules of `common` as target §2 does. It keeps the `notification-relay` restriction.
-   - Add two rules: `messenger` imports only `common/contracts/*`, and no package imports an app.
+   - The layering check ranks modules as target §2 does, across both library packages. It keeps the `notification-relay` restriction.
+   - Add two rules: `@client/messenger` imports only `common`, and no package imports an app.
    - Port the guard unit tests and keep every other check.
-   - Add failing fixtures for a rightward module import, a messenger import of `common/platform`, and an app-to-app import.
-5. **Configuration.** Update root `package.json` scripts, `tsconfig*.json`, `eslint.config.mjs` (globs and plugin namespace), `knip.jsonc` (workspaces and ignore paths), `.gitignore`, `.prettierignore`, `.dockerignore` and `.github/workflows/ci.yml`. Also update `scripts/test-selection.ts`, the Go test paths, and `build-mobile.sh`.
-   - The tooling files `tooling/legacy-files.json`, `tooling/response-assert-baseline.json` and `tests/quarantine.json` get path changes only. Their entries and counts stay the same.
+   - Add failing fixtures for:
+     - a rightward module import
+     - a messenger import of `@server/common`
+     - an app-to-app import
+5. **Configuration.** Update root `package.json` scripts, `tsconfig*.json`, `eslint.config.mjs` (globs and plugin namespace), `knip.jsonc` (workspaces and ignore paths), `.gitignore`, `.prettierignore`, `.dockerignore` and `.github/workflows/ci.yml`. Also update `scripts/test-selection.ts`, the Go test paths, `build-mobile.sh` and the iOS UI test project.
+   - The tooling files `tooling/legacy-files.json`, `tooling/response-assert-baseline.json`, `tests/quarantine.json` and `tests/exclusive.json` get path changes only. Their entries and counts stay the same.
    - This card authorizes those path and name edits in the lint config, the guard and the tooling files, and nothing else in them.
-6. **Naming.**
-   - Rename every bare-"telephone" identifier outside `legacy/` per the mapping and C113.
+6. **Environment variables.** Drop the `TELEPHONE_` prefix from the test and tooling variables: `TEST_WORKERS`, `TEST_TMP`, `LIVE_TESTS`, `GO_BIN`, `RATCHET_BASE`, and the canaries in the env tests.
+7. **Naming.**
+   - Rename every other bare-"telephone" identifier outside `legacy/` per C113. For example, `TelephoneUITests` becomes `MessengerUITests`.
    - The connector runtime's Android namespace and its persisted on-device identifiers move in M1, not here.
    - The Go module path is already `telephone.computer/...`.
-7. **Docs.**
+8. **Docs.**
    - Apply the mapping to `agents.md`, `docs/architecture/*.md`, plan064 card text and file lists, and `.agents/skills/**`. Leave target §2 as is, except for deleting its "Applied by P1-00" note.
    - Fix bare "telephone" prose naming the product in those files.
    - Leave dated records unchanged: `docs/research/`, ledger history, `decisions.md` and older plans.
    - Change no task status except this card's.
-8. **Reinstall.**
+9. **Reinstall.**
    - Run `bun install`; changes to `bun.lock` are expected.
    - If the moved native projects no longer build, regenerate them with `bunx expo prebuild`. Ask before using `--clean` if a non-generated change would be lost.
 
 Acceptance:
 
 - **No old names:**
-  - `git grep -nE "@telephone/"` finds nothing.
-  - Path references to `apps/` or root `messenger/` remain only in the dated records.
+  - `git grep -nE "@telephone/|TELEPHONE_"` finds nothing.
+  - Path references to `apps/`, root `messenger/`, or the old `packages/<m>` and `tests/<m>` paths remain only in the dated records.
   - Bare "telephone" remains only in the dated records and in the M1 items.
 - **Layout:**
-  - The top level matches target §2.
+  - `packages/` and `tests/` match target §2.
   - `git log --follow` on a moved file shows its history.
   - The new guard fixtures fail as intended.
 - **Gate:** `bun run ci` passes, including the Go tests from their new path.
-- **Simulator:** an iOS Simulator debug build of `packages/messenger` compiles and launches; this is simulator evidence.
+- **Simulator:** an iOS Simulator debug build of `packages/client/messenger` compiles and launches; this is simulator evidence.
 - **Android:** `./gradlew assembleDebug` passes, or, if no Android SDK is installed, record "not run: no Android SDK".
 
 Commits:
-- `Move the source tree into packages/common, api and messenger`
+- `Move the source tree into packages/common, server and client`
 - optionally, `Update documentation paths for the workspace layout`
 
 ### P1-01 `apps/api` skeleton
