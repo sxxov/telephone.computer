@@ -6517,6 +6517,55 @@ test("suggestion reservation rechecks authority and barriers before changing the
   ).toEqual([]);
 });
 
+test("common suggestion reads reject an older publication prompt revision without changing terminal acknowledgements", async () => {
+  const app = await fixture({ seedSlot: true });
+  const completed = await finalizeObservedSuggestion(app);
+  const readSuggestion = async () => {
+    const response = await app.handle(
+      new Request(`${app.authOrigin}/v1/groups/suggestions/read`, {
+        method: "POST",
+        headers: {
+          cookie: app.scopes[0]!.cookie,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(completed.suggestionRead),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  expect(await readSuggestion()).toMatchObject({
+    status: 200,
+    body: { kind: "ready", text: "A saved, synthetic group suggestion." },
+  });
+  const receipt = await app.control
+    .selectFrom("group_suggestion_receipts")
+    .select("publication_id")
+    .where("attempt_id", "=", completed.attemptId)
+    .executeTakeFirstOrThrow();
+  expect(receipt.publication_id).not.toBeNull();
+  await app.control
+    .updateTable("suggestion_publications")
+    .set({ prompt_revision: "reply-suggestion-v2" })
+    .where("suggestion_id", "=", receipt.publication_id!)
+    .execute();
+  expect(await readSuggestion()).toEqual({
+    status: 200,
+    body: { kind: "missing", request: completed.suggestionRead },
+  });
+  const terminal = await app.handle(
+    new Request(`${app.authOrigin}/v1/ingest/terminals/lookup`, {
+      method: "POST",
+      headers: {
+        cookie: app.scopes[0]!.cookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(completed.lookup),
+    }),
+  );
+  expect(terminal.status).toBe(200);
+  expect(await terminal.json()).toMatchObject({ kind: "committed" });
+});
+
 test("terminal acknowledgements survive reopen and group revocation while common suggestion reads require membership", async () => {
   const app = await fixture({ seedSlot: true });
   const completed = await finalizeObservedSuggestion(app);

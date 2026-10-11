@@ -1364,8 +1364,8 @@ export class IngestReservationService {
           sourceRevision: saved.source_revision,
           contextRevision: saved.context_revision,
           memoryRevision: saved.memory_revision,
-          modelRevision: saved.model_revision,
-          promptRevision: saved.prompt_revision,
+          modelRevision: OPENAI_SUGGESTION_MODEL,
+          promptRevision: OPENAI_SUGGESTION_PROMPT,
           replyLanguage: saved.reply_language,
         },
       );
