@@ -26,7 +26,7 @@ test("control runner consumes only registered kinds and local enqueue wakes it",
         seen.push(job.kind);
         completed.resolve();
         await release.promise;
-        return { resultSummary: { processedCount: 1 } };
+        return { kind: "complete", resultSummary: { processedCount: 1 } };
       },
     ],
   ]);
@@ -113,7 +113,7 @@ test("control handlers respect the injected concurrency bound", async () => {
         if (active === 2) twoStarted.resolve();
         await release.promise;
         active -= 1;
-        return { resultSummary: {} };
+        return { kind: "complete", resultSummary: {} };
       },
     ],
   ]);
@@ -187,7 +187,7 @@ test("a failed handler retries only when its due tick arrives", async () => {
         }
         retried.resolve();
         await release.promise;
-        return { resultSummary: { processedCount: 1 } };
+        return { kind: "complete", resultSummary: { processedCount: 1 } };
       },
     ],
   ]);
@@ -235,7 +235,7 @@ test("tick heartbeats renew an active lease with the injected clock", async () =
       async () => {
         started.resolve();
         await release.promise;
-        return { resultSummary: {} };
+        return { kind: "complete", resultSummary: {} };
       },
     ],
   ]);
@@ -289,6 +289,7 @@ test("lease loss aborts a handler and discards its domain effects", async () => 
         started.resolve(job);
         await release.promise;
         return {
+          kind: "complete",
           resultSummary: {},
           effects: [
             fixture.control.db
@@ -369,7 +370,7 @@ test("stop detaches events, aborts active handlers and awaits their settlement",
         });
         started.resolve();
         await release.promise;
-        return { resultSummary: {} };
+        return { kind: "complete", resultSummary: {} };
       },
     ],
   ]);

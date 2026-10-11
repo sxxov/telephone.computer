@@ -86,6 +86,7 @@ describe("API environment", () => {
     "MIN_APP_VERSION",
     "SHUTDOWN_GRACE_MS",
     "CONTROL_DB_URL",
+    "TENANT_DB_PROVIDER",
     "TENANT_DB_FILE_ROOT",
     "AUTH_BASE_URL",
     "AUTH_SECRET",
@@ -100,6 +101,64 @@ describe("API environment", () => {
       Object.entries(required).filter(([name]) => name !== key),
     );
     expect(Env(input)).toBeInstanceOf(type.errors);
+  });
+
+  test.each(["", "sqlite", "TURSO"])(
+    "rejects unknown tenant provider %s",
+    (provider) => {
+      expect(Env({ ...required, TENANT_DB_PROVIDER: provider })).toBeInstanceOf(
+        type.errors,
+      );
+    },
+  );
+
+  test("hosted provider requires all routing and management settings", () => {
+    const hosted = {
+      ...required,
+      TENANT_DB_PROVIDER: "turso",
+      TURSO_ORGANIZATION: "synthetic-org",
+      TURSO_GROUP: "synthetic-group",
+      TURSO_GROUP_API_TOKEN: "synthetic-management-token",
+    };
+    expect(
+      Env(
+        Object.fromEntries(
+          Object.entries(hosted).filter(
+            ([name]) => name !== "TENANT_DB_FILE_ROOT",
+          ),
+        ),
+      ),
+    ).not.toBeInstanceOf(type.errors);
+    for (const key of [
+      "TURSO_ORGANIZATION",
+      "TURSO_GROUP",
+      "TURSO_GROUP_API_TOKEN",
+    ]) {
+      expect(
+        Env(
+          Object.fromEntries(
+            Object.entries(hosted).filter(([name]) => name !== key),
+          ),
+        ),
+      ).toBeInstanceOf(type.errors);
+    }
+  });
+
+  test("hosted routing configuration accepts required single-line values without database-name constraints", () => {
+    const hosted = {
+      ...required,
+      TENANT_DB_PROVIDER: "turso",
+      TURSO_ORGANIZATION: `Synthetic_Organization.${"X".repeat(64)}`,
+      TURSO_GROUP: `Synthetic_Group.${"Y".repeat(64)}`,
+      TURSO_GROUP_API_TOKEN: "synthetic-management-token",
+    };
+    const parsed = Env.assert(hosted);
+    expect(parsed.TURSO_ORGANIZATION).toBe(hosted.TURSO_ORGANIZATION);
+    expect(parsed.TURSO_GROUP).toBe(hosted.TURSO_GROUP);
+    for (const key of ["TURSO_ORGANIZATION", "TURSO_GROUP"] as const) {
+      for (const value of ["", "synthetic\nvalue", "synthetic\rvalue"])
+        expect(Env({ ...hosted, [key]: value })).toBeInstanceOf(type.errors);
+    }
   });
 
   test.each([

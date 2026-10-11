@@ -3,7 +3,9 @@ import {
   type ControlDb,
 } from "@server/common/control-db/client";
 import { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
+import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -24,6 +26,10 @@ import { createControlAuth } from "./auth/auth";
 import type { Env } from "./env";
 import { createSendEmailHandler } from "./jobs/send-email";
 import { createMigrateTenantHandler } from "./jobs/migrate-tenant";
+import {
+  createProvisionTenantHandler,
+  type TenantProvisioning,
+} from "./jobs/provision-tenant";
 import type { MailSender } from "./mail/smtp";
 import { GROUP_INVITATION_TTL_MS } from "./limits";
 import { createGroupsRoutes } from "./routes/groups";
@@ -32,6 +38,7 @@ import {
   createControlRuntime,
   type ControlRuntimePolicy,
 } from "./schedulers/control-runtime";
+import type { ControlHandler } from "./schedulers/control-jobs";
 import type { startJobTicks } from "./schedulers/ticks";
 import {
   startFleetMigrator,
@@ -76,7 +83,16 @@ function createAuthenticatedApp(
   registry: ReturnType<typeof createRegistry>,
   db: ControlDb,
   clock: Clock,
-  jobs: r<Pick<ReturnType<typeof createJobLifecycle>, "enqueue">>,
+  jobs: r<
+    Pick<
+      ReturnType<typeof createJobLifecycle>,
+      "enqueue" | "prepare" | "notifyEnqueued"
+    >
+  >,
+  groupPolicy: r<{
+    requiredSchemaVersion: number;
+    capacityRetryAfterSeconds: number;
+  }>,
 ) {
   const auth = createControlAuth(
     db,
@@ -116,9 +132,16 @@ function createAuthenticatedApp(
   app.public.route("/v2", createMeRoutes());
   app.public.route(
     "/v2/groups",
-    createGroupsRoutes(db, clock, logger, {
-      invitationTtlMs: GROUP_INVITATION_TTL_MS,
-    }),
+    createGroupsRoutes(
+      db,
+      clock,
+      logger,
+      {
+        invitationTtlMs: GROUP_INVITATION_TTL_MS,
+        ...groupPolicy,
+      },
+      jobs,
+    ),
   );
   return app;
 }
@@ -129,6 +152,7 @@ type ApiJobOptions = {
   startTicks: typeof startJobTicks;
   policy: ControlRuntimePolicy;
   provider: TenantDbProvider;
+  provisioning: TenantProvisioning;
   migrations: readonly TenantMigration[];
   range: { oldestSchema: number; readerVersion: number };
   fleetPolicy: FleetMigrationPolicy;
@@ -145,6 +169,8 @@ async function startApiJobs(
   registry: ReturnType<typeof createRegistry>,
   options: r<ApiJobOptions>,
 ) {
+  const { fleetPolicy } = options;
+  const { canaryPercent } = fleetPolicy;
   const control = createControlRuntime(
     db,
     clock,
@@ -152,7 +178,7 @@ async function startApiJobs(
     options.policy,
     options.logger,
     registry,
-    options.fleetPolicy,
+    fleetPolicy,
   );
   const pool = createTenantPool(
     options.provider,
@@ -175,28 +201,32 @@ async function startApiJobs(
     }
   }
   try {
-    const queries = createTenantFleetQueries(
-      db,
-      clock,
-      options.fleetPolicy.canaryPercent,
-    );
+    const queries = createTenantFleetQueries(db, clock, canaryPercent);
     const migrateTenant = createMigrateTenantHandler(
       pool.migrate.bind(pool),
       queries,
       clock,
       options.logger,
     );
-    const running = control.start(
-      new Map([
-        ["send_email", createSendEmailHandler(options.sendMail)],
-        ["migrate_tenant", migrateTenant],
-      ]),
+    const provisionTenant = createProvisionTenantHandler(
+      createTenantQueries(db),
+      pool.migrate.bind(pool),
+      control.jobs.checkpoint.bind(control.jobs),
+      options.provisioning,
+      options.range.readerVersion,
+      options.logger,
     );
+    const handlers = new Map<ControlKind, ControlHandler>([
+      ["send_email", createSendEmailHandler(options.sendMail)],
+      ["migrate_tenant", migrateTenant],
+      ["provision_tenant", provisionTenant],
+    ]);
+    const running = control.start(handlers);
     fleet = startFleetMigrator(
       queries,
       control.jobs,
       options.range.readerVersion,
-      options.fleetPolicy,
+      fleetPolicy,
       running.ticks,
       running.signal,
       options.logger,
@@ -221,7 +251,8 @@ export async function startApi(
   listen: r<typeof startServers>,
   openControl: r<typeof openControlDb>,
   policy: r<ControlRuntimePolicy>,
-  provider: r<TenantDbProvider>,
+  providerFactory: r<(control: ControlDb) => Promise<TenantDbProvider>>,
+  provisioning: r<TenantProvisioning>,
   migrations: r<readonly TenantMigration[]>,
   range: r<{ oldestSchema: number; readerVersion: number }>,
   fleetPolicy: r<FleetMigrationPolicy>,
@@ -241,7 +272,8 @@ export async function startApi(
       sendMail,
       startTicks,
       policy,
-      provider,
+      provider: await providerFactory(db),
+      provisioning,
       migrations,
       range,
       fleetPolicy,
@@ -253,6 +285,10 @@ export async function startApi(
       db,
       clock,
       running.jobs,
+      {
+        requiredSchemaVersion: range.readerVersion,
+        capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
+      },
     );
     const servers = listen(app, env);
     return new ApiRuntime(db, running.stop, servers.shutdown);

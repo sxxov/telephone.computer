@@ -143,6 +143,7 @@
         "properties": {
           "kind": {
             "enum": [
+              "capacity_exhausted",
               "entitlement_required",
               "operation_conflict"
             ]
@@ -344,7 +345,10 @@
         "type": "object",
         "properties": {
           "kind": {
-            "const": "invalid_invitation"
+            "enum": [
+              "capacity_exhausted",
+              "invalid_invitation"
+            ]
           }
         },
         "required": [

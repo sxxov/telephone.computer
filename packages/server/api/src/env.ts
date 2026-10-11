@@ -35,23 +35,39 @@ const HTTPSOrigin = type("string.url")
   });
 const SMTPPort = Port.narrow((value) => value > 0);
 
-export const Env = type({
-  PORT: Port,
-  PRIVATE_PORT: Port,
-  PRIVATE_HOST: type("string > 0").default("127.0.0.1"),
-  MIN_APP_VERSION: AppVersion,
-  BODY_LIMIT_BYTES: PositiveInteger.default(String(BODY_LIMIT_BYTES)),
-  SHUTDOWN_GRACE_MS: PositiveInteger,
-  CONTROL_DB_URL: type("string > 0"),
-  TENANT_DB_FILE_ROOT: type("string > 0"),
-  "CONTROL_DB_AUTH_TOKEN?": "string",
-  AUTH_BASE_URL: HTTPSOrigin,
-  AUTH_SECRET: SingleLine.atLeastLength(AUTH_SECRET_MIN_LENGTH),
-  SMTP_HOST: SMTPHost,
-  SMTP_PORT: SMTPPort,
-  SMTP_TLS_MODE: "'implicit_tls' | 'starttls'",
-  SMTP_USER: SMTPCredential,
-  SMTP_PASSWORD: SMTPCredential,
-  AUTH_EMAIL_FROM: FromMailbox,
-});
+export const Env = type(
+  {
+    PORT: Port,
+    PRIVATE_PORT: Port,
+    PRIVATE_HOST: type("string > 0").default("127.0.0.1"),
+    MIN_APP_VERSION: AppVersion,
+    BODY_LIMIT_BYTES: PositiveInteger.default(String(BODY_LIMIT_BYTES)),
+    SHUTDOWN_GRACE_MS: PositiveInteger,
+    CONTROL_DB_URL: type("string > 0"),
+    "CONTROL_DB_AUTH_TOKEN?": "string",
+    AUTH_BASE_URL: HTTPSOrigin,
+    AUTH_SECRET: SingleLine.atLeastLength(AUTH_SECRET_MIN_LENGTH),
+    SMTP_HOST: SMTPHost,
+    SMTP_PORT: SMTPPort,
+    SMTP_TLS_MODE: "'implicit_tls' | 'starttls'",
+    SMTP_USER: SMTPCredential,
+    SMTP_PASSWORD: SMTPCredential,
+    AUTH_EMAIL_FROM: FromMailbox,
+    TENANT_DB_PROVIDER: "'file' | 'turso'",
+    "TENANT_DB_FILE_ROOT?": "string",
+    "TURSO_ORGANIZATION?": "string",
+    "TURSO_GROUP?": "string",
+    "TURSO_GROUP_API_TOKEN?": "string",
+  },
+  "&",
+  type({
+    TENANT_DB_PROVIDER: "'file'",
+    TENANT_DB_FILE_ROOT: "string > 0",
+  }).or({
+    TENANT_DB_PROVIDER: "'turso'",
+    TURSO_ORGANIZATION: SingleLine,
+    TURSO_GROUP: SingleLine,
+    TURSO_GROUP_API_TOKEN: SMTPCredential,
+  }),
+);
 export type Env = typeof Env.infer;

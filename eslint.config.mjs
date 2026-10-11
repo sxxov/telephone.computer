@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
 import wrMustWrite from "./tooling/eslint/wr-must-write.mjs";
+import tursoPlatformImports from "./tooling/eslint/turso-platform-imports.mjs";
 
 const ratchet = JSON.parse(
   readFileSync(new URL("./tooling/legacy-files.json", import.meta.url), "utf8"),
@@ -204,6 +205,14 @@ export default [
   },
   { linterOptions: { noInlineConfig: true } },
   {
+    files: codeFiles,
+    plugins: {
+      "telephone.computer": {
+        rules: { "wr-must-write": wrMustWrite, ...tursoPlatformImports.rules },
+      },
+    },
+  },
+  {
     files: typedFiles,
     languageOptions: {
       parser: tseslint.parser,
@@ -219,7 +228,6 @@ export default [
     linterOptions: { noInlineConfig: true },
     plugins: {
       "@typescript-eslint": tseslint.plugin,
-      "telephone.computer": { rules: { "wr-must-write": wrMustWrite } },
     },
     rules: {
       "@typescript-eslint/prefer-readonly-parameter-types": [
@@ -261,6 +269,29 @@ export default [
     "error",
     { patterns: [{ group: importGroups, caseSensitive: true }] },
   ]),
+  safety(
+    "no-restricted-imports",
+    [
+      "error",
+      {
+        paths: [
+          {
+            name: "@server/api/adapters/turso-platform",
+            message: "Only API main.ts may import the Turso Platform adapter.",
+          },
+        ],
+        patterns: [{ group: importGroups, caseSensitive: true }],
+      },
+    ],
+    ["packages/**/*.{js,mjs,ts,tsx}"],
+    ["packages/server/api/src/main.ts"],
+  ),
+  safety(
+    "telephone.computer/turso-platform-imports",
+    "error",
+    ["packages/**/*.{js,mjs,ts,tsx}"],
+    ["packages/server/api/src/main.ts"],
+  ),
   safety(
     "no-restricted-imports",
     [

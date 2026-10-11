@@ -30,6 +30,7 @@ const joinStatus = {
   joined: 200,
   existing: 200,
   invalid_invitation: 403,
+  capacity_exhausted: 503,
 } satisfies Record<JoinGroupResult["kind"], ContentfulStatusCode>;
 const revokeStatus = {
   revoked: 200,
@@ -45,13 +46,16 @@ const memberStatus = {
 class GroupMembers {
   readonly #queries: r<MemberQueries>;
   readonly #logger: r<ReturnType<typeof createLogger>>;
+  readonly #capacityRetryAfterSeconds: number;
 
   constructor(
     queries: r<MemberQueries>,
     logger: r<ReturnType<typeof createLogger>>,
+    capacityRetryAfterSeconds: number,
   ) {
     this.#queries = queries;
     this.#logger = logger;
+    this.#capacityRetryAfterSeconds = capacityRetryAfterSeconds;
   }
 
   async invite(context: Context<ApiEnvironment>): Promise<Response> {
@@ -87,6 +91,8 @@ class GroupMembers {
       input,
       context.req.raw.signal,
     );
+    if (result.kind === "capacity_exhausted")
+      context.header("Retry-After", String(this.#capacityRetryAfterSeconds));
     return groupResult(
       context,
       this.#logger,
@@ -195,8 +201,9 @@ class GroupMembers {
 export function createGroupMemberRoutes(
   queries: r<MemberQueries>,
   logger: r<ReturnType<typeof createLogger>>,
+  capacityRetryAfterSeconds: number,
 ) {
-  const members = new GroupMembers(queries, logger);
+  const members = new GroupMembers(queries, logger, capacityRetryAfterSeconds);
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:groupId/invitations", members.invite.bind(members));
   routes.post("/join", members.join.bind(members));

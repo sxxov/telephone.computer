@@ -107,7 +107,12 @@ async function startRecoveryRuntime(
       claimOffsetMax: 0,
       random: () => 0.5,
     },
-    await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT),
+    async () => {
+      if (env.TENANT_DB_PROVIDER !== "file")
+        throw new Error("Auth recovery requires file tenants");
+      return createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
+    },
+    { kind: "file" },
     tenantMigrations,
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },

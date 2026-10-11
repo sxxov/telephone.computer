@@ -24,7 +24,14 @@ import type {
   ReleaseInput,
 } from "./jobs-types";
 
-export type { Job, JobKind, JobEffects, LeaseRef } from "./jobs-types";
+export type {
+  Job,
+  JobKind,
+  JobEffects,
+  LeaseRef,
+  EnqueueInput,
+  EnqueueResult,
+} from "./jobs-types";
 
 export function createJobQueries(control: ControlDb) {
   return {

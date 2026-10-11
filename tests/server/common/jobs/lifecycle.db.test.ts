@@ -175,7 +175,7 @@ test("claim, heartbeat, checkpoint and complete persist their guarded transition
     ];
     expect(
       await fixture.jobs.checkpoint(
-        { ...lease(job), progress: { processedCount: 2 }, effects },
+        { ...lease(job), progress: { createDispatched: true }, effects },
         fixture.signal,
       ),
     ).toEqual({ kind: "ok" });
@@ -192,7 +192,7 @@ test("claim, heartbeat, checkpoint and complete persist their guarded transition
       .executeTakeFirstOrThrow();
     expect(saved).toMatchObject({
       state: "succeeded",
-      progress: '{"processedCount":2}',
+      progress: '{"createDispatched":true}',
       result_summary: '{"committedCount":2}',
       lease_owner: null,
       lease_expires_at: null,

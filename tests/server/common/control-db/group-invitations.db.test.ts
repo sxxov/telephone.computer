@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { openControlDb } from "@server/common/control-db/client";
 import { createGroupQueries } from "@server/common/control-db/queries/groups";
 import { makeGroupsFixture } from "../../../support/groups-fixture";
+import { makeGroupProvisioning } from "../../../support/group-provisioning";
 
 test("an invitation is hashed at rest and accepts only its verified recipient once", async () => {
   const fixture = await makeGroupsFixture();
@@ -126,9 +127,15 @@ test("two clients racing invitation revocation and consumption only grant the wi
     );
     if (invitation.kind !== "invited")
       throw new Error("Expected an invitation");
-    const peer = createGroupQueries(second, fixture.clock, {
-      invitationTtlMs: 10,
-    });
+    const peer = createGroupQueries(
+      second,
+      fixture.clock,
+      {
+        invitationTtlMs: 10,
+        requiredSchemaVersion: 1,
+      },
+      makeGroupProvisioning(second, fixture.clock, fixture.logger).provisioning,
+    );
     const [revoked, joined] = await Promise.all([
       fixture.groups.revokeInvite(
         fixture.users[0]!.userId,

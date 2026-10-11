@@ -1,4 +1,5 @@
 export const AUTH_TEST_ENV = {
+  TENANT_DB_PROVIDER: "file",
   AUTH_BASE_URL: "https://127.0.0.1:443",
   AUTH_SECRET: "synthetic-auth-secret-for-local-tests-only",
   SMTP_HOST: "127.0.0.1",

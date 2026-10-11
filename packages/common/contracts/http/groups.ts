@@ -92,7 +92,10 @@ export const CreateGroupResult = type({
   groupId: OpaqueId,
   status: GroupStatus,
   accessEpoch: SafeNonnegativeRevision,
-}).or({ "+": "reject", kind: "'entitlement_required' | 'operation_conflict'" });
+}).or({
+  "+": "reject",
+  kind: "'entitlement_required' | 'operation_conflict' | 'capacity_exhausted'",
+});
 export type CreateGroupResult = typeof CreateGroupResult.infer;
 
 export const InviteMemberResult = type({
@@ -109,7 +112,7 @@ export const JoinGroupResult = type({
   kind: "'joined' | 'existing'",
   groupId: OpaqueId,
   accessEpoch: SafeNonnegativeRevision,
-}).or({ "+": "reject", kind: "'invalid_invitation'" });
+}).or({ "+": "reject", kind: "'invalid_invitation' | 'capacity_exhausted'" });
 export type JoinGroupResult = typeof JoinGroupResult.infer;
 
 export const RevokeInviteResult = type({

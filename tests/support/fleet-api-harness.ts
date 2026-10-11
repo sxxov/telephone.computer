@@ -110,7 +110,8 @@ function startFleetApi(
       claimOffsetMax: 0,
       random: createSeededJobRandom(seed),
     },
-    provider,
+    async () => provider,
+    { kind: "file" },
     nextTenantMigrations,
     tenantReaderRange,
     { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
@@ -135,6 +136,8 @@ export async function runFleetApi() {
     },
   });
   const env = loadEnv(Env);
+  if (env.TENANT_DB_PROVIDER !== "file")
+    throw new Error("Fleet harness requires file tenants");
   const file = await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
   const observer = await openControlDb({ url: env.CONTROL_DB_URL, logger });
   const provider = createPausedProvider(file, observer, input, (phase) =>

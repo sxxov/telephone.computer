@@ -4,6 +4,7 @@ import { createGroupQueries } from "@server/common/control-db/queries/groups";
 import { hashPassword } from "better-auth/crypto";
 import { createManualClock } from "./clock";
 import { makeControlDb } from "./control-db-fixture";
+import { makeGroupProvisioning } from "./group-provisioning";
 
 export const GROUP_PASSWORD = "synthetic-group-member-password";
 const credentialHash = hashPassword(GROUP_PASSWORD);
@@ -126,18 +127,31 @@ export async function seedFutureGroupChat(
   );
 }
 
-export async function makeGroupsFixture(count = 3) {
+export async function makeGroupsFixture(count = 3, maxQueuedJobs = 100) {
   const fixture = await makeControlDb();
   try {
     await migrateControlDb(fixture.control.db);
     const users = await seedGroupUsers(fixture.control, count);
     const clock = createManualClock(1000);
-    const groups = createGroupQueries(fixture.control, clock, {
-      invitationTtlMs: 10,
-    });
+    const provisioning = makeGroupProvisioning(
+      fixture.control,
+      clock,
+      fixture.logger,
+      maxQueuedJobs,
+    );
+    const groups = createGroupQueries(
+      fixture.control,
+      clock,
+      {
+        invitationTtlMs: 10,
+        requiredSchemaVersion: 1,
+      },
+      provisioning.provisioning,
+    );
     const signal = new AbortController().signal;
     return {
       ...fixture,
+      jobs: provisioning.jobs,
       users,
       clock,
       groups,

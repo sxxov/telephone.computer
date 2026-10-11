@@ -1,6 +1,17 @@
 // Bound each HTTP request body without limiting the number of requests.
 export const BODY_LIMIT_BYTES = 1024 * 1024;
 
+// Bound each Platform API call, including token renewal during a tenant pool open.
+const TURSO_PLATFORM_REQUEST_TIMEOUT_MS = 15000;
+// Expiring SQL tokens limit credential lifetime while the pool renews before expiry.
+const TURSO_SQL_TOKEN_TTL_MINUTES = 15;
+export const TURSO_PLATFORM_POLICY = {
+  requestTimeoutMs: TURSO_PLATFORM_REQUEST_TIMEOUT_MS,
+  tokenTtlMinutes: TURSO_SQL_TOKEN_TTL_MINUTES,
+};
+// Turso database names fit the provider's documented 64-character name limit.
+export const TURSO_NAME_MAX_LENGTH = 64;
+
 // Readiness must return promptly even when a dependency ignores cancellation.
 export const READINESS_TIMEOUT_MS = 1000;
 

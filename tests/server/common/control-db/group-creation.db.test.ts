@@ -4,7 +4,7 @@ import {
   seedGroupGrant,
 } from "../../../support/groups-fixture";
 
-test("auth users have no automatic server All Chats group and a new paid group remains provisioning", async () => {
+test("auth users have no automatic server All Chats group and a ready owner activates a new paid group", async () => {
   const fixture = await makeGroupsFixture();
   try {
     expect(
@@ -14,8 +14,11 @@ test("auth users have no automatic server All Chats group and a new paid group r
       await fixture.groups.list(fixture.users[0]!.userId, { limit: 10 }),
     ).toEqual({ kind: "listed", items: [], next: null });
     const created = await fixture.createGroup();
-    expect(created.status).toBe("provisioning");
+    expect(created.status).toBe("active");
     expect(created.accessEpoch).toBe(2);
+    expect(
+      await fixture.control.db.selectFrom("jobs").select("id").execute(),
+    ).toHaveLength(0);
     const group = await fixture.control.db
       .selectFrom("groups")
       .selectAll()

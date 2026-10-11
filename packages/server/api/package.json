@@ -6,6 +6,7 @@
     "./app": "./src/app.ts",
     "./env": "./src/env.ts",
     "./runtime": "./src/runtime.ts",
+    "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
     "./mail/smtp": "./src/mail/smtp.ts",
     "./server": "./src/server.ts",
     "./schedulers/*": "./src/schedulers/*.ts"

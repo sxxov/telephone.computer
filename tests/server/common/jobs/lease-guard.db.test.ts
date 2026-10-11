@@ -59,7 +59,7 @@ const transitions = [
       effects: r<JobEffects>,
     ) =>
       jobs.checkpoint(
-        { ...lease, progress: { committedCount: 1 }, effects },
+        { ...lease, progress: { createDispatched: true }, effects },
         signal,
       ),
   },
@@ -190,7 +190,7 @@ for (const transition of ["checkpoint", "complete"] as const) {
           ? fixture.jobs.checkpoint(
               {
                 ...lease,
-                progress: { committedCount: 1 },
+                progress: { createDispatched: true },
                 effects: statements,
               },
               fixture.signal,

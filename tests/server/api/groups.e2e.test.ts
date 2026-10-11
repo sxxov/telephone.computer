@@ -24,7 +24,7 @@ import {
 test("a fifty-member paid group orders two hundred concurrent HTTP assignment writes by committed revisions", async () => {
   const api = await createFiftyMemberGroup();
   try {
-    expect(api.created.status).toBe("provisioning");
+    expect(api.created.status).toBe("active");
     expect(api.created.accessEpoch).toBe(2);
     expect(api.joined).toHaveLength(49);
     const groupId = api.created.groupId;

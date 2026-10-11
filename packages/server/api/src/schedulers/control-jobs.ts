@@ -12,7 +12,10 @@ import type { createLogger } from "@server/common/platform/logger";
 export type ControlHandler = (
   job: r<Job>,
   signal: AbortSignal,
-) => Promise<{ resultSummary: unknown; effects?: JobEffects }>;
+) => Promise<
+  | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
+  | { kind: "failed"; errorCode: string }
+>;
 
 type RunnerOptions = {
   readonly jobs: ReturnType<typeof createJobLifecycle>;
@@ -162,10 +165,27 @@ class ControlJobRunner {
     try {
       const result = await handler(entry.job, entry.controller.signal);
       if (entry.lost) return;
-      await this.#options.jobs.complete(
-        { ...this.#lease(entry.job), ...result },
-        this.#settlementSignal,
-      );
+      if (result.kind === "failed") {
+        await this.#options.jobs.fail(
+          {
+            ...this.#lease(entry.job),
+            retryable: false,
+            errorCode: result.errorCode,
+          },
+          this.#settlementSignal,
+        );
+      } else {
+        await this.#options.jobs.complete(
+          {
+            ...this.#lease(entry.job),
+            resultSummary: result.resultSummary,
+            ...(result.effects === undefined
+              ? {}
+              : { effects: result.effects }),
+          },
+          this.#settlementSignal,
+        );
+      }
     } catch (error) {
       this.#options.logger.error("job.control_handler_failed", {
         jobId: entry.job.id,

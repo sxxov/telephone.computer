@@ -1,5 +1,9 @@
 import type { ControlDb } from "@server/common/control-db/client";
 import { createJobQueries } from "@server/common/control-db/queries/jobs";
+import type {
+  EnqueueInput as PreparedEnqueue,
+  EnqueueResult,
+} from "@server/common/control-db/queries/jobs";
 import type { Clock } from "@server/common/platform/clock";
 import { errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -68,6 +72,22 @@ class DurableJobLifecycle {
 
   async enqueue(input: r<EnqueueInput>, signal: AbortSignal) {
     return (await this.enqueueMany([input], signal))[0]!;
+  }
+
+  prepare(input: r<EnqueueInput>): r<PreparedEnqueue> {
+    return {
+      job: this.#prepare(input, this.#clock.now()),
+      maxQueuedJobs: this.#options.limits.maxQueuedJobs,
+    };
+  }
+
+  notifyEnqueued(input: r<PreparedEnqueue>, result: r<EnqueueResult>): void {
+    this.#logger.info("job.enqueue", {
+      kind: input.job.kind,
+      state: result.kind,
+      ...(result.kind === "capacity_exhausted" ? {} : { jobId: result.jobId }),
+    });
+    if (result.kind === "enqueued") this.#options.onEnqueued?.();
   }
 
   async enqueueMany(inputs: r<readonly EnqueueInput[]>, signal: AbortSignal) {

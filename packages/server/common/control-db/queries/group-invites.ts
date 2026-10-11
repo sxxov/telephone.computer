@@ -12,6 +12,21 @@ import { sql } from "kysely";
 import { createHash, randomBytes } from "node:crypto";
 import type { ControlDb } from "../client";
 import { readGroupScope } from "./group-members";
+import {
+  provisioningAvailable,
+  reserveGroupTenant,
+  tenantReady,
+  type GroupProvisioning,
+  type ProvisioningEnqueue,
+} from "./group-provisioning";
+import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
+
+type JoinInvitation = {
+  id: string;
+  group_id: string;
+  role: "admin" | "member";
+  access_epoch: number;
+};
 
 export function inviteMember(
   control: ControlDb,
@@ -54,12 +69,39 @@ export function joinGroup(
   recipient: r<{ email: string; emailVerified: boolean }>,
   input: r<JoinGroup>,
   clock: Clock,
+  requiredSchemaVersion: number,
+  provisioning: r<GroupProvisioning>,
   signal: AbortSignal,
 ): Promise<JoinGroupResult> {
   if (!recipient.emailVerified)
     return Promise.resolve({ kind: "invalid_invitation" });
   const tokenHash = createHash("sha256").update(input.token).digest("hex");
-  return control.withWriteRetry(async () => {
+  const prepared = provisioning.prepare(actor);
+  return commitGroupJoin(
+    control,
+    actor,
+    recipient,
+    tokenHash,
+    clock,
+    requiredSchemaVersion,
+    provisioning,
+    prepared,
+    signal,
+  );
+}
+
+async function commitGroupJoin(
+  control: ControlDb,
+  actor: string,
+  recipient: r<{ email: string; emailVerified: boolean }>,
+  tokenHash: string,
+  clock: Clock,
+  requiredSchemaVersion: number,
+  provisioning: r<GroupProvisioning>,
+  prepared: r<ProvisioningEnqueue>,
+  signal: AbortSignal,
+): Promise<JoinGroupResult> {
+  const result = await control.withWriteRetry(async () => {
     const now = clock.now();
     const invitation = await control.db
       .selectFrom("group_invitations as invitation")
@@ -79,34 +121,91 @@ export function joinGroup(
       .where("entitlements.active", "=", 1)
       .where("groups.status", "in", ["provisioning", "active"])
       .executeTakeFirst();
-    if (invitation === undefined) return { kind: "invalid_invitation" };
+    if (invitation === undefined)
+      return { outcome: { kind: "invalid_invitation" as const } };
     const { group_id: groupId, access_epoch: epoch } = invitation;
+    const statements = groupJoinStatements(
+      actor,
+      invitation,
+      prepared,
+      requiredSchemaVersion,
+      now,
+    );
     const results = await control.batch([
+      ...prepareEnqueue(
+        control,
+        prepared,
+        sql<boolean>`(${statements.admitted}) AND NOT ${tenantReady(actor, requiredSchemaVersion)}`,
+      ),
+      ...statements.effects.map((statement) => statement.compile(control.db)),
+    ]);
+    const changed = results[3]!.rowsAffected > 0;
+    const accessEpoch = Number(results[5]?.rows[0]?.access_epoch);
+    if (accessEpoch !== epoch + (changed ? 1 : 0))
+      throw new AppError("conflict", {});
+    const enqueue = readEnqueueResult(prepared, results);
+    if (results[2]!.rowsAffected === 0) {
+      if (
+        results[5]!.rows[0]?.admitted === 1 &&
+        results[5]!.rows[0]?.available !== 1
+      )
+        return { outcome: { kind: "capacity_exhausted" as const }, enqueue };
+      return { outcome: { kind: "invalid_invitation" as const } };
+    }
+    return {
+      outcome: {
+        kind: changed ? ("joined" as const) : ("existing" as const),
+        groupId,
+        accessEpoch,
+      },
+      ...(enqueue.kind === "capacity_exhausted" ? {} : { enqueue }),
+    };
+  }, signal);
+  if (result.enqueue !== undefined)
+    provisioning.notify(prepared, result.enqueue);
+  return result.outcome;
+}
+
+function groupJoinStatements(
+  actor: string,
+  invitation: r<JoinInvitation>,
+  prepared: r<ProvisioningEnqueue>,
+  requiredSchemaVersion: number,
+  now: number,
+) {
+  const { group_id: groupId, access_epoch: epoch } = invitation;
+  const available = provisioningAvailable(
+    actor,
+    prepared,
+    requiredSchemaVersion,
+  );
+  const admitted = sql<boolean>`EXISTS (SELECT 1 FROM group_invitations AS invitation
+    JOIN groups ON groups.id = invitation.group_id JOIN entitlements ON entitlements.group_id = groups.id
+    WHERE invitation.id = ${invitation.id} AND invitation.consumed_at IS NULL
+      AND invitation.revoked_at IS NULL AND invitation.expires_at > ${now}
+      AND groups.access_epoch = ${epoch} AND groups.status IN ('provisioning', 'active') AND entitlements.active = 1)`;
+  return {
+    admitted,
+    effects: [
       sql`UPDATE group_invitations SET consumed_by = ${actor}, consumed_at = ${now}
         WHERE id = ${invitation.id} AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ${now}
-          AND EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${epoch})`.compile(
-        control.db,
-      ),
+          AND ${admitted} AND ${available}`,
       sql`INSERT INTO group_members (group_id, tenant_id, role, joined_at)
         SELECT ${groupId}, ${actor}, ${invitation.role}, ${now} WHERE changes() > 0
           AND EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${epoch})
-        ON CONFLICT (group_id, tenant_id) DO NOTHING`.compile(control.db),
+        ON CONFLICT (group_id, tenant_id) DO NOTHING`,
       sql`UPDATE groups SET access_epoch = access_epoch + 1 WHERE id = ${groupId}
-        AND access_epoch = ${epoch} AND changes() > 0 RETURNING access_epoch`.compile(
-        control.db,
+        AND access_epoch = ${epoch} AND changes() > 0 RETURNING access_epoch`,
+      sql`SELECT access_epoch, ${available} AS available, ${admitted} AS admitted FROM groups WHERE id = ${groupId}`,
+      reserveGroupTenant(
+        actor,
+        groupId,
+        prepared,
+        sql<boolean>`EXISTS (SELECT 1 FROM group_invitations
+        WHERE id = ${invitation.id} AND consumed_by = ${actor} AND consumed_at = ${now} AND revoked_at IS NULL)`,
       ),
-      control.db
-        .selectFrom("groups")
-        .select("access_epoch")
-        .where("id", "=", groupId),
-    ]);
-    const changed = results[1]!.rowsAffected > 0;
-    const accessEpoch = Number(results[3]?.rows[0]?.access_epoch);
-    if (accessEpoch !== epoch + (changed ? 1 : 0))
-      throw new AppError("conflict", {});
-    if (results[0]!.rowsAffected === 0) return { kind: "invalid_invitation" };
-    return { kind: changed ? "joined" : "existing", groupId, accessEpoch };
-  }, signal);
+    ],
+  };
 }
 
 export function revokeInvite(

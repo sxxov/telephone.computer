@@ -28,6 +28,7 @@ export function createMigrateTenantHandler(
       durationMs: clock.now() - startedAt,
     });
     return {
+      kind: "complete",
       resultSummary: {
         tenantId: payload.tenantId,
         committedCount: receipt.kind === "migrated" ? 1 : 0,

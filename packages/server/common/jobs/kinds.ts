@@ -69,6 +69,22 @@ const HistoryProgress = type({
   messagesProcessed: Count,
   lastWindowRef: JobToken,
 });
+export const ProvisionTenantProgress = type({
+  "+": "reject",
+  "createDispatched?": "true",
+  "database?": {
+    "+": "reject",
+    id: JobToken,
+    name: JobToken,
+    hostname: JobToken,
+    group: JobToken,
+  },
+  "schemaVersion?": type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER),
+}).narrow(
+  (progress) =>
+    progress.database === undefined || progress.createDispatched === true,
+);
+export type ProvisionTenantProgress = typeof ProvisionTenantProgress.infer;
 const ResultSummary = type({
   "+": "reject",
   "processedCount?": Count,
@@ -97,10 +113,14 @@ export const MigrateTenantPayload = type({
   tenantId: JobToken,
   targetVersion: type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER),
 });
+export const ProvisionTenantPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+});
 
 const Payloads = {
   send_email: SendEmailPayload,
-  provision_tenant: type({ "+": "reject", tenantId: JobToken }),
+  provision_tenant: ProvisionTenantPayload,
   migrate_tenant: MigrateTenantPayload,
   apply_outbox: type({ "+": "reject", tenantId: JobToken }),
   source_delete: type({
@@ -168,7 +188,8 @@ export type JobKindSpec<K extends JobKind = JobKind> = {
   [Name in K]: {
     readonly class: (typeof JOB_CLASSES)[Name];
     readonly payload: (typeof Payloads)[Name];
-    readonly progress: typeof Progress | typeof HistoryProgress;
+    readonly progress:
+      typeof Progress | typeof HistoryProgress | typeof ProvisionTenantProgress;
     readonly resultSummary: typeof ResultSummary;
     readonly maxAttempts: number;
     readonly leaseMs: number;
@@ -184,7 +205,12 @@ export function createKindRegistry(
     return {
       class: JOB_CLASSES[kind],
       payload: Payloads[kind],
-      progress: kind === "history" ? HistoryProgress : Progress,
+      progress:
+        kind === "history"
+          ? HistoryProgress
+          : kind === "provision_tenant"
+            ? ProvisionTenantProgress
+            : Progress,
       resultSummary: ResultSummary,
       maxAttempts: policy.maxAttempts,
       leaseMs: policy.leaseMs,

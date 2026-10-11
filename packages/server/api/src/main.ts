@@ -1,10 +1,21 @@
 import { openControlDb } from "@server/common/control-db/client";
+import type { ControlDb } from "@server/common/control-db/client";
+import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import { systemClock } from "@server/common/platform/clock";
 import { loadEnv } from "@server/common/platform/env";
 import { errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
-import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
+import {
+  createFileTenantDbProvider,
+  type TenantDbProvider,
+} from "@server/common/tenant-db/provider";
+import { createTursoTenantDbProvider } from "@server/common/tenant-db/turso-provider";
+import {
+  createTursoPlatform,
+  TURSO_PLATFORM_API_URL,
+} from "./adapters/turso-platform";
+import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { Env } from "./env";
 import {
   CONTROL_RUNTIME_POLICY,
@@ -14,6 +25,7 @@ import {
   SMTP_GREETING_TIMEOUT_MS,
   SMTP_SEND_DEADLINE_MS,
   SMTP_SOCKET_TIMEOUT_MS,
+  TURSO_PLATFORM_POLICY,
 } from "./limits";
 import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
@@ -24,6 +36,33 @@ const logger = createLogger({ service: "api" });
 
 try {
   const env = loadEnv(Env);
+  let providerFactory: (control: ControlDb) => Promise<TenantDbProvider>;
+  let provisioning: TenantProvisioning;
+  if (env.TENANT_DB_PROVIDER === "file") {
+    providerFactory = async () =>
+      createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
+    provisioning = { kind: "file" };
+  } else {
+    const platform = createTursoPlatform(
+      new URL(TURSO_PLATFORM_API_URL),
+      {
+        organization: env.TURSO_ORGANIZATION,
+        group: env.TURSO_GROUP,
+        managementToken: env.TURSO_GROUP_API_TOKEN,
+      },
+      fetch,
+      systemClock,
+      TURSO_PLATFORM_POLICY,
+      logger,
+    );
+    providerFactory = async (control) =>
+      createTursoTenantDbProvider(
+        platform,
+        createTenantQueries(control).routing,
+        TURSO_PLATFORM_POLICY.requestTimeoutMs,
+      );
+    provisioning = { kind: "turso", platform, group: env.TURSO_GROUP };
+  }
   const sendMail = createSMTPMailSender(
     {
       host: env.SMTP_HOST,
@@ -55,7 +94,8 @@ try {
       ...CONTROL_RUNTIME_POLICY,
       random: Math.random,
     },
-    await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT),
+    providerFactory,
+    provisioning,
     tenantMigrations,
     {
       oldestSchema: 1,

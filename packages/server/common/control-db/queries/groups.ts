@@ -17,20 +17,39 @@ import {
   removeGroupMember,
   setGroupMemberRole,
 } from "./group-members";
+import {
+  activateReadyGroup,
+  provisioningAvailable,
+  reserveGroupTenant,
+  tenantReady,
+  type GroupProvisioning,
+  type ProvisioningEnqueue,
+} from "./group-provisioning";
+import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 
-type GroupPolicy = { invitationTtlMs: number };
+export type { GroupProvisioning } from "./group-provisioning";
+type GroupPolicy = { invitationTtlMs: number; requiredSchemaVersion: number };
 type InvitationRecipient = { email: string; emailVerified: boolean };
 
 export function createGroupQueries(
   control: ControlDb,
   clock: Clock,
   policy: r<GroupPolicy>,
+  provisioning: r<GroupProvisioning>,
 ) {
   return {
     list: (actor: string, input: r<GroupsPage>) =>
       listGroups(control, actor, input),
     create: (actor: string, input: r<CreateGroup>, signal: AbortSignal) =>
-      createGroup(control, actor, input, clock.now(), signal),
+      createGroup(
+        control,
+        actor,
+        input,
+        clock.now(),
+        policy.requiredSchemaVersion,
+        provisioning,
+        signal,
+      ),
     invite: (
       actor: string,
       groupId: string,
@@ -51,7 +70,17 @@ export function createGroupQueries(
       recipient: r<InvitationRecipient>,
       input: r<JoinGroup>,
       signal: AbortSignal,
-    ) => joinGroup(control, actor, recipient, input, clock, signal),
+    ) =>
+      joinGroup(
+        control,
+        actor,
+        recipient,
+        input,
+        clock,
+        policy.requiredSchemaVersion,
+        provisioning,
+        signal,
+      ),
     revokeInvite: (
       actor: string,
       groupId: string,
@@ -110,15 +139,92 @@ async function createGroup(
   actor: string,
   input: r<CreateGroup>,
   now: number,
+  requiredSchemaVersion: number,
+  provisioning: r<GroupProvisioning>,
   signal: AbortSignal,
 ): Promise<CreateGroupResult> {
   const groupId = uuidv7();
-  return control.withWriteRetry(async () => {
-    const statements = [
+  const prepared = provisioning.prepare(actor);
+  const result = await control.withWriteRetry(async () => {
+    const statements = createGroupStatements(
+      actor,
+      input,
+      groupId,
+      now,
+      requiredSchemaVersion,
+      prepared,
+    );
+    const results = await control.batch([
+      ...prepareEnqueue(control, prepared, statements.eligible),
+      ...statements.effects.map((statement) => statement.compile(control.db)),
+    ]);
+    const operation = results.at(-2)!.rows[0];
+    if (operation === undefined) {
+      if (results.at(-1)!.rows[0]?.grant_available === 1)
+        return {
+          outcome: { kind: "capacity_exhausted" as const },
+          enqueue: readEnqueueResult(prepared, results),
+        };
+      return { outcome: { kind: "entitlement_required" as const } };
+    }
+    if (operation.name !== input.name)
+      return { outcome: { kind: "operation_conflict" as const } };
+    const enqueue = readEnqueueResult(prepared, results);
+    if (operation.available !== 1 && operation.requires_ready === 1)
+      return { outcome: { kind: "capacity_exhausted" as const }, enqueue };
+    // The batch's final SELECT returns the group's declared columns and availability flag.
+    return {
+      outcome: {
+        kind:
+          results[2]!.rowsAffected > 0
+            ? ("created" as const)
+            : ("existing" as const),
+        groupId: operation.id as string,
+        status: operation.status as
+          "provisioning" | "active" | "paused" | "expired",
+        accessEpoch: Number(operation.access_epoch),
+      },
+      ...(enqueue.kind === "capacity_exhausted" ? {} : { enqueue }),
+    };
+  }, signal);
+  if (result.enqueue !== undefined)
+    provisioning.notify(prepared, result.enqueue);
+  return result.outcome;
+}
+
+function createGroupStatements(
+  actor: string,
+  input: r<CreateGroup>,
+  groupId: string,
+  now: number,
+  requiredSchemaVersion: number,
+  prepared: r<ProvisioningEnqueue>,
+) {
+  const operationGroup = sql<string>`(SELECT group_id FROM group_creation_operations
+    WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})`;
+  const available = provisioningAvailable(
+    actor,
+    prepared,
+    requiredSchemaVersion,
+  );
+  const accepted = sql<boolean>`EXISTS (SELECT 1 FROM group_creation_operations
+    WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId} AND name = ${input.name})`;
+  const eligible = sql<boolean>`NOT ${tenantReady(actor, requiredSchemaVersion)} AND (
+    (NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
+      AND EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL))
+    OR EXISTS (SELECT 1 FROM group_creation_operations AS operation
+      JOIN groups ON groups.id = operation.group_id JOIN entitlements ON entitlements.group_id = groups.id
+      JOIN group_members ON group_members.group_id = groups.id AND group_members.tenant_id = ${actor}
+      WHERE operation.actor_tenant_id = ${actor} AND operation.operation_id = ${input.operationId}
+        AND operation.name = ${input.name} AND groups.status IN ('provisioning', 'active') AND entitlements.active = 1))`;
+  return {
+    eligible,
+    effects: [
       sql`INSERT INTO groups (id, status, name, owner_tenant_id, access_epoch, created_at)
         SELECT ${groupId}, 'provisioning', ${input.name}, ${actor}, 0, ${now}
         WHERE EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL)
           AND NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
+          AND ${available}
         ON CONFLICT (id) DO NOTHING`,
       sql`INSERT INTO entitlements (group_id, grant_id, active, activated_at)
         SELECT ${groupId}, id, 1, ${now} FROM pilot_grants
@@ -135,33 +241,16 @@ async function createGroup(
       sql`INSERT INTO group_creation_operations (actor_tenant_id, operation_id, name, group_id)
         SELECT ${actor}, ${input.operationId}, ${input.name}, ${groupId} WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId})
         ON CONFLICT (actor_tenant_id, operation_id) DO NOTHING`,
-      sql`SELECT access_epoch FROM groups WHERE id = (SELECT group_id FROM group_creation_operations
-        WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})`,
-    ];
-    const results = await control.batch(
-      statements.map((statement) => statement.compile(control.db)),
-    );
-    const operation = await control.db
-      .selectFrom("group_creation_operations as operation")
-      .innerJoin("groups", "groups.id", "operation.group_id")
-      .select([
-        "operation.name",
-        "groups.id",
-        "groups.status",
-        "groups.access_epoch",
-      ])
-      .where("operation.actor_tenant_id", "=", actor)
-      .where("operation.operation_id", "=", input.operationId)
-      .executeTakeFirst();
-    if (operation === undefined) return { kind: "entitlement_required" };
-    if (operation.name !== input.name) return { kind: "operation_conflict" };
-    return {
-      kind: results[0]!.rowsAffected > 0 ? "created" : "existing",
-      groupId: operation.id,
-      status: operation.status,
-      accessEpoch: Number(
-        results[7]?.rows[0]?.access_epoch ?? operation.access_epoch,
-      ),
-    };
-  }, signal);
+      reserveGroupTenant(actor, operationGroup, prepared, accepted),
+      activateReadyGroup(operationGroup, requiredSchemaVersion, accepted),
+      sql`SELECT operation.name, groups.id, groups.status, groups.access_epoch, ${available} AS available,
+          EXISTS (SELECT 1 FROM entitlements JOIN group_members ON group_members.group_id = entitlements.group_id
+            WHERE entitlements.group_id = groups.id AND entitlements.active = 1
+              AND group_members.tenant_id = ${actor} AND group_members.role = 'owner'
+              AND groups.status IN ('provisioning', 'active')) AS requires_ready
+        FROM group_creation_operations AS operation JOIN groups ON groups.id = operation.group_id
+        WHERE operation.actor_tenant_id = ${actor} AND operation.operation_id = ${input.operationId}`,
+      sql`SELECT EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL) AS grant_available`,
+    ],
+  };
 }

@@ -282,3 +282,33 @@ test("registry validates the complete policy object once at configuration", () =
       createKindRegistry({ ...policies, history: policy }),
     ).toThrow();
 });
+
+test("provisioning progress accepts only content-free durable receipts", () => {
+  const progress = {
+    createDispatched: true as const,
+    database: {
+      id: "db-1",
+      name: "t-tenant1",
+      hostname: "tenant1.example.test",
+      group: "app-group",
+    },
+    schemaVersion: 1,
+  };
+  expect(definition("provision_tenant").progress.assert(progress)).toEqual(
+    progress,
+  );
+  for (const invalid of [
+    { ...progress, jwt: "synthetic-token" },
+    { ...progress, authToken: "synthetic-token" },
+    {
+      ...progress,
+      database: { ...progress.database, token: "synthetic-token" },
+    },
+    { ...progress, createDispatched: false },
+    { database: progress.database },
+    { ...progress, schemaVersion: 0 },
+  ])
+    expect(definition("provision_tenant").progress(invalid)).toBeInstanceOf(
+      type.errors,
+    );
+});

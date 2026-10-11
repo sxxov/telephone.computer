@@ -6,6 +6,6 @@ export function createSendEmailHandler(sender: r<MailSender>): ControlHandler {
   return async (job, signal) => {
     const payload = SendEmailPayload.assert(JSON.parse(job.payload));
     await sender(payload, signal);
-    return { resultSummary: { processedCount: 1 } };
+    return { kind: "complete", resultSummary: { processedCount: 1 } };
   };
 }
