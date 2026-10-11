@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P1-01 done — 2026-10-11
+
+- **Change**: `4416f6f` adds the Hono API entrypoint and public/private listeners, request ids, body/version limits, metadata-only error mapping, readiness deadlines, Prometheus metrics and SIGTERM draining. Adds platform env/metrics/deadline support, the InternalError contract snapshot, exact Hono 4.13.13 dependency and consumed-foundation cleanup.
+- **CI, acceptance**: no-env API/platform tests pass 107/0 with 337 assertions across 11 files; contract snapshots pass 3/0 with 18 assertions. Actual main opens both ephemeral listeners; the separate harness completes an in-flight readiness request during SIGTERM and exits 0. These are subprocess e2e tests, not deployed-service evidence.
+- **CI, final tree**: all ten stages pass, command and owning tool exits 0; unit 507/0, db 404/0, e2e 178/0, totaling 1,089/0 with 12,227 assertions across 130 outer files, no skips/todos. Staged/source and lockfile hashes match before/after; no run-owned temporary directories remain. Log: `/private/tmp/telephone-p1-01-ci-20261011-rerun.log`.
+- **Authority and unexpected**: CTO `20261011T075923Z-P0-13.md` accepts Phase 0 exit and parallel scopes within one card; `20261011T080424Z-P1-01.md` corrects foundation/card interfaces; `20261011T083240Z-P1-01.md` preserves the existing deadline export with a narrow @public removal note after the first gate failed Knip. Two initial sandbox listener failures pass with actual escalation; typing fixes pass. A support-written await line was reviewed and retained by the 10x test owner; support source edits were stopped.
+- **Metrics and evidence scope**: final CI wall time 118 s; unit/db/e2e runtimes 12.154/24.310/64.686 s are local test timings. Boundary request duration/counter/in-flight and histogram output are exercised. No affected scenario, simulator, physical-device, staging or production evidence, paid call, fresh-checkout requirement or owner action; slow was not required under C108. Clean main after the record; 3.8 GiB free before recording.
+
 ## P0-13 done — 2026-10-11
 
 - **Change**: `fe40f5c` logs metadata-only legacy handler/startup errors while preserving responses; `2a66143` compares saved suggestions against current revisions; `0411ddc` persists device composer drafts in SQLite, restores validated rows, serializes writes per key and wires the visible persistence-error notice. Send submissions remain in memory.
