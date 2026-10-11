@@ -41,7 +41,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
 | P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | done    | a1eaf44 |
-| P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | doing   |         |
+| P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | blocked | b3100d3 |
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | todo    |         |
 | P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | todo    |         |
@@ -86,6 +86,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Blockers
 
+- P1-06: live leg waits for owner `TURSO_ORGANIZATION`/`TURSO_GROUP` in .env (`20261011T205416Z-P1-06.md`). Options: supply the keys and run the live leg, or retain this blocker and continue P1-08; the orchestrator chose the latter until the owner supplies them.
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
