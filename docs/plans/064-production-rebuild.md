@@ -1003,21 +1003,76 @@ Commit: `Add the API container image`
 
 ### P1-13 Sentry for the API (C111)
 
-Files: `apps/api/src/{sentry.ts,main.ts,env.ts}`, `apps/api/package.json`, `.env.example`, `tests/api/sentry.*.test.ts`.
+Files: `apps/api/src/{sentry.ts,app.ts,main.ts,env.ts}`, `apps/api/package.json`, `.env.example`, `tests/api/sentry.*.test.ts`, `tests/scripts/env-example.unit.test.ts`.
+
+Follow Sentry's Hono guide for the Bun runtime (https://docs.sentry.io/platforms/javascript/guides/hono/), with the privacy settings below in place of its sample values. The steps were checked on 2026-10-11 against `@sentry/hono` and `@sentry/bun` 11.6.0.
 
 Steps:
 
-1. Add `@sentry/bun` at its exact current version, after checking the registry.
-2. In `main.ts`, initialise it only when `SENTRY_DSN_API` is set. When the key is absent, Sentry is off.
-3. Report only unhandled errors from the error mapper and process-level failures. Expected `{ kind }` results are never reported.
-4. **Scrubbing.** `beforeSend` and `beforeBreadcrumb` keep only error class, stack, route, request id and release, and drop everything else: request bodies, headers, cookies, query strings, user and IP data, and any breadcrumb carrying data. Unit tests feed an event containing each forbidden field and assert none survives.
-5. **Tests.** Tests inject a recording transport, so no test sends anything over the network.
+1. **Install (guide steps 2 and 3).** Add `@sentry/hono` and its Bun peer `@sentry/bun` to `apps/api/package.json`. Pin both to the same exact current version; check the registry first. Code imports only `@sentry/hono/bun`.
+2. **Env.** Add optional `SENTRY_DSN_API` and `SENTRY_ENVIRONMENT` (default `development`) to the API `Env`. The SDK reads `SENTRY_RELEASE` itself. With no DSN, Sentry is never initialised and the middleware is not registered.
+3. **Middleware (guide step 5).**
+   - `sentry.ts` builds the options. The app factory registers `app.use(sentry(app, options))` as its first middleware.
+   - The guide's Node-only instrument file and `--import` flag do not apply on Bun.
+   - Uncaught exceptions and unhandled rejections are reported by the SDK's default handlers.
+4. **Errors only.**
+   - Do not set `tracesSampleRate`, and set `enableLogs: false`.
+   - Pass `shouldHandleError` so only unknown exceptions from the P1-01 error mapper are captured. Expected `{ kind }` results and 4xx responses never reach Sentry.
+   - A thrown error produces exactly one event, not one from the middleware and another from `app.onError`.
+5. **Data collection.** Version 11 always applies the `dataCollection` defaults, which send user info, headers, bodies and query strings. Set every key explicitly:
+
+   ```ts
+   dataCollection: {
+     userInfo: false,
+     cookies: false,
+     httpHeaders: false,
+     httpBodies: [],
+     urlQueryParams: false,
+     graphQL: { document: false, variables: false },
+     genAI: { inputs: false, outputs: false },
+     databaseQueryData: false,
+     queues: false,
+     stackFrameVariables: false,
+     frameContextLines: 0,
+   }
+   ```
+
+   Do not use the deprecated `sendDefaultPii`.
+6. **Scrubbing backstop.**
+   - `beforeBreadcrumb` drops every breadcrumb.
+   - `beforeSend` keeps only these fields and drops the rest:
+     - exception type
+     - stack frames: file, function, line and column
+     - route template
+     - request id tag
+     - release, environment and runtime
+   - Among the dropped fields: exception messages (they can echo input), `request`, `user`, `extra` and other contexts.
+   - Set the request id with `scope.setTag`, never from headers.
+7. **Transport injection.** Callers can inject the transport through the app factory's dependencies. Tests use a recording transport, so no default-tier test sends anything over the network.
+   - Sentry state is process-global, so Sentry tests live in their own file.
+   - Each test closes the client (`Sentry.close()`) afterwards.
+8. **`.env.example`.** The file is outdated; bring all of it up to date in this card.
+   - Group keys into one section per app.
+   - Each section lists exactly the keys that app's `Env` reads, with a one-line comment per key. For the messenger, that means every `EXPO_PUBLIC_*` name its source reads.
+   - Keys that only `legacy/` reads go under a `# legacy (deleted at P3-08)` heading.
+   - Remove keys that nothing reads.
+   - Keep the owner-provided `SENTRY_DSN_API` and `EXPO_PUBLIC_SENTRY_DSN_MESSENGER` values. They are DSNs, not secrets.
+   - Add `tests/scripts/env-example.unit.test.ts`. It fails when a key that an app's `Env` schema reads, or an `EXPO_PUBLIC_*` name in `messenger/`, is missing from `.env.example`. Later cards that add keys then cannot forget the file.
+9. **Verify (guide step 10).** The guide verifies with a `/debug-sentry` route. Production code must not have one (AP-09), so verification comes in two parts:
+   - The e2e test adds a throwing route to its own app instance.
+   - One `.live` test sends a single synthetic, content-free event to `SENTRY_DSN_API` and asserts it was accepted. Run it once with `bun run test:live` and record the run in `docs/plans/usage.md`. It costs nothing on the free tier.
 
 Acceptance:
 
-- unit tests for scrubbing
-- an e2e test where a throwing route produces exactly one captured event (via the injected transport) carrying the request id and no body or headers
-- `bun run ci`
+- **Unit tests:**
+  - The scrubbing test feeds an event carrying each forbidden field and asserts that none survives.
+  - The `.env.example` completeness test passes.
+- **E2e test, using the injected transport:**
+  - A throwing route produces exactly one event. It carries the route and the request id, with no body, headers, cookies, query, user or exception message.
+  - A `{ kind }` 4xx path produces no event.
+  - With no DSN, nothing is initialised and no event is produced.
+- **Live run:** the single live run is accepted.
+- **Gate:** `bun run ci`.
 
 Commit: `Report API errors to Sentry with scrubbing`
 ---
@@ -1674,15 +1729,15 @@ Commit: `Search device messages`
 
 ### M2a App shell, local DB and API client
 
-Files: `messenger/app/**` (expo-router), `messenger/src/{api,db,auth}/**`, `messenger/package.json`.
+Files: `messenger/app/**` (expo-router), `messenger/src/{api,db,auth}/**`, `messenger/{package.json,app.config.ts,metro.config.js}`, `.env.example`.
 
 Steps:
 
 1. **Dependencies:** add `expo-router`, `@tanstack/react-query` and `@shopify/flash-list` at the exact versions matching Expo SDK 57 (`bunx expo install`).
    - Routes: `chats/`, `chats/[chatKey]`, `connections/`, `groups/[id]` and `settings/`.
    - `App.tsx` state navigation is removed as screens move.
-2. **Local DB:** one versioned expo-sqlite module `src/db/` owns `telephone-local.db`, using `PRAGMA user_version` with an ordered migration list.
-   - Migration 1 adopts the existing tables (`local_chat_filters`, `local_chat_filter_members`, `pending_chat_selection`, `pending_group_creation`) and `composer_drafts` (P0-13 #11).
+2. **Local DB:** one versioned expo-sqlite module `src/db/` owns `telephone.computer.db`, using `PRAGMA user_version` with an ordered migration list. Migration 1 moves the existing tables out of the old `telephone-local.db` file (`ATTACH`, copy, then delete that file).
+   - The adopted tables are (`local_chat_filters`, `local_chat_filter_members`, `pending_chat_selection`, `pending_group_creation`) and `composer_drafts` (P0-13 #11).
    - The three modules that open the DB today use `src/db/` instead.
 3. **API client:** `src/api/` is one typed client over `fetch`.
    - Migrate `messenger/src/data/control.ts` to `parseResponse` and delete `tooling/response-assert-baseline.json`.
@@ -1690,7 +1745,20 @@ Steps:
    - It maps 401 to sign-in and 426 to an update screen.
    - TanStack Query hooks live per feature in `features/<x>/api.ts`.
 4. **Auth screens:** sign-up, verify and sign-in screens on `/api/auth` (P1-03).
-5. Add `@sentry/react-native` at its exact current version, with the scrubbing rules from P1-13 (C111): no message content, drafts, request bodies, headers or user identifiers. The DSN comes from build configuration.
+5. **Sentry (C111).** Follow Sentry's manual Expo guide (https://docs.sentry.io/platforms/react-native/manual-setup/expo/), with the privacy settings below in place of its sample values. The steps were checked on 2026-10-11 against `@sentry/react-native` 8.30.0.
+   - **Install (guide step 1):** run `bunx expo install @sentry/react-native` for the version Expo SDK 57 pins.
+   - **Config plugin (guide step 2):** wrap the exported config in `app.config.ts` with `withSentry` from `@sentry/react-native/expo`.
+   - **Source map upload:** keep it off (`SENTRY_DISABLE_AUTO_UPLOAD=true`) until the owner supplies the org and project slugs and a `SENTRY_AUTH_TOKEN`. That is an owner step at release time; the token goes only in an ignored env file, never in Git.
+   - **Metro (guide step 3):** add `metro.config.js` using `getSentryExpoConfig(__dirname)`.
+   - **Init and wrap (guide steps 4 and 5):** call `Sentry.init` at the top of `app/_layout.tsx` and export `Sentry.wrap(RootLayout)`. The DSN comes from `EXPO_PUBLIC_SENTRY_DSN_MESSENGER`; with no DSN, there is no init.
+   - **Privacy settings.** Do not copy the guide's sample options; the screen and its text are message content.
+     - No `mobileReplayIntegration`, and both replay sample rates are 0.
+     - No profiling and no `tracesSampleRate`. Set `enableLogs: false`.
+     - Set `attachScreenshot: false` and `attachViewHierarchy: false`.
+     - Turn off every data-collection option the installed version offers: `dataCollection` when supported, otherwise `sendDefaultPii: false`.
+   - **Scrubbing:** apply the same `beforeSend`/`beforeBreadcrumb` rules as P1-13. Drop every breadcrumb, because touch and console breadcrumbs carry on-screen text. Keep only exception type, stack, release, environment, OS and app version.
+   - **`.env.example`:** keep `EXPO_PUBLIC_SENTRY_DSN_MESSENGER` in the messenger section. P1-13's completeness test enforces it.
+   - **Verify (guide step 7):** unit tests with an injected transport cover scrubbing. Then send one synthetic error from a Release simulator build; this is simulator evidence. The temporary trigger is not committed.
 
 Acceptance:
 
