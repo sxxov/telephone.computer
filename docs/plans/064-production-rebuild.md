@@ -33,6 +33,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-00 | Workspace layout and naming (C113) | P0-12 | orch | done | cb51681 |
+| P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | todo | |
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
@@ -70,7 +71,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | todo |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
-| M1     | Native read model and generated bridge                       | P0-12                             | orch       | todo    |         |
+| M1a | Go mobile test health | P1-00 | orch | todo | |
+| M1     | Native read model and generated bridge                       | M1a                               | orch       | todo    |         |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
@@ -688,6 +690,27 @@ Acceptance:
 Commits:
 - `Move the source tree into packages/common, server and client`
 - optionally, `Update documentation paths for the workspace layout`
+
+### P1-00b Rename new-code wire identifiers (C113)
+
+P1-00 kept every persisted or wire identifier. Two of them belong to new code that nothing deployed or persisted uses yet, so renaming them now is free:
+
+| Identifier | Where | Today | New value |
+| --- | --- | --- | --- |
+| `APP_VERSION_HEADER` | `packages/common/contracts/http/app-version.ts` | `x-telephone-app-version`; read only by the API middleware and its tests (the app starts sending it in M2a) | `x-telephone-computer-app-version` |
+| job capability domain | `packages/server/common/jobs/capability.ts` | `telephone.job.v1`; no consumer until P2-01 | `telephone.computer.job.v1` |
+
+Steps:
+
+1. Change both values. Update the tests that assert them, and any contract snapshot that contains the header.
+2. Remove both from the P1-00 acceptance exception list in this plan.
+
+Acceptance:
+
+- `git grep -nE 'x-telephone-app-version|telephone\.job\.v1'` finds only dated records.
+- `bun run ci`
+
+Commit: `Rename the app version header and job capability domain`
 
 ### P1-01 `packages/server/api` skeleton
 
@@ -1809,6 +1832,29 @@ Steps:
 2. **Output:** extend M0's research note with the iOS measurements and a go/no-go for the iOS half of target §10.
 
 Commit: `Measure iOS notification extension feasibility`
+
+### M1a Go mobile test health
+
+P1-00 found two Go tests in the connector runtime's `mobile` package that fail the same way before and after the move. Logs are in the P1-00 ledger entry.
+- `TestWhatsAppSavedLoginReopensOfflineWithReconnectAndFreshPairingGuard` fails 5 runs out of 5: the reopened client is not configured and offline.
+- `TestPaidChatTerminalRuntimeListsRetainedBatchAfterReopenWithoutSourceSocket` fails 1 run out of 5: connector close is still pending drain.
+
+`build-mobile.sh` runs `go test ./...` before it regenerates the bindings, so every M card that rebuilds the native binding needs these green first.
+
+Steps:
+
+1. **Find the cause of each failure.** Fix the code if the code is wrong. Fix the test if it asserts something the approved behaviour does not promise, and record why. Do not skip a test or loosen a timeout. If a fix would change reconnect, pairing or close semantics, ask the orchestrator first.
+2. **Make the intermittent case deterministic,** with an injected clock or synchronisation, not a sleep.
+3. **Add to the default CI selection.** Run the connector runtime's `go test ./...` from `bun run ci`, using the test runner's existing `GO_BIN` and offline Go environment. If it takes more than 30 s, ask before adding it.
+
+Acceptance:
+
+- `go test ./mobile -run '<both names>' -count=20` passes.
+- `go test ./...` passes.
+- `build-mobile.sh` runs unchanged to completion.
+- `bun run ci`
+
+Commit: `Fix the failing Go mobile tests and run the Go suite in CI`
 
 ### M1 Native read model
 

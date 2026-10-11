@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Plan update (orchestrator), after P1-00 — 2026-10-11
+
+- **New card P1-00b:** renames two identifiers only new code uses, `x-telephone-app-version` and `telephone.job.v1`, to `telephone.computer` forms.
+- **New card M1a:** fixes the two pre-existing Go mobile test failures found in P1-00, and adds the connector runtime's Go suite to CI. M1 now depends on it.
+- **Still pending, owner step:** the P1-00 simulator recheck, which waits on `sudo xcodebuild -runFirstLaunch`.
+- **Housekeeping:** I removed the leftover top-level `apps/` directory, which held only an ignored `.DS_Store`.
+
 ## P1-00 done — 2026-10-11
 
 - **Change and CI acceptance:** `cb51681` moves source/tests to `packages/{common,server,client}`, merges server libraries, maps imports/workspaces/configuration/env names and maintained docs, preserving persisted/wire identities and the two authorized requirement sentences. All 19 server exports and exact dependency pins match; all 15 snapshots are byte-identical; Git maps 285 renames, preserving 22 shape entries, 16 safety entries and the one response baseline count 19. Named `control-db/migrate → platform/errors` self-reference passes Bun import/resolution, both typechecks, ESLint and Knip; guard fixtures pass, focused tooling 63/0, final guard 18/0 with 127 assertions and relocated Go framing tests 2/0. `git log --follow -6 --format='%h %s' -- packages/client/messenger/src/data/control.ts` shows this commit and five pre-move commits.
