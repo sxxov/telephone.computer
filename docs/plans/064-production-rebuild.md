@@ -32,6 +32,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | done    | 0411ddc |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
+| P1-00 | Workspace layout and naming (C113) | P0-12 | orch | todo | |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
@@ -557,6 +558,79 @@ Rules for every Phase 1 card:
 - Time-based limits (lease length, backoff, sweep tick, TTLs) and the clock are parameters with `limits.ts` defaults, so tests pass short values and a manual clock. Test entrypoints that compose an app with fakes live in `tests/support/` (for example `api-harness.ts`), never in `apps/`.
 - Realistic-volume runs go in the `scenario` tier; their `e2e` counterparts use small volumes so `bun run ci` stays fast.
 - Finish with the card's acceptance commands and `bun run ci`, both green.
+
+### P1-00 Workspace layout and naming (C113)
+
+Target §2 describes the layout, and this card moves the tree to it. The move is mechanical: no behaviour changes, and no check gets weaker. Run it as soon as no other card has uncommitted work.
+
+**Mapping.** Apply it to code, configuration, tests and the docs listed in step 7.
+
+| From | To |
+| --- | --- |
+| `packages/<m>/src/…`, for each library package that exists when the card starts (today `contracts`, `platform`, `control-db`, `jobs`) | `packages/common/src/<m>/…` |
+| `@telephone/<m>/<sub>` | `common/<m>/<sub>` |
+| `apps/api/…` | `packages/api/…` |
+| `@telephone/api/<sub>` | `api/<sub>` |
+| `apps/<app>` in card text (`ingest-worker`, `notification-relay`) | `packages/<app>` |
+| repository-root `messenger/…` | `packages/messenger/…` |
+| `@telephone/messenger` | `messenger` |
+| `@telephone/legacy-<x>` | `legacy-<x>` |
+| `telephone/wr-must-write` | `telephone.computer/wr-must-write` |
+| `TELEPHONE_*` environment variables | `TELEPHONE_COMPUTER_*` |
+
+Steps:
+
+1. **Moves.**
+   - Use `git mv`, so history follows the files.
+   - Move the messenger's ignored, regenerable directories with it rather than deleting them: `node_modules`, `.expo`, `ios`, `android`, and the connector runtime's build outputs and xcframework.
+   - If anything else would be left under an old path, ask before removing it.
+2. **`packages/common/package.json`.**
+   - Set `name: "common"`, `private: true` and `type: "module"`.
+   - Its dependencies are the union of the merged packages' dependencies, at the same exact versions.
+   - `exports` keeps exactly each module's current public subpaths, prefixed with the module name. For example, `./platform/logger` maps to `./src/platform/logger.ts`. `contracts` keeps its wildcard as `./contracts/*`. No `./*`.
+3. **Names and imports.**
+   - Rename the workspace packages to `api` and `messenger`, and the legacy packages to `legacy-<x>`.
+   - Set root `workspaces` to `["packages/*", "legacy/packages/*"]`. Each consumer declares `common` (and root tests declare `api`) as `workspace:*`.
+   - Rewrite imports with the mapping. That includes `legacy/`, which this card may edit for these renames only.
+   - Imports between modules inside `common` use `common/<module>/<sub>` (package self-reference). First prove with a named-case map that these all resolve it: Bun, both `tsc` projects, ESLint, Knip and Metro. If any of them does not, ask before choosing another form.
+4. **Guard.**
+   - The layering check ranks the modules of `common` as target §2 does. It keeps the `notification-relay` restriction.
+   - Add two rules: `messenger` imports only `common/contracts/*`, and no package imports an app.
+   - Port the guard unit tests and keep every other check.
+   - Add failing fixtures for a rightward module import, a messenger import of `common/platform`, and an app-to-app import.
+5. **Configuration.** Update root `package.json` scripts, `tsconfig*.json`, `eslint.config.mjs` (globs and plugin namespace), `knip.jsonc` (workspaces and ignore paths), `.gitignore`, `.prettierignore`, `.dockerignore` and `.github/workflows/ci.yml`. Also update `scripts/test-selection.ts`, the Go test paths, and `build-mobile.sh`.
+   - The tooling files `tooling/legacy-files.json`, `tooling/response-assert-baseline.json` and `tests/quarantine.json` get path changes only. Their entries and counts stay the same.
+   - This card authorizes those path and name edits in the lint config, the guard and the tooling files, and nothing else in them.
+6. **Naming.**
+   - Rename every bare-"telephone" identifier outside `legacy/` per the mapping and C113.
+   - The connector runtime's Android namespace and its persisted on-device identifiers move in M1, not here.
+   - The Go module path is already `telephone.computer/...`.
+7. **Docs.**
+   - Apply the mapping to `agents.md`, `docs/architecture/*.md`, plan064 card text and file lists, and `.agents/skills/**`. Leave target §2 as is, except for deleting its "Applied by P1-00" note.
+   - Fix bare "telephone" prose naming the product in those files.
+   - Leave dated records unchanged: `docs/research/`, ledger history, `decisions.md` and older plans.
+   - Change no task status except this card's.
+8. **Reinstall.**
+   - Run `bun install`; changes to `bun.lock` are expected.
+   - If the moved native projects no longer build, regenerate them with `bunx expo prebuild`. Ask before using `--clean` if a non-generated change would be lost.
+
+Acceptance:
+
+- **No old names:**
+  - `git grep -nE "@telephone/"` finds nothing.
+  - Path references to `apps/` or root `messenger/` remain only in the dated records.
+  - Bare "telephone" remains only in the dated records and in the M1 items.
+- **Layout:**
+  - The top level matches target §2.
+  - `git log --follow` on a moved file shows its history.
+  - The new guard fixtures fail as intended.
+- **Gate:** `bun run ci` passes, including the Go tests from their new path.
+- **Simulator:** an iOS Simulator debug build of `packages/messenger` compiles and launches; this is simulator evidence.
+- **Android:** `./gradlew assembleDebug` passes, or, if no Android SDK is installed, record "not run: no Android SDK".
+
+Commits:
+- `Move the source tree into packages/common, api and messenger`
+- optionally, `Update documentation paths for the workspace layout`
 
 ### P1-01 `apps/api` skeleton
 
@@ -1680,7 +1754,7 @@ Commit: `Measure iOS notification extension feasibility`
 
 ### M1 Native read model
 
-Files: `CR/go/readmodel/*.go`, `CR/go/localmatrix/upgrades/017-read-model.sql`, `packages/contracts/src/native/*.ts`, `scripts/gen-native.ts`, `CR/go/mobile/zz_generated.go`, `CR/ios/ConnectorRuntimeModule.swift`, `CR/android/.../ConnectorRuntimeModule.kt`, `CR/index.ts`.
+Files: `CR/go/readmodel/*.go`, `CR/go/localmatrix/upgrades/017-read-model.sql`, `packages/contracts/src/native/*.ts`, `scripts/gen-native.ts`, `CR/go/mobile/zz_generated.go`, `CR/ios/ConnectorRuntimeModule.swift`, `CR/android/.../ConnectorRuntimeModule.kt`, `CR/android/build.gradle`, `CR/expo-module.config.json`, `CR/index.ts`.
 
 Steps:
 
@@ -1699,6 +1773,8 @@ Steps:
    - `scripts/gen-native.ts` generates the Go structs and a Go dispatcher `Call(method, json) (string, error)`, and a typed TS client.
    - Swift and Kotlin each expose one `call(method, json)` instead of the current 26 hand-written methods.
    - Move the three read calls now. The other methods move in M3 and M2c, then the old ones are deleted.
+
+6. **Naming (C113).** Rename the Android namespace and Kotlin package `com.telephone.connectors` to `computer.telephone.connectors` (Gradle `group` and `namespace`, `expo-module.config.json`, and the `com.telephone:connector-runtime-go` artifact coordinates). Upgrade 017 also rewrites the persisted identifiers: Matrix server name `telephone.local` to `telephone.computer.local`, and bridge ids `telephone-<network>` to `telephone-computer-<network>` in the runtime's and the bridge's tables. A Go test upgrades a pre-017 fixture database and finds no old identifier left.
 
 Acceptance:
 

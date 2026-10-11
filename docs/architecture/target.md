@@ -21,25 +21,59 @@ Authority rule: a decision that must be correct after a restart, or consistent a
 
 ## 2. Package layering
 
+> **Applied by plan064 P1-00 (C113).** Until P1-00 is done, the tree still uses the old layout:
+> - `packages/<module>`, named `@telephone/<module>`
+> - `apps/api`, named `@telephone/api`
+> - `messenger/`
+>
+> Read paths elsewhere in this file and in plan064 with that in mind. P1-00 rewrites them.
+
+All source lives in `packages/`. Each directory there is one Bun workspace package. Workspace packages have plain names with no npm scope, and depend on each other with `workspace:*`.
+
+| Workspace | Directory | Contents |
+| --- | --- | --- |
+| `common` | `packages/common` | The shared library modules below, one directory each under `src/`. |
+| `api` | `packages/api` | Hono routes, middleware, Better Auth, thin handlers and control-job handlers (including `apply_outbox` and `migrate_tenant`). Schedulers: control-job runner, reaper, machine manager, fleet migrator. Adapters: Fly Machines, Turso Platform API, job router. |
+| `ingest-worker` | `packages/ingest-worker` | One entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |
+| `notification-relay` | `packages/notification-relay` | Push registrations and the APNs and FCM senders (M4). |
+| `messenger` | `packages/messenger` | The React Native (Expo) app and its native connector runtime. |
+
+Outside `packages/`, the repository holds only tooling and records: `tests/`, `evals/`, `scripts/`, `tooling/`, `types/`, `patches/` and `docs/`. `legacy/` also stays outside `packages/` until P3-08 deletes it.
+
+Modules in `common` are layered:
+
 ```text
-contracts → platform → control-db, tenant-db → llm → jobs → memory → suggest → apps/api, apps/ingest-worker, apps/notification-relay
+contracts → platform → control-db, tenant-db → llm → jobs → memory → suggest
 ```
 
-A package may import only packages to its left, through the package name (`@telephone/x`), and must declare each one in its `package.json`. `scripts/guard.ts` enforces this. `legacy/` is outside the graph: new code never imports it.
+**Rules**, enforced by `scripts/guard.ts`:
+- A module may import only modules to its left. It imports them through the public subpath `common/<module>/<file>`.
+- `common` exports a closed list of subpaths per module, never `./*`.
+- Apps import `common` subpaths and declare `common` in their `package.json`.
+- `notification-relay` imports only `common/contracts` and `common/platform`.
+- `messenger` imports only `common/contracts`, so the app bundle never reaches server modules.
+- No package imports an app.
+- `legacy/` is outside the graph: new code never imports it.
 
-| Package | Contents |
+| Module | Contents |
 | --- | --- |
 | `contracts` | ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
-| `platform` | logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
+| `platform` | Logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
 | `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `tenants`, `devices`, `groups`, `assignments`, `eligibility`, `jobs`, `history-runs`, `machines`, `upload-locks`, `replyable-targets`, `suggestion-cache`, `usage`). |
-| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `apps/api`. |
-| `llm` | the gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
-| `jobs` | the job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
-| `memory` | windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
-| `suggest` | replyability, context assembly, generation, refinement, cache policy. |
-| `apps/api` | Hono routes, middleware, Better Auth, thin handlers, control-job handlers (including `apply_outbox` and `migrate_tenant`), schedulers (control-job runner, reaper, machine manager, fleet migrator), adapters (Fly Machines, Turso Platform API, job router). |
-| `apps/ingest-worker` | one entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |
-| `apps/notification-relay` | push registrations and the APNs and FCM senders (M4). It imports only `contracts` and `platform`. |
+| `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `api`. |
+| `llm` | The gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
+| `jobs` | The job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
+| `memory` | Windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
+| `suggest` | Replyability, context assembly, generation, refinement, cache policy. |
+
+**Naming (C113).** The product is always telephone.computer, never just "telephone". The form depends on the syntax:
+
+| Where | Form |
+| --- | --- |
+| Where a dot is allowed | `telephone.computer`, for example the ESLint rule `telephone.computer/wr-must-write` |
+| Reverse-DNS identifiers | `computer.telephone.*` |
+| Slugs | `telephone-computer` |
+| Environment variables | `TELEPHONE_COMPUTER_` prefix |
 
 ## 3. Glossary
 
