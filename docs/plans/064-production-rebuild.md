@@ -33,7 +33,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
-| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
+| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | doing   |         |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | todo    |         |
@@ -593,7 +593,7 @@ Commit: `Add the v2 API skeleton`
 
 ### P1-02 `packages/control-db` (Turso, C101)
 
-Files: `packages/control-db/{package.json,src/{client.ts,schema.ts,migrate.ts,migrations/*.ts}}`, `packages/platform/src/{ids,clock,sqlite}.ts`, `apps/api/src/{main.ts,migrate.ts,env.ts}`.
+Files: `packages/control-db/{package.json,src/{client.ts,schema.ts,migrate.ts,migrations/*.ts}}`, `packages/platform/src/{ids,clock,sqlite,limits}.ts`, `apps/api/src/{main.ts,migrate.ts,env.ts}`.
 
 Steps:
 
@@ -602,13 +602,16 @@ Steps:
    - `kysely-libsql@0.7.1`
    - `@libsql/client@0.15.14`, which keeps the plan043 patch
    - `@telephone/platform`
+   - `@telephone/contracts`
+
+   Platform gains no new or database dependencies (ArkType stays).
 2. Add three platform modules:
    - `platform/ids`: `uuidv7()`, time-ordered, built on `node:crypto`.
    - `platform/clock`: `Clock { now(): number }`, with a system clock and a manual test clock.
    - `platform/sqlite`: `isBusy(error)` and `writeWithRecovery(fn, { recover, signal })`.
      - `isBusy` matches structurally: code `SQLITE_BUSY`, or an MVCC `Busy`/`BusySnapshot`/"conflict" error.
      - `writeWithRecovery` runs on `platform/retry`: 8 attempts, 5–250 ms full jitter. It calls `recover()` before each retry and logs `sqlite.write_retry` with `attempt` and `code`.
-     - Platform keeps no dependencies; `tenant-db` reuses this module in P1-05.
+     - Platform gains no new or database dependencies; `tenant-db` reuses this module in P1-05.
 3. `openControlDb({ url, authToken?, busyTimeoutMs?, logger })` returns a `ControlDb` that owns the libSQL client and the Kysely instance. It exposes:
    - `db`: Kysely, for building queries and for reads
    - `run(query)`: one statement
@@ -623,14 +626,15 @@ Steps:
    - **Scope:** the plan043 patch covers only `transaction()`, not `batch()` or `execute()`. C89 permits close-then-reconnect for local file libSQL.
 5. Query modules never open interactive transactions (`db.transaction()`). A multi-statement write is one `batch`. The only exception is Better Auth's adapter (P1-03).
 6. The baseline migration `0001-baseline.ts` creates every target §5.1 table, including `history_runs`, `replyable_targets`, `chat_progress`, `invalidated_memories` and the partial unique indexes on `jobs` (idempotency key among non-final jobs, one leased fencing job per chat, one queued `apply_outbox` per tenant). Where target §5.1 names a table without columns (`devices`, `source_accounts`, `chats`, `groups`, `entitlements`, `pilot_grants`), port the columns from `legacy/packages/storage/migrations/control/*.ts`, dropping reservation, ingest and publication columns:
-   - **Ids and times:** Better Auth tables are copied from `legacy/packages/storage/migrations/control/003-better-auth.ts` and keep Better Auth ids. All other ids are TEXT UUIDv7, and times are INTEGER epoch milliseconds.
+   - **Ids and times:** Better Auth tables are copied exactly from `legacy/packages/storage/migrations/control/003-better-auth.ts`, keeping legacy types and Better Auth ids. User references keep Better Auth ids; newly allocated ids are TEXT UUIDv7. All non-auth times are INTEGER epoch milliseconds.
+   - **Shapes:** enum and table shapes per 20261011T084358Z; table mappings and the `group_members` shape per 20261011T085119Z.
    - **Constraints:** a CHECK on every enum column, and `json_valid()` on JSON columns.
    - **Indexes:**
      - `jobs(priority, created_at)` where `state = 'queued'`
      - `jobs(lease_expires_at)` where `state = 'leased'`
      - the §5.1 `suggestion_dependencies` indexes
    - **Not allowed:** triggers and AUTOINCREMENT.
-7. `migrate.ts` runs Kysely's `Migrator` with a static provider list over `control_migrations`. The entrypoint is `apps/api/src/migrate.ts`, which later becomes the Fly `release_command`.
+7. `migrate.ts` runs Kysely's `Migrator` with a static provider list over `control_migrations`. The entrypoint is `apps/api/src/migrate.ts`, which later becomes the Fly `release_command`. Add `src/migrate.ts` to Knip's `apps/api` entries. Migrations run in a transaction through a control-db adapter that reports `supportsTransactionalDdl = true` (Kysely's SQLite adapter reports false).
 8. Wire `apps/api`:
    - `main.ts` opens the control DB and registers a `control_db` readiness check (`SELECT 1`).
    - Add `CONTROL_DB_URL` and `CONTROL_DB_AUTH_TOKEN` to `Env` and `.env.example`.
@@ -656,7 +660,7 @@ The remote leg is P1-02c. The go/no-go is recorded after both.
 Steps:
 
 1. **Local leg:**
-   - Write a Kysely dialect over `@tursodatabase/database@0.8.2`. It sets `PRAGMA journal_mode = 'mvcc'` and starts both `batch` writes and Kysely transactions with `BEGIN CONCURRENT`; Better Auth needs the transactions. Adapter, compiler and introspector come from Kysely's SQLite pieces. C101's MVCC direction approves this custom dialect.
+   - Write a Kysely dialect over `@tursodatabase/database@0.8.2`. It sets `PRAGMA journal_mode = 'mvcc'` and starts both `batch` writes and Kysely transactions with `BEGIN CONCURRENT`; Better Auth needs the transactions. Adapter, compiler and introspector come from Kysely's SQLite pieces. C101's MVCC direction approves this custom dialect. The MVCC dialect keeps the same transactional-DDL override.
    - Allowlist that package's database and connection handles.
 2. On the local engine, run the P1-02 baseline and the P1-02, P1-07 and P1-08 concurrency suites. Record whether each feature we use works under MVCC: `RETURNING`, partial and unique indexes, CHECK constraints and `UPDATE … WHERE id = (SELECT …)`.
 3. Measure claims per second and the conflict rate at 4, 16 and 64 writers, comparing libSQL file with Turso MVCC local.

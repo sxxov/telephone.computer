@@ -9,7 +9,11 @@
     "./retry": "./src/retry.ts",
     "./digest": "./src/digest.ts",
     "./env": "./src/env.ts",
-    "./metrics": "./src/metrics.ts"
+    "./metrics": "./src/metrics.ts",
+    "./ids": "./src/ids.ts",
+    "./clock": "./src/clock.ts",
+    "./sqlite": "./src/sqlite.ts",
+    "./limits": "./src/limits.ts"
   },
   "dependencies": {
     "arktype": "2.2.5"

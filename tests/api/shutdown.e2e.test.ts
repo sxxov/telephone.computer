@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { spawnApi } from "../support/api-process";
+import { makeControlDbFile } from "../support/control-db-file";
 
 test("SIGTERM drains an in-flight readiness request before the harness exits", async () => {
+  const file = await makeControlDbFile();
   const process = spawnApi(
     fileURLToPath(new URL("../support/api-harness.ts", import.meta.url)),
+    file.url,
   );
   try {
     const ports = await process.ports;
@@ -25,6 +28,10 @@ test("SIGTERM drains an in-flight readiness request before the harness exits", a
     ).rejects.toThrow();
   } finally {
     if (process.child.exitCode === null) process.child.kill("SIGKILL");
-    await process.exited;
+    try {
+      await process.exited;
+    } finally {
+      await file.cleanup();
+    }
   }
 });

@@ -7,6 +7,7 @@ const required = {
   PRIVATE_PORT: "0",
   MIN_APP_VERSION: "1.2.3",
   SHUTDOWN_GRACE_MS: "1000",
+  CONTROL_DB_URL: "file:api-test.sqlite",
 };
 
 describe("API environment", () => {
@@ -18,6 +19,7 @@ describe("API environment", () => {
       MIN_APP_VERSION: "1.2.3",
       BODY_LIMIT_BYTES: 1024 * 1024,
       SHUTDOWN_GRACE_MS: 1000,
+      CONTROL_DB_URL: "file:api-test.sqlite",
     });
   });
 
@@ -37,6 +39,7 @@ describe("API environment", () => {
       MIN_APP_VERSION: "1.2.3",
       BODY_LIMIT_BYTES: 32,
       SHUTDOWN_GRACE_MS: 1000,
+      CONTROL_DB_URL: "file:api-test.sqlite",
     });
   });
 
@@ -68,15 +71,18 @@ describe("API environment", () => {
     },
   );
 
-  test.each(["PORT", "PRIVATE_PORT", "MIN_APP_VERSION", "SHUTDOWN_GRACE_MS"])(
-    "requires %s",
-    (key) => {
-      const input = Object.fromEntries(
-        Object.entries(required).filter(([name]) => name !== key),
-      );
-      expect(Env(input)).toBeInstanceOf(type.errors);
-    },
-  );
+  test.each([
+    "PORT",
+    "PRIVATE_PORT",
+    "MIN_APP_VERSION",
+    "SHUTDOWN_GRACE_MS",
+    "CONTROL_DB_URL",
+  ])("requires %s", (key) => {
+    const input = Object.fromEntries(
+      Object.entries(required).filter(([name]) => name !== key),
+    );
+    expect(Env(input)).toBeInstanceOf(type.errors);
+  });
 });
 
 describe("API app-version contract", () => {

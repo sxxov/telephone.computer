@@ -17,6 +17,7 @@ function makeApp(
     MIN_APP_VERSION: "1.2.3",
     SHUTDOWN_GRACE_MS: "1000",
     BODY_LIMIT_BYTES: "32",
+    CONTROL_DB_URL: "file:api-test.sqlite",
   });
   const registry = createRegistry();
   const logger = createLogger({
@@ -226,6 +227,7 @@ describe("API readiness", () => {
       PRIVATE_PORT: "0",
       MIN_APP_VERSION: "1.2.3",
       SHUTDOWN_GRACE_MS: "1000",
+      CONTROL_DB_URL: "file:api-test.sqlite",
     });
     const logger = createLogger({
       service: "api",

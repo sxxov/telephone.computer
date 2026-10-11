@@ -8,9 +8,11 @@
     "./server": "./src/server.ts"
   },
   "dependencies": {
+    "@telephone/control-db": "workspace:*",
     "@telephone/contracts": "workspace:*",
     "@telephone/platform": "workspace:*",
     "arktype": "2.2.5",
-    "hono": "4.13.13"
+    "hono": "4.13.13",
+    "kysely": "0.28.17"
   }
 }

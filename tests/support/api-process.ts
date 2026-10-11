@@ -7,7 +7,7 @@ const ProcessEvent = type({
   "port?": "number",
 });
 
-export function spawnApi(entrypoint: string) {
+export function spawnApi(entrypoint: string, controlDbUrl: string) {
   const child = Bun.spawn([process.execPath, "--no-env-file", entrypoint], {
     cwd: fileURLToPath(new URL("../../", import.meta.url)),
     env: {
@@ -15,6 +15,7 @@ export function spawnApi(entrypoint: string) {
       PRIVATE_PORT: "0",
       MIN_APP_VERSION: "1.2.3",
       SHUTDOWN_GRACE_MS: "2000",
+      CONTROL_DB_URL: controlDbUrl,
     },
     stdin: "pipe",
     stdout: "pipe",

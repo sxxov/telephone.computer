@@ -1,0 +1,18 @@
+{
+  "name": "@telephone/control-db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./schema": "./src/schema.ts",
+    "./migrate": "./src/migrate.ts",
+    "./limits": "./src/limits.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "0.15.14",
+    "@telephone/contracts": "workspace:*",
+    "@telephone/platform": "workspace:*",
+    "kysely": "0.28.17",
+    "kysely-libsql": "0.7.1"
+  }
+}

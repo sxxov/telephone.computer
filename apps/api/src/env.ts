@@ -21,5 +21,7 @@ export const Env = type({
   MIN_APP_VERSION: AppVersion,
   BODY_LIMIT_BYTES: PositiveInteger.default(String(BODY_LIMIT_BYTES)),
   SHUTDOWN_GRACE_MS: PositiveInteger,
+  CONTROL_DB_URL: type("string > 0"),
+  "CONTROL_DB_AUTH_TOKEN?": "string",
 });
 export type Env = typeof Env.infer;
