@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Plan update (orchestrator) — 2026-10-12
+
+- **C114, owner-approved:** target §5.3 now states the tenant schema compatibility rule P1-05 implements: reader R with `oldestSchema` opens schema S iff `oldestSchema ≤ S` and `min_supported ≤ R`. This closes the "awaits owner approval" note in P1-05's ledger entry.
+
 ## P1-05 done — 2026-10-12
 
 - **Change:** `a1eaf44` (`Add the tenant database package and fleet migrator`) adds the 14-table baseline, atomic migration receipts/fenced commits, renewing LRU pool and durable canary/global-eight fleet jobs through the API entrypoint. "P1-03 defect: Better Auth captured a Kysely handle that native file recovery destroys; fixed in P1-05"; deterministic public TLS recovery passes. The recovery-handle audit covered runtime/readiness/shutdown, schedulers, jobs, group routes and tenant clients with no further defect. Logical-CAS `AppError("conflict")` now retries without native file recovery; unit/assignment DB red-to-green receipts are `/private/tmp/p1-05-sqlite-regressions-prefx.log` and `/private/tmp/p1-05-focused-regressions-postfix.log` (`20261011T181215Z-P1-05.md`).
