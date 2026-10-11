@@ -625,6 +625,12 @@ Steps:
 7. **Naming.**
    - Rename every other bare-"telephone" identifier outside `legacy/` per C113. For example, `TelephoneUITests` becomes `MessengerUITests`.
    - The connector runtime's Android namespace and its persisted on-device identifiers move in M1, not here.
+   - **Keep every persisted or wire identifier unchanged.** That means names stored on devices or servers, and digest or protocol domains. Renaming one changes data or protocol identity, which this card must not do. Known cases, and the card that renames each:
+     - the local DB file `telephone-local.db`: M2a, by migration
+     - the upload-window digest domain `telephone.local-upload-window.v1`: M3
+     - the terminal-binding domains `telephone.terminal-{lookup,binding,members}.lp1`, in Go, TS, the fixture and tests: P3-08
+     
+     If you find another such identifier, keep it too, add it to the exceptions, and list it in the ledger evidence.
    - The Go module path is already `telephone.computer/...`.
 8. **Docs.**
    - Apply the mapping to `agents.md`, `docs/architecture/*.md`, plan064 card text and file lists, and `.agents/skills/**`. Leave target §2 as is, except for deleting its "Applied by P1-00" note.
@@ -646,6 +652,7 @@ Acceptance:
   - **Dated records:** `docs/research/**`, `docs/plans/ledger.md`, `docs/requirements/decisions.md`, and every `docs/plans/NNN-*.md` except plan064.
   - **Plan064's own literals:** this card's mapping and acceptance text, and M1's naming step.
   - **M1's identifiers** in the connector runtime: `com.telephone.connectors`, `com.telephone:connector-runtime-go`, `telephone.local` and the `telephone-<network>` bridge ids.
+  - **The persisted and wire identifiers kept under step 7.**
 
   Write the exceptions as `git grep` pathspec exclusions, and record the exact commands and their empty output in the ledger.
 - **Ratchets:** applying the mapping to HEAD's `tooling/legacy-files.json` and `tooling/response-assert-baseline.json` gives exactly the new files, entry for entry and count for count.
@@ -1714,7 +1721,8 @@ Commit: `Refine drafts through an isolated job`
 Steps:
 
 1. Confirm that the app calls only `/v2` and `/api/auth`: `grep -rn "/v1/" messenger/src` is empty.
-2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip and the legacy-consumer `knip.jsonc` ignores.
+2. Delete the terminal-binding protocol with `legacy/`: its contract, fixture, Go encoder and tests, and with them the `telephone.terminal-*.lp1` domains (C113). Any part that must survive moves to `telephone.computer.terminal-*.lp2` domains instead.
+   Also delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip and the legacy-consumer `knip.jsonc` ignores.
 3. Keep `patches/@libsql%2Fclient@0.15.14.patch` while `@libsql/client` is pinned.
    - The slow tier's files go with `legacy/`. If the tier is then empty, also remove `test:slow`, the `slow` tier and C108's gate rule (P0-15, lifetime). Do not run the slow tier before deleting it.
 4. Update `agents.md` §1 and every skill that still describes legacy shapes.
@@ -1844,7 +1852,7 @@ Steps:
    - `App.tsx` state navigation is removed as screens move.
 2. **Local DB:** one versioned expo-sqlite module `src/db/` owns `telephone.computer.db`, using `PRAGMA user_version` with an ordered migration list. Migration 1 moves the existing tables out of the old `telephone-local.db` file (`ATTACH`, copy, then delete that file).
    - The adopted tables are (`local_chat_filters`, `local_chat_filter_members`, `pending_chat_selection`, `pending_group_creation`) and `composer_drafts` (P0-13 #11).
-   - The three modules that open the DB today use `src/db/` instead.
+   - The four modules that open the DB today use `src/db/` instead: `draft-persistence`, `groups`, `pending-chat-selection` and `pending-group-creation`.
 3. **API client:** `src/api/` is one typed client over `fetch`.
    - Migrate `messenger/src/data/control.ts` to `parseResponse` and delete `tooling/response-assert-baseline.json`.
    - It sends the session cookie and `APP_VERSION_HEADER`, and reads every response with `parseResponse`.
@@ -1964,7 +1972,7 @@ Steps:
 4. **Window planner:**
    - Live windows flush after `LIVE_WINDOW_QUIET_MS` of quiet or `LIVE_WINDOW_MAX_MESSAGES`.
    - History is planned by day and timezone, at most 100 messages and 1 MiB per frame, with a token estimate and bounded overlap (ingest.md I07; history-import.md).
-   - Every window gets a digest.
+   - Every window gets a digest. Its domain is `telephone.computer.upload-window.v2` (C113), replacing `telephone.local-upload-window.v1` when the planner replaces those reads.
    - The planner reuses `localmatrix/upload_window.go` reads.
 5. **Job streaming:**
    - Enqueue the job, open `/v2/jobs/{id}/stream` (P2-03), honouring `worker_starting` retries.
