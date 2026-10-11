@@ -111,7 +111,7 @@ test("response parsing retains errors when union branches lack literal kinds", (
 });
 
 test("app version contracts add a strict upgrade response without policy", () => {
-  expect(APP_VERSION_HEADER).toBe("x-telephone-app-version");
+  expect(APP_VERSION_HEADER).toBe("x-telephone-computer-app-version");
   expect(
     UpgradeRequired.allows({ kind: "upgrade_required", minVersion: "2" }),
   ).toBe(true);

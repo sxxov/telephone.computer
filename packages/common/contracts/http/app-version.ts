@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-export const APP_VERSION_HEADER = "x-telephone-app-version";
+export const APP_VERSION_HEADER = "x-telephone-computer-app-version";
 
 export const UpgradeRequired = type({
   "+": "reject",

@@ -30,7 +30,14 @@ export function createCapability(secret: string, clock: Clock) {
 
   function mac(jobId: string, machineId: string, expiresAt: number) {
     return createHmac("sha256", secret)
-      .update(JSON.stringify(["telephone.job.v1", jobId, machineId, expiresAt]))
+      .update(
+        JSON.stringify([
+          "telephone.computer.job.v1",
+          jobId,
+          machineId,
+          expiresAt,
+        ]),
+      )
       .digest("hex");
   }
   return {

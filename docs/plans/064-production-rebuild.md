@@ -33,7 +33,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-00 | Workspace layout and naming (C113) | P0-12 | orch | done | cb51681 |
-| P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | todo | |
+| P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | doing | |
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
@@ -661,7 +661,7 @@ Acceptance:
   - **Dated records:** `docs/research/**`, `docs/plans/ledger.md`, `docs/requirements/decisions.md`, and every `docs/plans/NNN-*.md` except plan064.
   - **Plan064's own literals:** every line inside the P1-00 card: its mapping, steps (including the `TelephoneUITests` example and the "Fix bare telephone prose" instruction) and acceptance; the lines in M1, M2a, M3 and P3-08 that name the identifiers those cards rename.
   - **M1's identifiers** in the connector runtime: `com.telephone.connectors`, `com.telephone:connector-runtime-go`, `telephone.local` and the `telephone-<network>` bridge ids.
-  - **The persisted and wire identifiers kept under step 7:** `telephone-local.db`, `telephone.local-upload-window.v1`, `telephone.terminal-{lookup,binding,members}.lp1`, `telephone.unknown.lp1` in negative protocol tests, `telephone.job.v1`, `telephone.continuation-execution.v1`, and `x-telephone-app-version`; `telephone.local` in source event IDs, `telephone-history-fixture` as a stored bridge ID, and `Telephone Computer` as WhatsApp registration metadata. Their code, fixtures and test expectations keep the same values (orchestrator answer `20261011T125703Z-P1-00.md`).
+  - **The persisted and wire identifiers kept under step 7:** `telephone-local.db`, `telephone.local-upload-window.v1`, `telephone.terminal-{lookup,binding,members}.lp1`, `telephone.unknown.lp1` in negative protocol tests, and `telephone.continuation-execution.v1`; `telephone.local` in source event IDs, `telephone-history-fixture` as a stored bridge ID, and `Telephone Computer` as WhatsApp registration metadata. Their code, fixtures and test expectations keep the same values (orchestrator answer `20261011T125703Z-P1-00.md`).
   - **Legacy naming:** the bare-name search excludes `legacy/**`, because step 7 renames identifiers only outside it. Package, environment and path searches still include `legacy/**`.
   - **Historical legacy temporary-path literals:** P0-01's `/private/tmp/telephone-go-toolchain/go/bin/go` baseline and P0-03's `telephone-staging-wss-*` and `telephone-context-responder-*` examples describe pre-existing legacy values.
   - **Target §2's naming description:** its quoted old product name remains as the C113 explanation; step 8 preserves that section. Valid `telephone.computer`, `telephone-computer` and `computer.telephone.*` forms are not old names.
@@ -707,7 +707,7 @@ Steps:
 
 Acceptance:
 
-- `git grep -nE 'x-telephone-app-version|telephone\.job\.v1'` finds only dated records.
+- `git grep -nE 'x-telephone-app-version|telephone\.job\.v1'` finds only dated records, the completed P0-05 header instruction, and this card's own old-value table cells and search expression. Audit those exact plan lines; no old value may remain in source/tests or P1-00's exception list.
 - `bun run ci`
 
 Commit: `Rename the app version header and job capability domain`
