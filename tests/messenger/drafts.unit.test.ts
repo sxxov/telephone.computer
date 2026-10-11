@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
-import { DraftStore } from "../../messenger/src/data/drafts.js";
+import { canonicalChatKey } from "@telephone/contracts/source";
+import {
+  DraftStore,
+  type ComposerDraft,
+} from "../../messenger/src/data/drafts.js";
 
 const chat = {
   network: "whatsapp" as const,
@@ -58,4 +62,156 @@ test("suggestion acceptance rejects typing and an A-to-B-to-A view switch", () =
     "Accepted suggestion",
   );
   expect(drafts.read("owner-a", chat).revision).toBe(2);
+});
+
+test("persisted owner-chat drafts restore text, reply and group revisions without send submissions", async () => {
+  const rows = new Map<string, string>();
+  const saved = Promise.withResolvers<void>();
+  let writes = 0;
+  const persistence = {
+    async load() {
+      return [...rows].map(([key, body]: readonly [string, string]) => ({
+        key,
+        body,
+      }));
+    },
+    async save(key: string, draft: r<ComposerDraft>) {
+      rows.set(key, JSON.stringify(draft));
+      writes += 1;
+      if (writes === 3) saved.resolve();
+    },
+    async remove(key: string) {
+      rows.delete(key);
+    },
+  };
+  const errors: unknown[] = [];
+  const store = await DraftStore.open(persistence, (error: unknown) =>
+    errors.push(error),
+  );
+  store.selectGroup("owner-a", chat, "group-a");
+  store.setText("owner-a", chat, "Private draft");
+  store.setReply("owner-a", chat, { chat, messageId: "message-a" });
+  const snapshot = store.read("owner-a", chat);
+  expect(snapshot.text).toBe("Private draft");
+  await saved.promise;
+  expect(
+    store.beginSend(
+      "owner-a",
+      {
+        version: 1,
+        network: "whatsapp",
+        connectionId: "connection-a",
+        generation: "generation-a",
+      },
+      chat,
+      "command-a",
+    ),
+  ).not.toBeNull();
+  const restored = await DraftStore.open(persistence, (error: unknown) =>
+    errors.push(error),
+  );
+  expect(restored.read("owner-a", chat)).toEqual(snapshot);
+  expect(restored.readSubmission("owner-a", chat)).toBeNull();
+  expect(restored.read("owner-b", chat).text).toBe("");
+  expect(
+    restored.read("owner-a", { ...chat, conversationId: "chat-b" }).text,
+  ).toBe("");
+  restored.selectGroup("owner-a", chat, "group-b");
+  expect(restored.read("owner-a", chat).text).toBe("Private draft");
+  expect(errors).toEqual([]);
+});
+
+test("draft writes serialize per key, allow another chat to progress and recover after storage failure", async () => {
+  const first = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const other = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  const writes: string[] = [];
+  const failure = new Error("Synthetic storage failure");
+  const errors: unknown[] = [];
+  const persistence = {
+    async load() {
+      return [];
+    },
+    async save(key: string, draft: r<ComposerDraft>) {
+      writes.push(draft.text);
+      if (key === JSON.stringify(["owner-a", canonicalChatKey(chat)])) {
+        if (draft.text === "First") {
+          started.resolve();
+          await first.promise;
+        } else second.resolve();
+      } else other.resolve();
+    },
+    async remove(_key: string) {},
+  };
+  const store = await DraftStore.open(persistence, (error: unknown) => {
+    errors.push(error);
+    failed.resolve();
+  });
+  store.setText("owner-a", chat, "First");
+  store.setText("owner-a", chat, "Second");
+  store.setText("owner-a", { ...chat, conversationId: "chat-b" }, "Other chat");
+  await started.promise;
+  await other.promise;
+  expect(writes).toEqual(["First", "Other chat"]);
+  expect(store.read("owner-a", chat).text).toBe("Second");
+  first.reject(failure);
+  await failed.promise;
+  await second.promise;
+  expect(writes).toEqual(["First", "Other chat", "Second"]);
+  expect(errors).toEqual([failure]);
+});
+
+test("draft hydration skips invalid rows and reports unexpected load failures without a memory fallback", async () => {
+  const key = JSON.stringify(["owner-a", canonicalChatKey(chat)]);
+  const body = {
+    text: "Restored",
+    revision: 3,
+    viewRevision: 2,
+    activeGroupId: "group-a",
+  };
+  const errors: unknown[] = [];
+  const persistence = {
+    async load() {
+      return [
+        { key, body: "{" },
+        { key: 12, body: JSON.stringify(body) },
+        { key: "not-a-key", body: JSON.stringify(body) },
+        { key, body: JSON.stringify({ ...body, revision: -1 }) },
+        { key, body: JSON.stringify({ ...body, unexpected: true }) },
+        {
+          key,
+          body: JSON.stringify({
+            ...body,
+            replyTo: {
+              chat: { ...chat, conversationId: "other" },
+              messageId: "message-a",
+            },
+          }),
+        },
+        { key, body: JSON.stringify(body) },
+      ];
+    },
+    async save(_key: string, _draft: r<ComposerDraft>) {},
+    async remove(_key: string) {},
+  };
+  const store = await DraftStore.open(persistence, (error: unknown) =>
+    errors.push(error),
+  );
+  expect(store.read("owner-a", chat)).toEqual(body);
+  expect(errors).toEqual([]);
+  const failure = new Error("Synthetic load failure");
+  await expect(
+    DraftStore.open(
+      {
+        ...persistence,
+        async load() {
+          throw failure;
+        },
+      },
+      (error: unknown) => errors.push(error),
+    ),
+  ).rejects.toBe(failure);
+  expect(errors).toEqual([failure]);
 });

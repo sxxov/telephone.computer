@@ -26,6 +26,7 @@ import {
 } from "./src/auth/client";
 import { LocalGroups } from "./src/data/groups";
 import { DraftStore } from "./src/data/drafts";
+import { SQLiteDraftPersistence } from "./src/data/draft-persistence";
 import { AccountPanel } from "./src/features/account/AccountPanel";
 import {
   MessengerHome,
@@ -62,7 +63,8 @@ function AuthenticatedChats({
 }
 
 export default function App() {
-  const [drafts] = useState(() => new DraftStore());
+  const [drafts, setDrafts] = useState<DraftStore | null>(null);
+  const [draftsUnavailable, setDraftsUnavailable] = useState(false);
   const [screen, setScreen] = useState<"chats" | "connections">("chats");
   const [localGroups, setLocalGroups] = useState<LocalGroups | null>(null);
   const [localGroupsUnavailable, setLocalGroupsUnavailable] = useState(false);
@@ -91,6 +93,44 @@ export default function App() {
   } | null>(null);
   const inventoryRun = useRef(0);
   const loadMorePending = useRef<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let store: DraftStore | null = null;
+    let persistence: SQLiteDraftPersistence | null = null;
+    const onPersistError = (_error: unknown) => {
+      if (active) setDraftsUnavailable(true);
+    };
+    async function openDrafts() {
+      const opened = await SQLiteDraftPersistence.open();
+      let hydrated: DraftStore;
+      try {
+        hydrated = await DraftStore.open(opened, onPersistError);
+      } catch (error) {
+        await opened.close();
+        throw error;
+      }
+      if (!active) {
+        await hydrated.drain();
+        await opened.close();
+        return;
+      }
+      persistence = opened;
+      store = hydrated;
+      setDrafts(hydrated);
+    }
+    void openDrafts().catch(onPersistError);
+    return () => {
+      active = false;
+      if (store !== null && persistence !== null) {
+        const opened = persistence;
+        void store
+          .drain()
+          .then(() => opened.close())
+          .catch(onPersistError);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -306,22 +346,40 @@ export default function App() {
       account.connection.network === "whatsapp",
   );
 
-  const homeProps = {
-    drafts,
-    groups: localGroups,
-    groupsUnavailable: localGroupsUnavailable,
-    linkedAccounts: accounts,
-    inventoryStatus,
-    inventoryHasMore: accountCursors.length > 0,
-    onConnections: () => setScreen("connections"),
-  } satisfies Omit<MessengerHomeProps, "paid">;
+  const homeProps =
+    drafts === null
+      ? null
+      : ({
+          drafts,
+          groups: localGroups,
+          groupsUnavailable: localGroupsUnavailable,
+          linkedAccounts: accounts,
+          inventoryStatus,
+          inventoryHasMore: accountCursors.length > 0,
+          onConnections: () => setScreen("connections"),
+        } satisfies Omit<MessengerHomeProps, "paid">);
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
         <StatusBar barStyle="dark-content" />
+        {draftsUnavailable && (
+          <Text accessibilityRole="alert">
+            Drafts could not be saved on this device.
+          </Text>
+        )}
         {screen === "chats" ? (
-          authClient !== null && controlOrigin !== null ? (
+          homeProps === null ? (
+            <ScrollView contentContainerStyle={styles.screen}>
+              {!draftsUnavailable && <Text>Opening drafts</Text>}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setScreen("connections")}
+              >
+                <Text>Connections</Text>
+              </Pressable>
+            </ScrollView>
+          ) : authClient !== null && controlOrigin !== null ? (
             <AuthenticatedChats
               {...homeProps}
               client={authClient}

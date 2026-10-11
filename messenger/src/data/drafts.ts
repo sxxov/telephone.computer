@@ -8,6 +8,7 @@ import {
   LocalSendCommand,
   LocalSendStatus,
 } from "@telephone/contracts/connector";
+import { parseStoredDraft, type DraftPersistence } from "./draft-persistence";
 
 export interface ComposerDraft {
   text: string;
@@ -42,6 +43,46 @@ export interface SendSubmission {
 export class DraftStore {
   #drafts = new Map<string, ComposerDraft>();
   #submissions = new Map<string, SendSubmission>();
+  #persistence: r<DraftPersistence> | null = null;
+  #onPersistError: r<(error: unknown) => void> | null = null;
+  #pending = new Map<string, Promise<void>>();
+
+  static async open(
+    persistence: r<DraftPersistence>,
+    onPersistError: r<(error: unknown) => void>,
+  ): Promise<DraftStore> {
+    try {
+      const store = new DraftStore();
+      for (const row of await persistence.load()) {
+        const saved = parseStoredDraft(row);
+        if (saved !== null) store.#drafts.set(saved.key, saved.draft);
+      }
+      store.#persistence = persistence;
+      store.#onPersistError = onPersistError;
+      return store;
+    } catch (error) {
+      onPersistError(error);
+      throw error;
+    }
+  }
+
+  #write(key: string, draft: r<ComposerDraft>): void {
+    this.#drafts.set(key, draft);
+    const persistence = this.#persistence;
+    if (persistence === null) return;
+    const pending = this.#pending.get(key) ?? Promise.resolve();
+    const write = pending
+      .then(() => persistence.save(key, draft))
+      .catch((error: unknown) => this.#onPersistError?.(error))
+      .finally(() => {
+        if (this.#pending.get(key) === write) this.#pending.delete(key);
+      });
+    this.#pending.set(key, write);
+  }
+
+  async drain(): Promise<void> {
+    await Promise.all(this.#pending.values());
+  }
 
   #key(localOwnerKey: string, chat: r<CanonicalChatRef>): string {
     return JSON.stringify([localOwnerKey, canonicalChatKey(chat)]);
@@ -82,7 +123,7 @@ export class DraftStore {
         throw new Error("Reply belongs to another chat");
       next.replyTo = saved;
     }
-    this.#drafts.set(this.#key(localOwnerKey, chat), next);
+    this.#write(this.#key(localOwnerKey, chat), next);
     return this.read(localOwnerKey, chat);
   }
 
@@ -257,7 +298,7 @@ export class DraftStore {
       return;
     const next = { ...current, text: "", revision: current.revision + 1 };
     delete next.replyTo;
-    this.#drafts.set(saved.ticket.draftKey, next);
+    this.#write(saved.ticket.draftKey, next);
   }
 
   selectGroup(
@@ -273,7 +314,7 @@ export class DraftStore {
       activeGroupId: groupId,
       viewRevision: current.viewRevision + 1,
     };
-    this.#drafts.set(key, next);
+    this.#write(key, next);
     return next;
   }
 
@@ -285,7 +326,7 @@ export class DraftStore {
     const key = this.#key(localOwnerKey, chat);
     const current = this.read(localOwnerKey, chat);
     const next = { ...current, text, revision: current.revision + 1 };
-    this.#drafts.set(key, next);
+    this.#write(key, next);
     return next;
   }
 
@@ -313,7 +354,7 @@ export class DraftStore {
     )
       return null;
     const next = { ...current, text, revision: current.revision + 1 };
-    this.#drafts.set(ticket.draftKey, next);
+    this.#write(ticket.draftKey, next);
     return next;
   }
 
