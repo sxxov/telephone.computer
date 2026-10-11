@@ -29,12 +29,12 @@ Authority rule: a decision that must be correct after a restart, or consistent a
 >
 > Read paths elsewhere in this file and in plan064 with that in mind. P1-00 rewrites them.
 
-All source lives in `packages/`, grouped by where the code runs. Each leaf package below is one Bun workspace package. Its name is its path under `packages/`, with the first directory as the npm scope when the package is nested. Packages depend on each other with `workspace:*`.
+All source lives in `packages/`, grouped by where the code runs: `common` (server and client), `server` and `client`. Each package sits two levels down, at `packages/<group>/<name>`, and is one Bun workspace package named `@<group>/<name>`. An import path therefore reads like the file path under `packages/`. Packages depend on each other with `workspace:*`.
 
 ```text
 packages/
-  common/                  common               shared by server and client
-    contracts/
+  common/                                       shared by server and client
+    contracts/             @common/contracts
   server/
     common/                @server/common       shared by the server apps
       platform/  control-db/  tenant-db/  llm/  jobs/  memory/  suggest/
@@ -45,7 +45,11 @@ packages/
     messenger/             @client/messenger
 ```
 
-The two library packages, `common` and `@server/common`, hold one directory per module, directly under the package root (no `src/`). The apps keep `src/`.
+Library code has no `src/` directory:
+- `@common/contracts` keeps its files directly under the package root.
+- `@server/common` has one directory per module under its root.
+
+The apps keep `src/`.
 
 `tests/` mirrors this tree: `tests/common/contracts/`, `tests/server/common/<module>/`, `tests/server/<app>/` and `tests/client/messenger/`. Repository-wide tests stay at the top of `tests/`: `scripts/`, `lint/`, `support/` and shared `fixtures/`. Go tests stay next to their Go code.
 
@@ -58,17 +62,17 @@ contracts → platform → control-db, tenant-db → llm → jobs → memory →
 ```
 
 **Rules**, enforced by `scripts/guard.ts`:
-- A module imports only modules to its left. It uses their public subpaths: `common/contracts/<file>` and `@server/common/<module>/<file>`.
-- Each library package exports a closed list of subpaths per module, never `./*`.
-- Server apps import `common` and `@server/common` and declare both in their `package.json`.
-- `@server/notification-relay` imports only `common/contracts` and `@server/common/platform`.
-- `@client/messenger` imports only `common`, so the app bundle never reaches server code.
+- A module imports only modules to its left. It uses their public subpaths: `@common/contracts/<file>` and `@server/common/<module>/<file>`.
+- `@server/common` exports a closed list of subpaths per module, never `./*`. `@common/contracts` keeps its wildcard.
+- Server apps import `@common/contracts` and `@server/common` and declare both in their `package.json`.
+- `@server/notification-relay` imports only `@common/contracts` and `@server/common/platform`.
+- `@client/messenger` imports only `@common/*` packages, so the app bundle never reaches server code.
 - No package imports an app.
 - `legacy/` is outside the graph: new code never imports it.
 
 | Package | Directory | Contents |
 | --- | --- | --- |
-| `common` | `packages/common` | The `contracts` module: ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
+| `@common/contracts` | `packages/common/contracts` | ArkType schemas and inferred types for HTTP, WebSocket and native boundaries. Subpaths: `primitives`, `http/*`, `ws/*`, `native/*`. No runtime dependencies except ArkType. Consumed from source. |
 | `@server/common` | `packages/server/common` | The server library modules, described in the table below. |
 | `@server/api` | `packages/server/api` | Hono routes, middleware, Better Auth, thin handlers and control-job handlers (including `apply_outbox` and `migrate_tenant`). Schedulers: control-job runner, reaper, machine manager, fleet migrator. Adapters: Fly Machines, Turso Platform API, job router. |
 | `@server/ingest-worker` | `packages/server/ingest-worker` | One entrypoint that runs one job and exits. Its only network client is `src/adapters/api-client.ts`. |

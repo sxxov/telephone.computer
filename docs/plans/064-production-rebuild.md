@@ -568,7 +568,7 @@ Target §2 describes the layout, and this card moves the tree to it. The move is
 | From | To |
 | --- | --- |
 | `packages/contracts/src/…` | `packages/common/contracts/…` |
-| `@telephone/contracts/<sub>` | `common/contracts/<sub>` |
+| `@telephone/contracts/<sub>` | `@common/contracts/<sub>` |
 | `packages/<m>/src/…`, for each other library package that exists when the card starts (today `platform`, `control-db`, `jobs`) | `packages/server/common/<m>/…` |
 | `@telephone/<m>/<sub>`, for the same packages | `@server/common/<m>/<sub>` |
 | `apps/api/…` | `packages/server/api/…` |
@@ -594,19 +594,20 @@ Steps:
    - If anything else would be left under an old path, ask before removing it.
    - `tests/scripts/`, `tests/lint/` and `tests/support/` stay where they are. So do `tests/fixtures/`, `tests/exclusive.json` and `tests/quarantine.json`, except that a fixture only one area uses moves with that area's tests.
 2. **Library packages.**
-   - `packages/common/package.json` is named `common`, and `packages/server/common/package.json` is named `@server/common`.
+   - `packages/common/contracts/package.json` is named `@common/contracts`, and `packages/server/common/package.json` is named `@server/common`.
    - Both are `private: true` and `type: "module"`.
-   - Each package's dependencies are the union of its merged packages' dependencies, at the same exact versions.
-   - `exports` keeps exactly each module's current public subpaths, prefixed with the module name. For example, `./platform/logger` maps to `./platform/logger.ts`. `contracts` keeps its wildcard as `./contracts/*`. No `./*`.
+   - `@server/common`'s dependencies are the union of its merged packages' dependencies, at the same exact versions.
+   - `@server/common`'s `exports` keeps exactly each module's current public subpaths, prefixed with the module name. For example, `./platform/logger` maps to `./platform/logger.ts`. No `./*`.
+   - `@common/contracts` keeps its own dependencies and its current exports, re-rooted without `src/` (`./*` maps to `./*.ts`).
 3. **Names and imports.**
    - Rename the apps to `@server/api` and `@client/messenger`, and the legacy packages to `legacy-<x>`.
-   - Set root `workspaces` to `["packages/common", "packages/server/*", "packages/client/*", "legacy/packages/*"]`.
+   - Set root `workspaces` to `["packages/*/*", "legacy/packages/*"]`.
    - Each consumer declares the packages it imports as `workspace:*`; root tests declare the ones they import.
    - Rewrite imports with the mapping. That includes `legacy/`, which this card may edit for these renames only.
    - Modules inside `@server/common` import each other through `@server/common/<module>/<sub>` (package self-reference). First prove with a named-case map that these all resolve it: Bun, both `tsc` projects, ESLint, Knip and Metro. If any of them does not, ask before choosing another form.
 4. **Guard.**
    - The layering check ranks modules as target §2 does, across both library packages. It keeps the `notification-relay` restriction.
-   - Add two rules: `@client/messenger` imports only `common`, and no package imports an app.
+   - Add two rules: `@client/messenger` imports only `@common/*`, and no package imports an app.
    - Port the guard unit tests and keep every other check.
    - Add failing fixtures for:
      - a rightward module import
