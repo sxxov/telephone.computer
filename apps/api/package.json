@@ -1,0 +1,16 @@
+{
+  "name": "@telephone/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./app": "./src/app.ts",
+    "./env": "./src/env.ts",
+    "./server": "./src/server.ts"
+  },
+  "dependencies": {
+    "@telephone/contracts": "workspace:*",
+    "@telephone/platform": "workspace:*",
+    "arktype": "2.2.5",
+    "hono": "4.13.13"
+  }
+}

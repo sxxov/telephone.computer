@@ -7,6 +7,11 @@
     "./errors": "./src/errors.ts",
     "./deadline": "./src/deadline.ts",
     "./retry": "./src/retry.ts",
-    "./digest": "./src/digest.ts"
+    "./digest": "./src/digest.ts",
+    "./env": "./src/env.ts",
+    "./metrics": "./src/metrics.ts"
+  },
+  "dependencies": {
+    "arktype": "2.2.5"
   }
 }

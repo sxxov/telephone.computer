@@ -32,7 +32,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | done    | 0411ddc |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
-| P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
+| P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | doing   |         |
 | P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | todo    |         |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked |         |
@@ -418,6 +418,7 @@ Steps:
 4. Fix what it reports outside frozen files. Whole files proven unused may be deleted even if ratchet-listed, removing their ratchet entries; unused exports inside frozen files are recorded in Knip's ignore with the M-card that replaces them. For example, delete `messenger/src/features/conversation/LocalInbox.tsx` after confirming with `grep` that nothing imports it. Record any remaining findings by file in `knip.jsonc` `ignore`, with a one-line comment per entry. Do not add them to `tooling/legacy-files.json`, which only shrinks.
 
 Each consuming card removes its matching `knip.jsonc` ignore entry when it lands.
+A single-export `@public` tag with a removal note is preferred over a file ignore.
 
 Acceptance: `bun run knip` passes.
 
@@ -552,13 +553,13 @@ Rules for every Phase 1 card:
 
 ### P1-01 `apps/api` skeleton
 
-Files: `apps/api/{package.json,src/{main.ts,app.ts,env.ts,middleware/*.ts,routes/health.ts}}`, `packages/platform/src/{env,metrics}.ts`, `packages/contracts/src/http/errors.ts`.
+Files: `apps/api/{package.json,src/{main.ts,app.ts,env.ts,middleware/*.ts,routes/health.ts}}`, `packages/platform/src/{env,metrics,logger,deadline}.ts`, `packages/contracts/src/http/errors.ts`.
 
 Steps:
 
 1. Create `@telephone/api` with `hono@4.13.13`, `arktype@2.2.5`, `@telephone/platform` and `@telephone/contracts`. Allowlist the `hono` handles `Context` and `Next`.
 2. Add `platform/env`: `loadEnv(schema, source = process.env)` returns the parsed `Env`, or throws `AppError` code `env_invalid` naming the bad keys but never their values.
-3. Add `platform/metrics`: `createRegistry()` with counters, gauges and fixed-bucket histograms. Label names come from the logger allowlist. `render()` returns Prometheus text.
+3. Add `platform/metrics`: `createRegistry()` with counters, gauges and fixed-bucket histograms. Label names come from `LOG_FIELD_NAMES`. `render()` returns Prometheus text.
 4. `src/env.ts`: `PORT`, `PRIVATE_PORT`, `PRIVATE_HOST` (default `127.0.0.1`; `fly-local-6pn` on Fly), `MIN_APP_VERSION`, `BODY_LIMIT_BYTES` (default 1 MiB) and `SHUTDOWN_GRACE_MS`. Add each key to `.env.example`.
 5. `src/app.ts` builds two Hono apps:
    - **public:** `/health` now; `/api/auth/*` and `/v2/*` later.
@@ -573,7 +574,7 @@ Steps:
 
    `ActorContext` arrives in P1-03.
 
-6. `/ready` runs the readiness checks given to `createApp`, each with a 1-second deadline, and answers 503 naming any failing check. P1-02 adds the control-DB check.
+6. `/ready` runs the readiness checks given to `createApp`, each through `runWithDeadline` with a 1-second deadline, and answers 503 naming any failing check. P1-02 adds the control-DB check.
 7. `src/server.ts` exports `startServers(app, env)`, which starts both listeners with `Bun.serve` and logs `api.listening` with `port` for each (`PORT=0` picks an ephemeral port). `src/main.ts` loads the env and calls it. On SIGTERM it stops accepting, waits up to `SHUTDOWN_GRACE_MS` for in-flight requests (with `AbortSignal.timeout`, not a timer), and exits 0.
 8. Do not add Sentry (Q56). Logging stays logger-only until the owner approves it.
 

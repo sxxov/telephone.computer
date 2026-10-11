@@ -28,16 +28,8 @@
     "packages/contracts/src/suggestions.ts",
     // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
     "packages/contracts/src/parse-response.ts",
-    // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
-    "packages/contracts/src/http/app-version.ts",
-    // first consumer P0-13.
-    "packages/platform/src/logger.ts",
-    // first consumer P0-13.
-    "packages/platform/src/errors.ts",
     // first consumers P1-02/P1-07.
     "packages/platform/src/retry.ts",
-    // first consumers P1-02/P1-07.
-    "packages/platform/src/deadline.ts",
     // first consumer P2-04.
     "packages/platform/src/digest.ts",
     // frozen; replaced by the generated bridge in M1/M3.

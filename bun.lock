@@ -6,6 +6,7 @@
       "name": "telephone.computer",
       "devDependencies": {
         "@libsql/client": "0.15.14",
+        "@telephone/api": "workspace:*",
         "@telephone/contracts": "workspace:*",
         "@telephone/platform": "workspace:*",
         "@types/bun": "1.4.2",
@@ -21,6 +22,15 @@
         "type-fest": "5.10.0",
         "typescript": "6.0.2",
         "typescript-eslint": "8.70.1",
+      },
+    },
+    "apps/api": {
+      "name": "@telephone/api",
+      "dependencies": {
+        "@telephone/contracts": "workspace:*",
+        "@telephone/platform": "workspace:*",
+        "arktype": "2.2.5",
+        "hono": "4.13.13",
       },
     },
     "legacy/packages/control": {
@@ -97,6 +107,9 @@
     },
     "packages/platform": {
       "name": "@telephone/platform",
+      "dependencies": {
+        "arktype": "2.2.5",
+      },
     },
   },
   "patchedDependencies": {
@@ -520,6 +533,8 @@
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
+    "@telephone/api": ["@telephone/api@workspace:apps/api"],
+
     "@telephone/contracts": ["@telephone/contracts@workspace:packages/contracts"],
 
     "@telephone/legacy-control": ["@telephone/legacy-control@workspace:legacy/packages/control"],
@@ -887,6 +902,8 @@
     "hermes-estree": ["hermes-estree@0.36.1", "", {}, "sha512-guv1nQ6IJ7S83NRFPWc3SA7IBZrdNC9kapwOq6uXvF4wP+sDCgjzQbKPCoyYmoyZRzztF/n/c36l/rccCZSiCw=="],
 
     "hermes-parser": ["hermes-parser@0.36.1", "", { "dependencies": { "hermes-estree": "0.36.1" } }, "sha512-GApNk4zLHi2UWoWZZkx7LNCOSzLSc5lB55pZ/PhK7ycFeg7u5LcF88p/WbpIi1XUDtE0MpHE3uRR3u3KB7TjSQ=="],
+
+    "hono": ["hono@4.13.13", "", {}, "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="],
 
     "hookified": ["hookified@1.15.1", "", {}, "sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg=="],
 

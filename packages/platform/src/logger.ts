@@ -1,6 +1,6 @@
 const eventPattern = /^[a-z]+(\.[a-z_]+)+$/;
 const stringPattern = /^[A-Za-z0-9_.:\/-]{1,128}$/;
-const allowedFields = new Set([
+export const LOG_FIELD_NAMES: ReadonlySet<string> = new Set([
   "requestId",
   "jobId",
   "tenantId",
@@ -64,7 +64,7 @@ export function createLogger(options: r<LoggerOptions>) {
         typeof value === "number" ||
         typeof value === "boolean" ||
         validString(value);
-      if (!allowedFields.has(key) || !valid) {
+      if (!LOG_FIELD_NAMES.has(key) || !valid) {
         if (strict) throw new TypeError("Invalid log field");
         droppedFields++;
         continue;

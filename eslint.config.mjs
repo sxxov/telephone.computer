@@ -31,6 +31,7 @@ const readonlyAllow = [
   { from: "package", package: "@libsql/core", name: "Client" },
   { from: "package", package: "bun", name: "ServerWebSocket" },
   { from: "package", package: "arktype", name: "Type" },
+  { from: "package", package: "hono", name: ["Context", "Next"] },
 ];
 const readonlyNames = [
   ...new Set(

@@ -30,6 +30,7 @@
     "test:live": "bun scripts/test.ts live"
   },
   "devDependencies": {
+    "@telephone/api": "workspace:*",
     "@libsql/client": "0.15.14",
     "@telephone/contracts": "workspace:*",
     "@telephone/platform": "workspace:*",

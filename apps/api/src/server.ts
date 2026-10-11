@@ -1,0 +1,63 @@
+import { runWithDeadline } from "@telephone/platform/deadline";
+import { AppError, errorFields } from "@telephone/platform/errors";
+import { createLogger } from "@telephone/platform/logger";
+import type { createApp } from "./app";
+import type { Env } from "./env";
+
+export function startServers(
+  app: r<ReturnType<typeof createApp>>,
+  env: r<Env>,
+) {
+  const logger = createLogger({ service: "api" });
+  const publicServer = Bun.serve({
+    port: env.PORT,
+    fetch: (request) => app.public.fetch(request),
+  });
+  let privateServer: typeof publicServer;
+  try {
+    privateServer = Bun.serve({
+      port: env.PRIVATE_PORT,
+      hostname: env.PRIVATE_HOST,
+      fetch: (request) => app.private.fetch(request),
+    });
+  } catch (error) {
+    void publicServer.stop(true).catch((closeError: unknown) => {
+      logger.error("api.startup_cleanup_failed", errorFields(closeError));
+    });
+    throw new AppError("startup_failed", { cause: error });
+  }
+  logger.info("api.listening", { port: publicServer.port, kind: "public" });
+  logger.info("api.listening", { port: privateServer.port, kind: "private" });
+
+  async function shutdown() {
+    try {
+      await runWithDeadline(
+        () =>
+          Promise.all([publicServer.stop(false), privateServer.stop(false)]),
+        env.SHUTDOWN_GRACE_MS,
+        {
+          onLateError: (error: unknown) => {
+            logger.error("api.shutdown_late_error", errorFields(error));
+          },
+        },
+      );
+    } catch (error) {
+      if (error instanceof AppError && error.code === "deadline_exceeded") {
+        try {
+          await Promise.all([
+            publicServer.stop(true),
+            privateServer.stop(true),
+          ]);
+        } catch (closeError) {
+          logger.error("api.shutdown_failed", errorFields(closeError));
+          throw new AppError("shutdown_failed", { cause: closeError });
+        }
+        return;
+      }
+      logger.error("api.shutdown_failed", errorFields(error));
+      throw new AppError("shutdown_failed", { cause: error });
+    }
+  }
+
+  return { public: publicServer, private: privateServer, shutdown };
+}
