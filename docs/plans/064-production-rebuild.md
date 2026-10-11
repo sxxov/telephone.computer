@@ -1601,6 +1601,7 @@ Executors: orch. Needs the FCM credentials in `.secrets/` (C110) and an Android 
 
 Steps:
 
+0. **App identifier (C113).** Change `bundleIdentifier` and `android.package` in `messenger/app.config.ts`, and the bundle id in `tests/ios-ui/TelephoneUITests.swift`, from `computer.telephone.messenger` to `computer.telephone.chat`. Then regenerate the native projects. Existing Simulator installs under the old id are a different app: re-pair the test account after this change. Historical docs keep the old id.
 1. **Android:** an FCM high-priority data message starts work that opens the connector and posts a notification. Compare a `remoteMessaging` foreground service, a `shortService` foreground service and expedited WorkManager, including the Play Console declaration each needs. Measure time to notification with the app in the background, after a swipe-away and after a reboot.
 2. **Output:** a dated research note with the measurements and a go/no-go for the Android half of target §10, plus the fallback design if the answer is no-go.
 
