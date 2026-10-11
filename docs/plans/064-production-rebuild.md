@@ -33,7 +33,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
-| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | doing   |         |
+| P1-02  | `packages/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | todo    |         |

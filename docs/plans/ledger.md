@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P1-02 done — 2026-10-11
+
+- **Change**: `8f3d595` adds control-db with the 24-table baseline, exact Better Auth DDL, enum/JSON checks and partial indexes; native batches, file-client recovery and transactional migrations. Adds UUIDv7, clocks and structural SQLite retry defaults; wires API control_db readiness, shutdown cleanup and the migration CLI. Exact pinned workspace dependencies and lockfile are recorded.
+- **CI, acceptance**: no-env control-db/platform tests pass 117/0 with 406 assertions across 16 files; API tests pass 59/0 with 138 assertions across four files. Fresh-file CLI exits 0, repeated migration is a no-op, bad CHECK values fail, the failed baseline rolls back, BUSY recovery and a later batch commit, and real listeners identify unavailable control_db with 503.
+- **CI, final tree**: all ten stages pass, command and owning tool exits 0; unit 521/0, db 456/0, e2e 181/0, totaling 1,158/0 with 12,434 assertions across 139 outer files, no skips/todos. Index, staged/source and lockfile hashes match before/after; no owned control-db temporary directories remain. Log: `/private/tmp/telephone-p1-02-final-ci-20261011.log`.
+- **Authority and unexpected**: CTO `20261011T084358Z-P1-02.md` and `20261011T085119Z-P1-02.md` resolve baseline shapes; `20261011T090401Z-P1-02.md` requires behavioral network DB tests; `20261011T090943Z-P1-02.md` adds the actual Knip CLI entry/private implementation/Clock tag; `20261011T091706Z-P1-02.md` corrects Kysely's false transactional-DDL capability through a narrow adapter override after acceptance failed 116/1. The unchanged rollback test then passes; no checks were loosened.
+- **Metrics and evidence scope**: ten processes each commit 100 shared and 100 own batches; counter 1,000 and exactly 1,000 own rows, all exits 0, 537.64 ms focused duration. Final CI takes 127 s; these are local e2e/test timings. No affected phase scenario, simulator, physical-device, staging, production or live/paid evidence; no owner action. Slow is unnecessary under C108, fresh checkout is due at phase exit; clean main after code commit, 2.2 GiB free.
+
 ## P1-01 done — 2026-10-11
 
 - **Change**: `4416f6f` adds the Hono API entrypoint and public/private listeners, request ids, body/version limits, metadata-only error mapping, readiness deadlines, Prometheus metrics and SIGTERM draining. Adds platform env/metrics/deadline support, the InternalError contract snapshot, exact Hono 4.13.13 dependency and consumed-foundation cleanup.
