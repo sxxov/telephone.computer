@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P1-03 done — 2026-10-11
+
+- **Change:** `bc4354c` (`Add authentication on the control database`) wires Better Auth, one session resolution and `/v2/me` into the API entrypoint; durable email jobs use the bounded SMTP transport, and final states clear credential payloads. Shared runtime composition, strict Env/contracts, snapshots and public-interface fixtures are included.
+- **CI:** `GO_BIN=/Users/user/sdk/go1.27.1/bin/go GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=readonly bun --no-env-file run ci` exits 0 (Bun 1.4.2 and tool), all ten stages in 119 s; unit 569/0, db 503/0, e2e 191/0: 1,263/0, 25,087 assertions, 150 files. Source/lock aggregate is unchanged before, after and at commit (`6d5ee1752b85bab6f62a6375f5a3e9037a97e1dd6257eecb3910c0fd781ea588`); log `/private/tmp/p1-03-final-ci-post-migrate-fixture.log`.
+- **CI, acceptance:** focused auth/SMTP/Env/contracts suite 81/0 and 205 assertions; repaired migration CLI fixture 1/0 and 5 assertions. All four auth acceptance cases pass in final CI, including backoff/final cleanup, durable enqueue failure before acknowledgement, consumed reset tokens and revocation of two sessions. Actual localhost implicit TLS and STARTTLS cancellation regressions pass; only HTTP errors/me snapshots change.
+- **Metrics:** final auth cases take 349.73, 245.62, 275.43 and 558.42 ms in test order. Disposable tests of the actual Nodemailer path observe abort-to-peer-close at 0.86 ms awaiting STARTTLS, 0.16 ms before ClientHello and 0.95 ms after it (rejection 1.25 ms). These are local integration measurements, not thresholds; no affected named scenario or device/staging/production evidence, no live SMTP or paid run; slow tier unnecessary (C108).
+- **Authority and unexpected:** owner-directed do-first/record/revert interpretation is queued as `20261011T151130Z-P1-03.md` (public after-transaction hook, request failure propagation, exact core pin and composition/SMTP ports). Two initial gates fail at unused exports, then one at the migration child's incomplete Env; all are corrected without loosening checks. The earlier standalone raw-socket probe is inconclusive; actual production-path cancellation evidence supersedes it. Test/probe directories are removed; 17 GiB free.
+
 ## P1-00b done — 2026-10-11
 
 - **Change:** `bb04e1e` (`Rename the app version header and job capability domain`) changes the two undeployed constants in contracts/app-version and jobs/capability, updates the existing header assertion, removes both P1-00 exceptions and clarifies the exact plan-literal acceptance exceptions; no algorithms or other identities change.
