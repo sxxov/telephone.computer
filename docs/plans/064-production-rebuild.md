@@ -108,7 +108,7 @@ Rule for every card that creates a package or app: declare it in the root worksp
 Exit:
 
 - `bun run ci` is green on a clean clone.
-- The legacy test suite passes at the same count as before, apart from tests explicitly quarantined with an owner and a date.
+- The legacy test suite passes at the same count as before, apart from tests explicitly quarantined with an owner and a date. The comparison uses the default selection; the slow tier is not run for phase exits (C108).
 
 ### P0-01 Quarantine v1 into `legacy/`
 
@@ -509,7 +509,7 @@ Steps:
    - Fix cross-file conflicts you find: bind to port 0 instead of a closed `freePort()`, and use per-file temporary roots.
    - A file that truly must run alone is listed in `tests/exclusive.json` with a one-line reason, and runs after the parallel batch. It is never serialised silently.
    - The runner prints per-file and total pass counts, and exits non-zero if any worker fails.
-5. **Gate rules** (agents.md §2 step 7 and §3, C107). The per-card gate is `bun run ci` (default selection). `bun run test:slow` is also required:
+5. **Gate rules** (agents.md §2 step 7 and §3). Superseded by C108 on 2026-10-11: `test:slow` no longer runs at phase exits or cutover, only for changes to legacy timing, expiry, recovery or deadline behaviour, and then only the affected files. The original C107 text follows for the record. The per-card gate is `bun run ci` (default selection). `bun run test:slow` is also required:
    - (a) at every phase exit
    - (b) at P3-08
    - (c) for any card that changes files under `legacy/`, `messenger/src/data/ingest.ts`, `messenger/src/connectors/`, `messenger/modules/connector-runtime/`, or `packages/contracts/src/{ingest,connector,context,observed-work,terminal-binding}.ts`
@@ -1523,7 +1523,7 @@ Steps:
 1. Confirm that the app calls only `/v2` and `/api/auth`: `grep -rn "/v1/" messenger/src` is empty.
 2. Delete `legacy/`, the legacy scripts in `package.json`, the `legacy/packages/*` workspace entry, every `tooling/legacy-files.json` entry whose file no longer exists, and the `legacy` exclusions in lint, tsconfig and knip and the legacy-consumer `knip.jsonc` ignores.
 3. Keep `patches/@libsql%2Fclient@0.15.14.patch` while `@libsql/client` is pinned.
-   - The slow tier's files go with `legacy/`. If the tier is then empty, also remove `test:slow`, the `slow` tier and C107's gate rule (P0-15, lifetime).
+   - The slow tier's files go with `legacy/`. If the tier is then empty, also remove `test:slow`, the `slow` tier and C108's gate rule (P0-15, lifetime). Do not run the slow tier before deleting it.
 4. Update `agents.md` §1 and every skill that still describes legacy shapes.
 5. Re-run the P1-11, P2-09 and Phase 3 exit scenarios.
 

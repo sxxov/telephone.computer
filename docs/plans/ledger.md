@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Slow tier only when really necessary — 2026-10-11
+
+C108 (owner) supersedes C107's gate rule. `test:slow` no longer runs at phase exits or cutover, only for changes to legacy timing, expiry, recovery or deadline behaviour, and then only the affected files. The P0-13 fresh-checkout slow run was stopped deliberately; P0-13's changes are logging, a cache revision comparison and draft persistence, none of which alter legacy timing.
+
 ## P0-15 done — 2026-10-11
 
 - **Change**: `dcdafa5` adds default/slow/all selection, bounded file workers, per-file temporary roots, numeric failure aggregation and explicit exclusive-file reasons. Moves 19 real-wait cases unchanged into five slow files with shared helpers; eight measured CPU/TLS/Go/subprocess cases remain default. The measured worker default is floor(available CPUs / 3), minimum one; `tests/exclusive.json` is empty. Seventeen nonlegacy whole-CLI runtime cases have separately approved explicit 30 s harness budgets; assertions, callback bodies, embedded programs and semantic deadlines are unchanged.
