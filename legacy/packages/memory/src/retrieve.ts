@@ -1,4 +1,4 @@
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { CanonicalChatRef } from "@common/contracts/source";
 import { sql, type Kysely } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";

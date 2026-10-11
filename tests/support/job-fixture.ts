@@ -1,7 +1,7 @@
-import { migrateControlDb } from "@telephone/control-db/migrate";
-import { createKindRegistry, JOB_CLASSES } from "@telephone/jobs/kinds";
-import { createJobLifecycle } from "@telephone/jobs/lifecycle";
-import { createLogger } from "@telephone/platform/logger";
+import { migrateControlDb } from "@server/common/control-db/migrate";
+import { createKindRegistry, JOB_CLASSES } from "@server/common/jobs/kinds";
+import { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import { createLogger } from "@server/common/platform/logger";
 import { createManualClock } from "./clock";
 import { makeControlDb, seedControlDb } from "./control-db-fixture";
 

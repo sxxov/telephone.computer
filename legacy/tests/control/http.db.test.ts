@@ -12,8 +12,8 @@ import {
   CreatePaidGroupResult,
   PaidGroupPage,
   RegisterChatBindingsResult,
-} from "@telephone/contracts/control";
-import { canonicalChatKey } from "@telephone/contracts/source";
+} from "@common/contracts/control";
+import { canonicalChatKey } from "@common/contracts/source";
 import {
   MAX_OBSERVED_GROUP_MATERIAL_BYTES,
   MAX_OBSERVED_READ_BYTES,
@@ -21,11 +21,11 @@ import {
   ObservedPriorHeads,
   ObservedWorkStep,
   type ObservedGroupMaterial as GroupMaterial,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 import {
   ClaimAdmittedContinuation,
   MAX_ADMITTED_CONTINUATION_BYTES,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 
 import {
   createControlAuth,

@@ -1,5 +1,5 @@
 {
-  "name": "@telephone/legacy-control",
+  "name": "legacy-control",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -8,7 +8,7 @@
     "arktype": "2.2.5",
     "better-auth": "1.7.6",
     "nodemailer": "10.0.12",
-    "@telephone/contracts": "workspace:*",
-    "@telephone/platform": "workspace:*"
+    "@common/contracts": "workspace:*",
+    "@server/common": "workspace:*"
   }
 }

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { CalendarCandidate } from "@telephone/contracts/memory";
+import type { CalendarCandidate } from "@common/contracts/memory";
 import {
   admitMemoryExtractionPacket,
   type MemoryExtractionMaterial,

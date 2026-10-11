@@ -1,5 +1,5 @@
-import { CanonicalUtcInstant } from "@telephone/contracts/memory";
-import { OpaqueId, canonicalChatKey } from "@telephone/contracts/source";
+import { CanonicalUtcInstant } from "@common/contracts/memory";
+import { OpaqueId, canonicalChatKey } from "@common/contracts/source";
 
 import type { CommitNoMemoryInput } from "../../storage/src/tenant.js";
 import {

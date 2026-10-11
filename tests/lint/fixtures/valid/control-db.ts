@@ -1,3 +1,3 @@
-import type { ControlDb } from "@telephone/control-db/client";
+import type { ControlDb } from "@server/common/control-db/client";
 
 declare function controlDatabase(db: ControlDb): void;

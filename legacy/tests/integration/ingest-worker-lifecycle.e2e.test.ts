@@ -15,7 +15,7 @@ import type { Kysely } from "kysely";
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";
 import { IngestRecycleManager } from "../../packages/control/src/recycle.js";
 import {

@@ -20,11 +20,11 @@ import { isDeepStrictEqual } from "node:util";
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   type IngestLifecycleOperation,
   type IngestReplacementCandidate,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import {
   deriveIngestWorkerCredential,
   ingestWorkerCredentialDigest,

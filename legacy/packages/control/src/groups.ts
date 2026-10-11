@@ -5,8 +5,8 @@ import {
   ChangeChatSelection,
   RegisterIngestSourceLink,
   type RegisterIngestSourceLinkResult,
-} from "@telephone/contracts/control";
-import { OpaqueId } from "@telephone/contracts/source";
+} from "@common/contracts/control";
+import { OpaqueId } from "@common/contracts/source";
 import { type Kysely, type Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";

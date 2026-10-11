@@ -1,7 +1,7 @@
-import { openControlDb } from "@telephone/control-db/client";
-import { createJobLifecycle } from "@telephone/jobs/lifecycle";
-import { errorFields } from "@telephone/platform/errors";
-import { createLogger } from "@telephone/platform/logger";
+import { openControlDb } from "@server/common/control-db/client";
+import { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import { errorFields } from "@server/common/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
 import { readLines } from "./api-process";
 import { createManualClock } from "./clock";

@@ -1,11 +1,11 @@
 import { makeTempDir } from "../../../tests/support/tmp.js";
-import "../../../tests/messenger/expo-fetch-mock.js";
+import "../../../tests/client/messenger/expo-fetch-mock.js";
 
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { RegisterIngestDeviceResult } from "@telephone/contracts/control";
+import { RegisterIngestDeviceResult } from "@common/contracts/control";
 import {
   sql,
   type Kysely,
@@ -29,7 +29,7 @@ import {
 } from "../../packages/storage/src/control.js";
 import { migrateControl } from "../../packages/storage/src/migrate.js";
 const { registerIngestDevice } =
-  await import("../../../messenger/src/data/control.js");
+  await import("../../../packages/client/messenger/src/data/control.js");
 
 interface Fixture {
   db: Kysely<ControlSchema>;

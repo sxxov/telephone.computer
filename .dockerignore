@@ -2,10 +2,10 @@
 docs/scratch
 **/node_modules
 **/.build
-**/packages/*/dist
-**/messenger/.expo
-**/messenger/ios
-**/messenger/android
+**/packages/*/*/dist
+**/packages/client/messenger/.expo
+**/packages/client/messenger/ios
+**/packages/client/messenger/android
 **/.DS_Store
 
 **/.env
@@ -20,56 +20,56 @@ docs/scratch/2026-09-27T19-00.chat-memory-backend/**/.DS_Store
 docs/scratch/2026-09-27T19-00.chat-memory-backend/**/.pnpm-store
 docs/scratch/2026-09-27T19-00.chat-memory-backend/**/volumes
 
-# flyctl launch added from messenger/android/.gitignore
+# flyctl launch added from packages/client/messenger/android/.gitignore
 # OSX
 #
-messenger/android/**/.DS_Store
+packages/client/messenger/android/**/.DS_Store
 
 # Android/IntelliJ
 #
-messenger/android/**/build
-messenger/android/**/.idea
-messenger/android/**/.gradle
-messenger/android/**/local.properties
-messenger/android/**/*.iml
-messenger/android/**/*.hprof
-messenger/android/**/.cxx
+packages/client/messenger/android/**/build
+packages/client/messenger/android/**/.idea
+packages/client/messenger/android/**/.gradle
+packages/client/messenger/android/**/local.properties
+packages/client/messenger/android/**/*.iml
+packages/client/messenger/android/**/*.hprof
+packages/client/messenger/android/**/.cxx
 
 # generated inline modules
-messenger/android/**/app/src/main/java/inline
+packages/client/messenger/android/**/app/src/main/java/inline
 
 # Bundle artifacts
-messenger/android/**/*.jsbundle
+packages/client/messenger/android/**/*.jsbundle
 
-# flyctl launch added from messenger/ios/.gitignore
+# flyctl launch added from packages/client/messenger/ios/.gitignore
 # OSX
 #
-messenger/ios/**/.DS_Store
+packages/client/messenger/ios/**/.DS_Store
 
 # Xcode
 #
-messenger/ios/**/build
-messenger/ios/**/*.pbxuser
-!messenger/ios/**/default.pbxuser
-messenger/ios/**/*.mode1v3
-!messenger/ios/**/default.mode1v3
-messenger/ios/**/*.mode2v3
-!messenger/ios/**/default.mode2v3
-messenger/ios/**/*.perspectivev3
-!messenger/ios/**/default.perspectivev3
-messenger/ios/**/xcuserdata
-messenger/ios/**/*.xccheckout
-messenger/ios/**/*.moved-aside
-messenger/ios/**/DerivedData
-messenger/ios/**/*.hmap
-messenger/ios/**/*.ipa
-messenger/ios/**/*.xcuserstate
-messenger/ios/**/project.xcworkspace
-messenger/ios/**/.xcode.env.local
+packages/client/messenger/ios/**/build
+packages/client/messenger/ios/**/*.pbxuser
+!packages/client/messenger/ios/**/default.pbxuser
+packages/client/messenger/ios/**/*.mode1v3
+!packages/client/messenger/ios/**/default.mode1v3
+packages/client/messenger/ios/**/*.mode2v3
+!packages/client/messenger/ios/**/default.mode2v3
+packages/client/messenger/ios/**/*.perspectivev3
+!packages/client/messenger/ios/**/default.perspectivev3
+packages/client/messenger/ios/**/xcuserdata
+packages/client/messenger/ios/**/*.xccheckout
+packages/client/messenger/ios/**/*.moved-aside
+packages/client/messenger/ios/**/DerivedData
+packages/client/messenger/ios/**/*.hmap
+packages/client/messenger/ios/**/*.ipa
+packages/client/messenger/ios/**/*.xcuserstate
+packages/client/messenger/ios/**/project.xcworkspace
+packages/client/messenger/ios/**/.xcode.env.local
 
 # Bundle artifacts
-messenger/ios/**/*.jsbundle
+packages/client/messenger/ios/**/*.jsbundle
 
 # CocoaPods
-messenger/ios/Pods
+packages/client/messenger/ios/Pods
 fly.toml

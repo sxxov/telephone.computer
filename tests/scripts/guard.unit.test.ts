@@ -32,7 +32,7 @@ async function repository(
   files: r<Record<string, string>>,
   run: r<(root: string, input: r<GuardSnapshot>) => void>,
 ): Promise<void> {
-  const root = await makeTempDir("telephone-guard-");
+  const root = await makeTempDir("telephone-computer-guard-");
   try {
     for (const [path, text] of Object.entries({ ...defaults, ...files })) {
       mkdirSync(dirname(resolve(root, path)), { recursive: true });
@@ -156,7 +156,7 @@ test("guard test tiers require real value imports for live tests", async () => {
     expect(checkTestTiers(input)).toHaveLength(1),
   );
   await repository(
-    { "packages/example/src/bad.test.ts": "export {};" },
+    { "packages/server/example/src/bad.test.ts": "export {};" },
     (_root, input) => expect(checkTestTiers(input)).toHaveLength(1),
   );
   await repository(
@@ -164,68 +164,137 @@ test("guard test tiers require real value imports for live tests", async () => {
     (_root, input) => expect(checkTestTiers(input)).toHaveLength(1),
   );
   await repository(
-    { "apps/example/src/bad.live.test.ts": "const label = 'describeLive';" },
+    {
+      "packages/server/example/src/bad.live.test.ts":
+        "const label = 'describeLive';",
+    },
     (_root, input) => expect(checkTestTiers(input)).toHaveLength(1),
   );
 });
 
-test("guard package imports require declarations and leftward layers", async () => {
+test("guard package imports require declarations and leftward module layers", async () => {
   await repository(
     {
-      "packages/platform/package.json": JSON.stringify({
-        dependencies: { "@telephone/contracts": "workspace:*" },
+      "packages/server/common/package.json": JSON.stringify({
+        dependencies: { "@common/contracts": "workspace:*" },
       }),
-      "packages/platform/src/index.ts":
-        "import type { Network } from '@telephone/contracts/primitives'; export { Network } from '@telephone/contracts/primitives'; import('@telephone/contracts/primitives'); type N = import('@telephone/contracts/primitives').Network;",
+      "packages/server/common/platform/index.ts":
+        "import type { Network } from '@common/contracts/primitives'; export { Network } from '@common/contracts/primitives'; import('@common/contracts/primitives'); type N = import('@common/contracts/primitives').Network;",
+      "packages/server/common/jobs/index.ts":
+        "import '@server/common/platform/errors';",
     },
     (_root, input) => expect(checkPackageBoundaries(input)).toEqual([]),
   );
   await repository(
     {
-      "packages/platform/package.json": "{}",
-      "packages/platform/src/index.ts":
-        "import '@telephone/contracts/primitives';",
+      "packages/server/common/package.json": "{}",
+      "packages/server/common/platform/index.ts":
+        "import '@common/contracts/primitives';",
     },
     (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
-  for (const [owner, dependency] of [
-    ["packages/contracts", "platform"],
-    ["packages/control-db", "tenant-db"],
-    ["packages/tenant-db", "control-db"],
-    ["apps/notification-relay", "jobs"],
+  for (const [owner, source, dependency, imported] of [
+    [
+      "packages/common/contracts",
+      "index.ts",
+      "@server/common",
+      "@server/common/platform/errors",
+    ],
+    [
+      "packages/server/common",
+      "control-db/index.ts",
+      undefined,
+      "@server/common/tenant-db/client",
+    ],
+    [
+      "packages/server/common",
+      "tenant-db/index.ts",
+      undefined,
+      "@server/common/control-db/client",
+    ],
+    [
+      "packages/server/common",
+      "platform/index.ts",
+      undefined,
+      "@server/common/jobs/lifecycle",
+    ],
+    [
+      "packages/server/common",
+      "platform/index.ts",
+      undefined,
+      "../jobs/lifecycle.js",
+    ],
+    [
+      "packages/server/common",
+      "jobs/index.ts",
+      undefined,
+      "../platform/errors.js",
+    ],
+    [
+      "packages/server/notification-relay",
+      "src/index.ts",
+      "@server/common",
+      "@server/common/jobs/lifecycle",
+    ],
+    [
+      "packages/client/messenger",
+      "src/index.ts",
+      "@server/common",
+      "@server/common/platform/errors",
+    ],
+    [
+      "packages/server/api",
+      "src/index.ts",
+      "@server/ingest-worker",
+      "@server/ingest-worker/app",
+    ],
+    [
+      "packages/server/common",
+      "platform/index.ts",
+      "@server/api",
+      "@server/api/app",
+    ],
   ]) {
     await repository(
       {
         [`${owner}/package.json`]: JSON.stringify({
-          dependencies: { [`@telephone/${dependency}`]: "workspace:*" },
+          dependencies: dependency ? { [dependency]: "workspace:*" } : {},
         }),
+        [`${owner}/${source}`]: `import '${imported}';`,
       },
-      (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
+      (_root, input) =>
+        expect(checkPackageBoundaries(input).length).toBeGreaterThan(0),
     );
   }
   await repository(
     {
-      "apps/notification-relay/package.json": JSON.stringify({
+      "packages/server/notification-relay/package.json": JSON.stringify({
         dependencies: {
-          "@telephone/contracts": "workspace:*",
-          "@telephone/platform": "workspace:*",
+          "@common/contracts": "workspace:*",
+          "@server/common": "workspace:*",
         },
       }),
+      "packages/server/notification-relay/src/main.ts":
+        "import '@common/contracts/primitives'; import '@server/common/platform/errors';",
     },
     (_root, input) => expect(checkPackageBoundaries(input)).toEqual([]),
   );
   await repository(
     {
-      "packages/platform/package.json": "{}",
-      "packages/platform/src/index.ts": "import '../../../legacy/module.js';",
+      "packages/server/common/package.json": "{}",
+      "packages/server/common/platform/index.ts":
+        "import '../../../../legacy/module.js';",
     },
     (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
-  await repository({ "packages/platform/package.json": "{" }, (_root, input) =>
-    expect(checkPackageBoundaries(input)).toHaveLength(1),
+  await repository(
+    { "packages/server/common/package.json": "{" },
+    (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
   await repository(
-    { "packages/platform/src/index.ts": "import '@telephone/contracts';" },
+    {
+      "packages/server/common/platform/index.ts": "import '@common/contracts';",
+    },
     (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
 });
@@ -255,12 +324,12 @@ test("guard banned raw text respects exact case, scopes and named budget excepti
     );
   }
   await repository(
-    { "packages/contracts/src/terminal-binding.ts": `// ${exact}` },
+    { "packages/common/contracts/terminal-binding.ts": `// ${exact}` },
     (_root, input) => expect(checkBannedPatterns(input)).toEqual([]),
   );
   for (const path of [
     "legacy/tests/old.unit.test.ts",
-    "messenger/src/frozen.ts",
+    "packages/client/messenger/src/frozen.ts",
   ]) {
     await repository(
       {
@@ -285,12 +354,14 @@ test("guard production identifier check ignores comments and strings but checks 
   for (const name of names) {
     await repository(
       {
-        "packages/example/src/name.ts": `const ${name.toUpperCase()}Value = 1;`,
+        "packages/server/example/src/name.ts": `const ${name.toUpperCase()}Value = 1;`,
       },
       (_root, input) => expect(checkBannedPatterns(input)).toHaveLength(1),
     );
     await repository(
-      { "apps/example/src/name.tsx": `// ${name}\nconst value = '${name}';` },
+      {
+        "packages/server/example/src/name.tsx": `// ${name}\nconst value = '${name}';`,
+      },
       (_root, input) => expect(checkBannedPatterns(input)).toEqual([]),
     );
   }
@@ -302,12 +373,13 @@ test("guard production identifier check ignores comments and strings but checks 
     `enum Choice { ${name} }`,
     `function value(${name}: string) {}`,
   ]) {
-    await repository({ "packages/example/src/name.ts": text }, (_root, input) =>
-      expect(checkBannedPatterns(input)).toHaveLength(1),
+    await repository(
+      { "packages/server/example/src/name.ts": text },
+      (_root, input) => expect(checkBannedPatterns(input)).toHaveLength(1),
     );
   }
   await repository(
-    { "packages/example/src/name.mts": `const ${name} = 1;` },
+    { "packages/server/example/src/name.mts": `const ${name} = 1;` },
     (_root, input) => expect(checkBannedPatterns(input)).toEqual([]),
   );
 });
@@ -321,7 +393,9 @@ test("guard sampling labels are case insensitive only under messenger source", a
   ];
   for (const label of labels) {
     await repository(
-      { "messenger/src/view.tsx": `const text = '${label.toUpperCase()}';` },
+      {
+        "packages/client/messenger/src/view.tsx": `const text = '${label.toUpperCase()}';`,
+      },
       (_root, input) => expect(checkBannedPatterns(input)).toHaveLength(1),
     );
     await repository(
@@ -337,7 +411,7 @@ test("guard environment coverage follows actual accesses, config helpers and Env
       "function required(name: string) { return env[name]; } required('CONTROL_KEY'); const token = env.CONTROL_TOKEN;",
     "legacy/packages/ingest/src/config.ts":
       "function required(name: string) { return env[name]; } function path(name: string) { return required(name); } path('PATH_KEY'); required('INGEST_KEY');",
-    "apps/api/src/env.ts":
+    "packages/server/api/src/env.ts":
       "const Env = type({ 'SCHEMA_KEY?': 'string' }); const key = process.env.DIRECT_KEY; const other = Bun.env['INDEX_KEY'];",
     ".env.example":
       "CONTROL_KEY=x\nCONTROL_TOKEN=x\nPATH_KEY=x\nINGEST_KEY=x\nSCHEMA_KEY=x\nDIRECT_KEY=x\nINDEX_KEY=x\n",
@@ -350,11 +424,11 @@ test("guard environment coverage follows actual accesses, config helpers and Env
     (_root, input) => expect(checkEnvironmentKeys(input)).toHaveLength(6),
   );
   await repository(
-    { "apps/api/src/env.ts": "const value = process.env[key];" },
+    { "packages/server/api/src/env.ts": "const value = process.env[key];" },
     (_root, input) => expect(checkEnvironmentKeys(input)).toHaveLength(1),
   );
   await repository(
-    { "apps/api/src/env.ts": "const Env = type({ ...other });" },
+    { "packages/server/api/src/env.ts": "const Env = type({ ...other });" },
     (_root, input) => expect(checkEnvironmentKeys(input)).toHaveLength(1),
   );
 });
@@ -454,7 +528,7 @@ test("guard quarantine checks an inclusive injected UTC window and real dates", 
 });
 
 test("guard assertion ratchet counts the first argument and ignores receiver names", async () => {
-  const file = "messenger/src/data/client.ts";
+  const file = "packages/client/messenger/src/data/client.ts";
   const baseline = JSON.stringify({ [file]: 2 });
   await repository(
     {
@@ -528,7 +602,12 @@ test("guard assertion baseline cannot appear against an absent comparison baseli
     expect(
       checkResponseAssertions({ ...input, files, responseBase: undefined }),
     ).toEqual([]);
-    files["messenger/src/client.ts"] = "Schema.assert(payload);";
+    expect(checkResponseAssertions({ ...input, files })).toEqual([]);
+    expect(
+      checkResponseAssertions({ ...input, files, responseBase: "{" }),
+    ).toHaveLength(1);
+    files["packages/client/messenger/src/client.ts"] =
+      "Schema.assert(payload);";
     expect(
       checkResponseAssertions({ ...input, files, responseBase: undefined }),
     ).toHaveLength(1);
@@ -536,7 +615,7 @@ test("guard assertion baseline cannot appear against an absent comparison baseli
 });
 
 test("guard assertion matching treats only the approved syntax wrappers as transparent", async () => {
-  const file = "messenger/src/client.ts";
+  const file = "packages/client/messenger/src/client.ts";
   for (const text of [
     "Schema.assert((payload));",
     "Schema.assert(payload!);",
@@ -591,7 +670,7 @@ test("guard public CLI accepts a tracked tree and fails with a numeric exit for 
     const run = () =>
       Bun.spawnSync([process.execPath, "--no-env-file", entrypoint], {
         cwd: root,
-        env: { PATH: process.env.PATH, TELEPHONE_RATCHET_BASE: "HEAD" },
+        env: { PATH: process.env.PATH, RATCHET_BASE: "HEAD" },
       });
     const good = run();
     expect(good.exitCode).toBe(0);
@@ -607,3 +686,107 @@ test("guard public CLI accepts a tracked tree and fails with a numeric exit for 
     expect(bad.stderr.toString()).toContain("guard 4:");
   });
 }, 30_000);
+
+test("guard ratchets follow only detected listed origins and keep counts bounded", async () => {
+  const old = "scripts/original.ts";
+  const moved = "scripts/renamed.ts";
+  const other = "scripts/unlisted.ts";
+  const oldResponse = ["messenger", "src", "original.ts"].join("/");
+  const response = "packages/client/messenger/src/renamed.ts";
+  await repository(
+    { [moved]: "export {};", [response]: "Schema.assert(payload);" },
+    (_root, input) => {
+      const renames = new Map([
+        [old, moved],
+        [oldResponse, response],
+      ]);
+      const base = JSON.stringify({ shape: [old], safety: { ruleA: [old] } });
+      const files = {
+        ...input.files,
+        "tooling/legacy-files.json": JSON.stringify({
+          shape: [moved],
+          safety: { ruleA: [moved] },
+        }),
+        "tooling/response-assert-baseline.json": JSON.stringify({
+          [response]: 1,
+        }),
+      };
+      const snapshot = {
+        ...input,
+        files,
+        renames,
+        ratchetBase: base,
+        responseBase: JSON.stringify({ [oldResponse]: 1 }),
+      };
+      expect(checkRatchet(snapshot)).toEqual([]);
+      expect(checkResponseAssertions(snapshot)).toEqual([]);
+      expect(
+        checkRatchet({
+          ...snapshot,
+          files: {
+            ...files,
+            "tooling/legacy-files.json": JSON.stringify({
+              shape: [moved, moved],
+              safety: { ruleA: [moved] },
+            }),
+          },
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        checkResponseAssertions({
+          ...snapshot,
+          files: {
+            ...files,
+            "tooling/response-assert-baseline.json": JSON.stringify({
+              [response]: 2,
+            }),
+          },
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        checkRatchet({
+          ...snapshot,
+          ratchetBase: JSON.stringify({
+            shape: [moved],
+            safety: { ruleA: [moved] },
+          }),
+          renames: new Map([[other, moved]]),
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        checkResponseAssertions({
+          ...snapshot,
+          responseBase: JSON.stringify({ [response]: 1 }),
+          renames: new Map([[oldResponse, response]]),
+        }).length,
+      ).toBeGreaterThan(0);
+      expect(
+        checkResponseAssertions({ ...snapshot, responseBase: "{}" }).length,
+      ).toBeGreaterThan(0);
+    },
+  );
+});
+
+test("guard snapshot loads actual git rename pairs into pure check inputs", async () => {
+  const from = "scripts/original.ts";
+  const to = "scripts/renamed.ts";
+  await repository({ [from]: "export const value = 1;" }, (root) => {
+    execFileSync("git", ["mv", from, to], { cwd: root, stdio: "ignore" });
+    const snapshot = loadGuardSnapshot(root, "HEAD", Bun.version, today);
+    expect(snapshot.renames.get(from)).toBe(to);
+    expect(snapshot.renames.size).toBe(1);
+    expect(
+      checkRatchet({
+        ...snapshot,
+        ratchetBase: JSON.stringify({ shape: [from], safety: {} }),
+        files: {
+          ...snapshot.files,
+          "tooling/legacy-files.json": JSON.stringify({
+            shape: [to],
+            safety: {},
+          }),
+        },
+      }),
+    ).toEqual([]);
+  });
+});

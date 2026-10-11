@@ -7,15 +7,15 @@ import type { Selectable } from "kysely";
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
-import { IngestResourceTuple } from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/control";
+import { IngestResourceTuple } from "@common/contracts/ingest-lifecycle";
 import {
   IngestSocketGrant,
   StageDeclaration,
   receivedDeclarationKey,
   receivedGrantKey,
   receivedScopeKey,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import type { ControlSchema } from "../../packages/storage/src/control.js";
 import type { TenantSchema } from "../../packages/storage/src/tenant.js";
 import type {

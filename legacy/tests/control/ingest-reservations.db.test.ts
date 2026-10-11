@@ -14,7 +14,7 @@ import {
   RegisterIngestDeviceResult,
   RegisterIngestSourceLinkResult,
   ReserveIngest,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   CloseContext,
   ContextCallAuthorization,
@@ -24,15 +24,15 @@ import {
   ContextSocketAuthority,
   MAX_CONTEXT_CALL_BYTES,
   MAX_CONTEXT_RESULT_BYTES,
-} from "@telephone/contracts/context";
+} from "@common/contracts/context";
 import {
   MAX_OBSERVED_STEP_BYTES,
   LookupIngestTerminal,
   ObservedWorkStep,
   ReadCommonSuggestion,
   SealedObservedWork,
-} from "@telephone/contracts/observed-work";
-import { canonicalChatKey, SourceNetwork } from "@telephone/contracts/source";
+} from "@common/contracts/observed-work";
+import { canonicalChatKey, SourceNetwork } from "@common/contracts/source";
 import {
   IngestActivation,
   AdmitSavedUploadContinuation,
@@ -48,11 +48,11 @@ import {
   StageDeclaration,
   type StageAdmission as StageAdmissionValue,
   type StageDeclaration as StageDeclarationValue,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   IngestLifecycleOperation,
   type IngestReplacementCandidate,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import {
   Migrator,
   sql,

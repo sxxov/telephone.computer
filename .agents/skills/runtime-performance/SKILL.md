@@ -17,11 +17,11 @@ Read [ownership requirements](../../../docs/requirements/ownership-and-performan
   | writes nested fields only | `re<T>` |
   | writes it, or it is caller-owned output | `wr<T>` |
 
-  `telephone/wr-must-write` rejects a `wr`/`re` that is never written.
+  `telephone.computer/wr-must-write` rejects a `wr`/`re` that is never written.
 - Do not annotate inferred callback parameters. Put intent on the signature that receives the callback.
 - Infrastructure handles (Kysely, libSQL `Client`, `Request`, `WebSocket`, `AbortSignal`) are allowlisted. Do not wrap them.
 - Received an `r` value and need to mutate it to avoid a copy? Use `const w = x as wr.unsafe<typeof x>` with a comment naming the copy saved. No other mutability cast is allowed.
-- Do not copy `r` inputs defensively. Copy only when you retain a value past an `await` that the caller controls, and say so in a comment. `structuredClone` and the JSON round-trip are lint errors outside `packages/platform`.
+- Do not copy `r` inputs defensively. Copy only when you retain a value past an `await` that the caller controls, and say so in a comment. `structuredClone` and the JSON round-trip are lint errors outside `packages/server/common/platform`.
 
 ## Caller-owned output
 

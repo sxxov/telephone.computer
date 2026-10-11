@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { IngestResource } from "@telephone/contracts/control";
+import { IngestResource } from "@common/contracts/control";
 import { parseLifecycleReply } from "./planned-local-upgrade-parent.js";
 import {
   JsonLineFrameDecoder,

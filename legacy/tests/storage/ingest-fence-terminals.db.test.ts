@@ -4,12 +4,12 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { sql, type Kysely } from "kysely";
-import type { IngestResource, IngestScope } from "@telephone/contracts/control";
+import type { IngestResource, IngestScope } from "@common/contracts/control";
 import type {
   IngestSocketGrant,
   ReceivedMember,
   StageDeclaration,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import { tenantIngestFenceTerminalsMigration } from "../../packages/storage/migrations/tenant/015-ingest-fence-terminals.js";

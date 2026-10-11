@@ -2,12 +2,12 @@ import {
   MAX_UPLOAD_BATCH_BYTES,
   UploadObservationBody,
   type UploadBinding,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   canonicalChatKey,
   sourceParentKey,
   sourcePartKey,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 const MAX_CHUNK_OBSERVATIONS = 25;
 const MAX_CHUNK_BYTES = 262_144;

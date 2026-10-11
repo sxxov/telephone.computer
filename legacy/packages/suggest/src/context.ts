@@ -4,7 +4,7 @@ import {
   SourceMessageRef,
   sourcePartKey,
   type SourceMessageRef as SourceRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 import type {
   GroupCandidateCoverage,

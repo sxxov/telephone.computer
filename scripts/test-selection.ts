@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import { type } from "arktype";
-import { AppError } from "@telephone/platform/errors";
+import { AppError } from "@server/common/platform/errors";
 
 const tiers = ["unit", "db", "e2e", "slow", "scenario", "live"] as const;
 const defaultTiers = ["unit", "db", "e2e"];
@@ -35,7 +35,7 @@ export function workerCount(override: string | undefined): number {
     return Math.max(1, Math.floor(availableParallelism() / 3));
   const count = Number(override);
   if (!/^[1-9]\d*$/.test(override) || !Number.isSafeInteger(count)) {
-    throw new Error("TELEPHONE_TEST_WORKERS must be a positive integer");
+    throw new Error("TEST_WORKERS must be a positive integer");
   }
   return count;
 }
@@ -75,8 +75,6 @@ function repositoryFiles(directory: string): string[] {
         "tests/",
         "legacy/tests/",
         "packages/",
-        "apps/",
-        "messenger/",
       ],
       { cwd: directory, encoding: "utf8" },
     );

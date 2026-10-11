@@ -2,7 +2,7 @@ import { makeTempDir } from "../../../tests/support/tmp.js";
 import { afterEach, expect } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { CreatePaidGroupResult, RegisterIngestDeviceResult, RegisterIngestSourceLink, RegisterIngestSourceLinkResult } from "@telephone/contracts/control";
+import { CreatePaidGroupResult, RegisterIngestDeviceResult, RegisterIngestSourceLink, RegisterIngestSourceLinkResult } from "@common/contracts/control";
 import { sql, type Kysely, type KyselyPlugin, type PluginTransformQueryArgs, type PluginTransformResultArgs } from "kysely";
 import { createControlAuth, type AuthEmail } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";

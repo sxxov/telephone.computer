@@ -66,7 +66,7 @@ describe("readonly parameter ownership", () => {
                     ? readonlyRule
                     : kind === "handle-name"
                       ? "no-restricted-syntax"
-                      : "telephone/wr-must-write",
+                      : "telephone.computer/wr-must-write",
               }))
             : [];
         });
@@ -165,7 +165,9 @@ describe("readonly parameter ownership", () => {
     );
     expect(valid.exitCode).toBe(0);
     expect(valid.stderr.toString()).toBe("");
-    const directory = mkdtempSync(resolve(tmpdir(), "telephone-eslint-"));
+    const directory = mkdtempSync(
+      resolve(tmpdir(), "telephone-computer-eslint-"),
+    );
     const outputFile = resolve(directory, "invalid.json");
     try {
       const invalid = Bun.spawnSync(

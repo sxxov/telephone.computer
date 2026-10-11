@@ -1,11 +1,11 @@
-import { createApp } from "@telephone/api/app";
-import { Env } from "@telephone/api/env";
-import { startServers } from "@telephone/api/server";
-import { openControlDb } from "@telephone/control-db/client";
-import { loadEnv } from "@telephone/platform/env";
-import { errorFields } from "@telephone/platform/errors";
-import { createLogger } from "@telephone/platform/logger";
-import { createRegistry } from "@telephone/platform/metrics";
+import { createApp } from "@server/api/app";
+import { Env } from "@server/api/env";
+import { startServers } from "@server/api/server";
+import { openControlDb } from "@server/common/control-db/client";
+import { loadEnv } from "@server/common/platform/env";
+import { errorFields } from "@server/common/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
+import { createRegistry } from "@server/common/platform/metrics";
 import { sql } from "kysely";
 import { readLines } from "./api-process";
 

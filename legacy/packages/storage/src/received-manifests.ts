@@ -5,9 +5,9 @@ import {
   receivedGrantKey,
   receivedDeclarationKey,
   type RecordedReceivedManifest,
-} from "@telephone/contracts/ingest";
-import { ingestResourceKey } from "@telephone/contracts/control";
-import { OpaqueId, canonicalChatKey } from "@telephone/contracts/source";
+} from "@common/contracts/ingest";
+import { ingestResourceKey } from "@common/contracts/control";
+import { OpaqueId, canonicalChatKey } from "@common/contracts/source";
 import type { TenantSchema } from "./tenant.js";
 
 export interface OwnedReceivedManifest extends RecordReceivedManifest {

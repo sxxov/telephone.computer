@@ -1,5 +1,5 @@
-import { IngestResource } from "@telephone/contracts/control";
-import { HexSha256 } from "@telephone/contracts/upload";
+import { IngestResource } from "@common/contracts/control";
+import { HexSha256 } from "@common/contracts/upload";
 import { isAbsolute, normalize } from "node:path";
 
 export interface IngestConfig {

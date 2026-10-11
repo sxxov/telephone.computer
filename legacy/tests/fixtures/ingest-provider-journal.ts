@@ -10,11 +10,11 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { type } from "arktype";
-import { CanonicalUtcInstant } from "@telephone/contracts/memory";
+import { CanonicalUtcInstant } from "@common/contracts/memory";
 import {
   OpaqueId,
   SafeNonnegativeRevision,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 export const MAX_PROVIDER_JOURNAL_CALLS = 12;
 export const MAX_PROVIDER_JOURNAL_RECORDS = 25;

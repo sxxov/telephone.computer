@@ -51,6 +51,6 @@ Input timestamp validity is established at its actual boundary, not by repeating
 
 ## Lint is narrower than ownership
 
-Enforcement (C100, Tielot parity): `@typescript-eslint/prefer-readonly-parameter-types`, with `r`, `re`, `wr`, readonly collections and infrastructure handles allowlisted, `ignoreInferredTypes` and `treatMethodsAsReadonly`. On top of that, `telephone/wr-must-write`. Inferred callback parameters inherit intent from the declared signature and are not annotated. Run `bun run lint`, `bun run typecheck` and `bun test tests/lint`.
+Enforcement (C100, Tielot parity): `@typescript-eslint/prefer-readonly-parameter-types`, with `r`, `re`, `wr`, readonly collections and infrastructure handles allowlisted, `ignoreInferredTypes` and `treatMethodsAsReadonly`. On top of that, `telephone.computer/wr-must-write`. Inferred callback parameters inherit intent from the declared signature and are not annotated. Run `bun run lint`, `bun run typecheck` and `bun test tests/lint`.
 
 This cannot prove effect safety, exclusive borrowing or the absence of an escape. Infrastructure handles mutate through methods and are reviewed by behaviour, not wrapper.

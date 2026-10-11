@@ -215,23 +215,23 @@ import {
   SourceNetwork,
   canonicalChatKey,
   CanonicalChatRef,
-} from "@telephone/contracts/source";
-import { HexSha256 } from "@telephone/contracts/upload";
-import { IngestScope, ingestResourceKey } from "@telephone/contracts/control";
+} from "@common/contracts/source";
+import { HexSha256 } from "@common/contracts/upload";
+import { IngestScope, ingestResourceKey } from "@common/contracts/control";
 import {
   receivedScopeKey,
   type IngestSocketGrant,
   type IngestLease,
-} from "@telephone/contracts/ingest";
-import { MAX_CONTEXT_CALLS } from "@telephone/contracts/context";
+} from "@common/contracts/ingest";
+import { MAX_CONTEXT_CALLS } from "@common/contracts/context";
 import {
   ObservedPriorHeads,
   type AcceptedPaidChatTerminal,
   type ObservedMemberCommitted,
   type ObservedContextProof,
   type ObservedGroupMaterial,
-} from "@telephone/contracts/observed-work";
-import { CalendarCandidate } from "@telephone/contracts/memory";
+} from "@common/contracts/observed-work";
+import { CalendarCandidate } from "@common/contracts/memory";
 import { MAX_EXTRACTION_PACKET_BYTES } from "../../memory/src/extraction-packet.js";
 import type {
   TenantSchema,
@@ -239,7 +239,7 @@ import type {
   CommitNoMemoryInput,
 } from "./tenant.js";
 
-export type { ObservedContextProof } from "@telephone/contracts/observed-work";
+export type { ObservedContextProof } from "@common/contracts/observed-work";
 import {
   observedContextProofPayload,
   readObservedContextProof,
@@ -3640,7 +3640,7 @@ import {
   recordReplyabilityInTransaction,
   type ReplyabilityAdmission,
 } from "../../suggest/src/replyable.js";
-import { ReplyabilityClassification } from "@telephone/contracts/suggestions";
+import { ReplyabilityClassification } from "@common/contracts/suggestions";
 
 export interface ClassificationReceiptInput {
   workKey: string;

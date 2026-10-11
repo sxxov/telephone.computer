@@ -10,7 +10,7 @@ const root = resolve(import.meta.dirname, "../..");
 const valid = "tests/lint/fixtures/wr-must-write/valid/cases.ts";
 const invalid = "tests/lint/fixtures/invalid/wr-must-write.ts";
 const semantics = "tests/lint/fixtures/invalid/wr-intent-semantics.ts";
-const ruleId = "telephone/wr-must-write";
+const ruleId = "telephone.computer/wr-must-write";
 const fixtureLint = new ESLint({
   cwd: root,
   overrideConfigFile: true,
@@ -30,7 +30,9 @@ const isolatedLint = new ESLint({
           tsconfigRootDir: root,
         },
       },
-      plugins: { telephone: { rules: { "wr-must-write": wrMustWrite } } },
+      plugins: {
+        "telephone.computer": { rules: { "wr-must-write": wrMustWrite } },
+      },
       rules: { [ruleId]: "error" },
     },
   ],
@@ -114,8 +116,8 @@ describe("written parameter intent", () => {
   test("nonlegacy typed paths include frozen messenger while legacy stays excluded", async () => {
     const eslint = new ESLint({ cwd: root });
     for (const path of [
-      "packages/platform/src/retry.ts",
-      "messenger/src/features/chats/MessengerHome.tsx",
+      "packages/server/common/platform/retry.ts",
+      "packages/client/messenger/src/features/chats/MessengerHome.tsx",
       valid,
     ]) {
       const resolved = await eslint.calculateConfigForFile(path);

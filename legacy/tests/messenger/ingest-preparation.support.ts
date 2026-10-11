@@ -1,10 +1,10 @@
 import { makeTempDir } from "../../../tests/support/tmp.js";
 
-import "../../../tests/messenger/expo-fetch-mock.js";import { afterEach, expect } from "bun:test";
+import "../../../tests/client/messenger/expo-fetch-mock.js";import { afterEach, expect } from "bun:test";
 import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CreatePaidGroupResult } from "@telephone/contracts/control";
+import { CreatePaidGroupResult } from "@common/contracts/control";
 import { openControlDatabase, type ControlSchema } from "../../packages/storage/src/control.js";
 import { claimTenantIdentity, openTenantDatabase, type TenantSchema } from "../../packages/storage/src/tenant.js";
 import { type Kysely } from "kysely";
@@ -76,29 +76,29 @@ export interface WorkerReport {
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const ingestModule = new URL(
-  "../../../messenger/src/data/ingest.ts",
+  "../../../packages/client/messenger/src/data/ingest.ts",
   import.meta.url,
 ).href;
 const connectorContractsModule = import.meta.resolve(
-  "@telephone/contracts/connector",
+  "@common/contracts/connector",
 );
 const secureStoreModule = realpathSync(
   join(
     repository,
-    "messenger/node_modules/expo-secure-store/build/SecureStore.js",
+    "packages/client/messenger/node_modules/expo-secure-store/build/SecureStore.js",
   ),
 );
 const cryptoModule = realpathSync(
-  join(repository, "messenger/node_modules/expo-crypto/build/Crypto.js"),
+  join(repository, "packages/client/messenger/node_modules/expo-crypto/build/Crypto.js"),
 );
 const expoModule = realpathSync(
-  join(repository, "messenger/node_modules/expo/src/Expo.ts"),
+  join(repository, "packages/client/messenger/node_modules/expo/src/Expo.ts"),
 );
 const expoFetchModule = realpathSync(
   Bun.resolveSync(
     "expo/fetch",
     fileURLToPath(
-      new URL("../../../messenger/src/data/control.ts", import.meta.url),
+      new URL("../../../packages/client/messenger/src/data/control.ts", import.meta.url),
     ),
   ),
 );

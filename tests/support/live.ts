@@ -6,7 +6,7 @@ export function describeLive(
   fn: r<() => void>,
 ): void {
   const enabled =
-    process.env.TELEPHONE_LIVE_TESTS === "1" &&
+    process.env.LIVE_TESTS === "1" &&
     requiredEnv.every((key: string) => Boolean(process.env[key]));
   (enabled ? describe : describe.skip)(name, fn);
 }

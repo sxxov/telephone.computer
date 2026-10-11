@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { CanonicalChatRef } from "@common/contracts/source";
 import { sql, type Kysely } from "kysely";
 
 import { GroupService } from "../../packages/control/src/groups.js";

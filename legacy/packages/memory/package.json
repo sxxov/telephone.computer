@@ -1,5 +1,5 @@
 {
-  "name": "@telephone/legacy-memory",
+  "name": "legacy-memory",
   "private": true,
   "type": "module",
   "dependencies": {

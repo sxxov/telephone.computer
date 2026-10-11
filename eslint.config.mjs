@@ -8,7 +8,9 @@ const ratchet = JSON.parse(
 const codeFiles = ["**/*.{js,mjs,ts,tsx}"];
 const typedFiles = ["**/*.{ts,tsx}"];
 const testFiles = ["**/*.{unit,db,e2e,scenario,live}.test.{js,mjs,ts,tsx}"];
-const appFiles = ["apps/**/*.{js,mjs,ts,tsx}"];
+const appFiles = [
+  "packages/server/{api,ingest-worker,notification-relay}/**/*.{js,mjs,ts,tsx}",
+];
 const readonlyAllow = [
   "r",
   "re",
@@ -34,12 +36,12 @@ const readonlyAllow = [
   { from: "package", package: "hono", name: ["Context", "Next"] },
   {
     from: "file",
-    path: "packages/control-db/src/client.ts",
+    path: "packages/server/common/control-db/client.ts",
     name: "ControlDb",
   },
 ];
 const genuineHandleDeclarations = [
-  { file: "packages/control-db/src/client.ts", name: "ControlDb" },
+  { file: "packages/server/common/control-db/client.ts", name: "ControlDb" },
 ];
 const readonlyNames = [
   ...new Set(
@@ -94,11 +96,14 @@ const fetchCall = {
 const outsidePlatform = [...commonSyntax, clone];
 const ordinarySyntax = [...outsidePlatform, consoleUse];
 const importGroups = [
-  "**/packages/*/src/**",
+  "**/packages/*/*/**",
   "../../*/src/**",
+  "../../../*/src/**",
+  "../../../../*/src/**",
+  "../../../packages/*/*/**",
   "**/legacy/**",
   "legacy/**",
-  "@telephone/legacy-*",
+  "legacy-*",
 ];
 
 function safety(ruleId, options, files = codeFiles, ignores = []) {
@@ -147,32 +152,39 @@ function handleCollisionLayers(layer) {
 const syntaxLayers = [
   safety("no-restricted-syntax", ["error", ...commonSyntax]),
   safety("no-restricted-syntax", ["error", ...outsidePlatform], codeFiles, [
-    "packages/platform/**",
+    "packages/server/common/platform/**",
   ]),
   safety("no-restricted-syntax", ["error", ...ordinarySyntax], codeFiles, [
-    "packages/platform/**",
+    "packages/server/common/platform/**",
     "scripts/**",
   ]),
   safety(
     "no-restricted-syntax",
     ["error", ...ordinarySyntax, fetchCall],
-    ["packages/{memory,suggest}/**/*.{js,mjs,ts,tsx}"],
+    ["packages/server/common/{memory,suggest}/**/*.{js,mjs,ts,tsx}"],
   ),
   safety(
     "no-restricted-syntax",
     ["error", ...ordinarySyntax, timer, fetchCall],
     appFiles,
-    ["apps/*/src/adapters/**", "apps/*/src/schedulers/**"],
+    [
+      "packages/server/{api,ingest-worker,notification-relay}/src/adapters/**",
+      "packages/server/{api,ingest-worker,notification-relay}/src/schedulers/**",
+    ],
   ),
   safety(
     "no-restricted-syntax",
     ["error", ...ordinarySyntax, timer],
-    ["apps/*/src/adapters/**/*.{js,mjs,ts,tsx}"],
+    [
+      "packages/server/{api,ingest-worker,notification-relay}/src/adapters/**/*.{js,mjs,ts,tsx}",
+    ],
   ),
   safety(
     "no-restricted-syntax",
     ["error", ...ordinarySyntax, fetchCall],
-    ["apps/*/src/schedulers/**/*.{js,mjs,ts,tsx}"],
+    [
+      "packages/server/{api,ingest-worker,notification-relay}/src/schedulers/**/*.{js,mjs,ts,tsx}",
+    ],
   ),
 ];
 
@@ -198,7 +210,7 @@ export default [
       parserOptions: {
         project: [
           "./tsconfig.json",
-          "./messenger/tsconfig.json",
+          "./packages/client/messenger/tsconfig.json",
           "./tests/lint/fixtures/tsconfig.json",
         ],
         tsconfigRootDir: import.meta.dirname,
@@ -207,7 +219,7 @@ export default [
     linterOptions: { noInlineConfig: true },
     plugins: {
       "@typescript-eslint": tseslint.plugin,
-      telephone: { rules: { "wr-must-write": wrMustWrite } },
+      "telephone.computer": { rules: { "wr-must-write": wrMustWrite } },
     },
     rules: {
       "@typescript-eslint/prefer-readonly-parameter-types": [
@@ -224,7 +236,7 @@ export default [
   {
     files: typedFiles,
     ignores: ["legacy/**"],
-    rules: { "telephone/wr-must-write": "error" },
+    rules: { "telephone.computer/wr-must-write": "error" },
   },
   ...[
     "no-floating-promises",
@@ -256,13 +268,19 @@ export default [
       {
         patterns: [
           {
-            group: [...importGroups, "!../../messenger/src/**"],
+            group: [
+              ...importGroups,
+              "!../../../packages/client/messenger",
+              "../../../packages/client/messenger/*",
+              "!../../../packages/client/messenger/src",
+              "!../../../packages/client/messenger/src/**",
+            ],
             caseSensitive: true,
           },
         ],
       },
     ],
-    ["tests/messenger/**/*.{js,mjs,ts,tsx}"],
+    ["tests/client/messenger/**/*.{js,mjs,ts,tsx}"],
   ),
   {
     files: codeFiles,

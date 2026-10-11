@@ -5,7 +5,7 @@ import {
   IngestReplacementCandidate,
   type ReplacementRequestResult,
   type ReplacementFenceResult,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import type { IngestRecycleManager } from "./recycle.js";
 import {
   observedContextProofSetDigest,
@@ -22,7 +22,7 @@ import {
   type IssueIngestTicketResult,
   IssueContextTicket,
   type IssueContextTicketResult,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   AuthorizeContextCall,
   ContextCallIdentity,
@@ -36,7 +36,7 @@ import {
   MAX_CONTEXT_CALLS,
   MAX_CONTEXT_CALL_MS,
   MAX_CONTEXT_RESULT_BYTES,
-} from "@telephone/contracts/context";
+} from "@common/contracts/context";
 import {
   IngestSocketGrant,
   AdmitFirstOriginal,
@@ -58,12 +58,12 @@ import {
   type IngestActivation,
   type StageAdmission,
   type IngestDenial,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   OpaqueId,
   CanonicalChatRef,
   canonicalChatKey,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import { createHash, randomBytes } from "node:crypto";
 import {
   ObservedWorkStep,
@@ -78,7 +78,7 @@ import {
   ContinuedKnownWork,
   type ObservedContinuationStepResult,
   type ObservedWorkStepResult,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 import {
   OPENAI_EXTRACTION_MODEL,
   OPENAI_EXTRACTION_PROMPT,
@@ -113,7 +113,7 @@ import {
   terminalLookupBytes,
   terminalMemberBytes,
   terminalReceivedMember,
-} from "@telephone/contracts/terminal-binding";
+} from "@common/contracts/terminal-binding";
 import { readGroupCandidateWindow } from "../../memory/src/retrieve.js";
 import {
   OPENAI_SUGGESTION_MODEL,
@@ -5848,7 +5848,7 @@ export class IngestReservationService {
     sourceCacheRevision: number,
     current: r<() => boolean>,
   ): Promise<
-    | import("@telephone/contracts/observed-work").ObservedSuggestionAttempt
+    | import("@common/contracts/observed-work").ObservedSuggestionAttempt
     | { kind: "pending" | "conflict" }
   > {
     if (!current()) return { kind: "pending" };

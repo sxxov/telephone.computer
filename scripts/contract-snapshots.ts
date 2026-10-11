@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import { Type, type JsonSchema } from "arktype";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
-const sourceDirectory = join(repository, "packages/contracts/src");
-const snapshotDirectory = join(repository, "packages/contracts/snapshots");
+const sourceDirectory = join(repository, "packages/common/contracts");
+const snapshotDirectory = join(
+  repository,
+  "packages/common/contracts/snapshots",
+);
 
 type MarkedSchema = JsonSchema & { "x-unjsonifiable": string[] };
 
@@ -31,7 +34,7 @@ export async function generateContractSnapshots(): Promise<
   for (const path of modules) {
     const name = path.slice(0, -3).replaceAll("\\", "/");
     const exports: Record<string, unknown> = await import(
-      `@telephone/contracts/${name}`
+      `@common/contracts/${name}`
     );
     const schemas: Record<string, JsonSchema> = {};
     for (const key of Object.keys(exports).sort()) {

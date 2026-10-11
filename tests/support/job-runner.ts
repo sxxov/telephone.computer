@@ -1,7 +1,7 @@
-import { startControlJobs } from "@telephone/api/schedulers/control-jobs";
-import type { createJobLifecycle } from "@telephone/jobs/lifecycle";
-import type { Clock } from "@telephone/platform/clock";
-import type { createLogger } from "@telephone/platform/logger";
+import { startControlJobs } from "@server/api/schedulers/control-jobs";
+import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { Clock } from "@server/common/platform/clock";
+import type { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
 
 export function makeJobLogEvents() {

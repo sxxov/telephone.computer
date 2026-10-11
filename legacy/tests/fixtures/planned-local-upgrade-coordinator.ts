@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { type } from "arktype";
-import { IngestResource } from "@telephone/contracts/control";
-import { OpaqueId, SafeNonnegativeRevision } from "@telephone/contracts/source";
+import { IngestResource } from "@common/contracts/control";
+import { OpaqueId, SafeNonnegativeRevision } from "@common/contracts/source";
 import {
   CorrelatedReplyLedger,
   JsonLineFrameDecoder,

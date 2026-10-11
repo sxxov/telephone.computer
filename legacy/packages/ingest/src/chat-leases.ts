@@ -11,13 +11,13 @@ import {
   type IngestDenial,
   type IngestServerFrame,
   type UploadBinding,
-} from "@telephone/contracts/ingest";
-import { ingestResourceKey } from "@telephone/contracts/control";
+} from "@common/contracts/ingest";
+import { ingestResourceKey } from "@common/contracts/control";
 import {
   canonicalChatKey,
   OpaqueId,
   type CanonicalChatRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 

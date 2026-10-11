@@ -2,12 +2,12 @@ import {
   OpaqueId,
   canonicalChatKey,
   type CanonicalChatRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 import {
   CanonicalUtcInstant,
   MemoryExtractionCandidate,
-} from "@telephone/contracts/memory";
+} from "@common/contracts/memory";
 
 import type { CommitMemoryInput } from "../../storage/src/tenant.js";
 

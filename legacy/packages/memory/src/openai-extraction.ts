@@ -8,8 +8,8 @@ import {
   MAX_MEMORY_SOURCE_REFS,
   MAX_MEMORY_SUPERSESSIONS,
   type MemoryExtractionCandidate,
-} from "@telephone/contracts/memory";
-import { MAX_OPAQUE_ID_LENGTH } from "@telephone/contracts/source";
+} from "@common/contracts/memory";
+import { MAX_OPAQUE_ID_LENGTH } from "@common/contracts/source";
 
 import type { OpenAIRequest } from "../../suggest/src/openai-responses.js";
 import {

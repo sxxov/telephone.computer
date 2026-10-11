@@ -11,31 +11,31 @@ const cli = resolve(import.meta.dir, "../../node_modules/knip/bin/knip.js");
 
 // spawns Knip; Bun's 5 s default is not part of the behaviour under test
 test("production Knip accepts a reachable export and reports an export used only by a test", async () => {
-  const root = await makeTempDir("telephone-knip-");
+  const root = await makeTempDir("telephone-computer-knip-");
   try {
     const files: Record<string, string> = {
       "package.json": JSON.stringify({
         name: "knip-public-interface-test",
         private: true,
         type: "module",
-        workspaces: ["packages/*", "apps/*", "messenger"],
+        workspaces: ["packages/*/*"],
       }),
       "knip.jsonc": configuration,
-      "packages/platform/package.json": JSON.stringify({
-        name: "@telephone/platform",
+      "packages/common/contracts/package.json": JSON.stringify({
+        name: "@common/contracts",
         type: "module",
-        exports: { "./api": "./src/api.ts" },
+        exports: { "./api": "./api.ts" },
       }),
-      "packages/platform/src/api.ts": "export const reachable = 1;\n",
-      "messenger/package.json": JSON.stringify({
-        name: "@telephone/messenger",
+      "packages/common/contracts/api.ts": "export const reachable = 1;\n",
+      "packages/client/messenger/package.json": JSON.stringify({
+        name: "@client/messenger",
         private: true,
         type: "module",
         main: "index.ts",
-        dependencies: { "@telephone/platform": "workspace:*" },
+        dependencies: { "@common/contracts": "workspace:*" },
       }),
-      "messenger/index.ts":
-        "import { reachable } from '@telephone/platform/api';\nprocess.stdout.write(String(reachable));\n",
+      "packages/client/messenger/index.ts":
+        "import { reachable } from '@common/contracts/api';\nprocess.stdout.write(String(reachable));\n",
     };
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(resolve(root, path)), { recursive: true });
@@ -59,13 +59,13 @@ test("production Knip accepts a reachable export and reports an export used only
     expect(reachable.exitCode).toBe(0);
 
     writeFileSync(
-      resolve(root, "packages/platform/src/api.ts"),
+      resolve(root, "packages/common/contracts/api.ts"),
       "export const reachable = 1;\nexport const testOnly = 17;\n",
     );
     mkdirSync(resolve(root, "tests"), { recursive: true });
     writeFileSync(
       resolve(root, "tests/consumer.unit.test.ts"),
-      "import { expect, test } from 'bun:test';\nimport { testOnly } from '../packages/platform/src/api.js';\ntest('reads the test-only export', () => expect(testOnly).toBe(17));\n",
+      "import { expect, test } from 'bun:test';\nimport { testOnly } from '../packages/common/contracts/api.js';\ntest('reads the test-only export', () => expect(testOnly).toBe(17));\n",
     );
     const testOnly = run();
     expect(testOnly.exitCode).toBe(1);
@@ -73,7 +73,7 @@ test("production Knip accepts a reachable export and reports an export used only
     expect(report.issues).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          file: "packages/platform/src/api.ts",
+          file: "packages/common/contracts/api.ts",
           exports: expect.arrayContaining([
             expect.objectContaining({ name: "testOnly" }),
           ]),

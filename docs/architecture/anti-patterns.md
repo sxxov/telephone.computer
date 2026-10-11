@@ -11,7 +11,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 - **Seen:** `legacy/packages/control/src/ingest-reservations.ts`. The `#owners`, `#starting` and `#expiryTimers` maps decided who held a reservation. A reservation missing from this process's map was refused, and every boot quarantined every active reservation in the database. Separately, `groups.ts` serialized all group writes through one in-process promise chain.
 - **Rule:** the database row is the authority, read and changed inside the transaction that acts on it. In-memory structures are caches that may vanish at any time. The system must behave identically with 2 API replicas and after `kill -9`.
 - **Instead:** a `jobs` lease with a fence, a CAS `UPDATE … RETURNING`, unique and partial indexes, and the reaper.
-- **Enforced by:** the two-replica e2e test (P1-11). Lint `no-restricted-syntax` bans `setTimeout`/`setInterval` in `apps/**`, except in `apps/*/src/schedulers/**`. Review.
+- **Enforced by:** the two-replica e2e test (P1-11). Lint `no-restricted-syntax` bans `setTimeout`/`setInterval` in `packages/server/{api,ingest-worker,notification-relay}/**`, except in their `src/schedulers/**`. Review.
 
 ### AP-02 Built but not wired
 
@@ -63,7 +63,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - `JSON.parse(JSON.stringify(x))` used to clone validated input.
   - A tenant identity check copied 21 times.
 - **Rule:** validate once at the boundary, then pass the typed value as `r<T>`. Authorize once per request with `ActorContext`, or once per job with a capability.
-- **Enforced by:** lint bans `structuredClone` and `JSON.parse(JSON.stringify(...))` outside `packages/platform`. Review.
+- **Enforced by:** lint bans `structuredClone` and `JSON.parse(JSON.stringify(...))` outside `packages/server/common/platform`. Review.
 
 ### AP-07 God files and god functions
 
@@ -88,7 +88,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - Undeclared dependencies.
   - Production importing built `dist` while tests imported `src`.
 - **Rule:** import other packages only by name, through their `exports`, and only when declared in `package.json`. Follow the layering in [target §2](target.md#2-package-layering).
-- **Enforced by:** `guard` (layering and declared dependencies). Lint `no-restricted-imports` bans `**/packages/*/src/**` and `../../*/src/**`.
+- **Enforced by:** `guard` (layering and declared dependencies). Lint `no-restricted-imports` bans `**/packages/*/*/**`, `../../*/src/**`, `../../../*/src/**`, `../../../../*/src/**`, `../../../packages/*/*/**`, `**/legacy/**`, `legacy/**` and `legacy-*`.
 
 ### AP-09 Test-only code in production, production code in tests
 
@@ -98,7 +98,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - The libSQL patch for a test lane shipped as a production dependency.
   - Embeddings, transcription and vision code lived only in `tests/`.
 - **Rule:** tests reach code through public interfaces and inject fakes through parameters. Production schemas contain no test tables. Capabilities live in packages.
-- **Enforced by:** `knip`. `guard` rejects `fixture`, `planned_local` and `synthetic` identifiers in `packages/**` and `apps/**`.
+- **Enforced by:** `knip`. `guard` rejects `fixture`, `planned_local` and `synthetic` identifiers in `packages/**`.
 
 ### AP-10 Tests locked to choreography
 
@@ -113,14 +113,14 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - Shared builders live in `tests/support/`.
   - Use temporary directories from `testTmpRoot()` and `makeTempDir()` (`tests/support/tmp.ts`), and remove them when the test ends.
   - Tests are discovered by tier suffix (`.unit`, `.db`, `.e2e`, `.live` before `.test.ts`).
-  - Live tests skip unless `TELEPHONE_LIVE_TESTS=1`.
+  - Live tests skip unless `LIVE_TESTS=1`.
 - **Enforced by:** lint `max-lines` for tests. `guard` checks tier suffixes, `/private/tmp` and the live-test gate.
 
 ### AP-11 Closed response schemas on clients
 
 - **Seen:** 281 `"+": "reject"` schemas, with the app calling `.assert()` on server responses. Any new response field would break every installed app.
 - **Rule:** requests are strict; responses go through `parseResponse()` (target §8).
-- **Enforced by:** `guard` rejects `.assert(` on a value named `response`/`payload` in `messenger/src` (plan064 P0-10). JSON Schema snapshots in CI (P0-05).
+- **Enforced by:** `guard` rejects `.assert(` on a value named `response`/`payload` in `packages/client/messenger/src` (plan064 P0-10). JSON Schema snapshots in CI (P0-05).
 
 ### AP-12 Hard-coded policy and network specifics
 
@@ -128,7 +128,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - The literal `'whatsapp'` inside authorization queries, even though Instagram and Messenger are core networks.
   - Inline TTLs (120 s), timeouts (30 s, 5 s) and caps.
   - A hostname regex that rejected regional Turso hosts.
-- **Rule:** limits live as named constants, each with a one-line rationale, in the `limits.ts` of the package or app that owns them (target §12). Limits the app must also know live in `packages/contracts/src/limits.ts`. Libraries receive operational limits as parameters. The network is the `Network` enum from contracts; queries never name a network.
+- **Rule:** limits live as named constants, each with a one-line rationale, in the `limits.ts` of the package or app that owns them (target §12). Limits the app must also know live in `packages/common/contracts/limits.ts`. Libraries receive operational limits as parameters. The network is the `Network` enum from contracts; queries never name a network.
 - **Enforced by:** review.
 
 ### AP-13 Hand-rolled infrastructure
@@ -144,19 +144,19 @@ New code means everything outside `legacy/` and outside the files listed in `too
   | Need | Use |
   | --- | --- |
   | HTTP routing | Hono |
-  | LLM calls | `packages/llm` |
-  | Durable work | `packages/jobs` |
+  | LLM calls | `packages/server/common/llm` |
+  | Durable work | `packages/server/common/jobs` |
   | Deadlines | `AbortSignal.timeout` / `AbortSignal.any` |
   | Retries | `platform/retry` |
-  | Waiting | events and promises, never polling. Schedulers under `apps/*/src/schedulers/` may run periodic sweeps (reaper, control jobs, machine manager). A device waiting for a queued job retries with the server's `Retry-After` and bounded attempts (target §4.1 step 5) |
+  | Waiting | events and promises, never polling. Schedulers under `packages/server/*/src/schedulers/` may run periodic sweeps (reaper, control jobs, machine manager). A device waiting for a queued job retries with the server's `Retry-After` and bounded attempts (target §4.1 step 5) |
 
-- **Enforced by:** lint bans `fetch(` in `packages/{memory,suggest}` and in `apps/**` outside adapters. Review.
+- **Enforced by:** lint bans `fetch(` in `packages/server/common/{memory,suggest}` and in `packages/server/{api,ingest-worker,notification-relay}/**` outside adapters. Review.
 
 ### AP-14 No logs
 
 - **Seen:** 10 `console.*` calls in the whole backend and no request ids. "No raw logs" was read as "no logs".
 - **Rule:** log every boundary outcome with `platform/logger` (allowlisted fields only, target §9). Never log message content, prompts or model output.
-- **Enforced by:** lint bans `console.*` outside `packages/platform` and `scripts/`. The logger rejects unknown fields in tests.
+- **Enforced by:** lint bans `console.*` outside `packages/server/common/platform` and `scripts/`. The logger rejects unknown fields in tests.
 
 ### AP-15 Prose as evidence
 
@@ -181,7 +181,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - Use `re<T>` only when it writes nested fields but not the top level.
   - `wr.unsafe<T>` is the explicit, commented, greppable way to mutate `r` data to avoid a copy.
   - Infrastructure handles are allowlisted and need no wrapper.
-- **Enforced by:** `@typescript-eslint/prefer-readonly-parameter-types` with the `r`/`wr`/`re` allowlist, plus `telephone/wr-must-write`.
+- **Enforced by:** `@typescript-eslint/prefer-readonly-parameter-types` with the `r`/`wr`/`re` allowlist, plus `telephone.computer/wr-must-write`.
 
 ### AP-17 Invented jargon
 
@@ -206,7 +206,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 
 - **Seen:** every tenant DB open made 2 Turso Platform API calls, minted a full-access token and ran about 10 schema-introspection queries. A suggestion read could do this 33 times.
 - **Rule:** only `TenantPool` opens tenant DBs. Handlers never call provider management APIs.
-- **Enforced by:** lint bans importing `apps/api/src/adapters/turso-platform` anywhere except `apps/api/src/main.ts`, which injects it into `TenantPool` and the provisioning job (plan064 P1-06).
+- **Enforced by:** lint bans importing `packages/server/api/src/adapters/turso-platform` anywhere except `packages/server/api/src/main.ts`, which injects it into `TenantPool` and the provisioning job (plan064 P1-06).
 
 ### AP-20 Exact version gates and frozen fingerprints
 
@@ -227,7 +227,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
 
 - **Seen:** the chat list was "up to 6 accounts × 40 events". A conversation filtered the account-wide last 40 events, so quiet chats showed as empty. The UI said "Refresh sample".
 - **Rule:** native APIs page real data (`listChats`, `readTimeline`). The words sample, window depth and account window do not appear in UI code.
-- **Enforced by:** `guard` greps `messenger/src` for those words.
+- **Enforced by:** `guard` greps `packages/client/messenger/src` for those words.
 
 ### AP-23 Scope shrinking without a record
 

@@ -1,5 +1,5 @@
 import type { ReplyabilityAdmission } from "../../suggest/src/replyable.js";
-import type { ReplyabilityClassification } from "@telephone/contracts/suggestions";
+import type { ReplyabilityClassification } from "@common/contracts/suggestions";
 import {
   resolveOrSealRequiredWork,
   reserveExtractionAttempt,
@@ -44,24 +44,24 @@ import {
   MAX_MEMORY_SOURCE_REFS,
   MAX_MEMORY_SUPERSESSIONS,
   type CalendarCandidate,
-} from "@telephone/contracts/memory";
+} from "@common/contracts/memory";
 import {
   CanonicalChatRef,
   OpaqueId,
   canonicalChatKey,
   SafeNonnegativeRevision,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import {
   RecordReceivedManifest,
   type IngestSocketGrant,
   type IngestLease,
-} from "@telephone/contracts/ingest";
-import type { IngestScope } from "@telephone/contracts/control";
-import type { AcceptedPaidChatTerminal } from "@telephone/contracts/observed-work";
+} from "@common/contracts/ingest";
+import type { IngestScope } from "@common/contracts/control";
+import type { AcceptedPaidChatTerminal } from "@common/contracts/observed-work";
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 
 import {
   commitConditionalSourceChange,

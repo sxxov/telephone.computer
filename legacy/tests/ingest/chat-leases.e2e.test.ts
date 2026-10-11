@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { UploadBinding } from "@telephone/contracts/ingest";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { UploadBinding } from "@common/contracts/ingest";
+import type { CanonicalChatRef } from "@common/contracts/source";
 
 import {
   acceptsMemoryContextReply,

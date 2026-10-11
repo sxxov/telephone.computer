@@ -1,4 +1,4 @@
-import { AppError } from "@telephone/platform/errors";
+import { AppError } from "@server/common/platform/errors";
 
 export type Metadata = Record<string, unknown>;
 
@@ -50,13 +50,17 @@ export function ratchet(
 
 export function assertionBaseline(
   text: string | undefined,
+  renames: ReadonlyMap<string, string> = new Map(),
 ): Map<string, number> | undefined {
+  if (text === undefined) return new Map<string, number>();
   const value = metadata(text);
   if (!record(value)) return undefined;
   const entries = new Map<string, number>();
   for (const [path, count] of Object.entries(value)) {
     if (
-      !/^messenger\/src\/.+\.tsx?$/.test(path) ||
+      !/^packages\/client\/messenger\/src\/.+\.tsx?$/.test(
+        renames.get(path) ?? path,
+      ) ||
       typeof count !== "number" ||
       !Number.isSafeInteger(count) ||
       count < 0

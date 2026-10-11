@@ -5,13 +5,13 @@ import { join } from "node:path";
 
 import { Kysely } from "kysely";
 
-import { LocalEventPage } from "@telephone/contracts/connector";
+import { LocalEventPage } from "@common/contracts/connector";
 import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
-import type { SourceNetwork } from "@telephone/contracts/source";
+} from "@common/contracts/source";
+import type { SourceNetwork } from "@common/contracts/source";
 import { readGroupMemoryPage } from "../../packages/memory/src/retrieve.js";
 import { validateMemoryCandidate } from "../../packages/memory/src/validate.js";
 import {

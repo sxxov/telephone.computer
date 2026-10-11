@@ -8,26 +8,18 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 
 | Component | Runs | Source of truth for | Must never hold |
 | --- | --- | --- | --- |
-| Messenger core (Go, `messenger/modules/connector-runtime`) | phone | source sessions and keys, raw message history, local chat index and search, send outbox, device sync queue | server state |
-| Messenger UI (React Native, `messenger/src`) | phone | nothing authoritative; persisted drafts and local filters live in its local DB | business rules, upload orchestration |
-| API (`apps/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
-| Control DB (`packages/control-db`, Turso; C101) | Turso (libSQL now, MVCC `tursodb` after P1-02b) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
-| Tenant DB (`packages/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
-| Ingest worker (`apps/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
-| LLM gateway (`packages/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
-| Notification relay (`apps/notification-relay`, later) | Fly app | push registrations | message content |
+| Messenger core (Go, `packages/client/messenger/modules/connector-runtime`) | phone | source sessions and keys, raw message history, local chat index and search, send outbox, device sync queue | server state |
+| Messenger UI (React Native, `packages/client/messenger/src`) | phone | nothing authoritative; persisted drafts and local filters live in its local DB | business rules, upload orchestration |
+| API (`packages/server/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
+| Control DB (`packages/server/common/control-db`, Turso; C101) | Turso (libSQL now, MVCC `tursodb` after P1-02b) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
+| Tenant DB (`packages/server/common/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
+| Ingest worker (`packages/server/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
+| LLM gateway (`packages/server/common/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
+| Notification relay (`packages/server/notification-relay`, later) | Fly app | push registrations | message content |
 
 Authority rule: a decision that must be correct after a restart, or consistent across replicas, reads the DB row that owns it inside the transaction that acts on it. Timers, `Map`s and promise chains never decide correctness.
 
 ## 2. Package layering
-
-> **Applied by plan064 P1-00 (C113).** Until P1-00 is done, the tree still uses the old layout:
-> - `packages/<module>`, named `@telephone/<module>`
-> - `apps/api`, named `@telephone/api`
-> - `messenger/`
-> - `tests/<package or app>/`
->
-> Read paths elsewhere in this file and in plan064 with that in mind. P1-00 rewrites them.
 
 All source lives in `packages/`, grouped by where the code runs: `common` (server and client), `server` and `client`. Each package sits two levels down, at `packages/<group>/<name>`, and is one Bun workspace package named `@<group>/<name>`. An import path therefore reads like the file path under `packages/`. Packages depend on each other with `workspace:*`.
 
@@ -180,7 +172,7 @@ Tables:
 - **Better Auth:** `user`, `session`, `account`, `verification`.
 - **Tenancy and devices:** `tenants(user_id PK, db_name, db_host, schema_version, state)`, `devices`, `source_accounts`, `chats(canonical identity per network enum)`.
 - **Groups:** `groups`, `group_members(role: owner|admin|member)`, `group_assignments(chat or select_all)`, `groups.access_epoch`, `entitlements`, `pilot_grants`.
-- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, lease_generation, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload`, `progress` and `result_summary` are content-free: SQL checks that each is a JSON object of at most 4 KiB, and each kind's ArkType payload schema in `packages/jobs` allows only ids, digests, enums, dates and bounded tokens, never free text. `idempotency_key` is unique among jobs that are not `failed_final` or `cancelled` (a partial unique index), so a failed job does not block a later retry of the same work.
+- **Jobs:** `jobs(id, kind, tenant_id, chat_key, group_id, idempotency_key, state, priority, attempt, max_attempts, lease_owner, lease_expires_at, lease_generation, run_after, progress, payload, result_summary, error_code, created_at, updated_at)`. `payload`, `progress` and `result_summary` are content-free: SQL checks that each is a JSON object of at most 4 KiB, and each kind's ArkType payload schema in `packages/server/common/jobs` allows only ids, digests, enums, dates and bounded tokens, never free text. `idempotency_key` is unique among jobs that are not `failed_final` or `cancelled` (a partial unique index), so a failed job does not block a later retry of the same work.
   - States: `queued → leased → succeeded | failed_retryable → queued | failed_final | cancelled`.
   - **Control jobs** are claimed by the API replicas' control-job runner, right after a local enqueue and on a sweep tick, with one statement: `UPDATE jobs SET state='leased', lease_owner=?, lease_expires_at=?, lease_generation=lease_generation+1, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE state='queued' AND kind IN (…) AND run_after <= ? ORDER BY priority, created_at LIMIT 1 OFFSET ?) AND state='queued' RETURNING *`. A random `OFFSET` in `0..min(queued, 8)` spreads concurrent claimers, and zero rows returned means retry.
   - **Worker jobs** are claimed by id by the machine they were assigned to: the API checks that the capability's machine id matches `worker_machines.job_id`, then runs `UPDATE jobs SET state='leased', … WHERE id = ? AND state='queued' RETURNING *`.
@@ -238,7 +230,7 @@ There are no group-wide deletes, no cross-database two-phase commit and no barri
 
 ## 6. AI pipeline
 
-### 6.1 LLM gateway (`packages/llm`)
+### 6.1 LLM gateway (`packages/server/common/llm`)
 
 ```ts
 type TaskId = "extract_window" | "classify_replyability" | "generate_suggestion" | "refine_suggestion" | "embed" | "transcribe" | "describe_media";
@@ -252,7 +244,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 
 - **Context tools.** `callStructured` accepts `tools` and an `onToolCall` callback for a bounded tool loop (at most `CONTEXT_CALLS_PER_JOB` calls). The worker implements the callback with the device context calls (§4.1 step 7), so the context tools (C32) stay on the device.
 - **Task registry.** A config file maps each task to its model, reasoning effort, output-token cap, timeout and prompt id. The reasoning model is `gpt-6-luna` (C81). A dated snapshot name matches its family.
-- **Prompts.** Prompts live in `packages/llm/prompts/<id>.md`. The prompt revision is the first 12 hex characters of the SHA-256 of the file.
+- **Prompts.** Prompts live in `packages/server/common/llm/prompts/<id>.md`. The prompt revision is the first 12 hex characters of the SHA-256 of the file.
 - **Retries and limits.** Jittered retries on 429 and 5xx honour `Retry-After`. There are global and per-tenant token buckets and a circuit breaker.
 - **Cost and usage.** A cost table covers reasoning and cached tokens. When usage is unknown, the gateway keeps the reserved cost in the ledger and still returns a valid output (the provider-failure row in [ai-provider.md](../requirements/ai-provider.md)). It never automatically repeats a funded request.
 - **Telemetry.** Content-free fields only: task, model, latency, token counts and failure reason. A rejected payload may go to the job's in-memory evaluation sink only; it is never logged.
@@ -276,7 +268,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Gate:** a prompt or model change merges only when it meets the regression thresholds recorded in `evals/thresholds.json`.
 - **Cost:** evals are the live test tier; they never run in `bun run ci`.
 
-## 7. API conventions (`apps/api`)
+## 7. API conventions (`packages/server/api`)
 
 - **Listeners.** Hono, with two listeners: public (`/api/auth/*`, `/v2/*`) and private Fly 6PN (`/internal/*`, `/metrics`).
 - **Middleware, in order:** request id, structured access log, body size limit, app-version check (426 `upgrade_required` below `MIN_APP_VERSION`), session → `ActorContext`, error mapper.
@@ -353,9 +345,9 @@ Each limit is a named constant with a one-line rationale, in the file that owns 
 
 | File | Constants |
 | --- | --- |
-| `packages/contracts/src/limits.ts` (shared with the app) | `SUGGESTION_OPTIONS` (3, C104), `MAX_FRAME_BYTES` (1 MiB), `MAX_FRAME_EVENTS` (100), `MAX_CONTEXT_CALL_BYTES` (16 KiB), `MAX_CONTEXT_RESULT_BYTES` (80 KiB), `MAX_CONTEXT_CALL_MS` (5,000) |
-| `apps/api/src/limits.ts` | `BODY_LIMIT_BYTES`, `DEVICE_CONNECT_TIMEOUT_MS`, `STREAM_TICKET_TTL_MS`, `MAX_QUEUED_JOBS`, `MAX_WORKER_MACHINES`, `WORKER_START_TIMEOUT_MS`, `WORKER_IDLE_TTL_MS`, `CONTROL_JOB_CONCURRENCY`, `JOB_SWEEP_MS`, `UPLOAD_LOCK_TTL_MS`, `FLEET_MIGRATION_CONCURRENCY`, `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`, `MEMORY_CONTEXT_K`, `GROUP_SEARCH_CONCURRENCY` (16), `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300), `SUGGESTION_CONTEXT_BYTES` |
-| `packages/platform/src/limits.ts` | defaults for library callers: `SQLITE_WRITE_ATTEMPTS` (8), `SQLITE_WRITE_BASE_MS` (5), `SQLITE_WRITE_MAX_MS` (250); callers may pass their own |
-| `apps/ingest-worker/src/limits.ts` | `WINDOW_BUFFER_BYTES` (16 MiB), `CONTEXT_CALLS_PER_JOB`, `MAX_MEMORIES_PER_WINDOW`, `SUGGEST_CONTEXT_MESSAGES` |
-| `packages/llm/src/tasks.ts` | `EMBEDDING_DIMS` (512), each task's output-token cap and timeout |
-| `messenger/modules/connector-runtime/go/sync/limits.go` | `LIVE_WINDOW_QUIET_MS`, `LIVE_WINDOW_MAX_MESSAGES` |
+| `packages/common/contracts/limits.ts` (shared with the app) | `SUGGESTION_OPTIONS` (3, C104), `MAX_FRAME_BYTES` (1 MiB), `MAX_FRAME_EVENTS` (100), `MAX_CONTEXT_CALL_BYTES` (16 KiB), `MAX_CONTEXT_RESULT_BYTES` (80 KiB), `MAX_CONTEXT_CALL_MS` (5,000) |
+| `packages/server/api/src/limits.ts` | `BODY_LIMIT_BYTES`, `DEVICE_CONNECT_TIMEOUT_MS`, `STREAM_TICKET_TTL_MS`, `MAX_QUEUED_JOBS`, `MAX_WORKER_MACHINES`, `WORKER_START_TIMEOUT_MS`, `WORKER_IDLE_TTL_MS`, `CONTROL_JOB_CONCURRENCY`, `JOB_SWEEP_MS`, `UPLOAD_LOCK_TTL_MS`, `FLEET_MIGRATION_CONCURRENCY`, `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`, `MEMORY_CONTEXT_K`, `GROUP_SEARCH_CONCURRENCY` (16), `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300), `SUGGESTION_CONTEXT_BYTES` |
+| `packages/server/common/platform/limits.ts` | defaults for library callers: `SQLITE_WRITE_ATTEMPTS` (8), `SQLITE_WRITE_BASE_MS` (5), `SQLITE_WRITE_MAX_MS` (250); callers may pass their own |
+| `packages/server/ingest-worker/src/limits.ts` | `WINDOW_BUFFER_BYTES` (16 MiB), `CONTEXT_CALLS_PER_JOB`, `MAX_MEMORIES_PER_WINDOW`, `SUGGEST_CONTEXT_MESSAGES` |
+| `packages/server/common/llm/tasks.ts` | `EMBEDDING_DIMS` (512), each task's output-token cap and timeout |
+| `packages/client/messenger/modules/connector-runtime/go/sync/limits.go` | `LIVE_WINDOW_QUIET_MS`, `LIVE_WINDOW_MAX_MESSAGES` |

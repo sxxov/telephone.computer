@@ -2,15 +2,15 @@ import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
-import { IngestResource, type IngestScope } from "@telephone/contracts/control";
+import { IngestResource, type IngestScope } from "@common/contracts/control";
 import type {
   IngestActivation,
   IngestSocketGrant,
   IngestServerFrame,
   StageAdmission,
   StageDeclaration,
-} from "@telephone/contracts/ingest";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+} from "@common/contracts/ingest";
+import type { CanonicalChatRef } from "@common/contracts/source";
 
 import {
   AuthenticatedScratch,

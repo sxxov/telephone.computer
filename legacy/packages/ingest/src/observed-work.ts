@@ -14,16 +14,16 @@ import {
   ContinuedKnownWork,
   ContinuedSuggestionReceipt,
   type ObservedContinuationStep,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 import {
   IngestDenial,
   type RecordReceivedManifest,
   type UploadObservationBody,
   type IngestSocketGrant,
-} from "@telephone/contracts/ingest";
-import { LocalContextFound } from "@telephone/contracts/context";
-import type { SourceMessageRef } from "@telephone/contracts/source";
-import { sourcePartKey } from "@telephone/contracts/source";
+} from "@common/contracts/ingest";
+import { LocalContextFound } from "@common/contracts/context";
+import type { SourceMessageRef } from "@common/contracts/source";
+import { sourcePartKey } from "@common/contracts/source";
 import { admitMemoryExtractionPacket } from "../../memory/src/extraction-packet.js";
 import {
   buildOpenAIMemoryRequest,

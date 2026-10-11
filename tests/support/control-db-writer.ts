@@ -1,6 +1,6 @@
-import { openControlDb } from "@telephone/control-db/client";
-import { errorFields } from "@telephone/platform/errors";
-import { createLogger } from "@telephone/platform/logger";
+import { openControlDb } from "@server/common/control-db/client";
+import { errorFields } from "@server/common/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
 import { sql } from "kysely";
 import { readLines } from "./api-process";

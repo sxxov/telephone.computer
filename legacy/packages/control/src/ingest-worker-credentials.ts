@@ -1,4 +1,4 @@
-import { IngestResource } from "@telephone/contracts/control";
+import { IngestResource } from "@common/contracts/control";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export function deriveIngestWorkerCredential(

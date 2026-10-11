@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { sql, type Kysely } from "kysely";
-import type { IngestResource } from "@telephone/contracts/control";
+import type { IngestResource } from "@common/contracts/control";
 
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import {

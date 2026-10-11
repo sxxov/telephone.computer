@@ -2,9 +2,9 @@ import {
   CanonicalChatRef,
   OpaqueId,
   type CanonicalChatRef as CanonicalChatRefType,
-} from "@telephone/contracts/source";
-import { canonicalChatKey } from "@telephone/contracts/source";
-import { CalendarDate, CanonicalUtcInstant } from "@telephone/contracts/memory";
+} from "@common/contracts/source";
+import { canonicalChatKey } from "@common/contracts/source";
+import { CalendarDate, CanonicalUtcInstant } from "@common/contracts/memory";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { TenantSchema } from "../../storage/src/tenant.js";

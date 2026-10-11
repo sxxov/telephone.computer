@@ -1,6 +1,6 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 
-import { OpaqueId } from "@telephone/contracts/source";
+import { OpaqueId } from "@common/contracts/source";
 import type { ControlSchema } from "../../storage/src/control.js";
 import {
   normalizeConditionalSourceChange,

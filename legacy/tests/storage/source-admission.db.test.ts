@@ -8,13 +8,13 @@ import { sql, type Kysely } from "kysely";
 import {
   IngestResource,
   type IngestScope,
-} from "@telephone/contracts/control";
-import type { SourceMessageRef } from "@telephone/contracts/source";
+} from "@common/contracts/control";
+import type { SourceMessageRef } from "@common/contracts/source";
 import {
   type IngestSocketGrant,
   type ReceivedMember,
   type StageDeclaration,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import {
   commitConditionalSourceChange,

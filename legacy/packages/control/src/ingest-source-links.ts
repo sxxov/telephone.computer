@@ -1,12 +1,12 @@
 import {
   RegisterIngestSourceLink,
   type RegisterIngestSourceLinkResult,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   canonicalChatKey,
   OpaqueId,
   SafeNonnegativeRevision,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import type { Kysely, OnConflictBuilder, Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";

@@ -16,7 +16,7 @@ import {
   prepareNoMemoryCommit,
   type NoMemoryCommitMetadata,
 } from "../../packages/memory/src/no-candidate.js";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { CanonicalChatRef } from "@common/contracts/source";
 
 const CHAT: CanonicalChatRef = {
   network: "whatsapp",

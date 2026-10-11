@@ -8,11 +8,11 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { CreatePaidGroupResult, IngestResource, ingestResourceKey, IssueIngestTicket, RegisterIngestDeviceResult, RegisterIngestSourceLinkResult, ReserveIngest, ReserveIngestResult, type IngestScope as IngestScopeValue } from "@telephone/contracts/control";
-import { LocalPaidPreparationScope, LocalPaidUploadTransport } from "@telephone/contracts/connector";
+import { CreatePaidGroupResult, IngestResource, ingestResourceKey, IssueIngestTicket, RegisterIngestDeviceResult, RegisterIngestSourceLinkResult, ReserveIngest, ReserveIngestResult, type IngestScope as IngestScopeValue } from "@common/contracts/control";
+import { LocalPaidPreparationScope, LocalPaidUploadTransport } from "@common/contracts/connector";
 import { MemoryExtractionMaterial } from "../../packages/memory/src/extraction-packet.js";
-import { ReadCommonSuggestion, ReadCommonSuggestionResult, LookupIngestTerminal, MAX_OBSERVED_GROUP_MATERIAL_BYTES, MAX_OBSERVED_READ_BYTES } from "@telephone/contracts/observed-work";
-import { IngestClientFrame, IngestServerFrame, IngestSocketGrant, StageDeclaration } from "@telephone/contracts/ingest";
+import { ReadCommonSuggestion, ReadCommonSuggestionResult, LookupIngestTerminal, MAX_OBSERVED_GROUP_MATERIAL_BYTES, MAX_OBSERVED_READ_BYTES } from "@common/contracts/observed-work";
+import { IngestClientFrame, IngestServerFrame, IngestSocketGrant, StageDeclaration } from "@common/contracts/ingest";
 import { sql, type Kysely, type KyselyPlugin, type Migration, type PluginTransformQueryArgs, type PluginTransformResultArgs, type Transaction } from "kysely";
 import { createControlAuth, type AuthEmail } from "../../packages/control/src/auth.js";
 import { GroupService } from "../../packages/control/src/groups.js";
@@ -223,47 +223,47 @@ const directories: string[] = [];
 const sockets: SocketClient[] = [];
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const uploadModule = new URL(
-  "../../../messenger/src/data/ingest.ts",
+  "../../../packages/client/messenger/src/data/ingest.ts",
   import.meta.url,
 ).href;
 const uploadCryptoModule = realpathSync(
   Bun.resolveSync(
     "expo-crypto",
-    join(repository, "messenger/src/data/ingest.ts"),
+    join(repository, "packages/client/messenger/src/data/ingest.ts"),
   ),
 );
 const uploadSecureStoreModule = realpathSync(
   join(
     repository,
-    "messenger/node_modules/expo-secure-store/build/SecureStore.js",
+    "packages/client/messenger/node_modules/expo-secure-store/build/SecureStore.js",
   ),
 );
 const uploadFetchModule = realpathSync(
   Bun.resolveSync(
     "expo/fetch",
-    join(repository, "messenger/src/data/ingest.ts"),
+    join(repository, "packages/client/messenger/src/data/ingest.ts"),
   ),
 );
 const uploadFetchImplementation = realpathSync(
   Bun.resolveSync(
     "expo/src/winter/fetch/fetch",
-    join(repository, "messenger/src/data/ingest.ts"),
+    join(repository, "packages/client/messenger/src/data/ingest.ts"),
   ),
 );
 const uploadNativeModule = realpathSync(
-  join(repository, "messenger/modules/connector-runtime/index.ts"),
+  join(repository, "packages/client/messenger/modules/connector-runtime/index.ts"),
 );
 const uploadExpoModule = realpathSync(
-  join(repository, "messenger/node_modules/expo/src/Expo.ts"),
+  join(repository, "packages/client/messenger/node_modules/expo/src/Expo.ts"),
 );
 const uploadReactNativeModule = realpathSync(
   Bun.resolveSync(
     "react-native",
-    join(repository, "messenger/src/data/ingest.ts"),
+    join(repository, "packages/client/messenger/src/data/ingest.ts"),
   ),
 );
 const contextResponderModule = new URL(
-  "../../../messenger/src/data/context.ts",
+  "../../../packages/client/messenger/src/data/context.ts",
   import.meta.url,
 ).href;
 const contextRawMarker = "synthetic context raw marker 64a94d8d";
@@ -1329,8 +1329,8 @@ export async function runUploadBuilder(
     GOPROXY: "off",
     GOFLAGS: "-mod=readonly",
   };
-  const go = process.env.TELEPHONE_GO_BIN ?? "go";
-  const goCwd = join(repository, "messenger/modules/connector-runtime/go");
+  const go = process.env.GO_BIN ?? "go";
+  const goCwd = join(repository, "packages/client/messenger/modules/connector-runtime/go");
   execFileSync(go, ["test", "-c", "-o", goTestBinary, "./localmatrix"], {
     cwd: goCwd,
     env: goEnvironment,

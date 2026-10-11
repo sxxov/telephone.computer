@@ -1,7 +1,7 @@
 import { expect, test, vi } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { ObservedWorkStep } from "@telephone/contracts/observed-work";
+import { ObservedWorkStep } from "@common/contracts/observed-work";
 import { makeTempDir } from "../../../tests/support/tmp.js";
 import { GroupService } from "../../packages/control/src/groups.js";
 import { createControlHandler } from "../../packages/control/src/http.js";

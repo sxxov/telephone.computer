@@ -1,5 +1,5 @@
-import { ReplyabilityClassification } from "@telephone/contracts/suggestions";
-import { OpaqueId, type CanonicalChatRef } from "@telephone/contracts/source";
+import { ReplyabilityClassification } from "@common/contracts/suggestions";
+import { OpaqueId, type CanonicalChatRef } from "@common/contracts/source";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { TenantSchema } from "../../storage/src/tenant.js";

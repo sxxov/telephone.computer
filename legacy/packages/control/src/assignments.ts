@@ -1,8 +1,8 @@
 import type {
   ChangeChatSelection,
   RegisterChatBindings,
-} from "@telephone/contracts/control";
-import { canonicalChatKey } from "@telephone/contracts/source";
+} from "@common/contracts/control";
+import { canonicalChatKey } from "@common/contracts/source";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import {

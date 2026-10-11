@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import {
   NativeUtcInstant,
   isOrdinaryOriginal,
-} from "@telephone/contracts/ingest";
-import { OpaqueId, SourceMessageRef } from "@telephone/contracts/source";
+} from "@common/contracts/ingest";
+import { OpaqueId, SourceMessageRef } from "@common/contracts/source";
 
 export const MAX_SOURCE_ORIGINAL_KEY_BYTES = 16384;
 export const MAX_SOURCE_OPERATION_PAYLOAD_BYTES = 32768;
@@ -64,7 +64,7 @@ export function exactOriginalInstant(proposed: string): string {
 export function firstOriginalSemanticDigest(
   ownerConnectionId: string,
   member: r<
-    import("@telephone/contracts/ingest").UploadObservationBody["observations"][number]
+    import("@common/contracts/ingest").UploadObservationBody["observations"][number]
   >,
 ): string | null {
   if (!isOrdinaryOriginal(member) || member.originalMessageAt === null)

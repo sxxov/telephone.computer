@@ -1,5 +1,5 @@
-import { createLogger } from "@telephone/platform/logger";
-import { AppError, errorFields } from "@telephone/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
+import { AppError, errorFields } from "@server/common/platform/errors";
 import { openControlDatabase } from "../../storage/src/control.js";
 import { migrateControl } from "../../storage/src/migrate.js";
 import { createControlAuth } from "./auth.js";

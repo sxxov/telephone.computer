@@ -1,7 +1,7 @@
 import { closeSync, openSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { AppError } from "@telephone/platform/errors";
+import { AppError } from "@server/common/platform/errors";
 import { makeTempDir } from "../tests/support/tmp.js";
 import type { TestFile } from "./test-selection.js";
 
@@ -61,7 +61,7 @@ async function runFile(
   live: boolean,
 ): Promise<FileResult> {
   const started = performance.now();
-  const temporary = await makeTempDir("telephone-test-file-");
+  const temporary = await makeTempDir("telephone-computer-test-file-");
   try {
     const outputPath = join(temporary, "output.log");
     const descriptor = openSync(outputPath, "w");
@@ -79,7 +79,7 @@ async function runFile(
           stdin: "inherit",
           stdout: descriptor,
           stderr: descriptor,
-          env: { ...inherited, TELEPHONE_TEST_TMP: temporary },
+          env: { ...inherited, TEST_TMP: temporary },
         },
       );
       exit = await child.exited;

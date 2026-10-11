@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
-import type { IngestResource } from "@telephone/contracts/control";
+import type { IngestResource } from "@common/contracts/control";
 
 import {
   deriveIngestWorkerCredential,

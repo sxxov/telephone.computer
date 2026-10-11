@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { SourceMessageRef } from "@telephone/contracts/source";
+import type { SourceMessageRef } from "@common/contracts/source";
 import {
   assembleSuggestionContext,
   type AdmittedSourceContext,

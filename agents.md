@@ -14,8 +14,8 @@ This file is named `agents.md` at the owner's request. If your tool does not loa
 
 The repository is mid-rebuild (C94).
 - `legacy/` is the frozen v1 implementation. Never add code there; only plan064-listed fixes and deletions are allowed.
-- New code goes in `packages/*` and `apps/*` under the full rules.
-- `messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` (created by P0-07) are frozen until their M-task replaces them, except for edits a plan064 card explicitly requires (for example lint fixes in P0-07 and P0-09, and drafts in P0-13).
+- New code goes in `packages/{common,server,client}/*` under the full rules.
+- `packages/client/messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` (created by P0-07) are frozen until their M-task replaces them, except for edits a plan064 card explicitly requires (for example lint fixes in P0-07 and P0-09, and drafts in P0-13).
 
 ## 2. Task loop
 
@@ -47,7 +47,7 @@ Each rule references the banned pattern it prevents.
 
 1. **State.** The database row is the authority. In-memory state is cache only, and the system must work with 2 API replicas and after `kill -9` (AP-01).
 2. **Limits.** A limit bounds one unit of work. Paginate, split, take the top-k, or return partial results with coverage. Never permanently refuse, and never drop acknowledged work (AP-03, AP-04).
-3. **Errors.** No bare `catch`. Never map an unknown exception to a domain result. Log errors at the boundary with `@telephone/platform/logger`. Never log message content, prompts or model output (AP-04, AP-14).
+3. **Errors.** No bare `catch`. Never map an unknown exception to a domain result. Log errors at the boundary with `@server/common/platform/logger`. Never log message content, prompts or model output (AP-04, AP-14).
 4. **Work shape.** Use claim → work → one atomic commit. Never await a network call while a database transaction is open. Write in batches, not with an `await` per row (AP-05).
 5. **Validation.** Validate once at the boundary, then pass `r<T>`. Authorize once per request or job. No defensive deep copies (AP-06).
 6. **Size.** Source files at most 400 lines, functions at most 80, complexity at most 15, nesting depth at most 4, test files at most 800 lines. Lint enforces these, and the ratchet list only shrinks (AP-07).
@@ -55,7 +55,7 @@ Each rule references the banned pattern it prevents.
 8. **Test code.** No test-only code, tables or exports in production packages. Inject fakes through parameters (AP-09, AP-10).
 9. **Contracts.** Requests are strict. Clients read responses with `parseResponse` (AP-11).
 10. **Policy and naming.** Limits live in `limits.ts` with a rationale for each. The source network is the `Network` enum. Use the names in target §3; add a glossary row before adding a term (AP-12, AP-17).
-11. **Infrastructure.** Use the standard pieces: Hono, `packages/jobs`, `packages/llm`, `platform/retry`, `AbortSignal.timeout`/`any`. No polling (AP-13).
+11. **Infrastructure.** Use the standard pieces: Hono, `packages/server/common/jobs`, `packages/server/common/llm`, `platform/retry`, `AbortSignal.timeout`/`any`. No polling (AP-13).
 12. **AI.** Prompt and model changes pass `bun run eval` thresholds. Extract per window with relevant context (AP-18).
 
 `noInlineConfig` is on: you cannot disable lint in a file. If a rule is wrong for a case, stop and ask. Never edit lint configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to get past a failure unless your card says to.
@@ -64,7 +64,7 @@ Each rule references the banned pattern it prevents.
 
 ### Parameter mutability (C100, Tielot semantics)
 - Parameters are readonly by default, enforced by `prefer-readonly-parameter-types`.
-- Use `wr<T>` only when the function writes that argument; `telephone/wr-must-write` checks this.
+- Use `wr<T>` only when the function writes that argument; `telephone.computer/wr-must-write` checks this.
 - Use `re<T>` when it writes nested fields but not the top level. `r<T>` is deeply readonly.
 - Unions may carry intent per member (`r<A> | wr<B>`) or as a whole (`r<A | B>`, `wr<A | B>`); every member needs one. An intersection with a written part is wrapped whole in `wr`, with readonly parts kept in `r`: `wr<r<A> & { extra: number }>`. The readonly lint rule rejects `r<A> & wr<B>` (measured in plan064 P0-08).
 - As in Tielot, `readonly T[]`, `ReadonlySet` and `ReadonlyMap` pass the lint shallowly. If the function must not write their elements either, use `r<…>`.

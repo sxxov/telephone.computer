@@ -12,11 +12,11 @@ import type {
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import type {
   IngestLifecycleOperation,
   IngestReplacementCandidate,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";
 import {
   IngestRecycleManager,

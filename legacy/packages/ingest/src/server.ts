@@ -21,7 +21,7 @@ import {
   MAX_ADMITTED_CONTINUATION_BYTES,
   UploadObservationBody,
   type ContinueAdmittedBatch,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   ContextSocketAuthority,
   ContextCallAuthorization,
@@ -39,8 +39,8 @@ import {
   type ContextSocketGrant,
   type LocalOwnerContextResult,
   type LocalContextSource,
-} from "@telephone/contracts/context";
-import { ingestResourceKey } from "@telephone/contracts/control";
+} from "@common/contracts/context";
+import { ingestResourceKey } from "@common/contracts/control";
 import type { Database } from "bun:sqlite";
 import type { ServerWebSocket } from "bun";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
@@ -64,12 +64,12 @@ import {
   MAX_OBSERVED_STEP_BYTES,
   MAX_OBSERVED_READ_BYTES,
   MAX_OBSERVED_GROUP_MATERIAL_BYTES,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 import {
   terminalLookupBytes,
   terminalBindingBytes,
   terminalMemberBytes,
-} from "@telephone/contracts/terminal-binding";
+} from "@common/contracts/terminal-binding";
 
 export type IngestRequest = (
   url: string,
@@ -320,7 +320,7 @@ export function createIngestServer(
 
   const startOriginals = (
     claimId: string,
-    expected: r<import("@telephone/contracts/ingest").RecordReceivedManifest>,
+    expected: r<import("@common/contracts/ingest").RecordReceivedManifest>,
     socket: wr<ServerWebSocket<SocketState>>,
   ): void => {
     const state = socket.data;
@@ -475,7 +475,7 @@ export function createIngestServer(
           providerTasks,
           async (
             step: r<
-              import("@telephone/contracts/observed-work").ObservedWorkStep
+              import("@common/contracts/observed-work").ObservedWorkStep
             >,
           ) =>
             contextRPC(
@@ -484,7 +484,7 @@ export function createIngestServer(
               Math.min(deadline, performance.now() + 5000),
             ),
           async (
-            source: r<import("@telephone/contracts/source").SourceMessageRef>,
+            source: r<import("@common/contracts/source").SourceMessageRef>,
           ): Promise<ContextOwnedResult> => {
             if (!contextCurrent()) return { kind: "unavailable" };
             const result = await requestOwnerContext(
@@ -653,7 +653,7 @@ export function createIngestServer(
           providerTasks,
           (
             step: r<
-              import("@telephone/contracts/observed-work").ObservedContinuationStep
+              import("@common/contracts/observed-work").ObservedContinuationStep
             >,
           ) =>
             contextRPC(
@@ -662,7 +662,7 @@ export function createIngestServer(
               Math.min(deadline, performance.now() + 5000),
             ),
           async (
-            source: r<import("@telephone/contracts/source").SourceMessageRef>,
+            source: r<import("@common/contracts/source").SourceMessageRef>,
           ): Promise<ContextOwnedResult> => {
             if (!contextCurrent()) return { kind: "unavailable" };
             const result = await requestOwnerContext(

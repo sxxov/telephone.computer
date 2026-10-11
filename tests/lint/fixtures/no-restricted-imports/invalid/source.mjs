@@ -1,1 +1,1 @@
-export { OpaqueId } from "../../../../../packages/contracts/src/source";
+export { OpaqueId } from "../../../../../packages/common/contracts/source";

@@ -6,7 +6,7 @@ Status: toolset approved by C32; bounded contract details proposed. Both memory 
 
 ## Contract and ownership
 
-Propose `packages/context` for the shared server tool executor, with runtime ArkType shapes in `packages/contracts/src/context.ts` and a messenger WSS responder backed by its local conversation store. Ingest owns temporary raw context. This is one domain toolset, not a general agent framework or a new always-on service.
+Propose `packages/context` for the shared server tool executor, with runtime ArkType shapes in `packages/common/contracts/context.ts` and a messenger WSS responder backed by its local conversation store. Ingest owns temporary raw context. This is one domain toolset, not a general agent framework or a new always-on service.
 
 Each request binds authenticated user/device, processing session/fence, paid group where applicable, connection/account, chat, tool-call ID, deadline, and bounded result budget. Tools cannot select arbitrary tenant DBs, URLs, filesystem paths, or another member's raw chats. Group memory retrieval is a separate authorized read tool returning owner-held memories only.
 

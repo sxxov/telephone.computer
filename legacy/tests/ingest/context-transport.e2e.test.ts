@@ -28,13 +28,13 @@ import {
   MAX_CONTEXT_RESULT_BYTES,
   type LocalOwnerContextQuery as LocalQuery,
   type LocalOwnerContextResult,
-} from "@telephone/contracts/context";
-import { IngestResource, type IngestScope } from "@telephone/contracts/control";
+} from "@common/contracts/context";
+import { IngestResource, type IngestScope } from "@common/contracts/control";
 import {
   IngestActivation,
   IngestDenial,
   IngestSocketGrant,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import type { IngestConfig } from "../../packages/ingest/src/config.js";
 import { createIngestServer } from "../../packages/ingest/src/server.js";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { MemoryExtractionCandidate } from "@telephone/contracts/memory";
+import type { MemoryExtractionCandidate } from "@common/contracts/memory";
 import {
   validateMemoryCandidate,
   validateMemoryExtractionCandidate,

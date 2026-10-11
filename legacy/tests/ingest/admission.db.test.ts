@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 
-import type { UploadBinding } from "@telephone/contracts/ingest";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { UploadBinding } from "@common/contracts/ingest";
+import type { CanonicalChatRef } from "@common/contracts/source";
 
 import {
   acquireChatLease,

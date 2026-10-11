@@ -1,10 +1,10 @@
 {
-  "name": "@telephone/legacy-ingest",
+  "name": "legacy-ingest",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@telephone/contracts": "workspace:*",
-    "@telephone/platform": "workspace:*",
+    "@common/contracts": "workspace:*",
+    "@server/common": "workspace:*",
     "arktype": "2.2.5"
   }
 }

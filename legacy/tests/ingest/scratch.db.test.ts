@@ -11,7 +11,7 @@ import {
   type ChatLease,
 } from "../../packages/ingest/src/chat-leases.js";
 import { openScratchDatabase } from "../../packages/ingest/src/scratch.js";
-import type { CanonicalChatRef } from "@telephone/contracts/source";
+import type { CanonicalChatRef } from "@common/contracts/source";
 
 const identity: AuthenticatedDevice = {
   tenantId: "owner-a",

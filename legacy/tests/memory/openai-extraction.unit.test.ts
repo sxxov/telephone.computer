@@ -3,7 +3,7 @@ import {
   CALENDAR_TIME_ZONE_PATTERN,
   MAX_MEMORY_CANDIDATE_BYTES,
   type MemoryExtractionCandidate,
-} from "@telephone/contracts/memory";
+} from "@common/contracts/memory";
 
 import {
   admitMemoryExtractionPacket,

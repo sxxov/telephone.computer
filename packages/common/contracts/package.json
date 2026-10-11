@@ -1,0 +1,12 @@
+{
+  "name": "@common/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./*.ts",
+    "./http/*": "./http/*.ts"
+  },
+  "dependencies": {
+    "arktype": "2.2.5"
+  }
+}

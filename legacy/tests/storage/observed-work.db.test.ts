@@ -15,17 +15,17 @@ import {
   IngestResource,
   ingestResourceKey,
   type IngestScope,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   IngestLease,
   type ReceivedMember,
   type StageDeclaration,
   type IngestSocketGrant,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   canonicalChatKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import {
   commitClaimedFirstOriginal,
@@ -49,7 +49,7 @@ import type {
   ReserveClassificationAttemptInput,
   ReserveExtractionAttemptInput,
 } from "../../packages/storage/src/observed-work.js";
-import type { ReplyabilityClassification } from "@telephone/contracts/suggestions";
+import type { ReplyabilityClassification } from "@common/contracts/suggestions";
 import {
   readObservedChatMemoryHeads,
   readKnownAdmittedBatch,
@@ -64,7 +64,7 @@ import {
   type ObservedGroupReceipt,
   type ObservedTerminalCandidate,
 } from "../../packages/storage/src/observed-work.js";
-import type { AcceptedPaidChatTerminal } from "@telephone/contracts/observed-work";
+import type { AcceptedPaidChatTerminal } from "@common/contracts/observed-work";
 import { observedContextProofSetDigest } from "../../packages/storage/src/observed-context-proof.js";
 
 const dbs: Kysely<TenantSchema>[] = [];

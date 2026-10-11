@@ -8,7 +8,7 @@
   "include": ["**/*.ts", "**/*.tsx"],
   "exclude": [
     "node_modules",
-    "messenger",
+    "packages/client/messenger",
     "docs/scratch",
     "packages/**/dist",
     "legacy/packages/**/dist",

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { Kysely } from "kysely";
 
-import type { SourceMessageRef } from "@telephone/contracts/source";
+import type { SourceMessageRef } from "@common/contracts/source";
 import { readGroupCandidateWindow } from "../../packages/memory/src/retrieve.js";
 import {
   assembleSuggestionContext,
@@ -47,7 +47,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type CanonicalChatRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 const controlDatabases: Kysely<ControlSchema>[] = [];
 const tenantWriters: TenantWriter[] = [];

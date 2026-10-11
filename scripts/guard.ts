@@ -51,7 +51,7 @@ function snapshotFile(path: string): boolean {
     ].includes(path)
   )
     return true;
-  if (/^(?:packages|apps)\/[^/]+\/package\.json$/.test(path)) return true;
+  if (/^packages\/[^/]+\/[^/]+\/package\.json$/.test(path)) return true;
   if (/^(?:legacy\/)?tests\/.+\.json$/.test(path)) return true;
   if (/^legacy\/packages\/(?:control|ingest)\/src\/config\.ts$/.test(path))
     return true;
@@ -81,13 +81,35 @@ export function loadGuardSnapshot(
     base,
     "tooling/response-assert-baseline.json",
   );
-  return { files, tracked, ratchetBase, responseBase, runtimeVersion, today };
+  const changes = git(root, ["diff", "-M", "--name-status", "-z", base]).split(
+    "\0",
+  );
+  const renames = new Map<string, string>();
+  for (let offset = 0; offset < changes.length; offset += 1) {
+    const status = changes[offset];
+    if (!status) continue;
+    const from = changes[offset + 1];
+    if (status.startsWith("R") || status.startsWith("C")) {
+      const to = changes[offset + 2];
+      if (status.startsWith("R") && from && to) renames.set(from, to);
+      offset += 2;
+    } else offset += 1;
+  }
+  return {
+    files,
+    tracked,
+    ratchetBase,
+    renames,
+    responseBase,
+    runtimeVersion,
+    today,
+  };
 }
 
 if (import.meta.main) {
   const snapshot = loadGuardSnapshot(
     process.cwd(),
-    process.env.TELEPHONE_RATCHET_BASE ?? "HEAD",
+    process.env.RATCHET_BASE ?? "HEAD",
     Bun.version,
     new Date().toISOString().slice(0, 10),
   );

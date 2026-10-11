@@ -9,7 +9,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 import {
   openControlDatabase,

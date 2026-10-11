@@ -4,7 +4,7 @@ import {
   canonicalChatKey,
   sourceParentKey,
   sourcePartKey,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import {
   exactOriginalInstant,
   firstOriginalIdentity,

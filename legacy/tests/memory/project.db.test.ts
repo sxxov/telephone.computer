@@ -6,7 +6,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import { sql } from "kysely";
 
 import { readOwnerActiveMemories } from "../../packages/memory/src/project.js";

@@ -1,14 +1,14 @@
 /docs/scratch/
 node_modules/
 .build/
-packages/*/dist/
+packages/*/*/dist/
 legacy/packages/*/dist/
-messenger/.expo/
-messenger/ios/
-messenger/android/
-messenger/modules/connector-runtime/ios/ConnectorRuntime.xcframework
-messenger/modules/connector-runtime/android/build/
-messenger/modules/connector-runtime/go/.build/
+packages/client/messenger/.expo/
+packages/client/messenger/ios/
+packages/client/messenger/android/
+packages/client/messenger/modules/connector-runtime/ios/ConnectorRuntime.xcframework
+packages/client/messenger/modules/connector-runtime/android/build/
+packages/client/messenger/modules/connector-runtime/go/.build/
 .DS_Store
 
 .env

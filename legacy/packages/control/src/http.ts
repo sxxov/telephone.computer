@@ -1,5 +1,5 @@
-import { createLogger } from "@telephone/platform/logger";
-import { errorFields } from "@telephone/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
+import { errorFields } from "@server/common/platform/errors";
 import {
   ChangeChatSelection,
   CreatePaidGroup,
@@ -9,7 +9,7 @@ import {
   ReserveIngest,
   IssueIngestTicket,
   IssueContextTicket,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   CheckIngestActivation,
   RedeemIngestTicket,
@@ -25,14 +25,14 @@ import {
   MAX_ADMITTED_CONTINUATION_BYTES,
   AdmitSavedUploadContinuation,
   AdmitSavedUploadContinuationResult,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   ContextSocketIdentity,
   ContextCallIdentity,
   AuthorizeContextCall,
   CloseContext,
-} from "@telephone/contracts/context";
-import { OpaqueId } from "@telephone/contracts/source";
+} from "@common/contracts/context";
+import { OpaqueId } from "@common/contracts/source";
 import {
   ObservedWorkStep,
   ObservedContinuationStep,
@@ -41,7 +41,7 @@ import {
   MAX_OBSERVED_GROUP_MATERIAL_BYTES,
   LookupIngestTerminal,
   ReadCommonSuggestion,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 import type { Kysely } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";

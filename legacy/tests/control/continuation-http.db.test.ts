@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   AdmitSavedUploadContinuation,
   MAX_ADMITTED_CONTINUATION_BYTES,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import { GroupService } from "../../packages/control/src/groups.js";
 import { createControlHandler } from "../../packages/control/src/http.js";
 import { IngestReservationService } from "../../packages/control/src/ingest-reservations.js";

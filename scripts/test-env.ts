@@ -59,7 +59,7 @@ export function buildTestEnvironment(
 ): { env: NodeJS.ProcessEnv; removedKeys: number } {
   const env = { ...inherited };
   if (tier === "live") {
-    env.TELEPHONE_LIVE_TESTS = "1";
+    env.LIVE_TESTS = "1";
     return { env, removedKeys: 0 };
   }
   let removedKeys = 0;

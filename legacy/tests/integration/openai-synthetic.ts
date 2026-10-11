@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   canonicalChatKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 import { assembleSuggestionContext } from "../../packages/suggest/src/context.js";
 import {

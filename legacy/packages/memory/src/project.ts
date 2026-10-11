@@ -1,5 +1,5 @@
-import type { CanonicalChatRef } from "@telephone/contracts/source";
-import { CanonicalUtcInstant } from "@telephone/contracts/memory";
+import type { CanonicalChatRef } from "@common/contracts/source";
+import { CanonicalUtcInstant } from "@common/contracts/memory";
 import { sql, type Kysely } from "kysely";
 
 import type { TenantSchema } from "../../storage/src/tenant.js";

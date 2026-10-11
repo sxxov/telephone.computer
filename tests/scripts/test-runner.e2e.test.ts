@@ -18,7 +18,7 @@ const Total = type({
 async function repository(
   run: r<(directory: string) => Promise<void>>,
 ): Promise<void> {
-  const directory = await makeTempDir("telephone-test-runner-");
+  const directory = await makeTempDir("telephone-computer-test-runner-");
   try {
     await mkdir(join(directory, "tests"));
     await writeFile(join(directory, "tests/quarantine.json"), "[]\n");
@@ -40,7 +40,7 @@ async function run(
       cwd: directory,
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, TELEPHONE_TEST_WORKERS: "2" },
+      env: { ...process.env, TEST_WORKERS: "2" },
     },
   );
   const [stdout, stderr, exit] = await Promise.all([
@@ -230,5 +230,34 @@ test("runner reports an explicit exclusive reason and runs it after the parallel
     } finally {
       await server.stop(true);
     }
+  });
+}, 30_000);
+
+// spawns the runner; the moved discovery roots are exercised through its CLI
+test("runner discovers mirrored tests and package-local tests under the new layout", async () => {
+  await repository(async (directory: string) => {
+    const paths = [
+      "tests/common/contracts/layout.unit.test.ts",
+      "tests/server/common/jobs/layout.unit.test.ts",
+      "tests/server/api/layout.unit.test.ts",
+      "tests/client/messenger/layout.unit.test.ts",
+      "packages/server/api/src/layout.unit.test.ts",
+      "legacy/tests/layout.unit.test.ts",
+    ];
+    for (const path of paths) {
+      await mkdir(join(directory, path, ".."), { recursive: true });
+      await writeFile(
+        join(directory, path),
+        'import { test } from "bun:test"; test("layout", () => {});\n',
+      );
+    }
+    const result = await run(directory, "unit");
+    expect(result.exit).toBe(0);
+    expect(total(result.stdout)).toMatchObject({
+      files: paths.length,
+      pass: paths.length,
+      fail: 0,
+    });
+    for (const path of paths) expect(result.stdout).toContain(path);
   });
 }, 30_000);

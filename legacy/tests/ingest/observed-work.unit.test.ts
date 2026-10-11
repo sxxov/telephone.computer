@@ -1,16 +1,16 @@
 import { expect, test, vi } from "bun:test";
 import { createHash } from "node:crypto";
-import { IngestResource, type IngestScope } from "@telephone/contracts/control";
+import { IngestResource, type IngestScope } from "@common/contracts/control";
 import {
   LocalOwnerContextResult,
   LocalContextFound,
   type LocalContextSource,
-} from "@telephone/contracts/context";
+} from "@common/contracts/context";
 import {
   IngestSocketGrant,
   RecordReceivedManifest,
   UploadObservationBody,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   AcceptedPaidChatTerminal,
   ObservedAttemptResult,
@@ -27,8 +27,8 @@ import {
   SealedObservedWork,
   type ObservedContinuationStep as ContinuationStep,
   type ObservedWorkStep as WorkStep,
-} from "@telephone/contracts/observed-work";
-import { canonicalChatKey } from "@telephone/contracts/source";
+} from "@common/contracts/observed-work";
+import { canonicalChatKey } from "@common/contracts/source";
 import {
   processObservedWork,
   processContinuedObservedWork,

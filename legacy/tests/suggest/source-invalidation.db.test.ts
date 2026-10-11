@@ -21,7 +21,7 @@ import {
   sourceParentKey,
   sourcePartKey,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import {
   migrateControl,
   migrateTenant,
@@ -34,13 +34,13 @@ import {
   IngestResource,
   type IngestScope,
   ingestResourceKey,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   type IngestSocketGrant,
   type ReceivedMember,
   type StageDeclaration,
   type UploadObservationBody,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import {
   claimTenantIdentity,
   openTenantDatabase,

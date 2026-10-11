@@ -1,5 +1,5 @@
-import { createLogger } from "@telephone/platform/logger";
-import { AppError, errorFields } from "@telephone/platform/errors";
+import { createLogger } from "@server/common/platform/logger";
+import { AppError, errorFields } from "@server/common/platform/errors";
 import { readIngestConfig } from "./config.js";
 import { createIngestServer } from "./server.js";
 

@@ -5,13 +5,13 @@ import {
   PersistedReceivedSource,
   receivedGrantKey,
   receivedScopeKey,
-} from "@telephone/contracts/ingest";
-import { ingestResourceKey } from "@telephone/contracts/control";
+} from "@common/contracts/ingest";
+import { ingestResourceKey } from "@common/contracts/control";
 import {
   SourceMessageRef,
   canonicalChatKey,
   sourceParentKey,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import type { TenantSchema } from "./tenant.js";
 import {
   firstOriginalIdentity,

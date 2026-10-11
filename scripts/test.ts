@@ -16,7 +16,7 @@ process.exit(
     files,
     directory,
     env,
-    workerCount(process.env.TELEPHONE_TEST_WORKERS),
+    workerCount(process.env.TEST_WORKERS),
     live,
   ),
 );

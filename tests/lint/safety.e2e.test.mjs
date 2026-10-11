@@ -77,7 +77,7 @@ for (const fixture of [
 test("app timers fail outside schedulers and pass inside their exact scope", async () => {
   const fixture = "no-restricted-syntax/invalid/timer.mjs";
   const denied = await lintResolvedFixture(
-    "apps/api/src/routes/example.mjs",
+    "packages/server/api/src/routes/example.mjs",
     fixture,
     "no-restricted-syntax",
   );
@@ -86,7 +86,7 @@ test("app timers fail outside schedulers and pass inside their exact scope", asy
   ]);
   expect(
     await lintResolvedFixture(
-      "apps/api/src/schedulers/example.mjs",
+      "packages/server/api/src/schedulers/example.mjs",
       fixture,
       "no-restricted-syntax",
     ),
@@ -94,7 +94,7 @@ test("app timers fail outside schedulers and pass inside their exact scope", asy
   expect(
     (
       await lintResolvedFixture(
-        "apps/api/src/adapters/example.mjs",
+        "packages/server/api/src/adapters/example.mjs",
         fixture,
         "no-restricted-syntax",
       )
@@ -107,7 +107,7 @@ test("app fetch fails outside adapters and remains forbidden in schedulers", asy
   expect(
     (
       await lintResolvedFixture(
-        "apps/api/src/routes/example.mjs",
+        "packages/server/api/src/routes/example.mjs",
         fixture,
         "no-restricted-syntax",
       )
@@ -115,7 +115,7 @@ test("app fetch fails outside adapters and remains forbidden in schedulers", asy
   ).toEqual(["no-restricted-syntax"]);
   expect(
     await lintResolvedFixture(
-      "apps/api/src/adapters/example.mjs",
+      "packages/server/api/src/adapters/example.mjs",
       fixture,
       "no-restricted-syntax",
     ),
@@ -123,7 +123,7 @@ test("app fetch fails outside adapters and remains forbidden in schedulers", asy
   expect(
     (
       await lintResolvedFixture(
-        "apps/api/src/schedulers/example.mjs",
+        "packages/server/api/src/schedulers/example.mjs",
         fixture,
         "no-restricted-syntax",
       )
@@ -133,7 +133,7 @@ test("app fetch fails outside adapters and remains forbidden in schedulers", asy
     expect(
       (
         await lintResolvedFixture(
-          `packages/${packageName}/src/example.mjs`,
+          `packages/server/common/${packageName}/example.mjs`,
           fixture,
           "no-restricted-syntax",
         )
@@ -145,14 +145,14 @@ test("app fetch fails outside adapters and remains forbidden in schedulers", asy
 test("platform and scripts have only their specified syntax exceptions", async () => {
   expect(
     await lintResolvedFixture(
-      "packages/platform/src/example.mjs",
+      "packages/server/common/platform/example.mjs",
       "no-restricted-syntax/invalid/structured-clone.mjs",
       "no-restricted-syntax",
     ),
   ).toEqual([]);
   expect(
     await lintResolvedFixture(
-      "packages/platform/src/example.mjs",
+      "packages/server/common/platform/example.mjs",
       "no-restricted-syntax/invalid/console.mjs",
       "no-restricted-syntax",
     ),
@@ -167,7 +167,7 @@ test("platform and scripts have only their specified syntax exceptions", async (
   expect(
     (
       await lintResolvedFixture(
-        "packages/platform/src/example.mjs",
+        "packages/server/common/platform/example.mjs",
         "no-restricted-syntax/invalid/json-clone.mjs",
         "no-restricted-syntax",
       )
@@ -176,7 +176,7 @@ test("platform and scripts have only their specified syntax exceptions", async (
   expect(
     (
       await lintResolvedFixture(
-        "packages/platform/src/example.mjs",
+        "packages/server/common/platform/example.mjs",
         "no-restricted-syntax/invalid/bare-catch.mjs",
         "no-restricted-syntax",
       )
@@ -189,21 +189,25 @@ test("package and legacy imports fail while only the messenger source exception 
   expect(
     (
       await lintResolvedFixture(
-        "tests/contracts/example.unit.test.mjs",
+        "tests/common/contracts/example.unit.test.mjs",
         fixture,
         "no-restricted-imports",
       )
     ).map((message) => message.ruleId),
   ).toEqual(["no-restricted-imports"]);
   for (const source of [
-    "../../storage/src/example",
-    "../../legacy/packages/storage/src/example",
-    "@telephone/legacy-storage/control",
+    "../../../storage/src/example",
+    "../../../legacy/packages/storage/src/example",
+    "legacy-storage/control",
+    "../../../packages/server/common/platform/errors",
+    "../../../packages/common/contracts/primitives",
+    "../../../packages/client/messenger/index",
+    "../../../packages/client/messenger/modules/connector-runtime/index",
   ]) {
     expect(
       (
         await lintResolvedFixture(
-          "tests/messenger/example.unit.test.mjs",
+          "tests/client/messenger/example.unit.test.mjs",
           fixture,
           "no-restricted-imports",
           `import ${JSON.stringify(source)};`,
@@ -213,19 +217,19 @@ test("package and legacy imports fail while only the messenger source exception 
   }
   expect(
     await lintResolvedFixture(
-      "tests/messenger/example.unit.test.mjs",
+      "tests/client/messenger/example.unit.test.mjs",
       fixture,
       "no-restricted-imports",
-      'import "../../messenger/src/data/control";',
+      'import "../../../packages/client/messenger/src/data/control";',
     ),
   ).toEqual([]);
   expect(
     (
       await lintResolvedFixture(
-        "tests/contracts/example.unit.test.mjs",
+        "tests/common/contracts/example.unit.test.mjs",
         fixture,
         "no-restricted-imports",
-        'import "../../messenger/src/data/control";',
+        'import "../../../packages/client/messenger/src/data/control";',
       )
     ).map((message) => message.ruleId),
   ).toEqual(["no-restricted-imports"]);
@@ -330,7 +334,7 @@ test("shape ratchets leave safety active and legacy disables only the new layers
 
 test("all typed safety rules and inline-config prevention are active on ordinary TypeScript", async () => {
   const resolved = await configured.calculateConfigForFile(
-    resolve(root, "packages/platform/src/retry.ts"),
+    resolve(root, "packages/server/common/platform/retry.ts"),
   );
   expect(resolved.linterOptions.noInlineConfig).toBe(true);
   for (const name of [
@@ -344,10 +348,10 @@ test("all typed safety rules and inline-config prevention are active on ordinary
 
 test("allowlisted declaration names are banned only in nonlegacy TypeScript outside the canonical declarations", async () => {
   for (const [path, expected] of [
-    ["packages/platform/src/retry.ts", true],
-    ["apps/api/src/routes/example.ts", true],
-    ["apps/api/src/adapters/example.ts", true],
-    ["apps/api/src/schedulers/example.ts", true],
+    ["packages/server/common/platform/retry.ts", true],
+    ["packages/server/api/src/routes/example.ts", true],
+    ["packages/server/api/src/adapters/example.ts", true],
+    ["packages/server/api/src/schedulers/example.ts", true],
     ["types/mutability.d.ts", false],
     ["tooling/example.mjs", false],
     ["legacy/tests/example.unit.test.ts", false],

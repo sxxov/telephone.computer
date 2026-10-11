@@ -6,8 +6,8 @@ import {
   OriginalMemberResult,
   UploadObservationBody as StrictUploadBody,
   type UploadObservationBody,
-} from "@telephone/contracts/ingest";
-import type { SourceMessageRef } from "@telephone/contracts/source";
+} from "@common/contracts/ingest";
+import type { SourceMessageRef } from "@common/contracts/source";
 import {
   exactOriginalInstant,
   firstOriginalIdentity,

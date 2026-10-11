@@ -4,22 +4,20 @@
   "type": "module",
   "packageManager": "bun@1.4.2",
   "workspaces": [
-    "packages/*",
-    "apps/*",
-    "legacy/packages/*",
-    "messenger"
+    "packages/*/*",
+    "legacy/packages/*"
   ],
   "scripts": {
-    "migrate:control": "bun apps/api/src/migrate.ts",
+    "migrate:control": "bun packages/server/api/src/migrate.ts",
     "lint": "bun --bun eslint . --max-warnings 0",
     "knip": "knip --production",
     "typecheck": "bun --bun tsc --noEmit",
-    "typecheck:mobile": "bun --bun tsc -p messenger/tsconfig.json --noEmit",
+    "typecheck:mobile": "bun --bun tsc -p packages/client/messenger/tsconfig.json --noEmit",
     "test": "bun run test:unit && bun run test:db && bun run test:e2e",
     "build:backend": "bun build legacy/packages/control/src/index.ts --target bun --external kysely-libsql --outfile .build/backend/index.js",
     "build": "bun run build:backend && bun run build:ingest",
     "test:build": "bun test ./legacy/tests/toolchain/backend-smoke.e2e.test.ts ./legacy/tests/toolchain/ingest-smoke.e2e.test.ts",
-    "format:check": "bun --no-env-file --bun prettier --check \"{packages,apps,messenger,tests,scripts,tooling}/**/*.{js,mjs,cjs,ts,tsx,mts,cts,json,jsonc,yml,yaml}\" .prettierrc.json eslint.config.mjs knip.jsonc package.json tsconfig.backend.json tsconfig.base.json tsconfig.json \".github/workflows/*.{yml,yaml}\"",
+    "format:check": "bun --no-env-file --bun prettier --check \"{packages,tests,scripts,tooling}/**/*.{js,mjs,cjs,ts,tsx,mts,cts,json,jsonc,yml,yaml}\" .prettierrc.json eslint.config.mjs knip.jsonc package.json tsconfig.backend.json tsconfig.base.json tsconfig.json \".github/workflows/*.{yml,yaml}\"",
     "ci": "bun --no-env-file scripts/guard.ts && bun --no-env-file run format:check && bun --no-env-file run lint && bun --no-env-file run typecheck && bun --no-env-file run typecheck:mobile && bun --no-env-file run knip && bun --no-env-file run test:unit && bun --no-env-file run test:db && bun --no-env-file run build && bun --no-env-file run test:e2e",
     "build:ingest": "bun build legacy/packages/ingest/src/index.ts --target bun --external kysely-libsql --outfile .build/ingest/src/index.js && mkdir -p .build/ingest/migrations && cp legacy/packages/ingest/migrations/*.sql .build/ingest/migrations/",
     "test:unit": "bun scripts/test.ts unit",
@@ -31,12 +29,8 @@
     "test:live": "bun scripts/test.ts live"
   },
   "devDependencies": {
-    "@telephone/api": "workspace:*",
-    "@telephone/control-db": "workspace:*",
-    "@telephone/jobs": "workspace:*",
+    "@server/api": "workspace:*",
     "@libsql/client": "0.15.14",
-    "@telephone/contracts": "workspace:*",
-    "@telephone/platform": "workspace:*",
     "@types/bun": "1.4.2",
     "arktype": "2.2.5",
     "@types/node": "26.6.3",
@@ -49,7 +43,9 @@
     "prettier": "3.9.9",
     "type-fest": "5.10.0",
     "typescript": "6.0.2",
-    "typescript-eslint": "8.70.1"
+    "typescript-eslint": "8.70.1",
+    "@common/contracts": "workspace:*",
+    "@server/common": "workspace:*"
   },
   "patchedDependencies": {
     "@libsql/client@0.15.14": "patches/@libsql%2Fclient@0.15.14.patch",

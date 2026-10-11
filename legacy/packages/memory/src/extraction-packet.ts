@@ -6,12 +6,12 @@ import {
   MAX_MEMORY_SOURCE_REFS,
   MAX_MEMORY_SUPERSESSIONS,
   MemoryContent,
-} from "@telephone/contracts/memory";
+} from "@common/contracts/memory";
 import {
   CanonicalChatRef,
   OpaqueId,
   canonicalChatKey,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 
 import type { MemoryCandidateJob } from "./validate.js";
 

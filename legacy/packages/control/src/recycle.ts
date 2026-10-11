@@ -9,8 +9,8 @@ import {
 import {
   IngestResource,
   ingestResourceKey,
-} from "@telephone/contracts/control";
-import { OpaqueId } from "@telephone/contracts/source";
+} from "@common/contracts/control";
+import { OpaqueId } from "@common/contracts/source";
 import {
   IngestLifecycleOperation,
   IngestReplacementCandidate,
@@ -22,7 +22,7 @@ import {
   CandidateVerification,
   type ReplacementRunResult,
   type ReplacementPageResult,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import type { ControlSchema } from "../../storage/src/control.js";
 import type { IngestReservationService } from "./ingest-reservations.js";
 import {

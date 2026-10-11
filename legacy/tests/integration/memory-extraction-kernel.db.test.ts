@@ -3,13 +3,13 @@ import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { MemoryExtractionCandidate } from "@telephone/contracts/memory";
+import type { MemoryExtractionCandidate } from "@common/contracts/memory";
 import {
   sourceParentKey,
   sourcePartKey,
   type CanonicalChatRef,
   type SourceMessageRef,
-} from "@telephone/contracts/source";
+} from "@common/contracts/source";
 import type { Kysely } from "kysely";
 import {
   admitMemoryExtractionPacket,

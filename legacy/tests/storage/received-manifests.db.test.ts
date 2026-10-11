@@ -8,7 +8,7 @@ import { sql, type Kysely } from "kysely";
 import {
   IngestResource,
   type IngestScope,
-} from "@telephone/contracts/control";
+} from "@common/contracts/control";
 import {
   receivedDeclarationKey,
   receivedGrantKey,
@@ -16,7 +16,7 @@ import {
   type IngestSocketGrant,
   type ReceivedMember,
   type StageDeclaration,
-} from "@telephone/contracts/ingest";
+} from "@common/contracts/ingest";
 import { establishIngestFence } from "../../packages/control/src/tenants.js";
 import { recordReceivedManifest } from "../../packages/storage/src/received-manifests.js";
 import { migrateTenant } from "../../packages/storage/src/migrate.js";

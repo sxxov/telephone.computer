@@ -1,5 +1,5 @@
-import { openControlDb } from "@telephone/control-db/client";
-import { createLogger } from "@telephone/platform/logger";
+import { openControlDb } from "@server/common/control-db/client";
+import { createLogger } from "@server/common/platform/logger";
 import { makeControlDbFile } from "./control-db-file";
 
 export async function makeControlDb(busyTimeoutMs = 5000) {

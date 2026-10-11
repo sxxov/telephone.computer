@@ -9,7 +9,7 @@ import {
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { IngestResource } from "@telephone/contracts/control";
+import { IngestResource } from "@common/contracts/control";
 import {
   CandidateCreation,
   CandidateInspection,
@@ -18,7 +18,7 @@ import {
   IngestReplacementCandidate,
   OldResourceDestruction,
   OldResourceInspection,
-} from "@telephone/contracts/ingest-lifecycle";
+} from "@common/contracts/ingest-lifecycle";
 import {
   CorrelatedReplyLedger,
   JsonLineFrameDecoder,

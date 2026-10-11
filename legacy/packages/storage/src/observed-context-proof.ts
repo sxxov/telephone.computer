@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { HexSha256 } from "@telephone/contracts/upload";
+import { HexSha256 } from "@common/contracts/upload";
 import {
   ObservedContextProof,
   ObservedContextProofTuple,
-} from "@telephone/contracts/observed-work";
+} from "@common/contracts/observed-work";
 
 export interface ObservedContextBinding {
   tenantId: string;

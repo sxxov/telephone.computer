@@ -1,4 +1,4 @@
-import { OpaqueId } from "@telephone/contracts/source";
+import { OpaqueId } from "@common/contracts/source";
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { ControlSchema } from "../../storage/src/control.js";

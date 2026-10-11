@@ -3,14 +3,13 @@ import {
   metadata,
   ratchet,
   assertionBaseline,
-  type Metadata,
 } from "./guard-metadata.js";
-import { dirname, posix } from "node:path";
+import { checkPackageBoundaries } from "./guard-packages.js";
+export { checkPackageBoundaries } from "./guard-packages.js";
 import {
   environmentKeys,
   identifiers,
   importsDescribeLive,
-  importSpecifiers,
   responseAssertionCount,
 } from "./guard-ast.js";
 
@@ -18,6 +17,7 @@ export type GuardSnapshot = {
   files: Record<string, string>;
   tracked: readonly string[];
   ratchetBase: string;
+  renames: ReadonlyMap<string, string>;
   responseBase: string | undefined;
   runtimeVersion: string;
   today: string;
@@ -44,7 +44,12 @@ export function checkRatchet(input: r<GuardSnapshot>): GuardIssue[] {
     return [issue(2, "tooling/legacy-files.json", "invalid ratchet metadata")];
   const issues: GuardIssue[] = [];
   for (const [bucket, paths] of current) {
-    const prior = base.get(bucket);
+    const previous = base.get(bucket);
+    const prior = previous?.map((path) => input.renames.get(path) ?? path);
+    if (previous && paths.length > previous.length)
+      issues.push(
+        issue(2, "tooling/legacy-files.json", "ratchet counts may not grow"),
+      );
     if (!prior)
       issues.push(
         issue(
@@ -54,7 +59,12 @@ export function checkRatchet(input: r<GuardSnapshot>): GuardIssue[] {
         ),
       );
     for (const path of paths) {
-      if (!prior?.includes(path))
+      if (
+        !prior?.includes(path) ||
+        [...input.renames].some(
+          ([from, to]) => to === path && !previous?.includes(from),
+        )
+      )
         issues.push(issue(2, path, "ratchet entry may not be added"));
       if (!input.tracked.includes(path))
         issues.push(issue(2, path, "ratchet file must exist and be tracked"));
@@ -85,114 +95,6 @@ export function checkTestTiers(input: r<GuardSnapshot>): GuardIssue[] {
       issues.push(
         issue(4, path, "live test must import describeLive as a value"),
       );
-  }
-  return issues;
-}
-
-const ranks: Record<string, number> = {
-  contracts: 0,
-  platform: 1,
-  "control-db": 2,
-  "tenant-db": 2,
-  llm: 3,
-  jobs: 4,
-  memory: 5,
-  suggest: 6,
-};
-
-function dependencies(pkg: r<Metadata>): string[] | undefined {
-  const names: string[] = [];
-  for (const key of [
-    "dependencies",
-    "devDependencies",
-    "peerDependencies",
-    "optionalDependencies",
-  ]) {
-    const value = pkg[key];
-    if (value === undefined) continue;
-    if (
-      !record(value) ||
-      !Object.values(value).every((version) => typeof version === "string")
-    )
-      return undefined;
-    names.push(...Object.keys(value));
-  }
-  return names;
-}
-
-function layerAllows(owner: string, dependency: string): boolean {
-  const name = dependency.replace(/^@telephone\//, "");
-  if (owner === "apps/notification-relay")
-    return name === "contracts" || name === "platform";
-  const ownerRank = owner.startsWith("apps/")
-    ? 7
-    : ranks[owner.slice("packages/".length)];
-  const dependencyRank = ranks[name];
-  return (
-    ownerRank !== undefined &&
-    dependencyRank !== undefined &&
-    dependencyRank < ownerRank
-  );
-}
-
-function packageImports(
-  input: r<GuardSnapshot>,
-  owner: string,
-  declared: r<readonly string[]>,
-): GuardIssue[] {
-  const issues: GuardIssue[] = [];
-  for (const [path, source] of Object.entries(input.files)) {
-    if (!path.startsWith(`${owner}/`) || !sourcePattern.test(path)) continue;
-    for (const imported of importSpecifiers(path, source)) {
-      const resolved = imported.startsWith(".")
-        ? posix.normalize(posix.join(dirname(path), imported))
-        : imported;
-      if (
-        resolved.startsWith("legacy/") ||
-        imported.startsWith("@telephone/legacy-")
-      )
-        issues.push(issue(5, path, "legacy imports are forbidden"));
-      if (
-        imported.startsWith("@telephone/") &&
-        !declared.includes(imported.split("/").slice(0, 2).join("/"))
-      )
-        issues.push(issue(5, path, "workspace import must be declared"));
-    }
-  }
-  return issues;
-}
-
-export function checkPackageBoundaries(input: r<GuardSnapshot>): GuardIssue[] {
-  const issues: GuardIssue[] = [];
-  const owners = new Set(
-    Object.keys(input.files).flatMap((path) => {
-      const match = /^(packages|apps)\/([^/]+)\//.exec(path);
-      return match ? [match[0].slice(0, -1)] : [];
-    }),
-  );
-  for (const owner of owners)
-    if (input.files[`${owner}/package.json`] === undefined)
-      issues.push(
-        issue(5, owner, "package source requires its own tracked package.json"),
-      );
-  for (const [manifest, text] of Object.entries(input.files)) {
-    if (!/^(?:packages|apps)\/[^/]+\/package\.json$/.test(manifest)) continue;
-    const pkg = metadata(text);
-    const declared = record(pkg) ? dependencies(pkg) : undefined;
-    if (!declared) {
-      issues.push(issue(5, manifest, "invalid package metadata"));
-      continue;
-    }
-    const owner = dirname(manifest);
-    for (const dependency of declared.filter((name) =>
-      name.startsWith("@telephone/"),
-    )) {
-      if (!layerAllows(owner, dependency))
-        issues.push(
-          issue(5, manifest, "workspace dependency violates layering"),
-        );
-    }
-    issues.push(...packageImports(input, owner, declared));
   }
   return issues;
 }
@@ -229,7 +131,7 @@ export function checkBannedPatterns(input: r<GuardSnapshot>): GuardIssue[] {
     )
       continue;
     if (
-      path !== "packages/contracts/src/terminal-binding.ts" &&
+      path !== "packages/common/contracts/terminal-binding.ts" &&
       (text.includes(budget.token) ||
         text.toLowerCase().includes(budget.phrase))
     )
@@ -243,7 +145,7 @@ export function checkBannedPatterns(input: r<GuardSnapshot>): GuardIssue[] {
     )
       issues.push(issue(6, path, "production identifier names are forbidden"));
     if (
-      path.startsWith("messenger/src/") &&
+      path.startsWith("packages/client/messenger/src/") &&
       labels.some((label) => text.toLowerCase().includes(label.toLowerCase()))
     )
       issues.push(issue(6, path, "sampling UI text is forbidden"));
@@ -265,7 +167,7 @@ export function checkEnvironmentKeys(input: r<GuardSnapshot>): GuardIssue[] {
   for (const [path, text] of Object.entries(input.files)) {
     if (
       !/^legacy\/packages\/(?:control|ingest)\/src\/config\.ts$/.test(path) &&
-      !/^apps\/[^/]+\/src\/env\.ts$/.test(path)
+      !/^packages\/server\/[^/]+\/src\/env\.ts$/.test(path)
     )
       continue;
     const found = environmentKeys(path, text);
@@ -343,28 +245,28 @@ export function checkQuarantine(input: r<GuardSnapshot>): GuardIssue[] {
 export function checkResponseAssertions(input: r<GuardSnapshot>): GuardIssue[] {
   const path = "tooling/response-assert-baseline.json";
   const currentText = input.files[path];
-  const current =
-    currentText === undefined
-      ? new Map<string, number>()
-      : assertionBaseline(currentText);
-  const base =
-    input.responseBase === undefined
-      ? new Map<string, number>()
-      : assertionBaseline(input.responseBase);
+  const current = assertionBaseline(currentText);
+  const base = assertionBaseline(input.responseBase, input.renames);
   if (!current || !base)
     return [issue(9, path, "invalid response assertion baseline")];
+  const mappedBase = new Map(
+    [...base].map(([file, count]) => [input.renames.get(file) ?? file, count]),
+  );
   const issues: GuardIssue[] = [];
   if (input.responseBase === undefined && currentText !== undefined)
     issues.push(issue(9, path, "baseline may not be added"));
   for (const [file, count] of current) {
-    if (count > (base.get(file) ?? -1))
+    if (
+      count > (mappedBase.get(file) ?? -1) ||
+      [...input.renames].some(([from, to]) => to === file && !base.has(from))
+    )
       issues.push(issue(9, path, "baseline keys and counts may not grow"));
     if (!input.tracked.includes(file))
       issues.push(issue(9, file, "baseline file must exist and be tracked"));
   }
   for (const [file, text] of Object.entries(input.files)) {
     if (
-      /^messenger\/src\/.+\.tsx?$/.test(file) &&
+      /^packages\/client\/messenger\/src\/.+\.tsx?$/.test(file) &&
       responseAssertionCount(file, text) > (current.get(file) ?? 0)
     )
       issues.push(
