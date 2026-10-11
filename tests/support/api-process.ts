@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
+import { AUTH_TEST_ENV } from "./auth-harness-env";
 
 const ProcessEvent = type({
   event: "string",
@@ -11,6 +12,7 @@ export function spawnApi(entrypoint: string, controlDbUrl: string) {
   const child = Bun.spawn([process.execPath, "--no-env-file", entrypoint], {
     cwd: fileURLToPath(new URL("../../", import.meta.url)),
     env: {
+      ...AUTH_TEST_ENV,
       PORT: "0",
       PRIVATE_PORT: "0",
       MIN_APP_VERSION: "1.2.3",

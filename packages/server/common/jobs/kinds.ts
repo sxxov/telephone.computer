@@ -82,15 +82,18 @@ const ResultSummary = type({
   "inputTokens?": Count,
   "outputTokens?": Count,
 });
+export const SendEmailPayload = type({
+  "+": "reject",
+  template: "'verify_email' | 'reset_password'",
+  to: type("string.email").atMostLength(JOB_EMAIL_MAX_LENGTH),
+  url: type("string.url")
+    .atMostLength(JOB_URL_MAX_LENGTH)
+    .narrow((url) => new URL(url).protocol === "https:"),
+});
+export type SendEmailPayload = typeof SendEmailPayload.infer;
+
 const Payloads = {
-  send_email: type({
-    "+": "reject",
-    template: "'verify_email' | 'reset_password'",
-    to: type("string.email").atMostLength(JOB_EMAIL_MAX_LENGTH),
-    url: type("string.url")
-      .atMostLength(JOB_URL_MAX_LENGTH)
-      .narrow((url) => new URL(url).protocol === "https:"),
-  }),
+  send_email: SendEmailPayload,
   provision_tenant: type({ "+": "reject", tenantId: JobToken }),
   migrate_tenant: type({
     "+": "reject",

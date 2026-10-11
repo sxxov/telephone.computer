@@ -10,22 +10,48 @@ export const HTTP_DURATION_BUCKETS_SECONDS = [
 ] as const;
 
 // Bound temporary queued work so producers can retry after capacity frees up.
-export const MAX_QUEUED_JOBS = 10000;
+const MAX_QUEUED_JOBS = 10000;
 // Give transient failures a bounded number of durable execution attempts.
-export const JOB_MAX_ATTEMPTS = 8;
+const JOB_MAX_ATTEMPTS = 8;
 // Renew control leases during long handlers while detecting dead replicas promptly.
-export const CONTROL_JOB_LEASE_MS = 60000;
+const CONTROL_JOB_LEASE_MS = 60000;
 // Allow worker jobs longer leases for bounded model and device operations.
-export const WORKER_JOB_LEASE_MS = 120000;
+const WORKER_JOB_LEASE_MS = 120000;
 // A short initial backoff lets transient dependencies recover without a hot loop.
-export const JOB_FAIL_BASE_MS = 5000;
+const JOB_FAIL_BASE_MS = 5000;
 // Bound one retry delay while retaining queued durable work.
-export const JOB_FAIL_MAX_MS = 600000;
+const JOB_FAIL_MAX_MS = 600000;
 // Bound active content-free handlers per API replica.
-export const CONTROL_JOB_CONCURRENCY = 4;
+const CONTROL_JOB_CONCURRENCY = 4;
 // Pick up remote enqueues, due retries and expired leases once per second.
-export const JOB_SWEEP_MS = 1000;
+const JOB_SWEEP_MS = 1000;
 // Bound each reaper batch; later sweeps continue through the remaining leases.
-export const JOB_REAP_BATCH_SIZE = 100;
+const JOB_REAP_BATCH_SIZE = 100;
 // Spread competing control claimers across the target architecture's first nine candidates.
-export const JOB_CLAIM_MAX_OFFSET = 8;
+const JOB_CLAIM_MAX_OFFSET = 8;
+
+// Bound one authentication email attempt, including SMTP connection setup.
+export const SMTP_SEND_DEADLINE_MS = 30000;
+// Meet Better Auth's minimum signing secret length before startup.
+export const AUTH_SECRET_MIN_LENGTH = 32;
+// Fail unavailable SMTP connection setup promptly within the email attempt.
+export const SMTP_CONNECTION_TIMEOUT_MS = 10000;
+// Bound waiting for the SMTP server greeting within the email attempt.
+export const SMTP_GREETING_TIMEOUT_MS = 10000;
+// Bound SMTP hostname resolution within the email attempt.
+export const SMTP_DNS_TIMEOUT_MS = 10000;
+// Bound one stalled SMTP socket operation; the total attempt deadline still applies.
+export const SMTP_SOCKET_TIMEOUT_MS = 30000;
+
+export const CONTROL_RUNTIME_POLICY = {
+  maxAttempts: JOB_MAX_ATTEMPTS,
+  controlLeaseMs: CONTROL_JOB_LEASE_MS,
+  workerLeaseMs: WORKER_JOB_LEASE_MS,
+  concurrency: CONTROL_JOB_CONCURRENCY,
+  sweepMs: JOB_SWEEP_MS,
+  maxQueuedJobs: MAX_QUEUED_JOBS,
+  reapBatchSize: JOB_REAP_BATCH_SIZE,
+  retryBaseMs: JOB_FAIL_BASE_MS,
+  retryMaxMs: JOB_FAIL_MAX_MS,
+  claimOffsetMax: JOB_CLAIM_MAX_OFFSET,
+};

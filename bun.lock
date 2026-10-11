@@ -99,11 +99,16 @@
     "packages/server/api": {
       "name": "@server/api",
       "dependencies": {
+        "@better-auth/core": "1.7.6",
+        "@better-auth/expo": "1.7.6",
+        "@better-auth/kysely-adapter": "1.7.6",
         "@common/contracts": "workspace:*",
         "@server/common": "workspace:*",
         "arktype": "2.2.5",
+        "better-auth": "1.7.6",
         "hono": "4.13.13",
         "kysely": "0.28.17",
+        "nodemailer": "10.0.12",
       },
     },
     "packages/server/common": {

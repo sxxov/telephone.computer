@@ -4,6 +4,7 @@ import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { makeControlDbFile } from "../../../support/control-db-file";
+import { AUTH_TEST_ENV } from "../../../support/auth-harness-env";
 
 test("the actual migration CLI creates a fresh database and exits successfully", async () => {
   const file = await makeControlDbFile();
@@ -21,6 +22,7 @@ test("the actual migration CLI creates a fresh database and exits successfully",
     {
       cwd: fileURLToPath(new URL("../../../../", import.meta.url)),
       env: {
+        ...AUTH_TEST_ENV,
         PORT: "0",
         PRIVATE_PORT: "0",
         MIN_APP_VERSION: "1.2.3",

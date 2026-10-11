@@ -1,0 +1,27 @@
+{
+  "Me": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "email": {
+        "type": "string",
+        "pattern": "^[\\w%+.-]+@[\\d.A-Za-z-]+\\.[A-Za-z]{2,}$",
+        "format": "email"
+      },
+      "emailVerified": {
+        "type": "boolean"
+      },
+      "userId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "email",
+      "emailVerified",
+      "userId"
+    ],
+    "additionalProperties": false
+  }
+}

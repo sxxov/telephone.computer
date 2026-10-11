@@ -4,6 +4,7 @@ import { APP_VERSION_HEADER } from "@common/contracts/http/app-version";
 import { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
 import { describe, expect, test } from "bun:test";
+import { AUTH_TEST_ENV } from "../../support/auth-harness-env";
 
 function makeApp(
   options: r<
@@ -12,6 +13,7 @@ function makeApp(
 ) {
   const lines: string[] = [];
   const env = Env.assert({
+    ...AUTH_TEST_ENV,
     PORT: "0",
     PRIVATE_PORT: "0",
     MIN_APP_VERSION: "1.2.3",
@@ -223,6 +225,7 @@ describe("API readiness", () => {
     const lateLog = Promise.withResolvers<void>();
     const lines: string[] = [];
     const env = Env.assert({
+      ...AUTH_TEST_ENV,
       PORT: "0",
       PRIVATE_PORT: "0",
       MIN_APP_VERSION: "1.2.3",

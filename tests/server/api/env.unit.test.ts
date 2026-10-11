@@ -1,8 +1,10 @@
 import { AppVersion, Env } from "@server/api/env";
 import { type } from "arktype";
 import { describe, expect, test } from "bun:test";
+import { AUTH_TEST_ENV } from "../../support/auth-harness-env";
 
 const required = {
+  ...AUTH_TEST_ENV,
   PORT: "0",
   PRIVATE_PORT: "0",
   MIN_APP_VERSION: "1.2.3",
@@ -13,6 +15,8 @@ const required = {
 describe("API environment", () => {
   test("parses required settings and applies private-listener and body defaults", () => {
     expect(Env(required)).toEqual({
+      ...AUTH_TEST_ENV,
+      SMTP_PORT: 465,
       PORT: 0,
       PRIVATE_PORT: 0,
       PRIVATE_HOST: "127.0.0.1",
@@ -33,6 +37,8 @@ describe("API environment", () => {
         BODY_LIMIT_BYTES: "32",
       }),
     ).toEqual({
+      ...AUTH_TEST_ENV,
+      SMTP_PORT: 465,
       PORT: 65535,
       PRIVATE_PORT: 8081,
       PRIVATE_HOST: "localhost",
@@ -77,11 +83,42 @@ describe("API environment", () => {
     "MIN_APP_VERSION",
     "SHUTDOWN_GRACE_MS",
     "CONTROL_DB_URL",
+    "AUTH_BASE_URL",
+    "AUTH_SECRET",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_TLS_MODE",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "AUTH_EMAIL_FROM",
   ])("requires %s", (key) => {
     const input = Object.fromEntries(
       Object.entries(required).filter(([name]) => name !== key),
     );
     expect(Env(input)).toBeInstanceOf(type.errors);
+  });
+
+  test.each([
+    { SMTP_HOST: "mail host" },
+    { SMTP_HOST: "localhost\n" },
+    { SMTP_USER: "synthetic\0user" },
+    { SMTP_USER: "synthetic\ruser" },
+    { SMTP_PASSWORD: "synthetic\npassword" },
+    { SMTP_PASSWORD: "synthetic\0password" },
+    { SMTP_PORT: "0" },
+    { SMTP_TLS_MODE: "plaintext" },
+    { AUTH_BASE_URL: "http://localhost" },
+    { AUTH_SECRET: "short" },
+    { AUTH_EMAIL_FROM: "first@example.test, second@example.test" },
+    { AUTH_EMAIL_FROM: "auth@example.test\r\nBcc: second@example.test" },
+  ])("rejects unsafe auth or SMTP settings %#", (settings) => {
+    expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
+  });
+
+  test("preserves a single display-name From mailbox", () => {
+    const from = "Synthetic Sender <auth@example.test>";
+    const parsed = Env.assert({ ...required, AUTH_EMAIL_FROM: from });
+    expect(parsed.AUTH_EMAIL_FROM === from).toBe(true);
   });
 });
 

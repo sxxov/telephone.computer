@@ -1,5 +1,7 @@
 import { type } from "arktype";
-import { BODY_LIMIT_BYTES } from "./limits";
+import { JOB_URL_MAX_LENGTH } from "@server/common/jobs/limits";
+import addressparser from "nodemailer/lib/addressparser";
+import { AUTH_SECRET_MIN_LENGTH, BODY_LIMIT_BYTES } from "./limits";
 
 export const AppVersion = type("string").narrow(
   (value: string) =>
@@ -13,6 +15,25 @@ const Port = type("string.numeric.parse").narrow(
 const PositiveInteger = type("string.numeric.parse").narrow(
   (value: number) => Number.isSafeInteger(value) && value > 0,
 );
+const SingleLine = type("string > 0").narrow((value) => !/[\r\n]/.test(value));
+const SMTPCredential = type("string > 0").narrow(
+  (value) => !/[\0\r\n]/.test(value),
+);
+const SMTPHost = type("string > 0").narrow((value) => !/\s/.test(value));
+const MailboxAddress = type("string.email");
+const FromMailbox = SingleLine.narrow((value) => {
+  const addresses = addressparser(value, { flatten: true });
+  return addresses.length === 1 && MailboxAddress.allows(addresses[0]?.address);
+});
+const HTTPSOrigin = type("string.url")
+  .atMostLength(JOB_URL_MAX_LENGTH)
+  .narrow((value) => {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" && url.username === "" && url.password === ""
+    );
+  });
+const SMTPPort = Port.narrow((value) => value > 0);
 
 export const Env = type({
   PORT: Port,
@@ -23,5 +44,13 @@ export const Env = type({
   SHUTDOWN_GRACE_MS: PositiveInteger,
   CONTROL_DB_URL: type("string > 0"),
   "CONTROL_DB_AUTH_TOKEN?": "string",
+  AUTH_BASE_URL: HTTPSOrigin,
+  AUTH_SECRET: SingleLine.atLeastLength(AUTH_SECRET_MIN_LENGTH),
+  SMTP_HOST: SMTPHost,
+  SMTP_PORT: SMTPPort,
+  SMTP_TLS_MODE: "'implicit_tls' | 'starttls'",
+  SMTP_USER: SMTPCredential,
+  SMTP_PASSWORD: SMTPCredential,
+  AUTH_EMAIL_FROM: FromMailbox,
 });
 export type Env = typeof Env.infer;

@@ -1,0 +1,142 @@
+import type { ControlDb } from "@server/common/control-db/client";
+import { createJobQueries } from "@server/common/control-db/queries/jobs";
+import {
+  createKindRegistry,
+  JOB_CLASSES,
+  type ControlKind,
+} from "@server/common/jobs/kinds";
+import { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { Clock } from "@server/common/platform/clock";
+import { AppError } from "@server/common/platform/errors";
+import { uuidv7 } from "@server/common/platform/ids";
+import type { createLogger } from "@server/common/platform/logger";
+import type { createRegistry } from "@server/common/platform/metrics";
+import { startControlJobs, type ControlHandler } from "./control-jobs";
+import { startReaper } from "./reaper";
+import type { startJobTicks } from "./ticks";
+
+export type ControlRuntimePolicy = {
+  maxAttempts: number;
+  controlLeaseMs: number;
+  workerLeaseMs: number;
+  concurrency: number;
+  sweepMs: number;
+  maxQueuedJobs: number;
+  reapBatchSize: number;
+  retryBaseMs: number;
+  retryMaxMs: number;
+  claimOffsetMax: number;
+  random(): number;
+};
+
+class ControlRuntime {
+  readonly jobs;
+  readonly #db: ControlDb;
+  readonly #clock: Clock;
+  readonly #startTicks: r<typeof startJobTicks>;
+  readonly #policy: r<ControlRuntimePolicy>;
+  readonly #logger: r<ReturnType<typeof createLogger>>;
+  readonly #registry: ReturnType<typeof createRegistry>;
+  readonly #signal = new AbortController();
+  readonly #enqueued = new EventTarget();
+  #ticks: ReturnType<typeof startJobTicks> | undefined;
+  #runner: ReturnType<typeof startControlJobs> | undefined;
+  #reaper: ReturnType<typeof startReaper> | undefined;
+
+  constructor(
+    db: ControlDb,
+    clock: Clock,
+    startTicks: r<typeof startJobTicks>,
+    policy: r<ControlRuntimePolicy>,
+    logger: r<ReturnType<typeof createLogger>>,
+    registry: ReturnType<typeof createRegistry>,
+  ) {
+    this.#db = db;
+    this.#clock = clock;
+    this.#startTicks = startTicks;
+    this.#policy = policy;
+    this.#logger = logger;
+    this.#registry = registry;
+    const kinds = createKindRegistry(
+      Object.fromEntries(
+        Object.entries(JOB_CLASSES).map(([kind, jobClass]) => [
+          kind,
+          {
+            maxAttempts: policy.maxAttempts,
+            leaseMs:
+              jobClass === "control"
+                ? policy.controlLeaseMs
+                : policy.workerLeaseMs,
+          },
+        ]),
+      ),
+    );
+    this.jobs = createJobLifecycle(
+      db,
+      kinds,
+      {
+        limits: {
+          maxQueuedJobs: policy.maxQueuedJobs,
+          reapBatchSize: policy.reapBatchSize,
+          retryBaseMs: policy.retryBaseMs,
+          retryMaxMs: policy.retryMaxMs,
+          claimOffsetMax: policy.claimOffsetMax,
+        },
+        random: policy.random,
+        onEnqueued: () => this.#enqueued.dispatchEvent(new Event("enqueued")),
+      },
+      clock,
+      logger,
+    );
+  }
+
+  start(handlers: ReadonlyMap<ControlKind, ControlHandler>): void {
+    this.#ticks = this.#startTicks(this.#policy.sweepMs, this.#signal.signal);
+    this.#runner = startControlJobs({
+      jobs: this.jobs,
+      handlers,
+      owner: uuidv7(),
+      concurrency: this.#policy.concurrency,
+      leaseMs: this.#policy.controlLeaseMs,
+      clock: this.#clock,
+      ticks: this.#ticks.events,
+      enqueued: this.#enqueued,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+    });
+    this.#reaper = startReaper({
+      jobs: this.jobs,
+      statistics: createJobQueries(this.#db).statistics,
+      clock: this.#clock,
+      registry: this.#registry,
+      ticks: this.#ticks.events,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+    });
+  }
+
+  async stop(): Promise<void> {
+    this.#ticks?.stop();
+    this.#signal.abort(new AppError("shutdown", {}));
+    const results = await Promise.allSettled([
+      this.#runner?.stop(),
+      this.#reaper?.stop(),
+    ]);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        throw new AppError("shutdown_failed", { cause: result.reason });
+      }
+    }
+  }
+}
+
+export function createControlRuntime(
+  db: ControlDb,
+  clock: Clock,
+  startTicks: r<typeof startJobTicks>,
+  policy: r<ControlRuntimePolicy>,
+  logger: r<ReturnType<typeof createLogger>>,
+  registry: ReturnType<typeof createRegistry>,
+) {
+  return new ControlRuntime(db, clock, startTicks, policy, logger, registry);
+}

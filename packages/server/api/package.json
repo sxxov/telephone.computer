@@ -5,14 +5,21 @@
   "exports": {
     "./app": "./src/app.ts",
     "./env": "./src/env.ts",
+    "./runtime": "./src/runtime.ts",
+    "./mail/smtp": "./src/mail/smtp.ts",
     "./server": "./src/server.ts",
     "./schedulers/*": "./src/schedulers/*.ts"
   },
   "dependencies": {
+    "@better-auth/core": "1.7.6",
+    "@better-auth/expo": "1.7.6",
+    "@better-auth/kysely-adapter": "1.7.6",
     "@common/contracts": "workspace:*",
     "@server/common": "workspace:*",
     "arktype": "2.2.5",
+    "better-auth": "1.7.6",
     "hono": "4.13.13",
-    "kysely": "0.28.17"
+    "kysely": "0.28.17",
+    "nodemailer": "10.0.12"
   }
 }

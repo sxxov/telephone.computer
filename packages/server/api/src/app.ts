@@ -4,13 +4,20 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import type { ActorContext, ActorUser } from "./auth/actor";
 import type { Env } from "./env";
 import { accessLog } from "./middleware/access-log";
 import { appVersion } from "./middleware/app-version";
 import { requestId } from "./middleware/request-id";
 import { createHealthRoutes } from "./routes/health";
 
-export type ApiEnvironment = { Variables: { requestId: string } };
+export type ApiEnvironment = {
+  Variables: {
+    requestId: string;
+    actor: r<ActorContext>;
+    actorUser: r<ActorUser>;
+  };
+};
 
 export type AppOptions = {
   env: r<Env>;

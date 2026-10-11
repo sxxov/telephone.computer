@@ -16,5 +16,18 @@
       "requestId"
     ],
     "additionalProperties": false
+  },
+  "Unauthenticated": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "unauthenticated"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
   }
 }

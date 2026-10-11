@@ -21,6 +21,7 @@
     "./control-db/queries/jobs": "./control-db/queries/jobs.ts",
     "./jobs/lifecycle": "./jobs/lifecycle.ts",
     "./jobs/kinds": "./jobs/kinds.ts",
+    "./jobs/limits": "./jobs/limits.ts",
     "./jobs/capability": "./jobs/capability.ts"
   },
   "dependencies": {
