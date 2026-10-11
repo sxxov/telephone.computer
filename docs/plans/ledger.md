@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-00 card correction (orchestrator) — 2026-10-11
+
+- **Answer `20261011T125256Z-P1-00.md`** (commit `1b34d06`) changes three parts of P1-00:
+  - The acceptance searches get exact exceptions: dated records, plan064's own literals and M1's identifiers.
+  - Both ratchets map base entries through git's detected renames, with no hard-coded prefixes.
+  - The slow tier is explicitly not run (C108).
+
 ## Plan update (orchestrator) — 2026-10-11
 
 - **Next card:** P1-00 (C113) moves the tree to `packages/{common,server,client}/<name>`, with workspaces named `@<group>/<name>`. Tests mirror the tree, environment variables drop the `TELEPHONE_` prefix, and the product is always called telephone.computer. Target §2 describes the layout; the other docs keep old paths until P1-00 rewrites them.
