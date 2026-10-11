@@ -2,6 +2,7 @@ import { AppError } from "@server/common/platform/errors";
 import { Migrator, type Kysely } from "kysely";
 import { baselineMigration } from "./migrations/0001-baseline";
 import { jobLeaseGuardMigration } from "./migrations/0002-job-lease-guard";
+import { groupOperationsMigration } from "./migrations/0003-group-operations";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -15,6 +16,7 @@ export async function migrateControlDb(
       getMigrations: async () => ({
         "0001-baseline": baselineMigration,
         "0002-job-lease-guard": jobLeaseGuardMigration,
+        "0003-group-operations": groupOperationsMigration,
       }),
     },
   });

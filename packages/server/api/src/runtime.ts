@@ -14,6 +14,8 @@ import { createControlAuth, type ControlAuth } from "./auth/auth";
 import type { Env } from "./env";
 import { createSendEmailHandler } from "./jobs/send-email";
 import type { MailSender } from "./mail/smtp";
+import { GROUP_INVITATION_TTL_MS } from "./limits";
+import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import {
   createControlRuntime,
@@ -59,6 +61,7 @@ function createAuthenticatedApp(
   registry: ReturnType<typeof createRegistry>,
   db: ControlDb,
   auth: Readonly<ControlAuth>,
+  clock: Clock,
 ) {
   const app = createApp({
     env,
@@ -78,6 +81,12 @@ function createAuthenticatedApp(
   app.public.all("/api/auth/*", (context) => auth.handler(context.req.raw));
   app.public.use("/v2/*", actorContext(auth.getSession));
   app.public.route("/v2", createMeRoutes());
+  app.public.route(
+    "/v2/groups",
+    createGroupsRoutes(db, clock, logger, {
+      invitationTtlMs: GROUP_INVITATION_TTL_MS,
+    }),
+  );
   return app;
 }
 
@@ -127,7 +136,7 @@ export async function startApi(
       },
       logger,
     );
-    const app = createAuthenticatedApp(env, logger, registry, db, auth);
+    const app = createAuthenticatedApp(env, logger, registry, db, auth, clock);
     control.start(new Map([["send_email", createSendEmailHandler(sendMail)]]));
     const servers = listen(app, env);
     return new ApiRuntime(db, control.stop.bind(control), servers.shutdown);

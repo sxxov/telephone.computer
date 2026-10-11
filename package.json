@@ -29,6 +29,7 @@
     "test:live": "bun scripts/test.ts live"
   },
   "devDependencies": {
+    "better-auth": "1.7.6",
     "@server/api": "workspace:*",
     "@libsql/client": "0.15.14",
     "@types/bun": "1.4.2",

@@ -10,6 +10,8 @@ const tables = [
   "devices",
   "entitlements",
   "group_assignments",
+  "group_creation_operations",
+  "group_invitations",
   "group_members",
   "groups",
   "history_runs",
@@ -39,7 +41,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(2);
+    expect(await migrateControlDb(fixture.control.db)).toBe(3);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -54,6 +56,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
     expect(recorded.map((migration) => migration.name)).toEqual([
       "0001-baseline",
       "0002-job-lease-guard",
+      "0003-group-operations",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

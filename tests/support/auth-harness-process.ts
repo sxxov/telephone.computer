@@ -48,12 +48,16 @@ export async function spawnAuthApi(
   }
 }
 
-function createAuthRequest(origin: string, ca: string) {
+export function createAuthRequest(origin: string, ca: string) {
   const cookies = new Map<string, string>();
-  return async (path: string, body?: r<Record<string, string>>) => {
+  return async (
+    path: string,
+    body?: r<Record<string, unknown>>,
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+  ) => {
     try {
       const response = await fetch(new URL(path, origin), {
-        method: body === undefined ? "GET" : "POST",
+        method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           [APP_VERSION_HEADER]: "1.2.3",
           Origin: origin,

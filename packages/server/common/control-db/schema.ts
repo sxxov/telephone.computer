@@ -87,6 +87,25 @@ export interface ControlSchema {
     role: Generated<"owner" | "admin" | "member">;
     joined_at: number;
   };
+  group_creation_operations: {
+    actor_tenant_id: string;
+    operation_id: string;
+    name: string;
+    group_id: string;
+  };
+  group_invitations: {
+    id: string;
+    group_id: string;
+    invited_by: string;
+    email: string;
+    role: "admin" | "member";
+    token_hash: string;
+    created_at: number;
+    expires_at: number;
+    consumed_by: string | null;
+    consumed_at: number | null;
+    revoked_at: number | null;
+  };
   group_assignments: {
     id: string;
     group_id: string;

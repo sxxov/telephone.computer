@@ -1,0 +1,203 @@
+import type { ControlDb } from "@server/common/control-db/client";
+import { migrateControlDb } from "@server/common/control-db/migrate";
+import { createGroupQueries } from "@server/common/control-db/queries/groups";
+import { hashPassword } from "better-auth/crypto";
+import { createManualClock } from "./clock";
+import { makeControlDb } from "./control-db-fixture";
+
+export const GROUP_PASSWORD = "synthetic-group-member-password";
+const credentialHash = hashPassword(GROUP_PASSWORD);
+
+export async function seedGroupUsers(control: ControlDb, count: number) {
+  const password = await credentialHash;
+  const now = new Date().toISOString();
+  const users = Array.from({ length: count }, (_, index) => ({
+    userId: `group-user-${index}`,
+    email: `group-user-${index}@example.test`,
+  }));
+  await control.batch(
+    users.flatMap((user) => [
+      control.db.insertInto("user").values({
+        id: user.userId,
+        email: user.email,
+        name: "Synthetic group member",
+        emailVerified: 1,
+        image: null,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      control.db.insertInto("account").values({
+        id: `credential-${user.userId}`,
+        accountId: user.userId,
+        providerId: "credential",
+        userId: user.userId,
+        password,
+        accessToken: null,
+        refreshToken: null,
+        idToken: null,
+        accessTokenExpiresAt: null,
+        refreshTokenExpiresAt: null,
+        scope: null,
+        createdAt: now,
+        updatedAt: now,
+      }),
+      control.db.insertInto("tenants").values({
+        user_id: user.userId,
+        db_name: `local-${user.userId}`,
+        db_host: null,
+        schema_version: 1,
+        state: "ready",
+      }),
+    ]),
+  );
+  return users;
+}
+
+export async function seedGroupChats(
+  control: ControlDb,
+  tenantId: string,
+  count: number,
+) {
+  const keys = Array.from({ length: count }, (_, index) =>
+    index.toString(16).padStart(64, "0"),
+  );
+  await control.batch(
+    keys.map((chatKey, index) =>
+      control.db.insertInto("chats").values({
+        id: `${tenantId}-chat-${index}`,
+        owner_tenant_id: tenantId,
+        chat_key: chatKey,
+        network: "whatsapp",
+        account_id: `${tenantId}-account`,
+        realm_id: null,
+        conversation_id: `conversation-${index}`,
+      }),
+    ),
+  );
+  return keys;
+}
+
+export async function seedGroupGrant(
+  control: ControlDb,
+  tenantId: string,
+  id: string,
+) {
+  await control.run(
+    control.db.insertInto("pilot_grants").values({
+      id,
+      tenant_id: tenantId,
+      issued_at: 1000,
+      consumed_group_id: null,
+    }),
+  );
+}
+
+export async function seedFutureGroupChat(
+  control: ControlDb,
+  ownerId: string,
+  chatKey: string,
+) {
+  await control.run(
+    control.db.insertInto("chats").values({
+      id: `future-${chatKey}`,
+      owner_tenant_id: ownerId,
+      chat_key: chatKey,
+      network: "whatsapp",
+      account_id: `${ownerId}-account`,
+      realm_id: null,
+      conversation_id: `future-${chatKey}`,
+    }),
+  );
+}
+
+export async function makeGroupsFixture(count = 3) {
+  const fixture = await makeControlDb();
+  try {
+    await migrateControlDb(fixture.control.db);
+    const users = await seedGroupUsers(fixture.control, count);
+    const clock = createManualClock(1000);
+    const groups = createGroupQueries(fixture.control, clock, {
+      invitationTtlMs: 10,
+    });
+    const signal = new AbortController().signal;
+    return {
+      ...fixture,
+      users,
+      clock,
+      groups,
+      signal,
+      createGroup: async (ownerIndex = 0) => {
+        const owner = users[ownerIndex]!;
+        await seedGroupGrant(
+          fixture.control,
+          owner.userId,
+          `grant-${owner.userId}`,
+        );
+        const result = await groups.create(
+          owner.userId,
+          { operationId: "create-group", name: "Synthetic paid group" },
+          signal,
+        );
+        if (result.kind !== "created")
+          throw new Error("Group fixture creation failed");
+        return result;
+      },
+      join: async (
+        groupId: string,
+        userIndex: number,
+        role: "member" | "admin" = "member",
+      ) => {
+        const user = users[userIndex]!;
+        const invitation = await groups.invite(
+          users[0]!.userId,
+          groupId,
+          { email: user.email, role },
+          signal,
+        );
+        if (invitation.kind !== "invited")
+          throw new Error("Group fixture invitation failed");
+        return groups.join(
+          user.userId,
+          { email: user.email, emailVerified: true },
+          { token: invitation.token },
+          signal,
+        );
+      },
+    };
+  } catch (error) {
+    await fixture.cleanup();
+    throw error;
+  }
+}
+
+export async function seedGroupCache(
+  control: ControlDb,
+  input: r<{
+    id: string;
+    groupId: string;
+    ownerTenantId: string;
+    chatKey: string;
+    accessEpoch: number;
+  }>,
+) {
+  await control.batch([
+    control.db.insertInto("suggestion_cache").values({
+      id: input.id,
+      group_id: input.groupId,
+      target_key: input.id,
+      model_rev: "test-model",
+      prompt_rev: "test-prompt",
+      access_epoch: input.accessEpoch,
+      options: "[]",
+      coverage: "{}",
+      created_at: 1000,
+      generation: "test-generation",
+    }),
+    control.db.insertInto("suggestion_dependencies").values({
+      suggestion_id: input.id,
+      owner_tenant_id: input.ownerTenantId,
+      chat_key: input.chatKey,
+      memory_id: `memory-${input.id}`,
+    }),
+  ]);
+}

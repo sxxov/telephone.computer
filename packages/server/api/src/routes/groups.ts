@@ -1,0 +1,65 @@
+import {
+  CreateGroup,
+  EmptyGroupAction,
+  GroupsPage,
+  type CreateGroupResult,
+} from "@common/contracts/http/groups";
+import type { ControlDb } from "@server/common/control-db/client";
+import { createAssignmentQueries } from "@server/common/control-db/queries/assignments";
+import { createGroupQueries } from "@server/common/control-db/queries/groups";
+import type { Clock } from "@server/common/platform/clock";
+import type { createLogger } from "@server/common/platform/logger";
+import { Hono } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { ApiEnvironment } from "../app";
+import { createGroupMemberRoutes } from "./groups-members";
+import { createGroupSelectionRoutes } from "./groups-selection";
+import { groupBody, groupPage, groupResult } from "./groups-validation";
+
+const createStatus = {
+  created: 201,
+  existing: 200,
+  entitlement_required: 403,
+  operation_conflict: 409,
+} satisfies Record<CreateGroupResult["kind"], ContentfulStatusCode>;
+
+export function createGroupsRoutes(
+  control: ControlDb,
+  clock: Clock,
+  logger: r<ReturnType<typeof createLogger>>,
+  policy: r<{ invitationTtlMs: number }>,
+) {
+  const groups = createGroupQueries(control, clock, policy);
+  const assignments = createAssignmentQueries(control, clock);
+  const routes = new Hono<ApiEnvironment>();
+  routes.use("*", async (context, next) => {
+    if (context.req.method === "GET") return next();
+    const query = groupPage(context, logger, EmptyGroupAction);
+    return query instanceof Response ? query : next();
+  });
+  routes.get("/", async (context) => {
+    const page = groupPage(context, logger, GroupsPage);
+    if (page instanceof Response) return page;
+    const result = await groups.list(context.get("actor").userId, page);
+    return groupResult(context, logger, result, 200);
+  });
+  routes.post("/", async (context) => {
+    const input = await groupBody(context, logger, CreateGroup);
+    if (input instanceof Response) return input;
+    const result = await groups.create(
+      context.get("actor").userId,
+      input,
+      context.req.raw.signal,
+    );
+    return groupResult(
+      context,
+      logger,
+      result,
+      createStatus[result.kind],
+      "groupId" in result ? result.groupId : undefined,
+    );
+  });
+  routes.route("/", createGroupMemberRoutes(groups, logger));
+  routes.route("/", createGroupSelectionRoutes(assignments, logger));
+  return routes;
+}

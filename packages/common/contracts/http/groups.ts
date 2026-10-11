@@ -1,0 +1,152 @@
+import { type } from "arktype";
+import {
+  GROUP_INVITATION_EMAIL_MAX_LENGTH,
+  GROUP_NAME_MAX_LENGTH,
+  GROUP_PAGE_DEFAULT,
+  GROUP_PAGE_MAX,
+} from "../limits";
+import { ChatKey } from "../primitives";
+import { OpaqueId, SafeNonnegativeRevision } from "../source";
+
+const PageLimit = type("string.numeric.parse").narrow(
+  (value) => Number.isInteger(value) && value >= 1 && value <= GROUP_PAGE_MAX,
+);
+const PageEpoch = type("string.numeric.parse").narrow(
+  (value) => Number.isSafeInteger(value) && value >= 0,
+);
+const Role = type("'owner' | 'admin' | 'member'");
+const AssignableRole = type("'admin' | 'member'");
+const GroupStatus = type("'provisioning' | 'active' | 'paused' | 'expired'");
+const InvitationToken = type("string").matching(/^[A-Za-z0-9_-]{43}$/);
+
+export const GroupParams = type({ "+": "reject", groupId: OpaqueId });
+export const MemberParams = GroupParams.merge({ memberTenantId: OpaqueId });
+export const InvitationParams = GroupParams.merge({ invitationId: OpaqueId });
+export const AssignmentParams = GroupParams.merge({ chatKey: ChatKey });
+export const EmptyGroupAction = type({ "+": "reject" });
+
+export const GroupsPage = type({
+  "+": "reject",
+  "after?": OpaqueId,
+  limit: PageLimit.default(String(GROUP_PAGE_DEFAULT)),
+});
+export type GroupsPage = typeof GroupsPage.infer;
+
+export const SelectionPage = type({
+  "+": "reject",
+  "after?": ChatKey,
+  "expectedAccessEpoch?": PageEpoch,
+  limit: PageLimit.default(String(GROUP_PAGE_DEFAULT)),
+}).narrow(
+  (page) => page.after === undefined || page.expectedAccessEpoch !== undefined,
+);
+export type SelectionPage = typeof SelectionPage.infer;
+
+export const CreateGroup = type({
+  "+": "reject",
+  operationId: OpaqueId,
+  name: type("string > 0").atMostLength(GROUP_NAME_MAX_LENGTH).matching(/\S/),
+});
+export type CreateGroup = typeof CreateGroup.infer;
+
+export const InviteMember = type({
+  "+": "reject",
+  email: type("string.email").atMostLength(GROUP_INVITATION_EMAIL_MAX_LENGTH),
+  role: AssignableRole,
+});
+export type InviteMember = typeof InviteMember.infer;
+export const JoinGroup = type({ "+": "reject", token: InvitationToken });
+export type JoinGroup = typeof JoinGroup.infer;
+export const ChangeMemberRole = type({ "+": "reject", role: AssignableRole });
+export const SetMemberRole = ChangeMemberRole.merge({
+  memberTenantId: OpaqueId,
+});
+export type SetMemberRole = typeof SetMemberRole.infer;
+export const SetSelectionMode = type({
+  "+": "reject",
+  mode: "'all' | 'explicit'",
+  expectedAccessEpoch: SafeNonnegativeRevision,
+});
+export type SetSelectionMode = typeof SetSelectionMode.infer;
+
+export const ListGroupsResult = type({
+  "+": "reject",
+  kind: "'listed'",
+  items: type({
+    "+": "reject",
+    groupId: OpaqueId,
+    name: "string",
+    status: GroupStatus,
+    role: Role,
+    accessEpoch: SafeNonnegativeRevision,
+  })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: OpaqueId.or("null"),
+});
+export type ListGroupsResult = typeof ListGroupsResult.infer;
+
+export const CreateGroupResult = type({
+  "+": "reject",
+  kind: "'created' | 'existing'",
+  groupId: OpaqueId,
+  status: GroupStatus,
+  accessEpoch: SafeNonnegativeRevision,
+}).or({ "+": "reject", kind: "'entitlement_required' | 'operation_conflict'" });
+export type CreateGroupResult = typeof CreateGroupResult.infer;
+
+export const InviteMemberResult = type({
+  "+": "reject",
+  kind: "'invited'",
+  invitationId: OpaqueId,
+  token: InvitationToken,
+  expiresAt: SafeNonnegativeRevision,
+}).or({ "+": "reject", kind: "'not_authorized'" });
+export type InviteMemberResult = typeof InviteMemberResult.infer;
+
+export const JoinGroupResult = type({
+  "+": "reject",
+  kind: "'joined' | 'existing'",
+  groupId: OpaqueId,
+  accessEpoch: SafeNonnegativeRevision,
+}).or({ "+": "reject", kind: "'invalid_invitation'" });
+export type JoinGroupResult = typeof JoinGroupResult.infer;
+
+export const RevokeInviteResult = type({
+  "+": "reject",
+  kind: "'revoked' | 'existing' | 'not_authorized'",
+});
+export type RevokeInviteResult = typeof RevokeInviteResult.infer;
+export const MembershipChangeResult = type({
+  "+": "reject",
+  kind: "'changed' | 'existing'",
+  accessEpoch: SafeNonnegativeRevision,
+}).or({ "+": "reject", kind: "'not_authorized'" });
+export type MembershipChangeResult = typeof MembershipChangeResult.infer;
+export const AssignmentChangeResult = type({
+  "+": "reject",
+  kind: "'changed' | 'existing'",
+  accessEpoch: SafeNonnegativeRevision,
+}).or({
+  "+": "reject",
+  kind: "'not_authorized' | 'unknown_chat' | 'conflict'",
+});
+export type AssignmentChangeResult = typeof AssignmentChangeResult.infer;
+
+export const ReadSelectionResult = type({
+  "+": "reject",
+  kind: "'selection'",
+  mode: "'all' | 'explicit'",
+  accessEpoch: SafeNonnegativeRevision,
+  items: type({ "+": "reject", chatKey: ChatKey })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: ChatKey.or("null"),
+}).or({ "+": "reject", kind: "'not_authorized' | 'conflict'" });
+export type ReadSelectionResult = typeof ReadSelectionResult.infer;
+
+export const InvalidGroupRequest = type({
+  "+": "reject",
+  kind: "'invalid_request'",
+});
+export type InvalidGroupRequest = typeof InvalidGroupRequest.infer;

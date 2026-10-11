@@ -43,6 +43,9 @@ export const SMTP_DNS_TIMEOUT_MS = 10000;
 // Bound one stalled SMTP socket operation; the total attempt deadline still applies.
 export const SMTP_SOCKET_TIMEOUT_MS = 30000;
 
+// Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
+export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const CONTROL_RUNTIME_POLICY = {
   maxAttempts: JOB_MAX_ATTEMPTS,
   controlLeaseMs: CONTROL_JOB_LEASE_MS,
