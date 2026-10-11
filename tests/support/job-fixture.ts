@@ -59,6 +59,8 @@ export async function makeJobFixture(
           retryBaseMs: 5,
           retryMaxMs: 100,
           claimOffsetMax: 0,
+          enqueueBatchSize: 100,
+          migrationConcurrency: 8,
         },
         random: options.random ?? createSeededJobRandom(),
         ...(options.onEnqueued === undefined

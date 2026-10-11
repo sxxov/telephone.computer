@@ -2,8 +2,11 @@ import { Env } from "@server/api/env";
 import type { MailSender } from "@server/api/mail/smtp";
 import { startApi } from "@server/api/runtime";
 import type { startServers } from "@server/api/server";
+import { openControlDb } from "@server/common/control-db/client";
 import { errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
+import { tenantMigrations } from "@server/common/tenant-db/migrate";
+import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import {
@@ -80,6 +83,7 @@ const runtime = await startApi(
   clock,
   () => ({ events: ticks, stop: () => {} }),
   listen,
+  openControlDb,
   {
     maxAttempts: 3,
     controlLeaseMs: 1000,
@@ -93,6 +97,10 @@ const runtime = await startApi(
     claimOffsetMax: 0,
     random: () => 0.5,
   },
+  await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT),
+  tenantMigrations,
+  { oldestSchema: 1, readerVersion: 1 },
+  { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
 );
 process.on("message", (message: unknown) => {
   const command = AuthHarnessCommand.assert(message);

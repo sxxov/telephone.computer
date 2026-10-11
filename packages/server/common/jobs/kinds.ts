@@ -92,14 +92,16 @@ export const SendEmailPayload = type({
 });
 export type SendEmailPayload = typeof SendEmailPayload.infer;
 
+export const MigrateTenantPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  targetVersion: type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER),
+});
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: type({ "+": "reject", tenantId: JobToken }),
-  migrate_tenant: type({
-    "+": "reject",
-    tenantId: JobToken,
-    targetVersion: Count,
-  }),
+  migrate_tenant: MigrateTenantPayload,
   apply_outbox: type({ "+": "reject", tenantId: JobToken }),
   source_delete: type({
     "+": "reject",

@@ -51,6 +51,20 @@ export interface ControlSchema {
     schema_version: number | null;
     state: "pending" | "ready" | "failed";
   };
+  tenant_fleet_rollouts: {
+    target_version: number;
+    phase: "canary" | "remainder" | "complete";
+    created_at: number;
+    updated_at: number;
+  };
+  tenant_fleet_canaries: {
+    target_version: number;
+    tenant_id: string;
+  };
+  tenant_migration_claim_guard: {
+    id: 1;
+    generation: number;
+  };
   devices: {
     id: string;
     user_id: string;

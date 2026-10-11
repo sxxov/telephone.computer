@@ -1,10 +1,14 @@
+import { openControlDb } from "@server/common/control-db/client";
 import { systemClock } from "@server/common/platform/clock";
 import { loadEnv } from "@server/common/platform/env";
 import { errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
+import { tenantMigrations } from "@server/common/tenant-db/migrate";
+import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { Env } from "./env";
 import {
   CONTROL_RUNTIME_POLICY,
+  FLEET_MIGRATION_POLICY,
   SMTP_CONNECTION_TIMEOUT_MS,
   SMTP_DNS_TIMEOUT_MS,
   SMTP_GREETING_TIMEOUT_MS,
@@ -46,10 +50,18 @@ try {
     systemClock,
     startJobTicks,
     startServers,
+    openControlDb,
     {
       ...CONTROL_RUNTIME_POLICY,
       random: Math.random,
     },
+    await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT),
+    tenantMigrations,
+    {
+      oldestSchema: 1,
+      readerVersion: 1,
+    },
+    FLEET_MIGRATION_POLICY,
   );
   process.once("SIGTERM", () => {
     void runtime.shutdown().then(

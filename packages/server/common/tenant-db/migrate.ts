@@ -1,0 +1,90 @@
+import { AppError } from "@server/common/platform/errors";
+import { LibsqlError, type Client } from "@libsql/client";
+import { baselineStatements } from "./migrations/0001-baseline";
+
+export interface TenantMigration {
+  version: number;
+  minSupported: number;
+  statements: readonly string[];
+}
+
+export const tenantMigrations: readonly TenantMigration[] = [
+  { version: 1, minSupported: 1, statements: baselineStatements },
+];
+
+const schemaMigrationTable = `CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY CHECK (version >= 1),
+  min_supported INTEGER NOT NULL CHECK (min_supported >= 1 AND min_supported <= version),
+  applied_at INTEGER NOT NULL
+)`;
+
+async function schemaVersion(client: Client): Promise<number> {
+  const table = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+  );
+  if (table.rows.length === 0) return 0;
+  const latest = await client.execute(
+    "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1",
+  );
+  if (latest.rows.length === 0) return 0;
+  const version = latest.rows[0]?.version;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  )
+    throw new AppError("tenant_db_schema_version_invalid", {});
+  return version;
+}
+
+export async function migrateTenantDb(
+  client: Client,
+  list: r<readonly TenantMigration[]>,
+  targetVersion: number,
+  now: number,
+): Promise<{ kind: "migrated" | "already_migrated"; schemaVersion: number }> {
+  if (!list.some((migration) => migration.version === targetVersion))
+    throw new AppError("tenant_db_migration_target_unknown", {});
+  let current = await schemaVersion(client);
+  let migrated = false;
+  for (const migration of list) {
+    if (migration.version <= current || migration.version > targetVersion)
+      continue;
+    if (migration.version !== current + 1)
+      throw new AppError("tenant_db_migration_version_gap", {});
+    try {
+      await client.batch(
+        [
+          schemaMigrationTable,
+          {
+            sql: "INSERT INTO schema_migrations(version, min_supported, applied_at) VALUES (?, ?, ?)",
+            args: [migration.version, migration.minSupported, now],
+          },
+          ...migration.statements,
+        ],
+        "write",
+      );
+      current = migration.version;
+      migrated = true;
+    } catch (error) {
+      if (
+        !(error instanceof LibsqlError) ||
+        !(
+          error.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
+          error.rawCode === 1555
+        ) ||
+        !error.message.endsWith(
+          "UNIQUE constraint failed: schema_migrations.version",
+        )
+      )
+        throw error;
+      const committed = await schemaVersion(client);
+      if (committed < migration.version) throw error;
+      current = committed;
+    }
+  }
+  return {
+    kind: migrated ? "migrated" : "already_migrated",
+    schemaVersion: current,
+  };
+}

@@ -43,6 +43,7 @@ export const Env = type({
   BODY_LIMIT_BYTES: PositiveInteger.default(String(BODY_LIMIT_BYTES)),
   SHUTDOWN_GRACE_MS: PositiveInteger,
   CONTROL_DB_URL: type("string > 0"),
+  TENANT_DB_FILE_ROOT: type("string > 0"),
   "CONTROL_DB_AUTH_TOKEN?": "string",
   AUTH_BASE_URL: HTTPSOrigin,
   AUTH_SECRET: SingleLine.atLeastLength(AUTH_SECRET_MIN_LENGTH),

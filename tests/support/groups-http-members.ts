@@ -18,8 +18,8 @@ export async function exercisePaidGroupCreation(
     operationId: "unfunded-group",
     name: "Synthetic unpaid attempt",
   });
-  expect(denied.status).toBe(403);
   const unfunded = parseResponse(CreateGroupResult, await denied.json());
+  expect(denied.status).toBe(403);
   expect(
     !(unfunded instanceof type.errors) &&
       unfunded.kind === "entitlement_required",
@@ -28,8 +28,8 @@ export async function exercisePaidGroupCreation(
     operationId: "fifty-member-create",
     name: "Synthetic fifty member group",
   });
-  expect(replay.status).toBe(200);
   const existing = parseResponse(CreateGroupResult, await replay.json());
+  expect(replay.status).toBe(200);
   expect(
     !(existing instanceof type.errors) &&
       existing.kind === "existing" &&
@@ -39,8 +39,8 @@ export async function exercisePaidGroupCreation(
     operationId: "fifty-member-create",
     name: "Different synthetic group name",
   });
-  expect(conflict.status).toBe(409);
   const conflicting = parseResponse(CreateGroupResult, await conflict.json());
+  expect(conflict.status).toBe(409);
   expect(
     !(conflicting instanceof type.errors) &&
       conflicting.kind === "operation_conflict",
@@ -59,17 +59,18 @@ export async function exerciseGroupRoles(
     { role: "admin" },
     "PATCH",
   );
+  await denied.arrayBuffer();
   expect(denied.status).toBe(403);
   const promoted = await requests[0]!(
     `${base}/members/${users[1]!.userId}`,
     { role: "admin" },
     "PATCH",
   );
-  expect(promoted.status).toBe(200);
   const promotion = parseResponse(
     MembershipChangeResult,
     await promoted.json(),
   );
+  expect(promoted.status).toBe(200);
   expect(
     !(promotion instanceof type.errors) && promotion.kind === "changed",
   ).toBe(true);
@@ -81,8 +82,11 @@ export async function exerciseGroupRoles(
     {},
     "DELETE",
   );
+  await protectedOwner.arrayBuffer();
   expect(protectedOwner.status).toBe(403);
-  expect((await requests[0]!(`${base}/leave`, {})).status).toBe(403);
+  const ownerLeave = await requests[0]!(`${base}/leave`, {});
+  await ownerLeave.arrayBuffer();
+  expect(ownerLeave.status).toBe(403);
 }
 
 export async function exerciseGroupMembership(
@@ -97,18 +101,20 @@ export async function exerciseGroupMembership(
     {},
     "DELETE",
   );
-  expect(removed.status).toBe(200);
   const removal = parseResponse(MembershipChangeResult, await removed.json());
+  expect(removed.status).toBe(200);
   expect(!(removal instanceof type.errors) && removal.kind === "changed").toBe(
     true,
   );
   if (removal instanceof type.errors || removal.kind !== "changed")
     throw new Error("Invalid member removal response");
   expect(removal.accessEpoch).toBe(beforeEpoch + 1);
-  expect((await requests[2]!(`${base}/selection`)).status).toBe(403);
+  const denied = await requests[2]!(`${base}/selection`);
+  await denied.arrayBuffer();
+  expect(denied.status).toBe(403);
   const left = await requests[3]!(`${base}/leave`, {});
-  expect(left.status).toBe(200);
   const leaving = parseResponse(MembershipChangeResult, await left.json());
+  expect(left.status).toBe(200);
   expect(!(leaving instanceof type.errors) && leaving.kind === "changed").toBe(
     true,
   );
@@ -119,8 +125,8 @@ export async function exerciseGroupMembership(
     email: users[2]!.email,
     role: "member",
   });
-  expect(response.status).toBe(201);
   const invitation = parseResponse(InviteMemberResult, await response.json());
+  expect(response.status).toBe(201);
   if (invitation instanceof type.errors || invitation.kind !== "invited")
     throw new Error("Invalid membership invitation response");
   const revoked = await requests[0]!(
@@ -128,16 +134,16 @@ export async function exerciseGroupMembership(
     {},
     "DELETE",
   );
-  expect(revoked.status).toBe(200);
   const revocation = parseResponse(RevokeInviteResult, await revoked.json());
+  expect(revoked.status).toBe(200);
   expect(
     !(revocation instanceof type.errors) && revocation.kind === "revoked",
   ).toBe(true);
   const rejected = await requests[2]!("/v2/groups/join", {
     token: invitation.token,
   });
-  expect(rejected.status).toBe(403);
   const joining = parseResponse(JoinGroupResult, await rejected.json());
+  expect(rejected.status).toBe(403);
   expect(
     !(joining instanceof type.errors) && joining.kind === "invalid_invitation",
   ).toBe(true);

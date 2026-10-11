@@ -345,6 +345,7 @@ test("unassignment atomically deletes only exact group, owner, chat dependencies
 test("stale CAS retries reauthorize without removing assignments or cache after membership revocation", async () => {
   const db = await fixture();
   try {
+    const initialDb = db.control.db;
     await db.queries.assignChat("owner-1", "group-1", chatKey(1), signal);
     await seedCache(db.control);
     let revoke = true;
@@ -380,17 +381,14 @@ test("stale CAS retries reauthorize without removing assignments or cache after 
       ),
     ).toEqual({ kind: "not_authorized" });
     expect(
-      (
-        await db.control.db
-          .selectFrom("group_assignments")
-          .selectAll()
-          .execute()
-      ).length,
+      (await initialDb.selectFrom("group_assignments").selectAll().execute())
+        .length,
     ).toBe(1);
     expect(
-      (await db.control.db.selectFrom("suggestion_cache").selectAll().execute())
+      (await initialDb.selectFrom("suggestion_cache").selectAll().execute())
         .length,
     ).toBe(5);
+    expect(db.control.db).toBe(initialDb);
     expect(db.lines.some((line) => line.includes('"code":"conflict"'))).toBe(
       true,
     );

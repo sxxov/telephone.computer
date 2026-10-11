@@ -1,0 +1,315 @@
+import type { Client } from "@libsql/client";
+import type { Clock } from "@server/common/platform/clock";
+import { AppError, errorFields } from "@server/common/platform/errors";
+import type { createLogger } from "@server/common/platform/logger";
+import { writeWithRecovery } from "@server/common/platform/sqlite";
+import type { Kysely } from "kysely";
+import { openTenantClient } from "./client";
+import { migrateTenantDb, type TenantMigration } from "./migrate";
+import type { TenantAccess, TenantDbProvider } from "./provider";
+import type { TenantSchema } from "./schema";
+
+type PoolLimits = {
+  capacity: number;
+  renewBeforeMs: number;
+  busyTimeoutMs: number;
+};
+type SchemaRange = { oldestSchema: number; readerVersion: number };
+type TenantWork<T> = (db: Kysely<TenantSchema>, client: Client) => Promise<T>;
+type PoolResult<T> =
+  { kind: "ready"; value: T } | { kind: "schema_unsupported" };
+type WriteRetryOptions = Omit<
+  Parameters<typeof writeWithRecovery>[1],
+  "recover" | "signal"
+>;
+
+class TenantPool {
+  readonly #provider: r<TenantDbProvider>;
+  readonly #clock: r<Clock>;
+  readonly #limits: r<PoolLimits>;
+  readonly #range: r<SchemaRange>;
+  readonly #migrations: r<readonly TenantMigration[]>;
+  readonly #logger: r<ReturnType<typeof createLogger>>;
+  readonly #cache = new Map<string, number>();
+  readonly #clients = new Map<
+    number,
+    Awaited<ReturnType<typeof openTenantClient>>
+  >();
+  readonly #pending = new Map<string, Promise<number>>();
+  readonly #opening = new Set<Promise<number>>();
+  readonly #closing = new Map<number, Promise<void>>();
+  #nextId = 0;
+  #closed = false;
+  #shutdown: Promise<void> | undefined;
+  #closeError: AppError | undefined;
+
+  constructor(
+    provider: r<TenantDbProvider>,
+    clock: r<Clock>,
+    limits: r<PoolLimits>,
+    range: r<SchemaRange>,
+    migrations: r<readonly TenantMigration[]>,
+    logger: r<ReturnType<typeof createLogger>>,
+  ) {
+    this.#provider = provider;
+    this.#clock = clock;
+    this.#limits = limits;
+    this.#range = range;
+    this.#migrations = migrations;
+    this.#logger = logger;
+  }
+
+  async #open(tenantId: string, access: TenantAccess): Promise<number> {
+    const connection = await this.#provider.resolve(tenantId, access);
+    if (this.#closed) throw new AppError("tenant_pool_closed", {});
+    if (connection.expiresAt <= this.#clock.now())
+      throw new AppError("tenant_token_expired", {});
+    const tenant = await openTenantClient(
+      connection,
+      access,
+      this.#limits.busyTimeoutMs,
+      this.#logger,
+    );
+    if (this.#closed) {
+      try {
+        await tenant.close();
+      } catch (error) {
+        this.#closeError ??= new AppError("tenant_db_close_failed", {
+          cause: error,
+        });
+        this.#logger.error("tenant.close_failed", errorFields(error));
+        throw error;
+      }
+      throw new AppError("tenant_pool_closed", {});
+    }
+    const id = this.#nextId++;
+    this.#clients.set(id, tenant);
+    try {
+      this.#logger.info("tenant.client_opened", { tenantId, kind: access });
+    } catch (error) {
+      this.#retire(id);
+      throw error;
+    }
+    return id;
+  }
+
+  #startOpen(tenantId: string, access: TenantAccess): Promise<number> {
+    if (this.#closed) throw new AppError("tenant_pool_closed", {});
+    const opening = this.#open(tenantId, access);
+    this.#opening.add(opening);
+    // Observe both outcomes immediately; shutdown also waits for every pending open.
+    void opening.then(
+      () => this.#opening.delete(opening),
+      () => this.#opening.delete(opening),
+    );
+    return opening;
+  }
+
+  #retire(id: number): void {
+    if (this.#closing.has(id)) return;
+    for (const [key, cachedId] of this.#cache) {
+      if (cachedId === id) this.#cache.delete(key);
+    }
+    const tenant = this.#clients.get(id);
+    if (tenant === undefined) return;
+    const closing = tenant
+      .close()
+      .catch((error: unknown) => {
+        this.#closeError ??= new AppError("tenant_db_close_failed", {
+          cause: error,
+        });
+        this.#logger.error("tenant.close_failed", errorFields(error));
+      })
+      .finally(() => {
+        this.#clients.delete(id);
+        this.#closing.delete(id);
+      });
+    this.#closing.set(id, closing);
+  }
+
+  #invalidate(tenantId: string): void {
+    for (const access of ["read", "write"] as const) {
+      const id = this.#cache.get(`${access}:${tenantId}`);
+      if (id !== undefined) this.#retire(id);
+    }
+  }
+
+  #trim(): void {
+    while (this.#cache.size > this.#limits.capacity) {
+      const oldest = this.#cache.values().next().value;
+      if (oldest !== undefined) this.#retire(oldest);
+    }
+  }
+
+  async #acquire(
+    tenantId: string,
+    access: TenantAccess,
+    signal: AbortSignal,
+  ): Promise<number> {
+    signal.throwIfAborted();
+    if (this.#closed) throw new AppError("tenant_pool_closed", {});
+    const key = `${access}:${tenantId}`;
+    let id = this.#cache.get(key);
+    if (id !== undefined) {
+      const tenant = this.#clients.get(id);
+      if (
+        tenant !== undefined &&
+        this.#clock.now() < tenant.expiresAt - this.#limits.renewBeforeMs
+      ) {
+        this.#cache.delete(key);
+        this.#cache.set(key, id);
+        if (tenant.pin()) return id;
+      }
+      this.#retire(id);
+      id = undefined;
+    }
+    let pending = this.#pending.get(key);
+    if (pending === undefined) {
+      pending = this.#startOpen(tenantId, access);
+      this.#pending.set(key, pending);
+    }
+    try {
+      id = await pending;
+    } finally {
+      if (this.#pending.get(key) === pending) this.#pending.delete(key);
+    }
+    const tenant = this.#clients.get(id);
+    if (this.#closed || signal.aborted) {
+      this.#retire(id);
+      signal.throwIfAborted();
+      throw new AppError("tenant_pool_closed", {});
+    }
+    if (tenant === undefined || !tenant.pin())
+      return this.#acquire(tenantId, access, signal);
+    this.#cache.delete(key);
+    this.#cache.set(key, id);
+    this.#trim();
+    return id;
+  }
+
+  async #use<T>(
+    id: number,
+    signal: AbortSignal,
+    work: r<TenantWork<T>>,
+  ): Promise<PoolResult<T>> {
+    const tenant = this.#clients.get(id);
+    if (tenant === undefined) throw new AppError("tenant_client_missing", {});
+    try {
+      const admitted = await tenant.admitted(this.#range);
+      signal.throwIfAborted();
+      if (!admitted) {
+        this.#retire(id);
+        this.#logger.warn("tenant.schema_unsupported", {});
+        return { kind: "schema_unsupported" };
+      }
+      return { kind: "ready", value: await work(tenant.db, tenant.client) };
+    } catch (error) {
+      this.#retire(id);
+      throw error;
+    } finally {
+      tenant.release();
+    }
+  }
+
+  async read<T>(
+    tenantId: string,
+    signal: AbortSignal,
+    work: r<TenantWork<T>>,
+  ): Promise<PoolResult<T>> {
+    return this.#use(
+      await this.#acquire(tenantId, "read", signal),
+      signal,
+      work,
+    );
+  }
+
+  write<T>(
+    tenantId: string,
+    signal: AbortSignal,
+    work: r<TenantWork<T>>,
+    options: r<WriteRetryOptions> = {},
+  ): Promise<PoolResult<T>> {
+    let attemptId: number | undefined;
+    return writeWithRecovery(
+      async () => {
+        attemptId = await this.#acquire(tenantId, "write", signal);
+        return this.#use(attemptId, signal, work);
+      },
+      {
+        ...options,
+        signal,
+        logger: options.logger ?? this.#logger,
+        recover: async () => {
+          if (attemptId !== undefined && this.#clients.get(attemptId)?.file)
+            this.#retire(attemptId);
+        },
+      },
+    );
+  }
+
+  async migrate(tenantId: string, targetVersion: number, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (this.#closed) throw new AppError("tenant_pool_closed", {});
+    return writeWithRecovery(
+      async () => {
+        // Bootstrap clients never enter the admitted read/write cache.
+        const id = await this.#startOpen(tenantId, "write");
+        const tenant = this.#clients.get(id);
+        if (tenant === undefined || !tenant.pin())
+          throw new AppError("tenant_client_missing", {});
+        try {
+          signal.throwIfAborted();
+          const result = await migrateTenantDb(
+            tenant.client,
+            this.#migrations,
+            targetVersion,
+            this.#clock.now(),
+          );
+          this.#invalidate(tenantId);
+          return result;
+        } finally {
+          tenant.release();
+          this.#retire(id);
+        }
+      },
+      { signal, logger: this.#logger, recover: async () => undefined },
+    );
+  }
+
+  close(): Promise<void> {
+    this.#closed = true;
+    this.#shutdown ??= this.#drain();
+    return this.#shutdown;
+  }
+
+  async #drain(): Promise<void> {
+    await Promise.allSettled(this.#opening);
+    for (const id of this.#clients.keys()) this.#retire(id);
+    await Promise.all(this.#closing.values());
+    if (this.#closeError !== undefined) throw this.#closeError;
+  }
+}
+
+export function createTenantPool(
+  provider: r<TenantDbProvider>,
+  clock: r<Clock>,
+  limits: r<PoolLimits>,
+  range: r<SchemaRange>,
+  migrations: r<readonly TenantMigration[]>,
+  logger: r<ReturnType<typeof createLogger>>,
+) {
+  if (!Number.isSafeInteger(limits.capacity) || limits.capacity < 1)
+    throw new RangeError("Pool capacity must be positive");
+  for (const ms of [limits.renewBeforeMs, limits.busyTimeoutMs]) {
+    if (!Number.isSafeInteger(ms) || ms < 0)
+      throw new RangeError("Pool durations must be nonnegative safe integers");
+  }
+  if (
+    !Number.isSafeInteger(range.oldestSchema) ||
+    !Number.isSafeInteger(range.readerVersion) ||
+    range.oldestSchema < 1 ||
+    range.readerVersion < range.oldestSchema
+  )
+    throw new RangeError("Invalid supported schema range");
+  return new TenantPool(provider, clock, limits, range, migrations, logger);
+}

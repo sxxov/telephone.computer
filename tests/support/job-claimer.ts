@@ -36,6 +36,8 @@ try {
           retryBaseMs: 5,
           retryMaxMs: 100,
           claimOffsetMax: 8,
+          enqueueBatchSize: 100,
+          migrationConcurrency: 8,
         },
         random: createSeededJobRandom(
           Number(options.owner.split("-").at(-1)) + 1,

@@ -1,19 +1,21 @@
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
+import { GroupCallerEvent, GroupCallerResult } from "./groups-caller-events";
 
-const Result = type({
-  chatKey: "string",
-  assigned: "boolean",
-  accessEpoch: "number.integer >= 0",
+const CorrelatedEvent = type({
+  event: "string",
+  "errorClass?": "string",
+  "code?": "string",
+  "requestId?": "string",
+  "attempt?": "number",
 });
-const Event = type({ event: "'ready'" })
-  .or({ event: "'done'", results: Result.array() })
-  .or({ event: "'failed'" });
 
 function launchGroupCaller() {
   const ready = Promise.withResolvers<void>();
   let done:
-    | ReturnType<typeof Promise.withResolvers<(typeof Result.infer)[]>>
+    | ReturnType<
+        typeof Promise.withResolvers<(typeof GroupCallerResult.infer)[]>
+      >
     | undefined;
   let failed = false;
   const child = Bun.spawn(
@@ -29,9 +31,13 @@ function launchGroupCaller() {
       stdout: "pipe",
       stderr: "pipe",
       ipc(message: unknown) {
-        const event = Event(message);
+        const event = GroupCallerEvent(message);
         if (event instanceof type.errors || event.event === "failed") {
-          const error = new Error("Group HTTP caller failed");
+          const error = new Error(
+            event instanceof type.errors
+              ? "Invalid group HTTP caller event"
+              : `Group HTTP caller failed: ${JSON.stringify(event)}`,
+          );
           ready.reject(error);
           failed = true;
           done?.reject(error);
@@ -44,9 +50,11 @@ function launchGroupCaller() {
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
   ]);
-  void child.exited.then(() => {
+  void Promise.all([child.exited, output]).then(([code, streams]) => {
     failed = true;
-    const error = new Error("Group HTTP caller exited before completion");
+    const error = new Error(
+      `Group HTTP caller exited (${code}): ${streams.join("\n")}`,
+    );
     ready.reject(error);
     done?.reject(error);
   });
@@ -56,7 +64,7 @@ function launchGroupCaller() {
     start: () => {
       if (failed)
         return Promise.reject(new Error("Group HTTP caller is unavailable"));
-      done = Promise.withResolvers<(typeof Result.infer)[]>();
+      done = Promise.withResolvers<(typeof GroupCallerResult.infer)[]>();
       child.send({ kind: "start" });
       return done.promise;
     },
@@ -65,7 +73,9 @@ function launchGroupCaller() {
       const code = await child.exited;
       const streams = await output;
       if (code !== 0 || streams.some((stream) => stream.length !== 0))
-        throw new Error("Group HTTP caller exited unsuccessfully");
+        throw new Error(
+          `Group HTTP caller exited (${code}): ${streams.join("\n")}`,
+        );
     },
     stop: async () => {
       if (child.exitCode === null) child.kill("SIGKILL");
@@ -82,6 +92,7 @@ export async function runGroupCallers(
     groupId: string;
     chats: string[];
   }>,
+  lines: readonly string[],
 ) {
   const callers = Array.from({ length: 5 }, () => launchGroupCaller());
   try {
@@ -96,6 +107,28 @@ export async function runGroupCallers(
     const durationMs = performance.now() - started;
     await Promise.all(callers.map((caller) => caller.close()));
     return { results, durationMs };
+  } catch (error) {
+    for (const line of lines) {
+      const event = CorrelatedEvent.assert(JSON.parse(line));
+      if (
+        ![
+          "http.unhandled_error",
+          "sqlite.write_retry",
+          "auth.library",
+        ].includes(event.event)
+      )
+        continue;
+      process.stderr.write(
+        `${JSON.stringify({
+          event: event.event,
+          errorClass: event.errorClass,
+          code: event.code,
+          requestId: event.requestId,
+          attempt: event.attempt,
+        })}\n`,
+      );
+    }
+    throw error;
   } finally {
     await Promise.all(callers.map((caller) => caller.stop()));
   }

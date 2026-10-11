@@ -82,13 +82,16 @@ test("a fifty-member paid group orders two hundred concurrent HTTP assignment wr
       chatKey: api.chats[0]!,
       accessEpoch: 51,
     });
-    const accepted = await runGroupCallers({
-      origin: api.origin,
-      email: api.users[0]!.email,
-      password: GROUP_PASSWORD,
-      groupId,
-      chats: api.chats,
-    });
+    const accepted = await runGroupCallers(
+      {
+        origin: api.origin,
+        email: api.users[0]!.email,
+        password: GROUP_PASSWORD,
+        groupId,
+        chats: api.chats,
+      },
+      api.lines,
+    );
     expect(accepted.results).toHaveLength(200);
     const finalWrites = new Map<
       string,
@@ -104,8 +107,8 @@ test("a fifty-member paid group orders two hundred concurrent HTTP assignment wr
     const response = await api.requests[0]!(
       `/v2/groups/${groupId}/selection?limit=100`,
     );
-    expect(response.status).toBe(200);
     const selection = parseResponse(ReadSelectionResult, await response.json());
+    expect(response.status).toBe(200);
     if (selection instanceof type.errors || selection.kind !== "selection")
       throw new Error("Invalid final selection");
     expect(selection.next).toBeNull();

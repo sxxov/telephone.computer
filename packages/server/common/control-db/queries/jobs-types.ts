@@ -31,12 +31,17 @@ export type EnqueueInput = {
 export type EnqueueResult =
   | { kind: "enqueued" | "duplicate"; jobId: string }
   | { kind: "capacity_exhausted" };
+export type EnqueueManyInput = {
+  jobs: readonly EnqueueInput["job"][];
+  maxQueuedJobs: number;
+};
 export type ClaimInput = {
   kinds: readonly JobKind[];
   owner: string;
   now: number;
   leaseMs: number;
   offset: number;
+  migrationConcurrency: number;
 };
 export type ClaimByIdInput = {
   jobId: string;

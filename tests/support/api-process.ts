@@ -18,6 +18,7 @@ export function spawnApi(entrypoint: string, controlDbUrl: string) {
       MIN_APP_VERSION: "1.2.3",
       SHUTDOWN_GRACE_MS: "2000",
       CONTROL_DB_URL: controlDbUrl,
+      TENANT_DB_FILE_ROOT: fileURLToPath(new URL("./tenants/", controlDbUrl)),
     },
     stdin: "pipe",
     stdout: "pipe",

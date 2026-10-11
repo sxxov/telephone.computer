@@ -40,7 +40,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
-| P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | todo    |         |
+| P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | doing   |         |
 | P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | todo    |         |
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | todo    |         |
@@ -919,7 +919,7 @@ Steps:
 3. **`TenantPool`:**
    - an LRU of clients keyed by (tenant, access), 256 by default
    - renews the token 60 seconds before `expiresAt`
-   - checks `min_supported ≤ schema_version ≤ current` once per (database, version) when a client opens, otherwise returning `{ kind: "schema_unsupported" }`
+   - checks the §5.3 compatibility rule once per (database, version) when a client opens, otherwise returning `{ kind: "schema_unsupported" }`
    - closes evicted clients
    - writes go through `platform/sqlite` with the same file-client recovery as P1-02
 4. **Fleet migrator:**

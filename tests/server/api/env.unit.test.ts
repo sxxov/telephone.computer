@@ -10,6 +10,7 @@ const required = {
   MIN_APP_VERSION: "1.2.3",
   SHUTDOWN_GRACE_MS: "1000",
   CONTROL_DB_URL: "file:api-test.sqlite",
+  TENANT_DB_FILE_ROOT: "tenant-test-root",
 };
 
 describe("API environment", () => {
@@ -24,6 +25,7 @@ describe("API environment", () => {
       BODY_LIMIT_BYTES: 1024 * 1024,
       SHUTDOWN_GRACE_MS: 1000,
       CONTROL_DB_URL: "file:api-test.sqlite",
+      TENANT_DB_FILE_ROOT: "tenant-test-root",
     });
   });
 
@@ -46,6 +48,7 @@ describe("API environment", () => {
       BODY_LIMIT_BYTES: 32,
       SHUTDOWN_GRACE_MS: 1000,
       CONTROL_DB_URL: "file:api-test.sqlite",
+      TENANT_DB_FILE_ROOT: "tenant-test-root",
     });
   });
 
@@ -83,6 +86,7 @@ describe("API environment", () => {
     "MIN_APP_VERSION",
     "SHUTDOWN_GRACE_MS",
     "CONTROL_DB_URL",
+    "TENANT_DB_FILE_ROOT",
     "AUTH_BASE_URL",
     "AUTH_SECRET",
     "SMTP_HOST",

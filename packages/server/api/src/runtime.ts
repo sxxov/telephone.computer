@@ -2,17 +2,28 @@ import {
   openControlDb,
   type ControlDb,
 } from "@server/common/control-db/client";
+import { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
+import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
+import {
+  TENANT_POOL_CAPACITY,
+  TENANT_TOKEN_RENEW_BEFORE_MS,
+  TENANT_DB_BUSY_TIMEOUT_MS,
+} from "@server/common/tenant-db/limits";
+import type { TenantMigration } from "@server/common/tenant-db/migrate";
+import { createTenantPool } from "@server/common/tenant-db/pool";
+import type { TenantDbProvider } from "@server/common/tenant-db/provider";
 import { sql } from "kysely";
 import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
-import { createControlAuth, type ControlAuth } from "./auth/auth";
+import { createControlAuth } from "./auth/auth";
 import type { Env } from "./env";
 import { createSendEmailHandler } from "./jobs/send-email";
+import { createMigrateTenantHandler } from "./jobs/migrate-tenant";
 import type { MailSender } from "./mail/smtp";
 import { GROUP_INVITATION_TTL_MS } from "./limits";
 import { createGroupsRoutes } from "./routes/groups";
@@ -22,6 +33,10 @@ import {
   type ControlRuntimePolicy,
 } from "./schedulers/control-runtime";
 import type { startJobTicks } from "./schedulers/ticks";
+import {
+  startFleetMigrator,
+  type FleetMigrationPolicy,
+} from "./schedulers/fleet-migrator";
 import type { startServers } from "./server";
 
 class ApiRuntime {
@@ -60,9 +75,27 @@ function createAuthenticatedApp(
   logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
   db: ControlDb,
-  auth: Readonly<ControlAuth>,
   clock: Clock,
+  jobs: r<Pick<ReturnType<typeof createJobLifecycle>, "enqueue">>,
 ) {
+  const auth = createControlAuth(
+    db,
+    { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
+    async (email, signal) => {
+      const result = await jobs.enqueue(
+        {
+          kind: "send_email",
+          idempotencyKey: uuidv7(),
+          priority: 0,
+          payload: email,
+        },
+        signal,
+      );
+      if (result.kind === "capacity_exhausted")
+        throw new AppError("email_queue_full", {});
+    },
+    logger,
+  );
   const app = createApp({
     env,
     logger,
@@ -90,6 +123,95 @@ function createAuthenticatedApp(
   return app;
 }
 
+type ApiJobOptions = {
+  logger: ReturnType<typeof createLogger>;
+  sendMail: MailSender;
+  startTicks: typeof startJobTicks;
+  policy: ControlRuntimePolicy;
+  provider: TenantDbProvider;
+  migrations: readonly TenantMigration[];
+  range: { oldestSchema: number; readerVersion: number };
+  fleetPolicy: FleetMigrationPolicy;
+};
+const tenantPoolLimits = {
+  capacity: TENANT_POOL_CAPACITY,
+  renewBeforeMs: TENANT_TOKEN_RENEW_BEFORE_MS,
+  busyTimeoutMs: TENANT_DB_BUSY_TIMEOUT_MS,
+};
+
+async function startApiJobs(
+  db: ControlDb,
+  clock: Clock,
+  registry: ReturnType<typeof createRegistry>,
+  options: r<ApiJobOptions>,
+) {
+  const control = createControlRuntime(
+    db,
+    clock,
+    options.startTicks,
+    options.policy,
+    options.logger,
+    registry,
+    options.fleetPolicy,
+  );
+  const pool = createTenantPool(
+    options.provider,
+    clock,
+    tenantPoolLimits,
+    options.range,
+    options.migrations,
+    options.logger,
+  );
+  let fleet: ReturnType<typeof startFleetMigrator> | undefined;
+  async function stop() {
+    try {
+      await fleet?.stop();
+    } finally {
+      try {
+        await control.stop();
+      } finally {
+        await pool.close();
+      }
+    }
+  }
+  try {
+    const queries = createTenantFleetQueries(
+      db,
+      clock,
+      options.fleetPolicy.canaryPercent,
+    );
+    const migrateTenant = createMigrateTenantHandler(
+      pool.migrate.bind(pool),
+      queries,
+      clock,
+      options.logger,
+    );
+    const running = control.start(
+      new Map([
+        ["send_email", createSendEmailHandler(options.sendMail)],
+        ["migrate_tenant", migrateTenant],
+      ]),
+    );
+    fleet = startFleetMigrator(
+      queries,
+      control.jobs,
+      options.range.readerVersion,
+      options.fleetPolicy,
+      running.ticks,
+      running.signal,
+      options.logger,
+    );
+    return { jobs: control.jobs, stop };
+  } catch (error) {
+    try {
+      await stop();
+    } catch (closeError) {
+      options.logger.error("api.shutdown_failed", errorFields(closeError));
+    }
+    throw error;
+  }
+}
+
 export async function startApi(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -97,54 +219,48 @@ export async function startApi(
   clock: Clock,
   startTicks: r<typeof startJobTicks>,
   listen: r<typeof startServers>,
+  openControl: r<typeof openControlDb>,
   policy: r<ControlRuntimePolicy>,
+  provider: r<TenantDbProvider>,
+  migrations: r<readonly TenantMigration[]>,
+  range: r<{ oldestSchema: number; readerVersion: number }>,
+  fleetPolicy: r<FleetMigrationPolicy>,
 ) {
-  const db = await openControlDb({
+  const db = await openControl({
     url: env.CONTROL_DB_URL,
     ...(env.CONTROL_DB_AUTH_TOKEN === undefined
       ? {}
       : { authToken: env.CONTROL_DB_AUTH_TOKEN }),
     logger,
   });
-  let control: ReturnType<typeof createControlRuntime> | undefined;
+  let running: Awaited<ReturnType<typeof startApiJobs>> | undefined;
   try {
     const registry = createRegistry();
-    control = createControlRuntime(
-      db,
-      clock,
+    running = await startApiJobs(db, clock, registry, {
+      logger,
+      sendMail,
       startTicks,
       policy,
+      provider,
+      migrations,
+      range,
+      fleetPolicy,
+    });
+    const app = createAuthenticatedApp(
+      env,
       logger,
       registry,
+      db,
+      clock,
+      running.jobs,
     );
-    const jobs = control.jobs;
-    const auth = createControlAuth(
-      db.db,
-      { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
-      async (email, signal) => {
-        const result = await jobs.enqueue(
-          {
-            kind: "send_email",
-            idempotencyKey: uuidv7(),
-            priority: 0,
-            payload: email,
-          },
-          signal,
-        );
-        if (result.kind === "capacity_exhausted")
-          throw new AppError("email_queue_full", {});
-      },
-      logger,
-    );
-    const app = createAuthenticatedApp(env, logger, registry, db, auth, clock);
-    control.start(new Map([["send_email", createSendEmailHandler(sendMail)]]));
     const servers = listen(app, env);
-    return new ApiRuntime(db, control.stop.bind(control), servers.shutdown);
+    return new ApiRuntime(db, running.stop, servers.shutdown);
   } catch (error) {
-    const results = await Promise.allSettled([control?.stop()]);
-    for (const result of results) {
-      if (result.status === "rejected")
-        logger.error("api.shutdown_failed", errorFields(result.reason));
+    try {
+      await running?.stop();
+    } catch (closeError) {
+      logger.error("api.shutdown_failed", errorFields(closeError));
     }
     try {
       await db.close();

@@ -158,6 +158,8 @@ test("a durable email enqueue failure surfaces before a successful auth acknowle
           retryBaseMs: 10,
           retryMaxMs: 100,
           claimOffsetMax: 0,
+          enqueueBatchSize: 100,
+          migrationConcurrency: 8,
         },
         random: () => 0.5,
       },

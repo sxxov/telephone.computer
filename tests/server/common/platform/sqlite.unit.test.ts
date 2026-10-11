@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createLogger } from "@server/common/platform/logger";
+import { AppError } from "@server/common/platform/errors";
 import { isBusy, writeWithRecovery } from "@server/common/platform/sqlite";
 
 test("isBusy recognizes structural SQLite and MVCC contention", () => {
@@ -81,6 +82,47 @@ test("writeWithRecovery recovers before the retried write and logs safe metadata
     },
   ]);
   expect(lines.join("")).not.toContain("private");
+});
+
+test("logical CAS conflicts retry without recovering live handles", async () => {
+  const lines: string[] = [];
+  const logger = createLogger({
+    service: "test",
+    strict: true,
+    sink: (line) => {
+      lines.push(line);
+    },
+  });
+  let attempts = 0;
+  let recoveries = 0;
+  const value = await writeWithRecovery(
+    async () => {
+      if (++attempts === 1) throw new AppError("conflict", {});
+      return "committed";
+    },
+    {
+      signal: new AbortController().signal,
+      recover: async () => {
+        recoveries++;
+      },
+      logger,
+      attempts: 2,
+      random: () => 0,
+      sleep: async () => {},
+    },
+  );
+  expect(value).toBe("committed");
+  expect(attempts).toBe(2);
+  expect(recoveries).toBe(0);
+  expect(lines.map((line) => JSON.parse(line))).toEqual([
+    {
+      level: "warn",
+      service: "test",
+      event: "sqlite.write_retry",
+      attempt: 2,
+      code: "conflict",
+    },
+  ]);
 });
 
 test("writeWithRecovery forwards default bounded full-jitter policy", async () => {

@@ -57,8 +57,8 @@ export async function exerciseSelectAll(
     { mode: "all", expectedAccessEpoch: initial.accessEpoch },
     "PATCH",
   );
-  expect(response.status).toBe(200);
   const changed = parseResponse(AssignmentChangeResult, await response.json());
+  expect(response.status).toBe(200);
   if (changed instanceof type.errors || changed.kind !== "changed")
     throw new Error("Select All was not acknowledged");
   await exerciseSelectionPagination(request, base);
@@ -91,6 +91,7 @@ export async function exerciseExplicitSelection(
     {},
     "DELETE",
   );
+  await deselected.arrayBuffer();
   expect(deselected.status).toBe(200);
   const explicit = parseResponse(
     ReadSelectionResult,
@@ -112,15 +113,13 @@ export async function exerciseExplicitSelection(
       later.kind === "selection" &&
       !later.items.some((item) => item.chatKey === laterKey),
   ).toBe(true);
-  expect(
-    (
-      await request(
-        base,
-        { mode: "all", expectedAccessEpoch: originalEpoch },
-        "PATCH",
-      )
-    ).status,
-  ).toBe(409);
+  const conflict = await request(
+    base,
+    { mode: "all", expectedAccessEpoch: originalEpoch },
+    "PATCH",
+  );
+  await conflict.arrayBuffer();
+  expect(conflict.status).toBe(409);
 }
 
 export async function exerciseGroupBoundaries(
@@ -135,39 +134,37 @@ export async function exerciseGroupBoundaries(
     `?after=${"a".repeat(64)}`,
   ]) {
     const response = await request(`${base}${query}`);
-    expect(response.status).toBe(400);
     const invalid = parseResponse(InvalidGroupRequest, await response.json());
+    expect(response.status).toBe(400);
     expect(
       !(invalid instanceof type.errors) && invalid.kind === "invalid_request",
     ).toBe(true);
   }
-  expect(
-    (
-      await request(
-        base,
-        { mode: "all", expectedAccessEpoch: 0, extra: true },
-        "PATCH",
-      )
-    ).status,
-  ).toBe(400);
+  const extra = await request(
+    base,
+    { mode: "all", expectedAccessEpoch: 0, extra: true },
+    "PATCH",
+  );
+  await extra.arrayBuffer();
+  expect(extra.status).toBe(400);
   const deniedId = "caller group@denied";
   const denied = await request(
     `/v2/groups/${encodeURIComponent(deniedId)}/selection`,
   );
-  expect(denied.status).toBe(403);
   const deniedResult = parseResponse(ReadSelectionResult, await denied.json());
+  expect(denied.status).toBe(403);
   expect(
     !(deniedResult instanceof type.errors) &&
       deniedResult.kind === "not_authorized",
   ).toBe(true);
   const validLongId = "x".repeat(129);
-  expect((await request(`/v2/groups/${validLongId}/selection`)).status).toBe(
-    403,
-  );
+  const longId = await request(`/v2/groups/${validLongId}/selection`);
+  await longId.arrayBuffer();
+  expect(longId.status).toBe(403);
   const malformedId = "x".repeat(MAX_OPAQUE_ID_LENGTH + 1);
   const malformed = await request(`/v2/groups/${malformedId}/selection`);
-  expect(malformed.status).toBe(400);
   const invalid = parseResponse(InvalidGroupRequest, await malformed.json());
+  expect(malformed.status).toBe(400);
   expect(
     !(invalid instanceof type.errors) && invalid.kind === "invalid_request",
   ).toBe(true);

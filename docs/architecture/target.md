@@ -98,6 +98,7 @@ Use these names in code. A new domain term needs a row here first.
 | Name | Meaning | Legacy name(s) it replaces |
 | --- | --- | --- |
 | job | one durable, content-free unit of work in `control-db.jobs` | reservation, saga, continuation |
+| tenant migration claim guard | one shared control-DB row written with a migration claim so replicas enforce the same global lease limit | — |
 | worker job | a job whose worker receives raw content (`window`, `history`, `source_change`, `suggest`, `refine`); it runs alone on its own Fly Machine, recreated before every job (C103) | ingest reservation |
 | control job | a content-free job that runs inside the API replicas (`send_email`, `provision_tenant`, `migrate_tenant`, `apply_outbox`, `source_delete`, `embed_backfill`) | saga step |
 | lease generation | the per-job counter bumped by each claim; heartbeat, checkpoint, complete and fail carry it | — |

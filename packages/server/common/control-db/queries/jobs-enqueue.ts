@@ -1,0 +1,59 @@
+import { sql } from "kysely";
+import type { ControlDb } from "../client";
+import type { EnqueueManyInput, EnqueueResult } from "./jobs-types";
+
+export async function enqueueJobs(
+  control: ControlDb,
+  input: r<EnqueueManyInput>,
+): Promise<readonly EnqueueResult[]> {
+  if (input.jobs.length === 0) return [];
+  const values = input.jobs.map(
+    (job, ordinal) => sql`(
+    ${job.id}, ${job.kind}, ${job.tenant_id}, ${job.chat_key}, ${job.group_id},
+    ${job.idempotency_key}, ${job.priority}, ${job.max_attempts}, ${job.run_after},
+    ${job.payload}, ${job.created_at}, ${job.updated_at}, ${ordinal})`,
+  );
+  const insert = sql`WITH incoming (
+    id, kind, tenant_id, chat_key, group_id, idempotency_key, priority,
+    max_attempts, run_after, payload, created_at, updated_at, ordinal
+  ) AS (VALUES ${sql.join(values)}), candidates AS (
+    SELECT *, row_number() OVER (PARTITION BY idempotency_key ORDER BY ordinal) AS rank FROM incoming
+  )
+  INSERT INTO jobs (
+    id, kind, tenant_id, chat_key, group_id, idempotency_key, priority,
+    max_attempts, run_after, payload, created_at, updated_at
+  ) SELECT id, kind, tenant_id, chat_key, group_id, idempotency_key, priority,
+    max_attempts, run_after, payload, created_at, updated_at FROM candidates
+  WHERE rank = 1 AND NOT EXISTS (
+    SELECT 1 FROM jobs WHERE jobs.idempotency_key = candidates.idempotency_key
+      AND jobs.state NOT IN ('failed_final', 'cancelled')
+  ) ORDER BY ordinal LIMIT max(0, ${input.maxQueuedJobs} - (SELECT COUNT(*) FROM jobs WHERE state = 'queued'))
+  ON CONFLICT (idempotency_key) WHERE state NOT IN ('failed_final', 'cancelled')
+  DO NOTHING RETURNING id`;
+  const read = control.db
+    .selectFrom("jobs")
+    .select(["id", "idempotency_key"])
+    .where(
+      "idempotency_key",
+      "in",
+      input.jobs.map((job) => job.idempotency_key),
+    )
+    .where("state", "not in", ["failed_final", "cancelled"]);
+  // libSQL batch erases query result types; these statements return only the declared text columns.
+  const results = await control.batch([
+    insert.compile(control.db),
+    read.compile(),
+  ]);
+  const inserted = new Set(results[0]!.rows.map((row) => row.id as string));
+  const existing = new Map(
+    results[1]!.rows.map((row) => [
+      row.idempotency_key as string,
+      row.id as string,
+    ]),
+  );
+  return input.jobs.map((job) => {
+    const jobId = existing.get(job.idempotency_key);
+    if (jobId === undefined) return { kind: "capacity_exhausted" };
+    return { kind: inserted.has(job.id) ? "enqueued" : "duplicate", jobId };
+  });
+}

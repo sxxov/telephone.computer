@@ -292,6 +292,8 @@ test("expiry between lease read and guarded write rejects effects atomically", a
           retryBaseMs: 5,
           retryMaxMs: 100,
           claimOffsetMax: 0,
+          enqueueBatchSize: 100,
+          migrationConcurrency: 8,
         },
       },
       { now: () => (reads++ === 0 ? 1000 : 1100) },

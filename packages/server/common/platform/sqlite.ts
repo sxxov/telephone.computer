@@ -1,3 +1,4 @@
+import { AppError } from "./errors";
 import { createLogger } from "./logger";
 import {
   SQLITE_WRITE_ATTEMPTS,
@@ -47,17 +48,19 @@ export function writeWithRecovery<T>(
   options: r<RecoveryOptions>,
 ): Promise<T> {
   let attempt = 0;
+  let retryCode: string | undefined;
   let recoveryCode: string | undefined;
   return retry(
     async () => {
       attempt++;
-      if (recoveryCode !== undefined) {
-        await options.recover();
+      if (retryCode !== undefined) {
+        if (recoveryCode !== undefined) await options.recover();
         options.signal.throwIfAborted();
         (options.logger ?? logger).warn("sqlite.write_retry", {
           attempt,
-          code: recoveryCode,
+          code: retryCode,
         });
+        retryCode = undefined;
         recoveryCode = undefined;
       }
       return fn();
@@ -70,8 +73,12 @@ export function writeWithRecovery<T>(
       ...(options.random === undefined ? {} : { random: options.random }),
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       isRetryable: (error) => {
-        recoveryCode = busyCode(error);
-        return recoveryCode !== undefined;
+        retryCode = busyCode(error);
+        recoveryCode =
+          error instanceof AppError && error.code === "conflict"
+            ? undefined
+            : retryCode;
+        return retryCode !== undefined;
       },
     },
   );

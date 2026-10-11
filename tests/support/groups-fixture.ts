@@ -15,40 +15,44 @@ export async function seedGroupUsers(control: ControlDb, count: number) {
     userId: `group-user-${index}`,
     email: `group-user-${index}@example.test`,
   }));
-  await control.batch(
-    users.flatMap((user) => [
-      control.db.insertInto("user").values({
-        id: user.userId,
-        email: user.email,
-        name: "Synthetic group member",
-        emailVerified: 1,
-        image: null,
-        createdAt: now,
-        updatedAt: now,
-      }),
-      control.db.insertInto("account").values({
-        id: `credential-${user.userId}`,
-        accountId: user.userId,
-        providerId: "credential",
-        userId: user.userId,
-        password,
-        accessToken: null,
-        refreshToken: null,
-        idToken: null,
-        accessTokenExpiresAt: null,
-        refreshTokenExpiresAt: null,
-        scope: null,
-        createdAt: now,
-        updatedAt: now,
-      }),
-      control.db.insertInto("tenants").values({
-        user_id: user.userId,
-        db_name: `local-${user.userId}`,
-        db_host: null,
-        schema_version: 1,
-        state: "ready",
-      }),
-    ]),
+  await control.withWriteRetry(
+    () =>
+      control.batch(
+        users.flatMap((user) => [
+          control.db.insertInto("user").values({
+            id: user.userId,
+            email: user.email,
+            name: "Synthetic group member",
+            emailVerified: 1,
+            image: null,
+            createdAt: now,
+            updatedAt: now,
+          }),
+          control.db.insertInto("account").values({
+            id: `credential-${user.userId}`,
+            accountId: user.userId,
+            providerId: "credential",
+            userId: user.userId,
+            password,
+            accessToken: null,
+            refreshToken: null,
+            idToken: null,
+            accessTokenExpiresAt: null,
+            refreshTokenExpiresAt: null,
+            scope: null,
+            createdAt: now,
+            updatedAt: now,
+          }),
+          control.db.insertInto("tenants").values({
+            user_id: user.userId,
+            db_name: `local-${user.userId}`,
+            db_host: null,
+            schema_version: 1,
+            state: "ready",
+          }),
+        ]),
+      ),
+    new AbortController().signal,
   );
   return users;
 }
@@ -61,18 +65,22 @@ export async function seedGroupChats(
   const keys = Array.from({ length: count }, (_, index) =>
     index.toString(16).padStart(64, "0"),
   );
-  await control.batch(
-    keys.map((chatKey, index) =>
-      control.db.insertInto("chats").values({
-        id: `${tenantId}-chat-${index}`,
-        owner_tenant_id: tenantId,
-        chat_key: chatKey,
-        network: "whatsapp",
-        account_id: `${tenantId}-account`,
-        realm_id: null,
-        conversation_id: `conversation-${index}`,
-      }),
-    ),
+  await control.withWriteRetry(
+    () =>
+      control.batch(
+        keys.map((chatKey, index) =>
+          control.db.insertInto("chats").values({
+            id: `${tenantId}-chat-${index}`,
+            owner_tenant_id: tenantId,
+            chat_key: chatKey,
+            network: "whatsapp",
+            account_id: `${tenantId}-account`,
+            realm_id: null,
+            conversation_id: `conversation-${index}`,
+          }),
+        ),
+      ),
+    new AbortController().signal,
   );
   return keys;
 }
@@ -82,13 +90,17 @@ export async function seedGroupGrant(
   tenantId: string,
   id: string,
 ) {
-  await control.run(
-    control.db.insertInto("pilot_grants").values({
-      id,
-      tenant_id: tenantId,
-      issued_at: 1000,
-      consumed_group_id: null,
-    }),
+  await control.withWriteRetry(
+    () =>
+      control.run(
+        control.db.insertInto("pilot_grants").values({
+          id,
+          tenant_id: tenantId,
+          issued_at: 1000,
+          consumed_group_id: null,
+        }),
+      ),
+    new AbortController().signal,
   );
 }
 
@@ -97,16 +109,20 @@ export async function seedFutureGroupChat(
   ownerId: string,
   chatKey: string,
 ) {
-  await control.run(
-    control.db.insertInto("chats").values({
-      id: `future-${chatKey}`,
-      owner_tenant_id: ownerId,
-      chat_key: chatKey,
-      network: "whatsapp",
-      account_id: `${ownerId}-account`,
-      realm_id: null,
-      conversation_id: `future-${chatKey}`,
-    }),
+  await control.withWriteRetry(
+    () =>
+      control.run(
+        control.db.insertInto("chats").values({
+          id: `future-${chatKey}`,
+          owner_tenant_id: ownerId,
+          chat_key: chatKey,
+          network: "whatsapp",
+          account_id: `${ownerId}-account`,
+          realm_id: null,
+          conversation_id: `future-${chatKey}`,
+        }),
+      ),
+    new AbortController().signal,
   );
 }
 
@@ -180,24 +196,28 @@ export async function seedGroupCache(
     accessEpoch: number;
   }>,
 ) {
-  await control.batch([
-    control.db.insertInto("suggestion_cache").values({
-      id: input.id,
-      group_id: input.groupId,
-      target_key: input.id,
-      model_rev: "test-model",
-      prompt_rev: "test-prompt",
-      access_epoch: input.accessEpoch,
-      options: "[]",
-      coverage: "{}",
-      created_at: 1000,
-      generation: "test-generation",
-    }),
-    control.db.insertInto("suggestion_dependencies").values({
-      suggestion_id: input.id,
-      owner_tenant_id: input.ownerTenantId,
-      chat_key: input.chatKey,
-      memory_id: `memory-${input.id}`,
-    }),
-  ]);
+  await control.withWriteRetry(
+    () =>
+      control.batch([
+        control.db.insertInto("suggestion_cache").values({
+          id: input.id,
+          group_id: input.groupId,
+          target_key: input.id,
+          model_rev: "test-model",
+          prompt_rev: "test-prompt",
+          access_epoch: input.accessEpoch,
+          options: "[]",
+          coverage: "{}",
+          created_at: 1000,
+          generation: "test-generation",
+        }),
+        control.db.insertInto("suggestion_dependencies").values({
+          suggestion_id: input.id,
+          owner_tenant_id: input.ownerTenantId,
+          chat_key: input.chatKey,
+          memory_id: `memory-${input.id}`,
+        }),
+      ]),
+    new AbortController().signal,
+  );
 }

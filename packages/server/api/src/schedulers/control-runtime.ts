@@ -13,6 +13,7 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { startControlJobs, type ControlHandler } from "./control-jobs";
 import { startReaper } from "./reaper";
+import type { FleetMigrationPolicy } from "./fleet-migrator";
 import type { startJobTicks } from "./ticks";
 
 export type ControlRuntimePolicy = {
@@ -50,6 +51,7 @@ class ControlRuntime {
     policy: r<ControlRuntimePolicy>,
     logger: r<ReturnType<typeof createLogger>>,
     registry: ReturnType<typeof createRegistry>,
+    fleetPolicy: r<FleetMigrationPolicy>,
   ) {
     this.#db = db;
     this.#clock = clock;
@@ -81,6 +83,8 @@ class ControlRuntime {
           retryBaseMs: policy.retryBaseMs,
           retryMaxMs: policy.retryMaxMs,
           claimOffsetMax: policy.claimOffsetMax,
+          enqueueBatchSize: fleetPolicy.enqueueBatchSize,
+          migrationConcurrency: fleetPolicy.concurrency,
         },
         random: policy.random,
         onEnqueued: () => this.#enqueued.dispatchEvent(new Event("enqueued")),
@@ -90,7 +94,7 @@ class ControlRuntime {
     );
   }
 
-  start(handlers: ReadonlyMap<ControlKind, ControlHandler>): void {
+  start(handlers: ReadonlyMap<ControlKind, ControlHandler>) {
     this.#ticks = this.#startTicks(this.#policy.sweepMs, this.#signal.signal);
     this.#runner = startControlJobs({
       jobs: this.jobs,
@@ -113,6 +117,7 @@ class ControlRuntime {
       signal: this.#signal.signal,
       logger: this.#logger,
     });
+    return { ticks: this.#ticks.events, signal: this.#signal.signal };
   }
 
   async stop(): Promise<void> {
@@ -137,6 +142,15 @@ export function createControlRuntime(
   policy: r<ControlRuntimePolicy>,
   logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
+  fleetPolicy: r<FleetMigrationPolicy>,
 ) {
-  return new ControlRuntime(db, clock, startTicks, policy, logger, registry);
+  return new ControlRuntime(
+    db,
+    clock,
+    startTicks,
+    policy,
+    logger,
+    registry,
+    fleetPolicy,
+  );
 }

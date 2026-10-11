@@ -1,5 +1,6 @@
 import type { ControlDb } from "../client";
 import { claimJob, claimJobById, enqueueJob } from "./jobs-claim";
+import { enqueueJobs } from "./jobs-enqueue";
 import { readJobLease } from "./jobs-lease";
 import { jobStatistics, reapJobs } from "./jobs-reap";
 import {
@@ -15,6 +16,7 @@ import type {
   ClaimInput,
   CompleteInput,
   EnqueueInput,
+  EnqueueManyInput,
   FailInput,
   HeartbeatInput,
   LeaseRef,
@@ -27,6 +29,7 @@ export type { Job, JobKind, JobEffects, LeaseRef } from "./jobs-types";
 export function createJobQueries(control: ControlDb) {
   return {
     enqueue: (input: r<EnqueueInput>) => enqueueJob(control, input),
+    enqueueMany: (input: r<EnqueueManyInput>) => enqueueJobs(control, input),
     claim: (input: r<ClaimInput>) => claimJob(control, input),
     claimById: (input: r<ClaimByIdInput>) => claimJobById(control, input),
     readLease: (input: r<LeaseRef>) => readJobLease(control, input),

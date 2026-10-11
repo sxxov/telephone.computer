@@ -8,14 +8,17 @@ import { makeControlDb } from "./control-db-fixture";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { errorFields } from "@server/common/platform/errors";
 import type { SendEmailPayload } from "@server/common/jobs/kinds";
+import { createAuthHttpClient } from "./auth-http-client";
 
 const LogEvent = type({ event: "string" });
+const TransportFailure = type({ code: "'ConnectionRefused' | 'ECONNRESET'" });
 
 export async function spawnAuthApi(
   options: r<{ failures?: number; capacity?: number }> = {},
 ) {
   const fixture = await makeControlDb();
   let launched: ReturnType<typeof launchAuthApi> | undefined;
+  let client: ReturnType<typeof createAuthHttpClient> | undefined;
   try {
     await migrateControlDb(fixture.control.db);
     const process = launchAuthApi(fixture.url, options);
@@ -24,14 +27,17 @@ export async function spawnAuthApi(
     const ca = await Bun.file(
       fileURLToPath(new URL("./auth-tls/ca-cert.pem", import.meta.url)),
     ).text();
+    const http = createAuthHttpClient(ca);
+    client = http;
     return {
       ...fixture,
       ...process,
       origin,
-      request: createAuthRequest(origin, ca),
-      newSession: () => createAuthRequest(origin, ca),
+      request: createAuthRequest(origin, http.request),
+      newSession: () => createAuthRequest(origin, http.request),
       cleanup: async () => {
         try {
+          http.close();
           await process.stop();
         } finally {
           await fixture.cleanup();
@@ -40,6 +46,7 @@ export async function spawnAuthApi(
     };
   } catch (error) {
     try {
+      client?.close();
       await launched?.stop();
     } finally {
       await fixture.cleanup();
@@ -48,7 +55,10 @@ export async function spawnAuthApi(
   }
 }
 
-export function createAuthRequest(origin: string, ca: string) {
+export function createAuthRequest(
+  origin: string,
+  send: r<ReturnType<typeof createAuthHttpClient>["request"]>,
+) {
   const cookies = new Map<string, string>();
   return async (
     path: string,
@@ -56,7 +66,7 @@ export function createAuthRequest(origin: string, ca: string) {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   ) => {
     try {
-      const response = await fetch(new URL(path, origin), {
+      const response = await send(new URL(path, origin), {
         method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           [APP_VERSION_HEADER]: "1.2.3",
@@ -68,8 +78,6 @@ export function createAuthRequest(origin: string, ca: string) {
           ).join("; "),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        redirect: "manual",
-        tls: { ca },
       });
       for (const header of response.headers.getSetCookie()) {
         const pair = header.split(";", 1)[0]!;
@@ -79,8 +87,12 @@ export function createAuthRequest(origin: string, ca: string) {
       return response;
     } catch (error) {
       // URLs may contain credentials; retain only the safe error classification.
+      const transport = TransportFailure(error);
       throw new Error("Auth fixture HTTP transport failed", {
-        cause: errorFields(error),
+        cause: {
+          ...errorFields(error),
+          ...(transport instanceof type.errors ? {} : { code: transport.code }),
+        },
       });
     }
   };
@@ -169,6 +181,7 @@ function launchAuthApi(
         MIN_APP_VERSION: "1.2.3",
         SHUTDOWN_GRACE_MS: "1000",
         CONTROL_DB_URL: url,
+        TENANT_DB_FILE_ROOT: fileURLToPath(new URL("./tenants/", url)),
       },
       stdin: "ignore",
       stdout: "pipe",

@@ -131,7 +131,7 @@ test("control handlers respect the injected concurrency bound", async () => {
           kind: "migrate_tenant",
           idempotencyKey: `bounded-${index}`,
           priority: 0,
-          payload: { tenantId: "owner-1", targetVersion: index + 1 },
+          payload: { tenantId: `owner-${index + 1}`, targetVersion: index + 1 },
         },
         fixture.signal,
       );

@@ -24,6 +24,8 @@ type LifecycleData = {
     retryBaseMs: number;
     retryMaxMs: number;
     claimOffsetMax: number;
+    enqueueBatchSize: number;
+    migrationConcurrency: number;
   };
   random: () => number;
   onEnqueued?: () => void;
@@ -35,6 +37,8 @@ const LifecycleLimits = type({
   retryBaseMs: "number.integer > 0",
   retryMaxMs: "number.integer > 0",
   claimOffsetMax: "number.integer >= 0",
+  enqueueBatchSize: "number.integer > 0",
+  migrationConcurrency: "number.integer > 0",
   "+": "reject",
 }).narrow((limits) => Object.values(limits).every(Number.isSafeInteger));
 
@@ -63,6 +67,35 @@ class DurableJobLifecycle {
   }
 
   async enqueue(input: r<EnqueueInput>, signal: AbortSignal) {
+    return (await this.enqueueMany([input], signal))[0]!;
+  }
+
+  async enqueueMany(inputs: r<readonly EnqueueInput[]>, signal: AbortSignal) {
+    if (inputs.length > this.#options.limits.enqueueBatchSize)
+      throw new RangeError("Enqueue batch must be split into bounded pages");
+    const now = this.#clock.now();
+    const jobs = inputs.map((input) => this.#prepare(input, now));
+    const results = await this.#write("enqueue", signal, () =>
+      this.#queries.enqueueMany({
+        maxQueuedJobs: this.#options.limits.maxQueuedJobs,
+        jobs,
+      }),
+    );
+    for (const [index, result] of results.entries()) {
+      this.#logger.info("job.enqueue", {
+        kind: jobs[index]!.kind,
+        state: result.kind,
+        ...(result.kind === "capacity_exhausted"
+          ? {}
+          : { jobId: result.jobId }),
+      });
+    }
+    if (results.some((result) => result.kind === "enqueued"))
+      this.#options.onEnqueued?.();
+    return results;
+  }
+
+  #prepare(input: r<EnqueueInput>, now: number) {
     const parsed = EnqueueInput.assert(input);
     const definition = this.#kind(parsed.kind);
     const payload: JobKindSpec["payload"]["infer"] &
@@ -77,35 +110,20 @@ class DurableJobLifecycle {
       (parsed.groupId !== undefined && parsed.groupId !== groupId)
     )
       throw new TypeError("Job scope conflicts with its payload");
-    const encodedPayload = JSON.stringify(payload);
-    const id = uuidv7();
-    const result = await this.#write("enqueue", signal, async () => {
-      const now = this.#clock.now();
-      return this.#queries.enqueue({
-        maxQueuedJobs: this.#options.limits.maxQueuedJobs,
-        job: {
-          id,
-          kind: parsed.kind,
-          tenant_id: tenantId ?? null,
-          chat_key: chatKey ?? null,
-          group_id: groupId ?? null,
-          idempotency_key: parsed.idempotencyKey,
-          priority: parsed.priority,
-          max_attempts: definition.maxAttempts,
-          run_after: parsed.runAfter ?? now,
-          payload: encodedPayload,
-          created_at: now,
-          updated_at: now,
-        },
-      });
-    });
-    this.#logger.info("job.enqueue", {
+    return {
+      id: uuidv7(),
       kind: parsed.kind,
-      state: result.kind,
-      ...(result.kind === "capacity_exhausted" ? {} : { jobId: result.jobId }),
-    });
-    if (result.kind === "enqueued") this.#options.onEnqueued?.();
-    return result;
+      tenant_id: tenantId ?? null,
+      chat_key: chatKey ?? null,
+      group_id: groupId ?? null,
+      idempotency_key: parsed.idempotencyKey,
+      priority: parsed.priority,
+      max_attempts: definition.maxAttempts,
+      run_after: parsed.runAfter ?? now,
+      payload: JSON.stringify(payload),
+      created_at: now,
+      updated_at: now,
+    };
   }
 
   async claim(input: r<ClaimInput>, signal: AbortSignal) {
@@ -117,6 +135,7 @@ class DurableJobLifecycle {
     const job = await this.#write("claim", signal, () =>
       this.#queries.claim({
         ...parsed,
+        migrationConcurrency: this.#options.limits.migrationConcurrency,
         now: this.#clock.now(),
         offset: Math.floor(
           this.#options.random() * (this.#options.limits.claimOffsetMax + 1),

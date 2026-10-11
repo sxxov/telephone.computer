@@ -46,6 +46,19 @@ export const SMTP_SOCKET_TIMEOUT_MS = 30000;
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
 export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Bound tenant database DDL across every API replica, rather than per-process runners.
+const FLEET_MIGRATION_CONCURRENCY = 8;
+// Admit a page of durable work per sweep; subsequent sweeps retain saturated candidates.
+const FLEET_MIGRATION_ENQUEUE_BATCH_SIZE = 100;
+// Verify a persisted one-percent cohort before releasing the remaining tenants.
+const FLEET_MIGRATION_CANARY_PERCENT = 1;
+
+export const FLEET_MIGRATION_POLICY = {
+  concurrency: FLEET_MIGRATION_CONCURRENCY,
+  enqueueBatchSize: FLEET_MIGRATION_ENQUEUE_BATCH_SIZE,
+  canaryPercent: FLEET_MIGRATION_CANARY_PERCENT,
+};
+
 export const CONTROL_RUNTIME_POLICY = {
   maxAttempts: JOB_MAX_ATTEMPTS,
   controlLeaseMs: CONTROL_JOB_LEASE_MS,
