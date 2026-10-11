@@ -6,6 +6,10 @@
   - The acceptance searches get exact exceptions: dated records, plan064's own literals and M1's identifiers.
   - Both ratchets map base entries through git's detected renames, with no hard-coded prefixes.
   - The slow tier is explicitly not run (C108).
+- **Answer `20261011T125703Z-P1-00.md`** (commit `ea02867`) keeps persisted and wire identifiers unchanged in P1-00 and assigns their renames:
+  - `telephone-local.db` in M2a, by migration
+  - the upload-window domain in M3
+  - the terminal-binding domains in P3-08
 
 ## Plan update (orchestrator) — 2026-10-11
 
