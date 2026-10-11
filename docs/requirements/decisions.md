@@ -117,6 +117,9 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | C107 | Gate rule superseded by C108. Default test runs and the per-card gate exclude timing-bound ("timeout") tests, which move to their own `slow` tier. Test files run in parallel. The slow tier runs at phase exits, at cutover, and on cards touching the code it covers, and it is removed with `legacy/` at P3-08 if it is then empty. This is part of Phase 0 (plan064 P0-15) | User answer, 2026-10-11 |
 | C108 | Skip the slow tier unless it is really necessary. `test:slow` runs only when a change alters legacy timing, expiry, recovery or deadline behaviour, and then only the affected slow files. It does not run at phase exits, at cutover (the files are deleted with `legacy/`) or for changes that leave legacy behaviour unchanged. Supersedes C107's gate rule | User answer, 2026-10-11 ("no sane developer would run a 20 min test suite willingly at the end of every task phase") |
 | C109 | The Docker and container-work deferral is lifted: plan064 P1-12 and P2-10 may proceed. Building images locally costs nothing; Fly provisioning and deploys stay deferred (C73). Turso concurrent writes are already enabled in the dashboard, so P1-02c's owner step is done | User answer, 2026-10-11 |
+| C110 | Android background notifications use Firebase Cloud Messaging (FCM) through the owner's Firebase project, and only its messaging. Pushes are content-free wake-ups; the device fetches and decrypts locally, so message content never passes through Google. Credentials stay out of Git (`.secrets/` locally, Fly secrets later) | User answer, 2026-10-11 (Firebase option A) |
+| C111 | Adopt Sentry for the API and the mobile app on the free tier. Message content, request bodies, headers and user identifiers are scrubbed before sending. Going beyond the free tier needs spending approval. Answers Q56 | User answer, 2026-10-11 (Sentry option A) |
+| C112 | Defer the paid Apple Developer Program until publication. Until then, iOS push is built and tested without Apple credentials (a fake APNs server in tests, simulator delivery where it works), and iOS physical-device push evidence (M0 iOS, M4 iOS) waits for the membership | User answer, 2026-10-11 |
 
 ## Open architectural questions
 
@@ -170,7 +173,7 @@ Updated: 2026-10-09. This is the authority for decision status; research recomme
 | Q53 | Approve the local native libSQL/public Kysely transaction adapter to resolve failed-BEGIN reuse? | C88 withholds approval and requires proof of the upstream cause/setup audit. [Causal evidence](../research/2026-10-01T00-45-41.libsql-failed-begin-causal-audit.md) now isolates failed prepared-statement cleanup; plan016 request withdrawn. | Native adapter not selected; C89/Plan043 closes the strict local receipt gate using the owner-selected test workaround |
 | Q54 | Declined 2026-10-09 (see C101): Postgres for the control DB. The control DB stays on Turso, with MVCC adoption gated by a spike |
 | Q55 | Accepted 2026-10-09 (see C102): OS-level device data protection only |
-| Q56 | Adopt Sentry (`@sentry/bun` in the services, `@sentry/react-native` in the app) with request bodies, headers and message content scrubbed? Proposed default: logger-only until approved | Open; blocks only the Sentry steps of plan064 P1-01 and M2a |
+| Q56 | Answered 2026-10-11 (see C111): adopt Sentry for the API and mobile app, scrubbed, free tier | | Answered |
 | Q57 | Answered 2026-10-09 (see C105): index Chinese single characters and two-character pairs at write time in an FTS5 `unicode61` table |
 
 Q01–Q03 were the first three discovery questions, resolved by C01–C03. Q09–Q11 were resolved by C04–C06. Q12/Q13 are resolved by C11/C12; the interaction part of Q14 is resolved by C13.

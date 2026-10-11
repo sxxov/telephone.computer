@@ -12,3 +12,4 @@ messenger/modules/connector-runtime/go/.build/
 .DS_Store
 
 .env
+/.secrets/
