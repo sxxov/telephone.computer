@@ -1,3 +1,5 @@
+import { createLogger } from "@telephone/platform/logger";
+import { errorFields } from "@telephone/platform/errors";
 import {
   ChangeChatSelection,
   CreatePaidGroup,
@@ -46,6 +48,8 @@ import type { ControlSchema } from "../../storage/src/control.js";
 import { GroupService } from "./groups.js";
 import { registerIngestDevice } from "./ingest-devices.js";
 import { IngestReservationService } from "./ingest-reservations.js";
+
+const logger = createLogger({ service: "control" });
 
 export interface ControlAuthBoundary {
   handler(request: r<Request>): Promise<Response>;
@@ -150,7 +154,11 @@ export function createControlHandler(
                     ? MAX_OBSERVED_STEP_BYTES
                     : 32_768,
         );
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: "/internal/ingest",
+        });
         return Response.json({ kind: "invalid_payload" }, { status: 400 });
       }
       try {
@@ -331,7 +339,11 @@ export function createControlHandler(
           });
         }
         return new Response("Not Found", { status: 404 });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: "/internal/ingest",
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 409 },
@@ -355,7 +367,11 @@ export function createControlHandler(
       let body: unknown;
       try {
         body = await readIngestBody(request, 4096);
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -381,7 +397,11 @@ export function createControlHandler(
           headers: { "Cache-Control": "no-store" },
           status: result.kind === "not_authorized" ? 403 : 200,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         if (
           url.pathname === "/v1/ingest/terminals/lookup" &&
           LookupIngestTerminal.allows(body)
@@ -413,7 +433,11 @@ export function createControlHandler(
       let input: ReserveIngest;
       try {
         input = ReserveIngest.assert(await readIngestBody(request, 8192));
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -430,7 +454,11 @@ export function createControlHandler(
                   ? 503
                   : 409,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 503 },
@@ -446,7 +474,11 @@ export function createControlHandler(
         input = ClaimAdmittedContinuation.assert(
           await readIngestBody(request, MAX_ADMITTED_CONTINUATION_BYTES),
         );
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -461,7 +493,11 @@ export function createControlHandler(
           headers: { "Cache-Control": "no-store" },
           status: result.kind === "claimed" ? 200 : 409,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { headers: { "Cache-Control": "no-store" }, status: 503 },
@@ -472,7 +508,11 @@ export function createControlHandler(
       let input: IssueIngestTicket;
       try {
         input = IssueIngestTicket.assert(await readIngestBody(request, 8192));
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -491,7 +531,11 @@ export function createControlHandler(
                 ? 403
                 : 409,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 503 },
@@ -506,7 +550,11 @@ export function createControlHandler(
       let input: IssueContextTicket;
       try {
         input = IssueContextTicket.assert(await readIngestBody(request, 8192));
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -525,7 +573,11 @@ export function createControlHandler(
                 ? 403
                 : 409,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 503 },
@@ -539,7 +591,11 @@ export function createControlHandler(
       let input: ContextCallIdentity;
       try {
         input = ContextCallIdentity.assert(await readIngestBody(request, 4096));
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       try {
@@ -551,7 +607,11 @@ export function createControlHandler(
         return Response.json(result, {
           status: result.kind === "context_call_authorized" ? 200 : 403,
         });
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json(
           { kind: "reservation_unavailable" },
           { status: 503 },
@@ -565,7 +625,11 @@ export function createControlHandler(
         input = RegisterIngestDevice.assert(
           await readIngestBody(request, 4096),
         );
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       const result = await registerIngestDevice(
@@ -590,7 +654,11 @@ export function createControlHandler(
         input = RegisterIngestSourceLink.assert(
           await readIngestBody(request, 8192),
         );
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       const result = await groups.registerSourceLink(
@@ -659,7 +727,11 @@ export function createControlHandler(
       let input: CreatePaidGroup;
       try {
         input = CreatePaidGroup.assert(await request.json());
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       const result = await groups.createPaidGroup(actor, input);
@@ -677,7 +749,11 @@ export function createControlHandler(
       let input: RegisterChatBindings;
       try {
         input = RegisterChatBindings.assert(await request.json());
-      } catch {
+      } catch (error) {
+        logger.error("http.handler_failed", {
+          ...errorFields(error),
+          route: url.pathname,
+        });
         return Response.json({ error: "invalid_body" }, { status: 400 });
       }
       const result = await groups.registerBindings(actor, input);
@@ -787,7 +863,11 @@ export function createControlHandler(
         let input: ChangeChatSelection;
         try {
           input = ChangeChatSelection.assert(await request.json());
-        } catch {
+        } catch (error) {
+          logger.error("http.handler_failed", {
+            ...errorFields(error),
+            route: "/v1/groups/:groupId/selection",
+          });
           return Response.json({ error: "invalid_body" }, { status: 400 });
         }
         const result = await groups.changeSelection(actor, groupId, input);

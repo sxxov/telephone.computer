@@ -29,7 +29,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | done    | 15112a9 |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | done    | d2444c1 |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | done    | 340b592 |
-| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | todo    |         |
+| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | doing   |         |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
@@ -462,7 +462,7 @@ Apart from moves, deletions and the mechanical test edits in P0-01, P0-03, P0-04
   - **Fix:** pass `OPENAI_SUGGESTION_MODEL` and `OPENAI_SUGGESTION_PROMPT`, the constants the publish path writes at around line 5752, instead of `saved.model_revision` and `saved.prompt_revision`.
   - **Test:** a publication whose stored `prompt_revision` is older reads as `missing`.
 - **#8, valid output discarded when usage is unknown: moved to P1-09.**
-  - **Why:** known usage is part of the v1 result types (`KnownExtractionUsage`) in all three OpenAI clients and the control-plane commit path, so a legacy fix exceeds this card's 40-line limit. The gateway requirement is in target §6.1.
+  - **Why:** known usage is part of the v1 result types (`KnownExtractionUsage`) in all three OpenAI clients and the control-plane commit path, so a legacy fix is larger than a defect fix and belongs with the new gateway. The gateway requirement is in target §6.1.
 - **#11, drafts lost on restart.**
   - **Where:** `messenger/src/data/drafts.ts`, plus a new `messenger/src/data/draft-persistence.ts`.
   - **Fix:** add an injected `DraftPersistence` interface (`load()`, `save(key, draft)`, `remove(key)`) and `DraftStore.open(persistence, onPersistError)`, which loads drafts and keeps the synchronous read API.

@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@telephone/contracts": "workspace:*",
+    "@telephone/platform": "workspace:*",
     "arktype": "2.2.5"
   }
 }

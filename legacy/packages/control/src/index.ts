@@ -1,3 +1,5 @@
+import { createLogger } from "@telephone/platform/logger";
+import { AppError, errorFields } from "@telephone/platform/errors";
 import { openControlDatabase } from "../../storage/src/control.js";
 import { migrateControl } from "../../storage/src/migrate.js";
 import { createControlAuth } from "./auth.js";
@@ -8,6 +10,8 @@ import { createControlHandler } from "./http.js";
 import { IngestReservationService } from "./ingest-reservations.js";
 import { createTursoProvider, type TursoDatabase } from "./turso.js";
 import { openTenantDatabase } from "../../storage/src/tenant.js";
+
+const logger = createLogger({ service: "control" });
 
 const config = readControlConfig(process.env);
 const db = await openControlDatabase(
@@ -55,7 +59,8 @@ try {
   process.once("SIGINT", () => void close());
   process.once("SIGTERM", () => void close());
   console.log(`LISTENING ${server.url}`);
-} catch {
+} catch (error) {
+  logger.error("startup.failed", { ...errorFields(error), route: "startup" });
   await db.destroy();
-  throw new Error("Control startup failed during initialization");
+  throw new AppError("startup_failed", { cause: error });
 }

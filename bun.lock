@@ -29,6 +29,7 @@
         "@better-auth/expo": "1.7.6",
         "@better-auth/kysely-adapter": "1.7.6",
         "@telephone/contracts": "workspace:*",
+        "@telephone/platform": "workspace:*",
         "arktype": "2.2.5",
         "better-auth": "1.7.6",
         "nodemailer": "10.0.12",
@@ -38,6 +39,7 @@
       "name": "@telephone/legacy-ingest",
       "dependencies": {
         "@telephone/contracts": "workspace:*",
+        "@telephone/platform": "workspace:*",
         "arktype": "2.2.5",
       },
     },
