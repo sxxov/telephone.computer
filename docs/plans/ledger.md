@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P0-13 done — 2026-10-11
+
+- **Change**: `fe40f5c` logs metadata-only legacy handler/startup errors while preserving responses; `2a66143` compares saved suggestions against current revisions; `0411ddc` persists device composer drafts in SQLite, restores validated rows, serializes writes per key and wires the visible persistence-error notice. Send submissions remain in memory.
+- **CI, final working trees**: regressions fail before each fix and pass afterward: diagnostic 1/0, revision 1/0, draft/send focused 16/0. Each item's ten-stage gate exits 0: 1,004/0, 1,005/0 and 1,012/0 respectively. The final gate has 12,009 assertions; changed #11 file/index/lock hashes are unchanged. The #5 capture mistakenly hashed #9 paths; root reviewed the unchanged actual #5 diff before and after its gate instead.
+- **CI, fresh checkout**: detached `0411ddc` frozen ignore-scripts install exits 0 (1 s) and CI exits 0 (128 s, ten stages): unit 452/0, db 404/0, e2e 156/0; 1,012/0, 12,009 assertions, no skips or todos. Exact outer-case comparison preserves all 669 original default legacy cases and multiplicities, plus the two named regressions; clean status, index/path hashes, lockfile and empty quarantine match before/after. Worktree and owned test temporary root are removed.
+- **Authority and interrupted evidence**: CTO `20261011T065329Z-P0-13.md` corrects the undefined line-limit note and authorizes the two platform workspace dependencies and item order. Reply `20261011T075312Z-P0-13.md` confirms the owner deliberately stopped slow under C108 and accepts fresh install/CI: slow exit 137 after 303 s, four files completed 9/0, not counted as acceptance. No retry ran.
+- **Metrics and evidence scope**: item CI wall times 148/138/129 s and fresh CI 128 s are local test runtimes. SQLite adapter reopen/send-clear/failure tests pass through a fake native boundary; App wiring and root/mobile typechecks pass. No affected scenario, simulator, physical-device, staging or production evidence, paid call or P0-13 owner action. The interrupted slow cause is resolved by the owner's instruction; Phase 0 exit review remains pending.
+
 ## Slow tier only when really necessary — 2026-10-11
 
 C108 (owner) supersedes C107's gate rule. `test:slow` no longer runs at phase exits or cutover, only for changes to legacy timing, expiry, recovery or deadline behaviour, and then only the affected files. The P0-13 fresh-checkout slow run was stopped deliberately; P0-13's changes are logging, a cache revision comparison and draft persistence, none of which alter legacy timing.

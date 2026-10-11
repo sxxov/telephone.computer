@@ -29,7 +29,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P0-10  | `scripts/guard.ts`                                           | P0-04, P0-07                      | haiku      | done    | 15112a9 |
 | P0-11  | `knip` unused-code check                                     | P0-07                             | haiku      | done    | d2444c1 |
 | P0-12  | `bun run ci` and workflow file                               | P0-08…P0-11                       | orch       | done    | 340b592 |
-| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | doing   |         |
+| P0-13  | Legacy defect fixes #5 #9 #11                                | P0-06, P0-15                             | haiku      | done    | 0411ddc |
 | P0-14  | SOP, architecture, plan, decisions, skills                   | —                                 | orch       | done    | ab41213 |
 | P0-15 | Fast default test selection (C107) | P0-04 | orch | done | dcdafa5 |
 | P1-01  | `apps/api` skeleton                                          | P0-12                             | orch       | todo    |         |
