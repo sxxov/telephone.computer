@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Claude takes over execution (orchestrator) — 2026-10-12
+
+- **Owner instruction:** Claude now orchestrates and executes plan064 ("do first, jot down as your decision, revert later if needed"); Codex no longer runs cards. Cards run in sibling worktrees on `rebuild/<card>` branches (execution protocol) and are merged into `main` only after review and a green gate.
+- **Baseline:** `bun --no-env-file run ci` on `acbcb07` passed every stage except one e2e timeout, `main.e2e.test.ts` (5,000 ms) while six worktrees were installing; it passes 3/3 alone in under 1 s. Treated as a load flake and watched.
+- **Started:** P1-09, P1-11, P1-12 (owner confirmed Docker is running), P1-13, P1-14 and M1a. **Blocked:** M0, no Android phone or emulator (see Blockers).
+
 ## P1-02c done, MVCC no-go (orchestrator) — 2026-10-12
 
 - **Owner decision C115: no-go.** The control DB stays on libSQL. P1-02c is done at `7a787d5`, the owner-step blocker is cleared, and the spike scripts are kept for a re-check when Turso marks MVCC production-ready.
