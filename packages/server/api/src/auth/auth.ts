@@ -3,7 +3,7 @@ import { expo } from "@better-auth/expo";
 import { kyselyAdapter } from "@better-auth/kysely-adapter";
 import type { ControlDb } from "@server/common/control-db/client";
 import type { ControlSchema } from "@server/common/control-db/schema";
-import { AppError } from "@server/common/platform/errors";
+import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { betterAuth } from "better-auth";
@@ -68,6 +68,7 @@ class ControlAuthBoundary {
         log: (level) =>
           this.#logger[level]("auth.library", { code: "library_log" }),
       },
+      onAPIError: { throw: true },
       emailVerification: {
         sendOnSignUp: true,
         sendOnSignIn: true,
@@ -102,7 +103,19 @@ class ControlAuthBoundary {
       failure: null,
     };
     return this.#diagnostics.run(diagnostic, async () => {
-      const response = await handler(request);
+      let response: Response;
+      try {
+        response = await handler(request);
+      } catch (error) {
+        this.#logger.error("auth.library", {
+          ...errorFields(error),
+          code: "library_error",
+        });
+        response = new Response(null, {
+          status: 500,
+          statusText: "Internal Server Error",
+        });
+      }
       if (diagnostic.failure !== null)
         throw new AppError("auth_email_enqueue_failed", {
           cause: diagnostic.failure.cause,
