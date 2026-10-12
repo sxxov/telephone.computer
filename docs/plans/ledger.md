@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M2a Release simulator build; Sentry CLI fix — 2026-10-13
+
+- **Build evidence (simulator):** a Release iOS Simulator build under the temporary bundle id `computer.telephone.messenger.m2acheck` installs and launches on "Telephone iOS 26.5" against a local API (`main.ts`, `MIN_APP_VERSION=0.1.0`, SMTP capture); its `/api/auth` call is accepted. A throwaway user signed up and verified through the real mail link (curl: sign-in 200, `emailVerified: true`, `/v2/me` 200, app 0.0.9 → 426). The owner's app was not touched.
+- **Defect fixed, `e0b6a32`:** Sentry's Xcode debug-symbol phase resolves `@sentry/cli` under `set -e` before reading `SENTRY_DISABLE_AUTO_UPLOAD`, and Bun's isolated install hid it, so every Release build failed (exit 65). `@sentry/cli` 2.58.4 is now an exact messenger devDependency and resolves from the app directory.
+- **Pending (owner):** the UI sign-in itself needs the owner to grant Claude access to the simulator in the simulator panel; `xcrun simctl` cannot tap. M2a stays `doing` until then.
+
 ## M2a merged, simulator sign-in pending — 2026-10-13
 
 - **Change:** `e3b60a1`: expo-router shell (`chats`, `chats/[chatKey]`, `connections`, `groups/[id]`, `settings`, auth and update screens), one versioned expo-sqlite DB `telephone.computer.db` adopting the legacy tables, one typed fetch client with `parseResponse` for `/v2` and `/api/auth` (cookies in the keychain, 401 by body kind, 426 to the update screen), `tooling/response-assert-baseline.json` deleted, Sentry React Native with replay, screenshots, view hierarchy, breadcrumbs and source-map upload off.
