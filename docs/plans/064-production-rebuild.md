@@ -75,7 +75,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
-| M1     | Native read model and generated bridge                       | M1a                               | orch       | doing |         |
+| M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |

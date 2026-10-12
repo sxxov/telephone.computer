@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M1 done — 2026-10-12
+
+- **Change:** `da854f1`: ArkType native schemas in `@common/contracts/native` generate the Go structs, strict decoders and `Runtime.Call` (`zz_generated.go`) and a typed TS client (`bun run gen:native`, with a stale-output test); read-only WAL reader pool; `listChats`/`readTimeline`/`getProfiles`; pulled change events with chat keys (256 per event); upgrade 017 (read-model indexes, `local_chat` registry, C113 renames to `telephone.computer.local` and `telephone-computer-<network>`); Android `computer.telephone.connectors`.
+- **Evidence:** CI on the rebased tree: unit 713/0, Go pass, db 615/0, e2e 254/0; `build-mobile.sh` exit 0 in 44 s; Swift `swiftc -typecheck` and Kotlin `kotlinc` against the real prebuilt frameworks (a full xcodebuild/Gradle build was skipped for disk). Benchmark on 100,000 events through `Call`: `listChats` p95 11.3 ms (1,000 chats) / 29.8 ms (10,000), `readTimeline` p95 0.35 ms.
+- **Decisions:** new event ids still hash rooms under the frozen `telephone.local` digest input so replayed messages match stored ids; reads check an atomic closed flag instead of taking `runtime.mu`; `call(network, method, request)`. Legacy paid-upload windows recorded before 017 bind old event ids and cannot continue (legacy path, deleted in M3; pilot data, C95). The hand-written methods move in M2c/M3.
+- **Follow-up:** `TestWhatsAppPublicLogoutRacesOnlyWithOwnedFalseFlagObservations` flakes (9/100 alone on M1, 2/100 before); a fix is in progress.
+
 ## P1-10 merged, paid baseline pending — 2026-10-12
 
 - **Change:** `0524903` adds `SUGGESTION_OPTIONS = 3`, makes `generate_suggestion` return 3 options in one call (`reply_suggestion_options_v1`, output cap 2,048; fewer valid options stay `ok`, none is `invalid_output`, no padding), a gateway-registered `judge_suggestions` task (added to target §6.1 as evals-only), 180 synthetic cases (30 per language for `extract_window` and `generate_suggestion`), deterministic and judge graders, `bun run eval` with a free `--dry-run`, and floors/tolerances in `evals/thresholds.json`.
