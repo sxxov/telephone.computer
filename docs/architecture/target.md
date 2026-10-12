@@ -11,7 +11,7 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 | Messenger core (Go, `packages/client/messenger/modules/connector-runtime`) | phone | source sessions and keys, raw message history, local chat index and search, send outbox, device sync queue | server state |
 | Messenger UI (React Native, `packages/client/messenger/src`) | phone | nothing authoritative; persisted drafts and local filters live in its local DB | business rules, upload orchestration |
 | API (`packages/server/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
-| Control DB (`packages/server/common/control-db`, Turso; C101) | Turso (libSQL now, MVCC `tursodb` after P1-02b) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
+| Control DB (`packages/server/common/control-db`, Turso; C101) | Turso, libSQL engine (MVCC no-go, C115) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
 | Tenant DB (`packages/server/common/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
 | Ingest worker (`packages/server/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
 | LLM gateway (`packages/server/common/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
@@ -74,7 +74,7 @@ contracts → platform → control-db, tenant-db → llm → jobs → memory →
 | `@server/common` module | Contents |
 | --- | --- |
 | `platform` | Logger, errors, env loading, ids, clock, deadlines (`AbortSignal.timeout`/`any`), retry with backoff, canonical digest, metrics. No domain logic. |
-| `control-db` | Turso (libSQL, later MVCC) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `tenants`, `devices`, `groups`, `assignments`, `eligibility`, `jobs`, `history-runs`, `machines`, `upload-locks`, `replyable-targets`, `suggestion-cache`, `usage`). |
+| `control-db` | Turso (libSQL; MVCC no-go, C115) Kysely schema, migrations, `withWriteRetry`, and one query module per aggregate (`identity`, `tenants`, `devices`, `groups`, `assignments`, `eligibility`, `jobs`, `history-runs`, `machines`, `upload-locks`, `replyable-targets`, `suggestion-cache`, `usage`). |
 | `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `@server/api`. |
 | `llm` | The gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
 | `jobs` | The job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
@@ -160,7 +160,7 @@ The sync service splits history into windows by day and token budget, oldest fir
 
 ### 5.1 Control DB (Turso; squashed new baseline, C95, C101)
 
-The control DB runs on Turso and is designed for optimistic concurrency, so it works on the single-writer libSQL engine today and on MVCC `BEGIN CONCURRENT` after P1-02b, with the same queries.
+The control DB runs on Turso's single-writer libSQL engine. Its queries stay designed for optimistic concurrency (CAS, idempotent batches), so a later move to MVCC `BEGIN CONCURRENT` would need no query changes. The P1-02b/P1-02c spike ended in a no-go (C115); look again when Turso marks MVCC production-ready.
 
 - **Transactions.** Write transactions are short and non-interactive. Prefer one statement or one `batch()`. Never do network I/O inside one.
 - **Conflicts.** Every write goes through `withWriteRetry()`, which retries busy and conflict errors with jitter. These are `SQLITE_BUSY` on libSQL, and `Busy`/`BusySnapshot` or a "conflict" message on MVCC. A local `file:` client is closed and reopened before each retry, because the pinned native binding leaves a failed statement un-reset and it poisons later COMMITs (C89).
@@ -337,7 +337,7 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 - The Fly app `api` runs at least 2 machines with no autostop. Its `release_command` migrates the control DB.
 - Worker machines are created, recreated and destroyed only by the machine manager through the Machines API.
 - Secrets come from Fly secrets per environment. Each service validates its environment with one ArkType `Env` schema, which also generates `.env.example`.
-- The control DB is a Turso database: libSQL now, a `tursodb` MVCC database after P1-02b. Locally and in CI it is a local file.
+- The control DB is a Turso libSQL database (MVCC no-go, C115). Locally and in CI it is a local file.
 - Fly provisioning stays deferred and no money is spent (C70/C71/C73/C80) until the user lifts that.
 
 ## 12. Limits
