@@ -104,14 +104,14 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 			if err := runtime.db.QueryRowContext(context.Background(), `
 				SELECT version, compat FROM local_schema_version`).Scan(
 				&schemaVersion, &schemaCompat,
-			); err != nil || schemaVersion != 16 || schemaCompat != 16 {
-				t.Fatalf("opened local schema version/compat=%d/%d, %v; want 16/16", schemaVersion, schemaCompat, err)
+			); err != nil || schemaVersion != 17 || schemaCompat != 17 {
+				t.Fatalf("opened local schema version/compat=%d/%d, %v; want 17/17", schemaVersion, schemaCompat, err)
 			}
 			owner, err := runtime.bridge.GetUserByMXID(context.Background(), localmatrix.OwnerID)
 			if err != nil || !owner.Permissions.Login || !owner.Permissions.SendEvents || owner.Permissions.Commands {
 				t.Fatalf("local owner permission boundary: %+v, %v", owner, err)
 			}
-			other, err := runtime.bridge.GetUserByMXID(context.Background(), id.UserID("@other:telephone.local"))
+			other, err := runtime.bridge.GetUserByMXID(context.Background(), id.UserID("@other:telephone.computer.local"))
 			if err != nil || other.Permissions.Login || other.Permissions.SendEvents {
 				t.Fatalf("foreign user permission boundary: %+v, %v", other, err)
 			}
@@ -173,7 +173,7 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 func recentTestRow(sequence int64, text, revision string, observedAt *time.Time) localmatrix.LocalMessage {
 	return localmatrix.LocalMessage{
 		Sequence:   sequence,
-		EventID:    "$local-event-" + strconv.FormatInt(sequence, 10) + ":telephone.local",
+		EventID:    "$local-event-" + strconv.FormatInt(sequence, 10) + ":telephone.computer.local",
 		ObservedAt: observedAt,
 		InboundMessage: localmatrix.InboundMessage{
 			Network: "whatsapp", AccountID: "account-a", PortalID: "chat-a",
@@ -491,7 +491,7 @@ func TestRuntimeRejectsAStoredLoginForAnotherLocalOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	foreign := id.UserID("@other:telephone.local")
+	foreign := id.UserID("@other:telephone.computer.local")
 	if err := runtime.bridge.DB.User.Insert(ctx, &database.User{MXID: foreign}); err != nil {
 		t.Fatal(err)
 	}

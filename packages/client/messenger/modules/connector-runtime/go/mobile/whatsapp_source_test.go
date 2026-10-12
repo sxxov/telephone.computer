@@ -85,7 +85,7 @@ func TestWhatsAppWrapperCapturesDefaultNewLoginBeforeConnectWithoutClaimingLiveA
 	source.mu.RUnlock()
 	inner, okClient := login.Client.(*wa.WhatsAppClient)
 	if !ok || !okClient || owned.login != login || owned.inner == nil || owned.inner != inner.Client ||
-		owned.accountID != string(login.ID) || owned.ownerID != string(localmatrix.OwnerID) || owned.bridgeID != "telephone-whatsapp" || owned.version == 0 || owned.deviceID != 1 {
+		owned.accountID != string(login.ID) || owned.ownerID != string(localmatrix.OwnerID) || owned.bridgeID != "telephone-computer-whatsapp" || owned.version == 0 || owned.deviceID != 1 {
 		t.Fatalf("default loader did not capture exact login/client before connect: capture=%+v loginClient=%T err=%v", owned, login.Client, err)
 	}
 	if owned.inner.IsLoggedIn() || owned.inner.IsConnected() || inner.Client.Store != inner.Device || inner.Device == nil || inner.Device.ID == nil || *inner.Device.ID != types.NewADJID("60123456789", 0, 1) {

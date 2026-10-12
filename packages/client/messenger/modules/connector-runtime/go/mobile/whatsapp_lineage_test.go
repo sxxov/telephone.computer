@@ -491,7 +491,7 @@ func TestWhatsAppMalformedCompleteIdentitiesFailWithoutLineage(t *testing.T) {
 			name: "foreign owner",
 			step: func(user *bridgev2.User) *bridgev2.LoginStep {
 				login := validLineageUserLogin(user, "account-a")
-				login.UserMXID = id.UserID("@foreign:telephone.local")
+				login.UserMXID = id.UserID("@foreign:telephone.computer.local")
 				return completeLineageStep(login, login.ID)
 			},
 		},
@@ -500,7 +500,7 @@ func TestWhatsAppMalformedCompleteIdentitiesFailWithoutLineage(t *testing.T) {
 			step: func(user *bridgev2.User) *bridgev2.LoginStep {
 				login := validLineageUserLogin(user, "account-a")
 				foreignUser := *user
-				foreignUser.MXID = id.UserID("@foreign:telephone.local")
+				foreignUser.MXID = id.UserID("@foreign:telephone.computer.local")
 				login.User = &foreignUser
 				return completeLineageStep(login, login.ID)
 			},

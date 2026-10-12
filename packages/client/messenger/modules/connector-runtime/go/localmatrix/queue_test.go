@@ -196,7 +196,7 @@ func TestQueueMatrixEventInterceptsCommandPrefixBeforePortalDispatch(t *testing.
 	}
 
 	foreignRoom := makeEvent(id.EventID(database.NetworkTxnMXIDPrefix+"txn-foreign"), "foreign room text")
-	foreignRoom.RoomID = "!foreign:telephone.local"
+	foreignRoom.RoomID = "!foreign:telephone.computer.local"
 	foreignResult := portal.Internal().HandleMatrixEvent(ctx, owner, foreignRoom, false)
 	if !foreignResult.Success || len(api.bodies) != 4 || api.bodies[3] != "foreign room text" {
 		t.Fatalf("direct portal handler unexpectedly validated event room: %+v, calls=%v", foreignResult, api.bodies)

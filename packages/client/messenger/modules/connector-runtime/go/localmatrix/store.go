@@ -22,9 +22,9 @@ import (
 var localUpgradeFiles embed.FS
 
 var localUpgrades = dbutil.BuildUpgradeTable().WithFSPath(
-	localUpgradeFiles,
+	sqlUpgradeFiles{FS: localUpgradeFiles, hidden: readModelUpgradeFile},
 	"upgrades",
-).Finish()
+).With(readModelUpgrade).Finish()
 
 const MaxPageEvents = 100
 const MaxTextBytes = 32_000
@@ -195,22 +195,43 @@ type Store struct {
 	contextIndexClosed bool
 	contextIndexError  error
 	changeMu           sync.RWMutex
-	changed            func()
+	changed            func(LocalChange)
+}
+
+// LocalChange names the chat a committed write touched and, for an
+// observation, its sequence. It never carries content.
+type LocalChange struct {
+	ChatKey  string
+	Sequence int64
 }
 
 // The callback must only enqueue a nonblocking, content-free hint.
-func (store *Store) SetChangeNotifier(changed func()) {
+func (store *Store) SetChangeNotifier(changed func(LocalChange)) {
 	store.changeMu.Lock()
 	store.changed = changed
 	store.changeMu.Unlock()
 }
 
-func (store *Store) notifyChange() {
+func (store *Store) notifyChange(change LocalChange) {
 	store.changeMu.RLock()
 	defer store.changeMu.RUnlock()
 	if store.changed != nil {
-		store.changed()
+		store.changed(change)
 	}
+}
+
+// localRoomID is the deterministic room ID of one account-local chat.
+func localRoomID(network, portalID, receiverID string) string {
+	return "!" + deterministicID(network, portalID, receiverID) + ":" + ServerName
+}
+
+// registerChat records the chat key of a chat that has a local event, so the
+// read model can page chats and resolve a chat key without hashing.
+func registerChat(ctx context.Context, txn *sql.Tx, network, accountID, portalID, receiverID string) (string, error) {
+	chatKey := ChatKey(network, accountID, portalID)
+	_, err := txn.ExecContext(ctx, `INSERT OR IGNORE INTO local_chat(chat_key,network,account_id,portal_id,receiver_id,room_id)
+		VALUES (?,?,?,?,?,?)`, chatKey, network, accountID, portalID, receiverID, localRoomID(network, portalID, receiverID))
+	return chatKey, err
 }
 
 type contextTimeIndexRecord struct {
@@ -1058,7 +1079,7 @@ func (store *Store) ConnectionID() string {
 }
 
 func (store *Store) RecordFirstWhatsAppLineage(ctx context.Context, bridgeID, accountID, attemptID string) (string, error) {
-	if bridgeID != "telephone-whatsapp" {
+	if bridgeID != WhatsAppBridgeID {
 		return "", errors.New("WhatsApp lineage has a foreign bridge")
 	}
 	for _, value := range []string{accountID, attemptID} {
@@ -1148,12 +1169,12 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 			return "", errors.New("source identity contains a NUL byte")
 		}
 	}
-	roomID := "!" + deterministicID(message.Network, message.PortalID, message.ReceiverID) + ":" + localServer
-	baseID := deterministicID(roomID, message.PortalID, message.ReceiverID, message.MessageID, message.PartID)
+	digestRoomID := eventDigestRoom(localRoomID(message.Network, message.PortalID, message.ReceiverID))
+	baseID := deterministicID(digestRoomID, message.PortalID, message.ReceiverID, message.MessageID, message.PartID)
 	if message.RevisionID != "" && message.RevisionID != "0" {
 		baseID = deterministicID(baseID, message.RevisionID)
 	}
-	eventID := "$" + baseID + ":" + localServer
+	eventID := "$" + baseID + ":" + ServerName
 
 	txn, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1183,7 +1204,7 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at, link_epoch
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
-			 AND connection_id=? AND bridge_id='telephone-whatsapp' AND owner_id=?))
+			 AND connection_id=? AND bridge_id='`+WhatsAppBridgeID+`' AND owner_id=?))
 	`, sequence, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
@@ -1269,10 +1290,14 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err := store.bindOwnSendProof(ctx, txn, message, eventID); err != nil {
 		return "", err
 	}
+	chatKey, err := registerChat(ctx, txn, message.Network, message.AccountID, message.PortalID, message.ReceiverID)
+	if err != nil {
+		return "", fmt.Errorf("register local chat: %w", err)
+	}
 	if err = txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit local event: %w", err)
 	}
-	store.notifyChange()
+	store.notifyChange(LocalChange{ChatKey: chatKey, Sequence: sequence})
 	return eventID, nil
 }
 
@@ -1315,11 +1340,12 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 		return "", fmt.Errorf("verify mapped removal part: %w", err)
 	}
 	eventID := "$" + deterministicID("account-local-message-removal", removal.Network,
-		removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID) + ":" + localServer
+		removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID) + ":" + ServerName
 	var savedEventID string
-	err = txn.QueryRowContext(ctx, `SELECT event_id FROM local_message_removal
+	var removalSequence int64
+	err = txn.QueryRowContext(ctx, `SELECT sequence,event_id FROM local_message_removal
 		WHERE network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=?`,
-		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID).Scan(&savedEventID)
+		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID).Scan(&removalSequence, &savedEventID)
 	if err == nil {
 		if savedEventID != eventID {
 			return "", errors.New("stored removal observation identity conflicts")
@@ -1329,11 +1355,12 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 		if sequenceErr != nil {
 			return "", fmt.Errorf("allocate removal observation: %w", sequenceErr)
 		}
+		removalSequence = sequence
 		_, err = txn.ExecContext(ctx, `INSERT INTO local_message_removal
 			(sequence,event_id,network,account_id,portal_id,receiver_id,message_id,observed_at,link_epoch)
 			VALUES (?,?,?,?,?,?,?,?,
 				(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
-				 AND connection_id=? AND bridge_id='telephone-whatsapp' AND owner_id=?))`,
+				 AND connection_id=? AND bridge_id='`+WhatsAppBridgeID+`' AND owner_id=?))`,
 			sequence, eventID, removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID,
 			removal.MessageID, time.Now().UTC().Format(time.RFC3339Nano), removal.Network,
 			removal.AccountID, store.connectionID, OwnerID)
@@ -1358,7 +1385,7 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 	if err := txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit message removal: %w", err)
 	}
-	store.notifyChange()
+	store.notifyChange(LocalChange{ChatKey: ChatKey(removal.Network, removal.AccountID, removal.PortalID), Sequence: removalSequence})
 	return eventID, nil
 }
 
@@ -1506,7 +1533,7 @@ func (store *Store) BeginSendDispatch(ctx context.Context, accountID, commandID,
 	if err := txn.Commit(); err != nil {
 		return SendOutboxRecord{}, fmt.Errorf("commit send dispatch claim: %w", err)
 	}
-	store.notifyChange()
+	store.notifyChange(LocalChange{ChatKey: ChatKey(record.Command.Network, record.Command.AccountID, record.Command.PortalID)})
 	return record.SendOutboxRecord, nil
 }
 

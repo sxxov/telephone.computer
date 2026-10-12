@@ -76,7 +76,7 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 	var deviceID uint16
 	if first {
 		metadata, ok := login.Metadata.(*waid.UserLoginMetadata)
-		if !ok || metadata == nil || ownerID != string(localmatrix.OwnerID) || bridgeID != "telephone-whatsapp" {
+		if !ok || metadata == nil || ownerID != string(localmatrix.OwnerID) || bridgeID != localmatrix.WhatsAppBridgeID {
 			return errors.New("foreign source login custody")
 		}
 		deviceID = metadata.WADeviceID
@@ -106,7 +106,7 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 	if !ok {
 		return errors.New("unexpected source login client")
 	}
-	if ownerID != string(localmatrix.OwnerID) || bridgeID != "telephone-whatsapp" {
+	if ownerID != string(localmatrix.OwnerID) || bridgeID != localmatrix.WhatsAppBridgeID {
 		return errors.New("foreign source login custody")
 	}
 	if client.Client == nil {

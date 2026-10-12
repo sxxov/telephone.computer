@@ -1,0 +1,43 @@
+package localmatrix
+
+import (
+	"strings"
+
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/id"
+)
+
+// ServerName is the device-local Matrix server name (C113). Every room, user,
+// event and media identifier the local adapter mints ends with it.
+const ServerName = "telephone.computer.local"
+
+const OwnerID id.UserID = "@owner:" + ServerName
+
+const botID id.UserID = "@bot:" + ServerName
+
+const bridgeIDPrefix = "telephone-computer-"
+
+// WhatsAppBridgeID is BridgeID("whatsapp"), for SQL that names the bridge.
+const WhatsAppBridgeID = bridgeIDPrefix + "whatsapp"
+
+// BridgeID names the local bridge of one source network (C113).
+func BridgeID(network string) networkid.BridgeID {
+	return networkid.BridgeID(bridgeIDPrefix + network)
+}
+
+// eventDigestServer is a frozen digest input, not a name: local message event
+// IDs hash a room ID that ended in this server name when they were first
+// minted. Keeping the input lets a replayed message map to its stored event
+// ID after upgrade 017 renamed the stored suffix to ServerName.
+const eventDigestServer = "telephone.local"
+
+// eventDigestRoom is the room ID that local message event IDs hash.
+func eventDigestRoom(roomID string) string {
+	return strings.TrimSuffix(roomID, ":"+ServerName) + ":" + eventDigestServer
+}
+
+// Identifiers written before upgrade 017 (C113 renamed them).
+const (
+	legacyServerName     = "telephone.local"
+	legacyBridgeIDPrefix = "telephone-"
+)

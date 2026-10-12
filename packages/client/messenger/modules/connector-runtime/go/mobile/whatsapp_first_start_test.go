@@ -37,7 +37,7 @@ func insertPersistedWhatsAppLogin(t *testing.T, runtime *Runtime, accountID stri
 		t.Fatal(err)
 	}
 	if err := runtime.bridge.DB.UserLogin.Insert(context.Background(), &database.UserLogin{
-		BridgeID: "telephone-whatsapp", UserMXID: localmatrix.OwnerID,
+		BridgeID: "telephone-computer-whatsapp", UserMXID: localmatrix.OwnerID,
 		ID: networkid.UserLoginID(accountID), RemoteName: "offline evidence",
 	}); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestWhatsAppFirstStartFreshStoreStartsAndCancelsBeforePairing(t *testing.T)
 		t.Fatal(err)
 	}
 	var hasSourceGhost bool
-	if err := runtime.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM ghost WHERE bridge_id='telephone-whatsapp')`).Scan(&hasSourceGhost); err != nil {
+	if err := runtime.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM ghost WHERE bridge_id='telephone-computer-whatsapp')`).Scan(&hasSourceGhost); err != nil {
 		t.Fatal(err)
 	}
 	if hasSourceGhost {
@@ -100,7 +100,7 @@ func TestWhatsAppFirstStartRejectsRetainedStoreEvidence(t *testing.T) {
 				_, insertErr := runtime.db.Exec(`INSERT INTO message (
 					bridge_id,id,part_id,mxid,room_id,room_receiver,sender_id,sender_mxid,
 					timestamp,edit_count,metadata
-				) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, "telephone-whatsapp", "message-evidence", "",
+				) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, "telephone-computer-whatsapp", "message-evidence", "",
 					"$event-evidence", "portal-evidence", "account-a", "sender-evidence",
 					string(localmatrix.OwnerID), time.Now().UnixMilli(), 0, "{}")
 				_, restoreErr := runtime.db.Exec(`PRAGMA foreign_keys = ON`)
@@ -127,7 +127,7 @@ func TestWhatsAppFirstStartRejectsRetainedStoreEvidence(t *testing.T) {
 			seed: func(t *testing.T, runtime *Runtime) {
 				insertPersistedWhatsAppLogin(t, runtime, "account-lineage")
 				if _, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(),
-					"telephone-whatsapp", "account-lineage", "attempt-lineage"); err != nil {
+					"telephone-computer-whatsapp", "account-lineage", "attempt-lineage"); err != nil {
 					t.Fatal(err)
 				}
 				if err := runtime.bridge.DB.UserLogin.Delete(context.Background(), "account-lineage"); err != nil {

@@ -20,9 +20,6 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-const localServer = "telephone.local"
-const OwnerID id.UserID = "@owner:telephone.local"
-
 type Connector struct {
 	store   *Store
 	bridge  *bridgev2.Bridge
@@ -70,7 +67,7 @@ func (connector *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
 func (connector *Connector) ParseGhostMXID(userID id.UserID) (networkid.UserID, bool) {
 	value := string(userID)
 	const prefix = "@ghost_"
-	const suffix = ":" + localServer
+	const suffix = ":" + ServerName
 	if !strings.HasPrefix(value, prefix) || !strings.HasSuffix(value, suffix) {
 		return "", false
 	}
@@ -83,7 +80,7 @@ func (connector *Connector) ParseGhostMXID(userID id.UserID) (networkid.UserID, 
 }
 
 func (connector *Connector) FormatGhostMXID(userID networkid.UserID) id.UserID {
-	return id.UserID("@ghost_" + base64.RawURLEncoding.EncodeToString([]byte(userID)) + ":" + localServer)
+	return id.UserID("@ghost_" + base64.RawURLEncoding.EncodeToString([]byte(userID)) + ":" + ServerName)
 }
 
 func (connector *Connector) GhostIntent(userID networkid.UserID) bridgev2.MatrixAPI {
@@ -101,7 +98,7 @@ func (connector *Connector) NewUserIntent(ctx context.Context, userID id.UserID,
 }
 
 func (connector *Connector) BotIntent() bridgev2.MatrixAPI {
-	return &Intent{connector: connector, mxid: "@bot:telephone.local"}
+	return &Intent{connector: connector, mxid: botID}
 }
 
 func (connector *Connector) SendBridgeStatus(ctx context.Context, state *status.BridgeState) error {
@@ -140,11 +137,11 @@ func (connector *Connector) GenerateContentURI(ctx context.Context, mediaID netw
 	if err != nil {
 		return "", err
 	}
-	return id.ContentURIString("mxc://" + localServer + "/" + handle), nil
+	return id.ContentURIString("mxc://" + ServerName + "/" + handle), nil
 }
 
 func (connector *Connector) ParseContentURI(ctx context.Context, contentURI id.ContentURIString) (networkid.MediaID, error) {
-	handle := strings.TrimPrefix(string(contentURI), "mxc://"+localServer+"/")
+	handle := strings.TrimPrefix(string(contentURI), "mxc://"+ServerName+"/")
 	if len(handle) != 48 || handle == string(contentURI) {
 		return nil, errors.New("foreign or malformed local media handle")
 	}
@@ -191,22 +188,24 @@ func (connector *Connector) BatchSend(ctx context.Context, roomID id.RoomID, req
 }
 
 func (connector *Connector) GenerateDeterministicRoomID(portalKey networkid.PortalKey) id.RoomID {
-	return id.RoomID("!" + deterministicID(connector.network, string(portalKey.ID), string(portalKey.Receiver)) + ":" + localServer)
+	return id.RoomID("!" + deterministicID(connector.network, string(portalKey.ID), string(portalKey.Receiver)) + ":" + ServerName)
 }
 
+// GenerateDeterministicEventID matches the event ID SaveInbound stores for the
+// same message, so bridge replies and backfill name the persisted event.
 func (connector *Connector) GenerateDeterministicEventID(roomID id.RoomID, portalKey networkid.PortalKey, messageID networkid.MessageID, partID networkid.PartID) id.EventID {
-	return id.EventID("$" + deterministicID(string(roomID), string(portalKey.ID), string(portalKey.Receiver), string(messageID), string(partID)) + ":" + localServer)
+	return id.EventID("$" + deterministicID(eventDigestRoom(string(roomID)), string(portalKey.ID), string(portalKey.Receiver), string(messageID), string(partID)) + ":" + ServerName)
 }
 
 func (connector *Connector) GenerateReactionEventID(roomID id.RoomID, targetMessage *database.Message, sender networkid.UserID, emojiID networkid.EmojiID) id.EventID {
 	if targetMessage == nil {
 		return ""
 	}
-	return id.EventID("$" + deterministicID(string(roomID), string(targetMessage.ID), string(targetMessage.PartID), string(sender), string(emojiID)) + ":" + localServer)
+	return id.EventID("$" + deterministicID(string(roomID), string(targetMessage.ID), string(targetMessage.PartID), string(sender), string(emojiID)) + ":" + ServerName)
 }
 
 func (connector *Connector) ServerName() string {
-	return localServer
+	return ServerName
 }
 
 func deterministicID(parts ...string) string {

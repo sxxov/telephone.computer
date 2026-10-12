@@ -304,7 +304,7 @@ func (runtime *Runtime) SendLocalMessage(connectionID, generation, encodedComman
 	}
 	runtime.mu.Lock()
 	capture, err := runtime.preparationCapture(connectionID, generation, chat.AccountID)
-	if err == nil && (chat.Network != "whatsapp" || capture.ownerID != string(localmatrix.OwnerID) || capture.bridgeID != "telephone-whatsapp") {
+	if err == nil && (chat.Network != "whatsapp" || capture.ownerID != string(localmatrix.OwnerID) || capture.bridgeID != localmatrix.WhatsAppBridgeID) {
 		err = errors.New("foreign send account")
 	}
 	if err != nil {
@@ -350,7 +350,7 @@ func (runtime *Runtime) SendLocalMessage(connectionID, generation, encodedComman
 		}
 	}
 	var epoch string
-	err = runtime.db.QueryRowContext(ctx, `SELECT epoch FROM local_account_lineage WHERE network='whatsapp' AND account_id=? AND owner_id=? AND connection_id=? AND bridge_id='telephone-whatsapp'`, chat.AccountID, localmatrix.OwnerID, connectionID).Scan(&epoch)
+	err = runtime.db.QueryRowContext(ctx, `SELECT epoch FROM local_account_lineage WHERE network='whatsapp' AND account_id=? AND owner_id=? AND connection_id=? AND bridge_id='`+localmatrix.WhatsAppBridgeID+`'`, chat.AccountID, localmatrix.OwnerID, connectionID).Scan(&epoch)
 	if err != nil {
 		return "", errors.New("send lineage unavailable")
 	}

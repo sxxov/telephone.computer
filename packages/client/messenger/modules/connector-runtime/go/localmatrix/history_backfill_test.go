@@ -69,7 +69,7 @@ func newHistoryBackfillFixture(t *testing.T) (context.Context, *sql.DB, *Store, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	bridgeID := networkid.BridgeID("telephone-history-fixture")
+	bridgeID := networkid.BridgeID("telephone-computer-history-test")
 	dbutilDB, err := dbutil.NewWithDB(db, "sqlite3")
 	if err != nil {
 		t.Fatal(err)

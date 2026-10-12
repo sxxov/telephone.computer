@@ -31,7 +31,7 @@ public class ConnectorRuntimeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ConnectorRuntime")
-    Events("onLocalChange")
+    Events("onLocalChange", "onReadModelChange")
 
     Function("version") {
       MobileVersion()
@@ -153,6 +153,16 @@ public class ConnectorRuntimeModule: Module {
       }
       defer { self.retireClosedRuntime(network, slot, runtime) }
       try runtime.close()
+    }
+
+    // The generated bridge: the Go runtime decodes, dispatches and encodes.
+    AsyncFunction("call") {
+      (network: String, method: String, request: String) async throws -> String in
+      let runtime = try self.activeRuntime(network)
+      var nativeError: NSError?
+      let response = runtime.call(method, request: request, error: &nativeError)
+      if let nativeError { throw nativeError }
+      return response
     }
 
     AsyncFunction("sendLocalMessage") {
@@ -427,7 +437,12 @@ public class ConnectorRuntimeModule: Module {
         return self.runtimes[network] === slot && slot.state == .active && slot.runtime === runtime &&
           slot.identity?.generation == generation && slot.identity?.connectionId == connectionId
       }
-      if deliver { self.sendEvent("onLocalChange", ["version": 1, "network": network, "connectionId": connectionId, "generation": generation]) }
+      guard deliver else { return }
+      self.sendEvent("onLocalChange", ["version": 1, "network": network, "connectionId": connectionId, "generation": generation])
+      // Go coalesces changed chats until this take; chats left over wake the sink again.
+      var nativeError: NSError?
+      let change = runtime.takeLocalChange(connectionId, generation: generation, error: &nativeError)
+      if nativeError == nil && !change.isEmpty { self.sendEvent("onReadModelChange", ["change": change]) }
     }
   }
 }

@@ -39,16 +39,16 @@ func TestWhatsAppHistoryMigrationPreservesRowsAndBoundsProtectedMetadata(t *test
 	}
 
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("upgrade populated schema 14 to 16: %v", err)
+		t.Fatalf("upgrade populated schema 14 to 17: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 16)
-	assertLocalSchemaCompatibility(t, ctx, db, 16)
+	assertLocalSchemaVersion(t, ctx, db, 17)
+	assertLocalSchemaCompatibility(t, ctx, db, 17)
 	if after := readLegacyRows(t, ctx, db); after != before {
 		t.Fatalf("schema 14 protected rows changed during migration\nbefore: %+v\nafter:  %+v", before, after)
 	}
 	assertWhatsAppHistoryMigrationSchema(t, ctx, db)
 
-	validNotice := []any{"whatsapp", "@owner:telephone.local", "account-a", legacyLinkEpoch, int64(1),
+	validNotice := []any{"whatsapp", "@owner:telephone.computer.local", "account-a", legacyLinkEpoch, int64(1),
 		"notification-a", "/history/path", strings.Repeat("m", 32), strings.Repeat("s", 32), strings.Repeat("e", 32),
 		int64(1024), int64(0), int64(1), strings.Repeat("p", 32), "2026-10-05T12:00:00.000000000Z", nil}
 	insertNotice := `INSERT INTO local_whatsapp_history_notice

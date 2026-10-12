@@ -106,10 +106,10 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
-		t.Fatalf("local schema version = %d, %v; want 16", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 17 {
+		t.Fatalf("local schema version = %d, %v; want 17", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 16)
+	assertLocalSchemaCompatibility(t, ctx, db, 17)
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
 	}
@@ -203,10 +203,10 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
-		t.Fatalf("migrated local schema version = %d, %v; want 16", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 17 {
+		t.Fatalf("migrated local schema version = %d, %v; want 17", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 16)
+	assertLocalSchemaCompatibility(t, ctx, db, 17)
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
 	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {
 		t.Fatalf("legacy event times should remain unknown: %+v, %v", legacyPage, err)
@@ -558,7 +558,7 @@ func TestHistoryPageExpectationPersistsAcrossRestartWithoutAdvancingCheckpoint(t
 	if err != nil || state.Status != HistoryInterrupted || state.CheckpointGeneration != 0 {
 		t.Fatalf("restart history state: %+v, %v", state, err)
 	}
-	if _, err := store.CompareHistoryPageExpectation(ctx, request, "telephone-facebook_messenger"); !errors.Is(err, ErrHistoryRequestTransition) {
+	if _, err := store.CompareHistoryPageExpectation(ctx, request, "telephone-computer-facebook_messenger"); !errors.Is(err, ErrHistoryRequestTransition) {
 		t.Fatalf("interrupted request comparison: %v", err)
 	}
 	var body string

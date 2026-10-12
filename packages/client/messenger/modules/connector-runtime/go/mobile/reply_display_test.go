@@ -125,7 +125,7 @@ func loadOfflineReplyDisplayLogin(t *testing.T, runtime *Runtime, accountID stri
 func createAcceptedReplyDisplayCommand(t *testing.T, runtime *Runtime, accountID, portalID, commandID string) (string, string) {
 	t.Helper()
 	ctx := context.Background()
-	epoch, err := runtime.store.RecordFirstWhatsAppLineage(ctx, "telephone-whatsapp", accountID, "reply-display-"+accountID)
+	epoch, err := runtime.store.RecordFirstWhatsAppLineage(ctx, "telephone-computer-whatsapp", accountID, "reply-display-"+accountID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,8 @@
     "scripts/guard.ts",
     // dynamic contract import and snapshot writer (P0-05); permanent interface.
     "scripts/contract-snapshots.ts",
+    // native bridge generator (M1); its exports serve the staleness test; permanent interface.
+    "scripts/gen-native.ts",
     // frozen; legacy and test consumers until replaced in P2-02/P3-08.
     "packages/common/contracts/ingest.ts",
     // frozen; legacy and test consumers until replaced in P2-02/P3-08.
@@ -32,6 +34,8 @@
     "packages/server/common/platform/digest.ts",
     // frozen; replaced by the generated bridge in M1/M3.
     "packages/client/messenger/src/connectors/runtime.ts",
+    // generated bridge client (M1); first consumer M2b.
+    "packages/client/messenger/src/native/bridge.ts",
     // frozen; replaced in M2b.
     "packages/client/messenger/src/data/reply-groups.ts",
   ],
@@ -45,6 +49,7 @@
       "entry": [
         "scripts/test.ts!",
         "scripts/contract-snapshots.ts!",
+        "scripts/gen-native.ts!",
         "scripts/guard.ts!",
         "scripts/mvcc-spike.ts!",
         "scripts/mvcc-spike-remote.ts!",

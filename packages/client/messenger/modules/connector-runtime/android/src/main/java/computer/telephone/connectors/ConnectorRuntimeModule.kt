@@ -1,4 +1,4 @@
-package com.telephone.connectors
+package computer.telephone.connectors
 
 import android.content.Context
 import android.os.UserManager
@@ -27,7 +27,7 @@ class ConnectorRuntimeModule : Module() {
     override fun definition() =
         ModuleDefinition {
             Name("ConnectorRuntime")
-            Events("onLocalChange")
+            Events("onLocalChange", "onReadModelChange")
 
             Function("version") { Mobile.version() }
 
@@ -95,7 +95,12 @@ class ConnectorRuntimeModule : Module() {
                                         slot.changeScheduled = false
                                         runtimes[source] === slot && slot.state == RuntimeState.ACTIVE && slot.runtime === runtime && slot.identity?.optString("generation") == generation && slot.identity?.optString("connectionId") == connectionId
                                     }
-                                    if (deliver) sendEvent("onLocalChange", mapOf("version" to 1, "network" to source, "connectionId" to connectionId, "generation" to generation))
+                                    if (deliver) {
+                                        sendEvent("onLocalChange", mapOf("version" to 1, "network" to source, "connectionId" to connectionId, "generation" to generation))
+                                        // Go coalesces changed chats until this take; chats left over wake the sink again.
+                                        val change = try { runtime.takeLocalChange(connectionId, generation) } catch (failure: Exception) { "" }
+                                        if (change.isNotEmpty()) sendEvent("onReadModelChange", mapOf("change" to change))
+                                    }
                                 }
                             }
                         }
@@ -122,6 +127,11 @@ class ConnectorRuntimeModule : Module() {
                     val runtime = checkNotNull(closing.second) { "Local connector close is pending opening" }
                     try { runtime.close() } finally { retireClosedRuntime(network, closing.first, runtime) }
                 }
+            }
+
+            // The generated bridge: the Go runtime decodes, dispatches and encodes.
+            AsyncFunction("call") { network: String, method: String, request: String ->
+                activeRuntime(network).call(method, request)
             }
 
             AsyncFunction("sendLocalMessage") { connectionId: String, generation: String, command: String ->

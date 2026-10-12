@@ -1,8 +1,17 @@
 package mobile
 
-import "sync"
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"sync"
 
-// LocalChangeSink receives a content-free dirty hint. Local SQL remains authoritative.
+	"telephone.computer/connector-runtime/localmatrix"
+)
+
+// LocalChangeSink receives a content-free dirty hint. Local SQL remains
+// authoritative. When the native module delivers the hint, it takes the
+// coalesced change with TakeLocalChange.
 type LocalChangeSink interface {
 	OnLocalChange(network, connectionID, generation string)
 }
@@ -14,10 +23,16 @@ type localChanges struct {
 	stop   chan struct{}
 	done   chan struct{}
 	closed bool
+	// chats holds each changed chat's highest observation sequence (zero when
+	// the change had none) until a TakeLocalChange names it.
+	chats map[string]int64
 }
 
 func (runtime *Runtime) startLocalChanges() {
-	runtime.changes = &localChanges{dirty: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
+	runtime.changes = &localChanges{
+		dirty: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		chats: make(map[string]int64),
+	}
 	changes := runtime.changes
 	go func() {
 		defer close(changes.done)
@@ -53,6 +68,21 @@ func (runtime *Runtime) SetLocalChangeSink(sink LocalChangeSink) {
 	}
 }
 
+// recordLocalChange coalesces one committed write per chat, then wakes the sink.
+func (runtime *Runtime) recordLocalChange(change localmatrix.LocalChange) {
+	if runtime.changes == nil {
+		return
+	}
+	if change.ChatKey != "" {
+		runtime.changes.mu.Lock()
+		if !runtime.changes.closed && change.Sequence >= runtime.changes.chats[change.ChatKey] {
+			runtime.changes.chats[change.ChatKey] = change.Sequence
+		}
+		runtime.changes.mu.Unlock()
+	}
+	runtime.signalLocalChange()
+}
+
 func (runtime *Runtime) signalLocalChange() {
 	if runtime.changes == nil {
 		return
@@ -68,6 +98,46 @@ func (runtime *Runtime) signalLocalChange() {
 	}
 }
 
+// TakeLocalChange returns the chats changed since the last take, at most
+// nativeChangeChatKeysMax of them, as one onReadModelChange payload, or ""
+// when none changed. Chats left over wake the sink again.
+func (runtime *Runtime) TakeLocalChange(connectionID, generation string) (string, error) {
+	if runtime.changes == nil || connectionID != runtime.connectionID || generation != runtime.generation {
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	changes := runtime.changes
+	changes.mu.Lock()
+	if changes.closed {
+		changes.mu.Unlock()
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	keys := make([]string, 0, len(changes.chats))
+	for key := range changes.chats {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	keys = keys[:min(len(keys), nativeChangeChatKeysMax)]
+	var highest int64
+	for _, key := range keys {
+		highest = max(highest, changes.chats[key])
+		delete(changes.chats, key)
+	}
+	remaining := len(changes.chats)
+	changes.mu.Unlock()
+	if remaining > 0 {
+		runtime.signalLocalChange()
+	}
+	if len(keys) == 0 {
+		return "", nil
+	}
+	payload := localChange{Network: runtime.network, ConnectionID: runtime.connectionID, Generation: runtime.generation, ChatKeys: keys}
+	if highest > 0 {
+		sequence := strconv.FormatInt(highest, 10)
+		payload.MaxSequence = &sequence
+	}
+	return encodeLocalChange(payload)
+}
+
 func (runtime *Runtime) stopLocalChanges() {
 	if runtime.changes == nil {
 		return
@@ -76,6 +146,7 @@ func (runtime *Runtime) stopLocalChanges() {
 	if !runtime.changes.closed {
 		runtime.changes.closed = true
 		runtime.changes.sink = nil
+		clear(runtime.changes.chats)
 		close(runtime.changes.stop)
 	}
 	runtime.changes.mu.Unlock()

@@ -5,6 +5,15 @@ interface ConnectorRuntimeNative {
     event: "onLocalChange",
     listener: wr<(change: unknown) => void>,
   ): { remove(): void };
+  addListener(
+    event: "onReadModelChange",
+    listener: r<(event: r<{ change: unknown }>) => void>,
+  ): { remove(): void };
+  /**
+   * The generated bridge (src/native/bridge.ts): one JSON request in, one
+   * JSON response out, dispatched by the Go runtime of `network`.
+   */
+  call(network: string, method: string, request: string): Promise<string>;
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;

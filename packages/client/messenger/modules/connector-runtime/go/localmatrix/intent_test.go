@@ -36,7 +36,7 @@ func TestMatrixMessageAcknowledgesOnlyPersistedSourceEvent(t *testing.T) {
 	roomID := connector.GenerateDeterministicRoomID(portal)
 	if _, err := intent.CreateRoom(ctx, &mautrix.ReqCreateRoom{
 		BeeperLocalRoomID: roomID,
-		Invite:            []id.UserID{"@peer:telephone.local"},
+		Invite:            []id.UserID{"@peer:telephone.computer.local"},
 		InitialState: []*event.Event{{
 			Type: event.StateTopic, Content: event.Content{Parsed: &event.TopicEventContent{Topic: "source topic"}},
 		}},
@@ -44,7 +44,7 @@ func TestMatrixMessageAcknowledgesOnlyPersistedSourceEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	members, err := connector.GetMembers(ctx, roomID)
-	if err != nil || members["@peer:telephone.local"].Membership != event.MembershipInvite {
+	if err != nil || members["@peer:telephone.computer.local"].Membership != event.MembershipInvite {
 		t.Fatalf("initial room members: %+v, %v", members, err)
 	}
 	var topic string
@@ -90,7 +90,7 @@ func TestMatrixMessageAcknowledgesOnlyPersistedSourceEvent(t *testing.T) {
 	if _, err := intent.SendMessage(ctx, roomID, event.EventMessage, foreignMedia, extra); err == nil {
 		t.Fatal("foreign media handle acknowledged")
 	}
-	if err := intent.MarkUnread(ctx, "!missing:telephone.local", true); err == nil {
+	if err := intent.MarkUnread(ctx, "!missing:telephone.computer.local", true); err == nil {
 		t.Fatal("unknown room unread state acknowledged")
 	}
 }

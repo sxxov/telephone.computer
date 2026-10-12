@@ -11,6 +11,7 @@
     "spike:mvcc": "bun --no-env-file scripts/mvcc-spike.ts",
     "spike:mvcc:remote": "bun --env-file=.env scripts/mvcc-spike-remote.ts",
     "migrate:control": "bun packages/server/api/src/migrate.ts",
+    "gen:native": "bun --no-env-file scripts/gen-native.ts",
     "lint": "bun --bun eslint . --max-warnings 0",
     "knip": "knip --production",
     "typecheck": "bun --bun tsc --noEmit",

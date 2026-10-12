@@ -48,10 +48,10 @@ func TestSendStatusMigrationPreservesLegacyOutboxAndAllocatesOrdinals(t *testing
 
 	store, err := NewStore(ctx, db)
 	if err != nil {
-		t.Fatalf("migrate to schema 16: %v", err)
+		t.Fatalf("migrate to schema 17: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 16)
-	assertLocalSchemaCompatibility(t, ctx, db, 16)
+	assertLocalSchemaVersion(t, ctx, db, 17)
+	assertLocalSchemaCompatibility(t, ctx, db, 17)
 	var gotPayload, rawID, eventID string
 	var status string
 	var started int
@@ -68,7 +68,7 @@ func TestSendStatusMigrationPreservesLegacyOutboxAndAllocatesOrdinals(t *testing
 			gotPayload == string(payload), rawID, eventID, status, started, sequence, epoch.Valid, rowID)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES('whatsapp','account-a','telephone-whatsapp',? ,?,'attempt-a',?,'2026-10-01T00:00:00Z')`, OwnerID, store.ConnectionID(), legacyLinkEpoch); err != nil {
+		VALUES('whatsapp','account-a','telephone-computer-whatsapp',? ,?,'attempt-a',?,'2026-10-01T00:00:00Z')`, OwnerID, store.ConnectionID(), legacyLinkEpoch); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := store.ClaimLinkedSend(ctx, command, "legacy-raw", "$legacy-event", legacyLinkEpoch); err == nil {

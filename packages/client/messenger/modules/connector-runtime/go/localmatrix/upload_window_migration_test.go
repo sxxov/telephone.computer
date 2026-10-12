@@ -198,10 +198,10 @@ func readLegacyRows(t *testing.T, ctx context.Context, db *sql.DB) schemaEightRo
 func assertLatestSchemaPreserved(t *testing.T, ctx context.Context, db *sql.DB, before schemaEightRows, expectedWindows int) {
 	t.Helper()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 16 {
-		t.Fatalf("migrated local schema version = %d, %v; want 16", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 17 {
+		t.Fatalf("migrated local schema version = %d, %v; want 17", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 16)
+	assertLocalSchemaCompatibility(t, ctx, db, 17)
 	after := readLegacyRows(t, ctx, db)
 	if after != before {
 		t.Fatalf("schema 8 owner-local rows changed during migration\nbefore: %+v\nafter:  %+v", before, after)

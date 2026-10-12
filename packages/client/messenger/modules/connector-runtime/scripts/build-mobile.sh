@@ -22,14 +22,14 @@ gomobile bind -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework"
 gomobile bind -target=android/arm64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
 ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
 
-maven="$output/maven/com/telephone/connector-runtime-go/0.1.0"
+maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"
 mkdir -p "$maven"
 cp "$output/ConnectorRuntime.aar" "$maven/connector-runtime-go-0.1.0.aar"
 cat > "$maven/connector-runtime-go-0.1.0.pom" <<'POM'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>com.telephone</groupId>
+  <groupId>computer.telephone</groupId>
   <artifactId>connector-runtime-go</artifactId>
   <version>0.1.0</version>
   <packaging>aar</packaging>

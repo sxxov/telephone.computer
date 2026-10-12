@@ -98,7 +98,7 @@ func (fixture *messageRemovalQueueFixture) saveMappedPart(t *testing.T, messageI
 		Network: "whatsapp", AccountID: string(fixture.portal.Receiver), PortalID: string(fixture.portal.ID),
 		ReceiverID: string(fixture.portal.Receiver), MessageID: messageID, PartID: partID,
 		RevisionID: "0", SenderID: "peer-removal-fixture", SourceTime: ts, Text: body,
-		MediaHandle: "mxc://telephone.local/fixture-reference",
+		MediaHandle: "mxc://telephone.computer.local/fixture-reference",
 	})
 	if err != nil {
 		t.Fatal(err)

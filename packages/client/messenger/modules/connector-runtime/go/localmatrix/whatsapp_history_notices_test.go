@@ -188,7 +188,8 @@ func TestWhatsAppHistoryNoticeCanonicalDigestAndMetadataGolden(t *testing.T) {
 		notice.FileSHA256[i] = byte(i + 32)
 		notice.FileEncSHA256[i] = byte(i + 64)
 	}
-	const wantDigest = "ac52430a21a99a86973ba64680ac9c8376dd72109b37a97d81da41830827448a"
+	// Upgrade 017 renamed the owner in this preimage to @owner:telephone.computer.local.
+	const wantDigest = "3201c501eae89dfcefb67cc4ccb6c03e2c39312de36ad13d6a7853d091d1d537"
 	digest, size, observed, err := whatsAppHistoryProjection(notice)
 	if err != nil {
 		t.Fatalf("canonical projection rejected vector: %v", err)
@@ -196,8 +197,8 @@ func TestWhatsAppHistoryNoticeCanonicalDigestAndMetadataGolden(t *testing.T) {
 	if got := hex.EncodeToString(digest[:]); got != wantDigest {
 		t.Fatalf("canonical digest = %s, want %s", got, wantDigest)
 	}
-	if size != 345 {
-		t.Fatalf("metadata bytes = %d, want 345 from UTF-8 text bytes plus fixed-width fields", size)
+	if size != 354 {
+		t.Fatalf("metadata bytes = %d, want 354 from UTF-8 text bytes plus fixed-width fields", size)
 	}
 	if observed != "2026-10-05T01:02:03.000000004Z" {
 		t.Fatalf("canonical timestamp = %q", observed)
@@ -428,7 +429,7 @@ func TestWhatsAppHistoryNoticeAccountSeparationAndPhysical65thSentinel(t *testin
 		notice := validWhatsAppHistoryNotice(scopeB)
 		notice.SourceNotificationID = "sentinel-" + string(rune('A'+i))
 		if _, err := fixture.db.Exec(`INSERT INTO local_whatsapp_history_notice(network,owner_id,account_id,link_epoch,capture_generation,source_notification_id,direct_path,media_key,file_sha256,file_enc_sha256,sync_type,metadata_bytes,projection_sha256,observed_at,state)
-			VALUES('whatsapp', '@owner:telephone.local', ?, ?, 1, ?, '/sentinel', zeroblob(32), zeroblob(32), zeroblob(32), 1, 1, zeroblob(32), '2026-10-05T01:02:03.000000004Z', 'pending')`, scopeB.AccountID, scopeB.LinkEpoch, notice.SourceNotificationID); err != nil {
+			VALUES('whatsapp', '@owner:telephone.computer.local', ?, ?, 1, ?, '/sentinel', zeroblob(32), zeroblob(32), zeroblob(32), 1, 1, zeroblob(32), '2026-10-05T01:02:03.000000004Z', 'pending')`, scopeB.AccountID, scopeB.LinkEpoch, notice.SourceNotificationID); err != nil {
 			t.Fatalf("insert sentinel row %d: %v", i+1, err)
 		}
 	}

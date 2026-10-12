@@ -107,7 +107,7 @@ func (store *Store) ReadWhatsAppPreparationEpoch(ctx context.Context, txn *sql.T
 	err := txn.QueryRowContext(ctx, `SELECT CASE WHEN length(CAST(lineage.epoch AS BLOB))=48 THEN lineage.epoch END
    FROM local_account_lineage AS lineage INNER JOIN user_login AS login
    ON login.bridge_id=lineage.bridge_id AND login.user_mxid=lineage.owner_id AND login.id=lineage.account_id
-   WHERE lineage.network='whatsapp' AND lineage.account_id=? AND lineage.bridge_id='telephone-whatsapp'
+   WHERE lineage.network='whatsapp' AND lineage.account_id=? AND lineage.bridge_id='`+WhatsAppBridgeID+`'
    AND lineage.owner_id=? AND lineage.connection_id=?`, accountID, OwnerID, store.connectionID).Scan(&epoch)
 	if err != nil || !epoch.Valid || !uploadWindowHex(epoch.String, 48) {
 		return "", ErrPaidPreparation

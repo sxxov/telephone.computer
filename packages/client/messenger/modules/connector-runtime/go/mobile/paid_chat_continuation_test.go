@@ -37,7 +37,7 @@ func createSavedUploadFixture(t *testing.T) savedUploadFixture {
 	})
 	login := loadOfflineWhatsAppLogin(t, runtime, "60123456821")
 	accountID := string(login.ID)
-	epoch, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(), "telephone-whatsapp", accountID, "saved-upload-first-pairing")
+	epoch, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(), "telephone-computer-whatsapp", accountID, "saved-upload-first-pairing")
 	if err != nil {
 		t.Fatal(err)
 	}

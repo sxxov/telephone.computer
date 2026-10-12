@@ -3,11 +3,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'com.telephone.connectors'
+group = 'computer.telephone.connectors'
 version = '0.1.0'
 
 android {
-  namespace 'com.telephone.connectors'
+  namespace 'computer.telephone.connectors'
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
@@ -15,5 +15,5 @@ android {
 }
 
 dependencies {
-  implementation 'com.telephone:connector-runtime-go:0.1.0'
+  implementation 'computer.telephone:connector-runtime-go:0.1.0'
 }

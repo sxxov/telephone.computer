@@ -50,7 +50,7 @@ func newLineageTestFixture(t *testing.T, accountID string) *lineageTestFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bridge := bridgev2.NewBridge("telephone-whatsapp", dbutilDB, zerolog.Nop(), &bridgeconfig.BridgeConfig{
+	bridge := bridgev2.NewBridge("telephone-computer-whatsapp", dbutilDB, zerolog.Nop(), &bridgeconfig.BridgeConfig{
 		CommandPrefix: "!bridge", SplitPortals: true,
 	}, matrix, &historyFixtureNetwork{}, commands.NewProcessor)
 	if err := bridge.StartConnectors(ctx); err != nil {
@@ -206,7 +206,7 @@ func TestFirstWhatsAppLineageValidatesPersistedLoginAndAttempt(t *testing.T) {
 func TestFirstWhatsAppLineageRejectsForeignOwnerAndRollsBackFailedInsert(t *testing.T) {
 	fixture := newLineageTestFixture(t, "account-a")
 	defer fixture.db.Close()
-	if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE user_login SET user_mxid='@foreign:telephone.local' WHERE id='account-a'`); err != nil {
+	if _, err := fixture.db.ExecContext(fixture.ctx, `UPDATE user_login SET user_mxid='@foreign:telephone.computer.local' WHERE id='account-a'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fixture.store.RecordFirstWhatsAppLineage(fixture.ctx, string(fixture.bridge.ID), "account-a", "attempt-a"); err == nil {

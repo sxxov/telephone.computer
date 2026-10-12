@@ -308,7 +308,7 @@ func TestObservedWorkPathFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bridge := bridgev2.NewBridge("telephone-whatsapp", dbutilDB, zerolog.Nop(), &bridgeconfig.BridgeConfig{
+		bridge := bridgev2.NewBridge("telephone-computer-whatsapp", dbutilDB, zerolog.Nop(), &bridgeconfig.BridgeConfig{
 			CommandPrefix: "!bridge", SplitPortals: true,
 		}, matrix, &historyFixtureNetwork{}, commands.NewProcessor)
 		if err := bridge.StartConnectors(ctx); err != nil {

@@ -63,7 +63,7 @@ func TestPaidChatTerminalRuntimeListsRetainedBatchAfterReopenWithoutSourceSocket
 		}
 	})
 	accountID := string(login.ID)
-	epoch, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(), "telephone-whatsapp", accountID, "synthetic-attempt")
+	epoch, err := runtime.store.RecordFirstWhatsAppLineage(context.Background(), "telephone-computer-whatsapp", accountID, "synthetic-attempt")
 	if err != nil {
 		t.Fatal(err)
 	}

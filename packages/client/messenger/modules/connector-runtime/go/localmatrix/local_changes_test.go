@@ -11,8 +11,13 @@ func TestStoreChangeNotifierRunsAfterCommitAndNotAfterRollback(t *testing.T) {
 	db, store := openRemovalTestStore(t, filepath.Join(t.TempDir(), "local-changes.db"))
 	message := removalTestMessage("notifier-message", "owner-a", "chat-a", "", "local body")
 	var notifications int
-	store.SetChangeNotifier(func() {
+	var sequences []int64
+	store.SetChangeNotifier(func(change LocalChange) {
 		notifications++
+		if change.ChatKey != ChatKey("whatsapp", "owner-a", "chat-a") || change.Sequence <= 0 {
+			t.Errorf("change %d named chat %q at sequence %d", notifications, change.ChatKey, change.Sequence)
+		}
+		sequences = append(sequences, change.Sequence)
 		var eventCount, indexCount, removalCount int
 		var text string
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM local_event
@@ -90,5 +95,8 @@ func TestStoreChangeNotifierRunsAfterCommitAndNotAfterRollback(t *testing.T) {
 	}
 	if notifications != 2 {
 		t.Fatalf("committed removal notification count=%d, want 2", notifications)
+	}
+	if len(sequences) != 2 || sequences[1] <= sequences[0] {
+		t.Fatalf("removal change did not carry its own later sequence: %v", sequences)
 	}
 }

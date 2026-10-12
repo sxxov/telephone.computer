@@ -1,0 +1,852 @@
+{
+  "ChatSummary": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "avatar": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "lastEvent": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "edited": {
+                "type": "boolean"
+              },
+              "media": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "messageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "partId": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "removed": {
+                "type": "boolean"
+              },
+              "replyTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "partId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "partId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "senderId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "sentAt": {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              "sequence": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 32000
+              }
+            },
+            "required": [
+              "edited",
+              "media",
+              "messageId",
+              "partId",
+              "removed",
+              "replyTo",
+              "senderId",
+              "sentAt",
+              "sequence",
+              "text"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "unreadCount": {
+        "type": "integer",
+        "maximum": 100,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "accountId",
+      "avatar",
+      "chatKey",
+      "conversationId",
+      "lastEvent",
+      "network",
+      "title",
+      "unreadCount"
+    ]
+  },
+  "GetProfilesRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "refs": {
+        "type": "array",
+        "maxItems": 100,
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "network",
+      "refs"
+    ],
+    "additionalProperties": false
+  },
+  "GetProfilesResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "avatar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "displayName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "userId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "avatar",
+            "displayName",
+            "userId"
+          ]
+        }
+      }
+    },
+    "required": [
+      "profiles"
+    ]
+  },
+  "ListChatsRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "maximum": 100,
+        "minimum": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "cursor": {
+        "type": "string",
+        "maxLength": 512,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "limit",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ListChatsResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chats": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "accountId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "avatar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "chatKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "maxLength": 64
+            },
+            "conversationId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "lastEvent": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "edited": {
+                      "type": "boolean"
+                    },
+                    "media": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "partId": {
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "removed": {
+                      "type": "boolean"
+                    },
+                    "replyTo": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "messageId": {
+                              "type": "string",
+                              "maxLength": 256,
+                              "minLength": 1
+                            },
+                            "partId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 256
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "messageId",
+                            "partId"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "senderId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "sentAt": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "minLength": 1
+                    },
+                    "sequence": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 32000
+                    }
+                  },
+                  "required": [
+                    "edited",
+                    "media",
+                    "messageId",
+                    "partId",
+                    "removed",
+                    "replyTo",
+                    "senderId",
+                    "sentAt",
+                    "sequence",
+                    "text"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "network": {
+              "enum": [
+                "facebook_messenger",
+                "instagram",
+                "whatsapp"
+              ]
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "unreadCount": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "accountId",
+            "avatar",
+            "chatKey",
+            "conversationId",
+            "lastEvent",
+            "network",
+            "title",
+            "unreadCount"
+          ]
+        }
+      },
+      "nextCursor": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "chats",
+      "nextCursor"
+    ]
+  },
+  "LocalChange": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKeys": {
+        "type": "array",
+        "maxItems": 256,
+        "items": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 64
+        }
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "maxSequence": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "chatKeys",
+      "connectionId",
+      "generation",
+      "maxSequence",
+      "network"
+    ]
+  },
+  "Profile": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "avatar": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "displayName": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "userId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "avatar",
+      "displayName",
+      "userId"
+    ]
+  },
+  "ReadTimelineRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "maximum": 100,
+        "minimum": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "beforeSeq": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      }
+    },
+    "required": [
+      "chatKey",
+      "connectionId",
+      "generation",
+      "limit",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadTimelineResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "events": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "edited": {
+              "type": "boolean"
+            },
+            "media": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "messageId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "partId": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "removed": {
+              "type": "boolean"
+            },
+            "replyTo": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "partId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 256
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "messageId",
+                    "partId"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "senderId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "sentAt": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "sequence": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 32000
+            }
+          },
+          "required": [
+            "edited",
+            "media",
+            "messageId",
+            "partId",
+            "removed",
+            "replyTo",
+            "senderId",
+            "sentAt",
+            "sequence",
+            "text"
+          ]
+        }
+      },
+      "nextBeforeSeq": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "chatKey",
+      "events",
+      "nextBeforeSeq"
+    ]
+  },
+  "ReplyReference": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "partId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "messageId",
+      "partId"
+    ]
+  },
+  "TimelineEvent": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "edited": {
+        "type": "boolean"
+      },
+      "media": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "partId": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "removed": {
+        "type": "boolean"
+      },
+      "replyTo": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "partId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "messageId",
+              "partId"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "senderId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "sentAt": {
+        "type": "string",
+        "maxLength": 64,
+        "minLength": 1
+      },
+      "sequence": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 32000
+      }
+    },
+    "required": [
+      "edited",
+      "media",
+      "messageId",
+      "partId",
+      "removed",
+      "replyTo",
+      "senderId",
+      "sentAt",
+      "sequence",
+      "text"
+    ]
+  }
+}

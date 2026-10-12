@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -37,6 +38,8 @@ type Runtime struct {
 	uploadMu       sync.Mutex
 	bridge         *bridgev2.Bridge
 	db             *sql.DB
+	readers        *sql.DB
+	readsClosed    atomic.Bool
 	store          *localmatrix.Store
 	network        string
 	connectionID   string
@@ -55,6 +58,11 @@ type Runtime struct {
 }
 
 const maxPageBytes = 1_000_000
+
+// maxReaders bounds the read-only pool. WAL readers do not block the single
+// writer or each other; four covers the UI's concurrent list, timeline and
+// profile reads.
+const maxReaders = 4
 
 type chatRef struct {
 	Network        string `json:"network"`
@@ -145,7 +153,27 @@ var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-
 var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 func Version() string {
-	return "mautrix-v0.2609.0-local-v16"
+	return "mautrix-v0.2609.0-local-v17"
+}
+
+// openReaders opens the read-only WAL pool that read model calls use, so reads
+// never queue behind the single writer connection or the runtime mutex.
+func openReaders(protectedPath string) (*sql.DB, error) {
+	uri := (&url.URL{Scheme: "file", Path: protectedPath, RawQuery: "mode=ro&_busy_timeout=5000&_query_only=true"}).String()
+	readers, err := sql.Open("sqlite3", uri)
+	if err != nil {
+		return nil, fmt.Errorf("open local read pool: %w", err)
+	}
+	readers.SetMaxOpenConns(maxReaders)
+	readers.SetMaxIdleConns(maxReaders)
+	var mode string
+	if err := readers.QueryRowContext(context.Background(), `PRAGMA journal_mode`).Scan(&mode); err != nil {
+		return nil, errors.Join(fmt.Errorf("check local read pool: %w", err), readers.Close())
+	}
+	if mode != "wal" {
+		return nil, errors.Join(fmt.Errorf("local read pool journal mode is %q, not wal", mode), readers.Close())
+	}
+	return readers, nil
 }
 
 // Open accepts only a file that the native platform created in protected storage.
@@ -226,8 +254,13 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		db.Close()
 		return nil, err
 	}
+	readers, err := openReaders(protectedPath)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	bridge := bridgev2.NewBridge(
-		networkid.BridgeID("telephone-"+network), dbutilDB, zerolog.New(io.Discard),
+		localmatrix.BridgeID(network), dbutilDB, zerolog.New(io.Discard),
 		&bridgeconfig.BridgeConfig{
 			CommandPrefix: "!bridge", SplitPortals: true,
 			Permissions: bridgeconfig.PermissionConfig{
@@ -239,13 +272,13 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		matrix, source, commands.NewProcessor,
 	)
 	result := &Runtime{
-		bridge: bridge, db: db, store: store, network: network,
+		bridge: bridge, db: db, readers: readers, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource,
 	}
 	result.startLocalChanges()
-	store.SetChangeNotifier(result.signalLocalChange)
+	store.SetChangeNotifier(result.recordLocalChange)
 	if whatsAppSource != nil {
 		whatsAppSource.changed = result.signalLocalChange
 		whatsAppSource.historyStore = store
@@ -448,7 +481,7 @@ func (runtime *Runtime) ListLinkedAccounts(connectionID, generation, afterAccoun
 		return "", errors.New("invalid linked account page request")
 	}
 	ctx := context.Background()
-	bridgeID := networkid.BridgeID("telephone-" + runtime.network)
+	bridgeID := localmatrix.BridgeID(runtime.network)
 	var foreignID string
 	err := runtime.db.QueryRowContext(ctx, `
 		SELECT id FROM user_login WHERE bridge_id=? AND user_mxid!=? LIMIT 1
@@ -806,6 +839,7 @@ func (runtime *Runtime) Close() error {
 	runtime.mu.Lock()
 	if !runtime.closed {
 		runtime.closed = true
+		runtime.readsClosed.Store(true)
 		attempt := runtime.attempt
 		if attempt != nil {
 			attempt.cancel()
@@ -841,7 +875,7 @@ func (runtime *Runtime) Close() error {
 			}
 			indexErr := runtime.store.CloseContextTimeIndex()
 			runtime.bridge.StopWithTimeout(5 * time.Second)
-			err := errors.Join(indexErr, runtime.db.Close())
+			err := errors.Join(indexErr, runtime.readers.Close(), runtime.db.Close())
 			runtime.mu.Lock()
 			runtime.closeErr = err
 			close(runtime.closeDone)

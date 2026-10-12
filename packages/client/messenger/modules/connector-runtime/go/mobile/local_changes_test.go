@@ -1,10 +1,16 @@
 package mobile
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
+
+	"telephone.computer/connector-runtime/localmatrix"
 )
 
 type localChangeIdentity struct {
@@ -118,5 +124,86 @@ func TestRuntimeLocalChangesCoalesceAndStopBeforeCloseComplete(t *testing.T) {
 	case identity := <-sink.entered:
 		t.Fatalf("unexpected additional local-change callback: %q", identity)
 	default:
+	}
+}
+
+type hintSink struct {
+	hints chan localChangeIdentity
+}
+
+func (sink *hintSink) OnLocalChange(network, connectionID, generation string) {
+	sink.hints <- localChangeIdentity{network: network, connectionID: connectionID, generation: generation}
+}
+
+func takeChange(t *testing.T, runtime *Runtime) (localChange, bool) {
+	t.Helper()
+	encoded, err := runtime.TakeLocalChange(runtime.connectionID, runtime.generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if encoded == "" {
+		return localChange{}, false
+	}
+	var change localChange
+	if err := json.Unmarshal([]byte(encoded), &change); err != nil || !validateLocalChange(change) {
+		t.Fatalf("invalid change payload %s: %v", encoded, err)
+	}
+	return change, true
+}
+
+func TestLocalChangesCarryTheChangedChatKeysCoalescedPerChat(t *testing.T) {
+	runtime := openReadModelRuntime(t, "facebook_messenger")
+	sink := &hintSink{hints: make(chan localChangeIdentity, 64)}
+	runtime.SetLocalChangeSink(sink)
+	if change, ok := takeChange(t, runtime); ok {
+		t.Fatalf("a fresh runtime reported changed chats: %+v", change)
+	}
+	saveReadModelMessage(t, runtime, "thread-a", "a1", "one", 0)
+	saveReadModelMessage(t, runtime, "thread-b", "b1", "two", 1)
+	saveReadModelMessage(t, runtime, "thread-a", "a2", "three", 2)
+	select {
+	case hint := <-sink.hints:
+		requireContentFreeIdentity(t, hint)
+	case <-time.After(time.Second):
+		t.Fatal("the sink was not woken")
+	}
+	change, ok := takeChange(t, runtime)
+	want := []string{localmatrix.ChatKey("facebook_messenger", "account", "thread-a"), localmatrix.ChatKey("facebook_messenger", "account", "thread-b")}
+	slices.Sort(want)
+	if !ok || !slices.Equal(change.ChatKeys, want) || change.MaxSequence == nil || *change.MaxSequence != "3" ||
+		change.Network != "facebook_messenger" || change.ConnectionID != runtime.connectionID || change.Generation != runtime.generation {
+		t.Fatalf("change %+v, want chats %v at sequence 3", change, want)
+	}
+	if again, ok := takeChange(t, runtime); ok {
+		t.Fatalf("a taken change was reported twice: %+v", again)
+	}
+	if _, err := runtime.TakeLocalChange(runtime.connectionID, "stale"); err == nil {
+		t.Fatal("a stale handle took local changes")
+	}
+}
+
+func TestLocalChangesSplitManyChatsAcrossBoundedEvents(t *testing.T) {
+	runtime := openReadModelRuntime(t, "instagram")
+	for index := range nativeChangeChatKeysMax + 5 {
+		runtime.recordLocalChange(localmatrix.LocalChange{ChatKey: fmt.Sprintf("%064x", index), Sequence: int64(index + 1)})
+	}
+	runtime.recordLocalChange(localmatrix.LocalChange{ChatKey: fmt.Sprintf("%064x", 0)})
+	first, ok := takeChange(t, runtime)
+	if !ok || len(first.ChatKeys) != nativeChangeChatKeysMax || first.MaxSequence == nil || *first.MaxSequence != strconv.Itoa(nativeChangeChatKeysMax) {
+		t.Fatalf("first bounded change: %d chats, sequence %v", len(first.ChatKeys), first.MaxSequence)
+	}
+	sink := &hintSink{hints: make(chan localChangeIdentity, 4)}
+	runtime.SetLocalChangeSink(sink)
+	select {
+	case <-sink.hints:
+	case <-time.After(time.Second):
+		t.Fatal("leftover chats did not wake the sink")
+	}
+	second, ok := takeChange(t, runtime)
+	if !ok || len(second.ChatKeys) != 5 || slices.Contains(second.ChatKeys, first.ChatKeys[0]) {
+		t.Fatalf("second change: %+v", second)
+	}
+	if _, ok := takeChange(t, runtime); ok {
+		t.Fatal("changes remained after both takes")
 	}
 }

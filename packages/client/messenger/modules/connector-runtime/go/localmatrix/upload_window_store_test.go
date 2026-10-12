@@ -146,7 +146,7 @@ func TestUploadWindowAllowsInterleavedAccountGapsAndKeepsEpochBoundary(t *testin
 	epoch := strings.Repeat("a", 48)
 	if _, err := db.ExecContext(ctx, `INSERT INTO local_account_lineage
 		(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES ('whatsapp','owner-a','telephone-whatsapp',?,?,?, ?, '2026-10-02T00:00:00Z')`,
+		VALUES ('whatsapp','owner-a','telephone-computer-whatsapp',?,?,?, ?, '2026-10-02T00:00:00Z')`,
 		OwnerID, store.connectionID, "attempt-a", epoch); err != nil {
 		t.Fatal(err)
 	}

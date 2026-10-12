@@ -218,7 +218,7 @@ func TestUploadWindowDetectsIdentityInsertedIntoClosedGap(t *testing.T) {
 	_, err = db.ExecContext(ctx, `INSERT INTO local_event
 		(sequence,event_id,network,account_id,portal_id,receiver_id,message_id,part_id,revision_id,
 		sender_id,source_time,observed_at,text,reply_to_id,reply_to_part_id,media_handle,original_message_at,link_epoch)
-		VALUES (2,'$late-gap:telephone.local',?,?,?,?,?,'','0','peer-a',?,NULL,'late','','', '',NULL,NULL)`,
+		VALUES (2,'$late-gap:telephone.computer.local',?,?,?,?,?,'','0','peer-a',?,NULL,'late','','', '',NULL,NULL)`,
 		first.Network, first.AccountID, first.PortalID, first.ReceiverID, "late-gap", first.SourceTime.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestUploadWindowRejectsCrossTableSequenceCollisionBeforeFirstClose(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	insertRemovalIdentity(t, db, 1, "$other-removal:telephone.local", message)
+	insertRemovalIdentity(t, db, 1, "$other-removal:telephone.computer.local", message)
 
 	if _, err := store.OpenUploadWindow(ctx, message.Network, message.AccountID, 0); !errors.Is(err, ErrUploadWindowCoverage) {
 		t.Fatalf("first OpenUploadWindow error=%v, want ErrUploadWindowCoverage", err)
@@ -266,7 +266,7 @@ func TestUploadWindowRejectsCrossTableSequenceCollisionOnReadAndReplay(t *testin
 	if err != nil || window == nil || window.ThroughSequence != 2 || window.MemberCount != 2 {
 		t.Fatalf("open initial window: window=%+v err=%v", window, err)
 	}
-	insertRemovalIdentity(t, db, 2, "$other-removal:telephone.local", second)
+	insertRemovalIdentity(t, db, 2, "$other-removal:telephone.computer.local", second)
 	assertUploadWindowCoverageFailure(t, store, first.Network, first.AccountID, window)
 }
 

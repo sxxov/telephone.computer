@@ -110,7 +110,7 @@ func TestStartupReconcilesOnlyUnstartedLinkedWhatsAppClaims(t *testing.T) {
 	db, store := openOutboxTestStore(t, path)
 	account := "startup-account"
 	_, err := db.ExecContext(ctx, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES('whatsapp',?,'telephone-whatsapp',?,?, 'startup-attempt',?,'2026-10-01T00:00:00Z')`, account, OwnerID, store.ConnectionID(), recoveryEpoch)
+		VALUES('whatsapp',?,'telephone-computer-whatsapp',?,?, 'startup-attempt',?,'2026-10-01T00:00:00Z')`, account, OwnerID, store.ConnectionID(), recoveryEpoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestLinkedSendStatusFailedDeferredForeignKeyCommitLeavesPriorState(t *testi
 	defer store.CloseContextTimeIndex()
 	account := "failed-commit-account"
 	if _, err := db.ExecContext(ctx, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES('whatsapp',?,'telephone-whatsapp',?,?, 'failed-attempt',?,'2026-10-01T00:00:00Z')`, account, OwnerID, store.ConnectionID(), recoveryEpoch); err != nil {
+		VALUES('whatsapp',?,'telephone-computer-whatsapp',?,?, 'failed-attempt',?,'2026-10-01T00:00:00Z')`, account, OwnerID, store.ConnectionID(), recoveryEpoch); err != nil {
 		t.Fatal(err)
 	}
 	command := testSendCommand(account, "failed-status-commit")
@@ -264,7 +264,7 @@ func TestLinkedSendStatusRereadsAfterLostCommitResponse(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "lost-commit.db")
 	base, baseStore := openOutboxTestStore(t, path)
 	if _, err := base.ExecContext(ctx, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES('whatsapp','lost-account','telephone-whatsapp',?,?, 'lost-attempt',?,'2026-10-01T00:00:00Z')`, OwnerID, baseStore.ConnectionID(), recoveryEpoch); err != nil {
+		VALUES('whatsapp','lost-account','telephone-computer-whatsapp',?,?, 'lost-attempt',?,'2026-10-01T00:00:00Z')`, OwnerID, baseStore.ConnectionID(), recoveryEpoch); err != nil {
 		t.Fatal(err)
 	}
 	if err := base.Close(); err != nil {

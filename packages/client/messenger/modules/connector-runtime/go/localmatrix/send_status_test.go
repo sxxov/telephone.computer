@@ -59,7 +59,7 @@ func newSendStatusFixture(t *testing.T) *sendStatusFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bridgeID := networkid.BridgeID("telephone-whatsapp")
+	bridgeID := networkid.BridgeID("telephone-computer-whatsapp")
 	bridge := bridgev2.NewBridge(bridgeID, dbutilDB, zerolog.Nop(), &bridgeconfig.BridgeConfig{
 		CommandPrefix: "!bridge", SplitPortals: true, PortalEventBuffer: 0,
 	}, connector, whatsapp, commands.NewProcessor)
@@ -97,7 +97,7 @@ func newSendStatusFixture(t *testing.T) *sendStatusFixture {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
-		VALUES('whatsapp',?,'telephone-whatsapp',?,?, 'send-status-attempt',?,'2026-10-01T00:00:00Z')`,
+		VALUES('whatsapp',?,'telephone-computer-whatsapp',?,?, 'send-status-attempt',?,'2026-10-01T00:00:00Z')`,
 		string(portal.Receiver), OwnerID, store.ConnectionID(), legacyLinkEpoch); err != nil {
 		t.Fatal(err)
 	}

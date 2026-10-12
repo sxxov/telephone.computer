@@ -134,7 +134,7 @@ func (intent *Intent) SendState(ctx context.Context, roomID id.RoomID, eventType
 	if len(raw) > 65_536 {
 		return nil, errors.New("local room state exceeds bound")
 	}
-	eventID := id.EventID("$" + deterministicID(string(roomID), eventType.Type, stateKey, string(raw), ts.UTC().Format(time.RFC3339Nano)) + ":" + localServer)
+	eventID := id.EventID("$" + deterministicID(string(roomID), eventType.Type, stateKey, string(raw), ts.UTC().Format(time.RFC3339Nano)) + ":" + ServerName)
 	_, err = intent.connector.store.db.ExecContext(ctx, `
 		INSERT INTO local_room_state(room_id, event_type, state_key, event_id, content, source_time)
 		VALUES (?, ?, ?, ?, ?, ?)
@@ -224,7 +224,7 @@ func (intent *Intent) SetProfile(ctx context.Context, data any) error {
 }
 
 func (intent *Intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (id.RoomID, error) {
-	if req == nil || !strings.HasPrefix(string(req.BeeperLocalRoomID), "!") || !strings.HasSuffix(string(req.BeeperLocalRoomID), ":"+localServer) {
+	if req == nil || !strings.HasPrefix(string(req.BeeperLocalRoomID), "!") || !strings.HasSuffix(string(req.BeeperLocalRoomID), ":"+ServerName) {
 		return "", errors.New("local room ID is absent or foreign")
 	}
 	roomID := req.BeeperLocalRoomID
@@ -266,7 +266,7 @@ func (intent *Intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom
 			INSERT INTO local_room_state(room_id, event_type, state_key, event_id, content, source_time)
 			VALUES (?, ?, ?, ?, ?, ?)
 		`, roomID, state.Type.Type, stateKey,
-			"$"+deterministicID(string(roomID), state.Type.Type, stateKey, string(raw))+":"+localServer,
+			"$"+deterministicID(string(roomID), state.Type.Type, stateKey, string(raw))+":"+ServerName,
 			string(raw), time.Now().UTC().Format(time.RFC3339Nano))
 		if err != nil {
 			return "", err
@@ -281,7 +281,7 @@ func (intent *Intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom
 			INSERT INTO local_room_state(room_id, event_type, state_key, event_id, content, source_time)
 			VALUES (?, ?, '', ?, ?, ?)
 		`, roomID, event.StatePowerLevels.Type,
-			"$"+deterministicID(string(roomID), event.StatePowerLevels.Type, string(raw))+":"+localServer,
+			"$"+deterministicID(string(roomID), event.StatePowerLevels.Type, string(raw))+":"+ServerName,
 			string(raw), time.Now().UTC().Format(time.RFC3339Nano))
 		if err != nil {
 			return "", err
@@ -340,7 +340,7 @@ func (intent *Intent) GetEvent(ctx context.Context, roomID id.RoomID, eventID id
 		SELECT portal_id, receiver_id, source_time, text FROM local_event WHERE event_id=? AND network=?
 	`, eventID, intent.connector.network).Scan(&portalID, &receiverID, &sourceTime, &text)
 	if err == nil {
-		if roomID != id.RoomID("!"+deterministicID(intent.connector.network, portalID, receiverID)+":"+localServer) {
+		if roomID != id.RoomID("!"+deterministicID(intent.connector.network, portalID, receiverID)+":"+ServerName) {
 			return nil, errors.New("local event belongs to another room")
 		}
 		when, err := time.Parse(time.RFC3339Nano, sourceTime)

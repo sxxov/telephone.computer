@@ -11,7 +11,6 @@ import (
 	"io"
 
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	"telephone.computer/connector-runtime/localmatrix"
 )
@@ -239,7 +238,7 @@ func (runtime *Runtime) verifiedMetaAccount(ctx context.Context) string {
 	}
 	login := runtime.bridge.GetCachedUserLoginByID(logins[0].ID)
 	if login == nil || login.ID != logins[0].ID || login.Bridge != runtime.bridge ||
-		login.BridgeID != networkid.BridgeID("telephone-"+runtime.network) ||
+		login.BridgeID != localmatrix.BridgeID(runtime.network) ||
 		login.UserMXID != localmatrix.OwnerID || login.User == nil ||
 		login.User.MXID != localmatrix.OwnerID || login.Client == nil {
 		return ""

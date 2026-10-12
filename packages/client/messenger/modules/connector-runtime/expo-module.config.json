@@ -4,6 +4,6 @@
     "modules": ["ConnectorRuntimeModule"]
   },
   "android": {
-    "modules": ["com.telephone.connectors.ConnectorRuntimeModule"]
+    "modules": ["computer.telephone.connectors.ConnectorRuntimeModule"]
   }
 }

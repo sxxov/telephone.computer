@@ -1,0 +1,127 @@
+import { type } from "arktype";
+import {
+  NATIVE_CHANGE_CHAT_KEYS_MAX,
+  NATIVE_CURSOR_MAX_LENGTH,
+  NATIVE_PAGE_MAX,
+  NATIVE_PROFILE_REFS_MAX,
+  NATIVE_UNREAD_COUNT_MAX,
+} from "../limits";
+import { ChatKey } from "../primitives";
+import { MAX_OPAQUE_ID_LENGTH, OpaqueId, SourceNetwork } from "../source";
+
+// The connector runtime bounds stored message text to 32,000 UTF-8 bytes.
+const NATIVE_TEXT_MAX_LENGTH = 32_000;
+
+/** A device-local observation sequence, as a decimal string. */
+const LocalSequence = type("string").matching(/^[1-9][0-9]{0,18}$/);
+
+/** An opaque native page cursor. */
+const NativeCursor = type("string > 0").atMostLength(NATIVE_CURSOR_MAX_LENGTH);
+
+const PageLimit = type("number.integer").atLeast(1).atMost(NATIVE_PAGE_MAX);
+const PartId = type("string").atMostLength(MAX_OPAQUE_ID_LENGTH);
+
+// Every request names the open connection it reads; a stale handle is refused.
+const Connection = {
+  network: SourceNetwork,
+  connectionId: OpaqueId,
+  generation: OpaqueId,
+} as const;
+
+export const ReplyReference = type({
+  messageId: OpaqueId,
+  partId: PartId.or("null"),
+});
+export type ReplyReference = typeof ReplyReference.infer;
+
+/** One message in a timeline, with its latest edit applied. */
+export const TimelineEvent = type({
+  sequence: LocalSequence,
+  messageId: OpaqueId,
+  partId: PartId,
+  senderId: OpaqueId,
+  sentAt: type("string > 0").atMostLength(64),
+  text: type("string").atMostLength(NATIVE_TEXT_MAX_LENGTH),
+  edited: "boolean",
+  removed: "boolean",
+  replyTo: ReplyReference.or("null"),
+  media: type("string").or("null"),
+});
+export type TimelineEvent = typeof TimelineEvent.infer;
+
+export const ChatSummary = type({
+  chatKey: ChatKey,
+  network: SourceNetwork,
+  accountId: OpaqueId,
+  conversationId: OpaqueId,
+  title: type("string").or("null"),
+  avatar: type("string").or("null"),
+  unreadCount: type("number.integer")
+    .atLeast(0)
+    .atMost(NATIVE_UNREAD_COUNT_MAX),
+  lastEvent: TimelineEvent.or("null"),
+});
+export type ChatSummary = typeof ChatSummary.infer;
+
+export const Profile = type({
+  userId: OpaqueId,
+  displayName: type("string").or("null"),
+  avatar: type("string").or("null"),
+});
+export type Profile = typeof Profile.infer;
+
+export const ListChatsRequest = type({
+  "+": "reject",
+  ...Connection,
+  "cursor?": NativeCursor,
+  limit: PageLimit,
+});
+export type ListChatsRequest = typeof ListChatsRequest.infer;
+
+/** Chats ordered by their latest message time, newest first. */
+export const ListChatsResponse = type({
+  chats: ChatSummary.array().atMostLength(NATIVE_PAGE_MAX),
+  nextCursor: NativeCursor.or("null"),
+});
+export type ListChatsResponse = typeof ListChatsResponse.infer;
+
+export const ReadTimelineRequest = type({
+  "+": "reject",
+  ...Connection,
+  chatKey: ChatKey,
+  "beforeSeq?": LocalSequence,
+  limit: PageLimit,
+});
+export type ReadTimelineRequest = typeof ReadTimelineRequest.infer;
+
+/** One chat's messages in observation order, newest first. */
+export const ReadTimelineResponse = type({
+  chatKey: ChatKey,
+  events: TimelineEvent.array().atMostLength(NATIVE_PAGE_MAX),
+  nextBeforeSeq: LocalSequence.or("null"),
+});
+export type ReadTimelineResponse = typeof ReadTimelineResponse.infer;
+
+export const GetProfilesRequest = type({
+  "+": "reject",
+  ...Connection,
+  refs: OpaqueId.array().atLeastLength(1).atMostLength(NATIVE_PROFILE_REFS_MAX),
+});
+export type GetProfilesRequest = typeof GetProfilesRequest.infer;
+
+/** Profiles for the known refs; unknown refs are omitted. */
+export const GetProfilesResponse = type({
+  profiles: Profile.array().atMostLength(NATIVE_PROFILE_REFS_MAX),
+});
+export type GetProfilesResponse = typeof GetProfilesResponse.infer;
+
+/**
+ * A content-free hint that local data changed, coalesced per chat. The
+ * database stays authoritative: a listener refetches the named chats.
+ */
+export const LocalChange = type({
+  ...Connection,
+  chatKeys: ChatKey.array().atMostLength(NATIVE_CHANGE_CHAT_KEYS_MAX),
+  maxSequence: LocalSequence.or("null"),
+});
+export type LocalChange = typeof LocalChange.infer;
