@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M1a done — 2026-10-12
+
+- **Cause (both tests):** the synthetic saved WhatsApp logins reached the real service on reopen when the host was online; the "offline" assumption dated from plan 040's network-less runs, and close waited on WhatsApp's websocket close (1.7–2.5 s), sometimes past its 5 s drain. Test-only fix: a package `TestMain` blocks external DNS and environment proxies (loopback still works); the terminal check now inspects the reopened runtime. Reconnect, pairing and close semantics are unchanged.
+- **Evidence:** `-count=20` 20/20 for both; `go test -count=1 ./...` 19.8–21.1 s warm (mobile 31.5 s → 18 s), so it joins `bun run ci` as `test:go` after `test:unit`; `build-mobile.sh` unchanged, exit 0 in 38 s (needs `ANDROID_HOME`, `ANDROID_NDK_HOME=…/ndk/27.1.12297006`, Studio JBR). CI unit 605/0, db 598/0, e2e 237/0, Go pass.
+- **Follow-ups noted:** three mobile tests wait about 5 s each on real timers (injected clock would save about 15 s); `go vet` reports a copied lock at `whatsapp_lineage_test.go:502`. Commit `eefe763`.
+
 ## P1-14 done — 2026-10-12
 
 - **Change:** `9595a91` gives remote control-DB clients a `fetch` that combines the caller's signal with `AbortSignal.timeout(CONTROL_DB_REQUEST_TIMEOUT_MS)` (10 s, 3.7× the P1-02c hosted p95) and reads the body under it; a timeout is `AppError("control_db_timeout")`, logged, never retried. `file:` is unchanged.

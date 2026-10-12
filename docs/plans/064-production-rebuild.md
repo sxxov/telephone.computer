@@ -50,7 +50,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | doing | |
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
-| P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | todo | |
+| P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | doing | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | doing |         |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
@@ -73,8 +73,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
-| M1a | Go mobile test health | P1-00 | orch | doing | |
-| M1     | Native read model and generated bridge                       | M1a                               | orch       | todo    |         |
+| M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
+| M1     | Native read model and generated bridge                       | M1a                               | orch       | doing |         |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
