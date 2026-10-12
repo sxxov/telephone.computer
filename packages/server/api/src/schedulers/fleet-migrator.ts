@@ -22,6 +22,7 @@ class FleetMigrator {
   readonly #controller = new AbortController();
   readonly #signal: AbortSignal;
   #running: Promise<void> | undefined;
+  #again = false;
   #lastState: string | undefined;
   #stopped = false;
   readonly #tick = () => {
@@ -56,7 +57,11 @@ class FleetMigrator {
 
   sweep(): Promise<void> {
     if (this.#stopped) return Promise.resolve();
-    if (this.#running !== undefined) return this.#running;
+    if (this.#running !== undefined) {
+      // A tick during a sweep can follow a change the running sweep has already read past.
+      this.#again = true;
+      return this.#running;
+    }
     this.#running = this.#refresh()
       .catch((error: unknown) => {
         if (this.#signal.aborted) return;
@@ -64,6 +69,10 @@ class FleetMigrator {
       })
       .finally(() => {
         this.#running = undefined;
+        if (this.#again) {
+          this.#again = false;
+          void this.sweep();
+        }
       });
     return this.#running;
   }
