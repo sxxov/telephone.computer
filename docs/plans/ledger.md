@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Test listeners bound to loopback (orchestrator) — 2026-10-12
+
+- **Change:** `a74c11d` adds the optional API key `PUBLIC_HOST` (unset keeps every interface, as in production); `spawnApi` sets 127.0.0.1, so `main.e2e` and `shutdown.e2e` can no longer reach another process's port (the fleet-hang cause).
+- **Gate:** `bun --no-env-file run ci` on `a74c11d` exits 0: unit 676/0, Go pass, db 612/0, e2e 250/0.
+- **Interruption:** all four running agents (P1-10, P1-11, M1, P2-02) stopped at an API session limit (reset 22:10 local) and were resumed at 23:24 with their worktrees intact.
+
 ## P2-01 done — 2026-10-12
 
 - **Change:** `f63a01d` adds the Fly Machines adapter (tested only against a fake Machines API; no Fly call, C73), the file-registry local adapter, the machine manager wired behind optional `WORKER_MACHINES=fly|local`, migration 0006 (one machine per job, live-row index) and claim/reap batches that mark machines `running`/`dirty`. Glossary row: boot id.
