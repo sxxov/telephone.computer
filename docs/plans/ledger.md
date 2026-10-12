@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-02c done, MVCC no-go (orchestrator) — 2026-10-12
+
+- **Owner decision C115: no-go.** The control DB stays on libSQL. P1-02c is done at `7a787d5`, the owner-step blocker is cleared, and the spike scripts are kept for a re-check when Turso marks MVCC production-ready.
+- **Evidence:** hosted MVCC 349/38/28 against libSQL 403/4/0. Four writers: 8.8 claims/s with 35% conflicts, against 21 claims/s with 0%. MVCC failed at 16 and 64 writers. Three of libSQL's four failures were ECONNRESET at 64 writers.
+- **New card P1-14:** a control DB per-request deadline, the production gap P1-02c found.
+- **For P2-09:** hosted libSQL p95 reached 2.7 s, with transport resets at 64 concurrent writers.
+
 ## P1-02c blocked at the adoption gate — 2026-10-12
 
 - **Change:** `7a787d5` (`Evaluate Turso MVCC remotely for the control database`) adds the CLI, pinned SDK, two-owned-database/process comparison, [research](../research/2026-10-12T12-20-32.turso-mvcc-local-spike.md) and usage records; all 36 committed blobs match the approved manifest. Separate privacy fix: `e6a20ada` (`Keep auth exceptions inside the allowlisted logger`).
