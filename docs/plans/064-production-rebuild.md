@@ -53,15 +53,15 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | doing | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
-| P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | doing |         |
-| P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
+| P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
+| P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | doing |         |
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | todo    |         |
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | todo    |         |
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | todo    |         |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | todo    |         |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
-| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | todo |         |
+| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | doing |         |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | todo    |         |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | todo    |         |
@@ -77,7 +77,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
-| M2a    | App shell, local DB, API client                              | P1-03                             | orch       | todo    |         |
+| M2a    | App shell, local DB, API client                              | P1-03                             | orch       | doing |         |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | todo    |         |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | todo    |         |
@@ -1587,7 +1587,7 @@ Commit: `Load test ingest and record the cost model`
 
 ### P2-10 Worker container image
 
-Blocked: the owner deferred container work on 2026-10-09.
+The container deferral was lifted by C109 (2026-10-11).
 
 Scope: an `ingest-worker` target in the root Dockerfile from P1-12, with the same pinning and a non-root user. It writes only to `SCRATCH_DIR`.
 

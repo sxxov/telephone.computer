@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-02 done, with the stream ticket pulled forward — 2026-10-13
+
+- **Change:** `956ab2c` adds `@server/ingest-worker` (listen, claim by capability, heartbeat scheduler, one job WebSocket, window validation ported from `decodeStagingBody`, context-call multiplexing for the gateway's `onToolCall`, scratch clearing, exits 0/1/2) and the API's private `claim`/`heartbeat`/`checkpoint`/`complete`/`fail` routes. Frame limits moved to `@common/contracts/limits`.
+- **Card correction (orchestrator):** the minimal stream ticket moved here from P2-03 so a device can reach a worker: `POST /v2/jobs/{id}/stream-ticket` (session, device, tenant) and `redeem-stream-ticket` (one CAS; only the ticket digest is stored, migration 0007). P2-03 keeps the upload-lock and requesting-device checks, routing, queue answers and enqueue.
+- **Evidence:** 1,000-message window streams and completes in 80 ms; a stale lease exits 2; digest mismatch and absent device exit 1; scratch empty on every exit; a worker given `CONTROL_DB_URL` or `FLY_API_TOKEN` refuses to claim. CI on the rebased tree: unit 741/0, Go pass, db 615/0, e2e 262/0 (one earlier run hit the known Go logout flake, now fixed in `c8a7dd7`).
+- **Decisions:** capability tokens name their machine (`<machineId>.<expiry>.<mac>`); an extra `complete` route exists until P2-04's commit; frames discriminate on `kind` with `error {code}`; the worker listens (503) before it claims; Fly's own runtime `FLY_*` names are allowed in the worker env, `CONTROL_DB_*` and other `FLY_*` keys are refused.
+
 ## M1 done — 2026-10-12
 
 - **Change:** `da854f1`: ArkType native schemas in `@common/contracts/native` generate the Go structs, strict decoders and `Runtime.Call` (`zz_generated.go`) and a typed TS client (`bun run gen:native`, with a stale-output test); read-only WAL reader pool; `listChats`/`readTimeline`/`getProfiles`; pulled change events with chat keys (256 per event); upgrade 017 (read-model indexes, `local_chat` registry, C113 renames to `telephone.computer.local` and `telephone-computer-<network>`); Android `computer.telephone.connectors`.
