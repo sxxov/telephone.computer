@@ -46,11 +46,12 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | done    | 6422076 |
 | P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | done | 8174883 |
 | P1-10  | `evals/` baseline                                            | P1-09                             | orch       | doing |         |
-| P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | doing |         |
+| P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | done | 074b6bc |
 | P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | done | 3e63a38 |
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
+| P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | doing | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | doing |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
@@ -1277,6 +1278,26 @@ Acceptance:
 - `bun run ci`
 
 Commit: `Bound tenant database requests with a deadline`
+
+### P1-16 Retry Better Auth transactions on write contention
+
+P1-11 found that Better Auth's interactive sign-up transaction is not retried on `SQLITE_BUSY`. With two replicas on one local control DB file, 10 of 40 sequential and 39 of 40 concurrent sign-ups answered 500. libSQL runs the transaction on a connection without the busy timeout, and giving it one blocks the event loop (P1-11 measured 43 s for 16 sign-ups). Target §5.1 requires every write to go through `withWriteRetry()`; Better Auth's adapter is the one interactive transaction (AP-05).
+
+Files: `packages/server/api/src/auth/auth.ts`, `packages/server/common/control-db/client.ts`, `tests/server/api/auth-*.test.ts`, `tests/support/two-replica-*.ts`.
+
+Steps:
+
+1. Run every Better Auth transaction through the control DB's write retry. On a busy or conflict error the whole transaction rolls back, and its callback runs again after a jittered wait; a `file:` client recovers between attempts (C89). The callback holds only database writes, so a rerun after rollback is safe. Never wait for a lock by blocking the event loop.
+2. After-transaction hooks queued by a failed attempt must not run; only the committed attempt's hooks run. P1-11's guarantee holds: the verification email job commits with the account or not at all.
+3. Remove P1-11's workaround: the scenario runs sign-ups concurrently, and a busy 500 fails it.
+
+Acceptance:
+
+- **db:** 16 concurrent sign-ups through two replicas on one file all succeed, each with exactly one email job.
+- **scenario:** `two-replicas.scenario.test.ts` passes with concurrent sign-ups and no busy 500s.
+- `bun run ci`
+
+Commit: `Retry sign-up transactions on write contention`
 
 ---
 

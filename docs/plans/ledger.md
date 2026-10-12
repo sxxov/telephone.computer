@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-11 done — 2026-10-12
+
+- **Change:** `074b6bc`: two `startApi` replicas on one control DB file with a shared manual clock; seeded kill points (before the handler, at the k-th control-DB call, after the response) and a driver that reads each lost request back through the live replica and repeats only what did not happen. Scenario 12.3 s (8–40 s under load); e2e 4.8 s. CI on the rebased tree: unit 676/0, Go pass, db 615/0, e2e 251/0.
+- **Scenario run:** 50 users, 10 groups, 272 memberships, 500 assignments, 206 control jobs (156 `send_email`, 50 `provision_tenant`) each succeeded once, 50 contended locks never held past expiry, 13 SIGKILLs.
+- **Defects fixed:** D1, a kill between Better Auth's account commit and the email enqueue left an account without its verification job; the job now commits on Better Auth's transaction. D2, the busy timeout is set before the WAL pragma, so simultaneous replica starts no longer hit `SQLITE_BUSY`.
+- **D3 → new card P1-16 (orchestrator decision):** the sign-up transaction is not retried on `SQLITE_BUSY` (10/40 sequential, 39/40 concurrent sign-ups gave 500 on one file). Retrying a rolled-back transaction through `withWriteRetry` is engineering, not the C88/C89 client replacement, so it proceeds without the owner; the scenario serialises sign-ups until P1-16 removes that workaround.
+
 ## Test listeners bound to loopback (orchestrator) — 2026-10-12
 
 - **Change:** `a74c11d` adds the optional API key `PUBLIC_HOST` (unset keeps every interface, as in production); `spawnApi` sets 127.0.0.1, so `main.e2e` and `shutdown.e2e` can no longer reach another process's port (the fleet-hang cause).
