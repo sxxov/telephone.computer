@@ -1,5 +1,14 @@
 # Planning ledger
 
+## P1-06 done — 2026-10-12
+
+- **Live, by the orchestrator at the owner's request:** the owner added `TURSO_ORGANIZATION` and `TURSO_GROUP` to `.env`.
+  - Command: `LIVE_TESTS=1 bun test tests/server/common/tenant-db/turso-provider.live.test.ts`, run alone so the legacy Turso live file did not run.
+  - Result: 1 pass / 0 fail, 5 assertions, 6.17 s, UTC 01:26:00–01:26:06.
+  - One owned database: create 200 (1,713 ms), migrated, write and read-only token mint 200 (550 ms and 531 ms), open read and write, delete 200 (1,048 ms), inspect 404 afterwards. No orphan.
+  - The implementation is `b3100d3`; CI and scenario evidence are in the P1-06 local entry below. Turso free plan, no spend (C71/C80); recorded in usage.md.
+- **Blockers cleared:** the P1-06 live blocker is resolved. P1-08 returns to `todo`: its question was answered in `20261011T220036Z-P1-08.md`, binding option A with registration results, eligibility and injected-time rules. Implement from that answer.
+
 ## P1-08 blocked awaiting scope clarification — 2026-10-12
 
 - **Blocker:** the card requires a durable authenticated session/device binding, but the current session schema has no binding field or table. No P1-08 source code was written; the extra migration/schema/middleware scope, paid-chat acquisition/renewal eligibility and deterministic 30,000-ms race acceptance were asked in `20261011T220036Z-P1-08.md` at 22:00:36 UTC, with no reply confirmed at 22:30:47 UTC. Agents.md §2.4/§10 requires recording the blocker and ending this run.
