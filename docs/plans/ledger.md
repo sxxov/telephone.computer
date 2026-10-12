@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P1-10 done; P1-09 and P1-13 live runs recorded — 2026-10-13
+
+- **P1-10 baseline (paid, C92/C117):** run `20261012T171537Z`, 90 cases, 180 calls, US$0.019381: schema 1, options 1, injection 1, judge best 0.989, mean 0.955, cost 111 micros per case; **judge distinctness 0.247 fails its 0.5 floor**. The baseline is committed as measured, the floor stays, and new card P1-17 fixes the prompt before P3-04 needs the thresholds.
+- **Live:** `openai.live.test.ts` 8/8 (one call per task, 2,243 in / 306 out tokens, US$0.000601); `sentry.live.test.ts` 1/1, the event accepted with HTTP 200. Rows added to usage.md; the live-run blocker is cleared.
+- **Fix:** the C116 edit to `agents.md` was missed by the previous commit (git tracks the lowercase name); it lands here.
+
 ## Test scope narrowed; M0 punted; paid and live runs approved — 2026-10-13
 
 - **C116 (owner):** "stop running the entire suite of tests, especially tests which are unrelated." agents.md step 7, the definition of done and plan064 now gate a card on its acceptance commands, the tests covering the files it changed, and the static checks; `bun run ci` and whole tiers run only when the owner asks. Two full runs in progress (P2-03, the lineage fix) were stopped and the running agents told.
