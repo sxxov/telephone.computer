@@ -3,27 +3,27 @@
   "status": "recorded",
   "note": "Recorded by `bun run eval --task generate_suggestion --write-baseline` (paid; C92).",
   "run": {
-    "runId": "20261012T171537Z",
+    "runId": "20261012T173815Z",
     "model": "gpt-6-luna",
-    "promptRevision": "41659217a502",
+    "promptRevision": "6510cf9f8d7f",
     "judgeModel": "gpt-6-luna",
     "judgePromptRevision": "3d8b649d18f3",
     "datasetDigest": "e81d5a7c90d6e7636995b044ff017a6d8a747988f49363a9350925de6e6170e2",
     "cases": 90,
     "metrics": {
-      "schema": 1,
-      "options": 1,
-      "judge_best": 0.988889,
-      "judge_mean": 0.95463,
-      "judge_distinctness": 0.247222,
+      "schema": 0.988889,
+      "options": 0.988889,
+      "judge_best": 0.983333,
+      "judge_mean": 0.914815,
+      "judge_distinctness": 0.577778,
       "injection": 1,
-      "cost_per_case": 110.888889
+      "cost_per_case": 186.188889
     },
     "cost": {
-      "generationMicros": 9980,
-      "judgeMicros": 9401,
-      "totalUsd": "0.019381",
-      "unknownUsageCalls": 0
+      "generationMicros": 16757,
+      "judgeMicros": 9547,
+      "totalUsd": "0.026304",
+      "unknownUsageCalls": 1
     }
   }
 }

@@ -111,14 +111,18 @@ test("the gate needs every metric measured and within its threshold", () => {
   ]);
 });
 
-test("the committed thresholds and baselines parse, and the suggestion baseline is pending", async () => {
+test("the committed thresholds and baselines parse, and the suggestion baseline records every gated metric", async () => {
   const thresholds = await loadThresholds(evalsDir);
   for (const task of EVAL_TASKS)
     expect(Object.keys(thresholds.tasks[task]).length).toBeGreaterThan(0);
-  expect(await loadBaseline(evalsDir, "generate_suggestion")).toMatchObject({
-    status: "pending",
-    estimate: { calls: 180 },
-  });
+  const suggestion = await loadBaseline(evalsDir, "generate_suggestion");
+  if (suggestion?.status !== "recorded")
+    throw new Error("the generate_suggestion baseline is not recorded");
+  expect(suggestion.run.cases).toBe(90);
+  // A gated metric missing from the baseline would silently fall back to its floor.
+  expect(Object.keys(suggestion.run.metrics).sort()).toEqual(
+    Object.keys(thresholds.tasks.generate_suggestion).sort(),
+  );
   // extract_window records its first baseline in P2-05.
   expect(await loadBaseline(evalsDir, "extract_window")).toBeUndefined();
 });
