@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P1-10 merged, paid baseline pending — 2026-10-12
+
+- **Change:** `0524903` adds `SUGGESTION_OPTIONS = 3`, makes `generate_suggestion` return 3 options in one call (`reply_suggestion_options_v1`, output cap 2,048; fewer valid options stay `ok`, none is `invalid_output`, no padding), a gateway-registered `judge_suggestions` task (added to target §6.1 as evals-only), 180 synthetic cases (30 per language for `extract_window` and `generate_suggestion`), deterministic and judge graders, `bun run eval` with a free `--dry-run`, and floors/tolerances in `evals/thresholds.json`.
+- **Gate:** CI on the rebased tree exits 0: unit 704/0, Go pass, db 615/0, e2e 254/0. Graders and the dry-run CLI are tested; evals stay out of CI.
+- **Blocked:** the paid baseline run (owner permission, see Blockers). `--prompt`/`--model` must name what the tree runs (old revisions are not loaded from history); failed calls score 0.
+
 ## P1-11 done — 2026-10-12
 
 - **Change:** `074b6bc`: two `startApi` replicas on one control DB file with a shared manual clock; seeded kill points (before the handler, at the k-th control-DB call, after the response) and a driver that reads each lost request back through the live replica and repeats only what did not happen. Scenario 12.3 s (8–40 s under load); e2e 4.8 s. CI on the rebased tree: unit 676/0, Go pass, db 615/0, e2e 251/0.

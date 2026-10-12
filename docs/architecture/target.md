@@ -235,7 +235,7 @@ There are no group-wide deletes, no cross-database two-phase commit and no barri
 ### 6.1 LLM gateway (`packages/server/common/llm`)
 
 ```ts
-type TaskId = "extract_window" | "classify_replyability" | "generate_suggestion" | "refine_suggestion" | "embed" | "transcribe" | "describe_media";
+type TaskId = "extract_window" | "classify_replyability" | "generate_suggestion" | "refine_suggestion" | "embed" | "transcribe" | "describe_media" | "judge_suggestions"; // judge_suggestions: evals only (§6.3)
 callStructured<T>(task: TaskId, input: r<TaskInput>, options: r<{ idempotencyKey: string; signal: AbortSignal }>): Promise<LlmResult<T>>;
 type LlmResult<T> =
   | { kind: "ok"; value: T; usage: Usage }

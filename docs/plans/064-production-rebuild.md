@@ -45,7 +45,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | done    | 6422076 |
 | P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | done | 8174883 |
-| P1-10  | `evals/` baseline                                            | P1-09                             | orch       | doing |         |
+| P1-10  | `evals/` baseline                                            | P1-09                             | orch       | blocked | 0524903 |
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | done | 074b6bc |
 | P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | done | 3e63a38 |
@@ -95,6 +95,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
+- P1-10 (2026-10-12): the harness is merged at `0524903`; only the paid baseline remains: `bun run eval --task generate_suggestion --write-baseline` from the main checkout (180 gpt-6-luna calls, estimated US$0.06, at most about US$0.25, C92), then commit `evals/baselines/generate_suggestion.json` and the usage row. Blocked on the same permission as the live runs below.
 - Live runs waiting for the owner (2026-10-12): the auto-mode permission check blocks outbound live tests from the agent shell. P1-13's `tests/server/api/sentry.live.test.ts` (one content-free event, free tier) and P1-09's `tests/server/common/llm/openai.live.test.ts` (7 paid calls, C92) are written and unrun. The owner either allows `LIVE_TESTS=1 bun test …` for the orchestrator or runs them and the orchestrator records the usage rows.
 
   Ask through the mailbox when a card needs one of them.
