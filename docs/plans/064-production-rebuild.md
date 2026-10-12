@@ -43,7 +43,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | done    | a1eaf44 |
 | P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | done    | b3100d3 |
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
-| P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | doing   |         |
+| P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | done    | 6422076 |
 | P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | todo    |         |
 | P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | todo    |         |

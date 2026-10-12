@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P1-08 done — 2026-10-12
+
+- **Change:** `6422076` (`Add devices and per-chat upload locks`) adds migration 0005's nullable app-owned session/device binding, atomic registration and owner/chat upload locks through the API entrypoint. Current session/device authority and paid eligibility are checked in the write; release preserves generation and permits cleanup after eligibility loss. All 30 committed path hashes match the green CI manifest; `bun.lock` is unchanged.
+- **CI, acceptance:** the focused eight-file batch passes 52/0; full pinned offline-Go `bun --no-env-file run ci` exits 0, all ten stages, UTC 01:50:06–01:52:02, 115.688 s: unit 584/0, DB 594/0, e2e 235/0 (1,413/0, 27,363 assertions, 173 files, no skips/todos). Logs `/private/tmp/p1-08-focused-final-20261012T014841Z.log` and `/private/tmp/p1-08-final-ci-20261012T015006Z.log`.
+- **CI/e2e workload, metrics:** seed 1082026 drives 10 real HTTP client processes across 20 chats for 30,000 injected logical ms. Focused/gate runs record 161/163 granted intervals in 1,039.26/1,263.74 ms, with renewal/release-adjusted non-overlap, increasing generations and five initially simultaneous independent chats. P1-11's named scenario tier has not landed; no `test:scenario` run is claimed.
+- **Authority and unexpected:** `20261011T220036Z-P1-08.md` approves migration/binding scope, no-rebind/no-revival registration outcomes, paid eligibility and replacing random delays with seeded injected time under agents.md §2 step 6. Acceptance found the pinned native driver's zero `rowsAffected` for `RETURNING`; registration now uses the returned row. New response unions use one literal kind per branch for `parseResponse`; test typing fixes preserve assertions, and loopback sandbox denial was resolved by authorized escalation without changing checks.
+- **Evidence scope:** no slow/live/paid/cloud, simulator, physical-device, staging or production run for P1-08. Client processes, API fixtures and owned temporary directories were cleaned; source-commit status is clean and 18 GiB remains free. P1-06's separate hosted acceptance was recorded by the orchestrator in `9ce369d` before this card resumed.
+
 ## P1-06 done — 2026-10-12
 
 - **Live, by the orchestrator at the owner's request:** the owner added `TURSO_ORGANIZATION` and `TURSO_GROUP` to `.env`.
