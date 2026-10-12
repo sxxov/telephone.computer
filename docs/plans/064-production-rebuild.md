@@ -49,7 +49,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | doing |         |
 | P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | doing | |
-| P1-14 | Control DB request deadline | P1-02 | orch | doing | |
+| P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
+| P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | todo | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | doing |         |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
@@ -1256,6 +1257,25 @@ Acceptance:
 - `bun run ci`
 
 Commit: `Bound control database requests with a deadline`
+
+### P1-15 Tenant DB request deadline
+
+P1-14 found that remote tenant clients (`packages/server/common/tenant-db/client.ts`) have the same gap: no per-request deadline, so a stalled Turso request can hang a commit, a memory-context call or a group-search owner query.
+
+Files: `packages/server/common/platform/{fetch-deadline.ts,limits.ts}`, `packages/server/common/{control-db,tenant-db}/{client.ts,limits.ts}`, `tests/server/common/{platform,tenant-db}/request-deadline.*.test.ts`.
+
+Steps:
+
+1. Move P1-14's deadline `fetch` wrapper into `platform/fetch-deadline.ts`, parameterised by timeout, error code and logger, and use it from both clients. Control-DB behaviour and its tests stay unchanged.
+2. Tenant clients get `TENANT_DB_REQUEST_TIMEOUT_MS` in tenant-db `limits.ts` with a rationale, injectable through `TenantPool` options. A timeout is an unknown outcome: `AppError("tenant_db_timeout", { cause })`, no retry; the commit path relies on the receipt and fence (target §5.4).
+3. Callers with their own, shorter deadline (P3-03's per-owner 300 ms) pass a signal; the wrapper combines it with the default.
+
+Acceptance:
+
+- **unit:** a stalled tenant request fails at the deadline with the typed error and leaves nothing pending; the control-DB P1-14 tests still pass unchanged.
+- `bun run ci`
+
+Commit: `Bound tenant database requests with a deadline`
 
 ---
 

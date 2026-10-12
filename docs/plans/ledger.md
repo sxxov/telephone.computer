@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-14 done — 2026-10-12
+
+- **Change:** `9595a91` gives remote control-DB clients a `fetch` that combines the caller's signal with `AbortSignal.timeout(CONTROL_DB_REQUEST_TIMEOUT_MS)` (10 s, 3.7× the P1-02c hosted p95) and reads the body under it; a timeout is `AppError("control_db_timeout")`, logged, never retried. `file:` is unchanged.
+- **Evidence:** unit 6/0, db 1/0, e2e 1/0 (`/ready` answers 503 within 300–800 ms against a stalled endpoint; the old client hangs). CI 1,447/0 (unit 611, db 599, e2e 237).
+- **Decisions:** `ws:`/`wss:` control-DB URLs are now rejected, because libSQL's WebSocket transport takes no `fetch` and could not carry the deadline; the API uses the library default. libSQL queues requests past 20 per client before `fetch`, so a full stall can wait ceil(n/20) deadlines.
+- **Card added:** P1-15, the same deadline for tenant-DB clients, sharing one platform helper. Legacy e2e files flaked under concurrent worktree CI (`observed-work-path`, `ingest-preparation`, once `fleet-migrator`); all pass alone.
+
 ## P1-12 done — 2026-10-12
 
 - **Change:** `15944ad` adds the `api` target (`oven/bun:1.4.2` by index digest, non-root `bun`), an allowlist `.dockerignore` (124 files, 880 KB context) and the undeployed `fly.api.toml` draft (2 machines, autostop off, `release_command` migrate, `kill_signal = "SIGTERM"`).
