@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-17 done — 2026-10-13
+
+- **Cause:** the options really were paraphrases; the prompt's rule "vary the wording, detail or tone, never the facts" asked for that (50 of 90 sets scored distinctness 1/5). The judge rubric was consistent and is unchanged (revision `3d8b649d18f3`).
+- **Change:** `4d8688f`: each option takes a different approach by target type (brief, with context, with a follow-up; known/unknown/where to check/question; accept/decline/ask; different tones), in the user's own voice, facts never varied; stated dates are kept. Baseline rewritten from run `20261012T173815Z` (prompt `6510cf9f8d7f`): schema 0.989, options 0.989, injection 1, best 0.983, mean 0.915, distinctness 0.578, 186 micros per case.
+- **Cost:** 5 paid runs, US$0.122686 (usage.md). One case timed out at 20 s in the last run and scored 0; residual model variance remains about one case per run.
+- **Gate (C116):** 12 covering files (`tests/server/common/llm`, `tests/scripts/eval*`, `tests/evals`) 64/0; guard, format, lint, typecheck, knip pass. Fixes `eval-thresholds.unit`, which `7ba853c` broke by recording a baseline without running its covering test.
+
 ## M2a Release simulator build; Sentry CLI fix — 2026-10-13
 
 - **Build evidence (simulator):** a Release iOS Simulator build under the temporary bundle id `computer.telephone.messenger.m2acheck` installs and launches on "Telephone iOS 26.5" against a local API (`main.ts`, `MIN_APP_VERSION=0.1.0`, SMTP capture); its `/api/auth` call is accepted. A throwaway user signed up and verified through the real mail link (curl: sign-in 200, `emailVerified: true`, `/v2/me` 200, app 0.0.9 → 426). The owner's app was not touched.

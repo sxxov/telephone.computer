@@ -52,7 +52,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | done | 386ac2e |
-| P1-17 | Distinct suggestion options | P1-10 | orch | doing | |
+| P1-17 | Distinct suggestion options | P1-10 | orch | done | 4d8688f |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
