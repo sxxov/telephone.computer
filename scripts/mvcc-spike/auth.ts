@@ -66,7 +66,7 @@ async function verifiedSignup(
     .join("; ");
   await signin.body?.cancel();
   assert.equal(signin.status, 200);
-  const session = await auth.getSession(new Headers({ cookie }));
+  const session = await auth.getSession(new Headers({ cookie }), signal);
   assert.equal(session.session?.email, MVCC_AUTH_SUCCESS_EMAIL);
   assert.equal(session.session?.emailVerified, true);
   return {

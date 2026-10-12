@@ -12,8 +12,6 @@ import {
 } from "./two-replica-ops";
 
 export const CLUSTER_PASSWORD = "synthetic-cluster-password";
-// Reads through the live replica that may answer a busy 500 before they give up.
-const PROBE_ATTEMPTS = 12;
 
 export type ClusterAccount = {
   index: number;
@@ -31,25 +29,19 @@ export function makeAccounts(cluster: r<ApiCluster>, count: number) {
 }
 
 // Signing in reads the account through a replica: 403 means it exists unverified (and sends
-// another verification mail), 200 means it is verified, 401 means it does not exist. A busy
-// 500 commits nothing and is read again.
+// another verification mail), 200 means it is verified, 401 means it does not exist.
 async function signInStatus(
-  driver: r<LoadDriver>,
   account: r<ClusterAccount>,
   request: r<ClusterAccount["request"]>,
 ) {
-  for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt++) {
-    const response = delivered(
-      await request("/api/auth/sign-in/email", {
-        body: { email: account.email, password: CLUSTER_PASSWORD },
-      }),
-      "sign-in probe",
-    );
-    await response.arrayBuffer();
-    if (response.status !== 500) return response.status;
-    driver.noteBusy("sign_in_probe");
-  }
-  throw new Error("The sign-in probe stayed busy");
+  const response = delivered(
+    await request("/api/auth/sign-in/email", {
+      body: { email: account.email, password: CLUSTER_PASSWORD },
+    }),
+    "sign-in probe",
+  );
+  await response.arrayBuffer();
+  return response.status;
 }
 
 // Asks for one more verification mail, so the replica armed to die in its next mail job
@@ -63,11 +55,6 @@ function nudgeMail(driver: r<LoadDriver>, account: r<ClusterAccount>) {
     });
     if (sent.kind === "lost") {
       driver.allowUncertainMailJob();
-      return;
-    }
-    if (sent.response.status === 500) {
-      driver.noteBusy("resend_verification");
-      await sent.response.arrayBuffer();
       return;
     }
     await expectStatus(sent.response, 200, "resend_verification");
@@ -107,7 +94,6 @@ export async function signUp(
           },
           probe: async () => {
             const status = await signInStatus(
-              driver,
               account,
               driver.cluster.session(),
             );
@@ -117,16 +103,11 @@ export async function signUp(
             driver.expectMailJobs(2);
             return { kind: "happened", value: undefined };
           },
-          busy: "probe",
         },
         killAt,
       );
     },
-    {
-      nudge,
-      // Concurrent sign-ups on one local control DB fail as busy (reported with P1-11).
-      concurrency: 1,
-    },
+    { nudge },
   );
 }
 
@@ -148,7 +129,6 @@ export async function requestVerification(
         driver.expectMailJobs(1);
       },
       probe: unexpectedLoss("sign_in_unverified"),
-      busy: "repeat",
     });
     await driver.write({
       name: "resend_verification",
@@ -161,7 +141,6 @@ export async function requestVerification(
         driver.expectMailJobs(1);
       },
       probe: unexpectedLoss("resend_verification"),
-      busy: "repeat",
     });
   });
 }
@@ -191,13 +170,12 @@ export async function verify(
           await expectStatus(response, 302, "verify_email");
         },
         probe: async () => {
-          const status = await signInStatus(driver, account, account.request);
+          const status = await signInStatus(account, account.request);
           if (status === 200) return { kind: "happened", value: undefined };
           if (status !== 403) throw new Error(`Verify probe got ${status}`);
           driver.expectMailJobs(1);
           return { kind: "not_happened" };
         },
-        busy: "probe",
       },
       killAt,
     );
@@ -220,7 +198,6 @@ export async function signIn(
         await expectStatus(response, 200, "sign_in");
       },
       probe: unexpectedLoss("sign_in"),
-      busy: "repeat",
     });
     const me = parseResponse(
       Me,

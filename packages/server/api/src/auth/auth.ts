@@ -7,8 +7,9 @@ import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { betterAuth } from "better-auth";
-import type { Kysely, Transaction } from "kysely";
+import type { Transaction } from "kysely";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { AuthDatabase, type AuthAttempt } from "./database";
 
 export type AuthEmail = {
   template: "verify_email" | "reset_password";
@@ -30,7 +31,9 @@ export type EnqueueEmail = (
   transaction?: Transaction<ControlSchema>,
 ) => Promise<(() => void) | void>;
 type EmailPayload = { user: { email: string }; url: string };
-type RequestDiagnostic = {
+// One auth request: its signal bounds the request's database retries, and a mail failure
+// that Better Auth swallowed fails the request after the response is built.
+type RequestScope = {
   signal: AbortSignal;
   failure: { cause: unknown } | null;
 };
@@ -40,14 +43,14 @@ type AuthInstance = {
 };
 
 class ControlAuthBoundary {
-  readonly #control: ControlDb;
-  readonly #config: r<AuthConfig>;
   readonly #logger: r<ReturnType<typeof createLogger>>;
-  #db: Kysely<ControlSchema>;
-  #auth: AuthInstance;
-  readonly #diagnostics = new AsyncLocalStorage<RequestDiagnostic>();
-  readonly #transactions = new AsyncLocalStorage<Transaction<ControlSchema>>();
   readonly #enqueue: r<EnqueueEmail>;
+  readonly #scopes = new AsyncLocalStorage<RequestScope>();
+  // Better Auth checks its schema when it starts, outside any request; only the retry
+  // attempts bound those reads.
+  readonly #unscoped = new AbortController().signal;
+  readonly #database: AuthDatabase;
+  readonly #auth: AuthInstance;
 
   constructor(
     control: ControlDb,
@@ -55,22 +58,23 @@ class ControlAuthBoundary {
     enqueue: r<EnqueueEmail>,
     logger: r<ReturnType<typeof createLogger>>,
   ) {
-    this.#control = control;
-    this.#config = config;
     this.#logger = logger;
     this.#enqueue = enqueue;
-    this.#db = control.db;
-    this.#auth = this.#createAuth(this.#db);
+    this.#database = new AuthDatabase(
+      control,
+      () => this.#scopes.getStore()?.signal ?? this.#unscoped,
+    );
+    this.#auth = this.#createAuth(config);
   }
 
-  #createAuth(db: Kysely<ControlSchema>) {
+  #createAuth(config: r<AuthConfig>): AuthInstance {
     return betterAuth({
-      database: kyselyAdapter(this.#tracked(db), {
+      database: kyselyAdapter(this.#database.db, {
         type: "sqlite",
         transaction: true,
       }),
-      baseURL: this.#config.baseURL,
-      secret: this.#config.secret,
+      baseURL: config.baseURL,
+      secret: config.secret,
       trustedOrigins: ["telephone-computer://"],
       plugins: [expo()],
       advanced: { database: { generateId: uuidv7 } },
@@ -95,51 +99,19 @@ class ControlAuthBoundary {
     });
   }
 
-  // Better Auth opens its transactions through this handle, so a mail sent inside one (the
-  // sign-up verification) is queued on the same connection and commits with the account.
-  #tracked(db: Kysely<ControlSchema>): Kysely<ControlSchema> {
-    const transactions = this.#transactions;
-    return new Proxy(db, {
-      get: (target, property) => {
-        if (property === "transaction")
-          return () => {
-            const builder = target.transaction();
-            return {
-              execute: <T>(
-                callback: r<(trx: Transaction<ControlSchema>) => Promise<T>>,
-              ) =>
-                builder.execute((trx) =>
-                  transactions.run(trx, () => callback(trx)),
-                ),
-            };
-          };
-        const value: unknown = Reflect.get(target, property, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  }
-
-  #currentAuth(): AuthInstance {
-    const db = this.#control.db;
-    if (db !== this.#db) {
-      const auth = this.#createAuth(db);
-      this.#auth = auth;
-      this.#db = db;
-      this.#logger.info("auth.database_refreshed", {});
-    }
-    return this.#auth;
+  #scope(): RequestScope {
+    const scope = this.#scopes.getStore();
+    if (scope === undefined)
+      throw new AppError("auth_request_scope_missing", {});
+    return scope;
   }
 
   readonly handler = (request: Request): Promise<Response> => {
-    const handler = this.#currentAuth().handler;
-    const diagnostic: RequestDiagnostic = {
-      signal: request.signal,
-      failure: null,
-    };
-    return this.#diagnostics.run(diagnostic, async () => {
+    const scope: RequestScope = { signal: request.signal, failure: null };
+    return this.#scopes.run(scope, async () => {
       let response: Response;
       try {
-        response = await handler(request);
+        response = await this.#auth.handler(request);
       } catch (error) {
         this.#logger.error("auth.library", {
           ...errorFields(error),
@@ -150,53 +122,52 @@ class ControlAuthBoundary {
           statusText: "Internal Server Error",
         });
       }
-      if (diagnostic.failure !== null)
+      if (scope.failure !== null)
         throw new AppError("auth_email_enqueue_failed", {
-          cause: diagnostic.failure.cause,
+          cause: scope.failure.cause,
         });
       return response;
     });
   };
 
-  readonly getSession = async (headers: Headers) => {
-    const result = await this.#currentAuth().api.getSession({
-      headers,
-      returnHeaders: true,
+  readonly getSession = (headers: Headers, signal: AbortSignal) =>
+    this.#scopes.run({ signal, failure: null }, async () => {
+      const result = await this.#auth.api.getSession({
+        headers,
+        returnHeaders: true,
+      });
+      const session: AuthSession | null =
+        result.response === null
+          ? null
+          : {
+              userId: result.response.user.id,
+              sessionId: result.response.session.id,
+              email: result.response.user.email,
+              emailVerified: result.response.user.emailVerified,
+            };
+      return { session, headers: result.headers };
     });
-    const session: AuthSession | null =
-      result.response === null
-        ? null
-        : {
-            userId: result.response.user.id,
-            sessionId: result.response.session.id,
-            email: result.response.user.email,
-            emailVerified: result.response.user.emailVerified,
-          };
-    return { session, headers: result.headers };
-  };
 
+  // Inside a transaction attempt the job is written on it and commits with the account or not
+  // at all; its notification is an after-commit hook, dropped if the attempt rolls back.
   async #send(template: AuthEmail["template"], payload: r<EmailPayload>) {
     const email = { template, to: payload.user.email, url: payload.url };
-    const transaction = this.#transactions.getStore();
-    if (transaction === undefined)
+    const attempt = this.#database.attempt;
+    if (attempt === undefined)
       return queueAfterTransactionHook(async () => {
         await this.#enqueueEmail(email);
       });
-    const committed = await this.#enqueueEmail(email, transaction);
+    const committed = await this.#enqueueEmail(email, attempt);
     if (committed) await queueAfterTransactionHook(async () => committed());
   }
 
-  async #enqueueEmail(
-    email: r<AuthEmail>,
-    transaction?: Transaction<ControlSchema>,
-  ) {
-    const diagnostic = this.#diagnostics.getStore();
-    if (diagnostic === undefined)
-      throw new AppError("auth_request_scope_missing", {});
+  async #enqueueEmail(email: r<AuthEmail>, attempt?: wr<AuthAttempt>) {
+    const scope = this.#scope();
     try {
-      return await this.#enqueue(email, diagnostic.signal, transaction);
+      return await this.#enqueue(email, scope.signal, attempt?.transaction);
     } catch (cause) {
-      diagnostic.failure = { cause };
+      scope.failure = { cause };
+      if (attempt !== undefined) attempt.failure = { cause };
       throw new AppError("auth_email_enqueue_failed", { cause });
     }
   }

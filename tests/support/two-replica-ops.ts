@@ -5,7 +5,7 @@ import { createSeededJobRandom } from "./job-fixture";
 
 // Requests in flight per phase; the client alternates replicas on every request.
 const PHASE_CONCURRENCY = 8;
-// Bounds the sends of one operation: the first, and repeats after a lost or busy response.
+// Bounds the sends of one operation: the first, and repeats after a lost response.
 const MAX_SENDS = 12;
 // Extra mail requests that give the armed replica a mail job before the phase gives up.
 const MAX_NUDGES = 20;
@@ -19,23 +19,17 @@ export type WriteOperation<T> = {
   send: (killAt: number | undefined) => Promise<Sent>;
   accept: (response: Response) => Promise<T>;
   probe: () => Promise<Outcome<T>>;
-  // Better Auth writes are not retried on a busy local control DB and answer 500 (reported
-  // with P1-11). Such an outcome is then read through the probe, or the operation is known
-  // to commit nothing before failing and is repeated.
-  busy?: "probe" | "repeat";
 };
 // A number pins the request kill point instead of drawing it from the seed.
 export type PhaseKill = "request" | "mail" | number | undefined;
 type Counters = {
   acknowledged: number;
   lost: number;
-  busy: number;
   happened: number;
   repeated: number;
 };
 type PhaseOptions = {
   nudge?: (kills: number) => Promise<void>;
-  concurrency?: number;
 };
 type MailPoint = "mail_before" | "mail_after";
 
@@ -73,17 +67,12 @@ export class LoadDriver {
     this.#uncertainMailJobs += 1;
   }
 
-  noteBusy(name: string) {
-    this.#count(name).busy += 1;
-  }
-
   #count(name: string): Counters {
     const existing = this.#counters.get(name);
     if (existing !== undefined) return existing;
     const counters = {
       acknowledged: 0,
       lost: 0,
-      busy: 0,
       happened: 0,
       repeated: 0,
     };
@@ -110,16 +99,12 @@ export class LoadDriver {
     sent: r<Sent>,
     counters: wr<Counters>,
   ): Promise<Outcome<T>> {
-    if (sent.kind === "lost") counters.lost += 1;
-    else if (operation.busy === undefined || sent.response.status !== 500) {
+    if (sent.kind === "response") {
       const value = await operation.accept(sent.response);
       counters.acknowledged += 1;
       return { kind: "happened", value };
-    } else {
-      counters.busy += 1;
-      await sent.response.arrayBuffer();
-      if (operation.busy === "repeat") return { kind: "not_happened" };
     }
+    counters.lost += 1;
     const outcome = await operation.probe();
     if (outcome.kind === "happened") counters.happened += 1;
     return outcome;
@@ -165,9 +150,7 @@ export class LoadDriver {
         await run(items[index]!, killAt);
       }
     };
-    await Promise.all(
-      Array.from({ length: options.concurrency ?? PHASE_CONCURRENCY }, worker),
-    );
+    await Promise.all(Array.from({ length: PHASE_CONCURRENCY }, worker));
     if (kill === "mail") await this.#awaitMailKill(kills, options.nudge);
     if (kill !== undefined) await this.cluster.killed(kills + 1);
     if (this.cluster.kills.length !== kills + (kill === undefined ? 0 : 1))

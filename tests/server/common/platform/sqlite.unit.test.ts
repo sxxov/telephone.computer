@@ -6,6 +6,9 @@ import { isBusy, writeWithRecovery } from "@server/common/platform/sqlite";
 test("isBusy recognizes structural SQLite and MVCC contention", () => {
   for (const error of [
     { code: "SQLITE_BUSY" },
+    { code: "SQLITE_BUSY_SNAPSHOT" },
+    { code: "SQLITE_BUSY_RECOVERY" },
+    { code: "SQLITE_BUSY_TIMEOUT" },
     { code: "Busy" },
     { name: "BusySnapshot" },
     { message: "transaction conflict" },

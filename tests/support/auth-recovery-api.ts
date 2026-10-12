@@ -123,10 +123,11 @@ async function forceNativeRecovery(control: ControlDb, url: string) {
   const locker = createClient({ url });
   const retryWaiting = Promise.withResolvers<void>();
   const releaseRetry = Promise.withResolvers<void>();
-  const initialDb = control.db;
   let attempts = 0;
   let write: Promise<unknown> | undefined;
   try {
+    // A temporary table lives only on the native connection that created it.
+    await control.run(sql`CREATE TEMP TABLE connection_marker (id INTEGER)`);
     await locker.execute("BEGIN IMMEDIATE");
     write = control.withWriteRetry(
       () => {
@@ -159,9 +160,12 @@ async function forceNativeRecovery(control: ControlDb, url: string) {
       .select("access_epoch")
       .where("id", "=", "group-1")
       .executeTakeFirstOrThrow();
+    const marker = await control.run(
+      sql`SELECT count(*) AS count FROM temp.sqlite_master WHERE name = 'connection_marker'`,
+    );
     return {
       attempts,
-      replaced: control.db !== initialDb,
+      replaced: marker.rows[0]?.["count"] === 0,
       epoch: row.access_epoch,
     };
   } finally {

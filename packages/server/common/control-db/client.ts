@@ -16,6 +16,7 @@ import {
   type RawBuilder,
 } from "kysely";
 import { ControlDbDialect } from "./dialect";
+import { serializeLocalClient } from "./local-client";
 import {
   CONTROL_DB_BUSY_TIMEOUT_MS,
   CONTROL_DB_REQUEST_TIMEOUT_MS,
@@ -69,17 +70,32 @@ function deadlineFetch(
   });
 }
 
+function isLocal(options: r<ControlDbOptions>): boolean {
+  return options.url.startsWith("file:");
+}
+
+// Settings each local connection carries; libSQL opens a replacement connection without them.
+function connectionPragmas(options: r<ControlDbOptions>): string {
+  const busyTimeout = options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
+  return `PRAGMA busy_timeout = ${busyTimeout}; PRAGMA foreign_keys = ON;`;
+}
+
 function connect(
   options: r<ControlDbOptions>,
   request: r<FetchRequest> | undefined,
 ) {
-  const client = createClient({
+  const libsql = createClient({
     url: options.url,
     ...(options.authToken === undefined
       ? {}
       : { authToken: options.authToken }),
     ...(request === undefined ? {} : { fetch: request }),
   });
+  const client = isLocal(options)
+    ? serializeLocalClient(libsql, (local) =>
+        local.executeMultiple(connectionPragmas(options)),
+      )
+    : libsql;
   const db = new Kysely<ControlSchema>({
     dialect: new ControlDbDialect({ client }),
   });
@@ -87,8 +103,8 @@ function connect(
 }
 
 class ControlDbClient implements ControlDb {
-  #client: Client;
-  #db: Kysely<ControlSchema>;
+  readonly #client: Client;
+  readonly #db: Kysely<ControlSchema>;
   readonly #options: r<ControlDbOptions>;
 
   private constructor(
@@ -96,7 +112,9 @@ class ControlDbClient implements ControlDb {
     request: r<FetchRequest> | undefined,
   ) {
     this.#options = options;
-    ({ client: this.#client, db: this.#db } = connect(options, request));
+    const connected = connect(options, request);
+    this.#client = connected.client;
+    this.#db = connected.db;
   }
 
   static async open(
@@ -158,7 +176,9 @@ class ControlDbClient implements ControlDb {
     return writeWithRecovery(fn, {
       ...options,
       logger: options.logger ?? this.#options.logger,
-      recover: () => this.#recover(),
+      // A local client replaces a busy connection as the failure settles (C89, see
+      // serializeLocalClient); a remote client keeps no connection state to recover.
+      recover: () => Promise.resolve(),
       signal,
     });
   }
@@ -171,24 +191,12 @@ class ControlDbClient implements ControlDb {
     }
   }
 
+  // The busy timeout comes first so two replicas can switch the file to WAL together.
   async #configure(): Promise<void> {
-    if (!this.#options.url.startsWith("file:")) return;
-    const busyTimeout =
-      this.#options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
+    if (!isLocal(this.#options)) return;
     await this.#client.executeMultiple(
-      `PRAGMA busy_timeout = ${busyTimeout}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`,
+      `${connectionPragmas(this.#options)} PRAGMA journal_mode = WAL;`,
     );
-  }
-
-  async #recover(): Promise<void> {
-    if (!this.#options.url.startsWith("file:")) return;
-    await this.close();
-    // Only a local file client is recreated, and it never takes a fetch.
-    ({ client: this.#client, db: this.#db } = connect(
-      this.#options,
-      undefined,
-    ));
-    await this.#configure();
   }
 }
 

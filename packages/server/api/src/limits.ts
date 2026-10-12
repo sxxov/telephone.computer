@@ -58,6 +58,12 @@ export const SMTP_GREETING_TIMEOUT_MS = 10000;
 export const SMTP_DNS_TIMEOUT_MS = 10000;
 // Bound one stalled SMTP socket operation; the total attempt deadline still applies.
 export const SMTP_SOCKET_TIMEOUT_MS = 30000;
+// Better Auth holds the control DB write lock across its sign-up password hash (about 50 ms),
+// so a sign-up can wait behind every concurrent one. Its BEGIN never waits natively; full
+// jitter capped at 100 ms over 100 attempts waits about 5 s in total (at most about 10 s),
+// as long as a local statement's native wait. 16 concurrent sign-ups through two local
+// replicas needed at most 18 attempts.
+export const AUTH_TRANSACTION_RETRY = { attempts: 100, baseMs: 5, maxMs: 100 };
 
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
 export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;

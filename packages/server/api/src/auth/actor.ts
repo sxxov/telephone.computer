@@ -18,7 +18,10 @@ export function actorContext(
 ) {
   const devices = createDeviceQueries(control, clock);
   return createMiddleware<ApiEnvironment>(async (context, next) => {
-    const result = await readSession(context.req.raw.headers);
+    const result = await readSession(
+      context.req.raw.headers,
+      context.req.raw.signal,
+    );
     for (const [name, value] of result.headers) {
       if (name !== "set-cookie") context.header(name, value);
     }

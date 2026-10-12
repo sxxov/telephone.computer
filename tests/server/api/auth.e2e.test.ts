@@ -146,8 +146,21 @@ test("a failed mail transport retries with injected backoff and clears payload a
 
 test("a durable email enqueue failure surfaces before a successful auth acknowledgement", async () => {
   const api = await spawnAuthApi({ capacity: 1 });
+  const refusedEmail = "refused-person@example.test";
   try {
     await seedControlDb(api.control);
+    // An unverified account whose verification mail went out before the queue filled.
+    expect(
+      (
+        await api.request("/api/auth/sign-up/email", {
+          email,
+          password,
+          name: "Synthetic person",
+        })
+      ).status,
+    ).toBe(200);
+    await api.nextMail();
+    await api.waitForLog("job.complete", 1);
     const jobs = createJobLifecycle(
       api.control,
       makeJobRegistry(),
@@ -179,15 +192,23 @@ test("a durable email enqueue failure surfaces before a successful auth acknowle
         )
       ).kind,
     ).toBe("enqueued");
+    // The verification job commits with the account or not at all.
     expect(
       (
         await api.request("/api/auth/sign-up/email", {
-          email,
+          email: refusedEmail,
           password,
           name: "Synthetic person",
         })
       ).status,
     ).toBe(500);
+    expect(
+      await api.control.db
+        .selectFrom("user")
+        .select("id")
+        .where("email", "=", refusedEmail)
+        .execute(),
+    ).toEqual([]);
     expect(
       (await api.request("/api/auth/sign-in/email", { email, password }))
         .status,
@@ -203,6 +224,7 @@ test("a durable email enqueue failure surfaces before a successful auth acknowle
     const remaining = await api.control.db
       .selectFrom("jobs")
       .select(["kind", "state"])
+      .where("state", "!=", "succeeded")
       .execute();
     expect(remaining).toEqual([{ kind: "apply_outbox", state: "queued" }]);
     expect(
@@ -212,6 +234,7 @@ test("a durable email enqueue failure surfaces before a successful auth acknowle
       api.lines.some(
         (line) =>
           line.includes(email) ||
+          line.includes(refusedEmail) ||
           line.includes(password) ||
           line.includes("/reset-complete"),
       ),

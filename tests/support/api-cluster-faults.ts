@@ -96,7 +96,7 @@ class ReplicaFaults {
     let observed: Kysely<ControlSchema> | undefined;
     return {
       get db() {
-        // Better Auth rebuilds when the handle changes, so keep one wrapper per client.
+        // One wrapper per Kysely handle; recovery keeps the handle and replaces its connection.
         if (observed === undefined || source !== inner.db) {
           source = inner.db;
           observed = inner.db.withPlugin(plugin);

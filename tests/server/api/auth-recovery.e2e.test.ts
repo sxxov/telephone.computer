@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { makeAuthRecoveryApi } from "../../support/auth-recovery-api";
 import { GROUP_PASSWORD } from "../../support/groups-fixture";
 
-test("HTTPS auth refreshes handler and session after separate native control recoveries", async () => {
+test("HTTPS auth keeps its handler and session through separate native control recoveries", async () => {
   const api = await makeAuthRecoveryApi();
   const email = "group-user-0@example.test";
   try {
@@ -42,20 +42,10 @@ test("HTTPS auth refreshes handler and session after separate native control rec
           line.includes('"code":"SQLITE_BUSY"'),
       ),
     ).toHaveLength(2);
-    const refreshes = api.lines
-      .filter((line) => line.includes('"event":"auth.database_refreshed"'))
-      .map((line) =>
-        type({
-          level: "'info'",
-          service: "'api'",
-          event: "'auth.database_refreshed'",
-          "+": "reject",
-        }).assert(JSON.parse(line)),
-      );
-    expect(refreshes).toEqual([
-      { level: "info", service: "api", event: "auth.database_refreshed" },
-      { level: "info", service: "api", event: "auth.database_refreshed" },
-    ]);
+    // Recovery replaces only the native connection, so auth keeps one database handle.
+    expect(
+      api.lines.filter((line) => line.includes('"event":"auth.library"')),
+    ).toEqual([]);
     expect(
       api.lines.some(
         (line) => line.includes(email) || line.includes(GROUP_PASSWORD),

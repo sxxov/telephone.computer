@@ -23,6 +23,17 @@ type RecoveryOptions = {
   maxMs?: number;
 };
 
+// libSQL reports SQLite's extended codes, so SQLITE_BUSY_SNAPSHOT (a connection whose stale
+// read snapshot cannot become a write) is busy too.
+const BUSY_CODES: ReadonlySet<unknown> = new Set([
+  "SQLITE_BUSY",
+  "SQLITE_BUSY_RECOVERY",
+  "SQLITE_BUSY_SNAPSHOT",
+  "SQLITE_BUSY_TIMEOUT",
+  "Busy",
+  "BusySnapshot",
+]);
+
 function busyCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const values = [
@@ -30,8 +41,7 @@ function busyCode(error: unknown): string | undefined {
     "name" in error ? error.name : undefined,
   ];
   for (const value of values) {
-    if (value === "SQLITE_BUSY" || value === "Busy" || value === "BusySnapshot")
-      return value;
+    if (typeof value === "string" && BUSY_CODES.has(value)) return value;
   }
   if (
     "message" in error &&

@@ -68,7 +68,6 @@ export async function registerDevices(
         await expectStatus(response, 200, "sign_in_second_device");
       },
       probe: unexpectedLoss("sign_in_second_device"),
-      busy: "repeat",
     });
     devices.set(user.userId, [
       {

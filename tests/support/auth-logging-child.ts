@@ -15,11 +15,13 @@ try {
   await migrateControlDb(fixture.control.db);
   let faults = 0;
   const compiler = new SqliteQueryCompiler();
+  const leaks = (compiled: r<{ parameters: readonly unknown[] }>) =>
+    compiled.parameters.includes("person@example.test");
+  // Better Auth's statements reach the control DB through run, and its transactions through db.
   const control: ControlDb = {
     db: fixture.control.db.withPlugin({
       transformQuery: ({ node, queryId }) => {
-        const compiled = compiler.compileQuery(node, queryId);
-        if (compiled.parameters.includes("person@example.test")) {
+        if (leaks(compiler.compileQuery(node, queryId))) {
           faults++;
           throw new Error(credentialMarker);
         }
@@ -27,7 +29,13 @@ try {
       },
       transformResult: async ({ result }) => result,
     }),
-    run: fixture.control.run.bind(fixture.control),
+    run: async (query) => {
+      if ("parameters" in query && leaks(query)) {
+        faults++;
+        throw new Error(credentialMarker);
+      }
+      return fixture.control.run(query);
+    },
     batch: fixture.control.batch.bind(fixture.control),
     withWriteRetry: fixture.control.withWriteRetry.bind(fixture.control),
     close: fixture.control.close.bind(fixture.control),
