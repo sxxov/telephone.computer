@@ -52,7 +52,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | done | 386ac2e |
-| P1-17 | Distinct suggestion options | P1-10 | orch | todo | |
+| P1-17 | Distinct suggestion options | P1-10 | orch | doing | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
@@ -79,7 +79,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | doing |         |
-| M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | todo    |         |
+| M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | doing |         |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | todo    |         |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | todo    |         |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
