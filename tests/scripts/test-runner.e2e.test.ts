@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { type } from "arktype";
 import { makeTempDir } from "../support/tmp.js";
@@ -33,6 +41,7 @@ async function repository(
 async function run(
   directory: string,
   selection: string,
+  env: r<Record<string, string>> = {},
 ): Promise<{ exit: number; stdout: string; stderr: string }> {
   const child = Bun.spawn(
     [process.execPath, "--no-env-file", runner, selection],
@@ -40,7 +49,7 @@ async function run(
       cwd: directory,
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, TEST_WORKERS: "2" },
+      env: { ...process.env, TEST_WORKERS: "2", ...env },
     },
   );
   const [stdout, stderr, exit] = await Promise.all([
@@ -259,5 +268,47 @@ test("runner discovers mirrored tests and package-local tests under the new layo
       fail: 0,
     });
     for (const path of paths) expect(result.stdout).toContain(path);
+  });
+}, 30_000);
+
+// spawns the runner with a fake GO_BIN; the real suite runs in `bun run ci`
+test("runner go selection runs the connector runtime suite offline through GO_BIN", async () => {
+  await repository(async (directory: string) => {
+    const module = join(
+      directory,
+      "packages/client/messenger/modules/connector-runtime/go",
+    );
+    await mkdir(module, { recursive: true });
+    const record = join(directory, "go-record.txt");
+    const fakeGo = join(directory, "fake-go");
+    await writeFile(
+      fakeGo,
+      '#!/bin/sh\nprintf \'%s\\n\' "$(pwd -P)" "$*" "$GOTOOLCHAIN" "$GOPROXY" "$GOFLAGS" "${ENV_CANARY-unset}" > "$FAKE_GO_RECORD"\nexit "$FAKE_GO_EXIT"\n',
+    );
+    await chmod(fakeGo, 0o755);
+    await writeFile(join(directory, ".env"), "ENV_CANARY=fabricated\n");
+    const env = {
+      GO_BIN: fakeGo,
+      GOTOOLCHAIN: "auto",
+      GOPROXY: "https://proxy.example",
+      GOFLAGS: "-mod=mod",
+      ENV_CANARY: "fabricated",
+      FAKE_GO_RECORD: record,
+    };
+    const passed = await run(directory, "go", { ...env, FAKE_GO_EXIT: "0" });
+    expect(passed.exit).toBe(0);
+    expect((await readFile(record, "utf8")).split("\n")).toEqual([
+      realpathSync(module),
+      "test ./...",
+      "local",
+      "off",
+      "-mod=readonly",
+      "unset",
+      "",
+    ]);
+    expect(passed.stdout).toContain('"event":"go_test"');
+    const failed = await run(directory, "go", { ...env, FAKE_GO_EXIT: "3" });
+    expect(failed.exit).toBe(3);
+    expect(failed.stdout).toContain('"exit":3');
   });
 }, 30_000);

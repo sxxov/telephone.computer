@@ -25,7 +25,7 @@ function selectedTiers(selection: string): string[] {
   if (selection === "all") return [...defaultTiers, "slow"];
   if (tiers.some((tier) => tier === selection)) return [selection];
   throw new Error(
-    "Usage: bun scripts/test.ts <default|all|unit|db|e2e|slow|scenario|live>",
+    "Usage: bun scripts/test.ts <default|all|unit|db|e2e|slow|scenario|live|go>",
   );
 }
 

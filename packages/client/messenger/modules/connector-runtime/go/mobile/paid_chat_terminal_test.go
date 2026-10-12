@@ -118,8 +118,13 @@ func TestPaidChatTerminalRuntimeListsRetainedBatchAfterReopenWithoutSourceSocket
 	if err := txn.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	inner := login.Client.(*wa.WhatsAppClient).Client
-	if inner.IsLoggedIn() || inner.IsConnected() {
+	// Check the reopened runtime's client: the first runtime's client closed with it.
+	restored := runtime.bridge.GetCachedUserLoginByID(login.ID)
+	if restored == nil {
+		t.Fatal("saved synthetic login was absent from the reopened bridge cache")
+	}
+	reopenedClient, ok := restored.Client.(*wa.WhatsAppClient)
+	if !ok || reopenedClient.Client == nil || reopenedClient.Client.IsLoggedIn() || reopenedClient.Client.IsConnected() {
 		t.Fatal("synthetic source fixture unexpectedly connected")
 	}
 	encoded, err := runtime.ListPendingPaidChatTerminals(runtime.connectionID, runtime.generation, scope.ControlOrigin, scope.ActorID, scope.InstallationID, "", 10)
