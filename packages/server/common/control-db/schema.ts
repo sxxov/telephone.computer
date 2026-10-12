@@ -222,6 +222,7 @@ export interface ControlSchema {
     recreated_at: number | null;
     created_at: number;
     destroyed_at: number | null;
+    updated_at: Generated<number>;
   };
   suggestion_cache: {
     id: string;

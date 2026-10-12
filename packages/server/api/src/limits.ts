@@ -90,3 +90,56 @@ export const CONTROL_RUNTIME_POLICY = {
   retryMaxMs: JOB_FAIL_MAX_MS,
   claimOffsetMax: JOB_CLAIM_MAX_OFFSET,
 };
+
+// Start with eight concurrent worker jobs; jobs beyond the pool queue with a visible position (target §4.5).
+const MAX_WORKER_MACHINES = 8;
+// A recreated machine must claim its job within a minute, or it is destroyed and the job reassigned.
+const WORKER_START_TIMEOUT_MS = 60_000;
+// Destroy pooled machines idle for fifteen minutes so the pool shrinks after load falls.
+const WORKER_IDLE_TTL_MS = 15 * 60_000;
+// Reconcile provider machines against rows once a minute: one list call per replica.
+const MACHINE_RECONCILE_MS = 60_000;
+// Bound one assignment pass; later ticks continue with the rest of the queue.
+const MACHINE_ASSIGN_BATCH_SIZE = 64;
+// A capability outlives start-up plus the longest worker job (history jobs stop near ten minutes, target §4.4).
+const JOB_CAPABILITY_TTL_MS = 60 * 60_000;
+// The worker's job port, behind the http service the Fly proxy replays to.
+const WORKER_JOB_PORT = 8080;
+// One window buffer (16 MiB) plus the Bun runtime and model calls fit a shared CPU and 1 GiB; P2-09 revisits it.
+const WORKER_GUEST = { cpu_kind: "shared", cpus: 1, memory_mb: 1024 } as const;
+
+export const MACHINE_POOL_POLICY = {
+  maxMachines: MAX_WORKER_MACHINES,
+  startTimeoutMs: WORKER_START_TIMEOUT_MS,
+  idleTtlMs: WORKER_IDLE_TTL_MS,
+  reconcileMs: MACHINE_RECONCILE_MS,
+  assignBatchSize: MACHINE_ASSIGN_BATCH_SIZE,
+  capabilityTtlMs: JOB_CAPABILITY_TTL_MS,
+  jobPort: WORKER_JOB_PORT,
+  guest: WORKER_GUEST,
+};
+
+// Fixed millisecond buckets from enqueue to a started machine, up to the start timeout and beyond.
+export const WORKER_ASSIGNMENT_BUCKETS_MS = [
+  100, 250, 500, 1000, 2500, 5000, 10_000, 30_000, 60_000, 300_000,
+] as const;
+
+// Bound one Machines API request; a recreate also waits for the machine separately.
+const FLY_MACHINES_REQUEST_TIMEOUT_MS = 30_000;
+// A lease covers one update; a crashed holder's lease lapses within a minute.
+const FLY_MACHINE_LEASE_TTL_SECONDS = 60;
+// The Machines API wait endpoint blocks for at most sixty seconds per request.
+const FLY_MACHINE_WAIT_SECONDS = 60;
+// Idempotent Machines API calls retry overload and transport failures a few times with backoff.
+const FLY_MACHINES_RETRY_ATTEMPTS = 4;
+const FLY_MACHINES_RETRY_BASE_MS = 250;
+const FLY_MACHINES_RETRY_MAX_MS = 4000;
+
+export const FLY_MACHINES_POLICY = {
+  requestTimeoutMs: FLY_MACHINES_REQUEST_TIMEOUT_MS,
+  leaseTtlSeconds: FLY_MACHINE_LEASE_TTL_SECONDS,
+  waitSeconds: FLY_MACHINE_WAIT_SECONDS,
+  retryAttempts: FLY_MACHINES_RETRY_ATTEMPTS,
+  retryBaseMs: FLY_MACHINES_RETRY_BASE_MS,
+  retryMaxMs: FLY_MACHINES_RETRY_MAX_MS,
+};

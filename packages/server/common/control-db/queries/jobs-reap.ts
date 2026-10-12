@@ -14,11 +14,12 @@ export async function reapJobs(
     .orderBy("lease_expires_at")
     .orderBy("id")
     .limit(input.limit);
+  // The expired job's machine must be recreated before it runs anything again.
   const dirtyMachines = control.db
     .updateTable("worker_machines")
-    .set({ state: "dirty" })
+    .set({ state: "dirty", job_id: null, updated_at: input.now })
     .where("job_id", "in", expired)
-    .where("state", "!=", "destroyed");
+    .where("state", "in", ["assigned", "running"]);
   const requeue = control.db
     .updateTable("jobs")
     .set({

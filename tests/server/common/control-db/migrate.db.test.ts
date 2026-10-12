@@ -47,7 +47,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(5);
+    expect(await migrateControlDb(fixture.control.db)).toBe(6);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -65,6 +65,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0003-group-operations",
       "0004-tenant-fleet",
       "0005-session-device",
+      "0006-worker-machines",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

@@ -16,6 +16,14 @@ test("required partial and dependency indexes expose the right columns", async (
       ["jobs", "jobs_queued_apply_outbox_unique", 1, 1, ["tenant_id"]],
       ["jobs", "jobs_queued_priority", 0, 1, ["priority", "created_at"]],
       ["jobs", "jobs_leased_expiry", 0, 1, ["lease_expires_at"]],
+      ["worker_machines", "worker_machines_job_unique", 1, 1, ["job_id"]],
+      [
+        "worker_machines",
+        "worker_machines_live",
+        0,
+        1,
+        ["state", "updated_at"],
+      ],
       [
         "group_assignments",
         "group_assignments_chat_unique",

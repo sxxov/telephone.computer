@@ -12,6 +12,11 @@ import {
 } from "@server/common/tenant-db/provider";
 import { createTursoTenantDbProvider } from "@server/common/tenant-db/turso-provider";
 import {
+  createFlyMachines,
+  FLY_MACHINES_API_URL,
+} from "./adapters/fly-machines";
+import { createLocalMachines } from "./adapters/local-machines";
+import {
   createTursoPlatform,
   TURSO_PLATFORM_API_URL,
 } from "./adapters/turso-platform";
@@ -21,6 +26,8 @@ import {
   CONTROL_RUNTIME_POLICY,
   FLEET_MIGRATION_POLICY,
   SENTRY_FLUSH_TIMEOUT_MS,
+  FLY_MACHINES_POLICY,
+  MACHINE_POOL_POLICY,
   SMTP_CONNECTION_TIMEOUT_MS,
   SMTP_DNS_TIMEOUT_MS,
   SMTP_GREETING_TIMEOUT_MS,
@@ -31,12 +38,48 @@ import {
 } from "./limits";
 import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
+import type { MachinePool } from "./schedulers/machine-manager";
 import { startJobTicks } from "./schedulers/ticks";
 import { loadSentry, type SentryReporter } from "./sentry";
 import { startServers } from "./server";
 
 const logger = createLogger({ service: "api" });
 let sentry: SentryReporter | undefined;
+
+function machinePool(env: r<Env>): MachinePool | undefined {
+  if (env.WORKER_MACHINES === undefined) return undefined;
+  const common = {
+    apiPrivateUrl: env.API_PRIVATE_URL,
+    capabilitySecret: env.JOB_CAPABILITY_SECRET,
+    policy: MACHINE_POOL_POLICY,
+  };
+  if (env.WORKER_MACHINES === "local")
+    return {
+      ...common,
+      // Local machines run the worker entrypoint directly; there is no image.
+      image: "local",
+      machines: createLocalMachines(
+        {
+          root: env.LOCAL_MACHINES_ROOT,
+          entrypoint: env.LOCAL_WORKER_ENTRYPOINT,
+          env: {},
+        },
+        logger,
+      ),
+    };
+  return {
+    ...common,
+    image: env.WORKER_IMAGE,
+    machines: createFlyMachines(
+      new URL(FLY_MACHINES_API_URL),
+      { app: env.FLY_WORKER_APP, token: env.FLY_API_TOKEN },
+      fetch,
+      systemClock,
+      FLY_MACHINES_POLICY,
+      logger,
+    ),
+  };
+}
 
 try {
   const env = loadEnv(Env);
@@ -109,6 +152,7 @@ try {
     FLEET_MIGRATION_POLICY,
     UPLOAD_LOCK_TTL_MS,
     sentry,
+    machinePool(env),
   );
   process.once("SIGTERM", () => {
     void runtime

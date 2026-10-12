@@ -117,7 +117,11 @@ class ControlRuntime {
       signal: this.#signal.signal,
       logger: this.#logger,
     });
-    return { ticks: this.#ticks.events, signal: this.#signal.signal };
+    return {
+      ticks: this.#ticks.events,
+      signal: this.#signal.signal,
+      enqueued: this.#enqueued,
+    };
   }
 
   async stop(): Promise<void> {

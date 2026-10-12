@@ -23,7 +23,6 @@ const Verification = type({
   machineId: JobToken,
 });
 
-/** @public Pre-consumer capability port; remove annotation at P2-01. */
 export function createCapability(secret: string, clock: Clock) {
   if (secret.length < CAPABILITY_SECRET_MIN_LENGTH || /[\r\n]/.test(secret))
     throw new Error("Invalid job capability secret");

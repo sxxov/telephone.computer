@@ -104,6 +104,7 @@ Use these names in code. A new domain term needs a row here first.
 | lease generation | the per-job counter bumped by each claim; heartbeat, checkpoint, complete and fail carry it | — |
 | fencing job | a worker job that writes a chat's memories (`window`, `history`, `source_change`). It bumps the chat's fence at claim, and at most one is leased per (tenant, chat) | — |
 | dirty machine | a stopped worker machine that ran a job; it must be recreated before its next job (C103) | quarantined slot |
+| boot id | one boot of a worker machine: the Machines API `instance_id`, which every recreate changes; local machines give each process its own | — |
 | history run | a device-planned sequence of history windows for one chat, split into `history` jobs; the unit of pause, resume and cancel | import manifest |
 | checkpoint | a history job's durable record of its last committed window, in `jobs.progress` | continuation |
 | target | one replyable message, keyed by `digest(network, canonical chat, source message id)`; the unit of suggestion caching | slot, target ref |

@@ -3,6 +3,7 @@ import {
   type ControlDb,
 } from "@server/common/control-db/client";
 import { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
+import { createMachineQueries } from "@server/common/control-db/queries/machines";
 import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { ControlKind } from "@server/common/jobs/kinds";
@@ -49,6 +50,10 @@ import {
   type FleetMigrationPolicy,
 } from "./schedulers/fleet-migrator";
 import type { startServers } from "./server";
+import {
+  startMachineManager,
+  type MachinePool,
+} from "./schedulers/machine-manager";
 
 class ApiRuntime {
   readonly #db: ControlDb;
@@ -168,6 +173,7 @@ type ApiJobOptions = {
   migrations: readonly TenantMigration[];
   range: { oldestSchema: number; readerVersion: number };
   fleetPolicy: FleetMigrationPolicy;
+  machinePool: MachinePool | undefined;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -175,6 +181,35 @@ const tenantPoolLimits = {
   busyTimeoutMs: TENANT_DB_BUSY_TIMEOUT_MS,
   requestTimeoutMs: TENANT_DB_REQUEST_TIMEOUT_MS,
 };
+
+function controlHandlers(
+  db: ControlDb,
+  clock: Clock,
+  migrate: ReturnType<typeof createTenantPool>["migrate"],
+  jobs: ReturnType<typeof createControlRuntime>["jobs"],
+  fleet: r<ReturnType<typeof createTenantFleetQueries>>,
+  options: r<ApiJobOptions>,
+) {
+  const migrateTenant = createMigrateTenantHandler(
+    migrate,
+    fleet,
+    clock,
+    options.logger,
+  );
+  const provisionTenant = createProvisionTenantHandler(
+    createTenantQueries(db),
+    migrate,
+    jobs.checkpoint.bind(jobs),
+    options.provisioning,
+    options.range.readerVersion,
+    options.logger,
+  );
+  return new Map<ControlKind, ControlHandler>([
+    ["send_email", createSendEmailHandler(options.sendMail)],
+    ["migrate_tenant", migrateTenant],
+    ["provision_tenant", provisionTenant],
+  ]);
+}
 
 async function startApiJobs(
   db: ControlDb,
@@ -202,39 +237,32 @@ async function startApiJobs(
     options.logger,
   );
   let fleet: ReturnType<typeof startFleetMigrator> | undefined;
+  let machines: ReturnType<typeof startMachineManager> | undefined;
   async function stop() {
+    const stopped = await Promise.allSettled([fleet?.stop(), machines?.stop()]);
     try {
-      await fleet?.stop();
+      await control.stop();
     } finally {
-      try {
-        await control.stop();
-      } finally {
-        await pool.close();
-      }
+      await pool.close();
     }
+    const failed = stopped.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failed !== undefined)
+      throw new AppError("shutdown_failed", { cause: failed.reason });
   }
   try {
     const queries = createTenantFleetQueries(db, clock, canaryPercent);
-    const migrateTenant = createMigrateTenantHandler(
-      pool.migrate.bind(pool),
-      queries,
-      clock,
-      options.logger,
+    const running = control.start(
+      controlHandlers(
+        db,
+        clock,
+        pool.migrate.bind(pool),
+        control.jobs,
+        queries,
+        options,
+      ),
     );
-    const provisionTenant = createProvisionTenantHandler(
-      createTenantQueries(db),
-      pool.migrate.bind(pool),
-      control.jobs.checkpoint.bind(control.jobs),
-      options.provisioning,
-      options.range.readerVersion,
-      options.logger,
-    );
-    const handlers = new Map<ControlKind, ControlHandler>([
-      ["send_email", createSendEmailHandler(options.sendMail)],
-      ["migrate_tenant", migrateTenant],
-      ["provision_tenant", provisionTenant],
-    ]);
-    const running = control.start(handlers);
     fleet = startFleetMigrator(
       queries,
       control.jobs,
@@ -244,6 +272,15 @@ async function startApiJobs(
       running.signal,
       options.logger,
     );
+    if (options.machinePool !== undefined)
+      machines = startMachineManager({
+        queries: createMachineQueries(db),
+        pool: options.machinePool,
+        clock,
+        registry,
+        ...running,
+        logger: options.logger,
+      });
     return { jobs: control.jobs, stop };
   } catch (error) {
     try {
@@ -271,6 +308,7 @@ export async function startApi(
   fleetPolicy: r<FleetMigrationPolicy>,
   uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
   sentry?: r<SentryReporter>,
+  machinePool?: r<MachinePool>,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -292,6 +330,7 @@ export async function startApi(
       migrations,
       range,
       fleetPolicy,
+      machinePool,
     });
     const app = createAuthenticatedApp(
       env,

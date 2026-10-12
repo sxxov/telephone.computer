@@ -8,6 +8,8 @@
     "./runtime": "./src/runtime.ts",
     "./auth/auth": "./src/auth/auth.ts",
     "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
+    "./adapters/fly-machines": "./src/adapters/fly-machines.ts",
+    "./adapters/local-machines": "./src/adapters/local-machines.ts",
     "./mail/smtp": "./src/mail/smtp.ts",
     "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts",

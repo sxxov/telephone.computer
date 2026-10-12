@@ -73,39 +73,60 @@ export async function claimJobById(
   control: ControlDb,
   input: r<ClaimByIdInput>,
 ): Promise<ClaimByIdResult> {
+  const claim = control.db
+    .updateTable("jobs")
+    .set({
+      state: "leased",
+      lease_owner: input.machineId,
+      lease_expires_at: input.now + input.leaseMs,
+      lease_generation: sql<number>`lease_generation + 1`,
+      attempt: sql<number>`attempt + 1`,
+      updated_at: input.now,
+    })
+    .where("id", "=", input.jobId)
+    .where("state", "=", "queued")
+    .where("run_after", "<=", input.now)
+    .where("kind", "in", [
+      "window",
+      "history",
+      "source_change",
+      "suggest",
+      "refine",
+    ])
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("worker_machines")
+          .select("machine_id")
+          .where("machine_id", "=", input.machineId)
+          .where("job_id", "=", input.jobId)
+          .where("state", "=", "assigned"),
+      ),
+    )
+    .returningAll()
+    .compile();
+  // The claim proves the recreated machine booted, so the same batch marks it running.
+  const running = control.db
+    .updateTable("worker_machines")
+    .set({ state: "running", updated_at: input.now })
+    .where("machine_id", "=", input.machineId)
+    .where("job_id", "=", input.jobId)
+    .where("state", "=", "assigned")
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom("jobs")
+          .select("id")
+          .where("id", "=", input.jobId)
+          .where("state", "=", "leased")
+          .where("lease_owner", "=", input.machineId),
+      ),
+    )
+    .compile();
   try {
-    const job = await control.db
-      .updateTable("jobs")
-      .set({
-        state: "leased",
-        lease_owner: input.machineId,
-        lease_expires_at: input.now + input.leaseMs,
-        lease_generation: sql<number>`lease_generation + 1`,
-        attempt: sql<number>`attempt + 1`,
-        updated_at: input.now,
-      })
-      .where("id", "=", input.jobId)
-      .where("state", "=", "queued")
-      .where("run_after", "<=", input.now)
-      .where("kind", "in", [
-        "window",
-        "history",
-        "source_change",
-        "suggest",
-        "refine",
-      ])
-      .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom("worker_machines")
-            .select("machine_id")
-            .where("machine_id", "=", input.machineId)
-            .where("job_id", "=", input.jobId)
-            .where("state", "=", "assigned"),
-        ),
-      )
-      .returningAll()
-      .executeTakeFirst();
+    const results = await control.batch([claim, running]);
+    // The native batch result loses the Kysely type of the RETURNING * statement.
+    const job = results[0]!.rows[0] as Job | undefined;
     return job === undefined
       ? { kind: "not_claimable" }
       : { kind: "claimed", job };
