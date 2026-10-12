@@ -289,7 +289,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Logging.** `platform/logger` writes JSON lines. Event names are dotted lowercase constants. Field names come from an allowlist of ids, kinds, counts, durations, error class and error code. Unknown fields throw in tests and are dropped in production. This is how "no raw logs" is met: there are logs, and they cannot carry content.
 - **Correlation.** Request ids propagate API → worker → device context calls.
 - **Metrics.** Job states, queue depth and age, lease expiries, LLM latency, tokens and cost, tenant pool hit rate, and retrieval coverage.
-- **Crash reporting.** Sentry on the mobile app and both services, with message content scrubbed, pending the owner's answer to Q56. Adoption is in plan 064 P1-01 and M2a.
+- **Crash reporting.** Sentry (C111, free tier) on the API and the mobile app, errors only: message content, bodies, headers, query strings, user identifiers and breadcrumbs are dropped before sending. Adoption is in plan 064 P1-13 (API) and M2a (app).
 
 ## 10. Mobile
 
