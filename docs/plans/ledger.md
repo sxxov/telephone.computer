@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P1-12 done — 2026-10-12
+
+- **Change:** `15944ad` adds the `api` target (`oven/bun:1.4.2` by index digest, non-root `bun`), an allowlist `.dockerignore` (124 files, 880 KB context) and the undeployed `fly.api.toml` draft (2 machines, autostop off, `release_command` migrate, `kill_signal = "SIGTERM"`).
+- **Acceptance:** `docker build --target api` passes; with a file control DB the container migrates (5, then 0 on rerun) and answers `/health` 200 and `/ready` 200; SIGTERM exits 0. Image 109,868,697 bytes (compressed; about 330 MB of layers, 78 MB `node_modules`), idle RSS about 98 MiB. CI 1,439/0 (unit 605, db 598, e2e 236).
+- **Decisions:** install copies only the server and contracts manifests and adds `--omit=peer` (52 packages instead of 498: `@better-auth/expo` peers pulled in Expo); `NODE_ENV` stays unset because better-auth's production mode adds in-memory rate limiting (AP-01). Built images and cache were removed; the owner's Docker objects were untouched.
+
 ## Claude takes over execution (orchestrator) — 2026-10-12
 
 - **Owner instruction:** Claude now orchestrates and executes plan064 ("do first, jot down as your decision, revert later if needed"); Codex no longer runs cards. Cards run in sibling worktrees on `rebuild/<card>` branches (execution protocol) and are merged into `main` only after review and a green gate.

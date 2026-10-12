@@ -47,10 +47,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | doing |         |
 | P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | doing |         |
-| P1-12  | API container image                                          | P1-02                             | orch       | doing |         |
+| P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | doing | |
 | P1-14 | Control DB request deadline | P1-02 | orch | doing | |
-| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | todo    |         |
+| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | doing |         |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | todo    |         |
@@ -93,7 +93,6 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **P1-13 and M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
-  - **P1-12:** Docker Desktop running.
 
   Ask through the mailbox when a card needs one of them.
 - `gomobile` is installed by the orchestrator when M1 first needs it.
