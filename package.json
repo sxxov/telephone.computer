@@ -8,6 +8,7 @@
     "legacy/packages/*"
   ],
   "scripts": {
+    "spike:mvcc": "bun --no-env-file scripts/mvcc-spike.ts",
     "migrate:control": "bun packages/server/api/src/migrate.ts",
     "lint": "bun --bun eslint . --max-warnings 0",
     "knip": "knip --production",
@@ -29,6 +30,7 @@
     "test:live": "bun scripts/test.ts live"
   },
   "devDependencies": {
+    "@tursodatabase/database": "0.8.2",
     "better-auth": "1.7.6",
     "@server/api": "workspace:*",
     "@libsql/client": "0.15.14",

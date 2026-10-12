@@ -24,10 +24,15 @@ type WriteRetryOptions = Omit<
   "recover" | "signal"
 >;
 
+export interface ControlResult {
+  readonly rows: readonly Record<string, unknown>[];
+  readonly rowsAffected: number;
+}
+
 export interface ControlDb {
   readonly db: Kysely<ControlSchema>;
-  run(query: r<ControlQuery>): ReturnType<Client["execute"]>;
-  batch(queries: r<readonly ControlQuery[]>): ReturnType<Client["batch"]>;
+  run(query: r<ControlQuery>): Promise<ControlResult>;
+  batch(queries: r<readonly ControlQuery[]>): Promise<readonly ControlResult[]>;
   withWriteRetry<T>(
     fn: r<() => Promise<T>>,
     signal: AbortSignal,

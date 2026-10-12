@@ -314,6 +314,38 @@ export default [
     ["tests/client/messenger/**/*.{js,mjs,ts,tsx}"],
   ),
   {
+    files: ["scripts/mvcc-spike/turso-driver.ts"],
+    rules: {
+      "@typescript-eslint/prefer-readonly-parameter-types": [
+        "error",
+        {
+          allow: [
+            ...readonlyAllow,
+            {
+              from: "package",
+              package: "@tursodatabase/database",
+              name: "Database",
+            },
+          ],
+          checkParameterProperties: true,
+          ignoreInferredTypes: true,
+          treatMethodsAsReadonly: true,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        ...outsidePlatform,
+        localHandleName,
+        {
+          selector:
+            "TSTypeAliasDeclaration[id.name='Database'], TSInterfaceDeclaration[id.name='Database']",
+          message:
+            "Do not declare a local type named like the allowlisted native Database handle.",
+        },
+      ],
+    },
+  },
+  {
     files: codeFiles,
     ignores: ["legacy/**", ...ratchet.shape],
     rules: {

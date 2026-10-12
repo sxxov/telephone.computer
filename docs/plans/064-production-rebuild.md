@@ -36,7 +36,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | done | bb04e1e |
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
-| P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | todo    |         |
+| P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | doing   |         |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
@@ -821,7 +821,7 @@ The remote leg is P1-02c. The go/no-go is recorded after both.
 Steps:
 
 1. **Local leg:**
-   - Write a Kysely dialect over `@tursodatabase/database@0.8.2`. It sets `PRAGMA journal_mode = 'mvcc'` and starts both `batch` writes and Kysely transactions with `BEGIN CONCURRENT`; Better Auth needs the transactions. Adapter, compiler and introspector come from Kysely's SQLite pieces. C101's MVCC direction approves this custom dialect. The MVCC dialect keeps the same transactional-DDL override.
+   - Write a Kysely dialect over `@tursodatabase/database@0.8.2`. It sets `PRAGMA journal_mode = 'mvcc'` and starts application `batch` writes and Kysely transactions with `BEGIN CONCURRENT`; migrations run in an explicit exclusive mode (`BEGIN`), because MVCC DDL requires an exclusive transaction; Better Auth needs the transactions. Adapter, compiler and introspector come from Kysely's SQLite pieces. C101's MVCC direction approves this custom dialect. The MVCC dialect keeps the same transactional-DDL override.
    - Allowlist that package's database and connection handles.
 2. On the local engine, run the P1-02 baseline and the P1-02, P1-07 and P1-08 concurrency suites. Record whether each feature we use works under MVCC: `RETURNING`, partial and unique indexes, CHECK constraints and `UPDATE … WHERE id = (SELECT …)`.
 3. Measure claims per second and the conflict rate at 4, 16 and 64 writers, comparing libSQL file with Turso MVCC local.
