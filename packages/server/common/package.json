@@ -15,6 +15,7 @@
     "./platform/sqlite": "./platform/sqlite.ts",
     "./platform/limits": "./platform/limits.ts",
     "./control-db/client": "./control-db/client.ts",
+    "./control-db/dialect": "./control-db/dialect.ts",
     "./control-db/schema": "./control-db/schema.ts",
     "./control-db/migrate": "./control-db/migrate.ts",
     "./control-db/limits": "./control-db/limits.ts",

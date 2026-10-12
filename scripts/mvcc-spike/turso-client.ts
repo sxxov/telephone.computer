@@ -99,8 +99,15 @@ export async function openTursoControlDb(
     () => openNative(options, clock),
     options.transactionMode,
   );
+  return openTursoDriverControlDb(driver, options.logger);
+}
+
+export async function openTursoDriverControlDb(
+  driver: TursoDriver,
+  logger: r<ReturnType<typeof createLogger>>,
+): Promise<ControlDb> {
   try {
-    const control = new TursoControlDb(driver, options.logger);
+    const control = new TursoControlDb(driver, logger);
     // Initialize Kysely's resource owner so destroy also closes a never-queried database.
     await control.db.connection().execute(() => Promise.resolve());
     return control;
@@ -108,7 +115,7 @@ export async function openTursoControlDb(
     try {
       await driver.destroy();
     } catch (closeError) {
-      options.logger.error("db.close_failed", errorFields(closeError));
+      logger.error("db.close_failed", errorFields(closeError));
     }
     throw new AppError("turso_control_db_open_failed", { cause: error });
   }

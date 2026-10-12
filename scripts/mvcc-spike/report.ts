@@ -1,9 +1,6 @@
 import { type } from "arktype";
-import {
-  MVCC_ERROR_CAUSE_DEPTH,
-  MVCC_SEED,
-  MVCC_STAGE_TIMEOUT_MS,
-} from "./limits";
+import type { Engine } from "./resources";
+import { MVCC_ERROR_CAUSE_DEPTH, MVCC_SEED } from "./limits";
 
 export const SpikeError = type({
   "+": "reject",
@@ -40,7 +37,7 @@ export function describeError(error: unknown): SpikeError {
 
 type StageIdentity = {
   stage: string;
-  engine: "libsql" | "turso_mvcc" | "shared";
+  engine: Engine | "shared";
   writers?: number;
 };
 export type StageObservation = {
@@ -50,11 +47,19 @@ export type StageObservation = {
 type StageFact = StageIdentity & {
   status: "passed" | "failed" | "not_run";
   exitCode: 0 | 1 | null;
+  timeoutMs: number;
   error: SpikeError | null;
   reason?: string;
 };
 
-export function createSpikeReport() {
+export function createSpikeReport(
+  policy: r<{
+    stageTimeoutMs: (engine: Engine | "shared") => number;
+    candidate: string;
+    topology: { connectionSuites: string; nativeProbe: string };
+    uncertainties: readonly string[];
+  }>,
+) {
   const startedAt = new Date().toISOString();
   const facts: StageFact[] = [];
   const metrics: (StageIdentity & {
@@ -67,20 +72,19 @@ export function createSpikeReport() {
     work: r<(signal: AbortSignal) => Promise<StageObservation>>,
   ): Promise<boolean> {
     const started = performance.now();
-    const signal = AbortSignal.timeout(MVCC_STAGE_TIMEOUT_MS);
+    const timeoutMs = policy.stageTimeoutMs(identity.engine);
+    const signal = AbortSignal.timeout(timeoutMs);
+    let observations: Record<string, unknown> = {};
     try {
       const observation = await work(signal);
       signal.throwIfAborted();
+      observations = observation.metrics;
       facts.push({
         ...identity,
         status: observation.exitCode === 0 ? "passed" : "failed",
         exitCode: observation.exitCode,
+        timeoutMs,
         error: null,
-      });
-      metrics.push({
-        ...identity,
-        durationMs: performance.now() - started,
-        observations: observation.metrics,
       });
       return observation.exitCode === 0;
     } catch (error) {
@@ -88,14 +92,16 @@ export function createSpikeReport() {
         ...identity,
         status: "failed",
         exitCode: 1,
+        timeoutMs,
         error: describeError(error),
       });
+      return false;
+    } finally {
       metrics.push({
         ...identity,
         durationMs: performance.now() - started,
-        observations: {},
+        observations,
       });
-      return false;
     }
   }
 
@@ -104,6 +110,7 @@ export function createSpikeReport() {
       ...identity,
       status: "not_run",
       exitCode: null,
+      timeoutMs: policy.stageTimeoutMs(identity.engine),
       error: null,
       reason,
     });
@@ -116,20 +123,14 @@ export function createSpikeReport() {
       finishedAt: new Date().toISOString(),
       seed: MVCC_SEED,
       facts: {
-        topology: {
-          connectionSuites: "independent_connections_one_process",
-          nativeProbe: "independent_processes_one_local_file",
-        },
-        candidate: "@tursodatabase/database@0.8.2",
+        topology: policy.topology,
+        candidate: policy.candidate,
         productionDriver: "@libsql/client",
         stages: facts,
       },
       metrics,
       inferences: [],
-      uncertainties: [
-        "Local connection-level evidence does not establish hosted process-level behavior.",
-        "Production driver adoption requires P1-02c and the owner's decision.",
-      ],
+      uncertainties: policy.uncertainties,
     };
   }
   return { run, skip, finish };

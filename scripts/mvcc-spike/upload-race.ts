@@ -8,7 +8,7 @@ import type {
   ReleaseUploadLockResult,
 } from "@common/contracts/http/upload-locks";
 import { createSeededJobRandom } from "../../tests/support/job-fixture";
-import { measureControlWrites } from "./benchmarks";
+import { measureControlWrites } from "./write-metrics";
 import {
   settleConcurrent,
   type MvccClock,

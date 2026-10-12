@@ -72,3 +72,17 @@ export const MVCC_UPLOAD_RACE_RENEW_PROBABILITY = 0.7;
 export const MVCC_JOB_LOAD_COUNT = 2000;
 // Synthetic zero-token, zero-cost usage receipts match the existing job claimer; no model call runs.
 export const MVCC_USAGE_MODEL = "gpt-6-luna";
+// Bound hosted stages while allowing the approved 64-client network workloads to settle.
+export const MVCC_REMOTE_STAGE_TIMEOUT_MS = 20 * 60_000;
+// Bound each hosted data query independently of the stage's total workload.
+export const MVCC_REMOTE_QUERY_TIMEOUT_MS = 30_000;
+// Keep owned database-scoped tokens temporary while covering the one authorized hosted run.
+export const MVCC_REMOTE_TOKEN_TTL_MINUTES = 120;
+// Bound each owned-resource management request without changing account settings.
+export const MVCC_REMOTE_PLATFORM_REQUEST_TIMEOUT_MS = 30_000;
+// Bound retries of authorized temporary-resource operations.
+export const MVCC_REMOTE_PLATFORM_RETRY_ATTEMPTS = 3;
+// Begin seeded management retry jitter with a small explicit window.
+export const MVCC_REMOTE_PLATFORM_RETRY_BASE_MS = 100;
+// Cap each management retry delay without introducing an unbounded wait.
+export const MVCC_REMOTE_PLATFORM_RETRY_MAX_MS = 1000;

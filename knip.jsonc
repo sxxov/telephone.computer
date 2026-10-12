@@ -47,6 +47,7 @@
         "scripts/contract-snapshots.ts!",
         "scripts/guard.ts!",
         "scripts/mvcc-spike.ts!",
+        "scripts/mvcc-spike-remote.ts!",
       ],
       "project": ["scripts/**/*.ts!", "types/**/*.d.ts!"],
     },

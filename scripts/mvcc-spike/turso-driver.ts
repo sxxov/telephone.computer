@@ -1,4 +1,5 @@
 import { Database } from "@tursodatabase/database";
+import type { Connection } from "@tursodatabase/serverless";
 import type { ControlResult } from "@server/common/control-db/client";
 import {
   type CompiledQuery,
@@ -9,10 +10,13 @@ import {
 } from "kysely";
 
 class TursoConnection implements DatabaseConnection {
-  #database: Database;
+  #database: Database | Connection;
   readonly #transactionMode: "exclusive" | "concurrent";
 
-  constructor(database: Database, transactionMode: "exclusive" | "concurrent") {
+  constructor(
+    database: Database | Connection,
+    transactionMode: "exclusive" | "concurrent",
+  ) {
     this.#database = database;
     this.#transactionMode = transactionMode;
   }
@@ -26,7 +30,7 @@ class TursoConnection implements DatabaseConnection {
     }));
     // The SDK consumes bind arrays without writing them; avoid copying Kysely parameters.
     const results = await this.#database.batch(
-      statements as Parameters<Database["batch"]>[0],
+      statements as Parameters<(Database | Connection)["batch"]>[0],
       {
         mode: this.#transactionMode === "exclusive" ? "write" : "concurrent",
         raw: false,
@@ -57,7 +61,8 @@ class TursoConnection implements DatabaseConnection {
         yield { rows: [row as R] };
       }
     } finally {
-      statement.close();
+      // Remote statements share their connection session and have no close method.
+      if ("close" in statement) statement.close();
     }
   }
 
@@ -79,21 +84,21 @@ class TursoConnection implements DatabaseConnection {
     await this.#database.close();
   }
 
-  replace(database: Database) {
+  replace(database: Database | Connection) {
     this.#database = database;
   }
 }
 
 export class TursoDriver implements Driver {
   readonly #connection: TursoConnection;
-  readonly #open: r<() => Promise<Database>>;
+  readonly #open: r<() => Promise<Database | Connection>>;
   #available = Promise.resolve();
   #release: (() => void) | undefined;
   #closed = false;
 
   constructor(
-    database: Database,
-    open: r<() => Promise<Database>>,
+    database: Database | Connection,
+    open: r<() => Promise<Database | Connection>>,
     transactionMode: "exclusive" | "concurrent",
   ) {
     this.#connection = new TursoConnection(database, transactionMode);

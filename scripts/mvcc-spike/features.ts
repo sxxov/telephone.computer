@@ -289,7 +289,7 @@ export async function runSchemaFeatures(
       preparation,
     );
   }
-  if (engine === "turso_mvcc")
+  if (engine === "turso_mvcc" || engine === "turso_mvcc_remote")
     await withSpikeDatabases(
       context,
       engine,

@@ -37,7 +37,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | done    | 4096621 |
-| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo    |         |
+| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | doing   |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
 | P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | done    | a1eaf44 |
@@ -835,9 +835,9 @@ The owner enabled concurrent writes in the Turso dashboard (C109).
 
 Steps:
 
-1. Create one free `tursodb` database (C71/C80).
+1. Create two temporary free databases in the existing free group (C71/C80): one `tursodb` candidate and one libSQL baseline. Reset only their owned application schemas between cases, after closing every stage client.
 2. Run the P1-02b suites over `@tursodatabase/serverless@1.4.1`, and measure as in P1-02b, adding libSQL remote and Turso MVCC remote.
-3. Delete the database.
+3. Delete both owned databases in `finally`, then verify both are missing.
 4. Extend the research note, then ask the owner to record the go/no-go as a decision.
    - **Go:** `openControlDb` picks the driver from the URL in one place, and the suites run on both drivers in CI.
    - **No-go:** stay on libSQL, and check again when Turso marks MVCC production-ready.

@@ -326,6 +326,11 @@ export default [
               package: "@tursodatabase/database",
               name: "Database",
             },
+            {
+              from: "package",
+              package: "@tursodatabase/serverless",
+              name: "Connection",
+            },
           ],
           checkParameterProperties: true,
           ignoreInferredTypes: true,
@@ -341,6 +346,12 @@ export default [
             "TSTypeAliasDeclaration[id.name='Database'], TSInterfaceDeclaration[id.name='Database']",
           message:
             "Do not declare a local type named like the allowlisted native Database handle.",
+        },
+        {
+          selector:
+            "TSTypeAliasDeclaration[id.name='Connection'], TSInterfaceDeclaration[id.name='Connection']",
+          message:
+            "Do not declare a local type named like the allowlisted native Connection handle.",
         },
       ],
     },

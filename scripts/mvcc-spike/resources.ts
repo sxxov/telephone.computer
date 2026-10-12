@@ -8,7 +8,7 @@ import {
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import type { createLogger } from "@server/common/platform/logger";
 import { createManualClock } from "../../tests/support/clock";
-import { measureControlWrites } from "./benchmarks";
+import { measureControlWrites } from "./write-metrics";
 import {
   seedMvccFixtures,
   type MvccClock,
@@ -18,18 +18,36 @@ import { MVCC_BUSY_TIMEOUT_MS, MVCC_CLOCK_START_MS } from "./limits";
 import type { createSpikeReport, StageObservation } from "./report";
 import { MVCC_SEED } from "./limits";
 
-export type Engine = "libsql" | "turso_mvcc";
+export type Engine =
+  "libsql" | "turso_mvcc" | "libsql_remote" | "turso_mvcc_remote";
+type ScopeResult = {
+  ready: boolean;
+  closed: boolean;
+  reason: string | null;
+};
+export type SpikeOpen = (
+  mode: "exclusive" | "concurrent",
+) => Promise<ControlDb>;
+export type SpikeStorage = {
+  withScope: (
+    engine: Engine,
+    scope: string,
+    writers: number,
+    clock: r<MvccClock>,
+    work: r<(open: r<SpikeOpen>) => Promise<ScopeResult>>,
+  ) => Promise<ScopeResult>;
+};
 export type SchemaPreparation = {
   stage: string;
   run: (control: ControlDb) => Promise<Record<string, unknown>>;
 };
 export type SpikeContext = {
-  directory: string;
+  storage: SpikeStorage;
   logger: ReturnType<typeof createLogger>;
   report: ReturnType<typeof createSpikeReport>;
 };
 
-export async function openSpikeConnection(
+async function openSpikeConnection(
   engine: Engine,
   path: string,
   clock: r<MvccClock>,
@@ -42,6 +60,7 @@ export async function openSpikeConnection(
       busyTimeoutMs: MVCC_BUSY_TIMEOUT_MS,
       logger,
     });
+  if (engine !== "turso_mvcc") throw new RangeError("Unsupported local engine");
   const { openTursoControlDb } = await import("./turso-client");
   return openTursoControlDb(
     { path, busyTimeoutMs: MVCC_BUSY_TIMEOUT_MS, logger, transactionMode },
@@ -49,13 +68,26 @@ export async function openSpikeConnection(
   );
 }
 
+export function createLocalSpikeStorage(
+  directory: string,
+  logger: r<ReturnType<typeof createLogger>>,
+): SpikeStorage {
+  return {
+    withScope: (engine, scope, writers, clock, work) => {
+      const path = join(directory, `${engine}-${scope}-${writers}.db`);
+      return work((mode) =>
+        openSpikeConnection(engine, path, clock, logger, mode),
+      );
+    },
+  };
+}
+
 async function prepareSchema(
   context: r<SpikeContext>,
   engine: Engine,
   scope: string,
   writers: number,
-  path: string,
-  clock: r<MvccClock>,
+  open: r<SpikeOpen>,
   preparation: r<SchemaPreparation> | undefined,
 ) {
   let control: ControlDb | undefined;
@@ -66,13 +98,7 @@ async function prepareSchema(
     { ...identity, stage: `${scope}.baseline` },
     async (signal) => {
       signal.throwIfAborted();
-      control = await openSpikeConnection(
-        engine,
-        path,
-        clock,
-        context.logger,
-        "exclusive",
-      );
+      control = await open("exclusive");
       const migrations = await migrateControlDb(control.db);
       assert(migrations > 0);
       assert.equal(await migrateControlDb(control.db), 0);
@@ -127,8 +153,7 @@ async function prepareDatabases(
   engine: Engine,
   scope: string,
   writers: number,
-  path: string,
-  clock: r<MvccClock>,
+  open: r<SpikeOpen>,
   preparation: r<SchemaPreparation> | undefined,
 ) {
   const controls: ControlDb[] = [];
@@ -137,8 +162,7 @@ async function prepareDatabases(
     engine,
     scope,
     writers,
-    path,
-    clock,
+    open,
     preparation,
   );
   if (!schema.ready) {
@@ -152,15 +176,7 @@ async function prepareDatabases(
     { engine, writers, stage: `${scope}.connections` },
     async () => {
       const results = await Promise.allSettled(
-        Array.from({ length: writers }, () =>
-          openSpikeConnection(
-            engine,
-            path,
-            clock,
-            context.logger,
-            "concurrent",
-          ),
-        ),
+        Array.from({ length: writers }, () => open("concurrent")),
       );
       for (const result of results)
         if (result.status === "fulfilled") controls.push(result.value);
@@ -199,49 +215,57 @@ export async function withSpikeDatabases(
   preparation?: r<SchemaPreparation>,
 ) {
   const clock = createManualClock(MVCC_CLOCK_START_MS);
-  const path = join(context.directory, `${engine}-${scope}-${writers}.db`);
-  const group = await prepareDatabases(
-    context,
+  return context.storage.withScope(
     engine,
     scope,
     writers,
-    path,
     clock,
-    preparation,
+    async (open) => {
+      const group = await prepareDatabases(
+        context,
+        engine,
+        scope,
+        writers,
+        open,
+        preparation,
+      );
+      const identity = { engine, writers };
+      let closed = false;
+      try {
+        if (group.ready) await work(group.controls, clock);
+        else
+          for (const stage of stages)
+            context.report.skip(
+              { ...identity, stage },
+              group.reason ?? "preparation_failed",
+            );
+      } finally {
+        closed = await context.report.run(
+          { ...identity, stage: `${scope}.close` },
+          async () => {
+            const results = await Promise.allSettled(
+              group.controls.map((control) => control.close()),
+            );
+            const failed = results.filter(
+              (result) => result.status === "rejected",
+            );
+            if (failed.length !== 0)
+              throw new AggregateError(
+                failed.map((result) => result.reason),
+                "Spike connection close failed",
+                { cause: failed[0]!.reason },
+              );
+            return { exitCode: 0, metrics: { closed: group.controls.length } };
+          },
+        );
+      }
+      return {
+        ready: group.ready,
+        closed,
+        reason: closed ? group.reason : "close_failed",
+      };
+    },
   );
-  const identity = { engine, writers };
-  let closed = false;
-  try {
-    if (group.ready) await work(group.controls, clock);
-    else
-      for (const stage of stages)
-        context.report.skip(
-          { ...identity, stage },
-          group.reason ?? "preparation_failed",
-        );
-  } finally {
-    closed = await context.report.run(
-      { ...identity, stage: `${scope}.close` },
-      async () => {
-        const results = await Promise.allSettled(
-          group.controls.map((control) => control.close()),
-        );
-        const failed = results.filter((result) => result.status === "rejected");
-        if (failed.length !== 0)
-          throw new AggregateError(
-            failed.map((result) => result.reason),
-            "Spike connection close failed",
-            { cause: failed[0]!.reason },
-          );
-        return { exitCode: 0, metrics: { closed: group.controls.length } };
-      },
-    );
-  }
-  return {
-    ready: group.ready,
-    closed,
-    reason: closed ? group.reason : "close_failed",
-  };
 }
 
 export async function withSpikeFixture(
