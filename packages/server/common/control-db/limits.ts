@@ -1,5 +1,10 @@
 // Local libSQL writers briefly wait for another writer before retrying the write.
 export const CONTROL_DB_BUSY_TIMEOUT_MS = 5_000;
 
+// Bound one remote control DB request, response body included. P1-02c measured a hosted
+// p95 of up to 2.7 s at 64 concurrent writers; 10 s leaves about 3.7 times that for the
+// slowest legitimate query while a stalled request still fails well inside a 60 s lease.
+export const CONTROL_DB_REQUEST_TIMEOUT_MS = 10_000;
+
 // Durable job descriptors and summaries stay bounded; kind schemas enforce content-free fields.
 export const JOB_JSON_MAX_LENGTH = 4_096;

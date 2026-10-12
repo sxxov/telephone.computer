@@ -9,20 +9,32 @@ import {
   type RawBuilder,
 } from "kysely";
 import { ControlDbDialect } from "./dialect";
-import { CONTROL_DB_BUSY_TIMEOUT_MS } from "./limits";
+import {
+  CONTROL_DB_BUSY_TIMEOUT_MS,
+  CONTROL_DB_REQUEST_TIMEOUT_MS,
+} from "./limits";
 import type { ControlSchema } from "./schema";
 
 type ControlDbOptions = {
   url: string;
   authToken?: string;
   busyTimeoutMs?: number;
+  requestTimeoutMs?: number;
   logger: ReturnType<typeof createLogger>;
 };
+type ControlDbRequest = (request: Request) => Promise<Response>;
 type ControlQuery = Compilable | RawBuilder<unknown> | CompiledQuery<unknown>;
 type WriteRetryOptions = Omit<
   Parameters<typeof writeWithRecovery>[1],
   "recover" | "signal"
 >;
+
+// libSQL sends these over HTTP through `fetch`; its WebSocket transport takes no fetch, so it cannot carry the deadline.
+const DEADLINE_SCHEMES: ReadonlySet<string> = new Set([
+  "libsql",
+  "https",
+  "http",
+]);
 
 export interface ControlResult {
   readonly rows: readonly Record<string, unknown>[];
@@ -41,29 +53,82 @@ export interface ControlDb {
   close(): Promise<void>;
 }
 
+function deadlineFetch(
+  options: r<ControlDbOptions>,
+  request: r<ControlDbRequest>,
+): ControlDbRequest | undefined {
+  const timeoutMs = options.requestTimeoutMs ?? CONTROL_DB_REQUEST_TIMEOUT_MS;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0)
+    throw new RangeError("Request timeout must be a positive safe integer");
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(options.url)?.[1]?.toLowerCase();
+  if (scheme === undefined || scheme === "file") return undefined;
+  if (!DEADLINE_SCHEMES.has(scheme))
+    throw new RangeError(
+      "Remote control DB URLs must be libsql, https or http",
+    );
+  return async (input: Request) => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    try {
+      const response = await request(
+        new Request(input, {
+          signal: AbortSignal.any([input.signal, timeout]),
+        }),
+      );
+      // Read the body under the same deadline; libSQL buffers the whole body anyway.
+      return new Response(await response.arrayBuffer(), response);
+    } catch (error) {
+      if (!timeout.aborted) throw error;
+      // The server may still commit, so the outcome is unknown; callers rely on CAS and unique keys, never a retry here.
+      options.logger.error("db.request_timeout", {
+        ...errorFields(error),
+        durationMs: timeoutMs,
+      });
+      throw new AppError("control_db_timeout", { cause: error });
+    }
+  };
+}
+
+function connect(
+  options: r<ControlDbOptions>,
+  request: r<ControlDbRequest> | undefined,
+) {
+  const client = createClient({
+    url: options.url,
+    ...(options.authToken === undefined
+      ? {}
+      : { authToken: options.authToken }),
+    ...(request === undefined ? {} : { fetch: request }),
+  });
+  const db = new Kysely<ControlSchema>({
+    dialect: new ControlDbDialect({ client }),
+  });
+  return { client, db };
+}
+
 class ControlDbClient implements ControlDb {
   #client: Client;
   #db: Kysely<ControlSchema>;
   readonly #options: r<ControlDbOptions>;
 
-  private constructor(options: r<ControlDbOptions>) {
+  private constructor(
+    options: r<ControlDbOptions>,
+    request: r<ControlDbRequest> | undefined,
+  ) {
     this.#options = options;
-    this.#client = createClient({
-      url: options.url,
-      ...(options.authToken === undefined
-        ? {}
-        : { authToken: options.authToken }),
-    });
-    this.#db = new Kysely<ControlSchema>({
-      dialect: new ControlDbDialect({ client: this.#client }),
-    });
+    ({ client: this.#client, db: this.#db } = connect(options, request));
   }
 
-  static async open(options: r<ControlDbOptions>): Promise<ControlDb> {
+  static async open(
+    options: r<ControlDbOptions>,
+    request: r<ControlDbRequest> = fetch,
+  ): Promise<ControlDb> {
     const busyTimeout = options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
     if (!Number.isSafeInteger(busyTimeout) || busyTimeout < 0)
       throw new RangeError("Busy timeout must be a nonnegative safe integer");
-    const control = new ControlDbClient(options);
+    const control = new ControlDbClient(
+      options,
+      deadlineFetch(options, request),
+    );
     try {
       await control.#configure();
       return control;
@@ -137,15 +202,11 @@ class ControlDbClient implements ControlDb {
   async #recover(): Promise<void> {
     if (!this.#options.url.startsWith("file:")) return;
     await this.close();
-    this.#client = createClient({
-      url: this.#options.url,
-      ...(this.#options.authToken === undefined
-        ? {}
-        : { authToken: this.#options.authToken }),
-    });
-    this.#db = new Kysely<ControlSchema>({
-      dialect: new ControlDbDialect({ client: this.#client }),
-    });
+    // Only a local file client is recreated, and it never takes a fetch.
+    ({ client: this.#client, db: this.#db } = connect(
+      this.#options,
+      undefined,
+    ));
     await this.#configure();
   }
 }
