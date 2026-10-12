@@ -9,6 +9,9 @@ import type { ApiEvent } from "../src/api/client";
 import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
 import { accountKeys } from "../src/features/account/api";
+import { useReadModelChanges } from "../src/features/chats/api";
+import { appReadModel } from "../src/native/app";
+import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
@@ -40,45 +43,63 @@ function ApiNavigation() {
   return null;
 }
 
+// Native change events invalidate the chat list and timelines they name.
+function ReadModelChanges() {
+  useReadModelChanges();
+  return null;
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
-      <QueryClientProvider client={queryClient}>
-        <SafeAreaProvider>
-          <StatusBar barStyle="dark-content" />
-          <ApiNavigation />
-          <Stack
-            screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
-          >
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="chats/index" options={{ headerShown: false }} />
-            <Stack.Screen name="chats/[chatKey]" options={{ title: "Chat" }} />
-            <Stack.Screen
-              name="connections/index"
-              options={{ title: "Connections" }}
-            />
-            <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
-            <Stack.Screen
-              name="settings/index"
-              options={{ title: "Account" }}
-            />
-            <Stack.Screen
-              name="(auth)/sign-in"
-              options={{ title: "Sign in" }}
-            />
-            <Stack.Screen
-              name="(auth)/sign-up"
-              options={{ title: "Create account" }}
-            />
-            <Stack.Screen name="(auth)/verify" options={{ title: "Verify" }} />
-            <Stack.Screen
-              name="(auth)/reset-password"
-              options={{ title: "Reset password" }}
-            />
-            <Stack.Screen name="update" options={{ title: "Update" }} />
-          </Stack>
-        </SafeAreaProvider>
-      </QueryClientProvider>
+      <ReadModelContext value={appReadModel}>
+        <QueryClientProvider client={queryClient}>
+          <SafeAreaProvider>
+            <StatusBar barStyle="dark-content" />
+            <ApiNavigation />
+            <ReadModelChanges />
+            <Stack
+              screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
+            >
+              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="chats/index"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                name="chats/[chatKey]"
+                options={{ title: "Chat" }}
+              />
+              <Stack.Screen
+                name="connections/index"
+                options={{ title: "Connections" }}
+              />
+              <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
+              <Stack.Screen
+                name="settings/index"
+                options={{ title: "Account" }}
+              />
+              <Stack.Screen
+                name="(auth)/sign-in"
+                options={{ title: "Sign in" }}
+              />
+              <Stack.Screen
+                name="(auth)/sign-up"
+                options={{ title: "Create account" }}
+              />
+              <Stack.Screen
+                name="(auth)/verify"
+                options={{ title: "Verify" }}
+              />
+              <Stack.Screen
+                name="(auth)/reset-password"
+                options={{ title: "Reset password" }}
+              />
+              <Stack.Screen name="update" options={{ title: "Update" }} />
+            </Stack>
+          </SafeAreaProvider>
+        </QueryClientProvider>
+      </ReadModelContext>
     </ApiContext>
   );
 }

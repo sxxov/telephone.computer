@@ -1,0 +1,116 @@
+import type { TimelineEvent } from "@common/contracts/native/read-model";
+import { FlashList } from "@shopify/flash-list";
+import type { ReactElement, ReactNode } from "react";
+import { Pressable, StyleSheet, Text } from "react-native";
+import type { Replies } from "../replies";
+import { MessageRow } from "./MessageRow";
+
+export type TimelineProps = {
+  /** Oldest first; the list opens at the newest, at the bottom. */
+  events: readonly TimelineEvent[];
+  replies: Replies;
+  /** Messages from this account are the user's own. */
+  ownId: string;
+  now: number;
+  loading: boolean;
+  failed: boolean;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
+  onRetry: () => void;
+  actions?: (event: r<TimelineEvent>) => ReactNode;
+  footer: ReactElement | null;
+};
+
+type StartProps = Pick<
+  TimelineProps,
+  "loading" | "failed" | "hasOlder" | "loadingOlder" | "onLoadOlder" | "onRetry"
+> & { empty: boolean };
+
+/** What sits above the oldest loaded message. */
+function Start(props: r<StartProps>) {
+  if (props.failed)
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onRetry}
+        style={styles.action}
+      >
+        <Text style={styles.detail}>Messages could not be read. Try again</Text>
+      </Pressable>
+    );
+  if (props.loading || props.loadingOlder)
+    return <Text style={styles.detail}>Loading messages…</Text>;
+  if (props.hasOlder)
+    // Scrolling up reads the next page; the button serves assistive technology.
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={props.onLoadOlder}
+        style={styles.action}
+      >
+        <Text style={styles.actionText}>Earlier messages</Text>
+      </Pressable>
+    );
+  return (
+    <Text style={styles.detail}>
+      {props.empty
+        ? "No messages in this chat on this phone."
+        : "Start of this chat on this phone."}
+    </Text>
+  );
+}
+
+/**
+ * A chat's messages, newest at the bottom. FlashList 2 has no `inverted`;
+ * the list starts rendering from the bottom, keeps its position when older
+ * pages arrive above, and reads the next older page near the top.
+ */
+export function Timeline(props: r<TimelineProps>) {
+  return (
+    <FlashList
+      data={props.events}
+      keyExtractor={(event) => event.sequence}
+      renderItem={({ item }) => (
+        <MessageRow
+          event={item}
+          quote={props.replies.targetOf.get(item.sequence)}
+          mine={item.senderId === props.ownId}
+          now={props.now}
+          actions={props.actions?.(item) ?? null}
+        />
+      )}
+      maintainVisibleContentPosition={{
+        startRenderingFromBottom: true,
+        autoscrollToBottomThreshold: 0.2,
+      }}
+      onStartReached={
+        props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
+      }
+      onStartReachedThreshold={0.5}
+      ListHeaderComponent={
+        <Start
+          empty={props.events.length === 0}
+          failed={props.failed}
+          loading={props.loading}
+          hasOlder={props.hasOlder}
+          loadingOlder={props.loadingOlder}
+          onLoadOlder={props.onLoadOlder}
+          onRetry={props.onRetry}
+        />
+      }
+      ListFooterComponent={props.footer}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  detail: {
+    marginVertical: 12,
+    textAlign: "center",
+    color: "#35454f",
+    fontSize: 14,
+  },
+  action: { alignSelf: "center", marginVertical: 8, padding: 10 },
+  actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
+});

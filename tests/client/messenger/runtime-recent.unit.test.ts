@@ -8,7 +8,6 @@ import type {
 } from "@common/contracts/connector";
 import { LocalEventPage as LocalEventPageSchema } from "@common/contracts/connector";
 import { LocalRecentEventPage as LocalRecentEventPageSchema } from "@common/contracts/connector";
-import { recentChatRows } from "../../../packages/client/messenger/src/data/recent-chats.js";
 
 type RecentEvent = Extract<LocalConnectorEvent, { kind: "message" }>;
 
@@ -411,7 +410,7 @@ test("recent event reader preserves and validates optional original message time
   }
 });
 
-test("recent deletion observations reach recent rows without message content", async () => {
+test("recent deletion observations arrive without message content", async () => {
   const deletion = deleteEvent("4");
   setNativeResponse(
     recentPage([deletion], { nextOlderThan: deletion.sequence }),
@@ -422,19 +421,16 @@ test("recent deletion observations reach recent rows without message content", a
     null,
     10,
   );
-  const rows = recentChatRows([
-    { account: { connection, accountId: "account-a" }, page },
-  ]);
+  const latest = page.events[0];
 
-  expect(rows).toHaveLength(1);
-  expect(rows[0]?.latest).toEqual(deletion);
-  expect(rows[0]?.latest.kind).toBe("message_changed");
-  if (rows[0]?.latest.kind !== "message_changed")
+  expect(page.events).toHaveLength(1);
+  expect(latest).toEqual(deletion);
+  if (latest?.kind !== "message_changed")
     throw new Error("Expected message deletion observation");
-  expect(rows[0].latest.change).toBe("delete");
-  expect(rows[0].latest.source).toEqual(deletion.source);
-  expect(rows[0].latest).not.toHaveProperty("text");
-  expect(rows[0].latest.source).not.toHaveProperty("revisionId");
+  expect(latest.change).toBe("delete");
+  expect(latest.source).toEqual(deletion.source);
+  expect(latest).not.toHaveProperty("text");
+  expect(latest.source).not.toHaveProperty("revisionId");
 });
 
 test("forward event reader validates the seed cursor before native delegation", async () => {

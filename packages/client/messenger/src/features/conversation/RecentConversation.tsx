@@ -1,11 +1,9 @@
 import type {
-  LocalConnectorEvent,
-  LocalRecentEventPage,
   LocalSendPage,
   LocalSendCursor,
   LocalSendRecord,
-  LocalReplyTarget,
 } from "@common/contracts/connector";
+import type { TimelineEvent } from "@common/contracts/native/read-model";
 import {
   canonicalChatKey,
   sourcePartKey,
@@ -24,7 +22,6 @@ import {
 import * as Crypto from "expo-crypto";
 
 import {
-  readRecentConnectorEvents,
   readConnectorSendStatus,
   readConnectorSendStatuses,
   readConnectorReplyTarget,
@@ -32,7 +29,6 @@ import {
   subscribeConnectorChanges,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
-import { groupExplicitReplies } from "../../data/reply-groups";
 import { readCommonSuggestion, type CookieClient } from "../../data/control";
 import { DraftStore, type ComposerDraft } from "../../data/drafts";
 import {
@@ -40,13 +36,18 @@ import {
   type CommonSuggestionViewInput,
   type CommonSuggestionSnapshot,
 } from "../../data/common-suggestion-view";
+import { networkLabel } from "../chats/format";
 import { SuggestionSlot } from "./SuggestionSlot";
 import { Composer } from "../composer/Composer";
+import { useTimeline } from "./api";
+import { Timeline } from "./components/Timeline";
 
 interface RecentConversationProps {
   account: LinkedLocalAccount;
   chat: CanonicalChatRef;
-  page: LocalRecentEventPage;
+  /** The read model's key for this chat. */
+  chatKey: string;
+  title: string;
   drafts: wr<DraftStore>;
   activeGroupId: string | null;
   suggestionClosing(): Promise<void> | null;
@@ -64,8 +65,7 @@ interface RecentConversationProps {
     assignmentEpoch: number;
     uploadSeed: { id: string; source: SourceMessageRef } | null;
   };
-  onClose(): void;
-  onRefresh(): void;
+  onClose?(): void;
   preparation?: {
     busy: boolean;
     status: string;
@@ -80,23 +80,63 @@ interface RecentConversationProps {
   terminalRecovery?: { busy: boolean; status: string; onRecover(): void };
 }
 
-export function RecentConversation(props: r<RecentConversationProps>) {
-  const [olderPage, setOlderPage] = useState<LocalRecentEventPage | null>(null);
-  const [latestPage, setLatestPage] = useState<LocalRecentEventPage | null>(
-    null,
+function eventSource(
+  chat: r<CanonicalChatRef>,
+  event: r<TimelineEvent>,
+): SourceMessageRef {
+  return {
+    chat,
+    messageId: event.messageId,
+    ...(event.partId === "" ? {} : { partId: event.partId }),
+  };
+}
+
+function partKey(messageId: string, partId: string | undefined): string {
+  return `${messageId}\u0000${partId ?? ""}`;
+}
+
+/** Saved sends, less the confirmed ones the timeline already shows. */
+function unshownSends(
+  records: readonly r<LocalSendRecord>[],
+  events: readonly r<TimelineEvent>[],
+): readonly r<LocalSendRecord>[] {
+  const confirmed = new Set(
+    records.flatMap((record: r<LocalSendRecord>) =>
+      record.display.kind === "canonical"
+        ? [record.display.event.source.messageId]
+        : [],
+    ),
   );
-  const refreshLatest = useRef<wr<() => void> | null>(null);
+  const shown = new Set<string>();
+  if (confirmed.size > 0)
+    for (const event of events)
+      if (confirmed.has(event.messageId))
+        shown.add(partKey(event.messageId, event.partId));
+  return records.filter(
+    (record: r<LocalSendRecord>) =>
+      record.display.kind !== "canonical" ||
+      !shown.has(
+        partKey(
+          record.display.event.source.messageId,
+          record.display.event.source.partId,
+        ),
+      ),
+  );
+}
+
+function sendLabel(record: r<LocalSendRecord>): string {
+  if (record.status === "source_confirmed") return "Accepted by WhatsApp";
+  if (record.status === "outcome_unknown")
+    return "Send outcome unknown · not resent";
+  if (record.status === "retryable_failure" && !record.dispatchStarted)
+    return "Not sent · edit or send explicitly";
+  return record.status === "queued" ? "Send pending" : "Send failed";
+}
+
+export function RecentConversation(props: r<RecentConversationProps>) {
+  const timeline = useTimeline(props.account.connection, props.chatKey);
   const sendCursor = useRef<LocalSendCursor | null>(null);
-  const [quoteRefresh, setQuoteRefresh] = useState(0);
-  const [quoteState, setQuoteState] = useState<{
-    page: r<LocalRecentEventPage>;
-    revision: number;
-    values: Map<string, LocalReplyTarget>;
-  } | null>(null);
-  const quoteTask = useRef<wr<() => Promise<void>> | null>(null);
-  const quoteReading = useRef(false);
   const sendRead = useRef(0);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [sendPage, setSendPage] = useState<LocalSendPage | null>(null);
   const [sendBusy, setSendBusy] = useState(false);
@@ -107,37 +147,16 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     useState<r<CommonSuggestionSnapshot> | null>(null);
   const suggestionOwner = useRef<CommonSuggestionView | null>(null);
   const generation = useRef(0);
-  const inFlight = useRef<number | null>(null);
-  const [selection, setSelection] = useState({
-    account: props.account,
-    chat: props.chat,
-    page: props.page,
-  });
-  const selectionMatches =
-    selection.account === props.account &&
-    selection.chat === props.chat &&
-    selection.page === props.page;
 
   useEffect(() => {
     const currentGeneration = ++generation.current;
-    setSelection({
-      account: props.account,
-      chat: props.chat,
-      page: props.page,
-    });
-    inFlight.current = null;
-    setOlderPage(null);
-    setLatestPage(null);
     sendCursor.current = null;
-    setLoading(false);
     setError("");
     return () => {
       if (generation.current === currentGeneration) generation.current++;
     };
-  }, [props.account, props.chat, props.page]);
+  }, [props.account, props.chat]);
 
-  const head = latestPage ?? props.page;
-  const page = selectionMatches ? (olderPage ?? head) : props.page;
   const chatKey = canonicalChatKey(props.chat);
   const scopedSends =
     sendPage?.connectionId === props.account.connection.connectionId &&
@@ -145,153 +164,44 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     canonicalChatKey(sendPage.chat) === chatKey
       ? sendPage
       : null;
-  const currentSends = useMemo(() => {
-    if (scopedSends === null) return null;
-    return {
-      ...scopedSends,
-      items: scopedSends.items.map(
-        (record: r<LocalSendRecord>): LocalSendRecord => {
-          if (record.display.kind !== "canonical") return record;
-          const source = record.display.event.source;
-          const changes = [...page.events, ...head.events].filter(
-            (
-              change: r<LocalConnectorEvent>,
-            ): change is Extract<
-              LocalConnectorEvent,
-              { kind: "message_changed" }
-            > =>
-              change.kind === "message_changed" &&
-              canonicalChatKey(change.source.chat) === chatKey &&
-              change.source.messageId === source.messageId &&
-              (change.source.partId === undefined ||
-                change.source.partId === source.partId),
-          );
-          if (
-            changes.some(
-              (change: r<(typeof changes)[number]>) =>
-                change.change === "delete",
-            )
-          )
-            return { ...record, display: { kind: "removed", source } };
-          const latest = changes.reduce<Extract<
-            LocalConnectorEvent,
-            { kind: "message_changed" }
-          > | null>(
-            (
-              current: r<
-                Extract<LocalConnectorEvent, { kind: "message_changed" }>
-              > | null,
-              change: r<(typeof changes)[number]>,
-            ) =>
-              current === null ||
-              BigInt(change.sequence) > BigInt(current.sequence)
-                ? change
-                : current,
-            null,
-          );
-          return latest !== null &&
-            BigInt(latest.sequence) > BigInt(record.display.event.sequence)
-            ? {
-                ...record,
-                display: { kind: "canonical", event: latest, canReply: false },
-              }
-            : record;
-        },
-      ),
-    };
-  }, [scopedSends, page, head, chatKey]);
-  const events = useMemo(
-    () =>
-      page.events.filter(
-        (
-          event: r<LocalConnectorEvent>,
-        ): event is Extract<
-          LocalConnectorEvent,
-          { kind: "message" | "message_changed" }
-        > =>
-          (event.kind === "message" || event.kind === "message_changed") &&
-          canonicalChatKey(event.source.chat) === chatKey &&
-          ![...page.events, ...head.events].some(
-            (change: r<LocalConnectorEvent>) =>
-              change.kind === "message_changed" &&
-              change.change === "delete" &&
-              change.source.messageId === event.source.messageId &&
-              canonicalChatKey(change.source.chat) === chatKey &&
-              (change.source.partId === undefined ||
-                change.source.partId === event.source.partId),
-          ) &&
-          !currentSends?.items.some((record: r<LocalSendRecord>) =>
-            record.display.kind === "removed"
-              ? record.display.source.messageId === event.source.messageId &&
-                (record.display.source.partId === undefined ||
-                  record.display.source.partId === event.source.partId)
-              : record.display.kind === "canonical" &&
-                sourcePartKey(record.display.event.source) ===
-                  sourcePartKey(event.source),
-          ),
-      ),
-    [chatKey, page, head, currentSends],
+  const sends = useMemo(
+    () => unshownSends(scopedSends?.items ?? [], timeline.events),
+    [scopedSends, timeline.events],
   );
-  const replies = useMemo(() => groupExplicitReplies(events), [events]);
-  const unresolvedQuotes = useMemo(() => {
-    const sources = new Map<string, SourceMessageRef>();
-    for (const event of events) {
-      if (
-        event.kind !== "message" ||
-        event.replyTo === undefined ||
-        replies.matchedSequences.has(event.sequence)
-      )
-        continue;
-      sources.set(JSON.stringify(event.replyTo), event.replyTo);
-    }
-    return sources;
-  }, [events, replies]);
-  useEffect(() => {
-    const currentGeneration = generation.current;
-    let current = true;
-    setQuoteState(null);
-    if (props.account.connection.network !== "whatsapp") return;
-    const task = async (): Promise<void> => {
-      const values = new Map<string, LocalReplyTarget>();
-      const deadline = Date.now() + 5000;
-      for (const [key, source] of [...unresolvedQuotes].slice(0, 16)) {
-        if (!current || generation.current !== currentGeneration) return;
-        if (Date.now() >= deadline) break;
-        try {
-          values.set(
-            key,
-            await readConnectorReplyTarget(props.account.connection, source),
-          );
-        } catch {
-          /* Keep unavailable quotes unresolved. */
-        }
-      }
-      if (current && generation.current === currentGeneration)
-        setQuoteState({ page, revision: quoteRefresh, values });
-    };
-    quoteTask.current = task;
-    void (async () => {
-      if (quoteReading.current) return;
-      quoteReading.current = true;
-      try {
-        while (quoteTask.current !== null) {
-          const next = quoteTask.current;
-          quoteTask.current = null;
-          await next();
-        }
-      } finally {
-        quoteReading.current = false;
-      }
-    })();
-    return () => {
-      current = false;
-      if (quoteTask.current === task) quoteTask.current = null;
-    };
-  }, [unresolvedQuotes, page, quoteRefresh, props.account.connection]);
   const proposed = props.suggestion;
+  const suggestionScoped =
+    proposed !== undefined && props.activeGroupId === proposed.groupId;
+  // Only a paid group's conversation offers suggestion targets.
+  const visible = useMemo(
+    () =>
+      suggestionScoped
+        ? timeline.events.flatMap((event: r<TimelineEvent>) =>
+            event.edited || event.removed
+              ? []
+              : [
+                  {
+                    source: eventSource(props.chat, event),
+                    sequence: event.sequence,
+                    text: event.text,
+                  },
+                ],
+          )
+        : [],
+    [suggestionScoped, timeline.events, props.chat],
+  );
+  const visibleSequences = useMemo(
+    () =>
+      new Set(
+        visible.map(
+          (target: r<CommonSuggestionViewInput["visible"][number]>) =>
+            target.sequence,
+        ),
+      ),
+    [visible],
+  );
   const suggestionInput: CommonSuggestionViewInput = {
     scope:
-      proposed === undefined || props.activeGroupId !== proposed.groupId
+      proposed === undefined || !suggestionScoped
         ? null
         : {
             client: proposed.client,
@@ -308,20 +218,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
             generation: props.account.connection.generation,
             chat: props.chat,
           },
-    visible: events.flatMap((event: r<(typeof events)[number]>) =>
-      event.kind === "message" &&
-      event.generation === props.account.connection.generation &&
-      ![...page.events, ...head.events].some(
-        (change: r<LocalConnectorEvent>) =>
-          change.kind === "message_changed" &&
-          canonicalChatKey(change.source.chat) === chatKey &&
-          change.source.messageId === event.source.messageId &&
-          (change.source.partId === undefined ||
-            change.source.partId === event.source.partId),
-      )
-        ? [{ source: event.source, sequence: event.sequence, text: event.text }]
-        : [],
-    ),
+    visible,
     uploadSeed: proposed?.uploadSeed ?? null,
   };
   const suggestionRenderInput =
@@ -380,54 +277,13 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     props.activeGroupId,
   ]);
 
+  // Saved send statuses are not in the read model; they are read again when
+  // the connector reports a change and when the app returns to the foreground.
   useEffect(() => {
-    const currentGeneration = generation.current;
-    let current = true;
     let active = AppState.currentState === "active";
-    let dirty = true;
-    let reading = false;
-    const drain = async (): Promise<void> => {
-      if (reading) return;
-      reading = true;
-      try {
-        while (
-          dirty &&
-          current &&
-          active &&
-          generation.current === currentGeneration
-        ) {
-          dirty = false;
-          try {
-            const refreshed = await readRecentConnectorEvents(
-              props.account.connection,
-              props.account.accountId,
-              null,
-              40,
-            );
-            if (!current || generation.current !== currentGeneration) return;
-            if (!active) {
-              dirty = true;
-              return;
-            }
-            setLatestPage(refreshed);
-            setQuoteRefresh((revision: number) => revision + 1);
-            await refreshSends(sendCursor.current);
-          } catch {
-            if (current && active && generation.current === currentGeneration)
-              setError("Could not refresh local messages");
-            dirty = true;
-            return;
-          }
-        }
-      } finally {
-        reading = false;
-      }
-    };
     const changed = (): void => {
-      dirty = true;
-      void drain();
+      if (active) void refreshSends(sendCursor.current);
     };
-    refreshLatest.current = changed;
     const subscription = subscribeConnectorChanges(
       props.account.connection,
       changed,
@@ -436,17 +292,15 @@ export function RecentConversation(props: r<RecentConversationProps>) {
       "change",
       (state: r<AppStateStatus>) => {
         active = state === "active";
-        if (active) changed();
+        changed();
       },
     );
-    void drain();
+    void refreshSends(null);
     return () => {
-      current = false;
       subscription.remove();
       foreground.remove();
-      if (refreshLatest.current === changed) refreshLatest.current = null;
     };
-  }, [props.account, props.chat, props.page]);
+  }, [props.account, props.chat]);
 
   async function refreshSends(
     cursor: r<LocalSendCursor> | null,
@@ -546,7 +400,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
       } catch {
         if (generation.current === currentGeneration)
           setError(
-            "Send status is unresolved. Refresh saved status before sending again.",
+            "Send status is unresolved. Check saved status before sending again.",
           );
       }
     } finally {
@@ -558,74 +412,116 @@ export function RecentConversation(props: r<RecentConversationProps>) {
     }
   }
 
-  function refreshConversation(): void {
-    setOlderPage(null);
-    sendCursor.current = null;
-    refreshLatest.current?.();
+  function messageActions(event: r<TimelineEvent>) {
+    const source = eventSource(props.chat, event);
+    const target =
+      suggestion !== null &&
+      sourcePartKey(source) === sourcePartKey(suggestion.target.source);
+    const replies = timeline.replies.repliesTo.get(event.sequence) ?? [];
+    return (
+      <View>
+        {props.account.connection.network === "whatsapp" && !event.removed && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void selectReply(source)}
+            style={styles.back}
+          >
+            <Text>Reply</Text>
+          </Pressable>
+        )}
+        {suggestionInput.scope !== null &&
+          visibleSequences.has(event.sequence) && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                suggestionOwner.current?.show(
+                  suggestionRenderInput.current,
+                  source,
+                )
+              }
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>Show common suggestion</Text>
+            </Pressable>
+          )}
+        {target && suggestion !== null && (
+          <View>
+            {replies.length > 0 && (
+              <View style={styles.replyList}>
+                <Text style={styles.replyHeading}>Replies</Text>
+                {replies.map((reply: r<TimelineEvent>) => (
+                  <Text key={reply.sequence} style={styles.reply}>
+                    {reply.text}
+                  </Text>
+                ))}
+              </View>
+            )}
+            <SuggestionSlot
+              state={suggestion.state}
+              stale={suggestion.stale}
+              onAccept={() => {
+                const applied = suggestionOwner.current?.use(
+                  suggestionRenderInput.current,
+                  suggestion.token,
+                );
+                if (applied != null) setDraft(applied);
+              }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                suggestionOwner.current?.refresh(suggestionRenderInput.current)
+              }
+              style={styles.action}
+            >
+              <Text style={styles.actionText}>Refresh suggestion</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
   }
 
-  async function loadOlderPage(): Promise<void> {
-    const cursor = page.nextOlderThan;
-    if (cursor === undefined || inFlight.current !== null) return;
-    const currentGeneration = generation.current;
-    inFlight.current = currentGeneration;
-    setLoading(true);
-    setError("");
-    try {
-      const olderPage = await readRecentConnectorEvents(
-        props.account.connection,
-        props.account.accountId,
-        cursor,
-        40,
-      );
-      if (generation.current !== currentGeneration) return;
-      setOlderPage(olderPage);
-    } catch {
-      if (generation.current === currentGeneration) {
-        setError("Could not read the next older local page");
-      }
-    } finally {
-      if (inFlight.current === currentGeneration) inFlight.current = null;
-      if (generation.current === currentGeneration) setLoading(false);
-    }
-  }
-
-  function showPreviousPage(): void {
-    if (inFlight.current !== null) return;
-    setOlderPage(null);
-    setError("");
-  }
+  const sendList = (
+    <View>
+      {sends.map((record: r<LocalSendRecord>) => (
+        <View key={record.commandId} style={styles.message}>
+          <Text style={styles.detail}>{sendLabel(record)}</Text>
+          {record.display.kind === "removed" ? (
+            <Text>Message removed</Text>
+          ) : record.display.kind === "provisional" ? (
+            <View>
+              <Text>{record.display.text}</Text>
+              <Text style={styles.detail}>
+                Submitted locally · {record.submittedAt}
+              </Text>
+            </View>
+          ) : (
+            <Text>{record.display.event.text}</Text>
+          )}
+        </View>
+      ))}
+      {scopedSends?.nextCursor != null && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refreshSends(scopedSends.nextCursor)}
+          style={styles.back}
+        >
+          <Text>Older sent messages</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
   return (
     <View style={styles.section}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {props.chat.conversationId}
+      <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+        {props.title}
       </Text>
       <Text style={styles.detail}>
-        {props.account.connection.network} · {props.account.accountId}
-      </Text>
-      <Text style={styles.detail}>
-        This device · Local observation order, newest sequence first · Current
-        page only
+        {networkLabel(props.chat.network)} · {props.account.accountId}
       </Text>
       {error !== "" && <Text style={styles.error}>{error}</Text>}
-      {olderPage !== null && head !== props.page && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={showPreviousPage}
-          style={styles.action}
-        >
-          <Text style={styles.actionText}>
-            Local changes available · Return to latest messages
-          </Text>
-        </Pressable>
-      )}
-      {unresolvedQuotes.size > 16 && (
-        <Text style={styles.detail}>
-          Quote lookup covers sixteen distinct targets on this page. Load
-          another page for remaining targets.
-        </Text>
-      )}
       {props.preparation !== undefined && (
         <View>
           <Pressable
@@ -690,197 +586,22 @@ export function RecentConversation(props: r<RecentConversationProps>) {
             )}
         </View>
       )}
-      {events.length === 0 && (
-        <Text style={styles.detail}>
-          No events for this chat on this local page.
-        </Text>
-      )}
-      {events.map((event: r<LocalConnectorEvent>) => {
-        if (event.kind === "message_changed") {
-          return (
-            <View key={event.sequence} style={styles.message}>
-              <Text>
-                {event.change === "delete" ? "Deletion" : "Edit"} observed
-                {event.text === undefined ? "" : `: ${event.text}`}
-              </Text>
-              <Text style={styles.detail}>Local sequence {event.sequence}</Text>
-            </View>
-          );
-        }
-        if (event.kind !== "message") return null;
-        const observedReplies =
-          replies.byTarget.get(sourcePartKey(event.source)) ?? [];
-        const observedTarget = events.find(
-          (candidate: r<LocalConnectorEvent>) =>
-            candidate.kind === "message" &&
-            replies.byTarget
-              .get(sourcePartKey(candidate.source))
-              ?.some(
-                (reply: r<LocalConnectorEvent>) =>
-                  reply.sequence === event.sequence,
-              ),
-        );
-        const quote =
-          quoteState?.page === page &&
-          quoteState.revision === quoteRefresh &&
-          event.replyTo !== undefined
-            ? quoteState.values.get(JSON.stringify(event.replyTo))
-            : undefined;
-        return (
-          <View key={event.sequence} style={styles.message}>
-            <Text style={styles.detail}>
-              {event.senderId} · Local sequence {event.sequence}
-            </Text>
-            <Text>{event.text}</Text>
-            {props.account.connection.network === "whatsapp" && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void selectReply(event.source)}
-                style={styles.back}
-              >
-                <Text>Reply</Text>
-              </Pressable>
-            )}
-            {event.replyTo !== undefined && (
-              <Text style={styles.detail}>
-                {observedTarget?.kind === "message"
-                  ? `Replying to: ${observedTarget.text}`
-                  : quote?.kind === "observed"
-                    ? `Replying to: ${quote.event.text}`
-                    : quote?.kind === "accepted_local_send"
-                      ? `Replying to your saved send: ${quote.text}`
-                      : "Explicit reply target unavailable"}
-              </Text>
-            )}
-            {observedReplies.length > 0 && (
-              <View style={styles.replyList}>
-                <Text style={styles.replyHeading}>
-                  Observed replies on this page
-                </Text>
-                {observedReplies.map(
-                  (reply: r<(typeof observedReplies)[number]>) => (
-                    <View key={reply.sequence} style={styles.reply}>
-                      <Text style={styles.detail}>
-                        {reply.senderId} · Local sequence {reply.sequence}
-                      </Text>
-                      <Text>{reply.text}</Text>
-                    </View>
-                  ),
-                )}
-              </View>
-            )}
-            {suggestionInput.scope !== null &&
-              suggestionInput.visible.some(
-                (target: r<CommonSuggestionViewInput["visible"][number]>) =>
-                  sourcePartKey(target.source) ===
-                    sourcePartKey(event.source) &&
-                  target.source.revisionId === event.source.revisionId,
-              ) && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() =>
-                    suggestionOwner.current?.show(
-                      suggestionRenderInput.current,
-                      event.source,
-                    )
-                  }
-                  style={styles.action}
-                >
-                  <Text style={styles.actionText}>Show common suggestion</Text>
-                </Pressable>
-              )}
-            {suggestion !== null &&
-              sourcePartKey(event.source) ===
-                sourcePartKey(suggestion.target.source) &&
-              event.source.revisionId ===
-                suggestion.target.source.revisionId && (
-                <View>
-                  <SuggestionSlot
-                    state={suggestion.state}
-                    stale={suggestion.stale}
-                    onAccept={() => {
-                      const applied = suggestionOwner.current?.use(
-                        suggestionRenderInput.current,
-                        suggestion.token,
-                      );
-                      if (applied != null) setDraft(applied);
-                    }}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() =>
-                      suggestionOwner.current?.refresh(
-                        suggestionRenderInput.current,
-                      )
-                    }
-                    style={styles.action}
-                  >
-                    <Text style={styles.actionText}>Refresh suggestion</Text>
-                  </Pressable>
-                </View>
-              )}
-          </View>
-        );
-      })}
-      {currentSends?.items.map((record: r<LocalSendRecord>) => (
-        <View key={record.commandId} style={styles.message}>
-          <Text style={styles.detail}>
-            {record.status === "source_confirmed"
-              ? "Accepted by WhatsApp"
-              : record.status === "outcome_unknown"
-                ? "Send outcome unknown · not resent"
-                : record.status === "retryable_failure" &&
-                    !record.dispatchStarted
-                  ? "Not sent · edit or send explicitly"
-                  : record.status === "queued"
-                    ? "Send pending"
-                    : "Send failed"}
-          </Text>
-          {record.display.kind === "removed" ? (
-            <Text>Message removed</Text>
-          ) : record.display.kind === "provisional" ? (
-            <View>
-              <Text>{record.display.text}</Text>
-              <Text style={styles.detail}>
-                Submitted locally · {record.submittedAt}
-              </Text>
-            </View>
-          ) : (
-            <View>
-              <Text>{record.display.event.text}</Text>
-              {record.display.canReply && (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    if (record.display.kind === "canonical")
-                      void selectReply(record.display.event.source);
-                  }}
-                  style={styles.back}
-                >
-                  <Text>Reply</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-        </View>
-      ))}
-      {currentSends?.nextCursor !== null &&
-        currentSends?.nextCursor !== undefined && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void refreshSends(currentSends.nextCursor)}
-            style={styles.back}
-          >
-            <Text>Older sent messages</Text>
-          </Pressable>
-        )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void refreshConversation()}
-        style={styles.back}
-      >
-        <Text>Refresh conversation and saved sends</Text>
-      </Pressable>
+      <View style={styles.timeline}>
+        <Timeline
+          events={timeline.events}
+          replies={timeline.replies}
+          ownId={props.account.accountId}
+          now={Date.now()}
+          loading={timeline.loading}
+          failed={timeline.failed}
+          hasOlder={timeline.hasOlder}
+          loadingOlder={timeline.loadingOlder}
+          onLoadOlder={timeline.loadOlder}
+          onRetry={timeline.retry}
+          actions={messageActions}
+          footer={sendList}
+        />
+      </View>
       <Composer
         text={draft.text}
         {...(draft.replyTo === undefined
@@ -917,62 +638,50 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           )
         }
       />
-      {page.nextOlderThan !== undefined && (
+      {props.onClose !== undefined && (
         <Pressable
           accessibilityRole="button"
-          disabled={loading}
-          onPress={() => void loadOlderPage()}
-          style={styles.action}
-        >
-          <Text style={styles.actionText}>
-            {loading ? "Loading older local page…" : "Older local page"}
-          </Text>
-        </Pressable>
-      )}
-      {olderPage !== null && selectionMatches && (
-        <Pressable
-          accessibilityRole="button"
-          disabled={loading}
-          onPress={showPreviousPage}
+          onPress={props.onClose}
           style={styles.back}
         >
-          <Text>Return to selected recent page</Text>
+          <Text>Back to chats</Text>
         </Pressable>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={props.onRefresh}
-        style={styles.back}
-      >
-        <Text>Refresh sample and return to chats</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        disabled={loading}
-        onPress={props.onClose}
-        style={styles.back}
-      >
-        <Text>Back to recent chats</Text>
-      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { width: "100%", paddingHorizontal: 20, paddingTop: 24 },
-  title: { fontSize: 20, fontWeight: "600", color: "#101820" },
-  detail: { marginTop: 8, color: "#35454f" },
-  error: { marginTop: 12, color: "#9a2020" },
-  message: { marginTop: 12, padding: 12, backgroundColor: "#f1f4f6" },
+  section: { flex: 1, width: "100%", paddingTop: 12 },
+  title: {
+    paddingHorizontal: 20,
+    fontSize: 20,
+    fontWeight: "600",
+    color: "#101820",
+  },
+  timeline: { flex: 1, marginTop: 8 },
+  detail: { marginTop: 4, paddingHorizontal: 20, color: "#35454f" },
+  error: { marginTop: 8, paddingHorizontal: 20, color: "#9a2020" },
+  message: {
+    marginTop: 8,
+    marginHorizontal: 12,
+    padding: 12,
+    backgroundColor: "#f1f4f6",
+  },
   replyList: {
-    marginTop: 10,
+    marginTop: 6,
     borderLeftWidth: 2,
     borderColor: "#70818b",
     paddingLeft: 10,
   },
   replyHeading: { color: "#35454f", fontWeight: "600" },
-  reply: { marginTop: 6 },
-  action: { marginTop: 20, padding: 12, backgroundColor: "#101820" },
+  reply: { marginTop: 4 },
+  action: {
+    marginTop: 8,
+    marginHorizontal: 12,
+    padding: 12,
+    backgroundColor: "#101820",
+  },
   actionText: { color: "#ffffff", fontSize: 16 },
-  back: { marginTop: 18, padding: 10 },
+  back: { marginTop: 6, paddingHorizontal: 12, paddingVertical: 8 },
 });

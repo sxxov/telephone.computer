@@ -28,13 +28,9 @@ import type {
   ChatSelectionPage,
   PaidGroupPage,
 } from "@common/contracts/control";
+import { canonicalChatKey } from "@common/contracts/source";
 
-import {
-  readRecentConnectorEvents,
-  preparePaidChatWindow,
-  subscribeConnectorChanges,
-  type LinkedLocalAccount,
-} from "../../connectors/runtime";
+import { preparePaidChatWindow } from "../../connectors/runtime";
 import { type LocalChatFilter, type LocalGroups } from "../../data/groups";
 import {
   readChatSelectionPage,
@@ -42,13 +38,11 @@ import {
   readPaidGroups,
   type CookieClient,
 } from "../../data/control";
-import {
-  advanceRecentChatSamples,
-  recentChatRows,
-  roundRobinAccounts,
-  type RecentChatRow,
-} from "../../data/recent-chats";
 import { RecentConversation } from "../conversation/RecentConversation";
+import type { ChatList as ChatListState } from "./api";
+import { ChatList } from "./components/ChatList";
+import { networkLabel } from "./format";
+import type { ChatListRow } from "./merge";
 import {
   preparePaidChat,
   uploadPaidChat,
@@ -60,13 +54,13 @@ import type { DraftStore } from "../../data/drafts";
 import type { SourceMessageRef } from "@common/contracts/source";
 
 const LOCAL_PROFILE_ID = "device-local-profile-v1";
-const ACCOUNTS_PER_WINDOW = 6;
-const EVENTS_PER_ACCOUNT = 40;
-const CHATS_PER_PAGE = 60;
+
+/** A read-model chat with the key local filters and assignments store. */
+type RecentChatRow = r<ChatListRow> & { key: string };
 
 export interface MessengerHomeProps {
   drafts: DraftStore;
-  linkedAccounts: readonly LinkedLocalAccount[];
+  chats: ChatListState;
   inventoryStatus: string;
   inventoryHasMore: boolean;
   groups: LocalGroups | null;
@@ -78,12 +72,33 @@ export interface MessengerHomeProps {
     sessionId: string;
   } | null;
   onConnections(): void;
+  onOpenChat(row: r<ChatListRow>): void;
 }
 
-type RecentSample = Parameters<typeof recentChatRows>[0][number];
 type PaidGroupRow = PaidGroupPage["items"][number] & {
   after: string | null;
 };
+
+function emptyText(
+  state: r<{
+    reading: boolean;
+    listed: number;
+    checking: boolean;
+    paidView: boolean;
+    busy: boolean;
+    viewName: string;
+  }>,
+): string {
+  if (state.reading) return "Reading chats…";
+  if (state.listed === 0) return "No chats on this phone yet.";
+  if (state.checking)
+    return state.paidView && !state.busy
+      ? "Assigned chats are unavailable."
+      : `Checking ${state.viewName}…`;
+  return state.paidView
+    ? "No listed chats are assigned to this group."
+    : "No listed chats are in this filter. Edit it to include a chat.";
+}
 
 export function MessengerHome(props: r<MessengerHomeProps>) {
   const { height } = useWindowDimensions();
@@ -122,23 +137,9 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const [busy, setBusy] = useState(false);
   const [editingFilter, setEditingFilter] = useState(false);
   const [updatingChat, setUpdatingChat] = useState<string | null>(null);
-  const [windowIndex, setWindowIndex] = useState(0);
-  const [chatPageIndex, setChatPageIndex] = useState(0);
-  const [refresh, setRefresh] = useState(0);
   const [membershipRevision, setMembershipRevision] = useState(0);
-  const [olderLoading, setOlderLoading] = useState(false);
-  const [olderReadError, setOlderReadError] = useState(false);
-  const [sampleState, setSampleState] = useState<{
-    scope: string;
-    samples: RecentSample[];
-    initialFailures: string[];
-    olderFailures: string[];
-    depths: number[];
-    revision: number;
-    changesAvailable: boolean;
-  } | null>(null);
   const [membershipState, setMembershipState] = useState<{
-    scope: string;
+    filter: string;
     included: Set<string>;
   } | null>(null);
   const [selected, setSelected] = useState<{
@@ -146,13 +147,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     key: string;
   } | null>(null);
   const filterRun = useRef(0);
-  const localSelection = useRef(selected !== null);
-  localSelection.current = selected !== null;
-  const refreshLocal = useRef<wr<() => void> | null>(null);
-  const readRun = useRef(0);
-  const olderRun = useRef(0);
-  const olderInFlight = useRef<number | null>(null);
-  const olderPendingCommit = useRef(false);
   const membershipRun = useRef(0);
   const operationInFlight = useRef(false);
   const filterWritePending = useRef(false);
@@ -240,32 +234,25 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   const currentAssignments =
     paidAssignments?.scope === assignmentScope ? paidAssignments : null;
 
-  const accountOrder = useMemo(
-    () => roundRobinAccounts(props.linkedAccounts),
-    [props.linkedAccounts],
+  const rows = useMemo(
+    () =>
+      props.chats.rows.map((row: r<ChatListRow>): RecentChatRow => ({
+        ...row,
+        key: canonicalChatKey(row.chat),
+      })),
+    [props.chats.rows],
   );
-  const rosterKey = JSON.stringify(
-    accountOrder.map((account: r<LinkedLocalAccount>) => [
-      account.connection.network,
-      account.connection.connectionId,
-      account.connection.generation,
-      account.accountId,
-    ]),
+  // Membership is read again when the set of listed chats changes.
+  const rowKeys = useMemo(
+    () =>
+      rows
+        .map((row: r<RecentChatRow>) => row.key)
+        .sort()
+        .join("\n"),
+    [rows],
   );
-  const windowCount = Math.max(
-    1,
-    Math.ceil(accountOrder.length / ACCOUNTS_PER_WINDOW),
-  );
-  const currentWindow = Math.min(windowIndex, windowCount - 1);
-  const readScope = JSON.stringify([rosterKey, currentWindow, refresh]);
-  const sampleRevision =
-    sampleState?.scope === readScope ? sampleState.revision : -1;
   const scope = JSON.stringify([
-    rosterKey,
-    currentWindow,
     selectedFilterId,
-    refresh,
-    sampleRevision,
     paidView
       ? [
           assignmentScope,
@@ -276,23 +263,27 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         ]
       : null,
   ]);
-  const olderScope = useRef(scope);
   const selectedFilter = filters.find(
     (filter: r<LocalChatFilter>) => filter.id === selectedFilterId,
   ) ??
     filters[0] ?? { id: "all-chats", name: "All Chats", kind: "all" as const };
+  const filterScope = JSON.stringify([selectedFilter.id, membershipRevision]);
   const membershipScope = JSON.stringify([
-    readScope,
-    selectedFilter.id,
+    rowKeys,
     selectedFilter.kind,
-    membershipRevision,
-    sampleRevision,
+    filterScope,
   ]);
-  const samples = sampleState?.scope === readScope ? sampleState.samples : null;
+  const allKeys = useMemo(
+    () => new Set(rows.map((row: r<RecentChatRow>) => row.key)),
+    [rows],
+  );
+  // A filter keeps its last membership while newly listed chats are checked.
   const localIncluded =
-    membershipState?.scope === membershipScope
-      ? membershipState.included
-      : null;
+    selectedFilter.kind === "all"
+      ? allKeys
+      : membershipState?.filter === filterScope
+        ? membershipState.included
+        : null;
   const included = paidView
     ? currentAssignments === null || selectedPaidGroup === undefined
       ? null
@@ -393,7 +384,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     setPaidBusy(false);
     setPaidStatus("");
     setSelected(null);
-    setChatPageIndex(0);
     if (selectedPaidGroup !== undefined && paidForeground)
       void loadPaidSelection(null, false);
     return () => {
@@ -559,7 +549,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         version: (prior?.version ?? 0) + 1,
       });
       setPaidStatus("");
-      setChatPageIndex(0);
     } catch {
       if (isCurrent()) {
         setPaidAssignments(null);
@@ -990,7 +979,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     if (conversationScope.current !== scope || included?.has(row.key) !== true)
       return;
     if (!paidView) {
-      setSelected({ scope, key: row.key });
+      props.onOpenChat(row);
       return;
     }
     const identity = props.paid;
@@ -1082,25 +1071,10 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
         setPaidStatus("Could not verify group access; refresh paid groups");
       }
     } finally {
-      if (openInFlight.current === run) {
-        openInFlight.current = null;
-        refreshLocal.current?.();
-      }
+      if (openInFlight.current === run) openInFlight.current = null;
       if (isCurrent()) setOpeningPaid(false);
     }
   }
-
-  useLayoutEffect(() => {
-    olderScope.current = scope;
-    if (olderPendingCommit.current) {
-      olderPendingCommit.current = false;
-      setOlderLoading(false);
-    }
-    setOlderReadError(false);
-    return () => {
-      olderRun.current++;
-    };
-  }, [scope]);
 
   useEffect(() => {
     if (
@@ -1169,170 +1143,8 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
   }, [props.groups, props.groupsUnavailable]);
 
   useEffect(() => {
-    setWindowIndex(0);
-    setChatPageIndex(0);
-    setSelected(null);
-  }, [rosterKey]);
-
-  useEffect(() => {
-    const run = ++readRun.current;
-    const accounts = accountOrder.slice(
-      currentWindow * ACCOUNTS_PER_WINDOW,
-      (currentWindow + 1) * ACCOUNTS_PER_WINDOW,
-    );
-    setSampleState(null);
-    setMembershipState(null);
-    setSelected(null);
-    setChatPageIndex(0);
-    let dirty = true;
-    let reading = false;
-    let initialized = false;
-    let active = AppState.currentState === "active";
-    const drain = async (): Promise<void> => {
-      if (reading) return;
-      reading = true;
-      try {
-        while (
-          dirty &&
-          active &&
-          readRun.current === run &&
-          openInFlight.current === null &&
-          (!initialized || !localSelection.current)
-        ) {
-          dirty = false;
-          const next: RecentSample[] = [];
-          const failures: string[] = [];
-          for (const account of accounts) {
-            if (readRun.current !== run) return;
-            try {
-              const page = await readRecentConnectorEvents(
-                account.connection,
-                account.accountId,
-                null,
-                EVENTS_PER_ACCOUNT,
-              );
-              if (readRun.current !== run) return;
-              next.push({ account, page });
-            } catch {
-              if (readRun.current !== run) return;
-              failures.push(
-                `${account.connection.network} · ${account.accountId}`,
-              );
-            }
-          }
-          if (readRun.current !== run) return;
-          if (
-            !active ||
-            openInFlight.current !== null ||
-            (initialized && localSelection.current)
-          ) {
-            dirty = true;
-            return;
-          }
-          if (!initialized) {
-            initialized = true;
-            setSampleState({
-              scope: readScope,
-              samples: next,
-              initialFailures: failures,
-              olderFailures: [],
-              depths: next.map(() => 0),
-              revision: 0,
-              changesAvailable: false,
-            });
-          } else {
-            setSampleState(
-              (current: re<NonNullable<typeof sampleState>> | null) => {
-                if (
-                  current?.scope !== readScope ||
-                  localSelection.current ||
-                  openInFlight.current !== null
-                ) {
-                  return current;
-                }
-                const updated: RecentSample[] = [];
-                const depths: number[] = [];
-                for (const account of accounts) {
-                  const index = current.samples.findIndex(
-                    (item: r<RecentSample>) => item.account === account,
-                  );
-                  const previous = current.samples[index];
-                  const depth = current.depths[index] ?? 0;
-                  const sample =
-                    depth > 0
-                      ? previous
-                      : (next.find(
-                          (item: r<RecentSample>) => item.account === account,
-                        ) ?? previous);
-                  if (sample !== undefined) {
-                    updated.push(sample);
-                    depths.push(depth);
-                  }
-                }
-                return {
-                  ...current,
-                  initialFailures: failures,
-                  samples: updated,
-                  depths,
-                  changesAvailable:
-                    current.changesAvailable ||
-                    depths.some((depth: number) => depth > 0),
-                  revision: current.revision + 1,
-                };
-              },
-            );
-          }
-        }
-      } finally {
-        reading = false;
-      }
-    };
-    const changed = (): void => {
-      dirty = true;
-      void drain();
-    };
-    refreshLocal.current = changed;
-    const subscriptions = accounts.map((account: r<LinkedLocalAccount>) =>
-      subscribeConnectorChanges(account.connection, changed),
-    );
-    const foreground = AppState.addEventListener(
-      "change",
-      (state: r<AppStateStatus>) => {
-        active = state === "active";
-        if (active) changed();
-      },
-    );
-    void drain();
-    return () => {
-      readRun.current++;
-      if (refreshLocal.current === changed) refreshLocal.current = null;
-      subscriptions.forEach((subscription: r<{ remove(): void }>) =>
-        subscription.remove(),
-      );
-      foreground.remove();
-    };
-  }, [readScope]);
-
-  useEffect(() => {
-    if (selected === null) refreshLocal.current?.();
-  }, [selected]);
-
-  const rows = useMemo(() => recentChatRows(samples ?? []), [samples]);
-
-  useEffect(() => {
     const run = ++membershipRun.current;
-    setMembershipState(null);
-    setChatPageIndex(0);
-    setSelected(null);
-    if (paidView) return;
-    if (samples === null) return;
-    if (selectedFilter.kind === "all") {
-      setMembershipState({
-        scope: membershipScope,
-        included: new Set(rows.map((row: r<RecentChatRow>) => row.key)),
-      });
-      return;
-    }
+    if (paidView || selectedFilter.kind === "all") return;
     const opened = props.groups;
     if (opened === null) {
       setFilterStatus("Local filters are unavailable");
@@ -1350,7 +1162,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           }
         }
         if (membershipRun.current === run)
-          setMembershipState({ scope: membershipScope, included: matches });
+          setMembershipState({ filter: filterScope, included: matches });
       } catch {
         if (membershipRun.current === run)
           setFilterStatus("Could not read this local filter");
@@ -1359,15 +1171,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     return () => {
       membershipRun.current++;
     };
-  }, [
-    rows,
-    samples,
-    membershipScope,
-    selectedFilter.id,
-    selectedFilter.kind,
-    props.groups,
-    paidView,
-  ]);
+  }, [membershipScope, props.groups, paidView]);
 
   async function reloadFilters(opened: r<LocalGroups>, run: number) {
     const next = await opened.list(LOCAL_PROFILE_ID);
@@ -1396,7 +1200,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       const id = await opened.create(LOCAL_PROFILE_ID, name);
       await reloadFilters(opened, run);
       if (filterRun.current === run && props.groups === opened) {
-        invalidateOlder();
         setSelectedFilterId(id);
         setPaidChoice(null);
         setNewFilterName("");
@@ -1417,7 +1220,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     const run = filterRun.current;
     if (opened === null || operationInFlight.current || id === "all-chats")
       return;
-    invalidateOlder();
     operationInFlight.current = true;
     setBusy(true);
     setFilterStatus("Deleting local filter");
@@ -1468,7 +1270,7 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
       const updated = new Set(included);
       if (next) updated.add(row.key);
       else updated.delete(row.key);
-      setMembershipState({ scope: membershipScope, included: updated });
+      setMembershipState({ filter: filterScope, included: updated });
     } catch {
       if (membershipRun.current === run)
         setFilterStatus("Could not update this local filter");
@@ -1478,115 +1280,119 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
     }
   }
 
-  function invalidateOlder() {
-    olderRun.current++;
-    if (olderInFlight.current === null && !olderPendingCommit.current)
-      setOlderLoading(false);
-  }
-
-  function refreshSample(): void {
-    invalidateOlder();
-    setSelected(null);
-    setRefresh((value: number) => value + 1);
-    if (paidView) setPaidRefresh((value: number) => value + 1);
-  }
-
-  async function loadOlderSamples() {
-    const current = sampleState;
-    if (
-      current === null ||
-      current.scope !== readScope ||
-      olderInFlight.current !== null ||
-      olderPendingCommit.current ||
-      !current.samples.some(
-        (sample: r<RecentSample>) => sample.page.nextOlderThan !== undefined,
-      )
-    ) {
-      return;
-    }
-    const run = ++olderRun.current;
-    const expectedScope = scope;
-    olderInFlight.current = run;
-    setOlderLoading(true);
-    setOlderReadError(false);
-    const isCurrent = () =>
-      olderRun.current === run && olderScope.current === expectedScope;
-    try {
-      const advanced = await advanceRecentChatSamples(
-        current.samples,
-        (account: r<LinkedLocalAccount>, before: string) =>
-          readRecentConnectorEvents(
-            account.connection,
-            account.accountId,
-            before,
-            EVENTS_PER_ACCOUNT,
-          ),
-        isCurrent,
-      );
-      if (advanced === null || !isCurrent()) return;
-      const depths = current.depths.map((depth: number, index: number) =>
-        advanced.advancedIndexes.includes(index) ? depth + 1 : depth,
-      );
-      const olderFailures = advanced.failedIndexes.flatMap((index: number) => {
-        const failed = current.samples[index];
-        return failed === undefined
-          ? []
-          : [
-              `${failed.account.connection.network} · ${failed.account.accountId}`,
-            ];
-      });
-      olderPendingCommit.current = true;
-      setSampleState({
-        ...current,
-        samples: advanced.samples,
-        olderFailures,
-        depths,
-        revision: current.revision + 1,
-      });
-    } catch {
-      if (isCurrent()) setOlderReadError(true);
-    } finally {
-      if (olderInFlight.current === run) {
-        olderInFlight.current = null;
-        if (!olderPendingCommit.current) setOlderLoading(false);
-      }
-    }
-  }
-
   const filteredRows = rows.filter(
     (row: r<RecentChatRow>) => included?.has(row.key) === true,
   );
   const displayedRows = editingFilter && !paidView ? rows : filteredRows;
-  const chatPageCount = Math.max(
-    1,
-    Math.ceil(displayedRows.length / CHATS_PER_PAGE),
-  );
-  const currentChatPage = Math.min(chatPageIndex, chatPageCount - 1);
-  const visibleRows = displayedRows.slice(
-    currentChatPage * CHATS_PER_PAGE,
-    (currentChatPage + 1) * CHATS_PER_PAGE,
-  );
   const selectedRow =
     selected?.scope === scope
       ? (rows.find((row: r<RecentChatRow>) => row.key === selected.key) ?? null)
       : null;
-  const deeperAccounts =
-    accountOrder.length -
-    Math.min(accountOrder.length, (currentWindow + 1) * ACCOUNTS_PER_WINDOW);
-  const deeperPages =
-    samples?.filter(
-      (sample: r<RecentSample>) => sample.page.nextOlderThan !== undefined,
-    ).length ?? 0;
-  const currentDepths =
-    sampleState?.scope === readScope ? sampleState.depths : [];
-  const minimumDepth =
-    currentDepths.length > 0 ? Math.min(...currentDepths) : 0;
-  const maximumDepth =
-    currentDepths.length > 0 ? Math.max(...currentDepths) : 0;
-  const initialFailures =
-    sampleState?.scope === readScope ? sampleState.initialFailures : [];
-  const olderFailures =
-    sampleState?.scope === readScope ? sampleState.olderFailures : [];
+
+  const header = (
+    <View>
+      {filterStatus !== "" && (
+        <Text accessibilityLiveRegion="polite" style={styles.detail}>
+          {filterStatus}
+        </Text>
+      )}
+      {paidView && (
+        <>
+          <Text style={styles.sectionTitle}>{viewName}</Text>
+          {selectedPaidGroup?.status === "provisioning" && (
+            <Text style={styles.detail}>
+              Group provisioning · AI is not ready.
+            </Text>
+          )}
+          <Text accessibilityLiveRegion="polite" style={styles.detail}>
+            {selectedPaidGroup === undefined
+              ? "Choose a local filter or refresh paid groups to select an available group."
+              : paidStatus}
+          </Text>
+          {currentAssignments !== null && (
+            <>
+              <Text style={styles.detail}>
+                {currentAssignments.page.items.length} assignment rows in this
+                window ·{" "}
+                {currentAssignments.page.mode === "all"
+                  ? "Select All includes future discovered chats"
+                  : "Explicit chat selection"}{" "}
+                · Chats on this device
+              </Text>
+              {currentAssignments.earlierHidden && (
+                <Text style={styles.detail}>
+                  Earlier assigned chats are hidden. Refresh returns to the
+                  first page.
+                </Text>
+              )}
+              {currentAssignments.page.next !== null && (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={paidBusy || openingPaid}
+                  onPress={() =>
+                    void loadPaidSelection(currentAssignments.page.next, true)
+                  }
+                  style={styles.action}
+                >
+                  <Text style={styles.actionText}>More assigned chats</Text>
+                </Pressable>
+              )}
+            </>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPaidRefresh((value: number) => value + 1)}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>Refresh paid view</Text>
+          </Pressable>
+        </>
+      )}
+      <Text style={styles.sectionTitle}>
+        {paidView ? "Assigned on this device" : "On this device"}
+      </Text>
+      <Text style={styles.detail}>
+        {props.inventoryStatus}
+        {props.inventoryHasMore ? " · More accounts in Connections" : ""}
+      </Text>
+      {props.chats.failed.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.chats.retry}
+          style={styles.action}
+        >
+          <Text style={styles.error}>
+            {props.chats.failed.map(networkLabel).join(", ")} chats could not be
+            read. Try again
+          </Text>
+        </Pressable>
+      )}
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.onConnections}
+          style={styles.action}
+        >
+          <Text style={styles.actionText}>Connections</Text>
+        </Pressable>
+        {!paidView && selectedFilter.kind === "filter" && included !== null && (
+          <Pressable
+            accessibilityRole="button"
+            disabled={updatingChat !== null}
+            onPress={() => {
+              setSelected(null);
+              setEditingFilter((value: boolean) => !value);
+            }}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>
+              {editingFilter ? "Done editing filter" : "Edit this filter"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.screen}>
@@ -1658,7 +1464,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                         group.status !== "provisioning")
                     }
                     onPress={() => {
-                      invalidateOlder();
                       setPaidChoice({ identity: paidIdentity, id: group.id });
                       setEditingFilter(false);
                       setSelected(null);
@@ -1686,7 +1491,6 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
                   }}
                   disabled={busy}
                   onPress={() => {
-                    invalidateOlder();
                     setSelectedFilterId(filter.id);
                     setPaidChoice(null);
                     setEditingFilter(false);
@@ -1765,393 +1569,141 @@ export function MessengerHome(props: r<MessengerHomeProps>) {
           </View>
         </View>
       )}
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.contentBody}
-      >
-        {sampleState?.changesAvailable && selected === null && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={refreshSample}
-            style={styles.createButton}
-          >
-            <Text style={styles.createText}>
-              New local changes · Return to latest chats
-            </Text>
-          </Pressable>
-        )}
-        {filterStatus !== "" && (
-          <Text accessibilityLiveRegion="polite" style={styles.detail}>
-            {filterStatus}
-          </Text>
-        )}
-        {paidView && (
-          <>
-            <Text style={styles.sectionTitle}>{viewName}</Text>
-            {selectedPaidGroup?.status === "provisioning" && (
-              <Text style={styles.detail}>
-                Group provisioning · AI is not ready.
-              </Text>
-            )}
-            <Text accessibilityLiveRegion="polite" style={styles.detail}>
-              {selectedPaidGroup === undefined
-                ? "Choose a local filter or refresh paid groups to select an available group."
-                : paidStatus}
-            </Text>
-            {currentAssignments !== null && (
-              <>
-                <Text style={styles.detail}>
-                  {currentAssignments.page.items.length} assignment rows in this
-                  window ·{" "}
-                  {currentAssignments.page.mode === "all"
-                    ? "Select All includes future discovered chats"
-                    : "Explicit chat selection"}{" "}
-                  · Sampled local coverage only
-                </Text>
-                {currentAssignments.earlierHidden && (
-                  <Text style={styles.detail}>
-                    Earlier assigned chats are hidden. Refresh returns to the
-                    first page.
-                  </Text>
-                )}
-                {currentAssignments.page.next !== null && (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={paidBusy || openingPaid}
-                    onPress={() =>
-                      void loadPaidSelection(currentAssignments.page.next, true)
-                    }
-                    style={styles.action}
-                  >
-                    <Text style={styles.actionText}>More assigned chats</Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setPaidRefresh((value: number) => value + 1)}
-              style={styles.action}
-            >
-              <Text style={styles.actionText}>Refresh paid view</Text>
-            </Pressable>
-          </>
-        )}
-        {selectedRow !== null ? (
-          <RecentConversation
-            key={JSON.stringify([scope, selectedRow.key])}
-            account={selectedRow.account}
-            chat={selectedRow.chat}
-            page={selectedRow.page}
-            drafts={props.drafts}
-            suggestionClosing={readSuggestionClosing}
-            onSuggestionClosing={recordSuggestionClosing}
-            {...(props.paid !== null &&
-            selectedPaidGroup?.status === "active" &&
-            suggestionRead?.scope === preparationScope
+      {selectedRow !== null ? (
+        <RecentConversation
+          key={JSON.stringify([scope, selectedRow.key])}
+          account={selectedRow.account}
+          chat={selectedRow.chat}
+          chatKey={selectedRow.chatKey}
+          title={
+            selectedRow.summary.title ?? selectedRow.summary.conversationId
+          }
+          drafts={props.drafts}
+          suggestionClosing={readSuggestionClosing}
+          onSuggestionClosing={recordSuggestionClosing}
+          {...(props.paid !== null &&
+          selectedPaidGroup?.status === "active" &&
+          suggestionRead?.scope === preparationScope
+            ? {
+                suggestion: {
+                  client: props.paid.client,
+                  origin: props.paid.origin,
+                  actorId: props.paid.userId,
+                  sessionId: props.paid.sessionId,
+                  groupId: selectedPaidGroup.id,
+                  accessRevision: selectedPaidGroup.access_revision,
+                  ruleRevision: suggestionRead.value.ruleRevision,
+                  assignmentId: suggestionRead.value.assignmentId,
+                  assignmentEpoch: suggestionRead.value.assignmentEpoch,
+                  ownerConnectionId: suggestionRead.value.ownerConnectionId,
+                  uploadSeed:
+                    preparation?.scope === preparationScope &&
+                    preparation.suggestionBinding?.target != null
+                      ? {
+                          id: JSON.stringify([
+                            preparation.suggestionBinding.batchId,
+                            preparation.suggestionBinding.bodySha256,
+                          ]),
+                          source: preparation.suggestionBinding.target,
+                        }
+                      : null,
+                },
+              }
+            : {})}
+          activeGroupId={paidView ? (selectedPaidGroup?.id ?? null) : null}
+          {...(props.paid !== null &&
+          selectedRow.account.connection.network === "whatsapp"
+            ? {
+                terminalRecovery: {
+                  busy: preparing,
+                  status:
+                    preparation?.scope === preparationScope
+                      ? preparation.status
+                      : "",
+                  onRecover: () => void recoverConversation(selectedRow),
+                },
+              }
+            : {})}
+          onClose={() => setSelected(null)}
+          {...(canPrepareConversation(selectedRow)
+            ? {
+                preparation: {
+                  busy: preparing,
+                  status:
+                    preparation?.scope === preparationScope
+                      ? preparation.status
+                      : "",
+                  next:
+                    preparation?.scope === preparationScope &&
+                    preparation.result !== null,
+                  canPrepare:
+                    preparation?.scope !== preparationScope ||
+                    preparation.result === null ||
+                    preparation.canAdvance,
+                  onPrepare: () => void prepareConversation(selectedRow),
+                  upload:
+                    preparation?.scope === preparationScope &&
+                    preparation.result !== null &&
+                    preparation.subsetAfter !== null,
+                  uploadLabel:
+                    preparation?.scope === preparationScope &&
+                    preparation.result?.continuation.kind === "blocked" &&
+                    preparation.result.continuation.reason === "pending_receipt"
+                      ? "Continue saved upload"
+                      : "Upload prepared subset",
+                  onUpload: () => void uploadConversation(selectedRow),
+                  onCancel: cancelPreparation,
+                },
+              }
+            : {})}
+        />
+      ) : (
+        <View style={styles.content}>
+          <ChatList
+            rows={included === null ? [] : displayedRows}
+            now={Date.now()}
+            hasMore={props.chats.hasMore}
+            loadingMore={props.chats.loadingMore}
+            empty={emptyText({
+              reading: props.chats.pending,
+              listed: rows.length,
+              checking: included === null,
+              paidView,
+              busy: paidBusy || openingPaid,
+              viewName,
+            })}
+            header={header}
+            disabled={editingFilter || (paidView && (paidBusy || openingPaid))}
+            onOpen={(row: r<ChatListRow>) =>
+              void openConversation({ ...row, key: canonicalChatKey(row.chat) })
+            }
+            onLoadMore={props.chats.loadMore}
+            {...(!paidView && editingFilter && included !== null
               ? {
-                  suggestion: {
-                    client: props.paid.client,
-                    origin: props.paid.origin,
-                    actorId: props.paid.userId,
-                    sessionId: props.paid.sessionId,
-                    groupId: selectedPaidGroup.id,
-                    accessRevision: selectedPaidGroup.access_revision,
-                    ruleRevision: suggestionRead.value.ruleRevision,
-                    assignmentId: suggestionRead.value.assignmentId,
-                    assignmentEpoch: suggestionRead.value.assignmentEpoch,
-                    ownerConnectionId: suggestionRead.value.ownerConnectionId,
-                    uploadSeed:
-                      preparation?.scope === preparationScope &&
-                      preparation.suggestionBinding?.target != null
-                        ? {
-                            id: JSON.stringify([
-                              preparation.suggestionBinding.batchId,
-                              preparation.suggestionBinding.bodySha256,
-                            ]),
-                            source: preparation.suggestionBinding.target,
-                          }
-                        : null,
-                  },
-                }
-              : {})}
-            activeGroupId={paidView ? (selectedPaidGroup?.id ?? null) : null}
-            {...(props.paid !== null &&
-            selectedRow.account.connection.network === "whatsapp"
-              ? {
-                  terminalRecovery: {
-                    busy: preparing,
-                    status:
-                      preparation?.scope === preparationScope
-                        ? preparation.status
-                        : "",
-                    onRecover: () => void recoverConversation(selectedRow),
-                  },
-                }
-              : {})}
-            onClose={() => setSelected(null)}
-            onRefresh={refreshSample}
-            {...(canPrepareConversation(selectedRow)
-              ? {
-                  preparation: {
-                    busy: preparing,
-                    status:
-                      preparation?.scope === preparationScope
-                        ? preparation.status
-                        : "",
-                    next:
-                      preparation?.scope === preparationScope &&
-                      preparation.result !== null,
-                    canPrepare:
-                      preparation?.scope !== preparationScope ||
-                      preparation.result === null ||
-                      preparation.canAdvance,
-                    onPrepare: () => void prepareConversation(selectedRow),
-                    upload:
-                      preparation?.scope === preparationScope &&
-                      preparation.result !== null &&
-                      preparation.subsetAfter !== null,
-                    uploadLabel:
-                      preparation?.scope === preparationScope &&
-                      preparation.result?.continuation.kind === "blocked" &&
-                      preparation.result.continuation.reason ===
-                        "pending_receipt"
-                        ? "Continue saved upload"
-                        : "Upload prepared subset",
-                    onUpload: () => void uploadConversation(selectedRow),
-                    onCancel: cancelPreparation,
-                  },
-                }
-              : {})}
-          />
-        ) : (
-          <>
-            <Text style={styles.sectionTitle}>
-              {paidView ? "Assigned on this device" : "Recent on this device"}
-            </Text>
-            <Text style={styles.detail}>
-              {props.inventoryStatus} · {accountOrder.length} loaded account
-              {accountOrder.length === 1 ? "" : "s"}
-              {props.inventoryHasMore ? " · More accounts in Connections" : ""}
-            </Text>
-            <Text style={styles.detail}>
-              Account window {currentWindow + 1}/{windowCount} · Up to{" "}
-              {ACCOUNTS_PER_WINDOW} accounts and {EVENTS_PER_ACCOUNT} events
-              each
-            </Text>
-            <Text style={styles.detail}>
-              {samples === null
-                ? "Reading local recent events…"
-                : included === null
-                  ? paidView && !paidBusy && !openingPaid
-                    ? `${rows.length} sampled chats · Assigned coverage unavailable`
-                    : `${rows.length} sampled chats · Checking ${viewName}…`
-                  : `${rows.length} sampled chats · ${filteredRows.length} in ${viewName} · ${visibleRows.length} on this page`}
-            </Text>
-            {samples !== null && (
-              <>
-                <Text style={styles.detail}>
-                  {samples.length === 0
-                    ? "No account pages loaded"
-                    : `Account page depth ${minimumDepth + 1}${maximumDepth === minimumDepth ? "" : `–${maximumDepth + 1}`} · Older samples replace each account's current page`}
-                </Text>
-                <Text style={styles.detail}>
-                  {deeperPages} sampled account
-                  {deeperPages === 1 ? "" : "s"} have older local pages ·{" "}
-                  {deeperAccounts} loaded account
-                  {deeperAccounts === 1 ? "" : "s"} in later windows
-                </Text>
-              </>
-            )}
-            {initialFailures.length > 0 && (
-              <Text style={styles.error}>
-                Newest local page unavailable: {initialFailures.join(", ")}.
-                Refresh sample to retry.
-              </Text>
-            )}
-            {olderFailures.length > 0 && (
-              <Text style={styles.error}>
-                Older local page unavailable: {olderFailures.join(", ")}. Retry
-                the older pages action.
-              </Text>
-            )}
-            {olderReadError && (
-              <Text style={styles.error}>
-                Could not read older local pages.
-              </Text>
-            )}
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={refreshSample}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Refresh sample</Text>
-              </Pressable>
-              {deeperPages > 0 && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={olderLoading}
-                  onPress={() => void loadOlderSamples()}
-                  style={styles.action}
-                >
-                  <Text style={styles.actionText}>
-                    {olderLoading
-                      ? "Reading older local pages…"
-                      : "Older sampled account pages"}
-                  </Text>
-                </Pressable>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                onPress={props.onConnections}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Connections</Text>
-              </Pressable>
-            </View>
-            {currentWindow > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  invalidateOlder();
-                  setWindowIndex(currentWindow - 1);
-                }}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Previous accounts</Text>
-              </Pressable>
-            )}
-            {currentWindow + 1 < windowCount && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  invalidateOlder();
-                  setWindowIndex(currentWindow + 1);
-                }}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Next accounts</Text>
-              </Pressable>
-            )}
-            {!paidView &&
-              selectedFilter.kind === "filter" &&
-              samples !== null &&
-              included !== null && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={updatingChat !== null}
-                  onPress={() => {
-                    setSelected(null);
-                    setChatPageIndex(0);
-                    setEditingFilter((value: boolean) => !value);
-                  }}
-                  style={styles.action}
-                >
-                  <Text style={styles.actionText}>
-                    {editingFilter ? "Done editing filter" : "Edit this filter"}
-                  </Text>
-                </Pressable>
-              )}
-            {!paidView &&
-              samples !== null &&
-              included === null &&
-              filterStatus === "" && (
-                <Text style={styles.detail}>Loading local filter…</Text>
-              )}
-            {samples !== null && rows.length === 0 && (
-              <Text style={styles.detail}>
-                No message chats in this recent sample. Source history may still
-                be available elsewhere.
-              </Text>
-            )}
-            {samples !== null &&
-              included !== null &&
-              !editingFilter &&
-              filteredRows.length === 0 &&
-              rows.length > 0 && (
-                <Text style={styles.detail}>
-                  {paidView
-                    ? "No sampled chats match this assignment window. Other assigned chats or source history may be outside these pages."
-                    : "No sampled chats are in this filter. Edit it to include a sampled chat."}
-                </Text>
-              )}
-            {included !== null &&
-              visibleRows.map((row: r<RecentChatRow>) => (
-                <View key={row.key} style={styles.chat}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={
-                      editingFilter || (paidView && (paidBusy || openingPaid))
-                    }
-                    onPress={() => void openConversation(row)}
-                  >
-                    <Text style={styles.chatTitle}>
-                      {row.chat.conversationId}
-                    </Text>
-                    <Text style={styles.detail}>
-                      {row.chat.network} · {row.chat.accountId}
-                    </Text>
-                    <Text numberOfLines={2} style={styles.preview}>
-                      {row.latest.kind === "message"
-                        ? row.latest.text
-                        : row.latest.change === "delete"
-                          ? "Deletion observed"
-                          : `Edit observed${row.latest.text === undefined ? "" : `: ${row.latest.text}`}`}
-                    </Text>
-                    <Text style={styles.detail}>
-                      {row.latest.observedAt ?? "Observation time unavailable"}{" "}
-                      · Local sequence {row.latest.sequence}
-                    </Text>
-                  </Pressable>
-                  {!paidView && editingFilter && (
+                  accessory: (row: r<ChatListRow>) => (
                     <Pressable
                       accessibilityRole="button"
                       disabled={updatingChat !== null}
-                      onPress={() => void toggleIncluded(row)}
+                      onPress={() =>
+                        void toggleIncluded({
+                          ...row,
+                          key: canonicalChatKey(row.chat),
+                        })
+                      }
                       style={styles.action}
                     >
                       <Text style={styles.actionText}>
-                        {included.has(row.key)
+                        {included.has(canonicalChatKey(row.chat))
                           ? "Remove from filter"
                           : "Include in filter"}
                       </Text>
                     </Pressable>
-                  )}
-                </View>
-              ))}
-            {included !== null && chatPageCount > 1 && (
-              <Text style={styles.detail}>
-                Sampled chat page {currentChatPage + 1}/{chatPageCount}
-              </Text>
-            )}
-            {included !== null && currentChatPage > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setSelected(null);
-                  setChatPageIndex(currentChatPage - 1);
-                }}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Previous sampled chats</Text>
-              </Pressable>
-            )}
-            {included !== null && currentChatPage + 1 < chatPageCount && (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setSelected(null);
-                  setChatPageIndex(currentChatPage + 1);
-                }}
-                style={styles.action}
-              >
-                <Text style={styles.actionText}>Next sampled chats</Text>
-              </Pressable>
-            )}
-          </>
-        )}
-      </ScrollView>
+                  ),
+                }
+              : {})}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -2223,7 +1775,6 @@ const styles = StyleSheet.create({
   detail: { marginTop: 8, color: "#35454f", fontSize: 15 },
   error: { marginTop: 8, color: "#9a2020", fontSize: 15 },
   content: { flex: 1, marginTop: 8 },
-  contentBody: { paddingBottom: 24 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   action: {
     alignSelf: "flex-start",
@@ -2235,13 +1786,4 @@ const styles = StyleSheet.create({
     backgroundColor: "#f1f4f6",
   },
   actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
-  chat: {
-    marginTop: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#70818b",
-    borderRadius: 10,
-  },
-  chatTitle: { fontSize: 17, fontWeight: "600", color: "#101820" },
-  preview: { marginTop: 8, color: "#101820", fontSize: 15 },
 });

@@ -1,0 +1,147 @@
+import type { LocalConnection } from "@common/contracts/connector";
+import type {
+  ChatSummary,
+  TimelineEvent,
+} from "@common/contracts/native/read-model";
+import { ChatKey } from "@common/contracts/primitives";
+import { SourceNetwork, type CanonicalChatRef } from "@common/contracts/source";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef } from "react";
+import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { useReadModel } from "../../native/context";
+import { timelineQuery } from "../../native/queries";
+import { unopenedConnection } from "../../native/read-model";
+import { useChatSummary } from "../chats/api";
+import { indexReplies, type Replies } from "./replies";
+import { timelineEvents } from "./timeline";
+
+export type Timeline = {
+  readonly events: readonly r<TimelineEvent>[];
+  readonly replies: Replies;
+  readonly loading: boolean;
+  readonly failed: boolean;
+  readonly hasOlder: boolean;
+  readonly loadingOlder: boolean;
+  loadOlder(): void;
+  retry(): void;
+};
+
+/** One chat's messages from the read model, older pages read on demand. */
+export function useTimeline(
+  connection: r<LocalConnection> | null,
+  chatKey: string,
+): Timeline {
+  const readModel = useReadModel();
+  const query = useInfiniteQuery({
+    ...timelineQuery(
+      readModel,
+      connection ?? unopenedConnection("whatsapp"),
+      chatKey,
+    ),
+    enabled: connection !== null,
+  });
+  const events = useMemo(
+    () => timelineEvents(query.data?.pages ?? []),
+    [query.data],
+  );
+  const replies = useMemo(() => indexReplies(events), [events]);
+  return {
+    events,
+    replies,
+    loading: query.isPending,
+    failed: query.isError,
+    hasOlder: query.hasNextPage,
+    loadingOlder: query.isFetchingNextPage,
+    loadOlder: () => {
+      if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
+    },
+    retry: () =>
+      void (query.data === undefined ? query.refetch() : query.fetchNextPage()),
+  };
+}
+
+export type ConversationTarget = {
+  readonly chatKey: string;
+  readonly connection: r<LocalConnection>;
+  /** The chat as its list row describes it; null until a list page has it. */
+  readonly chat: {
+    readonly ref: r<CanonicalChatRef>;
+    readonly account: r<LinkedLocalAccount>;
+  } | null;
+  readonly title: string;
+  /** The loaded list pages were read and do not include this chat. */
+  readonly unlisted: boolean;
+};
+
+type RouteParams = { chatKey?: string | string[]; network?: string | string[] };
+
+function describe(
+  connection: r<LocalConnection> | null,
+  summary: r<ChatSummary> | null,
+): ConversationTarget["chat"] {
+  if (connection === null || summary === null) return null;
+  return {
+    ref: {
+      network: summary.network,
+      accountId: summary.accountId,
+      conversationId: summary.conversationId,
+    },
+    account: { connection, accountId: summary.accountId },
+  };
+}
+
+function routeChat(
+  params: r<RouteParams>,
+  accounts: readonly r<LinkedLocalAccount>[],
+): { chatKey: string; connection: r<LocalConnection> } | null {
+  const network = SourceNetwork.allows(params.network) ? params.network : null;
+  const connection = accounts.find(
+    (account: r<LinkedLocalAccount>) => account.connection.network === network,
+  )?.connection;
+  return ChatKey.allows(params.chatKey) && connection !== undefined
+    ? { chatKey: params.chatKey, connection }
+    : null;
+}
+
+function titleOf(summary: r<ChatSummary> | null): string {
+  return summary?.title ?? summary?.conversationId ?? "Chat";
+}
+
+/**
+ * The chat a route names, by network and chat key, on this phone's open
+ * connection for that network; null when the route names no such chat.
+ */
+export function useConversationTarget(
+  params: r<RouteParams>,
+  accounts: readonly r<LinkedLocalAccount>[],
+): ConversationTarget | null {
+  const route = routeChat(params, accounts);
+  const connection = route?.connection ?? null;
+  const listed = useChatSummary(connection, route?.chatKey ?? "");
+  const { summary } = listed;
+  // Effects below key on these objects, so they change only with the chat.
+  const chat = useMemo(
+    () => describe(connection, summary),
+    [connection, summary?.network, summary?.accountId, summary?.conversationId],
+  );
+  if (route === null) return null;
+  return {
+    ...route,
+    chat,
+    title: titleOf(summary),
+    unlisted: listed.settled && summary === null,
+  };
+}
+
+/**
+ * Orders suggestion views across remounts: a new view starts only after the
+ * previous one has closed.
+ */
+export function useSuggestionClosing() {
+  const closing = useRef<Promise<void> | null>(null);
+  const read = useCallback(() => closing.current, []);
+  const record = useCallback((task: r<Promise<void>>): void => {
+    closing.current = task;
+  }, []);
+  return { read, record };
+}

@@ -5,14 +5,17 @@ import { useApi } from "../../../api/context";
 import { useDraftWriteFailed, useLocalStores } from "../../../db/stores";
 import { useAuthIdentity } from "../../account/api";
 import { useLinkedAccounts } from "../../connections/api";
+import { useChatList } from "../api";
+import type { ChatListRow } from "../merge";
 import { MessengerHome } from "../MessengerHome";
 
-/** The chat list; MessengerHome is replaced by the read-model list in M2b. */
+/** Every chat on this phone from the native read model, with local filters. */
 export function ChatsScreen() {
   const router = useRouter();
   const api = useApi();
   const stores = useLocalStores();
   const linked = useLinkedAccounts();
+  const chats = useChatList(linked.accounts);
   const identity = useAuthIdentity();
   const draftsFailed = useDraftWriteFailed();
   const ids = identity.data ?? null;
@@ -42,10 +45,16 @@ export function ChatsScreen() {
           drafts={stores.data.drafts}
           groups={stores.data.groups}
           groupsUnavailable={false}
-          linkedAccounts={linked.accounts}
+          chats={chats}
           inventoryStatus={linked.status}
           inventoryHasMore={linked.more.length > 0}
           onConnections={() => router.push("/connections")}
+          onOpenChat={(row: r<ChatListRow>) =>
+            router.push({
+              pathname: "/chats/[chatKey]",
+              params: { chatKey: row.chatKey, network: row.summary.network },
+            })
+          }
           paid={
             api === null || ids === null
               ? null
