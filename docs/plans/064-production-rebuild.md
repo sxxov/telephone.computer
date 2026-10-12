@@ -61,7 +61,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | todo    |         |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
-| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | doing |         |
+| P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | todo    |         |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | todo    |         |

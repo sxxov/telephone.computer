@@ -1,5 +1,10 @@
 # Planning ledger
 
+## P2-10 done — 2026-10-13
+
+- **Change:** `299d7d7` adds the `ingest-worker` Dockerfile target: same base digest, `--filter @server/ingest-worker` frozen production install (29 packages, 39 MiB; the API manifest is copied only so the root workspace dependency resolves), user `bun`, and only `/scratch` writable (`SCRATCH_DIR=/scratch`, `TMPDIR=/scratch`).
+- **Acceptance:** both targets build; a networkless throwaway run fails its claim, clears scratch and exits 1 in 1.5 s with an empty `docker diff`; as `bun`, `find -writable` outside /proc, /sys and /dev finds only `/scratch`. Worker image 105,312,870 bytes compressed (398 MB unpacked). CI unit 741/0, Go pass, db 615/0, e2e 262/0. Built images and their cache were removed; the owner's Docker objects were untouched.
+
 ## P2-02 done, with the stream ticket pulled forward — 2026-10-13
 
 - **Change:** `956ab2c` adds `@server/ingest-worker` (listen, claim by capability, heartbeat scheduler, one job WebSocket, window validation ported from `decodeStagingBody`, context-call multiplexing for the gateway's `onToolCall`, scratch clearing, exits 0/1/2) and the API's private `claim`/`heartbeat`/`checkpoint`/`complete`/`fail` routes. Frame limits moved to `@common/contracts/limits`.
