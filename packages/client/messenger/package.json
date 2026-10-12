@@ -29,6 +29,7 @@
     "react-native-screens": "4.26.2"
   },
   "devDependencies": {
+    "@sentry/cli": "2.58.4",
     "@types/react": "19.2.18"
   }
 }
