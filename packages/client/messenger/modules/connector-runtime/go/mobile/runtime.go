@@ -726,6 +726,10 @@ func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppL
 	if !active {
 		return
 	}
+	// The attempt context, not the mutex, settles a race with Cancel or Close:
+	// the store checks it last thing before it commits, so a cancel that lands
+	// first rolls the marker back. A cancel after that check leaves the marker
+	// as history (plan 027) and only suppresses the linked status.
 	_, lineageErr := runtime.store.RecordFirstWhatsAppLineage(ctx, string(runtime.bridge.ID), string(login.ID), attempt.id)
 	if ctx.Err() != nil {
 		return

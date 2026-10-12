@@ -1126,6 +1126,12 @@ func (store *Store) RecordFirstWhatsAppLineage(ctx context.Context, bridgeID, ac
 	} else {
 		return "", fmt.Errorf("read WhatsApp lineage: %w", err)
 	}
+	// Commit checks only the transaction's derived context, which is cancelled
+	// after ctx itself. Checking ctx here means a cancellation that anyone could
+	// already observe always rolls the marker back.
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if err := txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit WhatsApp lineage: %w", err)
 	}

@@ -96,16 +96,17 @@ func openWhatsAppLineageRuntime(t *testing.T, makeProcess func(*bridgev2.User) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	original := runtime.bridge.Network
-	runtime.bridge.Network = &whatsappLineageConnector{
-		NetworkConnector: original,
-		makeProcess:      makeProcess,
-	}
 	t.Cleanup(func() {
 		if err := runtime.Close(); err != nil {
 			t.Errorf("close WhatsApp runtime: %v", err)
 		}
 	})
+	awaitBridgePostStart(t, runtime)
+	original := runtime.bridge.Network
+	runtime.bridge.Network = &whatsappLineageConnector{
+		NetworkConnector: original,
+		makeProcess:      makeProcess,
+	}
 	return runtime
 }
 
@@ -205,7 +206,9 @@ func TestWhatsAppAttemptRemainsOccupiedUntilCancelCleanupCompletes(t *testing.T)
 }
 
 func TestWhatsAppCancelledCompleteCannotCaptureLineageOrPublishLinkedStatus(t *testing.T) {
-	loadLoginEntered := make(chan struct{})
+	// The loader hands over the attempt context the runtime passed to Wait, so
+	// the test can see the cancellation land before it lets the login complete.
+	loadLoginEntered := make(chan context.Context, 1)
 	releaseLoginLoad := make(chan struct{})
 	var releaseLoadOnce sync.Once
 	connected := make(chan struct{}, 1)
@@ -216,7 +219,7 @@ func TestWhatsAppCancelledCompleteCannotCaptureLineageOrPublishLinkedStatus(t *t
 					ID:         networkid.UserLoginID("late-account"),
 					RemoteName: "Late login fixture",
 				}, &bridgev2.NewLoginParams{LoadUserLogin: func(_ context.Context, login *bridgev2.UserLogin) error {
-					close(loadLoginEntered)
+					loadLoginEntered <- ctx
 					<-releaseLoginLoad
 					login.Client = &whatsappLineageClient{connected: connected}
 					return nil
@@ -250,8 +253,9 @@ func TestWhatsAppCancelledCompleteCannotCaptureLineageOrPublishLinkedStatus(t *t
 	if err := json.Unmarshal([]byte(stepJSON), &pairing); err != nil || pairing.Status != "pairing_code_ready" {
 		t.Fatalf("pairing status = %+v, %v", pairing, err)
 	}
+	var attemptCtx context.Context
 	select {
-	case <-loadLoginEntered:
+	case attemptCtx = <-loadLoginEntered:
 	case <-time.After(3 * time.Second):
 		t.Fatal("pinned public NewLogin fixture did not reach its loader")
 	}
@@ -261,6 +265,14 @@ func TestWhatsAppCancelledCompleteCannotCaptureLineageOrPublishLinkedStatus(t *t
 		cancelWhatsAppAttempt(t, runtime, status.AttemptID)
 		close(cancelDone)
 	}()
+	// Cancel cancels the attempt context under the runtime mutex. Waiting for it
+	// here orders the cancellation before the loader returns, so the completion
+	// below is a cancelled one, not a race between the two.
+	select {
+	case <-attemptCtx.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancellation did not reach the in-flight attempt")
+	}
 	startedEarly, retryErr := runtime.StartWhatsAppPhoneLogin(runtime.connectionID, runtime.generation)
 	if retryErr == nil {
 		var retry loginStatus
@@ -499,9 +511,15 @@ func TestWhatsAppMalformedCompleteIdentitiesFailWithoutLineage(t *testing.T) {
 			name: "foreign source user owner",
 			step: func(user *bridgev2.User) *bridgev2.LoginStep {
 				login := validLineageUserLogin(user, "account-a")
-				foreignUser := *user
-				foreignUser.MXID = id.UserID("@foreign:telephone.computer.local")
-				login.User = &foreignUser
+				// A new user, not a copy: a copy would share (and rewrite) the
+				// owner's embedded database row and copy its locks.
+				login.User = &bridgev2.User{
+					User: &database.User{
+						BridgeID: user.BridgeID,
+						MXID:     id.UserID("@foreign:telephone.computer.local"),
+					},
+					Bridge: user.Bridge,
+				}
 				return completeLineageStep(login, login.ID)
 			},
 		},
