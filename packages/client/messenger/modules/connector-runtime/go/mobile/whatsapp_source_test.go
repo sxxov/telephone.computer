@@ -361,34 +361,44 @@ func TestWhatsAppPublicLogoutRacesOnlyWithOwnedFalseFlagObservations(t *testing.
 	if capture.inner != inner {
 		t.Fatal("fixture did not retain the concrete inner client")
 	}
-	var observations atomic.Int64
+	const readerCount = 4
+	var denied, admitted atomic.Int64
 	stop := make(chan struct{})
-	var readers sync.WaitGroup
-	for range 4 {
+	var started, readers sync.WaitGroup
+	started.Add(readerCount)
+	for range readerCount {
 		readers.Add(1)
 		go func() {
 			defer readers.Done()
+			// Signal before the first observation and check stop only after it:
+			// logout waits for every reader, and each reader then makes at least
+			// one observation that is unordered with logout for the race detector.
+			started.Done()
 			for {
+				source.mu.RLock()
+				current := source.current(capture)
+				source.mu.RUnlock()
+				if current {
+					admitted.Add(1)
+				} else {
+					denied.Add(1)
+				}
 				select {
 				case <-stop:
 					return
 				default:
-					source.mu.RLock()
-					current := source.current(capture)
-					source.mu.RUnlock()
-					if !current {
-						observations.Add(1)
-					}
 				}
 			}
 		}()
 	}
+	started.Wait()
 	logoutCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	waClient.LogoutRemote(logoutCtx)
 	close(stop)
 	readers.Wait()
-	if observations.Load() == 0 {
-		t.Fatal("no owned false-flag observations overlapped public logout")
+	if admitted.Load() != 0 || denied.Load() < readerCount {
+		t.Fatalf("observations alongside public logout: denied=%d admitted=%d, want at least %d denied and none admitted",
+			denied.Load(), admitted.Load(), readerCount)
 	}
 }
