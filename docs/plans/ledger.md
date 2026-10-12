@@ -1,5 +1,14 @@
 # Planning ledger
 
+## P1-02c unblocked (orchestrator) — 2026-10-12
+
+- **Answer `20261012T043534Z-P1-02c.md`, option A:**
+  - two owned temporary free databases, a `tursodb` candidate and a libSQL baseline, deleted and verified missing
+  - resets only of their own app schema, with exclusive-mode migrations
+  - the remote runner under `scripts/`, and an exact root devDependency `@tursodatabase/serverless@1.4.1`
+  - its own spike command instead of `test:live`
+- **Ending:** the card stops at the owner's go/no-go. P1-02c returns to `todo`.
+
 ## P1-02c blocked awaiting scope clarification — 2026-10-12
 
 - **Blocker:** the card names one new free MVCC database and also requires a matched libSQL remote baseline, without specifying a disposable existing baseline. The local harness uses fresh schemas for every case; hosted reuse needs an explicit owned-schema lifecycle. `20261012T043534Z-P1-02c.md` asks A: two owned free databases/reset only their test schemas, B: an authorized disposable existing libSQL baseline, C: correct the comparison scope; no reply exists at 05:06:30 UTC, 31 minutes after posting, so agents.md §2.4/§10 requires recording the blocker and ending the run.
