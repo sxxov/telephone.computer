@@ -1,0 +1,11 @@
+{
+  "task": "generate_suggestion",
+  "status": "pending",
+  "note": "No baseline yet: the paid run (C92) is an owner-authorized step taken from the main checkout with `bun run eval --task generate_suggestion --write-baseline`, which replaces this file with the measured metrics and cost. Until then the floors in evals/thresholds.json apply.",
+  "estimate": {
+    "calls": 180,
+    "costMicros": 60000,
+    "reservedCostMicros": 250000,
+    "basis": "90 cases, each one generate_suggestion call and one judge call on gpt-6-luna at US$0.10 input and US$0.50 output per million tokens (costs.ts). Measured request bodies average 2,961 bytes (generation) and about 2,900 bytes (judge, with real options), about 850 input tokens each; output assumes about 500 tokens per call including low-effort reasoning. The reserved figure is the gateway's upper bound: every body byte at the cache-write rate plus the 2,048-token output cap per call."
+  }
+}

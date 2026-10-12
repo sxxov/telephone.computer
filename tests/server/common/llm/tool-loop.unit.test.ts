@@ -34,7 +34,7 @@ test("a tool call runs the callback and feeds its result back", async () => {
   const calls: unknown[] = [];
   const harness = createLlmHarness([
     () => toolTurn(toolCallItem("call_1", "read_messages", '{"before":"m9"}')),
-    () => json(textOutput({ text: "It is on 5 October." })),
+    () => json(textOutput({ options: [{ text: "It is on 5 October." }] })),
   ]);
   const result = await harness.gateway.callStructured(
     "generate_suggestion",
@@ -53,7 +53,7 @@ test("a tool call runs the callback and feeds its result back", async () => {
   );
   expect(result).toMatchObject({
     kind: "ok",
-    value: { text: "It is on 5 October." },
+    value: { options: [{ text: "It is on 5 October." }] },
     // Two turns of 100 input and 20 output tokens each.
     usage: { known: true, inputTokens: 200, outputTokens: 40, costMicros: 40 },
   });
@@ -151,7 +151,7 @@ test("unknown tools, malformed arguments and oversized results never reach the m
         toolCallItem("call_2", "read_messages", "{not json"),
         toolCallItem("call_3", "read_messages", '{"before":"big"}'),
       ),
-    () => json(textOutput({ text: "Done." })),
+    () => json(textOutput({ options: [{ text: "Done." }] })),
   ]);
   const result = await harness.gateway.callStructured(
     "generate_suggestion",

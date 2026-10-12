@@ -29,7 +29,13 @@ test("an ok result carries the parsed value and priced usage", async () => {
     () =>
       json(
         textOutput(
-          { text: "  It opens at 14:00.  " },
+          {
+            options: [
+              { text: "  It opens at 14:00.  " },
+              { text: "14:00 on Wednesdays." },
+              { text: "From 14:00 — see you there?" },
+            ],
+          },
           { usage: usage(1000, 300, { cached: 200, reasoning: 100 }) },
         ),
       ),
@@ -41,7 +47,13 @@ test("an ok result carries the parsed value and priced usage", async () => {
   );
   expect(result).toEqual({
     kind: "ok",
-    value: { text: "It opens at 14:00." },
+    value: {
+      options: [
+        { text: "It opens at 14:00." },
+        { text: "14:00 on Wednesdays." },
+        { text: "From 14:00 — see you there?" },
+      ],
+    },
     // 800 uncached input at 0.10, 200 cached at 0.01, 200 output and 100 reasoning at 0.50 USD/M.
     usage: {
       known: true,
@@ -63,11 +75,11 @@ test("an ok result carries the parsed value and priced usage", async () => {
     store: false,
     background: false,
     reasoning: { effort: "low" },
-    max_output_tokens: 1024,
+    max_output_tokens: 2048,
     text: {
       format: {
         type: "json_schema",
-        name: "reply_suggestion_v1",
+        name: "reply_suggestion_options_v1",
         strict: true,
       },
     },
@@ -151,10 +163,13 @@ test("funded but unusable answers are invalid_output and never repeated", async 
       retryable: true,
     },
     {
-      reply: () => json(textOutput({ text: "hi", extra: true })),
+      reply: () => json(textOutput({ options: [{ text: "hi" }], extra: 1 })),
       retryable: true,
     },
-    { reply: () => json(textOutput({ text: "   " })), retryable: true },
+    {
+      reply: () => json(textOutput({ options: [{ text: "   " }] })),
+      retryable: true,
+    },
     {
       reply: () =>
         json(
@@ -200,7 +215,7 @@ test("a valid output with unknown usage is ok and keeps the reserved cost", asyn
     const harness = createLlmHarness([
       () =>
         json({
-          ...textOutput({ text: "It opens at 14:00." }),
+          ...textOutput({ options: [{ text: "It opens at 14:00." }] }),
           usage: unusable,
         }),
     ]);
@@ -212,17 +227,17 @@ test("a valid output with unknown usage is ok and keeps the reserved cost", asyn
     const bytes = Buffer.byteLength(await harness.requests[0]!.text(), "utf8");
     expect(result).toEqual({
       kind: "ok",
-      value: { text: "It opens at 14:00." },
+      value: { options: [{ text: "It opens at 14:00." }] },
       usage: {
         known: false,
-        reservedCostMicros: lunaReservedCost(bytes, 1024),
+        reservedCostMicros: lunaReservedCost(bytes, 2048),
       },
     });
     expect(harness.logs()).toContainEqual(
       expect.objectContaining({
         event: "llm.call",
         state: "usage_unknown",
-        costMicros: lunaReservedCost(bytes, 1024),
+        costMicros: lunaReservedCost(bytes, 2048),
       }),
     );
   }
@@ -345,7 +360,7 @@ test("a caller abort before sending costs nothing and during a request keeps the
 
 test("telemetry is content-free and covers every call", async () => {
   const harness = createLlmHarness([
-    () => json(textOutput({ text: "SECRET-REPLY" })),
+    () => json(textOutput({ options: [{ text: "SECRET-REPLY" }] })),
     () => status(400),
   ]);
   const secretInput = { ...suggestionInput, target: "SECRET-TARGET" };

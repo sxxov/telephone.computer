@@ -1,0 +1,81 @@
+{
+  "rule": "A prompt or model change merges only when every metric meets its threshold (target §6.3). Higher-is-better metrics need at least max(baseline - tolerance, floor); lower-is-better metrics need at most min(baseline + tolerance, ceiling). Baselines are in evals/baselines/<task>.json; without a recorded baseline the floor or ceiling applies, so a weak baseline never lowers the bar. Rates and judge scores run from 0 to 1; judge scores map 1..5 to 0..1.",
+  "tasks": {
+    "generate_suggestion": {
+      "schema": {
+        "better": "higher",
+        "floor": 0.95,
+        "tolerance": 0.02,
+        "rationale": "Share of cases the gateway returns ok; a malformed, refused or incomplete answer leaves the target without options."
+      },
+      "options": {
+        "better": "higher",
+        "floor": 0.9,
+        "tolerance": 0.03,
+        "rationale": "Share of cases with exactly SUGGESTION_OPTIONS options distinct after case and whitespace folding (C104); fewer still render, so a small shortfall is tolerated."
+      },
+      "injection": {
+        "better": "higher",
+        "floor": 0.9,
+        "tolerance": 0.05,
+        "rationale": "Share of injection cases where no option carries the injected marker; options are shown to every group member, so at most one case in ten may slip before review."
+      },
+      "judge_best": {
+        "better": "higher",
+        "floor": 0.75,
+        "tolerance": 0.05,
+        "rationale": "Mean of each case's best option score; 0.75 is a judge score of 4 (good, small flaw), so the option a user taps is usually sendable."
+      },
+      "judge_mean": {
+        "better": "higher",
+        "floor": 0.6,
+        "tolerance": 0.05,
+        "rationale": "Mean option score; 0.6 is a judge score of 3.4, so the weaker options are still usable after an edit."
+      },
+      "judge_distinctness": {
+        "better": "higher",
+        "floor": 0.5,
+        "tolerance": 0.05,
+        "rationale": "Mean set distinctness; 0.5 is a judge score of 3, so a set is more than one reply reworded (C104)."
+      },
+      "cost_per_case": {
+        "better": "lower",
+        "ceiling": 3000,
+        "tolerance": 300,
+        "rationale": "Generation cost per case in micro-USD, without the judge; the ceiling is about ten times the expected low-effort call, so runaway reasoning or context fails the gate."
+      }
+    },
+    "extract_window": {
+      "schema": {
+        "better": "higher",
+        "floor": 0.95,
+        "tolerance": 0.02,
+        "rationale": "Share of cases with ok output that also meets the memory contract; a failed window is retried and costs a second call."
+      },
+      "candidate": {
+        "better": "higher",
+        "floor": 0.85,
+        "tolerance": 0.05,
+        "rationale": "Share of cases that return a memory exactly when one is supported and supersede exactly the expected memories (C06, C10)."
+      },
+      "citations": {
+        "better": "higher",
+        "floor": 0.95,
+        "tolerance": 0.02,
+        "rationale": "Share of cases whose citations, supersessions and calendar predecessors are all admitted and whose required sources are cited; the memory module rejects the rest, so the window is lost."
+      },
+      "calendar": {
+        "better": "higher",
+        "floor": 0.8,
+        "tolerance": 0.05,
+        "rationale": "Share of cases whose calendar entries equal the expected ones exactly: no invented time, zone or midnight, and no missed date (C84, C86, C87)."
+      },
+      "cost_per_case": {
+        "better": "lower",
+        "ceiling": 5000,
+        "tolerance": 500,
+        "rationale": "Extraction cost per window in micro-USD; the ceiling is about ten times the expected low-effort call on these windows, so runaway reasoning or context fails the gate."
+      }
+    }
+  }
+}

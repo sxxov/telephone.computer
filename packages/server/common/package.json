@@ -38,6 +38,8 @@
     "./llm/tasks": "./llm/tasks.ts",
     "./llm/prompts": "./llm/prompts.ts",
     "./llm/openai": "./llm/openai.ts",
+    "./llm/result": "./llm/result.ts",
+    "./llm/suggestions": "./llm/suggestions.ts",
     "./jobs/lifecycle": "./jobs/lifecycle.ts",
     "./jobs/kinds": "./jobs/kinds.ts",
     "./jobs/limits": "./jobs/limits.ts",

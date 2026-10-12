@@ -6,6 +6,14 @@ import {
   type ExtractWindowOutput,
 } from "./extract-window";
 import type { PromptId } from "./prompts";
+import {
+  parseSuggestionOptions,
+  parseSuggestionScores,
+  SUGGESTION_OPTIONS_SCHEMA,
+  SUGGESTION_SCORES_SCHEMA,
+  type SuggestionOptions,
+  type SuggestionScores,
+} from "./suggestions";
 import type { ImageInput } from "./vision";
 
 // The reasoning model for every text task (C81).
@@ -50,14 +58,20 @@ export interface TaskInputs {
     memories: readonly string[];
   };
   describe_media: ImageInput;
+  // The eval judge (evals/graders) scores generated options against reference notes.
+  judge_suggestions: TaskInputs["generate_suggestion"] & {
+    notes: string;
+    options: readonly string[];
+  };
 }
 
 export interface TaskOutputs {
   extract_window: ExtractWindowOutput;
   classify_replyability: { replyable: boolean };
-  generate_suggestion: { text: string };
+  generate_suggestion: SuggestionOptions;
   refine_suggestion: { text: string };
   describe_media: { text: string };
+  judge_suggestions: SuggestionScores;
 }
 
 export type StructuredTask<K extends StructuredTaskId> = {
@@ -137,15 +151,15 @@ export const STRUCTURED_TASKS: {
   generate_suggestion: {
     model: REASONING_MODEL,
     effort: "low",
-    // One concise reply plus low-effort reasoning.
-    maxOutputTokens: 1_024,
+    // SUGGESTION_OPTIONS concise replies plus low-effort reasoning; one legacy reply fit in 1,024.
+    maxOutputTokens: 2_048,
     // Legacy suggestion deadline.
     timeoutMs: 20_000,
     // Legacy suggestion context bound; the suggest module trims context to fit.
     maxRequestBytes: 16 * 1024,
-    schemaName: "reply_suggestion_v1",
-    schema: TEXT_SCHEMA,
-    parse: parseText,
+    schemaName: "reply_suggestion_options_v1",
+    schema: SUGGESTION_OPTIONS_SCHEMA,
+    parse: parseSuggestionOptions,
   },
   refine_suggestion: {
     model: REASONING_MODEL,
@@ -172,6 +186,19 @@ export const STRUCTURED_TASKS: {
     schemaName: "media_text_v1",
     schema: TEXT_SCHEMA,
     parse: parseText,
+  },
+  judge_suggestions: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // Integer scores plus low-effort reasoning.
+    maxOutputTokens: 2_048,
+    // Evals run offline, so the judge waits longer than an interactive call.
+    timeoutMs: 60_000,
+    // A suggestion request (16 KiB) plus SUGGESTION_OPTIONS options at the 4,000-character cap.
+    maxRequestBytes: 64 * 1024,
+    schemaName: "suggestion_scores_v1",
+    schema: SUGGESTION_SCORES_SCHEMA,
+    parse: parseSuggestionScores,
   },
 };
 

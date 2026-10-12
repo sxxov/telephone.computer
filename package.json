@@ -19,7 +19,7 @@
     "build:backend": "bun build legacy/packages/control/src/index.ts --target bun --external kysely-libsql --outfile .build/backend/index.js",
     "build": "bun run build:backend && bun run build:ingest",
     "test:build": "bun test ./legacy/tests/toolchain/backend-smoke.e2e.test.ts ./legacy/tests/toolchain/ingest-smoke.e2e.test.ts",
-    "format:check": "bun --no-env-file --bun prettier --check \"{packages,tests,scripts,tooling}/**/*.{js,mjs,cjs,ts,tsx,mts,cts,json,jsonc,yml,yaml}\" .prettierrc.json eslint.config.mjs knip.jsonc package.json tsconfig.backend.json tsconfig.base.json tsconfig.json \".github/workflows/*.{yml,yaml}\"",
+    "format:check": "bun --no-env-file --bun prettier --check \"{packages,tests,scripts,tooling,evals}/**/*.{js,mjs,cjs,ts,tsx,mts,cts,json,jsonc,yml,yaml}\" .prettierrc.json eslint.config.mjs knip.jsonc package.json tsconfig.backend.json tsconfig.base.json tsconfig.json \".github/workflows/*.{yml,yaml}\"",
     "ci": "bun --no-env-file scripts/guard.ts && bun --no-env-file run format:check && bun --no-env-file run lint && bun --no-env-file run typecheck && bun --no-env-file run typecheck:mobile && bun --no-env-file run knip && bun --no-env-file run test:unit && bun --no-env-file run test:go && bun --no-env-file run test:db && bun --no-env-file run build && bun --no-env-file run test:e2e",
     "build:ingest": "bun build legacy/packages/ingest/src/index.ts --target bun --external kysely-libsql --outfile .build/ingest/src/index.js && mkdir -p .build/ingest/migrations && cp legacy/packages/ingest/migrations/*.sql .build/ingest/migrations/",
     "test:unit": "bun scripts/test.ts unit",
@@ -29,7 +29,8 @@
     "test:slow": "bun scripts/test.ts slow",
     "test:all": "bun scripts/test.ts all",
     "test:scenario": "bun scripts/test.ts scenario",
-    "test:live": "bun scripts/test.ts live"
+    "test:live": "bun scripts/test.ts live",
+    "eval": "bun scripts/eval.ts"
   },
   "devDependencies": {
     "@tursodatabase/database": "0.8.2",

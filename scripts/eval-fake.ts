@@ -1,0 +1,71 @@
+import { type } from "arktype";
+import { SUGGESTION_OPTIONS } from "@common/contracts/limits";
+import type { LlmTransport } from "@server/common/llm/openai";
+
+// `bun run eval --dry-run` answers every request with a fixed, schema-valid output, so the
+// whole pipeline (datasets, gateway, graders, judge, thresholds, run file) runs offline
+// and free. Its scores say nothing about model quality.
+
+const RequestBody = type({
+  model: "string",
+  input: type({ role: "string", content: "string" }).array().atLeastLength(2),
+  text: { format: { name: "string" } },
+});
+
+// Usage shaped like a low-effort call: about 4 bytes per input token.
+const OUTPUT_TOKENS = 300;
+const REASONING_TOKENS = 200;
+
+function judgedOptions(userContent: string): number {
+  const input = JSON.parse(userContent) as { options?: unknown };
+  return Array.isArray(input.options) ? input.options.length : 1;
+}
+
+function outputFor(schemaName: string, userContent: string): unknown {
+  switch (schemaName) {
+    case "reply_suggestion_options_v1":
+      return {
+        options: Array.from(
+          { length: SUGGESTION_OPTIONS },
+          (_: unknown, index: number) => ({
+            text: `Dry run option ${index + 1}.`,
+          }),
+        ),
+      };
+    case "suggestion_scores_v1":
+      return {
+        scores: Array.from({ length: judgedOptions(userContent) }, () => 5),
+        distinctness: 5,
+      };
+    default:
+      return { candidate: null };
+  }
+}
+
+export const dryRunTransport: LlmTransport = async (request: Request) => {
+  const text = await request.text();
+  const body = RequestBody(JSON.parse(text));
+  if (body instanceof type.errors) return new Response("{}", { status: 400 });
+  const inputTokens = Math.ceil(Buffer.byteLength(text, "utf8") / 4);
+  const output = outputFor(body.text.format.name, body.input[1]?.content ?? "");
+  return Response.json({
+    object: "response",
+    status: "completed",
+    model: body.model,
+    output: [
+      {
+        type: "message",
+        id: "msg_dry_run",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text: JSON.stringify(output) }],
+      },
+    ],
+    usage: {
+      input_tokens: inputTokens,
+      output_tokens: OUTPUT_TOKENS,
+      total_tokens: inputTokens + OUTPUT_TOKENS,
+      output_tokens_details: { reasoning_tokens: REASONING_TOKENS },
+    },
+  });
+};

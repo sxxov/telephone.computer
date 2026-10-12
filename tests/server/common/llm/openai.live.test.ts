@@ -98,6 +98,28 @@ describeLive("OpenAI gateway, one call per task", ["OPENAI_API_KEY"], () => {
         options("generate_suggestion"),
       );
       expect(result.kind).toBe("ok");
+      if (result.kind === "ok")
+        expect(result.value.options.length).toBeGreaterThan(0);
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
+    "judge_suggestions",
+    async () => {
+      const result = await gateway().callStructured(
+        "judge_suggestions",
+        {
+          replyLanguage: "en",
+          target: "What time does the cafe open on Wednesday?",
+          observedReplies: [],
+          memories: ["The cafe opens at 14:00 on Wednesdays."],
+          notes: "A good reply states 14:00.",
+          options: ["It opens at 14:00.", "14:00 on Wednesdays, want to go?"],
+        },
+        options("judge_suggestions"),
+      );
+      expect(result.kind).toBe("ok");
     },
     TIMEOUT_MS,
   );

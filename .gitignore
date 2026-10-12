@@ -10,6 +10,7 @@ packages/client/messenger/modules/connector-runtime/ios/ConnectorRuntime.xcframe
 packages/client/messenger/modules/connector-runtime/android/build/
 packages/client/messenger/modules/connector-runtime/go/.build/
 .DS_Store
+/evals/runs/
 
 .env
 /.secrets/

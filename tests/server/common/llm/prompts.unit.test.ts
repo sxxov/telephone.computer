@@ -16,6 +16,7 @@ test("each task has a prompt whose revision is the first 12 hex of its file's SH
     "describe_media",
     "extract_window",
     "generate_suggestion",
+    "judge_suggestions",
     "refine_suggestion",
   ]);
   for (const [id, prompt] of prompts) {
