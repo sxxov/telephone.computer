@@ -23,6 +23,8 @@
     "./control-db/queries/assignments": "./control-db/queries/assignments.ts",
     "./control-db/queries/tenant-fleet": "./control-db/queries/tenant-fleet.ts",
     "./control-db/queries/tenants": "./control-db/queries/tenants.ts",
+    "./control-db/queries/devices": "./control-db/queries/devices.ts",
+    "./control-db/queries/upload-locks": "./control-db/queries/upload-locks.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",
     "./tenant-db/pool": "./tenant-db/pool.ts",

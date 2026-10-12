@@ -31,9 +31,11 @@ import {
   type TenantProvisioning,
 } from "./jobs/provision-tenant";
 import type { MailSender } from "./mail/smtp";
-import { GROUP_INVITATION_TTL_MS } from "./limits";
+import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
+import { createDevicesRoutes } from "./routes/devices";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
+import { createUploadLocksRoutes } from "./routes/upload-locks";
 import {
   createControlRuntime,
   type ControlRuntimePolicy,
@@ -93,6 +95,7 @@ function createAuthenticatedApp(
     requiredSchemaVersion: number;
     capacityRetryAfterSeconds: number;
   }>,
+  uploadLockTtlMs: number,
 ) {
   const auth = createControlAuth(
     db,
@@ -128,8 +131,13 @@ function createAuthenticatedApp(
     ],
   });
   app.public.all("/api/auth/*", (context) => auth.handler(context.req.raw));
-  app.public.use("/v2/*", actorContext(auth.getSession));
+  app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
   app.public.route("/v2", createMeRoutes());
+  app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
+  app.public.route(
+    "/v2/chats",
+    createUploadLocksRoutes(db, clock, logger, uploadLockTtlMs),
+  );
   app.public.route(
     "/v2/groups",
     createGroupsRoutes(
@@ -256,6 +264,7 @@ export async function startApi(
   migrations: r<readonly TenantMigration[]>,
   range: r<{ oldestSchema: number; readerVersion: number }>,
   fleetPolicy: r<FleetMigrationPolicy>,
+  uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -289,6 +298,7 @@ export async function startApi(
         requiredSchemaVersion: range.readerVersion,
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
       },
+      uploadLockTtlMs,
     );
     const servers = listen(app, env);
     return new ApiRuntime(db, running.stop, servers.shutdown);

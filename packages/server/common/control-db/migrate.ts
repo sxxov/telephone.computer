@@ -4,6 +4,7 @@ import { baselineMigration } from "./migrations/0001-baseline";
 import { jobLeaseGuardMigration } from "./migrations/0002-job-lease-guard";
 import { groupOperationsMigration } from "./migrations/0003-group-operations";
 import { tenantFleetMigration } from "./migrations/0004-tenant-fleet";
+import { sessionDeviceMigration } from "./migrations/0005-session-device";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -19,6 +20,7 @@ export async function migrateControlDb(
         "0002-job-lease-guard": jobLeaseGuardMigration,
         "0003-group-operations": groupOperationsMigration,
         "0004-tenant-fleet": tenantFleetMigration,
+        "0005-session-device": sessionDeviceMigration,
       }),
     },
   });

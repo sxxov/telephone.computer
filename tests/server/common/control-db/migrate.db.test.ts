@@ -1,7 +1,10 @@
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { expect, test } from "bun:test";
 import { sql } from "kysely";
-import { makeControlDb } from "../../../support/control-db-fixture";
+import {
+  makeControlDb,
+  seedControlDb,
+} from "../../../support/control-db-fixture";
 
 const tables = [
   "account",
@@ -44,7 +47,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(4);
+    expect(await migrateControlDb(fixture.control.db)).toBe(5);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -61,12 +64,74 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0002-job-lease-guard",
       "0003-group-operations",
       "0004-tenant-fleet",
+      "0005-session-device",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(
       migrated.rows,
     );
     expect((await ledger.execute(fixture.control.db)).rows).toEqual(recorded);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("migrated sessions retain nullable device binding and reject an unknown device", async () => {
+  const fixture = await makeControlDb();
+  try {
+    await migrateControlDb(fixture.control.db);
+    await seedControlDb(fixture.control);
+    await fixture.control.run(
+      fixture.control.db.insertInto("session").values({
+        id: "migration-session",
+        userId: "owner-1",
+        token: "synthetic-migration-session",
+        createdAt: "2026-10-11T00:00:00.000Z",
+        updatedAt: "2026-10-11T00:00:00.000Z",
+        expiresAt: "2026-10-12T00:00:00.000Z",
+        ipAddress: null,
+        userAgent: null,
+      }),
+    );
+    expect(
+      (
+        await fixture.control.db
+          .selectFrom("session")
+          .select("device_id")
+          .executeTakeFirstOrThrow()
+      ).device_id,
+    ).toBeNull();
+    await fixture.control.run(
+      fixture.control.db.insertInto("devices").values({
+        id: "migration-device",
+        user_id: "owner-1",
+        installation_id: "migration-installation",
+        created_at: 1000,
+        revoked_at: null,
+      }),
+    );
+    await fixture.control.run(
+      fixture.control.db
+        .updateTable("session")
+        .set({ device_id: "migration-device" })
+        .where("id", "=", "migration-session"),
+    );
+    await expect(
+      fixture.control.run(
+        fixture.control.db
+          .updateTable("session")
+          .set({ device_id: "missing-device" })
+          .where("id", "=", "migration-session"),
+      ),
+    ).rejects.toMatchObject({ code: "SQLITE_CONSTRAINT_FOREIGNKEY" });
+    expect(
+      (
+        await fixture.control.db
+          .selectFrom("session")
+          .select("device_id")
+          .executeTakeFirstOrThrow()
+      ).device_id,
+    ).toBe("migration-device");
   } finally {
     await fixture.cleanup();
   }

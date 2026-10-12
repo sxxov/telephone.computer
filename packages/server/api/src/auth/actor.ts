@@ -1,12 +1,22 @@
 import type { Unauthenticated } from "@common/contracts/http/errors";
+import type { ControlDb } from "@server/common/control-db/client";
+import { createDeviceQueries } from "@server/common/control-db/queries/devices";
+import type { Clock } from "@server/common/platform/clock";
 import { createMiddleware } from "hono/factory";
 import type { ApiEnvironment } from "../app";
 import type { AuthSession, ControlAuth } from "./auth";
 
-export type ActorContext = Pick<AuthSession, "userId" | "sessionId">;
+export type ActorContext = Pick<AuthSession, "userId" | "sessionId"> & {
+  deviceId: string | null;
+};
 export type ActorUser = Pick<AuthSession, "email" | "emailVerified">;
 
-export function actorContext(readSession: r<ControlAuth["getSession"]>) {
+export function actorContext(
+  readSession: r<ControlAuth["getSession"]>,
+  control: ControlDb,
+  clock: Clock,
+) {
+  const devices = createDeviceQueries(control, clock);
   return createMiddleware<ApiEnvironment>(async (context, next) => {
     const result = await readSession(context.req.raw.headers);
     for (const [name, value] of result.headers) {
@@ -21,6 +31,10 @@ export function actorContext(readSession: r<ControlAuth["getSession"]>) {
     context.set("actor", {
       userId: result.session.userId,
       sessionId: result.session.sessionId,
+      deviceId: await devices.resolve(
+        result.session.userId,
+        result.session.sessionId,
+      ),
     });
     context.set("actorUser", {
       email: result.session.email,

@@ -20,6 +20,8 @@ export interface ControlSchema {
     ipAddress: string | null;
     userAgent: string | null;
     userId: string;
+    // App-owned session binding; Better Auth does not own or expose this field.
+    device_id: Generated<string | null>;
   };
   account: {
     id: string;

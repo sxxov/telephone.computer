@@ -57,6 +57,9 @@ export const SMTP_SOCKET_TIMEOUT_MS = 30000;
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
 export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Renew active uploads within thirty seconds while expired holders can be replaced.
+export const UPLOAD_LOCK_TTL_MS = 30000;
+
 // Bound tenant database DDL across every API replica, rather than per-process runners.
 const FLEET_MIGRATION_CONCURRENCY = 8;
 // Admit a page of durable work per sweep; subsequent sweeps retain saturated candidates.

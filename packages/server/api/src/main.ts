@@ -26,6 +26,7 @@ import {
   SMTP_SEND_DEADLINE_MS,
   SMTP_SOCKET_TIMEOUT_MS,
   TURSO_PLATFORM_POLICY,
+  UPLOAD_LOCK_TTL_MS,
 } from "./limits";
 import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
@@ -102,6 +103,7 @@ try {
       readerVersion: 1,
     },
     FLEET_MIGRATION_POLICY,
+    UPLOAD_LOCK_TTL_MS,
   );
   process.once("SIGTERM", () => {
     void runtime.shutdown().then(
