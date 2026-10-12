@@ -1,6 +1,6 @@
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
-import { startServers } from "@server/api/server";
+import type { startServers } from "@server/api/server";
 import {
   openControlDb,
   type ControlDb,
@@ -78,6 +78,38 @@ function createPausedProvider(
   };
 }
 
+// Binds the public listener to 127.0.0.1, where the test sends its requests. On macOS a port-0
+// listener on all interfaces can be given a port that another process already holds on
+// 127.0.0.1, and the test's request then reaches that process and never gets an answer.
+function listenOnLoopback(
+  logger: r<ReturnType<typeof createLogger>>,
+): typeof startServers {
+  return (app, settings) => {
+    const publicServer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: settings.PORT,
+      fetch: (request) => app.public.fetch(request),
+    });
+    const privateServer = Bun.serve({
+      hostname: settings.PRIVATE_HOST,
+      port: settings.PRIVATE_PORT,
+      fetch: (request) => app.private.fetch(request),
+    });
+    logger.info("api.listening", { kind: "public", port: publicServer.port });
+    logger.info("api.listening", { kind: "private", port: privateServer.port });
+    return {
+      public: publicServer,
+      private: privateServer,
+      shutdown: async () => {
+        await Promise.all([
+          publicServer.stop(false),
+          privateServer.stop(false),
+        ]);
+      },
+    };
+  };
+}
+
 function startFleetApi(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -95,7 +127,7 @@ function startFleetApi(
     },
     clock,
     () => ({ events: ticks, stop: stopTicks }),
-    startServers,
+    listenOnLoopback(logger),
     openControlDb,
     {
       maxAttempts: 5,
