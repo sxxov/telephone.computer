@@ -1,6 +1,12 @@
-import { digest } from "@server/common/platform/digest";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import {
+  isFencingKind,
+  mayStream,
+  queuePosition,
+  ticketDigest,
+  workerKinds,
+} from "./job-streams";
 
 type IssueInput = {
   /** The raw ticket; only its digest is written. */
@@ -15,11 +21,13 @@ type IssueInput = {
 };
 type IssueResult =
   | { kind: "issued"; machineId: string; expiresAt: number }
+  | { kind: "queued"; position: number }
   | {
       kind:
         | "unknown_job"
         | "job_finished"
-        | "worker_pending"
+        | "upload_lock_required"
+        | "not_requesting_device"
         | "device_registration_required";
     };
 type RedeemInput = {
@@ -31,17 +39,8 @@ type RedeemInput = {
 type RedeemResult =
   { kind: "redeemed"; deviceId: string } | { kind: "invalid_ticket" };
 
-const WORKER_KINDS = sql.join(
-  ["window", "history", "source_change", "suggest", "refine"].map((kind) =>
-    sql.lit(kind),
-  ),
-);
-
-function ticketDigest(ticket: string): string {
-  return digest("stream_ticket.v1", ticket);
-}
-
 function issueStatements(input: r<IssueInput>) {
+  const device = sql`${input.deviceId}`;
   const purge = sql`DELETE FROM stream_tickets WHERE ticket_digest IN (
     SELECT ticket_digest FROM stream_tickets WHERE expires_at <= ${input.now}
     ORDER BY expires_at LIMIT ${input.purgeLimit})`;
@@ -59,15 +58,23 @@ function issueStatements(input: r<IssueInput>) {
     JOIN devices ON devices.id = ${input.deviceId}
       AND devices.user_id = ${input.tenantId} AND devices.revoked_at IS NULL
     WHERE jobs.id = ${input.jobId} AND jobs.tenant_id = ${input.tenantId}
-      AND jobs.kind IN (${WORKER_KINDS}) AND jobs.state IN ('queued', 'leased')
+      AND jobs.kind IN (${workerKinds}) AND jobs.state IN ('queued', 'leased')
+      AND ${mayStream("jobs", device, input.now)}
     RETURNING machine_id, expires_at`;
   const scope = sql<{
     job_state: string | null;
+    job_kind: string | null;
+    authorized: number;
+    position: number | null;
     device_valid: number;
-  }>`SELECT (SELECT state FROM jobs WHERE id = ${input.jobId}
-      AND tenant_id = ${input.tenantId} AND kind IN (${WORKER_KINDS})) AS job_state,
-    EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
-      AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid`;
+  }>`SELECT job.state AS job_state, job.kind AS job_kind,
+      ${mayStream("job", device, input.now)} AS authorized,
+      CASE WHEN job.id IS NOT NULL THEN ${queuePosition("job")} END AS position,
+      EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
+        AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid
+    FROM (SELECT 1) AS one
+    LEFT JOIN jobs AS job ON job.id = ${input.jobId}
+      AND job.tenant_id = ${input.tenantId} AND job.kind IN (${workerKinds})`;
   return [purge, insert, scope] as const;
 }
 
@@ -79,12 +86,22 @@ function refusal(
   const state = scope.job_state;
   if (typeof state !== "string") return { kind: "unknown_job" };
   if (state !== "queued" && state !== "leased") return { kind: "job_finished" };
-  return { kind: "worker_pending" };
+  if (scope.authorized !== 1)
+    return {
+      kind: isFencingKind(scope.job_kind)
+        ? "upload_lock_required"
+        : "not_requesting_device",
+    };
+  // Authorized and live, yet no ticket: the job has no machine yet.
+  return { kind: "queued", position: Number(scope.position) };
 }
 
 export function createStreamTicketQueries(control: ControlDb) {
   return {
-    /** Issues a ticket bound to (job, device, machine), or says why none can be. */
+    /**
+     * Issues a ticket bound to (job, device, machine) to a device that may
+     * stream the job, or says why none can be issued yet.
+     */
     issue(input: r<IssueInput>, signal: AbortSignal): Promise<IssueResult> {
       if (!Number.isSafeInteger(input.ttlMs) || input.ttlMs < 1)
         throw new RangeError("Stream ticket TTL must be a positive integer");

@@ -1,10 +1,22 @@
 import type { FlyMachines } from "@server/api/adapters/fly-machines";
+import {
+  createFlyReplayRouter,
+  type JobRouter,
+  type StreamSocketEvents,
+} from "@server/api/adapters/fly-replay";
+import { createLocalMachines } from "@server/api/adapters/local-machines";
+import {
+  createLocalRouter,
+  streamSockets,
+} from "@server/api/adapters/local-router";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
-import type { MachinePool } from "@server/api/schedulers/machine-manager";
 import { startJobTicks } from "@server/api/schedulers/ticks";
 import type { startServers } from "@server/api/server";
-import { openControlDb } from "@server/common/control-db/client";
+import {
+  openControlDb,
+  type ControlDb,
+} from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { createLogger } from "@server/common/platform/logger";
@@ -22,15 +34,53 @@ import { makeControlDb } from "./control-db-fixture";
 import { seedDevicesContext } from "./devices-fixture";
 import { GROUP_PASSWORD } from "./groups-fixture";
 import { createSeededJobRandom, makeJobRegistry } from "./job-fixture";
-import { CAPABILITY_SECRET } from "./machine-manager-fixture";
+import {
+  CAPABILITY_SECRET,
+  createFakeMachines,
+} from "./machine-manager-fixture";
 import { makeTempDir } from "./tmp";
+import { seedStreamChat, streamAnswer } from "./window-streams";
+import { SYNTHETIC_CHAT } from "./worker-device";
 
+type MachinesAndRouter = Readonly<{ machines: FlyMachines; router: JobRouter }>;
 type WorkerApiOptions = {
-  /** The machine pool's adapter; it receives a directory it may use. */
-  machines: (root: string) => FlyMachines;
+  /** The machine pool's adapter and stream router; they receive a directory they may use. */
+  machines: (root: string) => MachinesAndRouter;
   workerLeaseMs: number;
   deviceConnectTimeoutMs: number;
+  /** Pool size; the queue position's Retry-After grows per full pool ahead. */
+  maxMachines?: number;
+  maxQueuedJobs?: number;
 };
+/** The Fly worker app the fake pool's router replays to. */
+export const REPLAY_APP = "telephone-computer-workers";
+
+/** Fake machines (they never run a worker) behind the real `fly-replay` router. */
+export function fakeMachines(): MachinesAndRouter {
+  return {
+    machines: createFakeMachines().api,
+    router: createFlyReplayRouter(REPLAY_APP),
+  };
+}
+
+/** Local machines running `entrypoint`, reached through the local router. */
+export function localMachines(
+  entrypoint: string,
+  env: Readonly<Record<string, string>> = {},
+) {
+  const logger = createLogger({ service: "api", strict: true, sink: () => {} });
+  return (root: string): MachinesAndRouter => {
+    const machines = createLocalMachines({ root, entrypoint, env }, logger);
+    return {
+      machines,
+      router: createLocalRouter(
+        (machineId) => machines.port(machineId),
+        { connectTimeoutMs: 5000 },
+        logger,
+      ),
+    };
+  };
+}
 
 const START_MS = 1000;
 const tls = (name: string) =>
@@ -42,14 +92,18 @@ function listeners(
   privateOrigin: (origin: string) => void,
 ) {
   let application: Parameters<typeof startServers>[0] | undefined;
-  const publicServer = Bun.serve({
+  const publicServer = Bun.serve<StreamSocketEvents>({
     port: 0,
     hostname: "127.0.0.1",
     tls: { cert: tls("localhost-cert.pem"), key: tls("localhost-key.pem") },
-    fetch: (request) =>
+    fetch: (request, server) =>
       application === undefined
         ? new Response(null, { status: 503 })
-        : application.public.fetch(request),
+        : application.public.fetch(request, {
+            upgrade: (upgraded, events) =>
+              server.upgrade(upgraded, { data: events }),
+          }),
+    websocket: streamSockets,
   });
   const listen: typeof startServers = (app, settings) => {
     application = app;
@@ -72,26 +126,28 @@ function listeners(
 }
 
 function machinePool(
-  machines: FlyMachines,
+  pool: MachinesAndRouter,
   options: r<WorkerApiOptions>,
   privateOrigin: () => string,
-): MachinePool {
+) {
   return {
-    machines,
+    ...pool,
+    // The production values, so tests can state the Retry-After answers.
+    streamRetry: { startingSeconds: 1, perPoolSeconds: 5, maxSeconds: 60 },
     image: "local",
     get apiPrivateUrl() {
       return privateOrigin();
     },
     capabilitySecret: CAPABILITY_SECRET,
     policy: {
-      maxMachines: 4,
+      maxMachines: options.maxMachines ?? 4,
       startTimeoutMs: 3_600_000,
       idleTtlMs: 3_600_000,
       reconcileMs: 3_600_000,
       assignBatchSize: 16,
       capabilityTtlMs: 3_600_000,
       jobPort: 8080,
-      guest: { cpu_kind: "shared", cpus: 1, memory_mb: 1024 },
+      guest: { cpu_kind: "shared" as const, cpus: 1, memory_mb: 1024 },
       deviceConnectTimeoutMs: options.deviceConnectTimeoutMs,
       streamTicketTtlMs: 30_000,
       streamTicketPurgeBatch: 100,
@@ -101,7 +157,7 @@ function machinePool(
 
 /** Kills every worker process a local machine booted, so none outlives its test. */
 function killWorkers(machinesRoot: string): void {
-  const path = join(machinesRoot, "registry.sqlite");
+  const path = join(machinesRoot, "registry", "registry.sqlite");
   if (!existsSync(path)) return;
   const registry = new Database(path, { readonly: true });
   try {
@@ -200,7 +256,7 @@ async function launch(
       retryBaseMs: 1,
       retryMaxMs: 1,
       reapBatchSize: 100,
-      maxQueuedJobs: 1000,
+      maxQueuedJobs: options.maxQueuedJobs ?? 1000,
       claimOffsetMax: 0,
       random: createSeededJobRandom(7),
     },
@@ -227,6 +283,19 @@ async function launch(
   };
 }
 
+/** Users, devices' groups, and the synthetic chat the scripted device streams, in the owner's paid group. */
+async function seed(control: ControlDb) {
+  const context = await seedDevicesContext(control, START_MS, {
+    chatCount: 1,
+    sessionCount: 0,
+  });
+  await seedStreamChat(control, context.users[0]!.userId, SYNTHETIC_CHAT, {
+    groupId: context.groupId,
+    assignedAt: START_MS,
+  });
+  return context;
+}
+
 /**
  * One in-process API with a machine pool, a manual clock (leases expire only
  * when a test advances it), seeded users, and HTTPS sessions for devices.
@@ -236,12 +305,10 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
   const root = await makeTempDir("telephone-computer-worker-api-");
   try {
     await migrateControlDb(fixture.control.db);
-    const context = await seedDevicesContext(fixture.control, START_MS, {
-      chatCount: 1,
-      sessionCount: 0,
-    });
+    const context = await seed(fixture.control);
     const api = await launch(fixture, root, options);
-    const http = createAuthHttpClient(await tls("ca-cert.pem").text());
+    const ca = await tls("ca-cert.pem").text();
+    const http = createAuthHttpClient(ca);
     const jobs = createJobLifecycle(
       fixture.control,
       makeJobRegistry(1, options.workerLeaseMs),
@@ -267,7 +334,14 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       tenantId: context.users[0]!.userId,
       machinesRoot: join(root, "machines"),
       jobs,
+      ca,
       until: waiter(api.changed),
+      /** A stream request with only these headers: no session cookie. */
+      stream: (
+        jobId: string,
+        headers: Readonly<Record<string, string>>,
+        search?: string,
+      ) => streamAnswer(http.request, api.origin, jobId, headers, search),
       session: async (userIndex = 0) => {
         const request = createAuthRequest(api.origin, http.request);
         const response = await request("/api/auth/sign-in/email", {

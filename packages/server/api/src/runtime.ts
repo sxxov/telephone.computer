@@ -39,7 +39,7 @@ import { createDevicesRoutes } from "./routes/devices";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
-import { createWorkerRoutes } from "./routes/worker-routes";
+import { createWorkerRoutes, type WorkerPool } from "./routes/worker-routes";
 import {
   createControlRuntime,
   type ControlRuntimePolicy,
@@ -51,10 +51,7 @@ import {
   type FleetMigrationPolicy,
 } from "./schedulers/fleet-migrator";
 import type { startServers } from "./server";
-import {
-  startMachineManager,
-  type MachinePool,
-} from "./schedulers/machine-manager";
+import { startMachineManager } from "./schedulers/machine-manager";
 
 class ApiRuntime {
   readonly #db: ControlDb;
@@ -112,7 +109,7 @@ function createAuthenticatedApp(
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
-  worker: r<{ pool: MachinePool; leaseMs: number }> | undefined,
+  worker: r<{ pool: WorkerPool; leaseMs: number }> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
   const auth = createControlAuth(
@@ -138,6 +135,16 @@ function createAuthenticatedApp(
     ],
   });
   app.public.all("/api/auth/*", (context) => auth.handler(context.req.raw));
+  const workerRoutes =
+    worker === undefined
+      ? undefined
+      : createWorkerRoutes(db, clock, logger, jobs, {
+          ...worker,
+          capacityRetryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
+        });
+  // The job stream carries only its ticket, so it is mounted before the session middleware.
+  if (workerRoutes !== undefined)
+    app.public.route("/v2/jobs", workerRoutes.stream);
   app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
   app.public.route("/v2", createMeRoutes());
   app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
@@ -158,13 +165,10 @@ function createAuthenticatedApp(
       jobs,
     ),
   );
-  if (worker !== undefined) {
-    const routes = createWorkerRoutes(db, clock, logger, jobs, {
-      ...worker,
-      retryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
-    });
-    app.public.route("/v2/jobs", routes.public);
-    app.private.route("/internal/v2/jobs", routes.private);
+  if (workerRoutes !== undefined) {
+    app.public.route("/v2/chats", workerRoutes.windows);
+    app.public.route("/v2/jobs", workerRoutes.tickets);
+    app.private.route("/internal/v2/jobs", workerRoutes.private);
   }
   return app;
 }
@@ -179,7 +183,7 @@ type ApiJobOptions = {
   migrations: readonly TenantMigration[];
   range: { oldestSchema: number; readerVersion: number };
   fleetPolicy: FleetMigrationPolicy;
-  machinePool: MachinePool | undefined;
+  machinePool: WorkerPool | undefined;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -314,7 +318,7 @@ export async function startApi(
   fleetPolicy: r<FleetMigrationPolicy>,
   uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
   sentry?: r<SentryReporter>,
-  machinePool?: r<MachinePool>,
+  machinePool?: r<WorkerPool>,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,

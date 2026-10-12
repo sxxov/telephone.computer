@@ -29,6 +29,8 @@
     "./control-db/queries/upload-locks": "./control-db/queries/upload-locks.ts",
     "./control-db/queries/machines": "./control-db/queries/machines.ts",
     "./control-db/queries/stream-tickets": "./control-db/queries/stream-tickets.ts",
+    "./control-db/queries/job-streams": "./control-db/queries/job-streams.ts",
+    "./control-db/queries/windows": "./control-db/queries/windows.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",
     "./tenant-db/pool": "./tenant-db/pool.ts",

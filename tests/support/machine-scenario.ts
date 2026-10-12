@@ -103,8 +103,8 @@ async function succeeded(control: ControlDb, jobId?: string) {
 }
 
 function readRegistry(root: string): RegistryEvent[] {
-  if (!existsSync(join(root, "registry.sqlite"))) return [];
-  const registry = new Database(join(root, "registry.sqlite"), {
+  if (!existsSync(join(root, "registry", "registry.sqlite"))) return [];
+  const registry = new Database(join(root, "registry", "registry.sqlite"), {
     readonly: true,
   });
   try {

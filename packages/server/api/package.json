@@ -11,10 +11,13 @@
     "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
     "./adapters/fly-machines": "./src/adapters/fly-machines.ts",
     "./adapters/local-machines": "./src/adapters/local-machines.ts",
+    "./adapters/fly-replay": "./src/adapters/fly-replay.ts",
+    "./adapters/local-router": "./src/adapters/local-router.ts",
     "./mail/smtp": "./src/mail/smtp.ts",
     "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts",
-    "./schedulers/*": "./src/schedulers/*.ts"
+    "./schedulers/*": "./src/schedulers/*.ts",
+    "./routes/job-stream": "./src/routes/job-stream.ts"
   },
   "dependencies": {
     "@better-auth/core": "1.7.6",

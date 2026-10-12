@@ -1,9 +1,13 @@
 import { createCapability } from "@server/common/jobs/capability";
 import { expect, test } from "bun:test";
-import { createFakeMachines } from "../../support/machine-manager-fixture";
 import { CAPABILITY_SECRET } from "../../support/machine-manager-fixture";
+import { holdUploadLock, seedStreamChat } from "../../support/window-streams";
 import type { ControlDb } from "@server/common/control-db/client";
-import { startWorkerApi, type WorkerApi } from "../../support/worker-api";
+import {
+  fakeMachines,
+  startWorkerApi,
+  type WorkerApi,
+} from "../../support/worker-api";
 import {
   SYNTHETIC_CHAT,
   registerDevice,
@@ -22,22 +26,19 @@ type Handles = Readonly<{
   clock: Readonly<WorkerApi["clock"]>;
   privateUrl: WorkerApi["privateUrl"];
   users: readonly Readonly<{ userId: string }>[];
+  tenantId: string;
+  groupId: string;
 }>;
 
 function startApi() {
   return startWorkerApi({
-    machines: () => createFakeMachines().api,
+    machines: fakeMachines,
     workerLeaseMs: LEASE_MS,
     deviceConnectTimeoutMs: 60_000,
   });
 }
 
-async function enqueue(
-  api: Handles,
-  tenant: number,
-  seq: number,
-  runAfter?: number,
-) {
+async function enqueue(api: Handles, tenant: number, seq: number) {
   // Each job gets its own chat, so no job waits behind another's fence.
   const chat = { ...SYNTHETIC_CHAT, conversationId: `routes-${seq}` };
   const window = windowDescriptor(syntheticEvents(3, seq, chat), seq, chat);
@@ -51,12 +52,11 @@ async function enqueue(
         ...window,
         uploadLockGeneration: 1,
       },
-      ...(runAfter === undefined ? {} : { runAfter }),
     },
     new AbortController().signal,
   );
   if (result.kind !== "enqueued") throw new Error("Job not enqueued");
-  return { jobId: result.jobId, window };
+  return { jobId: result.jobId, window, chat };
 }
 
 /** Waits for the machine manager to give the job a (fake) machine. */
@@ -107,60 +107,6 @@ async function jobRow(api: Handles, jobId: string) {
     .where("id", "=", jobId)
     .executeTakeFirstOrThrow();
 }
-
-test("stream tickets go only to a registered device of the job's tenant, once the job has a machine", async () => {
-  const api = await startApi();
-  try {
-    const session = await api.session();
-    const later = await enqueue(api, 0, 1, api.clock.now() + 60_000);
-    expect(await requestTicket(session, later.jobId)).toMatchObject({
-      status: 409,
-      result: { kind: "device_registration_required" },
-    });
-    await registerDevice(session, "routes-owner-phone");
-    expect(await requestTicket(session, "missing-job")).toMatchObject({
-      status: 404,
-      result: { kind: "unknown_job" },
-    });
-    const other = await api.session(2);
-    await registerDevice(other, "routes-other-phone");
-    expect(await requestTicket(other, later.jobId)).toMatchObject({
-      status: 404,
-      result: { kind: "unknown_job" },
-    });
-    // Queued without a machine: the device retries behind Retry-After.
-    expect(await requestTicket(session, later.jobId)).toEqual({
-      status: 503,
-      retryAfter: "1",
-      result: { kind: "worker_pending" },
-    });
-    const ready = await enqueue(api, 0, 10);
-    const machineId = await assigned(api, ready.jobId);
-    const issued = await requestTicket(session, ready.jobId);
-    expect(issued).toMatchObject({
-      status: 201,
-      result: { kind: "issued", expiresAt: api.clock.now() + 30_000 },
-    });
-    const rows = await api.control.db
-      .selectFrom("stream_tickets")
-      .selectAll()
-      .execute();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      job_id: ready.jobId,
-      machine_id: machineId,
-      used_at: null,
-    });
-    // Only the ticket's digest is stored.
-    if (issued.result.kind !== "issued") throw new Error("Expected a ticket");
-    expect(JSON.stringify(rows)).not.toContain(issued.result.ticket);
-    expect(await requestTicket(other, ready.jobId)).toMatchObject({
-      status: 404,
-    });
-  } finally {
-    await api.cleanup();
-  }
-}, 30_000);
 
 test("internal job routes authenticate the capability, bind it to the machine and enforce the lease", async () => {
   const api = await startApi();
@@ -291,13 +237,20 @@ test("a stream ticket redeems once, for its own job and machine, before it expir
   try {
     const session = await api.session();
     const deviceId = await registerDevice(session, "routes-redeem-phone");
-    const { jobId } = await enqueue(api, 0, 1);
+    const { jobId, chat } = await enqueue(api, 0, 1);
+    // The job was enqueued at lock generation 1: the device's first lock on its chat.
+    const chatKey = await seedStreamChat(api.control, api.tenantId, chat, {
+      groupId: api.groupId,
+      assignedAt: api.clock.now(),
+    });
+    expect(await holdUploadLock(session, chatKey)).toBe(1);
     const machineId = await assigned(api, jobId);
     const call = worker(api, jobId, machineId);
     const elsewhere = worker(api, jobId, "another-machine");
     const ticket = async () => {
       const issued = await requestTicket(session, jobId);
-      if (issued.result.kind !== "issued") throw new Error("Expected a ticket");
+      if (issued.result.kind !== "issued")
+        throw new Error(`Expected a ticket: ${JSON.stringify(issued)}`);
       return issued.result.ticket;
     };
     const first = await ticket();
@@ -329,7 +282,18 @@ test("a stream ticket redeems once, for its own job and machine, before it expir
     expect(
       (await call("redeem-stream-ticket", { ticket: "short" })).status,
     ).toBe(400);
-    api.clock.advance(30_000);
+    // The ticket expires; the upload lock (also thirty seconds) is renewed halfway.
+    api.clock.advance(15_000);
+    expect(
+      (
+        await session(
+          `/v2/chats/${chatKey}/upload-lock`,
+          { generation: 1 },
+          "PUT",
+        )
+      ).status,
+    ).toBe(200);
+    api.clock.advance(15_000);
     expect(await call("redeem-stream-ticket", { ticket: second })).toEqual({
       status: 403,
       body: { kind: "invalid_ticket" },

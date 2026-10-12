@@ -1,4 +1,5 @@
 import { createLocalMachines } from "@server/api/adapters/local-machines";
+import { createLocalRouter } from "@server/api/adapters/local-router";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
 import { startJobTicks } from "@server/api/schedulers/ticks";
@@ -50,6 +51,13 @@ function machinePool(
   );
   return {
     machines,
+    // The stub worker serves no stream; the router is there because the pool needs one.
+    router: createLocalRouter(
+      (machineId) => machines.port(machineId),
+      { connectTimeoutMs: 5000 },
+      logger,
+    ),
+    streamRetry: { startingSeconds: 1, perPoolSeconds: 5, maxSeconds: 60 },
     image: "local",
     apiPrivateUrl: "http://127.0.0.1:1",
     capabilitySecret: CAPABILITY_SECRET,

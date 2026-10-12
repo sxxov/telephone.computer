@@ -4,6 +4,7 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import type { StreamUpgrade } from "./adapters/fly-replay";
 import type { ActorContext, ActorUser } from "./auth/actor";
 import type { Env } from "./env";
 import { accessLog } from "./middleware/access-log";
@@ -12,7 +13,10 @@ import { requestId } from "./middleware/request-id";
 import { createHealthRoutes } from "./routes/health";
 import type { SentryReporter } from "./sentry";
 
+/** What a listener passes with each request; only the public listener upgrades sockets. */
+export type ApiBindings = { upgrade?: StreamUpgrade };
 export type ApiEnvironment = {
+  Bindings: ApiBindings;
   Variables: {
     requestId: string;
     actor: r<ActorContext>;

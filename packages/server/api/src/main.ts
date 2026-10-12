@@ -15,7 +15,9 @@ import {
   createFlyMachines,
   FLY_MACHINES_API_URL,
 } from "./adapters/fly-machines";
+import { createFlyReplayRouter } from "./adapters/fly-replay";
 import { createLocalMachines } from "./adapters/local-machines";
+import { createLocalRouter } from "./adapters/local-router";
 import {
   createTursoPlatform,
   TURSO_PLATFORM_API_URL,
@@ -27,18 +29,20 @@ import {
   FLEET_MIGRATION_POLICY,
   SENTRY_FLUSH_TIMEOUT_MS,
   FLY_MACHINES_POLICY,
+  LOCAL_ROUTER_CONNECT_TIMEOUT_MS,
   MACHINE_POOL_POLICY,
   SMTP_CONNECTION_TIMEOUT_MS,
   SMTP_DNS_TIMEOUT_MS,
   SMTP_GREETING_TIMEOUT_MS,
   SMTP_SEND_DEADLINE_MS,
   SMTP_SOCKET_TIMEOUT_MS,
+  STREAM_RETRY_POLICY,
   TURSO_PLATFORM_POLICY,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
 import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
-import type { MachinePool } from "./schedulers/machine-manager";
+import type { WorkerPool } from "./routes/worker-routes";
 import { startJobTicks } from "./schedulers/ticks";
 import { loadSentry, type SentryReporter } from "./sentry";
 import { startServers } from "./server";
@@ -46,27 +50,35 @@ import { startServers } from "./server";
 const logger = createLogger({ service: "api" });
 let sentry: SentryReporter | undefined;
 
-function machinePool(env: r<Env>): MachinePool | undefined {
+function machinePool(env: r<Env>): WorkerPool | undefined {
   if (env.WORKER_MACHINES === undefined) return undefined;
   const common = {
     apiPrivateUrl: env.API_PRIVATE_URL,
     capabilitySecret: env.JOB_CAPABILITY_SECRET,
     policy: MACHINE_POOL_POLICY,
+    streamRetry: STREAM_RETRY_POLICY,
   };
-  if (env.WORKER_MACHINES === "local")
+  if (env.WORKER_MACHINES === "local") {
+    const machines = createLocalMachines(
+      {
+        root: env.LOCAL_MACHINES_ROOT,
+        entrypoint: env.LOCAL_WORKER_ENTRYPOINT,
+        env: {},
+      },
+      logger,
+    );
     return {
       ...common,
       // Local machines run the worker entrypoint directly; there is no image.
       image: "local",
-      machines: createLocalMachines(
-        {
-          root: env.LOCAL_MACHINES_ROOT,
-          entrypoint: env.LOCAL_WORKER_ENTRYPOINT,
-          env: {},
-        },
+      machines,
+      router: createLocalRouter(
+        (machineId) => machines.port(machineId),
+        { connectTimeoutMs: LOCAL_ROUTER_CONNECT_TIMEOUT_MS },
         logger,
       ),
     };
+  }
   return {
     ...common,
     image: env.WORKER_IMAGE,
@@ -78,6 +90,7 @@ function machinePool(env: r<Env>): MachinePool | undefined {
       FLY_MACHINES_POLICY,
       logger,
     ),
+    router: createFlyReplayRouter(env.FLY_WORKER_APP),
   };
 }
 

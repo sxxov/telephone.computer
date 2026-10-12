@@ -12,15 +12,31 @@ export const StreamTicket = type("string").matching(/^[A-Za-z0-9_-]{43}$/);
 export const StreamTicketParams = type({ "+": "reject", jobId: JobId });
 export const IssueStreamTicket = type({ "+": "reject" });
 
+/** A job's place among the queued worker jobs waiting for a machine; 1 is next. */
+const Queued = type({
+  "+": "reject",
+  kind: "'queued'",
+  position: type("number.integer >= 1").atMost(Number.MAX_SAFE_INTEGER),
+});
+
+/**
+ * `upload_lock_required`: a `window`, `history` or `source_change` job is
+ * streamed only by the device holding the chat's upload lock at the
+ * generation the job was enqueued under. `not_requesting_device`: a `suggest`
+ * or `refine` job is streamed only by the device that asked for it. `queued`
+ * comes with `Retry-After`: the job has no machine yet.
+ */
 export const IssueStreamTicketResult = type({
   "+": "reject",
   kind: "'issued'",
   ticket: StreamTicket,
   expiresAt: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
 })
-  .or({ "+": "reject", kind: "'worker_pending'" })
+  .or(Queued)
   .or({ "+": "reject", kind: "'job_finished'" })
   .or({ "+": "reject", kind: "'unknown_job'" })
+  .or({ "+": "reject", kind: "'upload_lock_required'" })
+  .or({ "+": "reject", kind: "'not_requesting_device'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })
   .or(Unauthenticated);
 export type IssueStreamTicketResult = typeof IssueStreamTicketResult.infer;
@@ -31,3 +47,24 @@ export const InvalidStreamTicketRequest = type({
 });
 export type InvalidStreamTicketRequest =
   typeof InvalidStreamTicketRequest.infer;
+
+/**
+ * `GET /v2/jobs/{jobId}/stream` is a WebSocket upgrade that carries only
+ * `Authorization: Bearer <ticket>`: no session cookie or token, because the
+ * request itself reaches the job's worker. When the worker can take the
+ * device, the upgrade completes there; otherwise the API answers one of these.
+ * `queued` and `worker_starting` come with `Retry-After`, longer for later
+ * queue positions, and the device retries the same ticket with bounded
+ * attempts. `invalid_ticket` (spent, expired, another job's, or bound to a
+ * machine the job no longer has): the device asks for a new ticket.
+ */
+export const JobStreamRefusal = Queued.or({
+  "+": "reject",
+  kind: "'worker_starting'",
+})
+  .or({ "+": "reject", kind: "'invalid_ticket'" })
+  .or({ "+": "reject", kind: "'job_finished'" })
+  .or({ "+": "reject", kind: "'upload_lock_required'" })
+  .or({ "+": "reject", kind: "'not_requesting_device'" })
+  .or({ "+": "reject", kind: "'invalid_request'" });
+export type JobStreamRefusal = typeof JobStreamRefusal.infer;

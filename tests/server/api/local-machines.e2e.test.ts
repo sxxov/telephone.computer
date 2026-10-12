@@ -106,7 +106,7 @@ test("an update kills the old boot, clears scratch and boots with only the machi
       "destroyed",
     );
     const registry = new Database(
-      join(local.root, "machines", "registry.sqlite"),
+      join(local.root, "machines", "registry", "registry.sqlite"),
       {
         readonly: true,
       },

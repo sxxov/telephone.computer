@@ -11,6 +11,7 @@ import {
 } from "@common/contracts/http/internal/jobs";
 import {
   IssueStreamTicketResult,
+  JobStreamRefusal,
   StreamTicket,
 } from "@common/contracts/http/stream";
 import {
@@ -245,6 +246,8 @@ describe("worker and ticket HTTP contracts", () => {
     accepts(RedeemStreamTicket, { ticket: "a".repeat(43) });
     rejects(RedeemStreamTicket, { ticket: "a".repeat(44) });
     rejects(StreamTicket, "a".repeat(42));
+    rejects(IssueStreamTicketResult, { kind: "queued", position: 0 });
+    rejects(JobStreamRefusal, { kind: "queued", position: 1.5 });
   });
 
   test("results parse with parseResponse and tolerate later kinds", () => {
@@ -266,7 +269,10 @@ describe("worker and ticket HTTP contracts", () => {
         IssueStreamTicketResult,
         { kind: "issued", ticket: "a".repeat(43), expiresAt: 5 },
       ],
-      [IssueStreamTicketResult, { kind: "worker_pending" }],
+      [IssueStreamTicketResult, { kind: "queued", position: 1 }],
+      [IssueStreamTicketResult, { kind: "upload_lock_required" }],
+      [JobStreamRefusal, { kind: "worker_starting" }],
+      [JobStreamRefusal, { kind: "queued", position: 3 }],
     ] as const) {
       const parsed = parseResponse(schema, value);
       expect(parsed instanceof type.errors).toBe(false);

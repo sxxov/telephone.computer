@@ -1,4 +1,3 @@
-import { createLocalMachines } from "@server/api/adapters/local-machines";
 import { MAX_FRAME_EVENTS } from "@common/contracts/limits";
 import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
@@ -6,8 +5,15 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ControlDb } from "@server/common/control-db/client";
-import { startWorkerApi, type WorkerApi } from "../../support/worker-api";
+import { holdUploadLock } from "../../support/window-streams";
 import {
+  localMachines,
+  startWorkerApi,
+  type WorkerApi,
+} from "../../support/worker-api";
+import {
+  SYNTHETIC_CHAT,
+  chatKeyOf,
   connectDevice,
   machineEvents,
   registerDevice,
@@ -42,10 +48,8 @@ function startApi(
   env: Record<string, string> = {},
   deviceConnectTimeoutMs = 20_000,
 ) {
-  const logger = createLogger({ service: "api", strict: true, sink: () => {} });
   return startWorkerApi({
-    machines: (root) =>
-      createLocalMachines({ root, entrypoint: WORKER, env }, logger),
+    machines: localMachines(WORKER, env),
     workerLeaseMs: LEASE_MS,
     deviceConnectTimeoutMs,
   });
@@ -120,12 +124,18 @@ async function exitCode(api: Handles, machineId: string): Promise<number> {
 async function device(api: Handles, jobId: string, port: number) {
   const session = await api.session();
   await registerDevice(session, `phone-${jobId}`);
+  // The job was enqueued at lock generation 1: this device's first lock.
+  await holdUploadLock(session, chatKeyOf(SYNTHETIC_CHAT));
   const ticket = await requestTicket(session, jobId);
   if (ticket.result.kind !== "issued")
     throw new Error(
       `No stream ticket: ${JSON.stringify(ticket)} ${api.lines.filter((line) => line.includes('"level":"error"')).join("")}`,
     );
-  const socket = connectDevice(port, jobId, ticket.result.ticket);
+  const socket = connectDevice(
+    `ws://127.0.0.1:${port}`,
+    jobId,
+    ticket.result.ticket,
+  );
   await socket.opened;
   expect(await socket.next()).toEqual({ kind: "ready" });
   return socket;

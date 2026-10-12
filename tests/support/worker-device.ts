@@ -1,3 +1,4 @@
+import { APP_VERSION_HEADER } from "@common/contracts/http/app-version";
 import { RegisterDeviceResult } from "@common/contracts/http/devices";
 import { IssueStreamTicketResult } from "@common/contracts/http/stream";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -110,12 +111,24 @@ const DeviceSocket = globalThis.WebSocket as unknown as new (
   options: Bun.WebSocketOptions,
 ) => WebSocket;
 
-/** A scripted device socket that queues the worker's frames for the test to read in order. */
-export function connectDevice(port: number, jobId: string, ticket: string) {
-  const socket = new DeviceSocket(
-    `ws://127.0.0.1:${port}/v2/jobs/${jobId}/stream`,
-    { headers: { authorization: `Bearer ${ticket}` } },
-  );
+/**
+ * A scripted device socket that queues the worker's frames for the test to
+ * read in order. `origin` is the worker's own (`ws://`) or the API's
+ * (`wss://`, trusting `ca`); either way only the ticket is sent.
+ */
+export function connectDevice(
+  origin: string,
+  jobId: string,
+  ticket: string,
+  ca?: string,
+) {
+  const socket = new DeviceSocket(`${origin}/v2/jobs/${jobId}/stream`, {
+    headers: {
+      authorization: `Bearer ${ticket}`,
+      [APP_VERSION_HEADER]: "1.2.3",
+    },
+    ...(ca === undefined ? {} : { tls: { ca } }),
+  });
   const frames: WorkerFrame[] = [];
   const changed = new EventTarget();
   const opened = Promise.withResolvers<void>();
@@ -170,8 +183,8 @@ type MachineEvent = {
 
 /** The local machine registry's lifecycle log, read-only. */
 export function machineEvents(root: string): MachineEvent[] {
-  if (!existsSync(join(root, "registry.sqlite"))) return [];
-  const registry = new Database(join(root, "registry.sqlite"), {
+  if (!existsSync(join(root, "registry", "registry.sqlite"))) return [];
+  const registry = new Database(join(root, "registry", "registry.sqlite"), {
     readonly: true,
   });
   try {

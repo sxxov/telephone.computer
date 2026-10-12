@@ -3,7 +3,7 @@ import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type {
   FlyMachines,
@@ -30,8 +30,17 @@ const Row = type({
   pid: "number | null",
 });
 type Row = typeof Row.infer;
+const Port = type({ port: "number.integer > 0" });
 // Two API replicas share the registry; a writer waits briefly for the other.
 const REGISTRY_BUSY_TIMEOUT_MS = 5000;
+// Machines share the host's network, so each boot records the loopback port it serves on.
+// The machine lifecycle log is in registry write order across replicas; a boot's own exit records its exit code.
+const REGISTRY_SCHEMA = `CREATE TABLE machines (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL,
+    boot_id TEXT, pid INTEGER, image TEXT NOT NULL, port INTEGER);
+  CREATE TABLE machine_events (
+    seq INTEGER PRIMARY KEY, machine_id TEXT NOT NULL, kind TEXT NOT NULL,
+    boot_id TEXT, pid INTEGER, port INTEGER, exit_code INTEGER);`;
 
 function errno(error: unknown, code: string): boolean {
   return (
@@ -69,6 +78,44 @@ function loopbackPort(): number {
   return port;
 }
 
+/**
+ * Opens the registry every replica on the host shares, at
+ * `<root>/registry/registry.sqlite`. A missing registry is built in a private
+ * directory, already in WAL mode, and renamed into place; a rename onto an
+ * existing directory fails, so exactly one draft wins. Replicas therefore never
+ * convert the shared file to WAL at once: that conversion upgrades a read lock
+ * to a write lock, and SQLite does not call the busy handler for the upgrade.
+ * (A hard link would publish the file too, but macOS SQLite fails reads with
+ * SQLITE_IOERR_VNODE when the draft's second name is removed under it.)
+ */
+function openRegistry(root: string): Database {
+  const directory = join(root, "registry");
+  if (!existsSync(directory)) {
+    const draft = join(root, `registry-${randomBytes(8).toString("hex")}`);
+    mkdirSync(draft);
+    const created = new Database(join(draft, "registry.sqlite"), {
+      create: true,
+      strict: true,
+    });
+    try {
+      created.exec("PRAGMA journal_mode = WAL");
+      created.exec(REGISTRY_SCHEMA);
+    } finally {
+      created.close();
+    }
+    try {
+      renameSync(draft, directory);
+    } catch (error) {
+      // Another replica published its registry first; this draft is discarded.
+      if (!errno(error, "ENOTEMPTY") && !errno(error, "EEXIST")) throw error;
+      rmSync(draft, { recursive: true, force: true });
+    }
+  }
+  const db = new Database(join(directory, "registry.sqlite"), { strict: true });
+  db.exec(`PRAGMA busy_timeout = ${REGISTRY_BUSY_TIMEOUT_MS}`);
+  return db;
+}
+
 function view(row: r<Row>): Machine {
   return {
     id: row.id,
@@ -102,21 +149,7 @@ class LocalMachines implements FlyMachines {
     this.#env = options.env;
     this.#logger = logger;
     mkdirSync(options.root, { recursive: true });
-    this.#db = new Database(join(options.root, "registry.sqlite"), {
-      create: true,
-      strict: true,
-    });
-    this.#db.exec(`PRAGMA busy_timeout = ${REGISTRY_BUSY_TIMEOUT_MS}`);
-    this.#db.exec("PRAGMA journal_mode = WAL");
-    // Machines share the host's network, so each boot records the loopback port it serves on.
-    this.#db.exec(`CREATE TABLE IF NOT EXISTS machines (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL,
-      boot_id TEXT, pid INTEGER, image TEXT NOT NULL, port INTEGER)`);
-    // The machine lifecycle log, in registry write order across replicas;
-    // a boot's own exit records its exit code.
-    this.#db.exec(`CREATE TABLE IF NOT EXISTS machine_events (
-      seq INTEGER PRIMARY KEY, machine_id TEXT NOT NULL, kind TEXT NOT NULL,
-      boot_id TEXT, pid INTEGER, port INTEGER, exit_code INTEGER)`);
+    this.#db = openRegistry(options.root);
   }
 
   #row(id: string): Row | undefined {
@@ -335,6 +368,15 @@ class LocalMachines implements FlyMachines {
     this.#logger.info("local.machines", { kind: "destroy", machineId: id });
   }
 
+  /** The loopback port the machine's current boot serves on; null when it is not running. */
+  port(id: string): number | null {
+    const row: unknown = this.#db
+      .query("SELECT port FROM machines WHERE id = ? AND state = 'started'")
+      .get(id);
+    const port = Port(row);
+    return port instanceof type.errors ? null : port.port;
+  }
+
   async list(signal: AbortSignal) {
     signal.throwIfAborted();
     const rows: unknown[] = this.#db
@@ -349,6 +391,6 @@ class LocalMachines implements FlyMachines {
 export function createLocalMachines(
   options: r<LocalOptions>,
   logger: r<ReturnType<typeof createLogger>>,
-): FlyMachines {
+): FlyMachines & Pick<LocalMachines, "port"> {
   return new LocalMachines(options, logger);
 }

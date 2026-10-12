@@ -1,0 +1,117 @@
+import { sql } from "kysely";
+import type { ControlDb } from "../client";
+import {
+  prepareEnqueue,
+  readEnqueueResult,
+  type EnqueueInput as PreparedEnqueue,
+} from "./jobs";
+
+type EnqueueInput = {
+  /**
+   * A prepared `window` job without its funding group and with upload-lock
+   * generation 0; the enqueue batch fills both from the rows it checks.
+   */
+  prepared: r<PreparedEnqueue>;
+  deviceId: string;
+  now: number;
+};
+export type WindowEnqueueResult =
+  | { kind: "enqueued" | "existing"; jobId: string }
+  | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" };
+
+/** The generation of the chat's upload lock while this device holds it. */
+function heldGeneration(
+  tenantId: string,
+  chatKey: string,
+  deviceId: string,
+  now: number,
+) {
+  return sql<number | null>`(SELECT generation FROM upload_locks
+    WHERE tenant_id = ${tenantId} AND chat_key = ${chatKey}
+      AND device_id = ${deviceId} AND expires_at > ${now})`;
+}
+
+/**
+ * The funding group (C48): of the active, entitled groups the owner belongs to
+ * and has assigned the chat to (directly or by Select All), the one with the
+ * oldest assignment.
+ */
+function fundingGroup(tenantId: string, chatKey: string) {
+  return sql<string | null>`(SELECT assignment.group_id
+    FROM group_assignments AS assignment
+    JOIN groups ON groups.id = assignment.group_id AND groups.status = 'active'
+    WHERE assignment.owner_tenant_id = ${tenantId}
+      AND (assignment.mode = 'select_all' OR assignment.chat_key = ${chatKey})
+      AND EXISTS (SELECT 1 FROM entitlements
+        WHERE entitlements.group_id = groups.id AND entitlements.active = 1)
+      AND EXISTS (SELECT 1 FROM group_members
+        WHERE group_members.group_id = groups.id
+          AND group_members.tenant_id = ${tenantId})
+    ORDER BY assignment.created_at, assignment.id LIMIT 1)`;
+}
+
+function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
+  const { job } = input.prepared;
+  if (job.kind !== "window" || job.tenant_id === null || job.chat_key === null)
+    throw new TypeError("A window enqueue needs a window job for one chat");
+  const generation = heldGeneration(
+    job.tenant_id,
+    job.chat_key,
+    input.deviceId,
+    input.now,
+  );
+  const group = fundingGroup(job.tenant_id, job.chat_key);
+  const [insert, existing] = prepareEnqueue(
+    control,
+    input.prepared,
+    sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL`,
+  );
+  // Same transaction as the insert, so no reader sees the new job unfunded or at
+  // generation 0. A job already enqueued for this window by an older lock
+  // generation moves to the holder's, so the holder can stream it; its
+  // funding group stays (C48: the first requesting group funds the job).
+  const bind = sql`UPDATE jobs SET group_id = coalesce(jobs.group_id, ${group}),
+      payload = json_set(jobs.payload, '$.uploadLockGeneration', ${generation}),
+      updated_at = ${input.now}
+    WHERE jobs.idempotency_key = ${job.idempotency_key}
+      AND jobs.state IN ('queued', 'leased')
+      AND ${generation} IS NOT NULL AND ${group} IS NOT NULL
+      AND (jobs.group_id IS NULL
+        OR json_extract(jobs.payload, '$.uploadLockGeneration') < ${generation})`;
+  const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id`;
+  return [insert!, bind, existing!, scope] as const;
+}
+
+export function createWindowQueries(control: ControlDb) {
+  return {
+    /**
+     * Enqueues a live window job in one batch, idempotent on its key: only for
+     * the device holding the chat's upload lock, funded by the chat's funding
+     * group, and recording the lock generation in its payload.
+     */
+    enqueue(
+      input: r<EnqueueInput>,
+      signal: AbortSignal,
+    ): Promise<WindowEnqueueResult> {
+      return control.withWriteRetry(async () => {
+        const [inserted, , existing, scope] = await control.batch(
+          enqueueStatements(control, input),
+        );
+        const state = scope?.rows[0];
+        if (typeof state?.group_id !== "string")
+          return { kind: "not_entitled" };
+        if (typeof state.generation !== "number")
+          return { kind: "upload_lock_required" };
+        const result = readEnqueueResult(input.prepared, [
+          inserted!,
+          existing!,
+        ]);
+        if (result.kind === "capacity_exhausted") return result;
+        return {
+          kind: result.kind === "enqueued" ? "enqueued" : "existing",
+          jobId: result.jobId,
+        };
+      }, signal);
+    },
+  };
+}

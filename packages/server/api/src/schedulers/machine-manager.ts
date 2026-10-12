@@ -7,8 +7,6 @@ import type { createRegistry } from "@server/common/platform/metrics";
 import { WORKER_ASSIGNMENT_BUCKETS_MS } from "../limits";
 import { createMachineActions, type MachinePool } from "./machine-actions";
 
-export type { MachinePool } from "./machine-actions";
-
 type ManagerOptions = {
   readonly queries: ReturnType<typeof createMachineQueries>;
   readonly pool: r<MachinePool>;

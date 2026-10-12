@@ -135,6 +135,23 @@ export const MACHINE_POOL_POLICY = {
   streamTicketPurgeBatch: STREAM_TICKET_PURGE_BATCH,
 };
 
+// Live windows sort first in assignment order; history jobs (P2-08) take a larger number (target §4.1).
+export const LIVE_WINDOW_PRIORITY = 0;
+
+// A recreated machine claims its job within seconds of booting, so a device waiting on it asks again after a second.
+const STREAM_STARTING_RETRY_SECONDS = 1;
+// Each full pool of queued jobs ahead adds about one job's length; five seconds is a first estimate until P2-09 measures it.
+const STREAM_QUEUE_RETRY_SECONDS_PER_POOL = 5;
+// A queued device asks again at least once a minute, so its queue position stays current.
+const STREAM_RETRY_MAX_SECONDS = 60;
+export const STREAM_RETRY_POLICY = {
+  startingSeconds: STREAM_STARTING_RETRY_SECONDS,
+  perPoolSeconds: STREAM_QUEUE_RETRY_SECONDS_PER_POOL,
+  maxSeconds: STREAM_RETRY_MAX_SECONDS,
+};
+// A local worker answers its upgrade on loopback at once; five seconds covers a loaded development machine.
+export const LOCAL_ROUTER_CONNECT_TIMEOUT_MS = 5000;
+
 // Fixed millisecond buckets from enqueue to a started machine, up to the start timeout and beyond.
 export const WORKER_ASSIGNMENT_BUCKETS_MS = [
   100, 250, 500, 1000, 2500, 5000, 10_000, 30_000, 60_000, 300_000,

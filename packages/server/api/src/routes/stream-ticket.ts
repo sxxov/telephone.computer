@@ -12,12 +12,13 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { randomBytes } from "node:crypto";
 import type { ApiEnvironment } from "../app";
+import { streamRetryAfter, type StreamRetryPolicy } from "./job-stream";
 
 type TicketPolicy = {
   ttlMs: number;
   purgeLimit: number;
-  /** Seconds a device waits before asking again while its job has no machine. */
-  retryAfterSeconds: number;
+  /** When a device whose job has no machine yet asks again. */
+  retry: StreamRetryPolicy;
 };
 
 const TicketAction = type({
@@ -31,9 +32,11 @@ const invalidRequest: r<InvalidStreamTicketRequest> = {
 };
 const status = {
   issued: 201,
-  worker_pending: 503,
+  queued: 503,
   job_finished: 409,
   unknown_job: 404,
+  upload_lock_required: 409,
+  not_requesting_device: 403,
   device_registration_required: 409,
   unauthenticated: 401,
 } satisfies Record<IssueStreamTicketResult["kind"], ContentfulStatusCode>;
@@ -63,7 +66,10 @@ async function ticketInput(context: Context<ApiEnvironment>) {
 
 /**
  * `POST /v2/jobs/{jobId}/stream-ticket`: a session's registered device gets a
- * single-use ticket for its own tenant's job, bound to the job's machine.
+ * single-use ticket for its own tenant's job, bound to the job's machine,
+ * when it may stream that job: it holds the chat's upload lock at the job's
+ * generation (`window`, `history`, `source_change`) or asked for the job
+ * (`suggest`, `refine`).
  */
 export function createStreamTicketRoutes(
   tickets: ReturnType<typeof createStreamTicketQueries>,
@@ -106,8 +112,11 @@ export function createStreamTicketRoutes(
       issued.kind === "issued"
         ? { kind: "issued", ticket, expiresAt: issued.expiresAt }
         : issued;
-    if (result.kind === "worker_pending")
-      context.header("retry-after", String(policy.retryAfterSeconds));
+    if (result.kind === "queued")
+      context.header(
+        "retry-after",
+        String(streamRetryAfter(result, policy.retry)),
+      );
     return context.json(result, status[result.kind]);
   });
   return routes;

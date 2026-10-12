@@ -71,6 +71,36 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "not_requesting_device"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "queued"
+          },
+          "position": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "unauthenticated"
           }
         },
@@ -95,7 +125,7 @@
         "type": "object",
         "properties": {
           "kind": {
-            "const": "worker_pending"
+            "const": "upload_lock_required"
           }
         },
         "required": [
@@ -111,6 +141,101 @@
     "pattern": "^[A-Za-z0-9_.:/-]+$",
     "maxLength": 128,
     "minLength": 1
+  },
+  "JobStreamRefusal": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_request"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_ticket"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "job_finished"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_requesting_device"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "queued"
+          },
+          "position": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "upload_lock_required"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "worker_starting"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
   },
   "StreamTicket": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

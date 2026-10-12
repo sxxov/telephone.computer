@@ -1,20 +1,34 @@
 import { runWithDeadline } from "@server/common/platform/deadline";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
+import type { StreamSocketEvents } from "./adapters/fly-replay";
+import { streamSockets } from "./adapters/local-router";
 import type { createApp } from "./app";
 import type { Env } from "./env";
+
+type Listener = { readonly port: number | undefined };
+type Listening = {
+  public: Listener;
+  private: Listener;
+  shutdown: () => Promise<void>;
+};
 
 export function startServers(
   app: r<ReturnType<typeof createApp>>,
   env: r<Env>,
-) {
+): Listening {
   const logger = createLogger({ service: "api" });
-  const publicServer = Bun.serve({
+  const publicServer = Bun.serve<StreamSocketEvents>({
     port: env.PORT,
     ...(env.PUBLIC_HOST === undefined ? {} : { hostname: env.PUBLIC_HOST }),
-    fetch: (request) => app.public.fetch(request),
+    fetch: (request, server) =>
+      app.public.fetch(request, {
+        upgrade: (upgraded, events) =>
+          server.upgrade(upgraded, { data: events }),
+      }),
+    websocket: streamSockets,
   });
-  let privateServer: typeof publicServer;
+  let privateServer: ReturnType<typeof Bun.serve>;
   try {
     privateServer = Bun.serve({
       port: env.PRIVATE_PORT,
