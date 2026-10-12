@@ -51,7 +51,9 @@
     "typescript": "6.0.2",
     "typescript-eslint": "8.70.1",
     "@common/contracts": "workspace:*",
-    "@server/common": "workspace:*"
+    "@server/common": "workspace:*",
+    "@sentry/bun": "11.6.0",
+    "@sentry/hono": "11.6.0"
   },
   "patchedDependencies": {
     "@libsql/client@0.15.14": "patches/@libsql%2Fclient@0.15.14.patch",

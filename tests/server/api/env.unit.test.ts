@@ -26,6 +26,7 @@ describe("API environment", () => {
       SHUTDOWN_GRACE_MS: 1000,
       CONTROL_DB_URL: "file:api-test.sqlite",
       TENANT_DB_FILE_ROOT: "tenant-test-root",
+      SENTRY_ENVIRONMENT: "development",
     });
   });
 
@@ -49,6 +50,7 @@ describe("API environment", () => {
       SHUTDOWN_GRACE_MS: 1000,
       CONTROL_DB_URL: "file:api-test.sqlite",
       TENANT_DB_FILE_ROOT: "tenant-test-root",
+      SENTRY_ENVIRONMENT: "development",
     });
   });
 
@@ -175,6 +177,39 @@ describe("API environment", () => {
     { AUTH_EMAIL_FROM: "first@example.test, second@example.test" },
     { AUTH_EMAIL_FROM: "auth@example.test\r\nBcc: second@example.test" },
   ])("rejects unsafe auth or SMTP settings %#", (settings) => {
+    expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
+  });
+
+  test("accepts an optional or empty Sentry DSN and a named environment", () => {
+    const dsn = "https://0123456789abcdef@o1.ingest.sentry.example/42";
+    expect(
+      Env.assert({
+        ...required,
+        SENTRY_DSN_API: dsn,
+        SENTRY_ENVIRONMENT: "production",
+      }),
+    ).toMatchObject({ SENTRY_DSN_API: dsn, SENTRY_ENVIRONMENT: "production" });
+    expect(Env.assert({ ...required, SENTRY_DSN_API: "" })).toMatchObject({
+      SENTRY_DSN_API: "",
+    });
+  });
+
+  test.each([
+    { SENTRY_DSN_API: "not a url" },
+    { SENTRY_DSN_API: "http://0123456789abcdef@o1.ingest.sentry.example/42" },
+    { SENTRY_DSN_API: "https://o1.ingest.sentry.example/42" },
+    { SENTRY_DSN_API: "https://public-key@o1.ingest.sentry.example/42" },
+    {
+      SENTRY_DSN_API:
+        "https://0123456789abcdef:secret@o1.ingest.sentry.example/42",
+    },
+    { SENTRY_DSN_API: "https://0123456789abcdef@o1.ingest.sentry.example/" },
+    { SENTRY_ENVIRONMENT: "" },
+    { SENTRY_ENVIRONMENT: "None" },
+    { SENTRY_ENVIRONMENT: "staging/eu" },
+    { SENTRY_ENVIRONMENT: "two words" },
+    { SENTRY_ENVIRONMENT: "x".repeat(65) },
+  ])("rejects invalid Sentry setting %#", (settings) => {
     expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
   });
 

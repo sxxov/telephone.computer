@@ -20,6 +20,7 @@ import { Env } from "./env";
 import {
   CONTROL_RUNTIME_POLICY,
   FLEET_MIGRATION_POLICY,
+  SENTRY_FLUSH_TIMEOUT_MS,
   SMTP_CONNECTION_TIMEOUT_MS,
   SMTP_DNS_TIMEOUT_MS,
   SMTP_GREETING_TIMEOUT_MS,
@@ -31,12 +32,15 @@ import {
 import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
 import { startJobTicks } from "./schedulers/ticks";
+import { loadSentry, type SentryReporter } from "./sentry";
 import { startServers } from "./server";
 
 const logger = createLogger({ service: "api" });
+let sentry: SentryReporter | undefined;
 
 try {
   const env = loadEnv(Env);
+  sentry = await loadSentry(env, undefined);
   let providerFactory: (control: ControlDb) => Promise<TenantDbProvider>;
   let provisioning: TenantProvisioning;
   if (env.TENANT_DB_PROVIDER === "file") {
@@ -104,17 +108,22 @@ try {
     },
     FLEET_MIGRATION_POLICY,
     UPLOAD_LOCK_TTL_MS,
+    sentry,
   );
   process.once("SIGTERM", () => {
-    void runtime.shutdown().then(
-      () => process.exit(0),
-      (error: unknown) => {
-        logger.error("api.shutdown_failed", errorFields(error));
-        process.exit(1);
-      },
-    );
+    void runtime
+      .shutdown()
+      .finally(() => sentry?.close(SENTRY_FLUSH_TIMEOUT_MS))
+      .then(
+        () => process.exit(0),
+        (error: unknown) => {
+          logger.error("api.shutdown_failed", errorFields(error));
+          process.exit(1);
+        },
+      );
   });
 } catch (error) {
   logger.error("api.startup_failed", errorFields(error));
   process.exitCode = 1;
+  await sentry?.close(SENTRY_FLUSH_TIMEOUT_MS);
 }

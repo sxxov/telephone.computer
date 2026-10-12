@@ -32,6 +32,7 @@ import {
   type TenantProvisioning,
 } from "./jobs/provision-tenant";
 import type { MailSender } from "./mail/smtp";
+import type { SentryReporter } from "./sentry";
 import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
 import { createDevicesRoutes } from "./routes/devices";
 import { createGroupsRoutes } from "./routes/groups";
@@ -97,6 +98,7 @@ function createAuthenticatedApp(
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
+  sentry: r<SentryReporter> | undefined,
 ) {
   const auth = createControlAuth(
     db,
@@ -120,6 +122,7 @@ function createAuthenticatedApp(
     env,
     logger,
     registry,
+    ...(sentry === undefined ? {} : { sentry }),
     readinessChecks: [
       {
         name: "control_db",
@@ -267,6 +270,7 @@ export async function startApi(
   range: r<{ oldestSchema: number; readerVersion: number }>,
   fleetPolicy: r<FleetMigrationPolicy>,
   uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
+  sentry?: r<SentryReporter>,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -301,6 +305,7 @@ export async function startApi(
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
       },
       uploadLockTtlMs,
+      sentry,
     );
     const servers = listen(app, env);
     return new ApiRuntime(db, running.stop, servers.shutdown);

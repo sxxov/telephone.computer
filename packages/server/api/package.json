@@ -9,6 +9,7 @@
     "./auth/auth": "./src/auth/auth.ts",
     "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
     "./mail/smtp": "./src/mail/smtp.ts",
+    "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts",
     "./schedulers/*": "./src/schedulers/*.ts"
   },
@@ -17,6 +18,8 @@
     "@better-auth/expo": "1.7.6",
     "@better-auth/kysely-adapter": "1.7.6",
     "@common/contracts": "workspace:*",
+    "@sentry/bun": "11.6.0",
+    "@sentry/hono": "11.6.0",
     "@server/common": "workspace:*",
     "arktype": "2.2.5",
     "better-auth": "1.7.6",

@@ -1,7 +1,11 @@
 import { type } from "arktype";
 import { JOB_URL_MAX_LENGTH } from "@server/common/jobs/limits";
 import addressparser from "nodemailer/lib/addressparser";
-import { AUTH_SECRET_MIN_LENGTH, BODY_LIMIT_BYTES } from "./limits";
+import {
+  AUTH_SECRET_MIN_LENGTH,
+  BODY_LIMIT_BYTES,
+  SENTRY_ENVIRONMENT_MAX_LENGTH,
+} from "./limits";
 
 export const AppVersion = type("string").narrow(
   (value: string) =>
@@ -34,6 +38,21 @@ const HTTPSOrigin = type("string.url")
     );
   });
 const SMTPPort = Port.narrow((value) => value > 0);
+// An empty DSN leaves Sentry off, as .env.example documents.
+const SentryDsn = type("''").or(
+  type("string.url").narrow((value) => {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      /^\w+$/.test(url.username) &&
+      url.password === "" &&
+      /\/\d+$/.test(url.pathname)
+    );
+  }),
+);
+const SentryEnvironment = type("string > 0")
+  .atMostLength(SENTRY_ENVIRONMENT_MAX_LENGTH)
+  .narrow((value) => !/[\s/]/.test(value) && value !== "None");
 
 export const Env = type(
   {
@@ -58,6 +77,8 @@ export const Env = type(
     "TURSO_ORGANIZATION?": "string",
     "TURSO_GROUP?": "string",
     "TURSO_GROUP_API_TOKEN?": "string",
+    "SENTRY_DSN_API?": SentryDsn,
+    SENTRY_ENVIRONMENT: SentryEnvironment.default("development"),
   },
   "&",
   type({

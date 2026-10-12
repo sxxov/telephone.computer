@@ -12,6 +12,11 @@ export const TURSO_PLATFORM_POLICY = {
 // Turso database names fit the provider's documented 64-character name limit.
 export const TURSO_NAME_MAX_LENGTH = 64;
 
+// Sentry rejects environment names longer than 64 characters.
+export const SENTRY_ENVIRONMENT_MAX_LENGTH = 64;
+// Bound flushing queued error reports at shutdown so the process still exits promptly.
+export const SENTRY_FLUSH_TIMEOUT_MS = 2000;
+
 // Readiness must return promptly even when a dependency ignores cancellation.
 export const READINESS_TIMEOUT_MS = 1000;
 

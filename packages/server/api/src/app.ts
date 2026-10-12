@@ -10,6 +10,7 @@ import { accessLog } from "./middleware/access-log";
 import { appVersion } from "./middleware/app-version";
 import { requestId } from "./middleware/request-id";
 import { createHealthRoutes } from "./routes/health";
+import type { SentryReporter } from "./sentry";
 
 export type ApiEnvironment = {
   Variables: {
@@ -28,13 +29,19 @@ export type AppOptions = {
     run(signal: AbortSignal): Promise<void>;
   }[];
   readinessTimeoutMs?: number;
+  sentry?: SentryReporter;
 };
 
 export function createApp(options: r<AppOptions>) {
   const publicApp = new Hono<ApiEnvironment>();
   const privateApp = new Hono<ApiEnvironment>();
+  // One client and one capture middleware serve both listeners.
+  const report = options.sentry?.middleware(publicApp);
+  if (report !== undefined)
+    options.logger.info("api.error_reporting", { kind: "sentry" });
   const access = accessLog(options);
   for (const app of [publicApp, privateApp]) {
+    if (report !== undefined) app.use(report);
     app.use("*", requestId());
     app.use("*", access);
     app.use(
