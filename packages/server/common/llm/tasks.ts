@@ -1,0 +1,208 @@
+import { type } from "arktype";
+import type { AudioModel, TokenModel } from "./costs";
+import {
+  EXTRACT_WINDOW_SCHEMA,
+  parseExtractWindow,
+  type ExtractWindowOutput,
+} from "./extract-window";
+import type { PromptId } from "./prompts";
+import type { ImageInput } from "./vision";
+
+// The reasoning model for every text task (C81).
+const REASONING_MODEL = "gpt-6-luna";
+/**
+ * @public
+ * 512 dimensions cut the P3-01 vector index to a third of the 1,536 default; text-embedding-3 shortens natively. Remove this tag when the P3-01 memory_vectors migration imports it.
+ */
+export const EMBEDDING_DIMS = 512;
+
+export type StructuredTaskId = PromptId;
+export type TaskId = StructuredTaskId | "embed" | "transcribe";
+type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+export type JsonObject = { readonly [key: string]: JsonValue };
+
+export interface TaskInputs {
+  // The window evidence the memory module assembles (P2-05).
+  extract_window: JsonObject;
+  classify_replyability: {
+    target: string;
+    precedingMessages: readonly string[];
+  };
+  generate_suggestion: {
+    replyLanguage: string;
+    target: string;
+    observedReplies: readonly string[];
+    memories: readonly string[];
+  };
+  refine_suggestion: {
+    replyLanguage: string;
+    target: string;
+    draft: string;
+    instruction: string;
+    memories: readonly string[];
+  };
+  describe_media: ImageInput;
+}
+
+export interface TaskOutputs {
+  extract_window: ExtractWindowOutput;
+  classify_replyability: { replyable: boolean };
+  generate_suggestion: { text: string };
+  refine_suggestion: { text: string };
+  describe_media: { text: string };
+}
+
+export type StructuredTask<K extends StructuredTaskId> = {
+  model: TokenModel;
+  effort: ReasoningEffort;
+  maxOutputTokens: number;
+  timeoutMs: number;
+  maxRequestBytes: number;
+  schemaName: string;
+  schema: JsonObject;
+  parse: (text: string, decoded: unknown) => TaskOutputs[K] | undefined;
+};
+
+// Ported from the legacy single-text outputs; longer text is malformed, not a reply.
+const MAX_TEXT_LENGTH = 4_000;
+const TextOutput = type({ "+": "reject", text: "string" });
+const TEXT_SCHEMA = {
+  type: "object",
+  properties: { text: { type: "string" } },
+  required: ["text"],
+  additionalProperties: false,
+} as const;
+
+function parseText(
+  _text: string,
+  decoded: unknown,
+): { text: string } | undefined {
+  const parsed = TextOutput(decoded);
+  if (parsed instanceof type.errors) return undefined;
+  const text = parsed.text.trim();
+  return text.length === 0 || text.length > MAX_TEXT_LENGTH
+    ? undefined
+    : { text };
+}
+
+const Replyability = type({ "+": "reject", replyable: "boolean" });
+
+export const STRUCTURED_TASKS: {
+  readonly [K in StructuredTaskId]: StructuredTask<K>;
+} = {
+  extract_window: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // Room for one memory with up to 32 calendar entries plus low-effort reasoning.
+    maxOutputTokens: 8_192,
+    // Legacy extraction deadline; a slower call fails the window as retryable.
+    timeoutMs: 20_000,
+    // A window's evidence and prior memories; the worker splits larger windows.
+    maxRequestBytes: 512 * 1024,
+    schemaName: "memory_extraction_v2",
+    schema: EXTRACT_WINDOW_SCHEMA,
+    parse: parseExtractWindow,
+  },
+  classify_replyability: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // A boolean plus low-effort reasoning.
+    maxOutputTokens: 256,
+    // Legacy replyability deadline.
+    timeoutMs: 20_000,
+    // One target and up to 8 preceding messages (legacy bound).
+    maxRequestBytes: 16 * 1024,
+    schemaName: "replyability_v1",
+    schema: {
+      type: "object",
+      properties: { replyable: { type: "boolean" } },
+      required: ["replyable"],
+      additionalProperties: false,
+    },
+    parse: (_text: string, decoded: unknown) => {
+      const parsed = Replyability(decoded);
+      return parsed instanceof type.errors
+        ? undefined
+        : { replyable: parsed.replyable };
+    },
+  },
+  generate_suggestion: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // One concise reply plus low-effort reasoning.
+    maxOutputTokens: 1_024,
+    // Legacy suggestion deadline.
+    timeoutMs: 20_000,
+    // Legacy suggestion context bound; the suggest module trims context to fit.
+    maxRequestBytes: 16 * 1024,
+    schemaName: "reply_suggestion_v1",
+    schema: TEXT_SCHEMA,
+    parse: parseText,
+  },
+  refine_suggestion: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // One revised draft plus low-effort reasoning.
+    maxOutputTokens: 1_024,
+    // Same interactive deadline as a suggestion.
+    timeoutMs: 20_000,
+    // Same context bound as a suggestion, plus the draft and instruction.
+    maxRequestBytes: 16 * 1024,
+    schemaName: "refined_draft_v1",
+    schema: TEXT_SCHEMA,
+    parse: parseText,
+  },
+  describe_media: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // Printed text of one image.
+    maxOutputTokens: 1_024,
+    // Legacy vision deadline.
+    timeoutMs: 20_000,
+    // A base64 image up to IMAGE_MAX_BYTES plus the prompt.
+    maxRequestBytes: 17 * 1024 * 1024,
+    schemaName: "media_text_v1",
+    schema: TEXT_SCHEMA,
+    parse: parseText,
+  },
+};
+
+export const EMBED_TASK = {
+  model: "text-embedding-3-small",
+  dimensions: EMBEDDING_DIMS,
+  // P3-01 embeds pages of 100 memories; 128 leaves headroom and bounds the response.
+  maxInputs: 128,
+  // CJK text runs about one token per 3 bytes, so 16 KiB stays under the 8,192-token input cap.
+  maxInputBytes: 16 * 1024,
+  // Legacy embedding deadline.
+  timeoutMs: 20_000,
+} as const satisfies {
+  model: TokenModel;
+  dimensions: number;
+  maxInputs: number;
+  maxInputBytes: number;
+  timeoutMs: number;
+};
+
+export const TRANSCRIBE_TASK = {
+  model: "gpt-transcribe",
+  // The provider accepts files up to 25 MB.
+  maxAudioBytes: 25 * 1000 * 1000,
+  // A 25 MB voice note runs for minutes; the legacy 20 s deadline covered 5 s clips.
+  timeoutMs: 120_000,
+  // About an hour of speech; a longer transcript is malformed.
+  maxTextLength: 64_000,
+} as const satisfies {
+  model: AudioModel;
+  maxAudioBytes: number;
+  timeoutMs: number;
+  maxTextLength: number;
+};
