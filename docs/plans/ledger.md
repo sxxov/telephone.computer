@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-03 done — 2026-10-13
+
+- **Change:** `e99138b`: `POST /v2/chats/{chatKey}/windows` (lock holder only; funding group = oldest entitled assignment, else `not_entitled`; idempotent on tenant, chat and digest), lock and requesting-device checks on tickets and again at upgrade, `GET /v2/jobs/{id}/stream` through a `JobRouter` (`fly-replay` or the local proxy), 503 `queued {position}`/`worker_starting` with `Retry-After` (1 s, plus 5 s per full pool ahead, at most 60 s). The local registry is built in WAL mode privately and renamed into place (fresh-registry race: 6/6 failing runs before, 20/20 passing after).
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 77 covering files (`tests/server/api`, `control-db`, `ingest-worker`, `common/contracts`) run one by one on the rebased tree: 487 pass, 0 failing. A 150-message window relayed through the API's local router in 16–66 ms.
+- **Decisions:** log event `stream.routed` (the logger rejects `job_stream`); a cookie or query string on the stream upgrade is refused 400 (M3 must keep cookies off the socket); a duplicate enqueue under a newer lock generation moves the job to it; window and stream routes exist only when `WORKER_MACHINES` is set.
+
 ## Cancelled WhatsApp login can no longer record lineage (orchestrator) — 2026-10-13
 
 - **Defect:** `RecordFirstWhatsAppLineage`'s commit checked only the transaction's derived context, and `context.cancel` closes the attempt context first, so a commit could land after a cancel was already visible. `7efaa22` checks the attempt context immediately before `Commit` (plan 027 allows a commit that began before the cancel). The test now waits for the cancel; a test-only barrier fixes a `PostStart` fixture race (one SIGBUS seen); the `go vet` copied lock is gone.
