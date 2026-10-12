@@ -172,7 +172,8 @@ test("guard test tiers require real value imports for live tests", async () => {
   );
 });
 
-test("guard package imports require declarations and leftward module layers", async () => {
+// Each test builds at most a few git repositories, so none depends on the host being idle.
+test("guard package imports accept declared leftward layers", async () => {
   await repository(
     {
       "packages/server/common/package.json": JSON.stringify({
@@ -187,87 +188,6 @@ test("guard package imports require declarations and leftward module layers", as
   );
   await repository(
     {
-      "packages/server/common/package.json": "{}",
-      "packages/server/common/platform/index.ts":
-        "import '@common/contracts/primitives';",
-    },
-    (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
-  );
-  for (const [owner, source, dependency, imported] of [
-    [
-      "packages/common/contracts",
-      "index.ts",
-      "@server/common",
-      "@server/common/platform/errors",
-    ],
-    [
-      "packages/server/common",
-      "control-db/index.ts",
-      undefined,
-      "@server/common/tenant-db/client",
-    ],
-    [
-      "packages/server/common",
-      "tenant-db/index.ts",
-      undefined,
-      "@server/common/control-db/client",
-    ],
-    [
-      "packages/server/common",
-      "platform/index.ts",
-      undefined,
-      "@server/common/jobs/lifecycle",
-    ],
-    [
-      "packages/server/common",
-      "platform/index.ts",
-      undefined,
-      "../jobs/lifecycle.js",
-    ],
-    [
-      "packages/server/common",
-      "jobs/index.ts",
-      undefined,
-      "../platform/errors.js",
-    ],
-    [
-      "packages/server/notification-relay",
-      "src/index.ts",
-      "@server/common",
-      "@server/common/jobs/lifecycle",
-    ],
-    [
-      "packages/client/messenger",
-      "src/index.ts",
-      "@server/common",
-      "@server/common/platform/errors",
-    ],
-    [
-      "packages/server/api",
-      "src/index.ts",
-      "@server/ingest-worker",
-      "@server/ingest-worker/app",
-    ],
-    [
-      "packages/server/common",
-      "platform/index.ts",
-      "@server/api",
-      "@server/api/app",
-    ],
-  ]) {
-    await repository(
-      {
-        [`${owner}/package.json`]: JSON.stringify({
-          dependencies: dependency ? { [dependency]: "workspace:*" } : {},
-        }),
-        [`${owner}/${source}`]: `import '${imported}';`,
-      },
-      (_root, input) =>
-        expect(checkPackageBoundaries(input).length).toBeGreaterThan(0),
-    );
-  }
-  await repository(
-    {
       "packages/server/notification-relay/package.json": JSON.stringify({
         dependencies: {
           "@common/contracts": "workspace:*",
@@ -278,6 +198,17 @@ test("guard package imports require declarations and leftward module layers", as
         "import '@common/contracts/primitives'; import '@server/common/platform/errors';",
     },
     (_root, input) => expect(checkPackageBoundaries(input)).toEqual([]),
+  );
+});
+
+test("guard package imports reject undeclared, legacy, malformed and bare imports", async () => {
+  await repository(
+    {
+      "packages/server/common/package.json": "{}",
+      "packages/server/common/platform/index.ts":
+        "import '@common/contracts/primitives';",
+    },
+    (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
   await repository(
     {
@@ -298,6 +229,83 @@ test("guard package imports require declarations and leftward module layers", as
     (_root, input) => expect(checkPackageBoundaries(input)).toHaveLength(1),
   );
 });
+
+test.each([
+  [
+    "packages/common/contracts",
+    "index.ts",
+    "@server/common",
+    "@server/common/platform/errors",
+  ],
+  [
+    "packages/server/common",
+    "control-db/index.ts",
+    undefined,
+    "@server/common/tenant-db/client",
+  ],
+  [
+    "packages/server/common",
+    "tenant-db/index.ts",
+    undefined,
+    "@server/common/control-db/client",
+  ],
+  [
+    "packages/server/common",
+    "platform/index.ts",
+    undefined,
+    "@server/common/jobs/lifecycle",
+  ],
+  [
+    "packages/server/common",
+    "platform/index.ts",
+    undefined,
+    "../jobs/lifecycle.js",
+  ],
+  [
+    "packages/server/common",
+    "jobs/index.ts",
+    undefined,
+    "../platform/errors.js",
+  ],
+  [
+    "packages/server/notification-relay",
+    "src/index.ts",
+    "@server/common",
+    "@server/common/jobs/lifecycle",
+  ],
+  [
+    "packages/client/messenger",
+    "src/index.ts",
+    "@server/common",
+    "@server/common/platform/errors",
+  ],
+  [
+    "packages/server/api",
+    "src/index.ts",
+    "@server/ingest-worker",
+    "@server/ingest-worker/app",
+  ],
+  [
+    "packages/server/common",
+    "platform/index.ts",
+    "@server/api",
+    "@server/api/app",
+  ],
+] as const)(
+  "guard package imports reject %s importing %s",
+  async (owner, source, dependency, imported) => {
+    await repository(
+      {
+        [`${owner}/package.json`]: JSON.stringify({
+          dependencies: dependency ? { [dependency]: "workspace:*" } : {},
+        }),
+        [`${owner}/${source}`]: `import '${imported}';`,
+      },
+      (_root, input) =>
+        expect(checkPackageBoundaries(input).length).toBeGreaterThan(0),
+    );
+  },
+);
 
 test("guard banned raw text respects exact case, scopes and named budget exception", async () => {
   // split so the guard does not match itself
