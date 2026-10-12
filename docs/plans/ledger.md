@@ -1,5 +1,10 @@
 # Planning ledger
 
+## Cancelled WhatsApp login can no longer record lineage (orchestrator) — 2026-10-13
+
+- **Defect:** `RecordFirstWhatsAppLineage`'s commit checked only the transaction's derived context, and `context.cancel` closes the attempt context first, so a commit could land after a cancel was already visible. `7efaa22` checks the attempt context immediately before `Commit` (plan 027 allows a commit that began before the cancel). The test now waits for the cancel; a test-only barrier fixes a `PostStart` fixture race (one SIGBUS seen); the `go vet` copied lock is gone.
+- **Evidence:** cancelled-complete test 96/100 failures at `-cpu 1` before, 0/500 after; the 9 lineage tests 36,000/36,000 under 8-way load; `-race` 0 races; gate (C116) `go vet` and `go test ./mobile ./localmatrix` pass on the rebased tree.
+
 ## P1-10 done; P1-09 and P1-13 live runs recorded — 2026-10-13
 
 - **P1-10 baseline (paid, C92/C117):** run `20261012T171537Z`, 90 cases, 180 calls, US$0.019381: schema 1, options 1, injection 1, judge best 0.989, mean 0.955, cost 111 micros per case; **judge distinctness 0.247 fails its 0.5 floor**. The baseline is committed as measured, the floor stays, and new card P1-17 fixes the prompt before P3-04 needs the thresholds.
