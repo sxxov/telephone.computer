@@ -33,3 +33,11 @@ export const MAX_CONTEXT_CALL_BYTES = 16 * 1024;
 export const MAX_CONTEXT_RESULT_BYTES = 80 * 1024;
 // A device answers a context call within five seconds, or the model is told the call timed out.
 export const MAX_CONTEXT_CALL_MS = 5000;
+
+// Better Auth's default password bounds, which the API keeps (P1-03).
+export const AUTH_PASSWORD_MIN_LENGTH = 8;
+export const AUTH_PASSWORD_MAX_LENGTH = 128;
+// A sign-up display name fits on one line, like a group name.
+export const AUTH_NAME_MAX_LENGTH = 120;
+// Callback and reset links name an app route, far below this bound.
+export const AUTH_LINK_MAX_LENGTH = 2048;

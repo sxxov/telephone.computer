@@ -1,6 +1,7 @@
+import { withSentry } from "@sentry/react-native/expo.js";
 import type { ExpoConfig } from "expo/config";
 
-export default {
+const config = {
   name: "telephone.computer",
   slug: "telephone-computer",
   version: "0.1.0",
@@ -13,6 +14,7 @@ export default {
   },
   android: { package: "computer.telephone.messenger" },
   plugins: [
+    "expo-router",
     [
       "expo-build-properties",
       {
@@ -24,5 +26,11 @@ export default {
         },
       },
     ],
+    // Keeps Sentry's source map and debug symbol upload off (C111).
+    "./plugins/sentry-upload-off.cjs",
   ],
 } satisfies ExpoConfig;
+
+// Sentry's config plugin (manual Expo guide, step 2). Without org and project
+// it falls back to SENTRY_ORG and SENTRY_PROJECT, which only an upload needs.
+export default withSentry(config);

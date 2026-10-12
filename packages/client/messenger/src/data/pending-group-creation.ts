@@ -4,34 +4,19 @@ import {
 } from "@common/contracts/control";
 import { OpaqueId } from "@common/contracts/source";
 import * as Crypto from "expo-crypto";
-import * as SQLite from "expo-sqlite";
+import { localDatabase } from "../db/local";
+import type { SqliteConnection } from "../db/sqlite";
 
 export class PendingGroupCreation {
-  #db: SQLite.SQLiteDatabase;
+  readonly #db: SqliteConnection;
 
-  private constructor(db: wr<SQLite.SQLiteDatabase>) {
+  constructor(db: SqliteConnection) {
     this.#db = db;
   }
 
+  /** Uses the app's local database. */
   static async open(): Promise<PendingGroupCreation> {
-    const db = await SQLite.openDatabaseAsync("telephone-local.db");
-    try {
-      await db.execAsync(`CREATE TABLE IF NOT EXISTS pending_group_creation (
-        control_origin TEXT NOT NULL,
-        owner_id TEXT NOT NULL,
-        operation_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        PRIMARY KEY (control_origin, owner_id),
-        CHECK (length(control_origin) > 0),
-        CHECK (length(owner_id) > 0),
-        CHECK (length(operation_id) > 0),
-        CHECK (length(name) BETWEEN 1 AND 120)
-      )`);
-      return new PendingGroupCreation(db);
-    } catch (error) {
-      await db.closeAsync();
-      throw error;
-    }
+    return new PendingGroupCreation(await localDatabase());
   }
 
   async read(
@@ -93,9 +78,5 @@ export class PendingGroupCreation {
       OpaqueId.assert(ownerId),
       OpaqueId.assert(operationId),
     );
-  }
-
-  async close(): Promise<void> {
-    await this.#db.closeAsync();
   }
 }

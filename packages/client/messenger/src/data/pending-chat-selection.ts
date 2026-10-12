@@ -4,36 +4,19 @@ import {
 } from "@common/contracts/control";
 import { OpaqueId } from "@common/contracts/source";
 import * as Crypto from "expo-crypto";
-import * as SQLite from "expo-sqlite";
+import { localDatabase } from "../db/local";
+import type { SqliteConnection } from "../db/sqlite";
 
 export class PendingChatSelection {
-  #db: SQLite.SQLiteDatabase;
+  readonly #db: SqliteConnection;
 
-  private constructor(db: wr<SQLite.SQLiteDatabase>) {
+  constructor(db: SqliteConnection) {
     this.#db = db;
   }
 
+  /** Uses the app's local database. */
   static async open(): Promise<PendingChatSelection> {
-    const db = await SQLite.openDatabaseAsync("telephone-local.db");
-    try {
-      await db.execAsync(`CREATE TABLE IF NOT EXISTS pending_chat_selection (
-        control_origin TEXT NOT NULL,
-        owner_id TEXT NOT NULL,
-        group_id TEXT NOT NULL,
-        operation_id TEXT NOT NULL,
-        payload TEXT NOT NULL,
-        PRIMARY KEY (control_origin, owner_id, group_id),
-        CHECK (length(control_origin) > 0),
-        CHECK (length(owner_id) > 0),
-        CHECK (length(group_id) > 0),
-        CHECK (length(operation_id) > 0),
-        CHECK (length(payload) BETWEEN 1 AND 1048576)
-      )`);
-      return new PendingChatSelection(db);
-    } catch (error) {
-      await db.closeAsync();
-      throw error;
-    }
+    return new PendingChatSelection(await localDatabase());
   }
 
   async read(
@@ -96,9 +79,5 @@ export class PendingChatSelection {
       OpaqueId.assert(groupId),
       OpaqueId.assert(operationId),
     );
-  }
-
-  async close(): Promise<void> {
-    await this.#db.closeAsync();
   }
 }

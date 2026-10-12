@@ -37,8 +37,28 @@ import {
   LookupIngestTerminal,
   LookupIngestTerminalResult,
 } from "@common/contracts/observed-work";
+import { parseResponse } from "@common/contracts/parse-response";
+import { ArkErrors, type Type } from "arktype";
 import { fetch as streamFetch } from "expo/fetch";
 import { canonicalChatKey, OpaqueId } from "@common/contracts/source";
+
+function isUnsupported(value: unknown): value is { kind: "unsupported" } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    value.kind === "unsupported"
+  );
+}
+
+// Reads a control response leniently (AP-11, target §8): added fields pass,
+// while an unknown kind or an invalid body is not a result this client handles.
+function readResponse<S extends Type>(schema: S, payload: unknown): S["infer"] {
+  const parsed = parseResponse(schema, payload);
+  if (parsed instanceof ArkErrors || isUnsupported(parsed))
+    throw new Error("Control response unsupported", { cause: parsed });
+  return parsed;
+}
 
 export interface CookieClient {
   getCookie(): Promise<string>;
@@ -166,7 +186,7 @@ export async function lookupIngestTerminal(
     signal,
     isCurrent,
   );
-  const result = LookupIngestTerminalResult.assert(response.payload);
+  const result = readResponse(LookupIngestTerminalResult, response.payload);
   if (
     (response.status !== 200 && response.status !== 403) ||
     (result.kind !== "committed" &&
@@ -193,7 +213,7 @@ export async function readCommonSuggestion(
     signal,
     isCurrent,
   );
-  const result = ReadCommonSuggestionResult.assert(response.payload);
+  const result = readResponse(ReadCommonSuggestionResult, response.payload);
   if (
     (response.status !== 200 && response.status !== 403) ||
     result.request.groupId !== frozen.groupId ||
@@ -223,10 +243,13 @@ export async function claimAdmittedUploadContinuation(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401) {
-    ControlWriteError.assert(response.payload);
+    readResponse(ControlWriteError, response.payload);
     throw new Error("Account session changed");
   }
-  const result = ClaimAdmittedContinuationResult.assert(response.payload);
+  const result = readResponse(
+    ClaimAdmittedContinuationResult,
+    response.payload,
+  );
   if (
     (result.kind === "claimed"
       ? response.status !== 200
@@ -263,10 +286,10 @@ export async function reservePaidChatUpload(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401) {
-    ControlWriteError.assert(response.payload);
+    readResponse(ControlWriteError, response.payload);
     throw new Error("Account session changed");
   }
-  const result = ReserveIngestResult.assert(response.payload);
+  const result = readResponse(ReserveIngestResult, response.payload);
   const status =
     result.kind === "reserved"
       ? 200
@@ -301,10 +324,10 @@ export async function issuePaidChatUploadTicket(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401) {
-    ControlWriteError.assert(response.payload);
+    readResponse(ControlWriteError, response.payload);
     throw new Error("Account session changed");
   }
-  const result = IssueIngestTicketResult.assert(response.payload);
+  const result = readResponse(IssueIngestTicketResult, response.payload);
   const status =
     result.kind === "ticket"
       ? 200
@@ -337,10 +360,10 @@ export async function issueOwnerContextTicket(
   if (signal.aborted || !isCurrent())
     throw new Error("Context request cancelled");
   if (response.status === 401) {
-    ControlWriteError.assert(response.payload);
+    readResponse(ControlWriteError, response.payload);
     throw new Error("Account session changed");
   }
-  const result = IssueContextTicketResult.assert(response.payload);
+  const result = readResponse(IssueContextTicketResult, response.payload);
   const status =
     result.kind === "ticket"
       ? 200
@@ -373,10 +396,11 @@ export async function checkOwnerContextCall(
   if (signal.aborted || !isCurrent())
     throw new Error("Context request cancelled");
   if (response.status === 401) {
-    ControlWriteError.assert(response.payload);
+    readResponse(ControlWriteError, response.payload);
     throw new Error("Account session changed");
   }
-  const result = ContextCallAuthorization.or(IngestDenial).assert(
+  const result = readResponse(
+    ContextCallAuthorization.or(IngestDenial),
     response.payload,
   );
   if (
@@ -429,12 +453,12 @@ export async function registerIngestSourceLink(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401 || response.status === 400) {
-    const error = ControlWriteError.assert(payload);
+    const error = readResponse(ControlWriteError, payload);
     if (response.status === 401 && error.error === "unauthorized")
       return { kind: "unauthorized" };
     throw new Error("Control rejected source link request");
   }
-  const result = RegisterIngestSourceLinkResult.assert(payload);
+  const result = readResponse(RegisterIngestSourceLinkResult, payload);
   if (response.status === 200 && result.kind === "registered") {
     if (
       result.ownerId !== actor ||
@@ -497,12 +521,12 @@ export async function registerIngestDevice(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401 || response.status === 400) {
-    const error = ControlWriteError.assert(payload);
+    const error = readResponse(ControlWriteError, payload);
     if (response.status === 401 && error.error === "unauthorized")
       return { kind: "unauthorized" };
     throw new Error("Control rejected device registration request");
   }
-  const result = RegisterIngestDeviceResult.assert(payload);
+  const result = readResponse(RegisterIngestDeviceResult, payload);
   if (
     (response.status === 200 && result.kind === "registered") ||
     (response.status === 409 && result.kind === "registration_conflict")
@@ -544,7 +568,8 @@ export async function readControlMe(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401) {
-    ControlReadError.assert(
+    readResponse(
+      ControlReadError,
       await readControlBody(response, 8192, signal, isCurrent),
     );
     if (signal.aborted || !isCurrent())
@@ -555,7 +580,7 @@ export async function readControlMe(
   const payload = await readControlBody(response, 8192, signal, isCurrent);
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
-  return ControlMe.assert(payload);
+  return readResponse(ControlMe, payload);
 }
 
 export async function readPaidGroups(
@@ -574,11 +599,11 @@ export async function readPaidGroups(
     () => !signal.aborted,
   );
   if (response.status === 401) {
-    ControlReadError.assert(await response.json());
+    readResponse(ControlReadError, await response.json());
     return null;
   }
   if (!response.ok) throw new Error("Control group request failed");
-  return PaidGroupPage.assert(await response.json());
+  return readResponse(PaidGroupPage, await response.json());
 }
 
 export async function createPaidGroup(
@@ -602,14 +627,14 @@ export async function createPaidGroup(
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (response.status === 401 || response.status === 400) {
-    const error = ControlWriteError.assert(await response.json());
+    const error = readResponse(ControlWriteError, await response.json());
     if (error.error === "unauthorized" && response.status === 401) return null;
     throw new Error("Control rejected group creation request");
   }
   if (![200, 201, 403, 409].includes(response.status)) {
     throw new Error("Control group creation failed");
   }
-  const result = CreatePaidGroupResult.assert(await response.json());
+  const result = readResponse(CreatePaidGroupResult, await response.json());
   if (
     (response.status === 201 && result.kind !== "created") ||
     (response.status === 200 && result.kind !== "existing") ||
@@ -673,7 +698,7 @@ export async function readChatSelectionPage(
     isCurrent,
   );
   if (response.status === 200) {
-    const page = ChatSelectionPage.assert(await response.json());
+    const page = readResponse(ChatSelectionPage, await response.json());
     if (signal.aborted || !isCurrent())
       throw new Error("Control request cancelled");
     for (const item of page.items) {
@@ -696,7 +721,7 @@ export async function readChatSelectionPage(
       page,
     };
   }
-  const error = ChatSelectionReadError.assert(await response.json());
+  const error = readResponse(ChatSelectionReadError, await response.json());
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (
@@ -729,7 +754,7 @@ export async function registerChatBindings(
     JSON.stringify(input),
   );
   if (response.status === 401) {
-    const error = ChatSelectionReadError.assert(await response.json());
+    const error = readResponse(ChatSelectionReadError, await response.json());
     if (signal.aborted || !isCurrent())
       throw new Error("Control request cancelled");
     if (error.error === "unauthorized") return { kind: "unauthorized" };
@@ -738,7 +763,10 @@ export async function registerChatBindings(
   if (response.status !== 200 && response.status !== 403) {
     throw new Error("Control chat registration failed");
   }
-  const result = RegisterChatBindingsResult.assert(await response.json());
+  const result = readResponse(
+    RegisterChatBindingsResult,
+    await response.json(),
+  );
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
   if (
@@ -771,7 +799,7 @@ export async function changeChatSelection(
     JSON.stringify(input),
   );
   if (response.status === 401) {
-    const error = ChatSelectionReadError.assert(await response.json());
+    const error = readResponse(ChatSelectionReadError, await response.json());
     if (signal.aborted || !isCurrent())
       throw new Error("Control request cancelled");
     if (error.error === "unauthorized") return { kind: "unauthorized" };
@@ -780,8 +808,8 @@ export async function changeChatSelection(
   const payload: unknown = await response.json();
   if (signal.aborted || !isCurrent())
     throw new Error("Control request cancelled");
-  if (ChangeChatSelectionResult.allows(payload)) {
-    const result = ChangeChatSelectionResult.assert(payload);
+  const result = parseResponse(ChangeChatSelectionResult, payload);
+  if (!(result instanceof ArkErrors) && !isUnsupported(result)) {
     if (
       (response.status === 200 &&
         (result.kind === "changed" || result.kind === "existing")) ||
@@ -795,7 +823,7 @@ export async function changeChatSelection(
       return result;
     }
   } else {
-    ChatSelectionReadError.assert(payload);
+    readResponse(ChatSelectionReadError, payload);
   }
   throw new Error("Control selection response mismatch");
 }

@@ -1,0 +1,143 @@
+import type { SqliteConnection, SqliteDriver } from "./sqlite";
+
+/** The file the app kept these tables in before the versioned database. */
+const LEGACY_DB_FILE = "telephone-local.db";
+
+/**
+ * One schema step. `commit` runs its work in a single transaction that also
+ * records the step's version, so a step is applied entirely or not at all.
+ */
+export type Migration = (
+  db: SqliteConnection,
+  driver: SqliteDriver,
+  commit: (work: () => Promise<void>) => Promise<void>,
+) => Promise<void>;
+
+type AdoptedTable = { name: string; create: string; copy: string };
+
+// Each table keeps the definition its module created in the legacy file.
+const adoptedTables: readonly AdoptedTable[] = [
+  {
+    name: "local_chat_filters",
+    create: `CREATE TABLE local_chat_filters (
+      owner_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, id),
+      CHECK (length(name) BETWEEN 1 AND 120)
+    );`,
+    copy: `INSERT OR IGNORE INTO main.local_chat_filters
+      (owner_id, id, name, created_at)
+      SELECT owner_id, id, name, created_at FROM legacy.local_chat_filters;`,
+  },
+  {
+    name: "local_chat_filter_members",
+    create: `CREATE TABLE local_chat_filter_members (
+      owner_id TEXT NOT NULL,
+      filter_id TEXT NOT NULL,
+      chat_key TEXT NOT NULL,
+      PRIMARY KEY (owner_id, filter_id, chat_key),
+      FOREIGN KEY (owner_id, filter_id)
+        REFERENCES local_chat_filters (owner_id, id) ON DELETE CASCADE
+    );`,
+    // Conflict clauses do not cover foreign keys, so orphans are skipped here.
+    copy: `INSERT OR IGNORE INTO main.local_chat_filter_members
+      (owner_id, filter_id, chat_key)
+      SELECT m.owner_id, m.filter_id, m.chat_key
+      FROM legacy.local_chat_filter_members AS m
+      WHERE EXISTS (SELECT 1 FROM main.local_chat_filters AS f
+        WHERE f.owner_id = m.owner_id AND f.id = m.filter_id);`,
+  },
+  {
+    name: "pending_chat_selection",
+    create: `CREATE TABLE pending_chat_selection (
+      control_origin TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      group_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (control_origin, owner_id, group_id),
+      CHECK (length(control_origin) > 0),
+      CHECK (length(owner_id) > 0),
+      CHECK (length(group_id) > 0),
+      CHECK (length(operation_id) > 0),
+      CHECK (length(payload) BETWEEN 1 AND 1048576)
+    );`,
+    copy: `INSERT OR IGNORE INTO main.pending_chat_selection
+      (control_origin, owner_id, group_id, operation_id, payload)
+      SELECT control_origin, owner_id, group_id, operation_id, payload
+      FROM legacy.pending_chat_selection;`,
+  },
+  {
+    name: "pending_group_creation",
+    create: `CREATE TABLE pending_group_creation (
+      control_origin TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      PRIMARY KEY (control_origin, owner_id),
+      CHECK (length(control_origin) > 0),
+      CHECK (length(owner_id) > 0),
+      CHECK (length(operation_id) > 0),
+      CHECK (length(name) BETWEEN 1 AND 120)
+    );`,
+    copy: `INSERT OR IGNORE INTO main.pending_group_creation
+      (control_origin, owner_id, operation_id, name)
+      SELECT control_origin, owner_id, operation_id, name
+      FROM legacy.pending_group_creation;`,
+  },
+  {
+    name: "composer_drafts",
+    create: `CREATE TABLE composer_drafts (
+      draft_key TEXT PRIMARY KEY,
+      body TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );`,
+    copy: `INSERT OR IGNORE INTO main.composer_drafts
+      (draft_key, body, updated_at)
+      SELECT draft_key, body, updated_at FROM legacy.composer_drafts;`,
+  },
+];
+
+// Database files still to delete; removing one is retried on every open.
+const pendingFileRemovals = `CREATE TABLE pending_file_removals (
+  name TEXT PRIMARY KEY CHECK (length(name) > 0)
+);`;
+
+/** Migration 1: create the tables and move their rows out of the legacy file. */
+const adoptLegacyTables: Migration = async (db, driver, commit) => {
+  await db.runAsync("ATTACH DATABASE ? AS legacy", driver.path(LEGACY_DB_FILE));
+  try {
+    // Leaving WAL checkpoints the legacy log into its main file first.
+    await db.execAsync("PRAGMA legacy.journal_mode = DELETE;");
+    const present = new Set(
+      (
+        await db.getAllAsync<{ name: string }>(
+          "SELECT name FROM legacy.sqlite_master WHERE type = 'table'",
+        )
+      ).map((row: r<{ name: string }>) => row.name),
+    );
+    const copies = adoptedTables
+      .filter((table: r<AdoptedTable>) => present.has(table.name))
+      .map((table: r<AdoptedTable>) => table.copy);
+    await commit(async () => {
+      await db.execAsync(
+        [
+          ...adoptedTables.map((table: r<AdoptedTable>) => table.create),
+          pendingFileRemovals,
+          ...copies,
+        ].join("\n"),
+      );
+      await db.runAsync(
+        "INSERT INTO pending_file_removals (name) VALUES (?)",
+        LEGACY_DB_FILE,
+      );
+    });
+  } finally {
+    await db.execAsync("DETACH DATABASE legacy;");
+  }
+};
+
+/** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
+export const migrations: readonly Migration[] = [adoptLegacyTables];

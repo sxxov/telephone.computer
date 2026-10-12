@@ -121,6 +121,7 @@ test("selection data client validates page and finite read outcomes", async () =
         current,
       ),
     ).resolves.toEqual({ kind: "access_changed" });
+    // Responses are read leniently (AP-11): an added field does not break the page.
     await expect(
       readChatSelectionPage(
         client,
@@ -130,7 +131,7 @@ test("selection data client validates page and finite read outcomes", async () =
         new AbortController().signal,
         current,
       ),
-    ).rejects.toThrow();
+    ).resolves.toMatchObject({ kind: "page", page: { items: page.items } });
     expect(fetchStub.calls[0]).toEqual({
       url: "https://control.example.test/v1/groups/group%2Fa/selection?limit=50&after=10000000-0000-4000-8000-000000000001",
       method: "GET",

@@ -1,0 +1,86 @@
+import * as Sentry from "@sentry/react-native";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Stack, useRouter } from "expo-router";
+import { useEffect } from "react";
+import { StatusBar } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { apiEvents, appApi } from "../src/api/app";
+import type { ApiEvent } from "../src/api/client";
+import { ApiContext } from "../src/api/context";
+import { queryClient } from "../src/api/query";
+import { accountKeys } from "../src/features/account/api";
+import { sentryOptions } from "../src/sentry";
+
+// Errors only, scrubbed (C111); without a DSN there is no init.
+const sentry = sentryOptions(
+  process.env.EXPO_PUBLIC_SENTRY_DSN_MESSENGER,
+  __DEV__ ? "development" : "production",
+);
+if (sentry !== undefined) Sentry.init(sentry);
+
+// A session the API ended (401) opens sign-in; an app below the API's
+// minimum version (426) opens the update screen.
+function ApiNavigation() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      apiEvents.subscribe((event: r<ApiEvent>) => {
+        if (event.kind === "session_ended") {
+          void queryClient.invalidateQueries({ queryKey: accountKeys.all });
+          router.navigate("/sign-in");
+          return;
+        }
+        router.navigate({
+          pathname: "/update",
+          params: { minVersion: event.minVersion },
+        });
+      }),
+    [router],
+  );
+  return null;
+}
+
+function RootLayout() {
+  return (
+    <ApiContext value={appApi}>
+      <QueryClientProvider client={queryClient}>
+        <SafeAreaProvider>
+          <StatusBar barStyle="dark-content" />
+          <ApiNavigation />
+          <Stack
+            screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
+          >
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="chats/index" options={{ headerShown: false }} />
+            <Stack.Screen name="chats/[chatKey]" options={{ title: "Chat" }} />
+            <Stack.Screen
+              name="connections/index"
+              options={{ title: "Connections" }}
+            />
+            <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
+            <Stack.Screen
+              name="settings/index"
+              options={{ title: "Account" }}
+            />
+            <Stack.Screen
+              name="(auth)/sign-in"
+              options={{ title: "Sign in" }}
+            />
+            <Stack.Screen
+              name="(auth)/sign-up"
+              options={{ title: "Create account" }}
+            />
+            <Stack.Screen name="(auth)/verify" options={{ title: "Verify" }} />
+            <Stack.Screen
+              name="(auth)/reset-password"
+              options={{ title: "Reset password" }}
+            />
+            <Stack.Screen name="update" options={{ title: "Update" }} />
+          </Stack>
+        </SafeAreaProvider>
+      </QueryClientProvider>
+    </ApiContext>
+  );
+}
+
+export default Sentry.wrap(RootLayout);

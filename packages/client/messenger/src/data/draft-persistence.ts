@@ -6,7 +6,7 @@ import {
   SourceNetwork,
 } from "@common/contracts/source";
 import { type } from "arktype";
-import type { SQLiteDatabase } from "expo-sqlite";
+import type { SqliteConnection } from "../db/sqlite";
 import type { ComposerDraft } from "./drafts";
 
 export interface DraftPersistence {
@@ -62,28 +62,10 @@ export function parseStoredDraft(
 }
 
 export class SQLiteDraftPersistence implements DraftPersistence {
-  #db: SQLiteDatabase;
+  readonly #db: SqliteConnection;
 
-  private constructor(db: wr<SQLiteDatabase>) {
+  constructor(db: SqliteConnection) {
     this.#db = db;
-  }
-
-  static async open(): Promise<SQLiteDraftPersistence> {
-    const { openDatabaseAsync } = await import("expo-sqlite");
-    const db = await openDatabaseAsync("telephone-local.db");
-    try {
-      await db.execAsync(`PRAGMA journal_mode = WAL;
-        PRAGMA foreign_keys = ON;
-        CREATE TABLE IF NOT EXISTS composer_drafts (
-          draft_key TEXT PRIMARY KEY,
-          body TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );`);
-      return new SQLiteDraftPersistence(db);
-    } catch (error) {
-      await db.closeAsync();
-      throw error;
-    }
   }
 
   async load(): Promise<readonly { key: unknown; body: unknown }[]> {
@@ -109,9 +91,5 @@ export class SQLiteDraftPersistence implements DraftPersistence {
       "DELETE FROM composer_drafts WHERE draft_key = ?",
       key,
     );
-  }
-
-  async close(): Promise<void> {
-    await this.#db.closeAsync();
   }
 }

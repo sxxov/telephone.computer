@@ -4,7 +4,7 @@ import {
   OpaqueId,
 } from "@common/contracts/source";
 import * as Crypto from "expo-crypto";
-import * as SQLite from "expo-sqlite";
+import type { SqliteConnection } from "../db/sqlite";
 
 const ALL_CHATS_ID = "all-chats";
 
@@ -15,38 +15,10 @@ export interface LocalChatFilter {
 }
 
 export class LocalGroups {
-  #db: SQLite.SQLiteDatabase;
+  readonly #db: SqliteConnection;
 
-  private constructor(db: wr<SQLite.SQLiteDatabase>) {
+  constructor(db: SqliteConnection) {
     this.#db = db;
-  }
-
-  static async open(): Promise<LocalGroups> {
-    const db = await SQLite.openDatabaseAsync("telephone-local.db");
-    try {
-      await db.execAsync(`PRAGMA journal_mode = WAL;
-        PRAGMA foreign_keys = ON;
-        CREATE TABLE IF NOT EXISTS local_chat_filters (
-          owner_id TEXT NOT NULL,
-          id TEXT NOT NULL,
-          name TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          PRIMARY KEY (owner_id, id),
-          CHECK (length(name) BETWEEN 1 AND 120)
-        );
-        CREATE TABLE IF NOT EXISTS local_chat_filter_members (
-          owner_id TEXT NOT NULL,
-          filter_id TEXT NOT NULL,
-          chat_key TEXT NOT NULL,
-          PRIMARY KEY (owner_id, filter_id, chat_key),
-          FOREIGN KEY (owner_id, filter_id)
-            REFERENCES local_chat_filters (owner_id, id) ON DELETE CASCADE
-        );`);
-      return new LocalGroups(db);
-    } catch (error) {
-      await db.closeAsync();
-      throw error;
-    }
   }
 
   async list(ownerId: string): Promise<LocalChatFilter[]> {
@@ -109,7 +81,7 @@ export class LocalGroups {
     const key = canonicalChatKey(CanonicalChatRef.assert(chat));
     let result: "changed" | "not_found" = "not_found";
     await this.#db.withExclusiveTransactionAsync(
-      async (txn: wr<SQLite.SQLiteDatabase>) => {
+      async (txn: SqliteConnection) => {
         const row = await txn.getFirstAsync<{ id: string }>(
           `SELECT id FROM local_chat_filters WHERE owner_id = ? AND id = ?`,
           owner,
@@ -153,9 +125,5 @@ export class LocalGroups {
       canonicalChatKey(CanonicalChatRef.assert(chat)),
     );
     return row !== null;
-  }
-
-  async close(): Promise<void> {
-    await this.#db.closeAsync();
   }
 }

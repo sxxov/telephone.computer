@@ -2,7 +2,7 @@ import type { CreatePaidGroup, PaidGroupPage } from "@common/contracts/control";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import type { ConfiguredAuthClient } from "../../auth/client";
+import type { CookieClient } from "../../data/control";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import {
   createPaidGroup,
@@ -13,7 +13,7 @@ import { PendingGroupCreation } from "../../data/pending-group-creation";
 import { ChatSelection } from "./ChatSelection";
 
 interface PaidGroupsProps {
-  client: ConfiguredAuthClient;
+  client: CookieClient;
   linkedAccounts: LinkedLocalAccount[];
   origin: string;
   userId: string;
@@ -58,11 +58,8 @@ export function PaidGroups(props: r<PaidGroupsProps>) {
     setCreationConflict(false);
     setSelectedGroupId(null);
     void PendingGroupCreation.open()
-      .then(async (store: wr<PendingGroupCreation>) => {
-        if (run.current !== generation) {
-          await store.close();
-          return;
-        }
+      .then(async (store: PendingGroupCreation) => {
+        if (run.current !== generation) return;
         creationStore.current = store;
         const intent = await store.read(props.origin, props.userId);
         if (run.current !== generation) return;
@@ -111,9 +108,7 @@ export function PaidGroups(props: r<PaidGroupsProps>) {
       run.current++;
       pending.current?.abort();
       creationRequest.current?.abort();
-      const store = creationStore.current;
       creationStore.current = null;
-      if (store !== null) void store.close();
     };
   }, [props.client, props.origin, props.userId, props.sessionId]);
 

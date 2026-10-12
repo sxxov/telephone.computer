@@ -8,7 +8,7 @@ import { canonicalChatKey } from "@common/contracts/source";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import type { ConfiguredAuthClient } from "../../auth/client";
+import type { CookieClient } from "../../data/control";
 import {
   type LinkedLocalAccount,
   readConnectorEvents,
@@ -21,7 +21,7 @@ import {
 import { PendingChatSelection } from "../../data/pending-chat-selection";
 
 interface ChatSelectionProps {
-  client: ConfiguredAuthClient;
+  client: CookieClient;
   groupId: string;
   linkedAccounts: LinkedLocalAccount[];
   onClose(): void;
@@ -85,11 +85,8 @@ export function ChatSelection(props: r<ChatSelectionProps>) {
     setSelection(null);
     setStatus("Loading shared chats");
     void PendingChatSelection.open()
-      .then(async (opened: wr<PendingChatSelection>) => {
-        if (run.current !== generation) {
-          await opened.close();
-          return;
-        }
+      .then(async (opened: PendingChatSelection) => {
+        if (run.current !== generation) return;
         store.current = opened;
         const intent = await opened.read(
           props.origin,
@@ -111,9 +108,7 @@ export function ChatSelection(props: r<ChatSelectionProps>) {
     return () => {
       run.current++;
       request.current?.abort();
-      const opened = store.current;
       store.current = null;
-      if (opened !== null) void opened.close();
     };
   }, [
     props.client,

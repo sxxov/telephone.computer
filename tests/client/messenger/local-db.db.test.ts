@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { copyFileSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { openLocalDatabase } from "../../../packages/client/messenger/src/db/open";
+import type { SqliteConnection } from "../../../packages/client/messenger/src/db/sqlite";
+import { SQLiteDraftPersistence } from "../../../packages/client/messenger/src/data/draft-persistence";
+import { makeTempDir } from "../../support/tmp";
+import { fileSqliteDriver } from "./sqlite-driver";
+
+// The files on the phone: the versioned database and the one it replaces.
+const LOCAL_DB_FILE = "telephone.computer.db";
+const LEGACY_DB_FILE = "telephone-local.db";
+
+const ADOPTED = [
+  "composer_drafts",
+  "local_chat_filter_members",
+  "local_chat_filters",
+  "pending_chat_selection",
+  "pending_group_creation",
+];
+
+// The definitions the four legacy modules created in telephone-local.db.
+const LEGACY_SCHEMA = `
+  CREATE TABLE local_chat_filters (owner_id TEXT NOT NULL, id TEXT NOT NULL,
+    name TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (owner_id, id),
+    CHECK (length(name) BETWEEN 1 AND 120));
+  CREATE TABLE local_chat_filter_members (owner_id TEXT NOT NULL,
+    filter_id TEXT NOT NULL, chat_key TEXT NOT NULL,
+    PRIMARY KEY (owner_id, filter_id, chat_key),
+    FOREIGN KEY (owner_id, filter_id)
+      REFERENCES local_chat_filters (owner_id, id) ON DELETE CASCADE);
+  CREATE TABLE pending_chat_selection (control_origin TEXT NOT NULL,
+    owner_id TEXT NOT NULL, group_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+    payload TEXT NOT NULL, PRIMARY KEY (control_origin, owner_id, group_id));
+  CREATE TABLE pending_group_creation (control_origin TEXT NOT NULL,
+    owner_id TEXT NOT NULL, operation_id TEXT NOT NULL, name TEXT NOT NULL,
+    PRIMARY KEY (control_origin, owner_id));
+  CREATE TABLE composer_drafts (draft_key TEXT PRIMARY KEY, body TEXT NOT NULL,
+    updated_at TEXT NOT NULL);`;
+
+const LEGACY_ROWS = `
+  INSERT INTO local_chat_filters VALUES
+    ('owner-a', 'filter-a', 'Family', '2026-10-01T00:00:00.000Z'),
+    ('owner-a', 'filter-b', 'Work', '2026-10-02T00:00:00.000Z');
+  INSERT INTO local_chat_filter_members VALUES
+    ('owner-a', 'filter-a', 'chat-1'), ('owner-a', 'filter-b', 'chat-2'),
+    ('owner-a', 'filter-gone', 'chat-3');
+  INSERT INTO pending_chat_selection VALUES
+    ('https://control.example.test', 'owner-a', 'group-a', 'operation-a', '{}');
+  INSERT INTO pending_group_creation VALUES
+    ('https://control.example.test', 'owner-a', 'operation-b', 'Friends');
+  INSERT INTO composer_drafts VALUES
+    ('["owner-a","chat"]', '{"text":"saved"}', '2026-10-03T00:00:00.000Z');`;
+
+let directory: string;
+let opened: SqliteConnection[];
+
+beforeEach(async () => {
+  directory = await makeTempDir("local-db-");
+  opened = [];
+});
+
+afterEach(async () => {
+  for (const db of opened) await db.closeAsync();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+async function open(): Promise<SqliteConnection> {
+  const db = await openLocalDatabase(fileSqliteDriver(directory));
+  opened.push(db);
+  return db;
+}
+
+async function close(db: SqliteConnection): Promise<void> {
+  opened = opened.filter((item: SqliteConnection) => item !== db);
+  await db.closeAsync();
+}
+
+function files(): string[] {
+  return readdirSync(directory).sort();
+}
+
+// Legacy files that can hold rows. The -shm index holds none, and some SQLite
+// builds (macOS's, which bun uses here) leave it when a database leaves WAL.
+function legacyFiles(): string[] {
+  return files().filter(
+    (name: string) => name.startsWith(LEGACY_DB_FILE) && !name.endsWith("-shm"),
+  );
+}
+
+async function version(db: SqliteConnection): Promise<number | undefined> {
+  return (
+    await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version")
+  )?.user_version;
+}
+
+async function tables(db: SqliteConnection): Promise<string[]> {
+  const rows = await db.getAllAsync<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+  );
+  return rows.map((row: r<{ name: string }>) => row.name);
+}
+
+async function rows(db: SqliteConnection, sql: string): Promise<unknown[]> {
+  return db.getAllAsync(sql);
+}
+
+// A legacy file as a crash left it: rows still in the WAL, not checkpointed.
+function writeLegacyFile(): void {
+  const source = join(directory, "source.db");
+  const legacy = new Database(source);
+  legacy.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
+  legacy.exec(LEGACY_SCHEMA);
+  legacy.exec(LEGACY_ROWS);
+  copyFileSync(source, join(directory, LEGACY_DB_FILE));
+  copyFileSync(`${source}-wal`, join(directory, `${LEGACY_DB_FILE}-wal`));
+  legacy.close();
+  rmSync(source);
+}
+
+test("migration 1 builds the schema in an empty database and leaves no legacy file", async () => {
+  const db = await open();
+  expect(await version(db)).toBe(1);
+  expect(await tables(db)).toEqual(
+    [...ADOPTED, "pending_file_removals"].sort(),
+  );
+  for (const table of [...ADOPTED, "pending_file_removals"])
+    expect(await rows(db, `SELECT * FROM ${table}`)).toEqual([]);
+  expect(legacyFiles()).toEqual([]);
+  expect(files().every((name: string) => name.startsWith(LOCAL_DB_FILE))).toBe(
+    true,
+  );
+});
+
+test("migration 1 moves every legacy row, including unflushed WAL rows, then deletes the file", async () => {
+  writeLegacyFile();
+  const db = await open();
+  expect(await version(db)).toBe(1);
+  expect(
+    await rows(db, "SELECT owner_id, id, name FROM local_chat_filters"),
+  ).toEqual([
+    { owner_id: "owner-a", id: "filter-a", name: "Family" },
+    { owner_id: "owner-a", id: "filter-b", name: "Work" },
+  ]);
+  // The member of a filter that no longer exists is not carried over.
+  expect(
+    await rows(
+      db,
+      "SELECT filter_id, chat_key FROM local_chat_filter_members ORDER BY chat_key",
+    ),
+  ).toEqual([
+    { filter_id: "filter-a", chat_key: "chat-1" },
+    { filter_id: "filter-b", chat_key: "chat-2" },
+  ]);
+  expect(
+    await rows(db, "SELECT group_id, operation_id FROM pending_chat_selection"),
+  ).toEqual([{ group_id: "group-a", operation_id: "operation-a" }]);
+  expect(
+    await rows(db, "SELECT operation_id, name FROM pending_group_creation"),
+  ).toEqual([{ operation_id: "operation-b", name: "Friends" }]);
+  expect(await new SQLiteDraftPersistence(db).load()).toEqual([
+    { key: '["owner-a","chat"]', body: '{"text":"saved"}' },
+  ]);
+  expect(await rows(db, "SELECT * FROM pending_file_removals")).toEqual([]);
+  expect(legacyFiles()).toEqual([]);
+});
+
+test("reopening keeps the rows and applies no migration twice", async () => {
+  writeLegacyFile();
+  const first = await open();
+  await first.runAsync(
+    "INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-c', 'New', '2026-10-04')",
+  );
+  await close(first);
+  writeLegacyFile();
+  const second = await open();
+  expect(await version(second)).toBe(1);
+  expect(
+    await rows(second, "SELECT id FROM local_chat_filters ORDER BY id"),
+  ).toEqual([{ id: "filter-a" }, { id: "filter-b" }, { id: "filter-c" }]);
+  // A legacy file that appears later is never read again.
+  expect(legacyFiles()).toEqual([LEGACY_DB_FILE, `${LEGACY_DB_FILE}-wal`]);
+});
+
+test("a removal interrupted after the copy finishes on the next open", async () => {
+  const first = await open();
+  // As if the app stopped after committing migration 1, with or without the
+  // file deleted.
+  await first.runAsync(
+    "INSERT INTO pending_file_removals (name) VALUES (?)",
+    LEGACY_DB_FILE,
+  );
+  await close(first);
+  const second = await open();
+  expect(await rows(second, "SELECT * FROM pending_file_removals")).toEqual([]);
+  await second.runAsync(
+    "INSERT INTO pending_file_removals (name) VALUES (?)",
+    LEGACY_DB_FILE,
+  );
+  await close(second);
+  writeLegacyFile();
+  const third = await open();
+  expect(await rows(third, "SELECT * FROM pending_file_removals")).toEqual([]);
+  expect(legacyFiles()).toEqual([]);
+});
+
+test("a database written by a newer app keeps its version and opens", async () => {
+  const first = await open();
+  await first.execAsync("PRAGMA user_version = 7;");
+  await close(first);
+  const second = await open();
+  expect(await version(second)).toBe(7);
+  expect(await tables(second)).toEqual(
+    [...ADOPTED, "pending_file_removals"].sort(),
+  );
+});

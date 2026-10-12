@@ -1,13 +1,11 @@
 {
   "shape": [
-    "packages/client/messenger/App.tsx",
     "packages/client/messenger/src/connectors/runtime.ts",
     "packages/client/messenger/src/data/common-suggestion-view.ts",
     "packages/client/messenger/src/data/context.ts",
     "packages/client/messenger/src/data/control.ts",
     "packages/client/messenger/src/data/ingest.ts",
     "packages/client/messenger/src/data/reply-groups.ts",
-    "packages/client/messenger/src/features/account/AccountPanel.tsx",
     "packages/client/messenger/src/features/chats/MessengerHome.tsx",
     "packages/client/messenger/src/features/connections/MetaLoginForm.tsx",
     "packages/client/messenger/src/features/conversation/RecentConversation.tsx",
@@ -25,7 +23,6 @@
   ],
   "safety": {
     "no-restricted-syntax": [
-      "packages/client/messenger/App.tsx",
       "packages/client/messenger/src/connectors/runtime.ts",
       "packages/client/messenger/src/data/common-suggestion-view.ts",
       "packages/client/messenger/src/data/context.ts",
@@ -33,7 +30,6 @@
       "packages/client/messenger/src/data/drafts.ts",
       "packages/client/messenger/src/data/ingest.ts",
       "packages/client/messenger/src/data/recent-chats.ts",
-      "packages/client/messenger/src/features/account/AccountPanel.tsx",
       "packages/client/messenger/src/features/chats/MessengerHome.tsx",
       "packages/client/messenger/src/features/connections/MetaLoginForm.tsx",
       "packages/client/messenger/src/features/conversation/RecentConversation.tsx",

@@ -28,8 +28,6 @@
     "packages/common/contracts/ingest-lifecycle.ts",
     // legacy consumers until P3-08.
     "packages/common/contracts/suggestions.ts",
-    // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
-    "packages/common/contracts/parse-response.ts",
     // frozen; replaced by the generated bridge in M1/M3.
     "packages/client/messenger/src/connectors/runtime.ts",
     // generated bridge client (M1); first consumer M2b.
@@ -40,6 +38,8 @@
   "ignoreDependencies": [
     // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.
     "expo-updates",
+    // installed by M2a at the Expo SDK 57 version (plan064); first consumer M2b (chat list and timeline).
+    "@shopify/flash-list",
   ],
   "ignoreWorkspaces": ["legacy/**"],
   "workspaces": {
@@ -70,10 +70,11 @@
       "project": ["src/**/*.{ts,tsx}!"],
     },
     "packages/client/messenger": {
-      "entry": ["index.ts!"],
+      // expo-router, Expo and Metro read each entry's default export by convention.
+      "includeEntryExports": false,
+      "entry": ["app/**/*.tsx!", "app.config.ts", "metro.config.js"],
       "project": [
-        "index.ts!",
-        "App.tsx!",
+        "app/**/*.tsx!",
         "src/**/*.{ts,tsx}!",
         "modules/**/*.{ts,tsx}!",
       ],

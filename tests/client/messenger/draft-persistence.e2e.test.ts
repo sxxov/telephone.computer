@@ -1,52 +1,53 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
-import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { canonicalChatKey } from "@common/contracts/source";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { rmSync } from "node:fs";
+import { openLocalDatabase } from "../../../packages/client/messenger/src/db/open";
+import type {
+  SqliteConnection,
+  SqliteDriver,
+} from "../../../packages/client/messenger/src/db/sqlite";
+import { SQLiteDraftPersistence } from "../../../packages/client/messenger/src/data/draft-persistence";
+import { DraftStore } from "../../../packages/client/messenger/src/data/drafts";
+import { makeTempDir } from "../../support/tmp";
+import { fileSqliteDriver } from "./sqlite-driver";
 
-let database: Database;
+type SqlValue = string | number | null;
+
+let directory: string;
 let storageFailure: Error | null = null;
 let initializationFailure: Error | null = null;
 let closes = 0;
 
-const sqliteModule = realpathSync(
-  Bun.resolveSync(
-    "expo-sqlite",
-    fileURLToPath(
-      new URL(
-        "../../../packages/client/messenger/src/data/draft-persistence.ts",
-        import.meta.url,
-      ),
-    ),
-  ),
-);
-await mock.module(sqliteModule, () => ({
-  async openDatabaseAsync(name: string) {
-    expect(name).toBe("telephone-local.db");
-    return {
-      async execAsync(source: string) {
-        if (initializationFailure !== null) throw initializationFailure;
-        database.exec(source);
-      },
-      async getAllAsync(source: string) {
-        return database
-          .query<{ key: unknown; body: unknown }, []>(source)
-          .all();
-      },
-      async runAsync(source: string, ...params: readonly string[]) {
-        if (storageFailure !== null) throw storageFailure;
-        return database.run(source, [...params]);
-      },
-      async closeAsync() {
-        closes += 1;
-      },
-    };
-  },
-}));
-const { SQLiteDraftPersistence } =
-  await import("../../../packages/client/messenger/src/data/draft-persistence.js");
-const { DraftStore } =
-  await import("../../../packages/client/messenger/src/data/drafts.js");
+// The device database with injectable write and open failures.
+function failingDriver(): SqliteDriver {
+  const files = fileSqliteDriver(directory);
+  return {
+    ...files,
+    open: async (name: string) => {
+      const db = await files.open(name);
+      return {
+        ...db,
+        execAsync: async (source: string) => {
+          if (initializationFailure !== null) throw initializationFailure;
+          await db.execAsync(source);
+        },
+        runAsync: async (source: string, ...params: readonly SqlValue[]) => {
+          if (storageFailure !== null) throw storageFailure;
+          return db.runAsync(source, ...params);
+        },
+        closeAsync: async () => {
+          closes += 1;
+          await db.closeAsync();
+        },
+      } satisfies SqliteConnection;
+    },
+  };
+}
+
+async function openPersistence() {
+  const db = await openLocalDatabase(failingDriver());
+  return { db, persistence: new SQLiteDraftPersistence(db) };
+}
 
 const chat = {
   network: "whatsapp" as const,
@@ -60,18 +61,18 @@ const connection = {
   generation: "generation-a",
 };
 
-beforeEach(() => {
-  database = new Database(":memory:");
+beforeEach(async () => {
+  directory = await makeTempDir("draft-persistence-");
   storageFailure = null;
   initializationFailure = null;
   closes = 0;
 });
-afterEach(() => database.close());
+afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
 test("SQLite-backed drafts reopen from device rows and preserve one owner-chat draft across group views", async () => {
   const errors: unknown[] = [];
-  const persistence = await SQLiteDraftPersistence.open();
-  const store = await DraftStore.open(persistence, (error: unknown) =>
+  const first = await openPersistence();
+  const store = await DraftStore.open(first.persistence, (error: unknown) =>
     errors.push(error),
   );
   store.selectGroup("owner-a", chat, "group-a");
@@ -79,8 +80,9 @@ test("SQLite-backed drafts reopen from device rows and preserve one owner-chat d
   store.setReply("owner-a", chat, { chat, messageId: "message-a" });
   const snapshot = store.read("owner-a", chat);
   await store.drain();
-  await persistence.close();
-  const reopened = await SQLiteDraftPersistence.open();
+  await first.db.closeAsync();
+  const second = await openPersistence();
+  const reopened = second.persistence;
   const restored = await DraftStore.open(reopened, (error: unknown) =>
     errors.push(error),
   );
@@ -96,13 +98,13 @@ test("SQLite-backed drafts reopen from device rows and preserve one owner-chat d
   await reopened.remove(key);
   expect(await reopened.load()).toEqual([]);
   expect(errors).toEqual([]);
-  await reopened.close();
+  await second.db.closeAsync();
   expect(closes).toBe(2);
 });
 
 test("SQLite-backed sends persist the cleared composer while submissions stay memory-only", async () => {
   const errors: unknown[] = [];
-  const persistence = await SQLiteDraftPersistence.open();
+  const { db, persistence } = await openPersistence();
   const store = await DraftStore.open(persistence, (error: unknown) =>
     errors.push(error),
   );
@@ -140,12 +142,12 @@ test("SQLite-backed sends persist the cleared composer while submissions stay me
   });
   expect(restored.readSubmission("owner-a", chat)).toBeNull();
   expect(errors).toEqual([]);
-  await persistence.close();
+  await db.closeAsync();
 });
 
 test("SQLite storage failures notify the caller and later writes still persist", async () => {
   const errors: unknown[] = [];
-  const persistence = await SQLiteDraftPersistence.open();
+  const { db, persistence } = await openPersistence();
   const store = await DraftStore.open(persistence, (error: unknown) =>
     errors.push(error),
   );
@@ -162,12 +164,12 @@ test("SQLite storage failures notify the caller and later writes still persist",
     errors.push(error),
   );
   expect(restored.read("owner-a", chat).text).toBe("Saved now");
-  await persistence.close();
+  await db.closeAsync();
 });
 
 test("SQLite initialization failure closes its handle and rejects instead of opening a memory-only store", async () => {
   const failure = new Error("Synthetic SQLite initialization failure");
   initializationFailure = failure;
-  await expect(SQLiteDraftPersistence.open()).rejects.toBe(failure);
+  await expect(openPersistence()).rejects.toBe(failure);
   expect(closes).toBe(1);
 });
