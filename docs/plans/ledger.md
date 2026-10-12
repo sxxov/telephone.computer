@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M2a merged, simulator sign-in pending — 2026-10-13
+
+- **Change:** `e3b60a1`: expo-router shell (`chats`, `chats/[chatKey]`, `connections`, `groups/[id]`, `settings`, auth and update screens), one versioned expo-sqlite DB `telephone.computer.db` adopting the legacy tables, one typed fetch client with `parseResponse` for `/v2` and `/api/auth` (cookies in the keychain, 401 by body kind, 426 to the update screen), `tooling/response-assert-baseline.json` deleted, Sentry React Native with replay, screenshots, view hierarchy, breadcrumbs and source-map upload off.
+- **Versions (Expo SDK 57 pins):** expo-router 57.0.26, @tanstack/react-query 5.104.2, @shopify/flash-list 2.0.2, @sentry/react-native 7.11.0 (the card named 8.30.0; 7.11.0 has no `dataCollection`, so `sendDefaultPii: false`). @better-auth/expo removed; existing installs sign in again.
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 46 covering files (messenger, contracts, env-example, knip, guard) one by one: 321 pass, 0 failing.
+- **Pending:** the simulator sign-in. Installing over `computer.telephone.messenger` on "Telephone iOS 26.5" would run upgrade 017 and migration 1 on the owner's paired WhatsApp data, so it runs under a temporary bundle id instead. Owner steps: the synthetic Sentry error from a Release build and, later, Sentry upload credentials.
+
 ## P2-03 done — 2026-10-13
 
 - **Change:** `e99138b`: `POST /v2/chats/{chatKey}/windows` (lock holder only; funding group = oldest entitled assignment, else `not_entitled`; idempotent on tenant, chat and digest), lock and requesting-device checks on tickets and again at upgrade, `GET /v2/jobs/{id}/stream` through a `JobRouter` (`fly-replay` or the local proxy), 503 `queued {position}`/`worker_starting` with `Retry-After` (1 s, plus 5 s per full pool ahead, at most 60 s). The local registry is built in WAL mode privately and renamed into place (fresh-registry race: 6/6 failing runs before, 20/20 passing after).
