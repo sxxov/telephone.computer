@@ -44,13 +44,13 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-06  | Tenant provisioning as a job                                 | P1-04, P1-05                      | haiku      | done    | b3100d3 |
 | P1-07  | `packages/server/common/jobs`, capabilities, control-job runner            | P1-02                             | orch       | done    | adead5e |
 | P1-08  | Devices and upload locks                                     | P1-03                             | haiku      | done    | 6422076 |
-| P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | doing |         |
-| P1-10  | `evals/` baseline                                            | P1-09                             | orch       | todo    |         |
+| P1-09  | `packages/server/common/llm` gateway                                       | P0-12                             | orch       | done | 8174883 |
+| P1-10  | `evals/` baseline                                            | P1-09                             | orch       | doing |         |
 | P1-11  | Two-replica e2e                                              | P1-04, P1-08                      | haiku      | doing |         |
 | P1-12  | API container image                                          | P1-02                             | orch       | done | 15944ad |
-| P1-13 | Sentry for the API (C111) | P1-01 | orch | doing | |
+| P1-13 | Sentry for the API (C111) | P1-01 | orch | done | 3e63a38 |
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
-| P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | doing | |
+| P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | doing |         |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
@@ -93,7 +93,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0 (2026-10-12): no Android phone is attached and no emulator is installed (the `android-36` system-image folders are empty, no `emulator` package), and the disk has about 7 GiB free, too little for an emulator and Play image. Options: A, the owner connects an Android phone with USB debugging; B, the owner frees about 10 GiB so the orchestrator installs the emulator and a Play image. The orchestrator recommends A.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
-  - **P1-13 and M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
+  - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
+- Live runs waiting for the owner (2026-10-12): the auto-mode permission check blocks outbound live tests from the agent shell. P1-13's `tests/server/api/sentry.live.test.ts` (one content-free event, free tier) and P1-09's `tests/server/common/llm/openai.live.test.ts` (7 paid calls, C92) are written and unrun. The owner either allows `LIVE_TESTS=1 bun test …` for the orchestrator or runs them and the orchestrator records the usage rows.
 
   Ask through the mailbox when a card needs one of them.
 - `gomobile` is installed by the orchestrator when M1 first needs it.

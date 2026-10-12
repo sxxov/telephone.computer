@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-09, P1-13 and P1-15 done — 2026-10-12
+
+- **Gate:** `bun --no-env-file run ci` on `1a90d5e` exits 0: unit 675/0, Go pass, db 600/0, e2e 243/0. Earlier runs at load 13–52 failed only on 5 s legacy e2e timeouts (`ingest-preparation`, `observed-work-path`) and the `fleet-migrator` hang (a fix is in progress); all pass alone.
+- **P1-09 `8174883`:** gateway with structured output, bounded tool loop, buckets in reserved micro-USD (global $5/min, tenant $1/min), breaker (5 errors, 30 s), 429/5xx-only retries; transport errors, timeouts and unparseable 200s are treated as funded (unknown usage, no repeat). Prices checked 2026-10-12 (`gpt-6-luna` $0.10/$0.50 per M, embeddings $0.02/M; transcription is the page's estimate). 33 unit tests; the live test is unrun.
+- **P1-13 `3e63a38`:** `@sentry/hono`/`@sentry/bun` 11.6.0, loaded only with a DSN (an eager import cost 150–200 ms per process and broke legacy 5 s tests); one middleware for both listeners, per-request isolation scope, allowlist `beforeSend`, every breadcrumb and log dropped (11.6.0 has no `enableLogs`/`sendDefaultPii`). `.env.example` rewritten with a completeness test. The live event is unrun (owner permission).
+- **P1-15 `1c29839`:** `platform/fetch-deadline.ts` shared by both clients; remote tenant calls build a per-call client so the caller's signal reaches each request (libSQL takes no per-request signal); `tenant_db_timeout`, 10 s. Target §9 now cites C111.
+
 ## M1a done — 2026-10-12
 
 - **Cause (both tests):** the synthetic saved WhatsApp logins reached the real service on reopen when the host was online; the "offline" assumption dated from plan 040's network-less runs, and close waited on WhatsApp's websocket close (1.7–2.5 s), sometimes past its 5 s drain. Test-only fix: a package `TestMain` blocks external DNS and environment proxies (loopback still works); the terminal check now inspects the reopened runtime. Reconnect, pairing and close semantics are unchanged.
