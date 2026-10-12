@@ -11,6 +11,7 @@ export function startServers(
   const logger = createLogger({ service: "api" });
   const publicServer = Bun.serve({
     port: env.PORT,
+    ...(env.PUBLIC_HOST === undefined ? {} : { hostname: env.PUBLIC_HOST }),
     fetch: (request) => app.public.fetch(request),
   });
   let privateServer: typeof publicServer;

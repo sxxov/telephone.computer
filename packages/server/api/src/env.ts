@@ -105,6 +105,8 @@ export const Env = type(
   {
     PORT: Port,
     PRIVATE_PORT: Port,
+    // Unset binds the public listener on every interface, as in production.
+    "PUBLIC_HOST?": "string > 0",
     PRIVATE_HOST: type("string > 0").default("127.0.0.1"),
     MIN_APP_VERSION: AppVersion,
     BODY_LIMIT_BYTES: PositiveInteger.default(String(BODY_LIMIT_BYTES)),

@@ -14,6 +14,8 @@ export function spawnApi(entrypoint: string, controlDbUrl: string) {
     env: {
       ...AUTH_TEST_ENV,
       PORT: "0",
+      // Port 0 on every interface can land on a port another process holds on 127.0.0.1.
+      PUBLIC_HOST: "127.0.0.1",
       PRIVATE_PORT: "0",
       MIN_APP_VERSION: "1.2.3",
       SHUTDOWN_GRACE_MS: "2000",
