@@ -30,8 +30,6 @@
     "packages/common/contracts/suggestions.ts",
     // approved P0-05 foundation; first consumers P1-01 (app version) and M2a (parseResponse).
     "packages/common/contracts/parse-response.ts",
-    // first consumer P2-04.
-    "packages/server/common/platform/digest.ts",
     // frozen; replaced by the generated bridge in M1/M3.
     "packages/client/messenger/src/connectors/runtime.ts",
     // generated bridge client (M1); first consumer M2b.

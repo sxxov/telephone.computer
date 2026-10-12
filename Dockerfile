@@ -15,6 +15,8 @@ COPY patches ./patches
 COPY packages/common/contracts/package.json packages/common/contracts/
 COPY packages/server/common/package.json packages/server/common/
 COPY packages/server/api/package.json packages/server/api/
+# The root package depends on every server workspace, so a pruned install keeps their manifests.
+COPY packages/server/ingest-worker/package.json packages/server/ingest-worker/
 RUN bun install --frozen-lockfile --production --ignore-scripts --omit=peer
 
 FROM base AS api

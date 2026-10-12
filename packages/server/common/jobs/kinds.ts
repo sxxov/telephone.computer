@@ -118,6 +118,18 @@ export const ProvisionTenantPayload = type({
   tenantId: JobToken,
 });
 
+/** A window job's payload: the device's content-free window descriptor and lock generation. */
+export const WindowPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  fromSeq: Count,
+  throughSeq: Count,
+  messageCount: Count,
+  digest: ChatKey,
+  uploadLockGeneration: Count,
+}).narrow((payload) => payload.throughSeq >= payload.fromSeq);
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
@@ -137,16 +149,7 @@ const Payloads = {
     model: JobToken,
     "afterMemoryId?": JobToken,
   }),
-  window: type({
-    "+": "reject",
-    tenantId: JobToken,
-    chatKey: ChatKey,
-    fromSeq: Count,
-    throughSeq: Count,
-    messageCount: Count,
-    digest: ChatKey,
-    uploadLockGeneration: Count,
-  }).narrow((payload) => payload.throughSeq >= payload.fromSeq),
+  window: WindowPayload,
   history: type({
     "+": "reject",
     tenantId: JobToken,

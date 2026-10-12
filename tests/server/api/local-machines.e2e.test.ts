@@ -91,8 +91,10 @@ test("an update kills the old boot, clears scratch and boots with only the machi
         "BOOT_ID",
         "EVIDENCE_URL",
         "HOLD_DIR",
+        "HOST",
         "JOB_CAPABILITY",
         "JOB_ID",
+        "PORT",
         "SCRATCH_DIR",
       ]);
     expect((await first.get(created.id, local.signal))?.state).toBe("stopped");

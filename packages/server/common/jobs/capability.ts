@@ -13,15 +13,34 @@ const Claims = type({
   machineId: JobToken,
   expiresAt: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
 });
+const Token = type("string")
+  .atMostLength(CAPABILITY_TOKEN_MAX_LENGTH)
+  .matching(/^[A-Za-z0-9_.:/-]+\.[0-9]+\.[0-9a-f]{64}$/)
+  .narrow((value) => !/[\r\n]/.test(value));
 const Verification = type({
   "+": "reject",
-  token: type("string")
-    .atMostLength(CAPABILITY_TOKEN_MAX_LENGTH)
-    .matching(/^[0-9]+\.[0-9a-f]{64}$/)
-    .narrow((value) => !/[\r\n]/.test(value)),
+  token: Token,
   jobId: JobToken,
   machineId: JobToken,
 });
+const Authentication = type({ "+": "reject", token: Token, jobId: JobToken });
+
+/** Splits `<machine id>.<expiry>.<mac>` from the right: machine ids may contain dots. */
+function parts(token: string) {
+  const macAt = token.lastIndexOf(".");
+  const expiryAt = token.lastIndexOf(".", macAt - 1);
+  const machineId = token.slice(0, expiryAt);
+  const expiryText = token.slice(expiryAt + 1, macAt);
+  const expiresAt = Number(expiryText);
+  if (
+    expiryAt < 1 ||
+    !JobToken.allows(machineId) ||
+    !Number.isSafeInteger(expiresAt) ||
+    String(expiresAt) !== expiryText
+  )
+    return undefined;
+  return { machineId, expiresAt, mac: token.slice(macAt + 1) };
+}
 
 export function createCapability(secret: string, clock: Clock) {
   if (secret.length < CAPABILITY_SECRET_MIN_LENGTH || /[\r\n]/.test(secret))
@@ -39,33 +58,37 @@ export function createCapability(secret: string, clock: Clock) {
       )
       .digest("hex");
   }
+  function authenticate(input: unknown): string | null {
+    const parsed = Authentication(input);
+    if (parsed instanceof type.errors) return null;
+    const token = parts(parsed.token);
+    if (token === undefined || token.expiresAt <= clock.now()) return null;
+    const supplied = Buffer.from(token.mac, "hex");
+    const expected = Buffer.from(
+      mac(parsed.jobId, token.machineId, token.expiresAt),
+      "hex",
+    );
+    return supplied.length === expected.length &&
+      timingSafeEqual(supplied, expected)
+      ? token.machineId
+      : null;
+  }
   return {
+    /** The token names its machine in clear, so a worker needs no other identity. */
     mint(input: r<typeof Claims.infer>) {
       const claims = Claims.assert(input);
       if (claims.expiresAt <= clock.now())
         throw new Error("Job capability expiry must be in the future");
-      return `${claims.expiresAt}.${mac(claims.jobId, claims.machineId, claims.expiresAt)}`;
+      return `${claims.machineId}.${claims.expiresAt}.${mac(claims.jobId, claims.machineId, claims.expiresAt)}`;
     },
+    /** The machine id the capability was minted for, or null when it is invalid or expired. */
+    authenticate,
     verify(input: unknown): boolean {
       const parsed = Verification(input);
       if (parsed instanceof type.errors) return false;
-      const separator = parsed.token.indexOf(".");
-      const expiryText = parsed.token.slice(0, separator);
-      const expiresAt = Number(expiryText);
-      if (
-        !Number.isSafeInteger(expiresAt) ||
-        String(expiresAt) !== expiryText ||
-        expiresAt <= clock.now()
-      )
-        return false;
-      const supplied = Buffer.from(parsed.token.slice(separator + 1), "hex");
-      const expected = Buffer.from(
-        mac(parsed.jobId, parsed.machineId, expiresAt),
-        "hex",
-      );
       return (
-        supplied.length === expected.length &&
-        timingSafeEqual(supplied, expected)
+        authenticate({ token: parsed.token, jobId: parsed.jobId }) ===
+        parsed.machineId
       );
     },
   };

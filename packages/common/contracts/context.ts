@@ -3,6 +3,11 @@ import { IngestScope } from "./control";
 import { IngestSocketGrant } from "./ingest";
 import { HexSha256 } from "./upload";
 import { CalendarDate, CalendarTimeZone } from "./memory";
+import {
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_CALL_MS,
+  MAX_CONTEXT_RESULT_BYTES,
+} from "./limits";
 
 import {
   LocalSourceInstanceId,
@@ -565,12 +570,14 @@ export const LocalOwnerContextResult = type({
   });
 export type LocalOwnerContextResult = typeof LocalOwnerContextResult.infer;
 
-export const MAX_CONTEXT_CALL_BYTES = 16_384;
-export const MAX_CONTEXT_RESULT_BYTES = 81_920;
+export {
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_CALL_MS,
+  MAX_CONTEXT_RESULT_BYTES,
+} from "./limits";
 export const MAX_CONTEXT_CALLS = 8;
 export const CONTEXT_CALL_RESERVED_BYTES =
   MAX_CONTEXT_CALL_BYTES + MAX_CONTEXT_RESULT_BYTES;
-export const MAX_CONTEXT_CALL_MS = 5000;
 
 const ContextOrdinal = type("number.integer >= 1").atMost(MAX_CONTEXT_CALLS);
 const SocketRemaining = type("number.integer > 0").atMost(30_000);

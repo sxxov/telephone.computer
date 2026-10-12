@@ -54,6 +54,21 @@ function signalProcess(pid: number, signal: "SIGKILL" | 0): boolean {
   }
 }
 
+/**
+ * A free loopback port for one boot. Fly gives each machine its own address;
+ * local machines share the host, so each process gets its own port.
+ */
+function loopbackPort(): number {
+  const probe = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: () => undefined },
+  });
+  const port = probe.port;
+  probe.stop(true);
+  return port;
+}
+
 function view(row: r<Row>): Machine {
   return {
     id: row.id,
@@ -93,13 +108,15 @@ class LocalMachines implements FlyMachines {
     });
     this.#db.exec(`PRAGMA busy_timeout = ${REGISTRY_BUSY_TIMEOUT_MS}`);
     this.#db.exec("PRAGMA journal_mode = WAL");
+    // Machines share the host's network, so each boot records the loopback port it serves on.
     this.#db.exec(`CREATE TABLE IF NOT EXISTS machines (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL,
-      boot_id TEXT, pid INTEGER, image TEXT NOT NULL)`);
-    // The machine lifecycle log, in registry write order across replicas.
+      boot_id TEXT, pid INTEGER, image TEXT NOT NULL, port INTEGER)`);
+    // The machine lifecycle log, in registry write order across replicas;
+    // a boot's own exit records its exit code.
     this.#db.exec(`CREATE TABLE IF NOT EXISTS machine_events (
       seq INTEGER PRIMARY KEY, machine_id TEXT NOT NULL, kind TEXT NOT NULL,
-      boot_id TEXT, pid INTEGER)`);
+      boot_id TEXT, pid INTEGER, port INTEGER, exit_code INTEGER)`);
   }
 
   #row(id: string): Row | undefined {
@@ -109,12 +126,18 @@ class LocalMachines implements FlyMachines {
     return row === null || row === undefined ? undefined : Row.assert(row);
   }
 
-  #event(id: string, kind: string, bootId: string | null, pid: number | null) {
+  #event(
+    id: string,
+    kind: string,
+    bootId: string | null,
+    pid: number | null,
+    extra: r<{ port?: number; exitCode?: number }> = {},
+  ) {
     this.#db
       .query(
-        "INSERT INTO machine_events (machine_id, kind, boot_id, pid) VALUES (?, ?, ?, ?)",
+        "INSERT INTO machine_events (machine_id, kind, boot_id, pid, port, exit_code) VALUES (?, ?, ?, ?, ?, ?)",
       )
-      .run(id, kind, bootId, pid);
+      .run(id, kind, bootId, pid, extra.port ?? null, extra.exitCode ?? null);
   }
 
   /** Kills the current boot; its scratch directory goes with the next boot or destroy. */
@@ -126,6 +149,7 @@ class LocalMachines implements FlyMachines {
 
   #spawn(id: string, config: r<WorkerMachineConfig>) {
     const bootId = randomBytes(8).toString("hex");
+    const port = loopbackPort();
     const scratch = join(this.#root, "machines", id, "scratch");
     rmSync(scratch, { recursive: true, force: true });
     mkdirSync(scratch, { recursive: true });
@@ -136,6 +160,9 @@ class LocalMachines implements FlyMachines {
         env: {
           ...this.#env,
           ...config.env,
+          // Local machines share the host, so each serves on its own loopback port.
+          HOST: "127.0.0.1",
+          PORT: String(port),
           SCRATCH_DIR: scratch,
           BOOT_ID: bootId,
         },
@@ -146,8 +173,8 @@ class LocalMachines implements FlyMachines {
     );
     this.#children.set(bootId, child);
     void child.exited.then(
-      () => {
-        this.#exited(id, bootId);
+      (code) => {
+        this.#exited(id, bootId, code);
       },
       (error: unknown) => {
         this.#logger.error("local.machines_failed", {
@@ -157,17 +184,20 @@ class LocalMachines implements FlyMachines {
         });
       },
     );
-    return { bootId, pid: child.pid };
+    return { bootId, pid: child.pid, port };
   }
 
-  #exited(id: string, bootId: string): void {
+  #exited(id: string, bootId: string, exitCode?: number): void {
     this.#children.delete(bootId);
     const changed = this.#db
       .query(
         "UPDATE machines SET state = 'stopped', pid = NULL WHERE id = ? AND boot_id = ? AND state = 'started'",
       )
       .run(id, bootId);
-    if (changed.changes === 1) this.#event(id, "stopped", bootId, null);
+    if (changed.changes === 1)
+      this.#event(id, "stopped", bootId, null, {
+        ...(exitCode === undefined ? {} : { exitCode }),
+      });
   }
 
   /** A boot this replica did not spawn is stopped once its process is gone. */
@@ -219,10 +249,10 @@ class LocalMachines implements FlyMachines {
         try {
           this.#db
             .query(
-              "UPDATE machines SET state = 'started', boot_id = ?, pid = ?, image = ? WHERE id = ?",
+              "UPDATE machines SET state = 'started', boot_id = ?, pid = ?, image = ?, port = ? WHERE id = ?",
             )
-            .run(boot.bootId, boot.pid, config.image, id);
-          this.#event(id, "booted", boot.bootId, boot.pid);
+            .run(boot.bootId, boot.pid, config.image, boot.port, id);
+          this.#event(id, "booted", boot.bootId, boot.pid, { port: boot.port });
         } catch (error) {
           // An unrecorded boot must not outlive the rolled-back registry write.
           signalProcess(boot.pid, "SIGKILL");

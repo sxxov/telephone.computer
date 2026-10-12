@@ -1,0 +1,550 @@
+{
+  "CheckpointJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
+      "progress": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "committedCount": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "lastId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "lastRef": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "processedCount": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "lastWindowRef": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "messagesProcessed": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "windowsCommitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "windowsTotal": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "required": [
+              "lastWindowRef",
+              "messagesProcessed",
+              "windowsCommitted",
+              "windowsTotal"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "required": [
+      "leaseGeneration",
+      "progress"
+    ],
+    "additionalProperties": false
+  },
+  "ClaimJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "ClaimJobResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "deviceConnectTimeoutMs": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "job": {
+            "type": "object",
+            "properties": {
+              "attempt": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "exclusiveMinimum": 0
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "history",
+                  "refine",
+                  "source_change",
+                  "suggest",
+                  "window"
+                ]
+              },
+              "tenantId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/-]+$",
+                    "maxLength": 128,
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "attempt",
+              "id",
+              "kind",
+              "tenantId"
+            ],
+            "additionalProperties": false
+          },
+          "kind": {
+            "const": "claimed"
+          },
+          "leaseGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "leaseMs": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "chatKey": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "fromSeq": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "messageCount": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "throughSeq": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "required": [
+              "chatKey",
+              "digest",
+              "fromSeq",
+              "messageCount",
+              "throughSeq"
+            ],
+            "additionalProperties": false,
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          }
+        },
+        "required": [
+          "deviceConnectTimeoutMs",
+          "job",
+          "kind",
+          "leaseGeneration",
+          "leaseMs"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "busy"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_claimable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "CompleteJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
+      "resultSummary": {
+        "type": "object",
+        "properties": {
+          "committedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "invalidatedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "processedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "leaseGeneration",
+      "resultSummary"
+    ],
+    "additionalProperties": false
+  },
+  "FailJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "errorCode": {
+        "enum": [
+          "device_absent",
+          "device_disconnected",
+          "invalid_frame",
+          "invalid_window",
+          "unsupported_kind",
+          "window_too_large",
+          "worker_error",
+          "worker_stopped"
+        ]
+      },
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
+      "retryable": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "errorCode",
+      "leaseGeneration",
+      "retryable"
+    ],
+    "additionalProperties": false
+  },
+  "HeartbeatJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "leaseGeneration"
+    ],
+    "additionalProperties": false
+  },
+  "HeartbeatJobResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "lost"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "yield"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "InternalJobParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "jobId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "jobId"
+    ],
+    "additionalProperties": false
+  },
+  "InternalJobRefusal": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_request"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthorized"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "JobErrorCode": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "device_absent",
+      "device_disconnected",
+      "invalid_frame",
+      "invalid_window",
+      "unsupported_kind",
+      "window_too_large",
+      "worker_error",
+      "worker_stopped"
+    ]
+  },
+  "LeaseResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "lost"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "RedeemStreamTicket": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{43}$"
+      }
+    },
+    "required": [
+      "ticket"
+    ],
+    "additionalProperties": false
+  },
+  "RedeemStreamTicketResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "redeemed"
+          }
+        },
+        "required": [
+          "deviceId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_ticket"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "WindowDescriptor": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      },
+      "fromSeq": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "messageCount": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "throughSeq": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "chatKey",
+      "digest",
+      "fromSeq",
+      "messageCount",
+      "throughSeq"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "WorkerJobKind": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "history",
+      "refine",
+      "source_change",
+      "suggest",
+      "window"
+    ]
+  }
+}

@@ -63,6 +63,9 @@ function machinePool(
       capabilityTtlMs: 3_600_000,
       jobPort: 8080,
       guest: { cpu_kind: "shared" as const, cpus: 1, memory_mb: 1024 },
+      deviceConnectTimeoutMs: 60_000,
+      streamTicketTtlMs: 30_000,
+      streamTicketPurgeBatch: 100,
     },
   };
 }

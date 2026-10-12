@@ -1,0 +1,125 @@
+import { digest } from "@server/common/platform/digest";
+import { sql } from "kysely";
+import type { ControlDb } from "../client";
+
+type IssueInput = {
+  /** The raw ticket; only its digest is written. */
+  ticket: string;
+  jobId: string;
+  tenantId: string;
+  deviceId: string;
+  now: number;
+  ttlMs: number;
+  /** Expired tickets purged per issue, so the table stays bounded by live tickets. */
+  purgeLimit: number;
+};
+type IssueResult =
+  | { kind: "issued"; machineId: string; expiresAt: number }
+  | {
+      kind:
+        | "unknown_job"
+        | "job_finished"
+        | "worker_pending"
+        | "device_registration_required";
+    };
+type RedeemInput = {
+  ticket: string;
+  jobId: string;
+  machineId: string;
+  now: number;
+};
+type RedeemResult =
+  { kind: "redeemed"; deviceId: string } | { kind: "invalid_ticket" };
+
+const WORKER_KINDS = sql.join(
+  ["window", "history", "source_change", "suggest", "refine"].map((kind) =>
+    sql.lit(kind),
+  ),
+);
+
+function ticketDigest(ticket: string): string {
+  return digest("stream_ticket.v1", ticket);
+}
+
+function issueStatements(input: r<IssueInput>) {
+  const purge = sql`DELETE FROM stream_tickets WHERE ticket_digest IN (
+    SELECT ticket_digest FROM stream_tickets WHERE expires_at <= ${input.now}
+    ORDER BY expires_at LIMIT ${input.purgeLimit})`;
+  // The ticket binds the job's current machine; a job without one cannot be streamed yet.
+  const insert = sql<{
+    machine_id: string;
+    expires_at: number;
+  }>`INSERT INTO stream_tickets (ticket_digest, job_id, device_id, machine_id,
+      expires_at, used_at, created_at)
+    SELECT ${ticketDigest(input.ticket)}, jobs.id, devices.id, worker_machines.machine_id,
+      ${input.now + input.ttlMs}, NULL, ${input.now}
+    FROM jobs
+    JOIN worker_machines ON worker_machines.job_id = jobs.id
+      AND worker_machines.state IN ('assigned', 'running')
+    JOIN devices ON devices.id = ${input.deviceId}
+      AND devices.user_id = ${input.tenantId} AND devices.revoked_at IS NULL
+    WHERE jobs.id = ${input.jobId} AND jobs.tenant_id = ${input.tenantId}
+      AND jobs.kind IN (${WORKER_KINDS}) AND jobs.state IN ('queued', 'leased')
+    RETURNING machine_id, expires_at`;
+  const scope = sql<{
+    job_state: string | null;
+    device_valid: number;
+  }>`SELECT (SELECT state FROM jobs WHERE id = ${input.jobId}
+      AND tenant_id = ${input.tenantId} AND kind IN (${WORKER_KINDS})) AS job_state,
+    EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
+      AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid`;
+  return [purge, insert, scope] as const;
+}
+
+function refusal(
+  scope: r<Record<string, unknown>> | undefined,
+): Exclude<IssueResult, { kind: "issued" }> {
+  if (scope?.device_valid !== 1)
+    return { kind: "device_registration_required" };
+  const state = scope.job_state;
+  if (typeof state !== "string") return { kind: "unknown_job" };
+  if (state !== "queued" && state !== "leased") return { kind: "job_finished" };
+  return { kind: "worker_pending" };
+}
+
+export function createStreamTicketQueries(control: ControlDb) {
+  return {
+    /** Issues a ticket bound to (job, device, machine), or says why none can be. */
+    issue(input: r<IssueInput>, signal: AbortSignal): Promise<IssueResult> {
+      if (!Number.isSafeInteger(input.ttlMs) || input.ttlMs < 1)
+        throw new RangeError("Stream ticket TTL must be a positive integer");
+      return control.withWriteRetry(async () => {
+        const [, inserted, scope] = await control.batch(issueStatements(input));
+        const row = inserted?.rows[0];
+        if (row === undefined) return refusal(scope?.rows[0]);
+        if (typeof row.machine_id !== "string")
+          throw new TypeError("Machine id must be TEXT");
+        return {
+          kind: "issued",
+          machineId: row.machine_id,
+          expiresAt: Number(row.expires_at),
+        };
+      }, signal);
+    },
+    /** One CAS write: an unused, unexpired ticket for this job and machine becomes used. */
+    redeem(input: r<RedeemInput>, signal: AbortSignal): Promise<RedeemResult> {
+      return control.withWriteRetry(async () => {
+        const result = await control.run(
+          control.db
+            .updateTable("stream_tickets")
+            .set({ used_at: input.now })
+            .where("ticket_digest", "=", ticketDigest(input.ticket))
+            .where("used_at", "is", null)
+            .where("expires_at", ">", input.now)
+            .where("job_id", "=", input.jobId)
+            .where("machine_id", "=", input.machineId)
+            .returning("device_id"),
+        );
+        const deviceId = result.rows[0]?.device_id;
+        return typeof deviceId === "string"
+          ? { kind: "redeemed", deviceId }
+          : { kind: "invalid_ticket" };
+      }, signal);
+    },
+  };
+}

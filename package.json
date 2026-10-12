@@ -38,6 +38,7 @@
     "@tursodatabase/serverless": "1.4.1",
     "better-auth": "1.7.6",
     "@server/api": "workspace:*",
+    "@server/ingest-worker": "workspace:*",
     "@libsql/client": "0.15.14",
     "@types/bun": "1.4.2",
     "arktype": "2.2.5",

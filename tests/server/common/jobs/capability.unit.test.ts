@@ -62,10 +62,13 @@ test("capability issuance and verification reject unsafe boundaries", () => {
     capability.mint({ jobId: "bad id", machineId: "machine-1", expiresAt: 11 }),
   ).toThrow();
   for (const token of [
-    `9007199254740992.${"0".repeat(64)}`,
-    `01100.${"0".repeat(64)}`,
-    `1100.${"0".repeat(63)}`,
-    `1100.${"A".repeat(64)}`,
+    `machine-1.9007199254740992.${"0".repeat(64)}`,
+    `machine-1.01100.${"0".repeat(64)}`,
+    `machine-1.1100.${"0".repeat(63)}`,
+    `machine-1.1100.${"A".repeat(64)}`,
+    `.1100.${"0".repeat(64)}`,
+    `1100.${"0".repeat(64)}`,
+    `${"m".repeat(129)}.1100.${"0".repeat(64)}`,
     "x".repeat(10000),
   ])
     expect(
@@ -75,4 +78,27 @@ test("capability issuance and verification reject unsafe boundaries", () => {
   expect(
     capability.verify({ token: 1, jobId: "job-1", machineId: "machine-1" }),
   ).toBe(false);
+});
+
+test("a capability names its machine, so the API authenticates a job call from the token alone", () => {
+  const clock = createManualClock(1000);
+  const capability = createCapability("s".repeat(32), clock);
+  // Machine ids may contain dots; the token is split from the right.
+  const machineId = "pool.machine-1";
+  const token = capability.mint({ jobId: "job-1", machineId, expiresAt: 1100 });
+  expect(token.startsWith(`${machineId}.1100.`)).toBe(true);
+  expect(capability.authenticate({ token, jobId: "job-1" })).toBe(machineId);
+  expect(capability.authenticate({ token, jobId: "job-2" })).toBeNull();
+  expect(
+    capability.authenticate({
+      token: token.replace(machineId, "pool.machine-2"),
+      jobId: "job-1",
+    }),
+  ).toBeNull();
+  expect(
+    capability.authenticate({ token, jobId: "job-1", extra: 1 }),
+  ).toBeNull();
+  expect(capability.authenticate("token")).toBeNull();
+  clock.set(1100);
+  expect(capability.authenticate({ token, jobId: "job-1" })).toBeNull();
 });

@@ -113,6 +113,7 @@ Use these names in code. A new domain term needs a row here first.
 | fence | a per-(tenant, chat) generation number, bumped when a fencing job is claimed, that rejects stale commits | worker fence, claim fence, resource generation |
 | capability | an HMAC-signed, expiring token over (job id, machine id, expiry), minted at assignment into that machine's environment | ticket, grant, step authority |
 | upload lock | which of a user's devices may stream a chat | chat lease |
+| stream ticket | a single-use token, valid for `STREAM_TICKET_TTL_MS`, that lets one device open its job's WebSocket; bound to (job, device, machine) and stored only as a digest | socket grant |
 | chat key | `digest("chat_key.v1", [network, accountId, realmId, conversationId])`, 64 lowercase hex; the same on the device and the server; the identity tuple itself lives in control-DB `chats` | canonical chat key (JSON) |
 | window | a contiguous range of one chat's messages processed together | batch, chunk, day job |
 | source message | identity, revision and digest of one message; never its content | source ref, observation, original |

@@ -108,6 +108,13 @@ const WORKER_JOB_PORT = 8080;
 // One window buffer (16 MiB) plus the Bun runtime and model calls fit a shared CPU and 1 GiB; P2-09 revisits it.
 const WORKER_GUEST = { cpu_kind: "shared", cpus: 1, memory_mb: 1024 } as const;
 
+// A claimed worker waits a minute for its device; a device retrying behind Retry-After connects well within it.
+const DEVICE_CONNECT_TIMEOUT_MS = 60_000;
+// A device opens its stream right after asking for a ticket; thirty seconds covers a slow upgrade.
+const STREAM_TICKET_TTL_MS = 30_000;
+// Each issue purges at most this many expired tickets, so the table stays bounded by live tickets.
+const STREAM_TICKET_PURGE_BATCH = 100;
+
 export const MACHINE_POOL_POLICY = {
   maxMachines: MAX_WORKER_MACHINES,
   startTimeoutMs: WORKER_START_TIMEOUT_MS,
@@ -117,6 +124,9 @@ export const MACHINE_POOL_POLICY = {
   capabilityTtlMs: JOB_CAPABILITY_TTL_MS,
   jobPort: WORKER_JOB_PORT,
   guest: WORKER_GUEST,
+  deviceConnectTimeoutMs: DEVICE_CONNECT_TIMEOUT_MS,
+  streamTicketTtlMs: STREAM_TICKET_TTL_MS,
+  streamTicketPurgeBatch: STREAM_TICKET_PURGE_BATCH,
 };
 
 // Fixed millisecond buckets from enqueue to a started machine, up to the start timeout and beyond.

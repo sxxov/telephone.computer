@@ -98,6 +98,7 @@ test("queued jobs get created machines up to the cap, each recreated with its ow
         "API_PRIVATE_URL",
         "JOB_CAPABILITY",
         "JOB_ID",
+        "PORT",
       ]);
       expect(jobs.slice(0, 2)).toContain(env.JOB_ID!);
       expect(

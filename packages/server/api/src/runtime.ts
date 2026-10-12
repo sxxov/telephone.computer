@@ -39,6 +39,7 @@ import { createDevicesRoutes } from "./routes/devices";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
+import { createWorkerRoutes } from "./routes/worker-routes";
 import {
   createControlRuntime,
   type ControlRuntimePolicy,
@@ -86,23 +87,32 @@ class ApiRuntime {
   }
 }
 
+/** The job lifecycle calls the HTTP routes make: enqueues, and the worker's lease calls. */
+type AppJobs = Pick<
+  ReturnType<typeof createJobLifecycle>,
+  | "enqueue"
+  | "prepare"
+  | "notifyEnqueued"
+  | "claimById"
+  | "heartbeat"
+  | "checkpoint"
+  | "complete"
+  | "fail"
+>;
+
 function createAuthenticatedApp(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
   db: ControlDb,
   clock: Clock,
-  jobs: r<
-    Pick<
-      ReturnType<typeof createJobLifecycle>,
-      "enqueue" | "prepare" | "notifyEnqueued"
-    >
-  >,
+  jobs: r<AppJobs>,
   groupPolicy: r<{
     requiredSchemaVersion: number;
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
+  worker: r<{ pool: MachinePool; leaseMs: number }> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
   const auth = createControlAuth(
@@ -148,6 +158,14 @@ function createAuthenticatedApp(
       jobs,
     ),
   );
+  if (worker !== undefined) {
+    const routes = createWorkerRoutes(db, clock, logger, jobs, {
+      ...worker,
+      retryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
+    });
+    app.public.route("/v2/jobs", routes.public);
+    app.private.route("/internal/v2/jobs", routes.private);
+  }
   return app;
 }
 
@@ -332,6 +350,9 @@ export async function startApi(
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
       },
       uploadLockTtlMs,
+      machinePool === undefined
+        ? undefined
+        : { pool: machinePool, leaseMs: policy.workerLeaseMs },
       sentry,
     );
     const servers = listen(app, env);

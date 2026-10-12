@@ -272,4 +272,13 @@ export interface ControlSchema {
     job_id: string;
     valid: 1;
   };
+  stream_tickets: {
+    ticket_digest: string;
+    job_id: string;
+    device_id: string;
+    machine_id: string;
+    expires_at: number;
+    used_at: number | null;
+    created_at: number;
+  };
 }

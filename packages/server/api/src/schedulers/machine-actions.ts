@@ -23,6 +23,10 @@ type MachinePolicy = {
     cpus: number;
     memory_mb: number;
   };
+  /** How long a claimed worker waits for its device before failing the job as device_absent. */
+  deviceConnectTimeoutMs: number;
+  streamTicketTtlMs: number;
+  streamTicketPurgeBatch: number;
 };
 export type MachinePool = {
   machines: FlyMachines;
@@ -119,6 +123,7 @@ class MachineActions {
         expiresAt: now + pool.policy.capabilityTtlMs,
       }),
       API_PRIVATE_URL: pool.apiPrivateUrl,
+      PORT: String(pool.policy.jobPort),
     });
     logger.info("machine.assigned", {
       machineId,
