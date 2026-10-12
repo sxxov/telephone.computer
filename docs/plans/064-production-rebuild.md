@@ -37,7 +37,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
 | P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | done    | 4096621 |
-| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | doing   |         |
+| P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | blocked | 7a787d5 |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
 | P1-05  | `packages/server/common/tenant-db`: baseline, `TenantPool`, fleet migrator | P1-07                             | orch       | done    | a1eaf44 |
@@ -85,6 +85,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
 
 ## Blockers
+
+- P1-02c: go/no-go is the owner's (step 4); orchestrator recommends no-go: stay on libSQL, re-check when Turso marks MVCC production-ready. Options A: record negative research and stop at the owner gate; B: additional diagnostic only after owner approval; C: owner go/no-go. Answer A confirmed in `20261012T111615Z-P1-02c.md`.
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - Owner inputs needed when their cards come up:

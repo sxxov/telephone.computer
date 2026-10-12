@@ -1,5 +1,13 @@
 # Planning ledger
 
+## P1-02c blocked at the adoption gate — 2026-10-12
+
+- **Change:** `7a787d5` (`Evaluate Turso MVCC remotely for the control database`) adds the CLI, pinned SDK, two-owned-database/process comparison, [research](../research/2026-10-12T12-20-32.turso-mvcc-local-spike.md) and usage records; all 36 committed blobs match the approved manifest. Separate privacy fix: `e6a20ada` (`Keep auth exceptions inside the allowlisted logger`).
+- **CI:** pinned offline-Go `bun --no-env-file run ci` exits 0, all ten stages, UTC 11:19:12.653126–11:21:37.824761, 145.172117 s: unit 605/0, DB 598/0, e2e 236/0 (1,439/0, 27,850 expectations, 177 files, zero skips/todos). Final research-only clarification passes guard/format/diff, each exit 0, with the other 35 hashes unchanged; receipts `/private/tmp/p1-02c-final-ci-20261012T111855Z.*` and `/private/tmp/p1-02c-doc-clarification-checks-20261012T112508Z.*`.
+- **Hosted experiment/metrics:** `bun run spike:mvcc:remote` exits 1, UTC 09:17:57.538083–11:03:32.433977, 6,334.886672 s: 1,111 passed/42 failed/28 not run; remote libSQL 403/4/0, candidate 349/38/28. Baseline 4/16/64-writer claims/s 21.069/31.503/31.251 versus candidate four-writer 8.752 with 35.3535% conflicts; candidate 16 failed and 64 not run. Research preserves the missing metrics and failure distinctions; no production ranking is established.
+- **Cleanup/unexpected:** both paired databases were deleted and verified 404, with 14 management calls; the earlier parser failure required exact-owned recovery, nine calls. Two usage rows record free-plan/no-spend experiments. All 612 reported child PIDs were absent and owned PGID 51391 was empty, but failed-stage child observations are missing; raw markers/stack frames were zero and no matching owned temporary directories remained. Predicate, transport and SDK causes/limitations remain explicit in the note.
+- **Authority/owner action:** `20261012T111615Z-P1-02c.md` confirms A, valid negative research: go/no-go is the owner's (step 4); orchestrator recommends no-go: stay on libSQL, re-check when Turso marks MVCC production-ready. No third live run or driver switch; SDK close/evidence limitations remain. Production remote query-deadline and dialect-export removal follow-ups are recorded per `20261012T075913Z-P1-02c.md`/`20261012T081305Z-P1-02c.md`, not started. No phase-exit scenario, simulator, device, staging or production evidence is claimed.
+
 ## P1-02c unblocked (orchestrator) — 2026-10-12
 
 - **Answer `20261012T043534Z-P1-02c.md`, option A:**
