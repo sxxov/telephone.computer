@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-01 done — 2026-10-12
+
+- **Change:** `f63a01d` adds the Fly Machines adapter (tested only against a fake Machines API; no Fly call, C73), the file-registry local adapter, the machine manager wired behind optional `WORKER_MACHINES=fly|local`, migration 0006 (one machine per job, live-row index) and claim/reap batches that mark machines `running`/`dirty`. Glossary row: boot id.
+- **Evidence:** 200-job scenario (2 replicas, 20 tenants, `MAX_WORKER_MACHINES=8`) passes in 6.8–8.3 s: pool never over 8, one job per boot, unique boot ids, no scratch marker survives, a killed job is reaped and finishes on attempt 2 on a fresh boot. CI on the rebased tree: unit 676/0, Go pass, db 612/0, e2e 250/0.
+- **Decisions:** `persist_rootfs: "never"` sits in `config.guest` per the Fly Machines docs (the card said top level); machines are created idle with `skip_launch` then assigned by update; a `creating` row is keyed by name until CAS swaps in the provider id; destroys count toward the pool until confirmed; creates never exceed waiting jobs. The stub worker claims through the jobs library until P2-02's claim route lands.
+
 ## Fleet migration scenario hang fixed (orchestrator) — 2026-10-12
 
 - **Cause:** `startServers` binds the public listener on all interfaces with port 0, and macOS can hand it a port another process already holds on 127.0.0.1 (a VS Code helper holds 359 here, about 2% per listener); the test's `/health` reached that process and never returned. Reproduced 6/192 at 16-way parallelism, with `lsof` showing both listeners. Production uses fixed ports.

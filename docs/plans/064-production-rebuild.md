@@ -51,8 +51,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-13 | Sentry for the API (C111) | P1-01 | orch | done | 3e63a38 |
 | P1-14 | Control DB request deadline | P1-02 | orch | done | 9595a91 |
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
-| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | doing |         |
-| P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | todo    |         |
+| P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
+| P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | doing |         |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | todo    |         |
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | todo    |         |
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | todo    |         |
