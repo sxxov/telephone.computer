@@ -5,7 +5,7 @@
 - **Cause:** libSQL's `transaction()` hands its cached connection to the transaction and opens the next one without our PRAGMAs, so the first sign-up blocked the event loop for up to 5 s and later `BEGIN`s failed busy in 0 ms (16 concurrent sign-ups: 1 succeeded). Two more defects: `isBusy` missed `SQLITE_BUSY_SNAPSHOT`, and a write on a connection left poisoned by a busy failure was acknowledged then rolled back (a lost acknowledged write, reproduced).
 - **Change:** `386ac2e`: local clients replace the native connection at the busy failure, run interactive transactions one at a time with a non-waiting `BEGIN`, and Better Auth's transactions and statements go through `withWriteRetry`; a failed attempt's after-commit hooks are dropped (via Better Auth 1.7.6's exported adapter storage, pinned by a test). A failed mail enqueue now rolls the sign-up back. Target §5.1 updated.
 - **Evidence:** 16 concurrent sign-ups through two replicas: 16×200, one `send_email` each, 1.0–1.6 s (P1-11 measured 43 s). Two-replica scenario 3/3 with concurrent sign-ups and zero 500s (11.6–12.5 s). CI on main: unit 752/0, Go pass, db 619/0; e2e 252/0 on rerun except legacy `ingest-preparation` (5 s timeouts at load 19), which passes 10/10 alone.
-- **Also:** `9a34ba8`-era guard test split: the package-import test built 16 git repositories in one test; each test now builds at most four (slowest 0.55 s at load 21).
+- **Also:** `1b28adc` guard test split: the package-import test built 16 git repositories in one test; each test now builds at most four (slowest 0.55 s at load 21).
 
 ## P2-10 done — 2026-10-13
 
