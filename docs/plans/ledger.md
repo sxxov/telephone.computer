@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Fleet migration scenario hang fixed (orchestrator) — 2026-10-12
+
+- **Cause:** `startServers` binds the public listener on all interfaces with port 0, and macOS can hand it a port another process already holds on 127.0.0.1 (a VS Code helper holds 359 here, about 2% per listener); the test's `/health` reached that process and never returned. Reproduced 6/192 at 16-way parallelism, with `lsof` showing both listeners. Production uses fixed ports.
+- **Fix:** the fleet harness binds its public listener to 127.0.0.1, as the other harnesses do. A second, production defect: `FleetMigrator.sweep` dropped a tick that arrived mid-sweep, so a rollout could stay in `remainder` when ticks come only from job completions; it now sweeps once more (unit test fails without it; a forced 20 ms sweep delay hung 32/32 before, 0/32 after).
+- **Evidence:** final tree 192/192 at 16-way parallelism (load up to 43); CI unit 622/0, db 600/0, e2e 238/0. `main.e2e` and `shutdown.e2e` share the port exposure; an optional public bind-host key is queued.
+
 ## P1-09, P1-13 and P1-15 done — 2026-10-12
 
 - **Gate:** `bun --no-env-file run ci` on `1a90d5e` exits 0: unit 675/0, Go pass, db 600/0, e2e 243/0. Earlier runs at load 13–52 failed only on 5 s legacy e2e timeouts (`ingest-preparation`, `observed-work-path`) and the `fleet-migrator` hang (a fix is in progress); all pass alone.
