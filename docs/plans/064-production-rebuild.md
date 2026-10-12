@@ -8,7 +8,7 @@ This plan replaces plans 001–063 as the work queue. Those remain historical co
 
 1. Pick the first task whose status is `todo` and whose `deps` are all `done`. Tasks in different tracks may run in parallel when their `files` do not overlap.
 2. Do exactly what the card says. If the card is wrong or blocked, set its status to `blocked`, write one line under **Blockers** naming the fact and the options, commit that, and end the run ([agents.md](../../agents.md) §2).
-3. A task is `done` only when its **Acceptance** commands pass, `bun run ci` is green (once P0-12 lands), and a commit exists. Record the commit hash in the status table.
+3. A task is `done` only when its **Acceptance** commands pass, the [agents.md](../../agents.md) step 7 gate is green (C116: related tests and static checks, not the full suite), and a commit exists. Record the commit hash in the status table. Where a card says "`bun run ci`", read it as that gate.
 4. Every task must also satisfy the [definition of done](../../agents.md#definition-of-done).
 
 Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: `haiku` is a well-specified mechanical task, `orch` needs design judgement, and `user` needs the owner.
@@ -91,7 +91,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
-- M0 (2026-10-12): no Android phone is attached and no emulator is installed (the `android-36` system-image folders are empty, no `emulator` package), and the disk has about 7 GiB free, too little for an emulator and Play image. Options: A, the owner connects an Android phone with USB debugging; B, the owner frees about 10 GiB so the orchestrator installs the emulator and a Play image. The orchestrator recommends A.
+- M0: punted by the owner (C117, 2026-10-13). Mobile work uses the iOS Simulator first; Android feasibility comes back later.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).

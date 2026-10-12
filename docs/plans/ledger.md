@@ -1,5 +1,10 @@
 # Planning ledger
 
+## Test scope narrowed; M0 punted; paid and live runs approved — 2026-10-13
+
+- **C116 (owner):** "stop running the entire suite of tests, especially tests which are unrelated." agents.md step 7, the definition of done and plan064 now gate a card on its acceptance commands, the tests covering the files it changed, and the static checks; `bun run ci` and whole tiers run only when the owner asks. Two full runs in progress (P2-03, the lineage fix) were stopped and the running agents told.
+- **C117 (owner):** M0 is punted and mobile work goes iOS Simulator first; the paid P1-10 baseline and the P1-09/P1-13 live OpenAI and Sentry checks are approved.
+
 ## P1-16 done — 2026-10-13
 
 - **Cause:** libSQL's `transaction()` hands its cached connection to the transaction and opens the next one without our PRAGMAs, so the first sign-up blocked the event loop for up to 5 s and later `BEGIN`s failed busy in 0 ms (16 concurrent sign-ups: 1 succeeded). Two more defects: `isBusy` missed `SQLITE_BUSY_SNAPSHOT`, and a write on a connection left poisoned by a busy failure was acknowledged then rolled back (a lost acknowledged write, reproduced).
