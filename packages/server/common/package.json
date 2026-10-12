@@ -6,6 +6,7 @@
     "./platform/logger": "./platform/logger.ts",
     "./platform/errors": "./platform/errors.ts",
     "./platform/deadline": "./platform/deadline.ts",
+    "./platform/fetch-deadline": "./platform/fetch-deadline.ts",
     "./platform/retry": "./platform/retry.ts",
     "./platform/digest": "./platform/digest.ts",
     "./platform/env": "./platform/env.ts",

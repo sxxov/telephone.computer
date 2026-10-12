@@ -35,7 +35,12 @@ export async function makeTenantDb(
   const pool = createTenantPool(
     provider,
     clock,
-    { capacity: 4, renewBeforeMs: 60_000, busyTimeoutMs: 5000 },
+    {
+      capacity: 4,
+      renewBeforeMs: 60_000,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
     range,
     migrations,
     logger,

@@ -52,7 +52,12 @@ describeLive(
         pool = createTenantPool(
           provider,
           systemClock,
-          { capacity: 2, renewBeforeMs: 60_000, busyTimeoutMs: 5000 },
+          {
+            capacity: 2,
+            renewBeforeMs: 60_000,
+            busyTimeoutMs: 5000,
+            requestTimeoutMs: 10_000,
+          },
           { oldestSchema: 1, readerVersion: 1 },
           tenantMigrations,
           logger,

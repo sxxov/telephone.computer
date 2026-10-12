@@ -1,7 +1,14 @@
 import { createClient, type Client, type InStatement } from "@libsql/client";
 import { AppError, errorFields } from "@server/common/platform/errors";
+import {
+  withFetchDeadline,
+  type FetchRequest,
+} from "@server/common/platform/fetch-deadline";
 import type { createLogger } from "@server/common/platform/logger";
-import { writeWithRecovery } from "@server/common/platform/sqlite";
+import {
+  libsqlUsesFetch,
+  writeWithRecovery,
+} from "@server/common/platform/sqlite";
 import {
   Kysely,
   type Compilable,
@@ -22,19 +29,11 @@ type ControlDbOptions = {
   requestTimeoutMs?: number;
   logger: ReturnType<typeof createLogger>;
 };
-type ControlDbRequest = (request: Request) => Promise<Response>;
 type ControlQuery = Compilable | RawBuilder<unknown> | CompiledQuery<unknown>;
 type WriteRetryOptions = Omit<
   Parameters<typeof writeWithRecovery>[1],
   "recover" | "signal"
 >;
-
-// libSQL sends these over HTTP through `fetch`; its WebSocket transport takes no fetch, so it cannot carry the deadline.
-const DEADLINE_SCHEMES: ReadonlySet<string> = new Set([
-  "libsql",
-  "https",
-  "http",
-]);
 
 export interface ControlResult {
   readonly rows: readonly Record<string, unknown>[];
@@ -55,42 +54,24 @@ export interface ControlDb {
 
 function deadlineFetch(
   options: r<ControlDbOptions>,
-  request: r<ControlDbRequest>,
-): ControlDbRequest | undefined {
+  request: r<FetchRequest>,
+): FetchRequest | undefined {
   const timeoutMs = options.requestTimeoutMs ?? CONTROL_DB_REQUEST_TIMEOUT_MS;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0)
     throw new RangeError("Request timeout must be a positive safe integer");
-  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(options.url)?.[1]?.toLowerCase();
-  if (scheme === undefined || scheme === "file") return undefined;
-  if (!DEADLINE_SCHEMES.has(scheme))
-    throw new RangeError(
-      "Remote control DB URLs must be libsql, https or http",
-    );
-  return async (input: Request) => {
-    const timeout = AbortSignal.timeout(timeoutMs);
-    try {
-      const response = await request(
-        new Request(input, {
-          signal: AbortSignal.any([input.signal, timeout]),
-        }),
-      );
-      // Read the body under the same deadline; libSQL buffers the whole body anyway.
-      return new Response(await response.arrayBuffer(), response);
-    } catch (error) {
-      if (!timeout.aborted) throw error;
-      // The server may still commit, so the outcome is unknown; callers rely on CAS and unique keys, never a retry here.
-      options.logger.error("db.request_timeout", {
-        ...errorFields(error),
-        durationMs: timeoutMs,
-      });
-      throw new AppError("control_db_timeout", { cause: error });
-    }
-  };
+  if (!libsqlUsesFetch(options.url)) return undefined;
+  // A timeout is an unknown outcome; callers rely on CAS and unique keys, never a retry.
+  return withFetchDeadline(request, {
+    timeoutMs,
+    code: "control_db_timeout",
+    event: "db.request_timeout",
+    logger: options.logger,
+  });
 }
 
 function connect(
   options: r<ControlDbOptions>,
-  request: r<ControlDbRequest> | undefined,
+  request: r<FetchRequest> | undefined,
 ) {
   const client = createClient({
     url: options.url,
@@ -112,7 +93,7 @@ class ControlDbClient implements ControlDb {
 
   private constructor(
     options: r<ControlDbOptions>,
-    request: r<ControlDbRequest> | undefined,
+    request: r<FetchRequest> | undefined,
   ) {
     this.#options = options;
     ({ client: this.#client, db: this.#db } = connect(options, request));
@@ -120,7 +101,7 @@ class ControlDbClient implements ControlDb {
 
   static async open(
     options: r<ControlDbOptions>,
-    request: r<ControlDbRequest> = fetch,
+    request: r<FetchRequest> = fetch,
   ): Promise<ControlDb> {
     const busyTimeout = options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
     if (!Number.isSafeInteger(busyTimeout) || busyTimeout < 0)

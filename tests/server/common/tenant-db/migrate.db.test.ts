@@ -162,7 +162,12 @@ test("reader one runs its unchanged query on expanded schema two", async () => {
     const older = createTenantPool(
       fixture.provider,
       fixture.clock,
-      { capacity: 1, renewBeforeMs: 60_000, busyTimeoutMs: 5000 },
+      {
+        capacity: 1,
+        renewBeforeMs: 60_000,
+        busyTimeoutMs: 5000,
+        requestTimeoutMs: 10_000,
+      },
       { oldestSchema: 1, readerVersion: 1 },
       previousTenantMigrations,
       fixture.logger,

@@ -36,7 +36,12 @@ export async function makeTursoProviderFixture() {
       const pool = createTenantPool(
         provider,
         fixture.clock,
-        { capacity: 4, renewBeforeMs: 60_000, busyTimeoutMs: 0 },
+        {
+          capacity: 4,
+          renewBeforeMs: 60_000,
+          busyTimeoutMs: 0,
+          requestTimeoutMs: 10_000,
+        },
         { oldestSchema: 1, readerVersion: 1 },
         tenantMigrations,
         fixture.logger,

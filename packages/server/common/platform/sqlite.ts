@@ -9,6 +9,9 @@ import { retry } from "./retry";
 
 const logger = createLogger({ service: "platform" });
 
+// libSQL sends these over HTTP through `fetch`; its WebSocket transport takes no fetch, so a deadline cannot reach it.
+const FETCH_SCHEMES: ReadonlySet<string> = new Set(["libsql", "https", "http"]);
+
 type RecoveryOptions = {
   recover: () => Promise<void>;
   signal: AbortSignal;
@@ -41,6 +44,15 @@ function busyCode(error: unknown): string | undefined {
 
 export function isBusy(error: unknown): boolean {
   return busyCode(error) !== undefined;
+}
+
+// Whether a libSQL client for `url` sends its requests through `fetch`; local files do not.
+export function libsqlUsesFetch(url: string): boolean {
+  const scheme = /^([a-z][a-z\d+.-]*):/i.exec(url)?.[1]?.toLowerCase();
+  if (scheme === undefined || scheme === "file") return false;
+  if (!FETCH_SCHEMES.has(scheme))
+    throw new RangeError("Remote libSQL URLs must be libsql, https or http");
+  return true;
 }
 
 export function writeWithRecovery<T>(

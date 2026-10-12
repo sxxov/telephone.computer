@@ -187,7 +187,12 @@ async function assertFleetReceipts(
   const pool = createTenantPool(
     provider,
     clock,
-    { capacity: 8, renewBeforeMs: 60_000, busyTimeoutMs: 5000 },
+    {
+      capacity: 8,
+      renewBeforeMs: 60_000,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
     tenantReaderRange,
     nextTenantMigrations,
     logger,

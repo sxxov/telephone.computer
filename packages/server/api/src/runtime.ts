@@ -15,6 +15,7 @@ import {
   TENANT_POOL_CAPACITY,
   TENANT_TOKEN_RENEW_BEFORE_MS,
   TENANT_DB_BUSY_TIMEOUT_MS,
+  TENANT_DB_REQUEST_TIMEOUT_MS,
 } from "@server/common/tenant-db/limits";
 import type { TenantMigration } from "@server/common/tenant-db/migrate";
 import { createTenantPool } from "@server/common/tenant-db/pool";
@@ -169,6 +170,7 @@ const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
   renewBeforeMs: TENANT_TOKEN_RENEW_BEFORE_MS,
   busyTimeoutMs: TENANT_DB_BUSY_TIMEOUT_MS,
+  requestTimeoutMs: TENANT_DB_REQUEST_TIMEOUT_MS,
 };
 
 async function startApiJobs(

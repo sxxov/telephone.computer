@@ -1,6 +1,7 @@
 import type { Client } from "@libsql/client";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
+import type { FetchRequest } from "@server/common/platform/fetch-deadline";
 import type { createLogger } from "@server/common/platform/logger";
 import { writeWithRecovery } from "@server/common/platform/sqlite";
 import type { Kysely } from "kysely";
@@ -13,6 +14,7 @@ type PoolLimits = {
   capacity: number;
   renewBeforeMs: number;
   busyTimeoutMs: number;
+  requestTimeoutMs: number;
 };
 type SchemaRange = { oldestSchema: number; readerVersion: number };
 type TenantWork<T> = (db: Kysely<TenantSchema>, client: Client) => Promise<T>;
@@ -30,6 +32,7 @@ class TenantPool {
   readonly #range: r<SchemaRange>;
   readonly #migrations: r<readonly TenantMigration[]>;
   readonly #logger: r<ReturnType<typeof createLogger>>;
+  readonly #request: r<FetchRequest>;
   readonly #cache = new Map<string, number>();
   readonly #clients = new Map<
     number,
@@ -50,6 +53,7 @@ class TenantPool {
     range: r<SchemaRange>,
     migrations: r<readonly TenantMigration[]>,
     logger: r<ReturnType<typeof createLogger>>,
+    request: r<FetchRequest>,
   ) {
     this.#provider = provider;
     this.#clock = clock;
@@ -57,6 +61,7 @@ class TenantPool {
     this.#range = range;
     this.#migrations = migrations;
     this.#logger = logger;
+    this.#request = request;
   }
 
   async #open(tenantId: string, access: TenantAccess): Promise<number> {
@@ -66,9 +71,14 @@ class TenantPool {
       throw new AppError("tenant_token_expired", {});
     const tenant = await openTenantClient(
       connection,
-      access,
-      this.#limits.busyTimeoutMs,
-      this.#logger,
+      {
+        tenantId,
+        access,
+        busyTimeoutMs: this.#limits.busyTimeoutMs,
+        requestTimeoutMs: this.#limits.requestTimeoutMs,
+        logger: this.#logger,
+      },
+      this.#request,
     );
     if (this.#closed) {
       try {
@@ -202,7 +212,13 @@ class TenantPool {
         this.#logger.warn("tenant.schema_unsupported", {});
         return { kind: "schema_unsupported" };
       }
-      return { kind: "ready", value: await work(tenant.db, tenant.client) };
+      // The call's signal also ends its remote requests, inside the pool's request deadline.
+      const scoped = tenant.scope(signal);
+      try {
+        return { kind: "ready", value: await work(scoped.db, scoped.client) };
+      } finally {
+        scoped.close();
+      }
     } catch (error) {
       this.#retire(id);
       throw error;
@@ -297,9 +313,15 @@ export function createTenantPool(
   range: r<SchemaRange>,
   migrations: r<readonly TenantMigration[]>,
   logger: r<ReturnType<typeof createLogger>>,
+  request: r<FetchRequest> = fetch,
 ) {
   if (!Number.isSafeInteger(limits.capacity) || limits.capacity < 1)
     throw new RangeError("Pool capacity must be positive");
+  if (
+    !Number.isSafeInteger(limits.requestTimeoutMs) ||
+    limits.requestTimeoutMs < 1
+  )
+    throw new RangeError("Pool request timeout must be positive");
   for (const ms of [limits.renewBeforeMs, limits.busyTimeoutMs]) {
     if (!Number.isSafeInteger(ms) || ms < 0)
       throw new RangeError("Pool durations must be nonnegative safe integers");
@@ -311,5 +333,13 @@ export function createTenantPool(
     range.readerVersion < range.oldestSchema
   )
     throw new RangeError("Invalid supported schema range");
-  return new TenantPool(provider, clock, limits, range, migrations, logger);
+  return new TenantPool(
+    provider,
+    clock,
+    limits,
+    range,
+    migrations,
+    logger,
+    request,
+  );
 }
