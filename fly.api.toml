@@ -1,0 +1,52 @@
+# Draft Fly config for the API (target §11). Not deployed: Fly provisioning and
+# deploys stay deferred until the owner lifts C70/C71/C73/C80.
+#
+# Secrets and per-environment values, set with `fly secrets set` and never in
+# this file:
+# CONTROL_DB_URL, CONTROL_DB_AUTH_TOKEN, AUTH_BASE_URL, AUTH_SECRET,
+# MIN_APP_VERSION, SMTP_HOST, SMTP_PORT, SMTP_TLS_MODE, SMTP_USER,
+# SMTP_PASSWORD, AUTH_EMAIL_FROM, TURSO_ORGANIZATION, TURSO_GROUP,
+# TURSO_GROUP_API_TOKEN.
+
+app = "telephone-computer-api"
+primary_region = "sin"
+# main.ts drains on SIGTERM (Fly's default is SIGINT). Allow SHUTDOWN_GRACE_MS
+# plus the job runtime's stop before the machine is killed.
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "api"
+
+[deploy]
+  # Migrates the control DB on a temporary machine before machines update.
+  release_command = "bun packages/server/api/src/migrate.ts"
+  strategy = "rolling"
+
+[env]
+  PORT = "8080"
+  PRIVATE_PORT = "8081"
+  # Private listener (/internal/*, /metrics) on the machine's 6PN address.
+  PRIVATE_HOST = "fly-local-6pn"
+  SHUTDOWN_GRACE_MS = "10000"
+  TENANT_DB_PROVIDER = "turso"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # At least 2 machines always run (create them with `fly scale count 2`).
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 2
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
