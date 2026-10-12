@@ -36,7 +36,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-00b | Rename new-code wire identifiers (C113) | P1-00 | orch | done | bb04e1e |
 | P1-01  | `packages/server/api` skeleton                                          | P0-12                             | orch       | done    | 4416f6f |
 | P1-02  | `packages/server/common/control-db` on Turso (C101)                        | P1-01                             | orch       | done    | 8f3d595 |
-| P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | doing   |         |
+| P1-02b | Turso MVCC spike: local leg                                  | P1-07, P1-08                      | orch       | done    | 4096621 |
 | P1-02c | Turso MVCC spike: remote leg and adoption gate               | P1-02b                            | orch, user | todo |         |
 | P1-03  | Auth on control-db                                           | P1-02, P1-07                      | haiku      | done    | bc4354c |
 | P1-04  | Groups, assignments, selection                               | P1-03                             | haiku      | done    | f51b9fb |
