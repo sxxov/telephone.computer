@@ -9,7 +9,6 @@ import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
-import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
 import {
@@ -25,6 +24,7 @@ import { sql } from "kysely";
 import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
 import { createControlAuth } from "./auth/auth";
+import { createAuthEmailJobs } from "./auth/email-jobs";
 import type { Env } from "./env";
 import { createSendEmailHandler } from "./jobs/send-email";
 import { createMigrateTenantHandler } from "./jobs/migrate-tenant";
@@ -108,19 +108,7 @@ function createAuthenticatedApp(
   const auth = createControlAuth(
     db,
     { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
-    async (email, signal) => {
-      const result = await jobs.enqueue(
-        {
-          kind: "send_email",
-          idempotencyKey: uuidv7(),
-          priority: 0,
-          payload: email,
-        },
-        signal,
-      );
-      if (result.kind === "capacity_exhausted")
-        throw new AppError("email_queue_full", {});
-    },
+    createAuthEmailJobs(db, jobs),
     logger,
   );
   const app = createApp({

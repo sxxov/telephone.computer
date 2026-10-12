@@ -24,6 +24,7 @@ import type {
   ReleaseInput,
 } from "./jobs-types";
 
+export { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 export type {
   Job,
   JobKind,

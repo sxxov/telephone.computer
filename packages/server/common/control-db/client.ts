@@ -176,7 +176,7 @@ class ControlDbClient implements ControlDb {
     const busyTimeout =
       this.#options.busyTimeoutMs ?? CONTROL_DB_BUSY_TIMEOUT_MS;
     await this.#client.executeMultiple(
-      `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = ${busyTimeout}; PRAGMA foreign_keys = ON;`,
+      `PRAGMA busy_timeout = ${busyTimeout}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`,
     );
   }
 

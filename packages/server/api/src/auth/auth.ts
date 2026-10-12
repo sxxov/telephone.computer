@@ -7,10 +7,10 @@ import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { betterAuth } from "better-auth";
-import type { Kysely } from "kysely";
+import type { Kysely, Transaction } from "kysely";
 import { AsyncLocalStorage } from "node:async_hooks";
 
-type AuthEmail = {
+export type AuthEmail = {
   template: "verify_email" | "reset_password";
   to: string;
   url: string;
@@ -22,7 +22,13 @@ export type AuthSession = {
   emailVerified: boolean;
 };
 type AuthConfig = { baseURL: string; secret: string };
-type EnqueueEmail = (email: r<AuthEmail>, signal: AbortSignal) => Promise<void>;
+// Inside an auth transaction the job is written on that transaction, and the returned
+// callback runs after it commits.
+export type EnqueueEmail = (
+  email: r<AuthEmail>,
+  signal: AbortSignal,
+  transaction?: Transaction<ControlSchema>,
+) => Promise<(() => void) | void>;
 type EmailPayload = { user: { email: string }; url: string };
 type RequestDiagnostic = {
   signal: AbortSignal;
@@ -40,6 +46,7 @@ class ControlAuthBoundary {
   #db: Kysely<ControlSchema>;
   #auth: AuthInstance;
   readonly #diagnostics = new AsyncLocalStorage<RequestDiagnostic>();
+  readonly #transactions = new AsyncLocalStorage<Transaction<ControlSchema>>();
   readonly #enqueue: r<EnqueueEmail>;
 
   constructor(
@@ -58,7 +65,10 @@ class ControlAuthBoundary {
 
   #createAuth(db: Kysely<ControlSchema>) {
     return betterAuth({
-      database: kyselyAdapter(db, { type: "sqlite", transaction: true }),
+      database: kyselyAdapter(this.#tracked(db), {
+        type: "sqlite",
+        transaction: true,
+      }),
       baseURL: this.#config.baseURL,
       secret: this.#config.secret,
       trustedOrigins: ["telephone-computer://"],
@@ -81,6 +91,30 @@ class ControlAuthBoundary {
         revokeSessionsOnPasswordReset: true,
         sendResetPassword: (payload: r<EmailPayload>) =>
           this.#send("reset_password", payload),
+      },
+    });
+  }
+
+  // Better Auth opens its transactions through this handle, so a mail sent inside one (the
+  // sign-up verification) is queued on the same connection and commits with the account.
+  #tracked(db: Kysely<ControlSchema>): Kysely<ControlSchema> {
+    const transactions = this.#transactions;
+    return new Proxy(db, {
+      get: (target, property) => {
+        if (property === "transaction")
+          return () => {
+            const builder = target.transaction();
+            return {
+              execute: <T>(
+                callback: r<(trx: Transaction<ControlSchema>) => Promise<T>>,
+              ) =>
+                builder.execute((trx) =>
+                  transactions.run(trx, () => callback(trx)),
+                ),
+            };
+          };
+        const value: unknown = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     });
   }
@@ -141,21 +175,30 @@ class ControlAuthBoundary {
     return { session, headers: result.headers };
   };
 
-  #send(template: AuthEmail["template"], payload: r<EmailPayload>) {
-    return queueAfterTransactionHook(async () => {
-      const diagnostic = this.#diagnostics.getStore();
-      if (diagnostic === undefined)
-        throw new AppError("auth_request_scope_missing", {});
-      try {
-        await this.#enqueue(
-          { template, to: payload.user.email, url: payload.url },
-          diagnostic.signal,
-        );
-      } catch (cause) {
-        diagnostic.failure = { cause };
-        throw new AppError("auth_email_enqueue_failed", { cause });
-      }
-    });
+  async #send(template: AuthEmail["template"], payload: r<EmailPayload>) {
+    const email = { template, to: payload.user.email, url: payload.url };
+    const transaction = this.#transactions.getStore();
+    if (transaction === undefined)
+      return queueAfterTransactionHook(async () => {
+        await this.#enqueueEmail(email);
+      });
+    const committed = await this.#enqueueEmail(email, transaction);
+    if (committed) await queueAfterTransactionHook(async () => committed());
+  }
+
+  async #enqueueEmail(
+    email: r<AuthEmail>,
+    transaction?: Transaction<ControlSchema>,
+  ) {
+    const diagnostic = this.#diagnostics.getStore();
+    if (diagnostic === undefined)
+      throw new AppError("auth_request_scope_missing", {});
+    try {
+      return await this.#enqueue(email, diagnostic.signal, transaction);
+    } catch (cause) {
+      diagnostic.failure = { cause };
+      throw new AppError("auth_email_enqueue_failed", { cause });
+    }
   }
 }
 
