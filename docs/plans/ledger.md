@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-02c blocked awaiting scope clarification — 2026-10-12
+
+- **Blocker:** the card names one new free MVCC database and also requires a matched libSQL remote baseline, without specifying a disposable existing baseline. The local harness uses fresh schemas for every case; hosted reuse needs an explicit owned-schema lifecycle. `20261012T043534Z-P1-02c.md` asks A: two owned free databases/reset only their test schemas, B: an authorized disposable existing libSQL baseline, C: correct the comparison scope; no reply exists at 05:06:30 UTC, 31 minutes after posting, so agents.md §2.4/§10 requires recording the blocker and ending the run.
+- **Action and authority:** the orchestrator must answer that existing mailbox question, including the paired resource count, owned-schema lifecycle and one scoped live invocation. C109 already completes the dashboard step; it does not supply a baseline or replace the card's final owner adoption decision. No hosted or account call, credential inspection, dependency installation or P1-02c implementation was performed.
+- **CI and evidence:** P1-02c acceptance and gate were not run. The completed implementation remains `4096621`, recorded by `56f831e`, with all ten default CI stages green and 1,413/0 tests; this blocker changes plan/ledger records only. No P1-02c scenario, metrics, simulator, physical-device, staging, production, live or paid evidence is claimed.
+- **Watcher:** the ignored event-based mailbox watcher remains armed without a timeout or response reminders. A complete reply is delivered once, then rearmed after the principal reads and acknowledges its exact filename. No other card starts during this blocked run.
+
 ## P1-02b done — 2026-10-12
 
 - **Change:** `4096621` (`Evaluate Turso MVCC locally for the control database`) adds the pinned 0.8.2 standalone dialect, explicit exclusive schema/concurrent application modes, public-interface comparison CLI and [dated research note](../research/2026-10-12T12-20-32.turso-mvcc-local-spike.md). Production stays on libSQL; its result interface is driver-neutral. All 29 committed path hashes match the green CI manifest.
