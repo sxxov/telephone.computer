@@ -1,4 +1,5 @@
 import { MAX_COMMIT_SOURCE_MESSAGES } from "@common/contracts/limits";
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { planCommit } from "@server/common/memory/commit-plan";
 import { TENANT_STATEMENT_MAX_PARAMETERS } from "@server/common/tenant-db/limits";
 import { expect, test } from "bun:test";
@@ -51,6 +52,7 @@ test("the batch opens with the guard at the claimed fence and the receipt, and e
     "source_messages",
     "memories",
     "memory_active",
+    "memory_vectors",
     "memory_citations",
     "calendar_entries",
     "commit_guard",
@@ -72,6 +74,26 @@ test("outbox rows follow every other row, and only supersessions and invalidatio
   expect(tables.slice(0, firstOutbox)).not.toContain("outbox");
   expect(tables).toContain("memory_supersessions");
   expect(tables).toContain("memory_invalidations");
+});
+
+test("each new memory's vector is written after it, under its id, as the F32_BLOB bytes the commit carries", () => {
+  const { statements, memoryIds } = plan();
+  const vectors = statements.filter(
+    (statement) => table(statement.sql) === "memory_vectors",
+  );
+  expect(vectors).toHaveLength(1);
+  const args = vectors[0]!.args;
+  expect(args).toHaveLength(memoryIds.length * 4);
+  for (const [index, memoryId] of memoryIds.entries()) {
+    const [id, model, dims, embedding] = args.slice(index * 4, index * 4 + 4);
+    expect([id, model, dims]).toEqual([
+      memoryId,
+      "text-embedding-3-small",
+      EMBEDDING_DIMS,
+    ]);
+    expect(embedding).toBeInstanceOf(Uint8Array);
+    expect((embedding as Uint8Array).byteLength).toBe(EMBEDDING_DIMS * 4);
+  }
 });
 
 test("new rows take the injected ids, so the plan stays pure", () => {

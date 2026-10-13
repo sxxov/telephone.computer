@@ -1,6 +1,9 @@
 import { openControlDb } from "@server/common/control-db/client";
 import type { ControlDb } from "@server/common/control-db/client";
 import { createTenantQueries } from "@server/common/control-db/queries/tenants";
+import { createLlmGateway } from "@server/common/llm/gateway";
+import { openAiTransport } from "@server/common/llm/openai";
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { systemClock } from "@server/common/platform/clock";
 import { loadEnv } from "@server/common/platform/env";
 import { errorFields } from "@server/common/platform/errors";
@@ -157,12 +160,13 @@ try {
     },
     providerFactory,
     provisioning,
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     {
       oldestSchema: 1,
       readerVersion: 1,
     },
     FLEET_MIGRATION_POLICY,
+    createLlmGateway(env.OPENAI_API_KEY, openAiTransport, systemClock, logger),
     UPLOAD_LOCK_TTL_MS,
     sentry,
     machinePool(env),

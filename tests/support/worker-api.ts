@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { FlyMachines } from "@server/api/adapters/fly-machines";
 import {
   createFlyReplayRouter,
@@ -42,6 +43,7 @@ import { migrateFileTenants } from "./tenant-db-fixture";
 import { makeTempDir } from "./tmp";
 import { seedStreamChat, streamAnswer } from "./window-streams";
 import { SYNTHETIC_CHAT } from "./worker-device";
+import { fakeEmbedder } from "./embedder-fake";
 
 type MachinesAndRouter = Readonly<{ machines: FlyMachines; router: JobRouter }>;
 type WorkerApiOptions = {
@@ -263,9 +265,10 @@ async function launch(
     },
     async () => provider,
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 2, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
     30_000,
     undefined,
     machinePool(

@@ -19,8 +19,8 @@ import type { ImageInput } from "./vision";
 // The reasoning model for every text task (C81).
 const REASONING_MODEL = "gpt-6-luna";
 /**
- * @public
- * 512 dimensions cut the P3-01 vector index to a third of the 1,536 default; text-embedding-3 shortens natively. Remove this tag when the P3-01 memory_vectors migration imports it.
+ * 512 dimensions cut the vector index to a third of the 1,536 default; text-embedding-3 shortens natively.
+ * The API passes it to the tenant migrations, which size `memory_vectors` with it.
  */
 export const EMBEDDING_DIMS = 512;
 

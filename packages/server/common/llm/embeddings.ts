@@ -42,6 +42,7 @@ function validateInputs(texts: r<readonly string[]>) {
 function vectorsOf(
   data: r<typeof EmbeddingList.infer.data>,
   count: number,
+  dims: number,
 ): Float32Array[] | undefined {
   if (data.length !== count) return undefined;
   const vectors: (Float32Array | undefined)[] = Array.from({ length: count });
@@ -49,7 +50,7 @@ function vectorsOf(
     if (
       item.index >= count ||
       vectors[item.index] !== undefined ||
-      item.embedding.length !== EMBED_TASK.dimensions
+      item.embedding.length !== dims
     )
       return undefined;
     let normSquared = 0;
@@ -86,12 +87,12 @@ function usageOf(value: unknown, reservedCostMicros: number): r<Usage> {
 async function readEmbeddings(
   response: Response,
   count: number,
+  dims: number,
   reservedCostMicros: number,
 ): Promise<Outcome<Float32Array[]>> {
   const body = await readJson(
     response,
-    RESPONSE_OVERHEAD_BYTES +
-      count * EMBED_TASK.dimensions * BYTES_PER_COORDINATE,
+    RESPONSE_OVERHEAD_BYTES + count * dims * BYTES_PER_COORDINATE,
   );
   const unknown = unknownUsage(reservedCostMicros);
   if (body.kind !== "json")
@@ -113,7 +114,7 @@ async function readEmbeddings(
       code: "envelope",
     };
   const usage = usageOf(list.usage, reservedCostMicros);
-  const vectors = vectorsOf(list.data, count);
+  const vectors = vectorsOf(list.data, count, dims);
   return vectors === undefined
     ? { kind: "invalid_output", retryable: true, usage, code: "vectors" }
     : { kind: "ok", value: vectors, usage };
@@ -129,7 +130,7 @@ export async function runEmbed(
   const body = JSON.stringify({
     model: EMBED_TASK.model,
     input: texts,
-    dimensions: EMBED_TASK.dimensions,
+    dimensions: context.embeddingDims,
     encoding_format: "float",
   });
   // A token is at least one byte, so the body length bounds the input tokens.
@@ -155,7 +156,7 @@ export async function runEmbed(
           signal,
         ),
       read: (response: Response) =>
-        readEmbeddings(response, texts.length, reserved),
+        readEmbeddings(response, texts.length, context.embeddingDims, reserved),
     },
     state,
   );

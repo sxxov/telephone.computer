@@ -89,12 +89,15 @@ test("a full queue rejects paid creation atomically, then accepts the same opera
   const fixture = await makeProvisioningFixture(1);
   const signal = AbortSignal.timeout(5000);
   try {
-    // A queued job of a kind no API handler claims yet fills the one-job queue.
+    // A queued job fills the one-job queue. It runs an hour after the API's clock, which
+    // never gets there in this test, so only the fixture claims it, by setting its own clock.
+    const blockerRunsAt = 1000 + 3_600_000;
     await fixture.jobs.enqueue(
       {
         kind: "embed_backfill",
         idempotencyKey: "capacity-blocker",
         priority: 0,
+        runAfter: blockerRunsAt,
         payload: { tenantId: fixture.users[0]!.userId, model: "embed-model" },
       },
       signal,
@@ -113,6 +116,7 @@ test("a full queue rejects paid creation atomically, then accepts the same opera
     expect(rejected.headers.get("Retry-After")).toBe("1");
     await expectNoGroupEffects(fixture.control);
     expect(fixture.platform.fake.createdCount).toBe(0);
+    fixture.clock.set(blockerRunsAt);
     const blocker = await fixture.jobs.claim(
       { owner: "fixture-capacity", kinds: ["embed_backfill"], leaseMs: 100 },
       signal,

@@ -8,9 +8,21 @@ export interface TenantMigration {
   statements: readonly string[];
 }
 
-export const tenantMigrations: readonly TenantMigration[] = [
-  { version: 1, minSupported: 1, statements: baselineStatements },
-];
+/**
+ * The one tenant migration list. The app passes the embedding width
+ * (`EMBEDDING_DIMS` from the llm task registry); tests pass a small one.
+ */
+export function tenantMigrations(
+  embeddingDims: number,
+): readonly TenantMigration[] {
+  return [
+    {
+      version: 1,
+      minSupported: 1,
+      statements: baselineStatements(embeddingDims),
+    },
+  ];
+}
 
 const schemaMigrationTable = `CREATE TABLE IF NOT EXISTS schema_migrations (
   version INTEGER PRIMARY KEY CHECK (version >= 1),

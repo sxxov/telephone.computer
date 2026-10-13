@@ -34,6 +34,8 @@ export type InternalJobDeps = {
   /** Owner tenant DBs: claims bump fences there, commits write results there. */
   pool: TenantPool;
   applyOutboxPriority: number;
+  /** The embedding model and width commits must carry vectors for. */
+  embedding: { model: string; dims: number };
   tickets: ReturnType<typeof createStreamTicketQueries>;
   capability: ReturnType<typeof createCapability>;
   clock: Clock;

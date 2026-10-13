@@ -7,6 +7,7 @@ import { createMachineQueries } from "@server/common/control-db/queries/machines
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
+import type { Embedder } from "@server/common/llm/gateway";
 import type { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
 import {
@@ -92,6 +93,14 @@ type AppJobs = Pick<
   | "lease"
 >;
 
+/** The worker routes' needs: the machine pool, the lease, owner tenant DBs and the embedding commits carry. */
+type WorkerSide = {
+  pool: WorkerPool;
+  leaseMs: number;
+  tenants: TenantPool;
+  embedding: Embedder["embedding"];
+};
+
 function createAuthenticatedApp(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -104,8 +113,7 @@ function createAuthenticatedApp(
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
-  worker:
-    r<{ pool: WorkerPool; leaseMs: number; tenants: TenantPool }> | undefined,
+  worker: r<WorkerSide> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
   const auth = createControlAuth(
@@ -180,6 +188,8 @@ export type ApiJobOptions = {
   range: { oldestSchema: number; readerVersion: number };
   fleetPolicy: FleetMigrationPolicy;
   machinePool: WorkerPool | undefined;
+  /** Embeds memories for `embed_backfill`; commits must carry its model and width. */
+  embedder: Embedder;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -276,6 +286,7 @@ export async function startApi(
   migrations: r<readonly TenantMigration[]>,
   range: r<{ oldestSchema: number; readerVersion: number }>,
   fleetPolicy: r<FleetMigrationPolicy>,
+  embedder: r<Embedder>,
   uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
   sentry?: r<SentryReporter>,
   machinePool?: r<WorkerPool>,
@@ -301,6 +312,7 @@ export async function startApi(
       range,
       fleetPolicy,
       machinePool,
+      embedder,
     });
     const app = createAuthenticatedApp(
       env,
@@ -320,6 +332,7 @@ export async function startApi(
             pool: machinePool,
             leaseMs: policy.workerLeaseMs,
             tenants: running.pool,
+            embedding: embedder.embedding,
           },
       sentry,
     );

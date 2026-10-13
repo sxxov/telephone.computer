@@ -50,6 +50,8 @@ import {
 type Logger = ReturnType<typeof createLogger>;
 
 type LlmTuning = {
+  /** Embedding width; tests pass a small one. Defaults to `EMBEDDING_DIMS`. */
+  embeddingDims?: number;
   retry?: Partial<RetryLimits>;
   breaker?: Partial<BreakerLimits>;
   buckets?: Partial<RateLimits>;
@@ -100,9 +102,13 @@ function createContext(
 ): GatewayContext {
   if (apiKey.length === 0 || /[\r\n]/.test(apiKey))
     throw new AppError("llm_invalid_api_key", {});
+  const embeddingDims = tuning.embeddingDims ?? EMBED_TASK.dimensions;
+  if (!Number.isSafeInteger(embeddingDims) || embeddingDims < 1)
+    throw new RangeError("Embedding width must be a positive integer");
   return {
     apiKey,
     baseUrl: tuning.baseUrl ?? OPENAI_API_URL,
+    embeddingDims,
     prompts: loadPrompts(),
     dispatch: {
       transport,
@@ -164,10 +170,7 @@ async function observe<T>(
   return { kind: outcome.kind, retryable: outcome.retryable, usage };
 }
 
-/**
- * @public
- * The LLM gateway (target §6.1); remove this tag when its first consumer lands (P2-05 extract, then P2-06 replyability, P2-11 media, P3-01 embed, P3-06 suggestions, P3-07 refine).
- */
+/** The LLM gateway (target §6.1). */
 export function createLlmGateway(
   apiKey: string,
   transport: LlmTransport,
@@ -177,6 +180,10 @@ export function createLlmGateway(
 ) {
   const context = createContext(apiKey, transport, clock, tuning);
   return {
+    /** The model and width every `embed` call returns vectors for. */
+    get embedding() {
+      return { model: EMBED_TASK.model, dims: context.embeddingDims } as const;
+    },
     callStructured<K extends StructuredTaskId>(
       task: K,
       input: r<TaskInputs[K]>,
@@ -222,3 +229,9 @@ export function createLlmGateway(
     },
   };
 }
+
+/** What embeds memories: the gateway's `embed` and the model and width it returns. */
+export type Embedder = Pick<
+  ReturnType<typeof createLlmGateway>,
+  "embed" | "embedding"
+>;

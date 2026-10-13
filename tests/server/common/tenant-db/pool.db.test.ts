@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { LibsqlError, type Client } from "@libsql/client";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createTenantPool } from "@server/common/tenant-db/pool";
@@ -59,7 +60,7 @@ test("concurrent opens of one key share a single resolved live client", async ()
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     fixture.logger,
   );
   const work = async (_db: Kysely<TenantSchema>, client: Client) => {
@@ -108,7 +109,7 @@ test("tokens renew at the threshold and expired clients are never reused", async
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     fixture.logger,
   );
   const read = () =>
@@ -157,7 +158,7 @@ test("read and write clients are separate and LRU eviction closes the idle clien
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     fixture.logger,
   );
   const capture = async (_db: Kysely<TenantSchema>, client: Client) => {
@@ -199,7 +200,7 @@ test("capacity pressure and close preserve active callback handles until settlem
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     fixture.logger,
   );
   const started = Promise.withResolvers<Client>();
@@ -289,7 +290,7 @@ test("read clients enforce read-only access and closed pools cannot reacquire mi
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     fixture.logger,
   );
   try {

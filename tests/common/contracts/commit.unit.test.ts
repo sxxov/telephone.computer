@@ -39,15 +39,50 @@ test("a window's results with consistent links are a valid commit", () => {
   ).toBe(true);
   // An empty window result is a commit too: it records the receipt.
   expect(
-    CommitJob.allows({
+    CommitJob.allows(
+      commitRequest(window, lease, {
+        ...results,
+        memories: [],
+        citations: [],
+        calendar: [],
+        replyability: [],
+        usage: [],
+      }),
+    ),
+  ).toBe(true);
+});
+
+test("every new memory carries one vector of the stated width, and a commit without memories carries none", () => {
+  const embeddings = valid.embeddings!;
+  expect(embeddings.vectors).toHaveLength(valid.memories.length);
+  const { embeddings: _omitted, ...withoutEmbeddings } = valid;
+  const vector = embeddings.vectors[0]!;
+  for (const invalid of [
+    // memories without vectors
+    withoutEmbeddings,
+    // one vector short
+    { ...valid, embeddings: { ...embeddings, vectors: [] } },
+    // a vector of another width than stated
+    { ...valid, embeddings: { ...embeddings, dims: embeddings.dims - 1 } },
+    // not base64
+    {
+      ...valid,
+      embeddings: {
+        ...embeddings,
+        vectors: [`!${vector.slice(1)}`, ...embeddings.vectors.slice(1)],
+      },
+    },
+    // wider than any embedding model the API accepts
+    { ...valid, embeddings: { ...embeddings, dims: 1537 } },
+    // vectors without memories
+    {
       ...valid,
       memories: [],
       citations: [],
       calendar: [],
-      replyability: [],
-      usage: [],
-    }),
-  ).toBe(true);
+    },
+  ])
+    expect(CommitJob.allows(invalid)).toBe(false);
 });
 
 test("every link names a listed source and a memory of the commit", () => {

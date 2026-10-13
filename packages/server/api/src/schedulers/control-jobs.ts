@@ -9,13 +9,15 @@ import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 
+type HandlerResult =
+  | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
+  | { kind: "failed"; errorCode: string }
+  /** One bounded unit is done: record `progress` (and `effects`) and requeue the job behind other work. */
+  | { kind: "yield"; progress: unknown; effects?: JobEffects };
 export type ControlHandler = (
   job: r<Job>,
   signal: AbortSignal,
-) => Promise<
-  | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
-  | { kind: "failed"; errorCode: string }
->;
+) => Promise<HandlerResult>;
 
 type RunnerOptions = {
   readonly jobs: ReturnType<typeof createJobLifecycle>;
@@ -158,6 +160,38 @@ class ControlJobRunner {
     };
   }
 
+  async #settle(job: r<Job>, result: r<HandlerResult>): Promise<void> {
+    const lease = this.#lease(job);
+    const signal = this.#settlementSignal;
+    if (result.kind === "failed") {
+      await this.#options.jobs.fail(
+        { ...lease, retryable: false, errorCode: result.errorCode },
+        signal,
+      );
+    } else if (result.kind === "yield") {
+      // A release returns the claim's attempt, so yields never use up retries.
+      const recorded = await this.#options.jobs.checkpoint(
+        {
+          ...lease,
+          progress: result.progress,
+          ...(result.effects === undefined ? {} : { effects: result.effects }),
+        },
+        signal,
+      );
+      if (recorded.kind === "ok")
+        await this.#options.jobs.release({ ...lease, retryAfterMs: 0 }, signal);
+    } else {
+      await this.#options.jobs.complete(
+        {
+          ...lease,
+          resultSummary: result.resultSummary,
+          ...(result.effects === undefined ? {} : { effects: result.effects }),
+        },
+        signal,
+      );
+    }
+  }
+
   async #execute(
     entry: Readonly<ActiveHandler>,
     handler: r<ControlHandler>,
@@ -165,27 +199,7 @@ class ControlJobRunner {
     try {
       const result = await handler(entry.job, entry.controller.signal);
       if (entry.lost) return;
-      if (result.kind === "failed") {
-        await this.#options.jobs.fail(
-          {
-            ...this.#lease(entry.job),
-            retryable: false,
-            errorCode: result.errorCode,
-          },
-          this.#settlementSignal,
-        );
-      } else {
-        await this.#options.jobs.complete(
-          {
-            ...this.#lease(entry.job),
-            resultSummary: result.resultSummary,
-            ...(result.effects === undefined
-              ? {}
-              : { effects: result.effects }),
-          },
-          this.#settlementSignal,
-        );
-      }
+      await this.#settle(entry.job, result);
     } catch (error) {
       this.#options.logger.error("job.control_handler_failed", {
         jobId: entry.job.id,

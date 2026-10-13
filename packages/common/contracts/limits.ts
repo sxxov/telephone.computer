@@ -60,3 +60,6 @@ export const MAX_SUGGESTION_DEPENDENCIES = 100;
 export const MAX_SUGGESTION_OPTION_LENGTH = 4_000;
 // One usage entry per LLM task a job calls (target §6.1 lists eight).
 export const MAX_COMMIT_USAGE_TASKS = 16;
+// One memory vector is at most text-embedding-3-small's full 1,536 floats (8 KiB as base64), so 128 add at
+// most 1 MiB to a commit; at the 512 the API indexes (EMBEDDING_DIMS) they add 350 KiB.
+export const MAX_EMBEDDING_DIMS = 1536;

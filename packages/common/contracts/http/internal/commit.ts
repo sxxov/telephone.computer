@@ -5,6 +5,7 @@ import {
   MAX_COMMIT_SOURCE_MESSAGES,
   MAX_COMMIT_SUGGESTIONS,
   MAX_COMMIT_USAGE_TASKS,
+  MAX_EMBEDDING_DIMS,
   MAX_SUGGESTION_DEPENDENCIES,
   MAX_SUGGESTION_OPTION_LENGTH,
   SUGGESTION_OPTIONS,
@@ -61,6 +62,30 @@ const Memory = type({
   "subjectRef?": OpaqueId,
   "speakerRef?": OpaqueId,
 }).narrow((memory) => memory.sourceStartAt < memory.sourceEndAt);
+
+/** The base64 length of `bytes` bytes, with padding. */
+function base64Length(bytes: number): number {
+  return 4 * Math.ceil(bytes / 3);
+}
+const Base64 = type(/^[A-Za-z0-9+/]*={0,2}$/).atMostLength(
+  base64Length(MAX_EMBEDDING_DIMS * 4),
+);
+
+/**
+ * The new memories' vectors, in `memories` order. Each is base64 of `dims`
+ * little-endian float32 values: the `F32_BLOB` bytes the API stores, exact,
+ * and less than half the size of a JSON number array.
+ */
+const Embeddings = type({
+  "+": "reject",
+  model: Token,
+  dims: type("number.integer > 0").atMost(MAX_EMBEDDING_DIMS),
+  vectors: Base64.array().atMostLength(MAX_COMMIT_MEMORIES),
+}).narrow((embeddings) =>
+  embeddings.vectors.every(
+    (vector) => vector.length === base64Length(embeddings.dims * 4),
+  ),
+);
 
 const Citation = type({ "+": "reject", memory: MemoryIndex, ...SourceRef });
 const Supersession = type({
@@ -169,6 +194,8 @@ const CommitShape = type({
     MAX_COMMIT_SOURCE_MESSAGES,
   ),
   memories: Memory.array().atMostLength(MAX_COMMIT_MEMORIES),
+  /** Required when `memories` is not empty: every new memory is indexed in its commit. */
+  "embeddings?": Embeddings,
   citations: Citation.array().atMostLength(
     MAX_COMMIT_MEMORIES * MAX_MEMORY_SOURCE_REFS,
   ),
@@ -221,6 +248,13 @@ function memoriesLinked(body: r<CommitShape>): boolean {
   );
 }
 
+/** One vector per memory, and none without memories. */
+function memoriesEmbedded(body: r<CommitShape>): boolean {
+  return body.embeddings === undefined
+    ? body.memories.length === 0
+    : body.embeddings.vectors.length === body.memories.length;
+}
+
 /** Citations, timezone evidence and targets name source messages this commit lists. */
 function sourcesListed(body: r<CommitShape>): boolean {
   const listed = new Set(body.sourceMessages.map(sourceKey));
@@ -263,7 +297,10 @@ function entriesDistinct(body: r<CommitShape>): boolean {
 
 export const CommitJob = CommitShape.narrow(
   (body) =>
-    memoriesLinked(body) && sourcesListed(body) && entriesDistinct(body),
+    memoriesLinked(body) &&
+    memoriesEmbedded(body) &&
+    sourcesListed(body) &&
+    entriesDistinct(body),
 );
 export type CommitJob = typeof CommitJob.infer;
 
@@ -276,6 +313,7 @@ export function commitResultValue(body: r<CommitJob>) {
     windowRef: body.windowRef,
     sourceMessages: body.sourceMessages,
     memories: body.memories,
+    ...(body.embeddings === undefined ? {} : { embeddings: body.embeddings }),
     citations: body.citations,
     supersessions: body.supersessions,
     invalidations: body.invalidations,

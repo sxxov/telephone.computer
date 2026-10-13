@@ -121,6 +121,8 @@ export const Env = type(
     SMTP_USER: SMTPCredential,
     SMTP_PASSWORD: SMTPCredential,
     AUTH_EMAIL_FROM: FromMailbox,
+    // The API embeds memories for embed_backfill through the LLM gateway.
+    OPENAI_API_KEY: SMTPCredential,
     TENANT_DB_PROVIDER: "'file' | 'turso'",
     "TENANT_DB_FILE_ROOT?": "string",
     "TURSO_ORGANIZATION?": "string",

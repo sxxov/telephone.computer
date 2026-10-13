@@ -1,7 +1,8 @@
 import type { Client, InStatement } from "@libsql/client";
 import { TENANT_STATEMENT_MAX_PARAMETERS } from "../limits";
 
-export type TenantValue = string | number | null;
+/** A bound value; a `Uint8Array` binds as a BLOB (a vector's float32 bytes). */
+export type TenantValue = string | number | null | Uint8Array;
 /** One SQL statement of a tenant batch, built without a connection. */
 export type TenantStatement = {
   readonly sql: string;

@@ -10,6 +10,7 @@ import { markOutboxPending } from "@server/common/control-db/queries/tenant-outb
 import { WindowPayload } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { planCommit } from "@server/common/memory/commit-plan";
+import { decodeVector, usableVector } from "@server/common/memory/vectors";
 import type { Clock } from "@server/common/platform/clock";
 import { digest } from "@server/common/platform/digest";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -32,6 +33,8 @@ export type CommitDeps = {
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   applyOutboxPriority: number;
+  /** The embedding model and width the API indexes memories with. */
+  embedding: { model: string; dims: number };
 };
 export type CommitOutcome = {
   kind:
@@ -59,10 +62,35 @@ function sameWindow(job: r<Job>, body: r<CommitJob>): boolean {
   );
 }
 
+/**
+ * Every new memory arrives with a usable vector of the current model and
+ * width, so search never misses a committed memory. A worker on another
+ * model (an old image during a deploy) is refused, and its job retried.
+ */
+function embedded(
+  body: r<CommitJob>,
+  expected: r<CommitDeps["embedding"]>,
+): boolean {
+  const embeddings = body.embeddings;
+  return (
+    embeddings === undefined ||
+    (embeddings.model === expected.model &&
+      embeddings.dims === expected.dims &&
+      embeddings.vectors.every((vector) =>
+        usableVector(decodeVector(vector), expected.dims),
+      ))
+  );
+}
+
 /** The commit belongs to its fencing job's chat and window, and its digest covers its results. */
-function consistent(job: r<Job>, body: r<CommitJob>): boolean {
+function consistent(
+  job: r<Job>,
+  body: r<CommitJob>,
+  embedding: r<CommitDeps["embedding"]>,
+): boolean {
   if (!FENCING.has(job.kind) || job.chat_key !== body.windowRef.chatKey)
     return false;
+  if (!embedded(body, embedding)) return false;
   if (job.kind === "window" && !sameWindow(job, body)) return false;
   // Only a history job checkpoints, with its run's progress.
   if (
@@ -167,8 +195,13 @@ async function scopeOf(
   control: ControlDb,
   job: r<Job>,
   body: r<CommitJob>,
+  embedding: r<CommitDeps["embedding"]>,
 ): Promise<CommitScope | null> {
-  if (job.tenant_id === null || job.chat_key === null || !consistent(job, body))
+  if (
+    job.tenant_id === null ||
+    job.chat_key === null ||
+    !consistent(job, body, embedding)
+  )
     return null;
   const network = await chatNetwork(control, job.tenant_id, job.chat_key);
   if (network === null) return null;
@@ -195,7 +228,7 @@ export async function applyCommit(
   };
   const job = await deps.jobs.lease(lease, signal);
   if (job === null) return { kind: "lost" };
-  const scope = await scopeOf(control, job, body);
+  const scope = await scopeOf(control, job, body, deps.embedding);
   if (scope === null) return { kind: "invalid_request" };
   const fields = { jobId: job.id, tenantId: scope.tenantId };
   const receipt = await onTenant(

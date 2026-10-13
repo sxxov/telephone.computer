@@ -183,3 +183,6 @@ export const COMMIT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 export const APPLY_OUTBOX_BATCH_SIZE = 500;
 // Stale suggestions are served until apply_outbox runs, so it ranks with the other control jobs; age breaks ties.
 export const APPLY_OUTBOX_PRIORITY = 0;
+// embed_backfill embeds this many memories per claim: one gateway call (at most 128 inputs) and one tenant
+// batch of about 200 KiB of vectors at 512 dims, so a claim ends in seconds and the job yields to other work.
+export const EMBED_BACKFILL_PAGE_SIZE = 100;

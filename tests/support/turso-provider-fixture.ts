@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createTenantPool } from "@server/common/tenant-db/pool";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
@@ -43,7 +44,7 @@ export async function makeTursoProviderFixture() {
           requestTimeoutMs: 10_000,
         },
         { oldestSchema: 1, readerVersion: 1 },
-        tenantMigrations,
+        tenantMigrations(EMBEDDING_DIMS),
         fixture.logger,
       );
       pools.push(pool);

@@ -8,10 +8,7 @@ export const OPENAI_API_URL = "https://api.openai.com/v1/";
 
 export type LlmTransport = (request: Request) => Promise<Response>;
 
-/**
- * @public
- * The production transport and the package's only fetch; remove this tag when the worker entrypoint passes it (P2-05).
- */
+/** The production transport and the package's only fetch. */
 export const openAiTransport: LlmTransport = (request: Request) =>
   fetch(request);
 

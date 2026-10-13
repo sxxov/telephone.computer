@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { ControlDb } from "@server/common/control-db/client";
 import { systemClock } from "@server/common/platform/clock";
 import { digest } from "@server/common/platform/digest";
@@ -263,7 +264,7 @@ async function openTenantPool(tenantRoot: string) {
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     createLogger({ service: "test", strict: true, sink: () => {} }),
   );
 }

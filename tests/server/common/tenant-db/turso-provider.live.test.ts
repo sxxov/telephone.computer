@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createTursoPlatform } from "@server/api/adapters/turso-platform";
 import { systemClock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -59,7 +60,7 @@ describeLive(
             requestTimeoutMs: 10_000,
           },
           { oldestSchema: 1, readerVersion: 1 },
-          tenantMigrations,
+          tenantMigrations(EMBEDDING_DIMS),
           logger,
         );
         expect(

@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { AppError } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
@@ -107,7 +108,7 @@ function openPool(
     createManualClock(1000),
     { capacity: 2, renewBeforeMs: 0, busyTimeoutMs: 0, requestTimeoutMs },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     logger,
     request,
   );

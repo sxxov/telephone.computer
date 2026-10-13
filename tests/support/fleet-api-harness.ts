@@ -21,6 +21,7 @@ import {
   nextTenantMigrations,
   tenantReaderRange,
 } from "./tenant-migration-lists";
+import { fakeEmbedder } from "./embedder-fake";
 
 const Options = type({
   count: "number.integer > 0",
@@ -147,6 +148,7 @@ function startFleetApi(
     nextTenantMigrations,
     tenantReaderRange,
     { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
   );
 }
 

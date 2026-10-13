@@ -1,4 +1,6 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { planCommit } from "@server/common/memory/commit-plan";
+import { decodeVector, encodeVector } from "@server/common/memory/vectors";
 import { uuidv7 } from "@server/common/platform/ids";
 import { bumpFence } from "@server/common/tenant-db/queries/fences";
 import { isReceiptConflict } from "@server/common/tenant-db/queries/receipts";
@@ -75,6 +77,16 @@ test("a commit writes its results under the fence and ends the job", async () =>
     expect(rows.source_messages).toHaveLength(4);
     expect(rows.memories).toHaveLength(body.memories.length);
     expect(rows.memory_active).toHaveLength(body.memories.length);
+    // Each new memory is indexed in its own commit, with the vector the worker sent.
+    expect(rows.memory_vectors).toEqual(
+      (rows.memories as { id: string }[]).map((memory, index) => ({
+        memory_id: memory.id,
+        model: "text-embedding-3-small",
+        dims: EMBEDDING_DIMS,
+        embedding: decodeVector(body.embeddings!.vectors[index]!).buffer,
+      })),
+    );
+    expect(rows.memory_vectors_ann_shadow).toHaveLength(body.memories.length);
     expect(rows.memory_citations).toHaveLength(body.citations.length);
     expect(rows.calendar_entries).toHaveLength(1);
     expect(rows.commit_guard).toEqual([]);
@@ -109,7 +121,7 @@ test("a commit writes its results under the fence and ends the job", async () =>
   }
 });
 
-test("a stale-fence batch rolls back entirely", async () => {
+test("a stale-fence batch rolls back entirely, the memories' vectors and index rows included", async () => {
   const fixture = await makeCommitFixture();
   try {
     const lease = await fixture.leasedWindow(window);
@@ -272,6 +284,46 @@ test("a commit for another window, or whose digest does not cover it, is refused
       });
     const rows = await fixture.tenantRows();
     for (const table of Object.keys(rows)) expect(rows[table]).toEqual([]);
+    expect(await fixture.job(lease.jobId)).toMatchObject({ state: "leased" });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a commit whose vectors are not the API's model and width, or not usable, is refused before any write", async () => {
+  const fixture = await makeCommitFixture();
+  try {
+    const lease = await fixture.leasedWindow(window);
+    const body = request(lease, "vectors");
+    const embeddings = body.embeddings!;
+    const zero = encodeVector(new Float32Array(EMBEDDING_DIMS));
+    const nan = encodeVector(
+      Float32Array.from({ length: EMBEDDING_DIMS }, () => Number.NaN),
+    );
+    for (const invalid of [
+      { ...embeddings, model: "text-embedding-3-large" },
+      {
+        model: embeddings.model,
+        dims: 8,
+        vectors: embeddings.vectors.map(() =>
+          encodeVector(new Float32Array(8).fill(1)),
+        ),
+      },
+      { ...embeddings, vectors: embeddings.vectors.map(() => zero) },
+      { ...embeddings, vectors: embeddings.vectors.map(() => nan) },
+    ])
+      expect(
+        await fixture.commit(
+          lease,
+          commitRequest(window, lease, {
+            ...results("vectors"),
+            embeddings: invalid,
+          }),
+        ),
+      ).toEqual({ kind: "invalid_request" });
+    const rows = await fixture.tenantRows();
+    expect(rows.memories).toEqual([]);
+    expect(rows.memory_vectors).toEqual([]);
     expect(await fixture.job(lease.jobId)).toMatchObject({ state: "leased" });
   } finally {
     await fixture.cleanup();

@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
 import type { MailSender } from "@server/api/mail/smtp";
 import { startApi } from "@server/api/runtime";
@@ -14,6 +15,7 @@ import {
   type AuthHarnessEvent,
 } from "./auth-harness-events";
 import { createManualClock } from "./clock";
+import { fakeEmbedder } from "./embedder-fake";
 
 const input = type({
   failures: "number.integer >= 0",
@@ -103,9 +105,10 @@ const runtime = await startApi(
     return createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
   },
   { kind: "file" },
-  tenantMigrations,
+  tenantMigrations(EMBEDDING_DIMS),
   { oldestSchema: 1, readerVersion: 1 },
   { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+  fakeEmbedder(),
 );
 process.on("message", (message: unknown) => {
   const command = AuthHarnessCommand.assert(message);

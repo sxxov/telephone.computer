@@ -224,6 +224,65 @@ test("a failed handler retries only when its due tick arrives", async () => {
   }
 });
 
+test("a yielding handler records its progress, requeues the job without spending an attempt and resumes from it", async () => {
+  const fixture = await makeJobFixture();
+  const done = Promise.withResolvers<void>();
+  const seen: string[] = [];
+  await fixture.jobs.enqueue(
+    {
+      kind: "embed_backfill",
+      idempotencyKey: "pages",
+      priority: 1,
+      payload: { tenantId: "owner-1", model: "text-embedding-3-small" },
+    },
+    fixture.signal,
+  );
+  const handlers = new Map<ControlKind, ControlHandler>([
+    [
+      "embed_backfill",
+      async (job) => {
+        seen.push(job.progress);
+        if (seen.length < 3)
+          return {
+            kind: "yield",
+            progress: { lastId: `memory-${seen.length}` },
+          };
+        done.resolve();
+        return { kind: "complete", resultSummary: { processedCount: 3 } };
+      },
+    ],
+  ]);
+  const { runner } = makeJobRunner(
+    fixture.jobs,
+    fixture.clock,
+    fixture.logger,
+    handlers,
+  );
+  try {
+    await done.promise;
+    await runner.stop();
+    expect(seen).toEqual([
+      "{}",
+      JSON.stringify({ lastId: "memory-1" }),
+      JSON.stringify({ lastId: "memory-2" }),
+    ]);
+    expect(
+      await fixture.control.db
+        .selectFrom("jobs")
+        .select(["state", "attempt", "lease_generation", "progress"])
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      state: "succeeded",
+      attempt: 1,
+      lease_generation: 3,
+      progress: JSON.stringify({ lastId: "memory-2" }),
+    });
+  } finally {
+    done.resolve();
+    await cleanupJobRunner(runner, fixture.cleanup);
+  }
+});
+
 test("tick heartbeats renew an active lease with the injected clock", async () => {
   const logs = makeJobLogEvents();
   const fixture = await makeJobFixture({ onLog: logs.onLog });

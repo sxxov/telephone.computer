@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
 import { startServers } from "@server/api/server";
@@ -10,6 +11,7 @@ import { rm } from "node:fs/promises";
 import { AUTH_TEST_ENV } from "../../../support/auth-harness-env";
 import { createManualClock } from "../../../support/clock";
 import { makeTempDir } from "../../../support/tmp";
+import { fakeEmbedder } from "../../../support/embedder-fake";
 
 const DEADLINE_MS = 300;
 // Scheduler slack on a loaded CI host. The sum stays under the API's 1 s readiness deadline,
@@ -125,9 +127,10 @@ async function startStalledApi(controlDbUrl: string, directory: string) {
     },
     async () => createFileTenantDbProvider(directory),
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 1, enqueueBatchSize: 10, canaryPercent: 1 },
+    fakeEmbedder(),
   );
   if (privatePort === undefined) throw new Error("API did not listen");
   return { runtime, logs, privatePort, requests: () => requests };

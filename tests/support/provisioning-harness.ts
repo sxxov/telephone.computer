@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createTursoPlatform } from "@server/api/adapters/turso-platform";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
@@ -14,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { AUTH_TEST_ENV } from "./auth-harness-env";
 import { createManualClock } from "./clock";
 import { FAKE_TURSO_CONFIG } from "./turso-platform-fixture";
+import { fakeEmbedder } from "./embedder-fake";
 
 const input = type({
   url: "string",
@@ -119,16 +121,17 @@ const runtime = await startApi(
   },
   { kind: "turso", platform, group: FAKE_TURSO_CONFIG.group },
   input.migrationFault
-    ? tenantMigrations.map((migration) => ({
+    ? tenantMigrations(EMBEDDING_DIMS).map((migration) => ({
         ...migration,
         statements: [
           ...migration.statements,
           "CREATE INDEX seeded_failure ON no_such_tenant_table (id)",
         ],
       }))
-    : tenantMigrations,
+    : tenantMigrations(EMBEDDING_DIMS),
   { oldestSchema: 1, readerVersion: 1 },
   { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+  fakeEmbedder(),
 );
 process.on("message", (message: unknown) => {
   const command = type({ now: "number" }).assert(message);

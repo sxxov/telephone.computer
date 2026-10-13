@@ -12,10 +12,12 @@ import {
   type StepFactory,
 } from "@server/ingest-worker/pipeline";
 import { commitStep } from "@server/ingest-worker/pipeline/commit";
+import { embedStep } from "@server/ingest-worker/pipeline/embed";
 import { runWorkerProcess } from "@server/ingest-worker/process";
 import { type } from "arktype";
 import { randomUUID } from "node:crypto";
 import { fakeExtraction, sentAtOf } from "./commit-results";
+import { fakeEmbedder } from "./embedder-fake";
 
 const Env = type({
   COMMIT_WINDOW: "'device' | 'none'",
@@ -157,8 +159,11 @@ function killableCommit(api: ApiClient): PipelineStep {
   };
 }
 
+// The production embed step on the real gateway with a fake embeddings transport.
+const embedder = fakeEmbedder();
+
 await runWorkerProcess((admitted, api) =>
   env.COMMIT_WINDOW === "device"
-    ? windowSteps(admitted, api, [fakeExtract])
-    : [syntheticWindow, fakeExtract, killableCommit(api)],
+    ? windowSteps(admitted, api, [fakeExtract], embedder)
+    : [syntheticWindow, fakeExtract, embedStep(embedder), killableCommit(api)],
 );

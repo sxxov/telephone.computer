@@ -1,7 +1,8 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import type { TenantMigration } from "@server/common/tenant-db/migrate";
 
-export const previousTenantMigrations = tenantMigrations;
+export const previousTenantMigrations = tenantMigrations(EMBEDDING_DIMS);
 
 export const nextTenantMigrations: r<readonly TenantMigration[]> = [
   ...previousTenantMigrations,

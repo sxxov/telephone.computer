@@ -7,6 +7,7 @@ import {
   guardCommit,
   releaseCommitGuard,
 } from "@server/common/tenant-db/queries/fences";
+import { insertMemoryVectors } from "@server/common/tenant-db/queries/memory-index";
 import {
   insertCitations,
   insertMemories,
@@ -23,6 +24,7 @@ import {
   sourceRefId,
 } from "@server/common/tenant-db/queries/sources";
 import type { TenantStatement } from "@server/common/tenant-db/queries/statements";
+import { decodeVector } from "./vectors";
 
 export type CommitPlanInput = {
   /** The job's chat; every row of the batch belongs to it. */
@@ -39,6 +41,20 @@ export type CommitPlan = {
   writesOutbox: boolean;
 };
 type Entry = CommitJob["calendar"][number];
+
+/** Each new memory's index row, in the same batch as the memory (target §5.2). */
+function vectorRows(results: r<CommitJob>, memoryIds: readonly string[]) {
+  const embeddings = results.embeddings;
+  if (embeddings === undefined) return [];
+  return insertMemoryVectors(
+    embeddings.vectors.map((vector, index) => ({
+      memoryId: memoryIds[index]!,
+      model: embeddings.model,
+      dims: embeddings.dims,
+      embedding: decodeVector(vector),
+    })),
+  );
+}
 
 function calendarFields(
   entry: r<Entry>,
@@ -66,7 +82,8 @@ function calendarFields(
 
 /**
  * Turns one window's validated results into the tenant batch (target §5.4):
- * the commit guard at the claimed fence, the processing receipt, the rows,
+ * the commit guard at the claimed fence, the processing receipt, the rows
+ * (each new memory with its vector),
  * the outbox rows, and last the guard's removal. libSQL runs it as one
  * transaction, so a stale fence or any failing row rolls all of it back.
  */
@@ -110,6 +127,7 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
         createdAt: now,
       })),
     ),
+    ...vectorRows(results, memoryIds),
     ...insertCitations(
       results.citations.map((citation) => ({
         memoryId: memoryId(citation.memory),

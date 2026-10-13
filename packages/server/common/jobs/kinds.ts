@@ -55,7 +55,8 @@ const Policies = type({
   refine: Policy,
 });
 
-const Progress = type({
+/** The progress of a job that pages through its work: a count and the last id it finished. */
+export const PagedProgress = type({
   "+": "reject",
   "processedCount?": Count,
   "committedCount?": Count,
@@ -130,6 +131,17 @@ export const WindowPayload = type({
   uploadLockGeneration: Count,
 }).narrow((payload) => payload.throughSeq >= payload.fromSeq);
 
+/**
+ * An embed_backfill job's payload: the tenant whose active memories it embeds
+ * with `model`. One job covers the tenant; its progress holds the last memory
+ * id it indexed, so it resumes there after a crash or a yield.
+ */
+export const EmbedBackfillPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  model: JobToken,
+});
+
 /** An apply_outbox job's payload: the tenant whose outbox rows it applies. */
 export const ApplyOutboxPayload = type({ "+": "reject", tenantId: JobToken });
 
@@ -146,12 +158,7 @@ const Payloads = {
     change: "'delete_part' | 'delete_message'",
     revision: OpaqueId,
   }),
-  embed_backfill: type({
-    "+": "reject",
-    tenantId: JobToken,
-    model: JobToken,
-    "afterMemoryId?": JobToken,
-  }),
+  embed_backfill: EmbedBackfillPayload,
   window: WindowPayload,
   history: type({
     "+": "reject",
@@ -195,7 +202,9 @@ export type JobKindSpec<K extends JobKind = JobKind> = {
     readonly class: (typeof JOB_CLASSES)[Name];
     readonly payload: (typeof Payloads)[Name];
     readonly progress:
-      typeof Progress | typeof HistoryProgress | typeof ProvisionTenantProgress;
+      | typeof PagedProgress
+      | typeof HistoryProgress
+      | typeof ProvisionTenantProgress;
     readonly resultSummary: typeof ResultSummary;
     readonly maxAttempts: number;
     readonly leaseMs: number;
@@ -216,7 +225,7 @@ export function createKindRegistry(
           ? HistoryProgress
           : kind === "provision_tenant"
             ? ProvisionTenantProgress
-            : Progress,
+            : PagedProgress,
       resultSummary: ResultSummary,
       maxAttempts: policy.maxAttempts,
       leaseMs: policy.leaseMs,

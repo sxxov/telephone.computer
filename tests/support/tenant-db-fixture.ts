@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { Client } from "@libsql/client";
 import { createLogger } from "@server/common/platform/logger";
 import {
@@ -15,7 +16,7 @@ import { makeTempDir } from "./tmp";
 type Work<T> = (db: Kysely<TenantSchema>, client: Client) => Promise<T>;
 
 export async function makeTenantDb(
-  migrations: r<readonly TenantMigration[]> = tenantMigrations,
+  migrations: r<readonly TenantMigration[]> = tenantMigrations(EMBEDDING_DIMS),
   range: r<{ oldestSchema: number; readerVersion: number }> = {
     oldestSchema: 1,
     readerVersion: 1,
@@ -101,14 +102,14 @@ export async function migrateFileTenants(
       requestTimeoutMs: 10_000,
     },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     createLogger({ service: "test", strict: true, sink: () => {} }),
   );
   try {
     for (const tenantId of tenantIds)
       await pool.migrate(
         tenantId,
-        tenantMigrations.at(-1)!.version,
+        tenantMigrations(EMBEDDING_DIMS).at(-1)!.version,
         AbortSignal.timeout(15_000),
       );
   } finally {

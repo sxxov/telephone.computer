@@ -27,9 +27,11 @@ export async function makeProvisioningFixture(capacity = 100, maxAttempts = 5) {
     );
     const root = fileURLToPath(new URL("./tenants/", control.url));
     const file = await createFileTenantDbProvider(root);
+    // The fixture's own clock: a test sets it to claim a job the API's clock has not reached.
+    const clock = createManualClock(1000);
     const jobs = makeGroupProvisioning(
       control.control,
-      createManualClock(1000),
+      clock,
       control.logger,
       capacity,
     ).jobs;
@@ -53,6 +55,7 @@ export async function makeProvisioningFixture(capacity = 100, maxAttempts = 5) {
       users,
       start,
       jobs,
+      clock,
       signIn: async (
         newSession: r<
           Awaited<ReturnType<typeof spawnProvisioningApi>>["newSession"]

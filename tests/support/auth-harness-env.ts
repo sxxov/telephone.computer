@@ -8,4 +8,5 @@ export const AUTH_TEST_ENV = {
   SMTP_USER: "synthetic-user",
   SMTP_PASSWORD: "synthetic-password",
   AUTH_EMAIL_FROM: "auth@example.test",
+  OPENAI_API_KEY: "synthetic-openai-key",
 } as const;

@@ -52,6 +52,8 @@ export type StructuredOptions = CallOptions & { tools?: ToolLoop };
 export type GatewayContext = {
   apiKey: string;
   baseUrl: string;
+  /** Vector width the embedding requests ask for and the responses must have. */
+  embeddingDims: number;
   prompts: ReadonlyMap<PromptId, r<Prompt>>;
   dispatch: DispatchContext;
 };

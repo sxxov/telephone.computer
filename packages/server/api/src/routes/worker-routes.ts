@@ -40,6 +40,8 @@ export function createWorkerRoutes(
     capacityRetryAfterSeconds: number;
     /** Owner tenant DBs: claims bump fences there, commits write results there. */
     tenants: TenantPool;
+    /** The embedding model and width commits must carry vectors for. */
+    embedding: { model: string; dims: number };
   }>,
 ) {
   const tickets = createStreamTicketQueries(db);
@@ -67,6 +69,7 @@ export function createWorkerRoutes(
         jobs,
         pool: worker.tenants,
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+        embedding: worker.embedding,
         tickets,
         capability: createCapability(worker.pool.capabilitySecret, clock),
         clock,

@@ -89,6 +89,24 @@ test("malformed embeddings are invalid output and unknown usage keeps the reserv
     expect(result.usage.reservedCostMicros).toBeGreaterThan(0);
 });
 
+test("a gateway built for another width asks for it, reports it and refuses vectors of the default width", async () => {
+  const harness = createLlmHarness(
+    [() => json(embeddings(1, {}, 8)), () => json(embeddings(1))],
+    { embeddingDims: 8 },
+  );
+  expect(harness.gateway.embedding).toEqual({
+    model: "text-embedding-3-small",
+    dims: 8,
+  });
+  const result = await harness.gateway.embed(["a"], callOptions());
+  expect(result).toMatchObject({ kind: "ok" });
+  if (result.kind === "ok") expect(result.value[0]).toHaveLength(8);
+  expect(await harness.requests[0]!.json()).toMatchObject({ dimensions: 8 });
+  expect(await harness.gateway.embed(["a"], callOptions())).toMatchObject({
+    kind: "invalid_output",
+  });
+});
+
 test("embed inputs out of bounds are caller bugs", async () => {
   const harness = createLlmHarness([]);
   for (const texts of [

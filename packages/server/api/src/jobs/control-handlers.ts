@@ -4,11 +4,16 @@ import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import type { ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import type { createTenantPool } from "@server/common/tenant-db/pool";
-import { APPLY_OUTBOX_BATCH_SIZE, APPLY_OUTBOX_PRIORITY } from "../limits";
+import {
+  APPLY_OUTBOX_BATCH_SIZE,
+  APPLY_OUTBOX_PRIORITY,
+  EMBED_BACKFILL_PAGE_SIZE,
+} from "../limits";
 import type { ApiJobOptions } from "../runtime";
 import type { ControlHandler } from "../schedulers/control-jobs";
 import type { createControlRuntime } from "../schedulers/control-runtime";
 import { createApplyOutboxHandler } from "./apply-outbox";
+import { createEmbedBackfillHandler } from "./embed-backfill";
 import { createMigrateTenantHandler } from "./migrate-tenant";
 import { createProvisionTenantHandler } from "./provision-tenant";
 import { createSendEmailHandler } from "./send-email";
@@ -21,7 +26,10 @@ export function controlHandlers(
   jobs: ReturnType<typeof createControlRuntime>["jobs"],
   fleet: r<ReturnType<typeof createTenantFleetQueries>>,
   options: r<
-    Pick<ApiJobOptions, "logger" | "sendMail" | "provisioning" | "range">
+    Pick<
+      ApiJobOptions,
+      "logger" | "sendMail" | "provisioning" | "range" | "embedder"
+    >
   >,
 ) {
   const migrate = pool.migrate.bind(pool);
@@ -50,10 +58,21 @@ export function controlHandlers(
     },
     db,
   );
+  const embedBackfill = createEmbedBackfillHandler(
+    {
+      pool,
+      embedder: options.embedder,
+      clock,
+      logger: options.logger,
+      pageSize: EMBED_BACKFILL_PAGE_SIZE,
+    },
+    db,
+  );
   return new Map<ControlKind, ControlHandler>([
     ["send_email", createSendEmailHandler(options.sendMail)],
     ["migrate_tenant", migrateTenant],
     ["provision_tenant", provisionTenant],
     ["apply_outbox", applyOutbox],
+    ["embed_backfill", embedBackfill],
   ]);
 }

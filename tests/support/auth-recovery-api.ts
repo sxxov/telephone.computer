@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createClient } from "@libsql/client";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
@@ -20,6 +21,7 @@ import { createManualClock } from "./clock";
 import { makeControlDbFile } from "./control-db-file";
 import { seedControlDb } from "./control-db-fixture";
 import { seedGroupUsers } from "./groups-fixture";
+import { fakeEmbedder } from "./embedder-fake";
 
 function createTlsListener() {
   let application: Parameters<typeof startServers>[0] | undefined;
@@ -113,9 +115,10 @@ async function startRecoveryRuntime(
       return createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
     },
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
   );
 }
 

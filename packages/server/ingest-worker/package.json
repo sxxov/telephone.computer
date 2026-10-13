@@ -9,7 +9,8 @@
     "./context-calls": "./src/context-calls.ts",
     "./process": "./src/process.ts",
     "./pipeline": "./src/pipeline.ts",
-    "./pipeline/commit": "./src/pipeline/commit.ts"
+    "./pipeline/commit": "./src/pipeline/commit.ts",
+    "./pipeline/embed": "./src/pipeline/embed.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",

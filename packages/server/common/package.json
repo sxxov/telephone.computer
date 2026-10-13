@@ -48,6 +48,7 @@
     "./tenant-db/queries/memories": "./tenant-db/queries/memories.ts",
     "./tenant-db/queries/calendar": "./tenant-db/queries/calendar.ts",
     "./tenant-db/queries/outbox": "./tenant-db/queries/outbox.ts",
+    "./tenant-db/queries/memory-index": "./tenant-db/queries/memory-index.ts",
     "./llm/gateway": "./llm/gateway.ts",
     "./llm/tasks": "./llm/tasks.ts",
     "./llm/prompts": "./llm/prompts.ts",
@@ -59,6 +60,7 @@
     "./jobs/limits": "./jobs/limits.ts",
     "./jobs/capability": "./jobs/capability.ts",
     "./memory/commit-plan": "./memory/commit-plan.ts",
+    "./memory/vectors": "./memory/vectors.ts",
     "./suggest/target-key": "./suggest/target-key.ts"
   },
   "dependencies": {

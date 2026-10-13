@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
 import type { MailSender } from "@server/api/mail/smtp";
 import { startApi } from "@server/api/runtime";
@@ -16,6 +17,7 @@ import {
 import { createReplicaFaults } from "./api-cluster-faults";
 import { createManualClock } from "./clock";
 import { createSeededJobRandom } from "./job-fixture";
+import { fakeEmbedder } from "./embedder-fake";
 
 type Faults = ReturnType<typeof createReplicaFaults>;
 
@@ -127,9 +129,10 @@ export async function runClusterReplica() {
     },
     () => createFileTenantDbProvider(root),
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
     input.lockTtlMs,
   );
   process.on("message", (message: unknown) => {

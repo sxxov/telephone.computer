@@ -1,4 +1,5 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
@@ -95,7 +96,7 @@ test("a streamed window's derived results are committed under the claim's fence 
     socket.send({ kind: "events", sourceMessageEvents: events });
     socket.send({ kind: "window_end" });
     expect(await socket.next()).toEqual({ kind: "ack", throughSeq: 40 });
-    for (const step of ["validate", "extract", "commit"])
+    for (const step of ["validate", "extract", "embed", "commit"])
       expect(await socket.next()).toEqual({
         kind: "progress",
         step,
@@ -130,6 +131,19 @@ test("a streamed window's derived results are committed under the claim's fence 
       expect(tenant.query("SELECT generation FROM write_fences").all()).toEqual(
         [{ generation: 1 }],
       );
+      // The worker's embed step indexed every memory it committed, in the same batch.
+      const memories = tenant
+        .query(
+          `SELECT memory.id, vector.model, vector.dims FROM memories AS memory
+            LEFT JOIN memory_vectors AS vector ON vector.memory_id = memory.id`,
+        )
+        .all() as { id: string; model: string | null; dims: number | null }[];
+      expect(memories.length).toBeGreaterThan(0);
+      for (const memory of memories)
+        expect(memory).toMatchObject({
+          model: "text-embedding-3-small",
+          dims: EMBEDDING_DIMS,
+        });
       // One identity per streamed message: ids, revision and digests, never the text.
       const sources = tenant
         .query("SELECT * FROM source_messages ORDER BY source_message_id")

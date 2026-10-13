@@ -629,6 +629,40 @@
           "predicate"
         ]
       },
+      "embeddings": {
+        "type": "object",
+        "properties": {
+          "dims": {
+            "type": "integer",
+            "maximum": 1536,
+            "exclusiveMinimum": 0
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "vectors": {
+            "type": "array",
+            "maxItems": 128,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+              "maxLength": 8192
+            }
+          }
+        },
+        "required": [
+          "dims",
+          "model",
+          "vectors"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
       "progress": {
         "anyOf": [
           {

@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
 import type { startServers } from "@server/api/server";
@@ -12,6 +13,7 @@ import {
   UploadLocksCommand,
   sendUploadLocksEvent,
 } from "./upload-locks-events";
+import { fakeEmbedder } from "./embedder-fake";
 
 const clock = createManualClock(1000);
 const ticks = new EventTarget();
@@ -87,9 +89,10 @@ const runtime = await startApi(
     return createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
   },
   { kind: "file" },
-  tenantMigrations,
+  tenantMigrations(EMBEDDING_DIMS),
   { oldestSchema: 1, readerVersion: 1 },
   { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
+  fakeEmbedder(),
   1000,
 );
 process.on("message", (message: unknown) => {

@@ -4,7 +4,10 @@ import {
   commitResultValue,
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
+import { EMBED_TASK, EMBEDDING_DIMS } from "@server/common/llm/tasks";
+import { encodeVector } from "@server/common/memory/vectors";
 import { digest } from "@server/common/platform/digest";
+import { syntheticVector } from "./embedder-fake";
 
 export const FAKE_MODEL = "fake-model";
 export const FAKE_PROMPT = "fake-prompt";
@@ -123,7 +126,21 @@ export function fakeExtraction(
   };
 }
 
-/** A whole commit request for `window` with these results. */
+/** What the worker's embed step adds: each memory's synthetic vector, as the fake transport answers. */
+export function syntheticEmbeddings(
+  memories: readonly r<{ content: string }>[],
+  dims: number = EMBEDDING_DIMS,
+): NonNullable<CommitJob["embeddings"]> {
+  return {
+    model: EMBED_TASK.model,
+    dims,
+    vectors: memories.map((memory) =>
+      encodeVector(Float32Array.from(syntheticVector(memory.content, dims))),
+    ),
+  };
+}
+
+/** A whole commit request for `window` with these results, its memories embedded as the worker would. */
 export function commitRequest(
   window: r<Window>,
   lease: r<{ leaseGeneration: number; fenceGeneration: number }>,
@@ -131,6 +148,9 @@ export function commitRequest(
   sources: readonly r<Source>[] = windowSources(window),
 ): r<CommitJob> {
   const body: r<CommitJob> = {
+    ...(results.embeddings === undefined && results.memories.length > 0
+      ? { embeddings: syntheticEmbeddings(results.memories) }
+      : {}),
     ...results,
     ...lease,
     windowRef: window,

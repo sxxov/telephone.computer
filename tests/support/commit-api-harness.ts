@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createLocalMachines } from "@server/api/adapters/local-machines";
 import {
   createLocalRouter,
@@ -20,6 +21,7 @@ import { KILL_POINT_HEADER } from "./api-cluster-events";
 import { createReplicaFaults } from "./api-cluster-faults";
 import { createSeededJobRandom } from "./job-fixture";
 import { CAPABILITY_SECRET } from "./machine-manager-fixture";
+import { fakeEmbedder } from "./embedder-fake";
 
 const Options = type({
   "+": "reject",
@@ -170,9 +172,10 @@ export async function runCommitApi() {
     },
     async () => provider,
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 2, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
     3_600_000,
     undefined,
     machinePool(input, logger),

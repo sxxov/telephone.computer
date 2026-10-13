@@ -1,3 +1,4 @@
+import { EMBED_TASK, EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { CommitJob } from "@common/contracts/http/internal/commit";
 import { applyCommit, type CommitDeps } from "@server/api/commit/apply";
 import type { ControlDb } from "@server/common/control-db/client";
@@ -42,6 +43,9 @@ const TENANT_TABLES = [
   "memory_supersessions",
   "memory_invalidations",
   "memory_active",
+  "memory_vectors",
+  // The vector index's rows: they commit and roll back with the memories.
+  "memory_vectors_ann_shadow",
   "calendar_entries",
   "processing_receipts",
   "outbox",
@@ -164,6 +168,7 @@ export async function makeCommitFixture() {
       clock,
       logger: control.logger,
       applyOutboxPriority: 0,
+      embedding: { model: EMBED_TASK.model, dims: EMBEDDING_DIMS },
     };
     const signal = new AbortController().signal;
     const claim = claimer(control.control, tenant, jobs, clock);

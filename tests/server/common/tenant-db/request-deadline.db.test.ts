@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { Client } from "@libsql/client";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
@@ -17,7 +18,7 @@ test("file tenants keep their shared local client and never use the request dead
     createManualClock(1000),
     { capacity: 2, renewBeforeMs: 0, busyTimeoutMs: 250, requestTimeoutMs: 1 },
     { oldestSchema: 1, readerVersion: 1 },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     createLogger({ service: "test", strict: true, sink: () => undefined }),
     (request) => {
       requests.push(request);

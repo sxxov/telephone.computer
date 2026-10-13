@@ -29,7 +29,6 @@ const payloads = {
   embed_backfill: {
     tenantId: "tenant-1",
     model: "embedding-1",
-    afterMemoryId: "memory-1",
   },
   window: {
     tenantId: "tenant-1",

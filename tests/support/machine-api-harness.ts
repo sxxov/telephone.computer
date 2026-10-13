@@ -1,3 +1,4 @@
+import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { createLocalMachines } from "@server/api/adapters/local-machines";
 import { createLocalRouter } from "@server/api/adapters/local-router";
 import { Env } from "@server/api/env";
@@ -15,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createFileClock } from "./file-clock";
 import { createSeededJobRandom } from "./job-fixture";
 import { CAPABILITY_SECRET } from "./machine-manager-fixture";
+import { fakeEmbedder } from "./embedder-fake";
 
 const Options = type({
   root: "string",
@@ -112,9 +114,10 @@ export async function runMachineApi() {
     },
     async () => provider,
     { kind: "file" },
-    tenantMigrations,
+    tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 2, enqueueBatchSize: 100, canaryPercent: 1 },
+    fakeEmbedder(),
     30_000,
     undefined,
     machinePool(input, env.CONTROL_DB_URL, logger),
