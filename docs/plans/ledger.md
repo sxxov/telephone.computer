@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M2b done — simulator scroll evidence — 2026-10-13
+
+- **Simulator (iOS 26.5, Release, temporary bundle id `computer.telephone.messenger.m2acheck`, seeded 100,000 events: 1,000 chats plus one 50,000-event chat):** an uncommitted auto-scroll driver scrolled the chat list to "Chat 0999" (20 `listChats` reads, p95 29.7–45.8 ms) and the big chat to `#00001` (500 `readTimeline` reads, p50 4.9 ms, p95 7.2 ms, max 12.2 ms). Every page was read once, in order, none skipped or misaligned; 0 read errors; JS frame rate p50 60, minimum 50.2. Wall time 631 s.
+- **Metric decision:** FlashList 2.0.2 has no blank-area metric, so the evidence is the per-page read log plus JS frame rate (orchestrator decision); UI-thread frames are not measured. Four list stalls per run came from the driver's stale content-size cap, not from paging.
+- The driver, seed helper and read logger stayed uncommitted; the check app was removed afterwards. Implementation commits `2c2a743` and `b705c10`.
+
 ## M2d done — 2026-10-13
 
 - **Change:** `35918a2`–`1f6e2be`: groups on `/v2/groups` through the typed client and TanStack hooks (create with a saved intent across restarts, Select All including future chats, deselect to an explicit list, invite, join, revoke, leave), local filters, All Chats undeletable, Meta login screen, titled stack screens; `MessengerHome.tsx`, `ChatSelection.tsx`, `PaidGroups.tsx`, `RecentConversation.tsx`, `SuggestionSlot.tsx` and the v1 suggestion read deleted, `tooling/legacy-files.json` shrunk.
