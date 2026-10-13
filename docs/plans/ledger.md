@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P3-02 done — 2026-10-13
+
+- **Change:** `f1433b9`–`3ce499e`: `searchOwnerMemories` (one statement: exact cosine over the chats' active memories up to 20,000 rows, else `vector_top_k` with 8 × k over-fetch inside its ~200-row ceiling; model-filtered; citations oldest first) and `POST /internal/v2/jobs/{id}/memory-context` (`{ vector, leaseGeneration }`, no text field; 401 bad capability, 403 another job's capability or a job without an owner chat, 409 lost lease; top `MEMORY_CONTEXT_K` = 20 with coverage), plus the worker client call. Text search stays for P3-05b.
+- **Orchestrator decision:** the exact threshold is 20,000 rows (agent proposed 10,000): the tenant-wide index loses recall when a chat is a small share of the tenant (recall@10 0.28 at 25% in a probe) and an exact chat scan of 20,000 stays near 50 ms.
+- **Metrics:** 10,000 memories in one chat (exact path) over HTTP p50 30.8 ms, p95 67.5 ms; approximate path p50 5.3 ms, p95 11.6 ms; approximate recall@20 1.000 on clustered data, 0.740 on uniform random data.
+- **Gate (C116):** static checks pass; 56 covering files one by one on the rebased tree: 283 pass, 0 failing.
+
 ## P2-08 done — 2026-10-13
 
 - **Change:** `3a5b562`: `POST /v2/chats/{chatKey}/history-runs` (idempotent by plan digest) stores `history_run_windows` (migration 0008) and enqueues `history` jobs of at most 64 windows and 4,000 messages; assignment order `window` < `refine` < `suggest` < `source_change` < `history` with per-tenant round-robin in SQL (cap 2 running per tenant) and one next job per chat; per-window checkpoints, resume after `lastWindowRef`, `yield` route (no retry spent), `next_window`/`window_unavailable` frames, status and pause/resume/cancel routes.
