@@ -106,6 +106,7 @@ export function memoryContextHandler(deps: r<InternalJobDeps>) {
         sourceEndAt: hit.sourceEndAt,
         score: hit.score,
         citations: hit.citations,
+        calendar: hit.calendar,
       })),
       coverage,
     };

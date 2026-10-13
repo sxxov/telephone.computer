@@ -46,7 +46,11 @@ async function finish(
   }
   if (outcome.kind === "yielded") stream.close(REQUEUED_CLOSE_CODE);
   else if (outcome.kind === "done") {
-    stream.send({ kind: "done", summary: outcome.summary });
+    // The device sees the count only; extraction counts go to the job's summary.
+    stream.send({
+      kind: "done",
+      summary: { processedCount: outcome.summary.processedCount },
+    });
     stream.close(1000);
   }
   return EXIT.done;

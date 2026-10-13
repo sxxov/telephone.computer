@@ -11,6 +11,11 @@ import { createRegistry } from "@server/common/platform/metrics";
 import { makeJobFixture } from "./job-fixture";
 
 export const CAPABILITY_SECRET = "capability-secret-for-local-tests-only";
+/** The model endpoint and key a pool passes to workers whose steps never call a model. */
+export const UNUSED_WORKER_LLM = {
+  baseUrl: "http://127.0.0.1:9/v1/",
+  apiKey: "synthetic-openai-key",
+} as const;
 const DEFAULT_HISTORY_CAP = 2;
 /** The production kind order with a per-tenant history cap of two. */
 export const TEST_ORDER = assignmentOrder(DEFAULT_HISTORY_CAP);
@@ -142,6 +147,7 @@ export async function makeMachineManagerFixture(
         image: "registry.example/worker@sha256:0",
         apiPrivateUrl: "http://127.0.0.1:8081",
         capabilitySecret: CAPABILITY_SECRET,
+        llm: UNUSED_WORKER_LLM,
         policy: {
           maxMachines: 2,
           startTimeoutMs: 60_000,

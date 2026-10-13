@@ -49,6 +49,7 @@ function answer(found: r<Extract<SearchResult, { kind: "found" }>>) {
       sourceEndAt: hit.sourceEndAt,
       score: hit.score,
       citations: hit.citations.map((citation) => ({ ...citation })),
+      calendar: hit.calendar.map((entry) => ({ ...entry })),
     })),
     coverage: { ...found.coverage },
   } satisfies GroupSearchResult;

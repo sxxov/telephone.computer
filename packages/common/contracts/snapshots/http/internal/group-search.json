@@ -94,6 +94,90 @@
             "items": {
               "type": "object",
               "properties": {
+                "calendar": {
+                  "type": "array",
+                  "maxItems": 32,
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "fromAt": {
+                            "type": "string",
+                            "x-unjsonifiable": [
+                              "predicate"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "minLength": 1
+                          },
+                          "kind": {
+                            "enum": [
+                              "instant",
+                              "range"
+                            ]
+                          },
+                          "timeZone": {
+                            "type": "string",
+                            "maxLength": 100,
+                            "minLength": 1,
+                            "x-unjsonifiable": [
+                              "predicate"
+                            ]
+                          },
+                          "toAt": {
+                            "type": "string",
+                            "x-unjsonifiable": [
+                              "predicate"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "fromAt",
+                          "id",
+                          "kind",
+                          "timeZone",
+                          "toAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "fromDate": {
+                            "type": "string",
+                            "x-unjsonifiable": [
+                              "predicate"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "minLength": 1
+                          },
+                          "kind": {
+                            "const": "date"
+                          },
+                          "toDate": {
+                            "type": "string",
+                            "x-unjsonifiable": [
+                              "predicate"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "fromDate",
+                          "id",
+                          "kind",
+                          "toDate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
                 "chatKey": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$",
@@ -188,6 +272,7 @@
                 }
               },
               "required": [
+                "calendar",
                 "chatKey",
                 "citations",
                 "id",

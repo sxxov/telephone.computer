@@ -136,8 +136,9 @@ async function settle(
             ...lease,
             resultSummary: {
               processedCount: body.sourceMessages.length,
+              // A replay's counts describe results the receipt dropped, so only a commit records them.
               ...(outcome === "committed"
-                ? { committedCount: body.memories.length }
+                ? { committedCount: body.memories.length, ...body.extraction }
                 : {}),
             },
             effects,

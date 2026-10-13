@@ -23,6 +23,16 @@ type OwnerMemoryCitation = {
   revision: string;
   sentAt: string;
 };
+/** A memory's current calendar entry: not replaced by a later entry, not a cancellation. */
+export type CalendarHead =
+  | { id: string; kind: "date"; fromDate: string; toDate: string }
+  | {
+      id: string;
+      kind: "instant" | "range";
+      fromAt: string;
+      toAt: string;
+      timeZone: string;
+    };
 type OwnerMemoryHit = {
   id: string;
   chatKey: string;
@@ -34,6 +44,7 @@ type OwnerMemoryHit = {
   /** Cosine similarity to the query, in [-1, 1]. */
   score: number;
   citations: OwnerMemoryCitation[];
+  calendar: CalendarHead[];
 };
 /**
  * How much of the chats the ranking saw: `exact` compared every active,
@@ -61,6 +72,7 @@ type Row = {
   source_start_at: string | null;
   source_end_at: string | null;
   citations: string;
+  calendar: string;
 };
 
 function checked(search: r<OwnerSearch>, policy: r<OwnerSearchPolicy>) {
@@ -81,6 +93,26 @@ function citationsOf(json: string): OwnerMemoryCitation[] {
   }));
 }
 
+type HeadRow = [
+  id: string,
+  kind: CalendarHead["kind"],
+  fromDate: string | null,
+  toDate: string | null,
+  fromAt: string | null,
+  toAt: string | null,
+  timeZone: string | null,
+];
+
+function calendarOf(json: string): CalendarHead[] {
+  // The statement builds this array itself; the table's CHECKs fix which fields each kind has.
+  const rows = JSON.parse(json) as HeadRow[];
+  return rows.map(([id, kind, fromDate, toDate, fromAt, toAt, timeZone]) =>
+    kind === "date"
+      ? { id, kind, fromDate: fromDate!, toDate: toDate! }
+      : { id, kind, fromAt: fromAt!, toAt: toAt!, timeZone: timeZone! },
+  );
+}
+
 function hitOf(row: r<Row>): OwnerMemoryHit | undefined {
   if (row.memory_id === null) return undefined;
   return {
@@ -93,16 +125,17 @@ function hitOf(row: r<Row>): OwnerMemoryHit | undefined {
     sourceEndAt: row.source_end_at!,
     score: 1 - row.distance!,
     citations: citationsOf(row.citations),
+    calendar: calendarOf(row.calendar),
   };
 }
 
 /**
  * The top `k` active memories of the owner's chats nearest to the query
- * vector, with their citations, in one statement (target §6.2). When the
- * chats hold at most `exactMaxRows` active memories, every one of them is
- * ranked by exact cosine distance; otherwise `vector_top_k` supplies
- * `k × overfetch` neighbours from the tenant's index, which are re-ranked
- * exactly after keeping only the chats' active memories. Superseded and
+ * vector, with their citations and current calendar entries, in one
+ * statement (target §6.2). When the chats hold at most `exactMaxRows` active
+ * memories, every one of them is ranked by exact cosine distance; otherwise
+ * `vector_top_k` supplies `k × overfetch` neighbours from the tenant's index,
+ * which are re-ranked exactly after keeping only the chats' active memories. Superseded and
  * invalidated memories are absent from `memory_active`, so they never appear.
  *
  * Text search (P3-05b) adds a full-text candidate set beside `candidates`
@@ -160,7 +193,13 @@ export async function searchOwnerMemories(
           ORDER BY source.sent_at, source.source_message_id, source.revision)
         FROM memory_citations AS citation
         JOIN source_messages AS source ON source.id = citation.source_ref_id
-        WHERE citation.memory_id = top.memory_id) AS citations
+        WHERE citation.memory_id = top.memory_id) AS citations,
+      (SELECT json_group_array(json_array(entry.id, entry.kind, entry.from_date,
+          entry.to_date, entry.from_at, entry.to_at, entry.time_zone) ORDER BY entry.id)
+        FROM calendar_entries AS entry
+        WHERE entry.memory_id = top.memory_id AND entry.kind <> 'cancel'
+          AND NOT EXISTS (SELECT 1 FROM calendar_entries AS next
+            WHERE next.previous_entry_id = entry.id)) AS calendar
     FROM (SELECT 1) AS coverage
     LEFT JOIN top ON 1
     LEFT JOIN memories AS memory ON memory.id = top.memory_id

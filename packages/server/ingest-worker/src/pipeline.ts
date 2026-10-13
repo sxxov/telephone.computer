@@ -1,9 +1,11 @@
 import type {
   ClaimJobResult,
   HistoryProgress,
+  JobErrorCode,
   WindowDescriptor,
 } from "@common/contracts/http/internal/jobs";
-import type { Embedder } from "@server/common/llm/gateway";
+import type { ExtractionCounts } from "@common/contracts/memory";
+import type { createLlmGateway, Embedder } from "@server/common/llm/gateway";
 import type { ApiClient } from "./adapters/api-client";
 import type { ContextCalls } from "./context-calls";
 import {
@@ -42,15 +44,20 @@ type StepOutcome =
   | { kind: "rejected"; code: Rejection["code"] }
   /** The device could not supply a history window; the job records it and goes on. */
   | { kind: "unavailable" }
+  /** A model call failed; the job fails with this code, as retryable or not. */
+  | { kind: "failed"; code: JobErrorCode; retryable: boolean }
   | { kind: "lost" };
 export type PipelineStep = {
   readonly name: string;
   run(state: wr<WindowState>, signal: AbortSignal): Promise<StepOutcome>;
 };
+/** The LLM gateway the process built from its environment. */
+export type Llm = ReturnType<typeof createLlmGateway>;
 /** The steps one window runs; `main.ts` passes `windowSteps`, a test entrypoint its own. */
 export type StepFactory = (
   admitted: Promise<Admitted>,
   api: r<ApiClient>,
+  llm: Llm,
 ) => readonly PipelineStep[];
 export type PipelineResult =
   | {
@@ -58,6 +65,8 @@ export type PipelineResult =
       summary: { processedCount: number };
       /** Whether a commit settled the window; a window job it also ended. */
       committed: boolean;
+      /** What the window's extraction left out, when it ran. */
+      extraction?: ExtractionCounts;
     }
   | Exclude<StepOutcome, { kind: "ok" | "skipped" }>;
 
@@ -77,7 +86,7 @@ function validateStep(admitted: Promise<Admitted>): PipelineStep {
 
 /**
  * The ordered steps of one window: validation, the steps that produce
- * results (extraction and replyability arrive in P2-05 and P2-06), embedding
+ * results (extraction, P2-05; replyability arrives in P2-06), embedding
  * the new memories, then the commit. A pipeline that produced no results has
  * nothing to commit; a window job is then completed instead, and a history
  * job checkpoints past it.
@@ -110,9 +119,11 @@ export async function runPipeline(
     if (outcome.kind !== "ok") return outcome;
     onStep(step.name, state.window?.events.length ?? 0);
   }
+  const extraction = state.results?.extraction;
   return {
     kind: "done",
     summary: { processedCount: state.window?.events.length ?? 0 },
     committed: state.committed,
+    ...(extraction === undefined ? {} : { extraction }),
   };
 }

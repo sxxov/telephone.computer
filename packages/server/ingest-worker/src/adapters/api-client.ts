@@ -15,6 +15,7 @@ import {
   MemoryContextResult,
   type MemoryContextRequest,
 } from "@common/contracts/http/internal/memory-context";
+import type { RejectedMemories } from "@common/contracts/memory";
 import { parseResponse } from "@common/contracts/parse-response";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { withFetchDeadline } from "@server/common/platform/fetch-deadline";
@@ -34,7 +35,13 @@ type Options = {
   };
   logger: ReturnType<typeof createLogger>;
 };
-type Summary = { processedCount?: number; committedCount?: number };
+type Summary = {
+  processedCount?: number;
+  committedCount?: number;
+  mediaSkipped?: number;
+  textTruncated?: number;
+  rejected?: RejectedMemories;
+};
 
 /** Answers that carry a result body; anything else is a failure of the call. */
 const ANSWERED = new Set([200, 403, 409]);

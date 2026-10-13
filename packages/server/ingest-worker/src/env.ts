@@ -1,3 +1,4 @@
+import { OPENAI_API_URL } from "@server/common/llm/openai";
 import { loadEnv } from "@server/common/platform/env";
 import { AppError } from "@server/common/platform/errors";
 import { type } from "arktype";
@@ -16,7 +17,26 @@ const PrivateOrigin = type("string.url").narrow((value) => {
   );
 });
 
-/** The worker's whole configuration: its job, its capability and where to reach the API. */
+/** A model endpoint: a directory URL, so the gateway resolves `responses` and `embeddings` under it. */
+const LlmBaseUrl = type("string.url").narrow((value) => {
+  const url = new URL(value);
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.pathname.endsWith("/") &&
+    url.search === "" &&
+    url.hash === ""
+  );
+});
+
+/**
+ * The worker's whole configuration: its job, its capability, where to reach
+ * the API, and the model endpoint and key it extracts with. The model key, a
+ * restricted OpenAI project key, is the one credential besides the
+ * capability, because only the worker holds the content the model reads
+ * (owner decision A, target §1).
+ */
 const Env = type({
   JOB_ID: SingleLine.atMostLength(128),
   JOB_CAPABILITY: SingleLine.atMostLength(256),
@@ -25,6 +45,8 @@ const Env = type({
   HOST: type("string > 0").default("0.0.0.0"),
   PORT: Port,
   SCRATCH_DIR: SingleLine.narrow((value) => isAbsolute(value)),
+  LLM_BASE_URL: LlmBaseUrl.default(OPENAI_API_URL),
+  LLM_API_KEY: SingleLine.atMostLength(1024),
 });
 export type WorkerEnv = typeof Env.infer;
 
@@ -45,7 +67,8 @@ const FLY_RUNTIME = new Set([
 
 /**
  * Loads the worker's environment and refuses one that carries the API's
- * secrets: the worker holds no credential except its job capability.
+ * secrets: the worker holds no credential except its job capability and
+ * its model key.
  */
 export function loadWorkerEnv(
   source: r<Record<string, string | undefined>>,
@@ -53,6 +76,8 @@ export function loadWorkerEnv(
   const forbidden = Object.keys(source).some(
     (key) =>
       key.startsWith("CONTROL_DB_") ||
+      // The API's own model key; a worker gets only LLM_API_KEY.
+      key === "OPENAI_API_KEY" ||
       (key.startsWith("FLY_") && !FLY_RUNTIME.has(key)),
   );
   if (forbidden) throw new AppError("env_forbidden", {});

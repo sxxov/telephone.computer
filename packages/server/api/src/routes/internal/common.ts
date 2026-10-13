@@ -14,6 +14,7 @@ import type {
 import type { OwnerSearchPolicy } from "@server/common/memory/search-owner";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
+import type { createRegistry } from "@server/common/platform/metrics";
 import { ArkErrors, type Type } from "arktype";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -26,6 +27,8 @@ export type WorkerEnvironment = {
     worker: { jobId: string; machineId: string };
   };
 };
+
+type Counter = ReturnType<ReturnType<typeof createRegistry>["counter"]>;
 
 export type InternalJobDeps = {
   jobs: Pick<
@@ -44,6 +47,12 @@ export type InternalJobDeps = {
   applyOutboxPriority: number;
   /** The embedding model and width commits must carry vectors for. */
   embedding: { model: string; dims: number };
+  /** What committed windows' extraction left out: dropped memories by reason, skipped media, cut texts (P2-05). */
+  extractionMetrics: {
+    rejected: Counter;
+    mediaSkipped: Counter;
+    textTruncated: Counter;
+  };
   /** Memory context: how many memories a call returns and how the owner search ranks them. */
   memoryContext: { k: number; search: OwnerSearchPolicy };
   /** Group search: who may read which owners' chats, the fan-out's limits, its deadline and how many memories it returns. */

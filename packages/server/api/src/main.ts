@@ -58,6 +58,10 @@ function machinePool(env: r<Env>): WorkerPool | undefined {
   const common = {
     apiPrivateUrl: env.API_PRIVATE_URL,
     capabilitySecret: env.JOB_CAPABILITY_SECRET,
+    llm: {
+      baseUrl: env.WORKER_LLM_BASE_URL,
+      apiKey: env.WORKER_LLM_API_KEY ?? env.OPENAI_API_KEY,
+    },
     policy: MACHINE_POOL_POLICY,
     streamRetry: STREAM_RETRY_POLICY,
   };

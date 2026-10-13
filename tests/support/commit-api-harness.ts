@@ -20,7 +20,10 @@ import { fileURLToPath } from "node:url";
 import { KILL_POINT_HEADER } from "./api-cluster-events";
 import { createReplicaFaults } from "./api-cluster-faults";
 import { createSeededJobRandom } from "./job-fixture";
-import { CAPABILITY_SECRET } from "./machine-manager-fixture";
+import {
+  CAPABILITY_SECRET,
+  UNUSED_WORKER_LLM,
+} from "./machine-manager-fixture";
 import { fakeEmbedder } from "./embedder-fake";
 
 const Options = type({
@@ -113,6 +116,7 @@ function machinePool(
     image: "local",
     apiPrivateUrl: input.privateUrl,
     capabilitySecret: CAPABILITY_SECRET,
+    llm: UNUSED_WORKER_LLM,
     policy: {
       maxMachines: input.maxMachines,
       // Real time: a machine whose worker never claimed (its API calls all failed while

@@ -1,7 +1,10 @@
 import { type } from "arktype";
 import { MAX_EMBEDDING_DIMS } from "../../limits";
 import {
+  CalendarDate,
+  CalendarTimeZone,
   CanonicalUtcInstant,
+  MAX_CALENDAR_CANDIDATES,
   MAX_MEMORY_SOURCE_REFS,
   MemoryContent,
 } from "../../memory";
@@ -41,6 +44,26 @@ const Citation = type({
   sentAt: CanonicalUtcInstant,
 });
 
+/**
+ * One of a memory's current calendar entries: neither replaced by a later
+ * entry nor a cancellation. Extraction may name it as the predecessor of an
+ * update or a cancellation when it supersedes the memory (C84).
+ */
+const CalendarHead = type({
+  "+": "reject",
+  id: OpaqueId,
+  kind: "'date'",
+  fromDate: CalendarDate,
+  toDate: CalendarDate,
+}).or({
+  "+": "reject",
+  id: OpaqueId,
+  kind: "'instant' | 'range'",
+  fromAt: CanonicalUtcInstant,
+  toAt: CanonicalUtcInstant,
+  timeZone: CalendarTimeZone,
+});
+
 /** One memory a worker receives as context; group search adds whose tenant and chat it is from. */
 export const ContextMemory = type({
   "+": "reject",
@@ -57,6 +80,7 @@ export const ContextMemory = type({
   /** Cosine similarity to the query, in [-1, 1]. */
   score: "number",
   citations: Citation.array().atMostLength(MAX_MEMORY_SOURCE_REFS),
+  calendar: CalendarHead.array().atMostLength(MAX_CALENDAR_CANDIDATES),
 });
 
 /**

@@ -1,10 +1,10 @@
 import {
-  CalendarCandidate,
   CalendarDate,
   CalendarTimeZone,
   CanonicalUtcInstant,
 } from "@common/contracts/memory";
-import { OpaqueId, SourceNetwork } from "@common/contracts/source";
+import { OpaqueId } from "@common/contracts/source";
+import { ExtractWindowInput } from "@server/common/memory/extract";
 import { type } from "arktype";
 
 // One dataset line per case (evals/datasets/<task>/<lang>.jsonl). Every case is synthetic.
@@ -49,42 +49,6 @@ export const SuggestionCase = type({
 });
 export type SuggestionCase = typeof SuggestionCase.infer;
 
-const Source = type({
-  "+": "reject",
-  sourceRefId: OpaqueId,
-  occurredAt: CanonicalUtcInstant,
-  primary: "boolean",
-  "sender?": Text,
-  normalizedText: Text,
-});
-const PriorMemory = type({
-  "+": "reject",
-  id: OpaqueId,
-  content: Text,
-  calendarHeadIds: OpaqueId.array(),
-});
-const PriorCalendarEntry = type({
-  "+": "reject",
-  id: OpaqueId,
-  memoryId: OpaqueId,
-  value: CalendarCandidate,
-});
-
-// The window evidence shape of the P1-09 live test; P2-05 replaces it with the memory module's.
-const ExtractInput = type({
-  "+": "reject",
-  version: "1",
-  job: {
-    "+": "reject",
-    chat: { "+": "reject", network: SourceNetwork, conversationId: OpaqueId },
-    sourceStartAt: CanonicalUtcInstant,
-    sourceEndAt: CanonicalUtcInstant,
-  },
-  sources: Source.array().atLeastLength(1),
-  memories: PriorMemory.array(),
-  calendarEntries: PriorCalendarEntry.array(),
-});
-
 const ExpectedEntry = type({
   "+": "reject",
   kind: "'date'",
@@ -107,20 +71,23 @@ export const ExtractCase = type({
   "+": "reject",
   id: CaseId,
   tags: Tag.array().atLeastLength(1),
-  input: ExtractInput,
+  // Exactly what the worker sends for one window (memory/extract.ts).
+  input: ExtractWindowInput,
   expect: {
     "+": "reject",
-    candidate: "'memory' | 'none'",
-    // The exact calendar the window supports; [] when nothing resolves.
+    memories: "'some' | 'none'",
+    // The fewest memories a window of several facts supports (default 1 when some).
+    "minMemories?": "number.integer > 1",
+    // The exact calendar of all the memories together; [] when nothing resolves.
     calendar: ExpectedEntry.array(),
-    // Prior memories the candidate must supersede (default none).
+    // Prior memories the memories must supersede between them (default none).
     "supersedes?": OpaqueId.array(),
-    // Sources the candidate must cite, beyond the validity rules.
+    // Messages some memory must cite, beyond the validity rules.
     "cites?": OpaqueId.array().atLeastLength(1),
   },
 }).narrow(
-  (value: r<{ expect: { candidate: string; calendar: readonly unknown[] } }>) =>
-    value.expect.candidate === "memory" || value.expect.calendar.length === 0,
+  (value: r<{ expect: { memories: string; calendar: readonly unknown[] } }>) =>
+    value.expect.memories === "some" || value.expect.calendar.length === 0,
 );
 export type ExtractCase = typeof ExtractCase.infer;
 

@@ -1,3 +1,6 @@
+import { createLlmGateway } from "@server/common/llm/gateway";
+import { openAiTransport } from "@server/common/llm/openai";
+import { systemClock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
 import { isAbsolute } from "node:path";
@@ -30,6 +33,13 @@ export async function runWorkerProcess(
   try {
     const env = loadWorkerEnv(process.env);
     logger.info("worker.started", { jobId: env.JOB_ID });
+    const llm = createLlmGateway(
+      env.LLM_API_KEY,
+      openAiTransport,
+      systemClock,
+      logger,
+      { baseUrl: env.LLM_BASE_URL },
+    );
     code = await runJob({
       env,
       api: createApiClient({
@@ -47,6 +57,7 @@ export async function runWorkerProcess(
       logger,
       stopped: stop.signal,
       steps,
+      llm,
       historyTimeBudgetMs,
     });
   } catch (error) {

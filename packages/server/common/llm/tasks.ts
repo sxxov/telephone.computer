@@ -38,7 +38,7 @@ export type JsonValue =
 export type JsonObject = { readonly [key: string]: JsonValue };
 
 export interface TaskInputs {
-  // The window evidence the memory module assembles (P2-05).
+  // One window's evidence and prior memories as the memory module builds them (memory/extract.ts).
   extract_window: JsonObject;
   classify_replyability: {
     target: string;
@@ -115,13 +115,13 @@ export const STRUCTURED_TASKS: {
   extract_window: {
     model: REASONING_MODEL,
     effort: "low",
-    // Room for one memory with up to 32 calendar entries plus low-effort reasoning.
-    maxOutputTokens: 8_192,
-    // Legacy extraction deadline; a slower call fails the window as retryable.
-    timeoutMs: 20_000,
+    // Room for a window's memories (about 150 tokens each with citations and dates) plus low-effort reasoning.
+    maxOutputTokens: 16_384,
+    // A window's many memories take longer than the legacy one-memory 20 s; a slower call fails the window as retryable.
+    timeoutMs: 60_000,
     // A window's evidence and prior memories; the worker splits larger windows.
     maxRequestBytes: 512 * 1024,
-    schemaName: "memory_extraction_v2",
+    schemaName: "window_memories_v1",
     schema: EXTRACT_WINDOW_SCHEMA,
     parse: parseExtractWindow,
   },

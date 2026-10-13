@@ -1,7 +1,11 @@
+import { createLlmGateway } from "@server/common/llm/gateway";
 import { loadPrompts } from "@server/common/llm/prompts";
+import { STRUCTURED_TASKS } from "@server/common/llm/tasks";
+import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createManualClock } from "../../../support/clock";
 
 const promptFile = (id: string) =>
   new URL(
@@ -36,4 +40,17 @@ test("prompt revisions are stable across loads", () => {
   const second = loadPrompts();
   for (const [id, prompt] of first)
     expect(second.get(id)?.revision).toBe(prompt.revision);
+});
+
+test("the gateway names the model and prompt revision a task's calls use", () => {
+  const gateway = createLlmGateway(
+    "test-key",
+    async () => new Response(null, { status: 500 }),
+    createManualClock(0),
+    createLogger({ service: "test", strict: true, sink: () => undefined }),
+  );
+  expect(gateway.revision("extract_window")).toEqual({
+    model: STRUCTURED_TASKS.extract_window.model,
+    promptRev: loadPrompts().get("extract_window")!.revision,
+  });
 });

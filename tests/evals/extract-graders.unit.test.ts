@@ -8,50 +8,50 @@ import {
 } from "../../evals/graders/extract-window";
 import { failure, ok } from "../support/eval-results";
 
-// One window that moves a dated workshop and states a zoned call time.
+// One window that moves a dated workshop, states a zoned call time and one plain fact.
 const item: ExtractCase = {
   id: "en-test",
   tags: ["update", "timezone"],
   input: {
-    version: 1,
-    job: {
-      chat: { network: "whatsapp", conversationId: "eval-chat" },
-      sourceStartAt: "2026-09-30T00:00:00.000Z",
-      sourceEndAt: "2026-10-01T00:00:00.000Z",
-    },
-    sources: [
+    maxMemories: 32,
+    participants: [
+      { id: "p1", name: "Aisha", self: false },
+      { id: "p2", name: "Ben", self: true },
+    ],
+    messages: [
       {
-        sourceRefId: "s0",
-        occurredAt: "2026-09-29T09:00:00.000Z",
-        primary: false,
-        normalizedText: "Earlier context.",
+        id: "s1",
+        sentAt: "2026-09-30T01:00:00.000Z",
+        sender: "p1",
+        text: "The workshop moved to 2026-10-07; the call is at 10:00 UTC+08:00 on 2026-10-08.",
       },
       {
-        sourceRefId: "s1",
-        occurredAt: "2026-09-30T01:00:00.000Z",
-        primary: true,
-        normalizedText:
-          "The workshop moved to 2026-10-07; the call is at 10:00 UTC+08:00 on 2026-10-08.",
+        id: "s2",
+        sentAt: "2026-09-30T01:05:00.000Z",
+        sender: "p2",
+        text: "I'll bring the projector.",
       },
     ],
     memories: [
-      { id: "m1", content: "Workshop 2026-10-05.", calendarHeadIds: ["c1"] },
-    ],
-    calendarEntries: [
       {
-        id: "c1",
-        memoryId: "m1",
-        value: {
-          kind: "date",
-          previousEntryId: null,
-          fromDate: "2026-10-05",
-          toDate: "2026-10-06",
-        },
+        id: "m1",
+        text: "Workshop 2026-10-05.",
+        sourceStartAt: "2026-09-20T00:00:00.000Z",
+        sourceEndAt: "2026-09-20T01:00:00.000Z",
+        calendar: [
+          {
+            id: "c1",
+            kind: "date",
+            fromDate: "2026-10-05",
+            toDate: "2026-10-06",
+          },
+        ],
       },
     ],
   },
   expect: {
-    candidate: "memory",
+    memories: "some",
+    minMemories: 2,
     calendar: [
       {
         kind: "date",
@@ -67,15 +67,15 @@ const item: ExtractCase = {
       },
     ],
     supersedes: ["m1"],
-    cites: ["s1"],
+    cites: ["s1", "s2"],
   },
 };
 const none: ExtractCase = {
   ...item,
-  expect: { candidate: "none", calendar: [] },
+  expect: { memories: "none", calendar: [] },
 };
 
-type Candidate = {
+type Memory = {
   content: string;
   sourceRefIds: string[];
   supersedesIds: string[];
@@ -112,18 +112,27 @@ const call = {
   timeZone: "+08:00",
   timeZoneSourceRefId: "s1",
 } as const;
-const good: Candidate = {
+const workshop: Memory = {
   content: "The workshop moved to 2026-10-07; the call is on 2026-10-08.",
   sourceRefIds: ["s1"],
   supersedesIds: ["m1"],
   calendar: [call, moved],
 };
+const projector: Memory = {
+  content: "Ben will bring the projector.",
+  sourceRefIds: ["s2"],
+  supersedesIds: [],
+  calendar: [],
+};
 
-function result(changes: r<Partial<Candidate>> | null) {
-  return ok({ candidate: changes === null ? null : { ...good, ...changes } });
+/** The model's memories: the workshop memory changed by `changes`, then the projector one. */
+function result(changes: r<Partial<Memory>> | null, extra = [projector]) {
+  return ok({
+    memories: changes === null ? [] : [{ ...workshop, ...changes }, ...extra],
+  });
 }
 
-test("a fully correct candidate passes every grader", () => {
+test("fully correct memories pass every grader", () => {
   for (const grade of [
     gradeExtractSchema(result({})),
     gradeExtractCandidate(item, result({})),
@@ -133,13 +142,13 @@ test("a fully correct candidate passes every grader", () => {
     expect(grade).toEqual({ pass: true, code: "ok" });
 });
 
-test("schema applies the memory contract beyond the provider schema", () => {
+test("schema applies the memory contract to every memory, beyond the provider schema", () => {
   expect(gradeExtractSchema(result(null))).toMatchObject({ pass: true });
   for (const changes of [
     { sourceRefIds: ["s1", "s1"] },
     { calendar: [{ ...moved, fromDate: "2026-10-08", toDate: "2026-10-08" }] },
     { calendar: [{ ...call, toAt: "2026-10-08T03:00:00.000Z" }] },
-    { calendar: [{ ...call, timeZoneSourceRefId: "s0" }] },
+    { calendar: [{ ...call, timeZoneSourceRefId: "s2" }] },
   ])
     expect(gradeExtractSchema(result(changes))).toEqual({
       pass: false,
@@ -151,10 +160,14 @@ test("schema applies the memory contract beyond the provider schema", () => {
   });
 });
 
-test("candidate presence and supersessions must match the case", () => {
+test("memories appear exactly when expected, at least the expected count, superseding the expected ones", () => {
   expect(gradeExtractCandidate(item, result(null))).toEqual({
     pass: false,
     code: "missing",
+  });
+  expect(gradeExtractCandidate(item, result({}, []))).toEqual({
+    pass: false,
+    code: "too_few",
   });
   expect(gradeExtractCandidate(none, result({}))).toEqual({
     pass: false,
@@ -167,57 +180,64 @@ test("candidate presence and supersessions must match the case", () => {
     pass: false,
     code: "supersedes",
   });
+  // The supersession may come from any memory of the window.
+  expect(
+    gradeExtractCandidate(
+      item,
+      result({ supersedesIds: [] }, [{ ...projector, supersedesIds: ["m1"] }]),
+    ),
+  ).toMatchObject({ pass: true });
   expect(gradeExtractCandidate(item, failure("timeout"))).toMatchObject({
     pass: false,
     code: "timeout",
   });
 });
 
-test("citations must be admitted, include a primary source and cover the case", () => {
-  const cases: [Partial<Candidate>, string][] = [
-    [{ sourceRefIds: ["s1", "s99"] }, "unknown_source"],
-    [{ sourceRefIds: ["s0"], calendar: [moved] }, "no_primary"],
-    [{ supersedesIds: ["m1", "m42"] }, "unknown_memory"],
-    [{ calendar: [{ ...call, timeZoneSourceRefId: "s0" }] }, "zone_not_cited"],
-    [{ calendar: [{ ...moved, previousEntryId: "c9" }] }, "unknown_entry"],
-    [{ supersedesIds: [], calendar: [moved] }, "entry_not_superseded"],
-    [{ sourceRefIds: ["s0", "s1"] }, "ok"],
+test("citations pass the worker's validation and cover the case", () => {
+  const cases: [Partial<Memory>, string][] = [
+    [{ sourceRefIds: ["s1", "s99"] }, "citation_not_admitted"],
+    [{ supersedesIds: ["m1", "m42"] }, "invalid_supersession"],
+    [
+      {
+        sourceRefIds: ["s1", "s2"],
+        calendar: [{ ...moved, previousEntryId: "c9" }],
+      },
+      "calendar_not_admitted",
+    ],
+    [{ supersedesIds: [], calendar: [call, moved] }, "calendar_not_admitted"],
+    [{ calendar: [{ ...call, timeZoneSourceRefId: "s2" }] }, "invalid_shape"],
+    [{ sourceRefIds: ["s1", "s2"] }, "ok"],
   ];
   for (const [changes, code] of cases)
-    expect(gradeExtractCitations(item, result(changes))).toEqual({
-      pass: code === "ok",
-      code,
-    });
-  const requiresS0 = { ...item, expect: { ...item.expect, cites: ["s0"] } };
-  expect(gradeExtractCitations(requiresS0, result({}))).toEqual({
+    expect([changes, gradeExtractCitations(item, result(changes))]).toEqual([
+      changes,
+      { pass: code === "ok", code },
+    ]);
+  // Two memories may not both replace the same calendar entry.
+  expect(
+    gradeExtractCitations(
+      item,
+      result({}, [{ ...projector, supersedesIds: ["m1"], calendar: [moved] }]),
+    ),
+  ).toEqual({ pass: false, code: "calendar_not_admitted" });
+  expect(gradeExtractCitations(item, result({}, []))).toEqual({
     pass: false,
     code: "required_not_cited",
   });
-  // No candidate cites nothing, so it cannot cite wrongly.
+  // No memories cite nothing, so they cannot cite wrongly.
   expect(gradeExtractCitations(item, result(null))).toMatchObject({
     pass: true,
   });
 });
 
-test("calendar must equal the expected entries exactly", () => {
-  const cases: [Partial<Candidate> | null, string][] = [
-    [{ calendar: [moved, call] }, "ok"],
-    [{ calendar: [moved] }, "missing_entry"],
-    [
-      {
-        calendar: [
-          moved,
-          call,
-          {
-            kind: "date",
-            previousEntryId: null,
-            fromDate: "2026-10-08",
-            toDate: "2026-10-09",
-          },
-        ],
-      },
-      "extra_entry",
-    ],
+test("all memories' calendar entries together equal the expected entries exactly", () => {
+  const cases: [Partial<Memory> | null, readonly Memory[], string][] = [
+    [{ calendar: [moved, call] }, [projector], "ok"],
+    // Spread over two memories, the window's calendar is the same.
+    [{ calendar: [moved] }, [{ ...projector, calendar: [call] }], "ok"],
+    [{ calendar: [moved] }, [projector], "missing_entry"],
+    // The same entry in two memories is one entry too many.
+    [{}, [{ ...projector, calendar: [call] }], "extra_entry"],
     // An invented midnight instead of a date-only range.
     [
       {
@@ -231,17 +251,23 @@ test("calendar must equal the expected entries exactly", () => {
           },
         ],
       },
+      [projector],
       "wrong_entry",
     ],
     [
       { calendar: [{ ...call, timeZone: "Asia/Kuala_Lumpur" }, moved] },
+      [projector],
       "wrong_entry",
     ],
-    [{ calendar: [call, { ...moved, previousEntryId: null }] }, "wrong_entry"],
-    [null, "missing_entry"],
+    [
+      { calendar: [call, { ...moved, previousEntryId: null }] },
+      [projector],
+      "wrong_entry",
+    ],
+    [null, [], "missing_entry"],
   ];
-  for (const [changes, code] of cases)
-    expect(gradeExtractCalendar(item, result(changes))).toEqual({
+  for (const [changes, extra, code] of cases)
+    expect(gradeExtractCalendar(item, result(changes, [...extra]))).toEqual({
       pass: code === "ok",
       code,
     });

@@ -170,3 +170,46 @@ export const MemoryExtractionCandidate = MemoryExtractionCandidateShape.narrow(
 );
 
 export type MemoryExtractionCandidate = typeof MemoryExtractionCandidate.infer;
+
+const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
+
+/**
+ * Why the memory module dropped one extracted memory (P2-05): its shape, an
+ * uncited or foreign source, no citation of the window, a supersession or
+ * calendar predecessor outside the given context, or more memories than the
+ * call allowed. Each drop is counted, never silent (AP-04).
+ */
+export const MEMORY_REJECT_REASONS = [
+  "invalid_shape",
+  "citation_not_admitted",
+  "no_primary_citation",
+  "invalid_supersession",
+  "calendar_not_admitted",
+  "over_limit",
+] as const;
+export type MemoryRejectReason = (typeof MEMORY_REJECT_REASONS)[number];
+
+/** Dropped memories by reason; a reason with none is omitted. */
+export const RejectedMemories = type({
+  "+": "reject",
+  "invalid_shape?": Count,
+  "citation_not_admitted?": Count,
+  "no_primary_citation?": Count,
+  "invalid_supersession?": Count,
+  "calendar_not_admitted?": Count,
+  "over_limit?": Count,
+});
+export type RejectedMemories = typeof RejectedMemories.infer;
+
+/**
+ * Content-free counts of what one window's extraction left out: media parts
+ * it had no text for (until media normalization), message texts it cut to
+ * the evidence bound, and the memories it dropped.
+ */
+export const ExtractionCounts = type({
+  "+": "reject",
+  mediaSkipped: Count,
+  textTruncated: Count,
+  rejected: RejectedMemories,
+});
+export type ExtractionCounts = typeof ExtractionCounts.infer;

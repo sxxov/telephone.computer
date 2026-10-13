@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { MAX_HISTORY_JOB_WINDOWS } from "../../limits";
+import { RejectedMemories } from "../../memory";
 import { ChatKey } from "../../primitives";
 import { HexSha256 } from "../../upload";
 import { JobId, StreamTicket } from "../stream";
@@ -123,11 +124,20 @@ export const CompleteJob = type({
     "processedCount?": Count,
     "committedCount?": Count,
     "invalidatedCount?": Count,
+    /** A history job's extraction counts over the windows of this lease (P2-05). */
+    "mediaSkipped?": Count,
+    "textTruncated?": Count,
+    "rejected?": RejectedMemories,
   },
 });
 
+/**
+ * Why a worker job failed. `llm_unavailable`: the model provider timed out,
+ * rate limited or failed; `invalid_output`: extraction returned no usable
+ * output twice in one window (P2-05).
+ */
 export const JobErrorCode = type(
-  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped'",
+  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output'",
 );
 export type JobErrorCode = typeof JobErrorCode.infer;
 

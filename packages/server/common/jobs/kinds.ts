@@ -1,4 +1,5 @@
 import { MAX_HISTORY_JOB_WINDOWS } from "@common/contracts/limits";
+import { RejectedMemories } from "@common/contracts/memory";
 import { ChatKey } from "@common/contracts/primitives";
 import { OpaqueId } from "@common/contracts/source";
 import { type } from "arktype";
@@ -98,6 +99,10 @@ const ResultSummary = type({
   "errorCode?": JobToken,
   "inputTokens?": Count,
   "outputTokens?": Count,
+  // What a window or history job's extraction left out (P2-05).
+  "mediaSkipped?": Count,
+  "textTruncated?": Count,
+  "rejected?": RejectedMemories,
 });
 export const SendEmailPayload = type({
   "+": "reject",

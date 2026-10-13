@@ -1,28 +1,23 @@
-import { MAX_FRAME_EVENTS } from "@common/contracts/limits";
 import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ControlDb } from "@server/common/control-db/client";
-import { holdUploadLock } from "../../support/window-streams";
+import { localMachines, startWorkerApi } from "../../support/worker-api";
 import {
-  localMachines,
-  startWorkerApi,
-  type WorkerApi,
-} from "../../support/worker-api";
-import {
-  SYNTHETIC_CHAT,
-  chatKeyOf,
-  connectDevice,
-  machineEvents,
-  registerDevice,
-  requestTicket,
   scratchEntries,
   syntheticEvents,
   windowBegin,
   windowDescriptor,
 } from "../../support/worker-device";
+import {
+  bootedMachine,
+  device,
+  enqueueWindowJob as enqueue,
+  exitCode,
+  jobRow as job,
+  streamWindow,
+} from "../../support/worker-job";
 
 const WORKER = fileURLToPath(
   new URL(
@@ -30,17 +25,6 @@ const WORKER = fileURLToPath(
     import.meta.url,
   ),
 );
-/** What the helpers use of the harness; the whole harness holds handles that are not readonly. */
-type Handles = Readonly<{
-  control: ControlDb;
-  jobs: WorkerApi["jobs"];
-  until: WorkerApi["until"];
-  session: WorkerApi["session"];
-  machinesRoot: string;
-  tenantId: string;
-  lines: readonly string[];
-}>;
-
 // Heartbeats run every third of this (real time); leases expire only when a test moves the clock.
 const LEASE_MS = 900;
 
@@ -55,93 +39,7 @@ function startApi(
   });
 }
 
-async function enqueue(
-  api: Handles,
-  window: r<ReturnType<typeof windowDescriptor>>,
-) {
-  const result = await api.jobs.enqueue(
-    {
-      kind: "window",
-      idempotencyKey: `window-${window.digest}`,
-      priority: 0,
-      payload: {
-        tenantId: api.tenantId,
-        ...window,
-        uploadLockGeneration: 1,
-      },
-    },
-    new AbortController().signal,
-  );
-  if (result.kind !== "enqueued") throw new Error("Window job not enqueued");
-  return result.jobId;
-}
-
-async function job(api: Handles, jobId: string) {
-  return api.control.db
-    .selectFrom("jobs")
-    .select(["state", "attempt", "error_code"])
-    .where("id", "=", jobId)
-    .executeTakeFirstOrThrow();
-}
-
-/** Waits until the job's machine has booted for it; returns the machine and its loopback port. */
-async function bootedMachine(api: Handles, jobId: string, state = "leased") {
-  let found: { machineId: string; port: number } | undefined;
-  await api.until(async () => {
-    const row = await api.control.db
-      .selectFrom("worker_machines")
-      .select("machine_id")
-      .where("job_id", "=", jobId)
-      .executeTakeFirst();
-    const boot = machineEvents(api.machinesRoot)
-      .filter(
-        (event) =>
-          event.machine_id === row?.machine_id && event.kind === "booted",
-      )
-      .at(-1);
-    if (row === undefined || boot?.port == null) return false;
-    found = { machineId: row.machine_id, port: boot.port };
-    return (await job(api, jobId)).state === state;
-  });
-  return found!;
-}
-
-/** Waits for the boot to exit by itself and returns its exit code. */
-async function exitCode(api: Handles, machineId: string): Promise<number> {
-  let code: number | undefined;
-  await api.until(async () => {
-    code =
-      machineEvents(api.machinesRoot)
-        .filter(
-          (event) => event.machine_id === machineId && event.kind === "stopped",
-        )
-        .at(-1)?.exit_code ?? undefined;
-    return code !== undefined;
-  });
-  return code!;
-}
-
-async function device(api: Handles, jobId: string, port: number) {
-  const session = await api.session();
-  await registerDevice(session, `phone-${jobId}`);
-  // The job was enqueued at lock generation 1: this device's first lock.
-  await holdUploadLock(session, chatKeyOf(SYNTHETIC_CHAT));
-  const ticket = await requestTicket(session, jobId);
-  if (ticket.result.kind !== "issued")
-    throw new Error(
-      `No stream ticket: ${JSON.stringify(ticket)} ${api.lines.filter((line) => line.includes('"level":"error"')).join("")}`,
-    );
-  const socket = connectDevice(
-    `ws://127.0.0.1:${port}`,
-    jobId,
-    ticket.result.ticket,
-  );
-  await socket.opened;
-  expect(await socket.next()).toEqual({ kind: "ready" });
-  return socket;
-}
-
-test("a 1,000-message window streams, validates and completes, then the worker empties scratch and exits 0", async () => {
+test("a 1,000-message window streams, validates, extracts and commits, then the worker empties scratch and exits 0", async () => {
   const api = await startApi();
   try {
     const events = syntheticEvents(1000);
@@ -161,21 +59,14 @@ test("a 1,000-message window streams, validates and completes, then the worker e
     );
     const started = performance.now();
     const socket = await device(api, jobId, machine.port);
-    socket.send(windowBegin(window));
-    for (let offset = 0; offset < events.length; offset += MAX_FRAME_EVENTS) {
-      const frame = events.slice(offset, offset + MAX_FRAME_EVENTS);
-      socket.send({ kind: "events", sourceMessageEvents: frame });
+    await streamWindow(socket, window, events);
+    // Synthetic chatter yields no memories: the commit holds a receipt and ends the job.
+    for (const step of ["validate", "extract", "commit"])
       expect(await socket.next()).toEqual({
-        kind: "ack",
-        throughSeq: frame.at(-1)!.sequence,
+        kind: "progress",
+        step,
+        count: 1000,
       });
-    }
-    socket.send({ kind: "window_end" });
-    expect(await socket.next()).toEqual({
-      kind: "progress",
-      step: "validate",
-      count: 1000,
-    });
     expect(await socket.next()).toEqual({
       kind: "done",
       summary: { processedCount: 1000 },

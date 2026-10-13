@@ -115,7 +115,7 @@ test(
       expect(result.stdout).toContain("FAIL calendar");
       expect(result.stdout).toContain("pass citations");
       const report = await runFile(dir);
-      expect(report.calls).toEqual({ "extract_window.ok": 90 });
+      expect(report.calls).toEqual({ "extract_window.ok": 99 });
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.extract_window).sort(),
       );

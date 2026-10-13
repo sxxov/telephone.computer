@@ -663,6 +663,63 @@
           "predicate"
         ]
       },
+      "extraction": {
+        "type": "object",
+        "properties": {
+          "mediaSkipped": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "object",
+            "properties": {
+              "calendar_not_admitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "citation_not_admitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "invalid_shape": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "invalid_supersession": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "no_primary_citation": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "over_limit": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "textTruncated": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mediaSkipped",
+          "rejected",
+          "textTruncated"
+        ],
+        "additionalProperties": false
+      },
       "progress": {
         "anyOf": [
           {

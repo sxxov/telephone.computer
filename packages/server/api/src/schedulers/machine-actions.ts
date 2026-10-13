@@ -38,6 +38,12 @@ export type MachinePool = {
   apiPrivateUrl: string;
   /** Signs job capabilities; only the API holds it. */
   capabilitySecret: string;
+  /**
+   * Where workers call the model and the restricted project key they present:
+   * the one credential a worker holds beside its capability, because only
+   * workers hold the content the model reads (owner decision A, target §1).
+   */
+  llm: { baseUrl: string; apiKey: string };
   policy: MachinePolicy;
 };
 type ActionOptions = {
@@ -126,6 +132,8 @@ class MachineActions {
       }),
       API_PRIVATE_URL: pool.apiPrivateUrl,
       PORT: String(pool.policy.jobPort),
+      LLM_BASE_URL: pool.llm.baseUrl,
+      LLM_API_KEY: pool.llm.apiKey,
     });
     logger.info("machine.assigned", {
       machineId,

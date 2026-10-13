@@ -59,6 +59,7 @@
     "./llm/openai": "./llm/openai.ts",
     "./llm/result": "./llm/result.ts",
     "./llm/suggestions": "./llm/suggestions.ts",
+    "./llm/extract-window": "./llm/extract-window.ts",
     "./jobs/lifecycle": "./jobs/lifecycle.ts",
     "./jobs/kinds": "./jobs/kinds.ts",
     "./jobs/limits": "./jobs/limits.ts",
@@ -68,6 +69,9 @@
     "./memory/vectors": "./memory/vectors.ts",
     "./memory/search-owner": "./memory/search-owner.ts",
     "./memory/search-group": "./memory/search-group.ts",
+    "./memory/extract": "./memory/extract.ts",
+    "./memory/extract-results": "./memory/extract-results.ts",
+    "./memory/validate": "./memory/validate.ts",
     "./suggest/target-key": "./suggest/target-key.ts"
   },
   "dependencies": {

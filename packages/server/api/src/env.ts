@@ -3,6 +3,7 @@ import {
   CAPABILITY_SECRET_MIN_LENGTH,
   JOB_URL_MAX_LENGTH,
 } from "@server/common/jobs/limits";
+import { OPENAI_API_URL } from "@server/common/llm/openai";
 import { isAbsolute } from "node:path";
 import addressparser from "nodemailer/lib/addressparser";
 import {
@@ -67,6 +68,20 @@ const PrivateOrigin = type("string.url")
       url.password === ""
     );
   });
+// A worker's model endpoint: a directory URL, so the gateway resolves `responses` and `embeddings` under it.
+const WorkerLlmUrl = type("string.url")
+  .atMostLength(JOB_URL_MAX_LENGTH)
+  .narrow((value) => {
+    const url = new URL(value);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.username === "" &&
+      url.password === "" &&
+      url.pathname.endsWith("/") &&
+      url.search === "" &&
+      url.hash === ""
+    );
+  });
 // Worker machines run a pinned image: a reference that ends in its sha256 digest.
 const ImageDigest = SingleLine.narrow((value) =>
   /^[^\s@]+@sha256:[0-9a-f]{64}$/.test(value),
@@ -83,7 +98,8 @@ const TenantProvider = type({
   TURSO_GROUP: SingleLine,
   TURSO_GROUP_API_TOKEN: SMTPCredential,
 });
-// Without WORKER_MACHINES the machine manager does not run.
+// Without WORKER_MACHINES the machine manager does not run. Fly workers need their own model
+// key, a restricted OpenAI project key (owner decision A); local workers fall back to OPENAI_API_KEY.
 const WorkerMachines = type({ "WORKER_MACHINES?": "never" })
   .or({
     WORKER_MACHINES: "'fly'",
@@ -92,6 +108,7 @@ const WorkerMachines = type({ "WORKER_MACHINES?": "never" })
     WORKER_IMAGE: ImageDigest,
     API_PRIVATE_URL: PrivateOrigin,
     JOB_CAPABILITY_SECRET: CapabilitySecret,
+    WORKER_LLM_API_KEY: SMTPCredential,
   })
   .or({
     WORKER_MACHINES: "'local'",
@@ -138,6 +155,9 @@ export const Env = type(
     "JOB_CAPABILITY_SECRET?": "string",
     "LOCAL_MACHINES_ROOT?": "string",
     "LOCAL_WORKER_ENTRYPOINT?": "string",
+    // Where workers call the model: OpenAI, or later an egress proxy that holds the key.
+    WORKER_LLM_BASE_URL: WorkerLlmUrl.default(OPENAI_API_URL),
+    "WORKER_LLM_API_KEY?": SMTPCredential,
   },
   "&",
   TenantProvider.and(WorkerMachines),

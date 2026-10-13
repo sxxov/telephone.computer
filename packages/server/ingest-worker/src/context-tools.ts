@@ -27,7 +27,9 @@ const continuation = {
 const source = {
   type: "object",
   properties: {
-    messageId: text("Source message id from a previous result."),
+    messageId: text(
+      "A message id: a window message's id (s1, s2, …) or one from a previous result.",
+    ),
     partId: { type: ["string", "null"], description: "Part id, or null." },
     revisionId: {
       type: ["string", "null"],

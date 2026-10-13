@@ -1,4 +1,5 @@
 import type { JobErrorCode } from "@common/contracts/http/internal/jobs";
+import type { RejectedMemories } from "@common/contracts/memory";
 import type {
   WorkerErrorCode,
   WorkerFrame,
@@ -7,15 +8,22 @@ import { errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { ApiClient } from "./adapters/api-client";
 import type { WorkerEnv } from "./env";
-import type { ClaimedJob, StepFactory } from "./pipeline";
+import type { ClaimedJob, Llm, StepFactory } from "./pipeline";
 import type { JobSession } from "./session";
 import type { JobStream } from "./stream";
 
+/** A job's content-free summary: messages processed and what extraction left out. */
+type Summary = {
+  processedCount: number;
+  mediaSkipped?: number;
+  textTruncated?: number;
+  rejected?: RejectedMemories;
+};
 /** How a claimed job ended: done, failed, lease lost, or (history) requeued from its checkpoint. */
 export type Outcome =
   | {
       kind: "done";
-      summary: { processedCount: number };
+      summary: Summary;
       /** Whether a commit already ended the job; otherwise the worker completes it. */
       committed: boolean;
     }
@@ -36,6 +44,8 @@ export type JobOptions = {
   stopped: AbortSignal;
   /** One window's pipeline; `main.ts` passes the production steps. */
   steps: StepFactory;
+  /** The model gateway the steps call, built from the worker's environment. */
+  llm: Llm;
   /** A history job stops after the window that reaches this much run time. */
   historyTimeBudgetMs: number;
 };

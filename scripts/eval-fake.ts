@@ -38,7 +38,7 @@ function outputFor(schemaName: string, userContent: string): unknown {
         distinctness: 5,
       };
     default:
-      return { candidate: null };
+      return { memories: [] };
   }
 }
 

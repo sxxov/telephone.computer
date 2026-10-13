@@ -1,6 +1,7 @@
 import {
   CommitJob,
   CommitJobResult,
+  commitResultValue,
 } from "@common/contracts/http/internal/commit";
 import { MAX_MEMORY_CONTENT_BYTES } from "@common/contracts/memory";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -50,6 +51,25 @@ test("a window's results with consistent links are a valid commit", () => {
       }),
     ),
   ).toBe(true);
+});
+
+test("a commit may carry its extraction counts: content-free, by known reason, outside the result digest", () => {
+  const extraction = {
+    mediaSkipped: 2,
+    textTruncated: 1,
+    rejected: { citation_not_admitted: 1, over_limit: 3 },
+  };
+  const counted = { ...valid, extraction };
+  expect(CommitJob.allows(counted)).toBe(true);
+  // The counts do not change what the receipt's digest covers.
+  expect(commitResultValue(counted)).toEqual(commitResultValue(valid));
+  for (const refused of [
+    { ...extraction, rejected: { invented_reason: 1 } },
+    { ...extraction, rejected: { over_limit: -1 } },
+    { ...extraction, note: "the model said" },
+    { rejected: {} },
+  ])
+    expect(CommitJob.allows({ ...valid, extraction: refused })).toBe(false);
 });
 
 test("every new memory carries one vector of the stated width, and a commit without memories carries none", () => {

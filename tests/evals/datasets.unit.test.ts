@@ -106,21 +106,29 @@ function ideal(entry: r<ExpectedEntry>, zoneSource: string) {
   return { ...entry, previousEntryId, timeZoneSourceRefId: zoneSource };
 }
 
-// The output a perfect model would give, built from the case's own expectations.
+// The output a perfect model would give, built from the case's own expectations: one memory
+// with every expected supersession and calendar entry, and more memories, each citing its own
+// message, up to the case's minimum.
 function idealOutput(item: r<ExtractCase>) {
-  if (item.expect.candidate === "none") return ok({ candidate: null });
-  const primary = item.input.sources.find((source) => source.primary);
-  const cites = item.expect.cites ?? [primary?.sourceRefId ?? ""];
-  return ok({
-    candidate: {
-      content: "The supported memory.",
-      sourceRefIds: [...cites],
-      supersedesIds: [...(item.expect.supersedes ?? [])],
-      calendar: item.expect.calendar.map((entry) =>
-        ideal(entry, cites[0] ?? ""),
-      ),
-    },
-  });
+  if (item.expect.memories === "none") return ok({ memories: [] });
+  const ids = item.input.messages.map((message) => message.id);
+  const cites = item.expect.cites ?? [ids[0] ?? ""];
+  const first = {
+    content: "The supported memory.",
+    sourceRefIds: [...cites],
+    supersedesIds: [...(item.expect.supersedes ?? [])],
+    calendar: item.expect.calendar.map((entry) => ideal(entry, cites[0] ?? "")),
+  };
+  const others = ids
+    .filter((id) => !cites.includes(id))
+    .slice(0, (item.expect.minMemories ?? 1) - 1)
+    .map((id) => ({
+      content: "Another supported memory.",
+      sourceRefIds: [id],
+      supersedesIds: [],
+      calendar: [],
+    }));
+  return ok({ memories: [first, ...others] });
 }
 
 test("every extract case is satisfiable: its ideal output passes every grader", async () => {
@@ -195,26 +203,21 @@ test("an invalid dataset line reports its line number", () => {
     id: "en-01",
     tags: ["ack"],
     input: {
-      version: 1,
-      job: {
-        chat: { network: "whatsapp", conversationId: "c" },
-        sourceStartAt: "2026-09-30T00:00:00.000Z",
-        sourceEndAt: "2026-10-01T00:00:00.000Z",
-      },
-      sources: [
+      maxMemories: 32,
+      participants: [{ id: "p1", name: "Aisha", self: false }],
+      messages: [
         {
-          sourceRefId: "s1",
-          occurredAt: "2026-09-30T01:00:00.000Z",
-          primary: true,
-          normalizedText: "Thanks!",
+          id: "s1",
+          sentAt: "2026-09-30T01:00:00.000Z",
+          sender: "p1",
+          text: "Thanks!",
         },
       ],
       memories: [],
-      calendarEntries: [],
     },
     // A case expecting no memory cannot expect calendar entries.
     expect: {
-      candidate: "none",
+      memories: "none",
       calendar: [
         { kind: "date", fromDate: "2026-10-05", toDate: "2026-10-06" },
       ],

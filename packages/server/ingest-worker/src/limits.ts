@@ -12,3 +12,20 @@ export const API_RETRY_MAX_MS = 2000;
 // A history job ends after the window that reaches ten minutes and is requeued from its checkpoint, so
 // machine start-up is amortized while no job holds a machine for long (target §4.4).
 export const HISTORY_JOB_TIME_BUDGET_MS = 10 * 60_000;
+
+// Windowed extraction (P2-05, target §4.1 step 7).
+// Memories one window may yield across its calls: about 150 output tokens each keeps 32 near 5,000 tokens,
+// inside extract_window's 16,384-token cap with low-effort reasoning, and far inside a commit's 128.
+export const MAX_MEMORIES_PER_WINDOW = 32;
+// Extraction calls per window segment when the output is invalid: a second sample often succeeds, and a second
+// failure fails the job (retryable unless the model refused or ran out of output), so a bad window costs at most
+// two calls per job attempt instead of a machine recreate and a re-stream each time.
+export const EXTRACT_ATTEMPTS = 2;
+// Request bytes of the messages and senders one extract_window call carries; with EXTRACT_CONTEXT_BYTES, the prompt,
+// the schema and the tools a request stays under the task's 512 KiB bound. A longer window is split into segments.
+export const EXTRACT_SEGMENT_BYTES = 256 * 1024;
+// Request bytes of the prior memories one call compares against: MEMORY_CONTEXT_K (20) memories of at most 8 KiB
+// plus their calendar entries; less relevant ones past it are left out.
+export const EXTRACT_CONTEXT_BYTES = 192 * 1024;
+// Request bytes of one message's text: the legacy extraction source bound. Longer text is cut and marked truncated.
+export const EXTRACT_MESSAGE_TEXT_BYTES = 64 * 1024;

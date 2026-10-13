@@ -15,7 +15,10 @@ import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import { createFileClock } from "./file-clock";
 import { createSeededJobRandom } from "./job-fixture";
-import { CAPABILITY_SECRET } from "./machine-manager-fixture";
+import {
+  CAPABILITY_SECRET,
+  UNUSED_WORKER_LLM,
+} from "./machine-manager-fixture";
 import { fakeEmbedder } from "./embedder-fake";
 
 const Options = type({
@@ -63,6 +66,7 @@ function machinePool(
     image: "local",
     apiPrivateUrl: "http://127.0.0.1:1",
     capabilitySecret: CAPABILITY_SECRET,
+    llm: UNUSED_WORKER_LLM,
     policy: {
       maxMachines: input.maxMachines,
       // Starts and idle machines never time out unless a test moves the clock that far.

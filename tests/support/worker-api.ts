@@ -47,6 +47,7 @@ import { makeTempDir } from "./tmp";
 import { seedStreamChat, streamAnswer } from "./window-streams";
 import { SYNTHETIC_CHAT } from "./worker-device";
 import { fakeEmbedder } from "./embedder-fake";
+import { startFakeLlm } from "./llm-server";
 
 type MachinesAndRouter = Readonly<{ machines: FlyMachines; router: JobRouter }>;
 type WorkerApiOptions = {
@@ -137,6 +138,7 @@ function machinePool(
   pool: MachinesAndRouter,
   options: r<WorkerApiOptions>,
   privateOrigin: () => string,
+  llm: r<{ baseUrl: string; apiKey: string }>,
 ) {
   return {
     ...pool,
@@ -147,6 +149,7 @@ function machinePool(
       return privateOrigin();
     },
     capabilitySecret: CAPABILITY_SECRET,
+    llm: { baseUrl: llm.baseUrl, apiKey: llm.apiKey },
     policy: {
       maxMachines: options.maxMachines ?? 4,
       startTimeoutMs: 3_600_000,
@@ -218,6 +221,7 @@ async function launch(
   fixture: r<Awaited<ReturnType<typeof makeControlDb>>>,
   root: string,
   options: r<WorkerApiOptions>,
+  llm: r<{ baseUrl: string; apiKey: string }>,
 ) {
   const clock = createManualClock(START_MS);
   const lines: string[] = [];
@@ -282,6 +286,7 @@ async function launch(
       options.machines(join(root, "machines")),
       options,
       () => privateUrl,
+      llm,
     ),
   );
   return {
@@ -314,6 +319,8 @@ async function seed(control: ControlDb) {
 export async function startWorkerApi(options: r<WorkerApiOptions>) {
   const fixture = await makeControlDb();
   const root = await makeTempDir("telephone-computer-worker-api-");
+  // Workers call this fake model endpoint, as the machine manager tells them to.
+  const llm = startFakeLlm();
   try {
     await migrateControlDb(fixture.control.db);
     const context = await seed(fixture.control);
@@ -322,7 +329,7 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       join(root, "tenants"),
       context.users.map((user) => user.userId),
     );
-    const api = await launch(fixture, root, options);
+    const api = await launch(fixture, root, options, llm);
     const ca = await tls("ca-cert.pem").text();
     const http = createAuthHttpClient(ca);
     const jobs = createJobLifecycle(
@@ -348,6 +355,7 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       ...context,
       control: fixture.control,
       tenantId: context.users[0]!.userId,
+      llm,
       machinesRoot: join(root, "machines"),
       /** The owners' file tenant DBs, which the API's tenant pool opens. */
       tenantsRoot: join(root, "tenants"),
@@ -377,12 +385,14 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
           http.close();
           await api.runtime.shutdown();
         } finally {
+          await llm.stop();
           rmSync(root, { recursive: true, force: true });
           await fixture.cleanup();
         }
       },
     };
   } catch (error) {
+    await llm.stop();
     rmSync(root, { recursive: true, force: true });
     await fixture.cleanup();
     throw error;

@@ -1,0 +1,27 @@
+{
+  "task": "extract_window",
+  "status": "recorded",
+  "note": "Recorded by `bun run eval --task extract_window --write-baseline` (paid; C92).",
+  "run": {
+    "runId": "20261013T085456Z",
+    "model": "gpt-6-luna",
+    "promptRevision": "08c755088efb",
+    "judgeModel": null,
+    "judgePromptRevision": null,
+    "datasetDigest": "d6d8c21b1dbfbc661993da2eb597195d22992f96bb126f663fdfa93950588889",
+    "cases": 99,
+    "metrics": {
+      "schema": 1,
+      "candidate": 0.989899,
+      "citations": 1,
+      "calendar": 0.979798,
+      "cost_per_case": 107.393939
+    },
+    "cost": {
+      "generationMicros": 10632,
+      "judgeMicros": 0,
+      "totalUsd": "0.010632",
+      "unknownUsageCalls": 0
+    }
+  }
+}

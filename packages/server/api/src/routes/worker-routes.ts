@@ -9,6 +9,7 @@ import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { createCapability } from "@server/common/jobs/capability";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
+import type { createRegistry } from "@server/common/platform/metrics";
 import type { JobRouter } from "../adapters/fly-replay";
 import type { TenantPool } from "../commit/tenant";
 import {
@@ -57,6 +58,8 @@ export function createWorkerRoutes(
     embedding: { model: string; dims: number };
     /** The tenant schema a member's tenant must reach to be searched, as group readiness counts it. */
     requiredSchemaVersion: number;
+    /** Where the commit route counts what extraction left out. */
+    registry: ReturnType<typeof createRegistry>;
   }>,
 ) {
   const { policy } = worker.pool;
@@ -99,6 +102,17 @@ export function createWorkerRoutes(
         pool: worker.tenants,
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
+        extractionMetrics: {
+          rejected: worker.registry.counter("memories_rejected_total", [
+            "code",
+          ]),
+          mediaSkipped: worker.registry.counter(
+            "extraction_media_skipped_total",
+          ),
+          textTruncated: worker.registry.counter(
+            "extraction_text_truncated_total",
+          ),
+        },
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
         groupSearch: {
           eligibility: createEligibilityQueries(db, {

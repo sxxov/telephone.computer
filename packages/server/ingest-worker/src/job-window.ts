@@ -9,10 +9,35 @@ import {
   type Settle,
 } from "./job-shared";
 import { WINDOW_BUFFER_BYTES } from "./limits";
-import { runPipeline, type ClaimedJob, type WindowState } from "./pipeline";
+import {
+  runPipeline,
+  type ClaimedJob,
+  type PipelineResult,
+  type WindowState,
+} from "./pipeline";
 import { startHeartbeat } from "./schedulers/heartbeat";
 import { createJobSession } from "./session";
 import type { JobStream } from "./stream";
+
+/** How a window job ends after its pipeline. */
+function windowOutcome(result: r<PipelineResult>): Outcome {
+  switch (result.kind) {
+    case "rejected":
+      return failure(result.code, false, result.code);
+    case "unavailable":
+      return failure("invalid_frame", false, "invalid_frame");
+    case "failed":
+      return failure(result.code, result.retryable);
+    case "lost":
+      return result;
+    case "done":
+      return {
+        kind: "done",
+        summary: { ...result.summary, ...result.extraction },
+        committed: result.committed,
+      };
+  }
+}
 
 /** Runs a claimed window job until it is done, fails or loses its lease. */
 export async function runWindow(
@@ -60,17 +85,13 @@ export async function runWindow(
     results: undefined,
     committed: false,
   };
-  void runPipeline(options.steps(admitted, api), state, work, (step, count) =>
-    stream.send({ kind: "progress", step, count }),
+  void runPipeline(
+    options.steps(admitted, api, options.llm),
+    state,
+    work,
+    (step, count) => stream.send({ kind: "progress", step, count }),
   ).then(
-    (result) =>
-      settle(
-        result.kind === "rejected"
-          ? failure(result.code, false, result.code)
-          : result.kind === "unavailable"
-            ? failure("invalid_frame", false, "invalid_frame")
-            : result,
-      ),
+    (result) => settle(windowOutcome(result)),
     (error: unknown) => {
       if (work.aborted) return;
       logger.error("worker.pipeline_failed", errorFields(error));

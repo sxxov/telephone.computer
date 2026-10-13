@@ -1,7 +1,7 @@
+import { MAX_COMMIT_MEMORIES } from "@common/contracts/limits";
 import {
   CALENDAR_TIME_ZONE_PATTERN,
   MAX_CALENDAR_CANDIDATES,
-  MAX_MEMORY_CANDIDATE_BYTES,
   MAX_MEMORY_CONTENT_BYTES,
   MAX_MEMORY_SOURCE_REFS,
   MAX_MEMORY_SUPERSESSIONS,
@@ -9,8 +9,9 @@ import {
 import { MAX_OPAQUE_ID_LENGTH } from "@common/contracts/source";
 import { type } from "arktype";
 
-// Ported from legacy/packages/memory/src/openai-extraction.ts (memory_extraction_v2).
-// The memory module (P2-05) validates citations, supersessions and calendar rules.
+// One window's memories (P2-05): 0..k memories, each with its citations, supersessions and
+// calendar entries, ported from the one-candidate legacy/packages/memory/src/openai-extraction.ts.
+// The memory module validates each memory: its contract, citations, supersessions and calendar.
 
 const DATE_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
 const INSTANT_PATTERN =
@@ -76,44 +77,46 @@ const CalendarSchema = {
   ],
 } as const;
 
+const MemorySchema = {
+  type: "object",
+  properties: {
+    content: {
+      type: "string",
+      minLength: 1,
+      maxLength: MAX_MEMORY_CONTENT_BYTES,
+    },
+    sourceRefIds: {
+      type: "array",
+      items: OpaqueIdSchema,
+      minItems: 1,
+      maxItems: MAX_MEMORY_SOURCE_REFS,
+    },
+    supersedesIds: {
+      type: "array",
+      items: OpaqueIdSchema,
+      maxItems: MAX_MEMORY_SUPERSESSIONS,
+    },
+    calendar: {
+      type: "array",
+      maxItems: MAX_CALENDAR_CANDIDATES,
+      items: CalendarSchema,
+    },
+  },
+  required: ["content", "sourceRefIds", "supersedesIds", "calendar"],
+  additionalProperties: false,
+} as const;
+
+// The input's `maxMemories` asks for fewer; a window's commit holds at most MAX_COMMIT_MEMORIES.
 export const EXTRACT_WINDOW_SCHEMA = {
   type: "object",
   properties: {
-    candidate: {
-      anyOf: [
-        {
-          type: "object",
-          properties: {
-            content: {
-              type: "string",
-              minLength: 1,
-              maxLength: MAX_MEMORY_CONTENT_BYTES,
-            },
-            sourceRefIds: {
-              type: "array",
-              items: OpaqueIdSchema,
-              minItems: 1,
-              maxItems: MAX_MEMORY_SOURCE_REFS,
-            },
-            supersedesIds: {
-              type: "array",
-              items: OpaqueIdSchema,
-              maxItems: MAX_MEMORY_SUPERSESSIONS,
-            },
-            calendar: {
-              type: "array",
-              maxItems: MAX_CALENDAR_CANDIDATES,
-              items: CalendarSchema,
-            },
-          },
-          required: ["content", "sourceRefIds", "supersedesIds", "calendar"],
-          additionalProperties: false,
-        },
-        { type: "null" },
-      ],
+    memories: {
+      type: "array",
+      maxItems: MAX_COMMIT_MEMORIES,
+      items: MemorySchema,
     },
   },
-  required: ["candidate"],
+  required: ["memories"],
   additionalProperties: false,
 } as const;
 
@@ -157,17 +160,18 @@ const Candidate = type({
 });
 const ExtractWindowOutput = type({
   "+": "reject",
-  candidate: Candidate.or("null"),
+  memories: Candidate.array().atMostLength(MAX_COMMIT_MEMORIES),
 });
 
 export type ExtractWindowOutput = typeof ExtractWindowOutput.infer;
+/** One extracted memory as the model wrote it; the memory module checks its contract. */
+export type ExtractedMemory = ExtractWindowOutput["memories"][number];
 
+// The response body is already bounded (LLM_MAX_RESPONSE_BYTES); this checks the shape.
 export function parseExtractWindow(
-  text: string,
+  _text: string,
   decoded: unknown,
 ): ExtractWindowOutput | undefined {
-  if (Buffer.byteLength(text, "utf8") > MAX_MEMORY_CANDIDATE_BYTES)
-    return undefined;
   const parsed = ExtractWindowOutput(decoded);
   return parsed instanceof type.errors ? undefined : parsed;
 }

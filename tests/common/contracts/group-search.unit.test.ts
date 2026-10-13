@@ -42,6 +42,7 @@ test("a worker reads shared memories with their owner, chat, the authorizing epo
         sentAt: "2026-10-01T00:00:30.000Z",
       },
     ],
+    calendar: [],
   };
   const found: GroupSearchResult = {
     kind: "found",

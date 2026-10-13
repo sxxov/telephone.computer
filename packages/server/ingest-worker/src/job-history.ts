@@ -2,6 +2,8 @@ import type {
   HistoryProgress,
   HistoryWindowRef,
 } from "@common/contracts/http/internal/jobs";
+import type { ExtractionCounts } from "@common/contracts/memory";
+import { addRejections } from "@server/common/memory/extract-results";
 import { errorFields } from "@server/common/platform/errors";
 import {
   failure,
@@ -25,6 +27,8 @@ type Done = {
   committed: number;
   messages: number;
   usage: readonly UsageTotal[];
+  /** What the lease's committed windows' extraction left out. */
+  counts: ExtractionCounts;
 };
 type Loop = {
   options: r<JobOptions>;
@@ -41,7 +45,10 @@ type Step = { kind: "next"; done: Done } | { kind: "end"; outcome: Outcome };
 function resumeAt(history: r<ClaimedHistory>) {
   const progress = history.progress;
   if (progress === undefined)
-    return { start: 0, done: { committed: 0, messages: 0, usage: [] } };
+    return {
+      start: 0,
+      done: { committed: 0, messages: 0, usage: [], counts: NO_COUNTS },
+    };
   const last = history.windows.findIndex(
     (window) => String(window.index) === progress.lastWindowRef,
   );
@@ -51,7 +58,26 @@ function resumeAt(history: r<ClaimedHistory>) {
       committed: progress.windowsCommitted,
       messages: progress.messagesProcessed,
       usage: [],
+      counts: NO_COUNTS,
     },
+  };
+}
+
+const NO_COUNTS: ExtractionCounts = {
+  mediaSkipped: 0,
+  textTruncated: 0,
+  rejected: {},
+};
+
+function addCounts(
+  left: r<ExtractionCounts>,
+  right: r<ExtractionCounts> | undefined,
+): ExtractionCounts {
+  if (right === undefined) return left;
+  return {
+    mediaSkipped: left.mediaSkipped + right.mediaSkipped,
+    textTruncated: left.textTruncated + right.textTruncated,
+    rejected: addRejections(left.rejected, right.rejected),
   };
 }
 
@@ -99,13 +125,15 @@ async function historyWindow(
     committed: false,
   };
   const result = await runPipeline(
-    options.steps(admitted, options.api),
+    options.steps(admitted, options.api, options.llm),
     state,
     loop.work,
     (step, count) => stream.send({ kind: "progress", step, count }),
   );
   if (result.kind === "rejected")
     return { kind: "end", outcome: failure(result.code, false, result.code) };
+  if (result.kind === "failed")
+    return { kind: "end", outcome: failure(result.code, result.retryable) };
   if (result.kind === "lost") return { kind: "end", outcome: result };
   if (result.kind === "done" && state.committed)
     return {
@@ -114,6 +142,7 @@ async function historyWindow(
         committed: done.committed + 1,
         messages: done.messages + window.messageCount,
         usage: state.usage,
+        counts: addCounts(done.counts, result.extraction),
       },
     };
   const answer = await options.api.checkpoint(
@@ -151,7 +180,7 @@ async function historyLoop(
   }
   return {
     kind: "done",
-    summary: { processedCount: done.messages },
+    summary: { processedCount: done.messages, ...done.counts },
     committed: false,
   };
 }

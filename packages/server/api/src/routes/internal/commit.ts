@@ -24,6 +24,17 @@ const status = {
   ContentfulStatusCode
 >;
 
+/** Counts what a committed window's extraction left out, so no drop is silent (AP-04). */
+function countExtraction(deps: r<InternalJobDeps>, body: r<CommitJob>): void {
+  const counts = body.extraction;
+  if (counts === undefined) return;
+  const metrics = deps.extractionMetrics;
+  metrics.mediaSkipped.inc(counts.mediaSkipped);
+  metrics.textTruncated.inc(counts.textTruncated);
+  for (const [code, count] of Object.entries(counts.rejected))
+    metrics.rejected.inc(count, { code });
+}
+
 /**
  * `POST /internal/v2/jobs/{id}/commit`: one window's derived results, written
  * under the chat's fence and the job's lease, idempotent on the extraction key.
@@ -41,6 +52,7 @@ export function commitHandler(deps: r<InternalJobDeps>, control: ControlDb) {
       body,
       context.req.raw.signal,
     );
+    if (outcome.kind === "committed") countExtraction(deps, body);
     deps.logger.info("commit.applied", {
       requestId: context.get("requestId"),
       jobId: worker.jobId,

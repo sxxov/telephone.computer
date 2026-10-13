@@ -14,6 +14,7 @@ import {
   CalendarDate,
   CalendarTimeZone,
   CanonicalUtcInstant,
+  ExtractionCounts,
   MAX_CALENDAR_CANDIDATES,
   MAX_MEMORY_SOURCE_REFS,
   MAX_MEMORY_SUPERSESSIONS,
@@ -210,6 +211,8 @@ const CommitShape = type({
   replyability: Replyable.array().atMostLength(MAX_COMMIT_SOURCE_MESSAGES),
   suggestions: Suggestion.array().atMostLength(MAX_COMMIT_SUGGESTIONS),
   usage: Usage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
+  /** What the window's extraction left out, counted for the job's summary and metrics (P2-05). */
+  "extraction?": ExtractionCounts,
   /** A history job checkpoints with its progress; without it the commit completes the job. */
   "progress?": JobProgress,
 });
@@ -305,7 +308,7 @@ export const CommitJob = CommitShape.narrow(
 );
 export type CommitJob = typeof CommitJob.infer;
 
-/** What the result digest covers: the commit without its lease, fence, usage and progress. */
+/** What the result digest covers: the commit without its lease, fence, usage, counts and progress. */
 export function commitResultValue(body: r<CommitJob>) {
   return {
     extractionKey: body.extractionKey,

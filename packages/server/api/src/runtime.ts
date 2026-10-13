@@ -149,6 +149,7 @@ function createAuthenticatedApp(
           ...worker,
           capacityRetryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
           requiredSchemaVersion: groupPolicy.requiredSchemaVersion,
+          registry,
         });
   // The job stream carries only its ticket, so it is mounted before the session middleware.
   if (workerRoutes !== undefined)

@@ -27,6 +27,7 @@ describe("API environment", () => {
       CONTROL_DB_URL: "file:api-test.sqlite",
       TENANT_DB_FILE_ROOT: "tenant-test-root",
       SENTRY_ENVIRONMENT: "development",
+      WORKER_LLM_BASE_URL: "https://api.openai.com/v1/",
     });
   });
 
@@ -51,6 +52,7 @@ describe("API environment", () => {
       CONTROL_DB_URL: "file:api-test.sqlite",
       TENANT_DB_FILE_ROOT: "tenant-test-root",
       SENTRY_ENVIRONMENT: "development",
+      WORKER_LLM_BASE_URL: "https://api.openai.com/v1/",
     });
   });
 
@@ -217,6 +219,47 @@ describe("API environment", () => {
     const from = "Synthetic Sender <auth@example.test>";
     const parsed = Env.assert({ ...required, AUTH_EMAIL_FROM: from });
     expect(parsed.AUTH_EMAIL_FROM === from).toBe(true);
+  });
+});
+
+describe("worker model endpoint", () => {
+  const fly = {
+    ...required,
+    WORKER_MACHINES: "fly",
+    FLY_API_TOKEN: "fly-token",
+    FLY_WORKER_APP: "telephone-computer-workers",
+    WORKER_IMAGE: `registry.fly.io/workers@sha256:${"a".repeat(64)}`,
+    API_PRIVATE_URL: "http://127.0.0.1:8081",
+    JOB_CAPABILITY_SECRET: "c".repeat(32),
+  };
+
+  test("fly workers need their own restricted model key; local workers may use the API's", () => {
+    expect(Env(fly)).toBeInstanceOf(type.errors);
+    expect(Env({ ...fly, WORKER_LLM_API_KEY: "sk-worker" })).toMatchObject({
+      WORKER_LLM_API_KEY: "sk-worker",
+      WORKER_LLM_BASE_URL: "https://api.openai.com/v1/",
+    });
+    expect(
+      Env({
+        ...required,
+        WORKER_MACHINES: "local",
+        LOCAL_MACHINES_ROOT: "/machines",
+        LOCAL_WORKER_ENTRYPOINT: "/worker/main.ts",
+        API_PRIVATE_URL: "http://127.0.0.1:8081",
+        JOB_CAPABILITY_SECRET: "c".repeat(32),
+      }),
+    ).not.toBeInstanceOf(type.errors);
+  });
+
+  test.each([
+    "https://api.openai.com/v1",
+    "https://key:secret@api.openai.com/v1/",
+    "ftp://proxy.internal/v1/",
+    "https://proxy.internal/v1/?key=1",
+  ])("rejects worker model endpoint %s", (url) => {
+    expect(Env({ ...required, WORKER_LLM_BASE_URL: url })).toBeInstanceOf(
+      type.errors,
+    );
   });
 });
 

@@ -366,7 +366,53 @@
             "maximum": 9007199254740991,
             "minimum": 0
           },
+          "mediaSkipped": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
           "processedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "object",
+            "properties": {
+              "calendar_not_admitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "citation_not_admitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "invalid_shape": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "invalid_supersession": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "no_primary_citation": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "over_limit": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "textTruncated": {
             "type": "integer",
             "maximum": 9007199254740991,
             "minimum": 0
@@ -390,7 +436,9 @@
           "device_absent",
           "device_disconnected",
           "invalid_frame",
+          "invalid_output",
           "invalid_window",
+          "llm_unavailable",
           "unsupported_kind",
           "window_too_large",
           "worker_error",
@@ -609,7 +657,9 @@
       "device_absent",
       "device_disconnected",
       "invalid_frame",
+      "invalid_output",
       "invalid_window",
+      "llm_unavailable",
       "unsupported_kind",
       "window_too_large",
       "worker_error",

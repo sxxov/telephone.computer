@@ -1,0 +1,151 @@
+import { ORIGINAL_REVISION } from "@common/contracts/http/internal/commit";
+import type { SourceMessageEvent } from "@common/contracts/ws/job-stream";
+import type { Usage } from "@server/common/llm/result";
+import { EMBED_TASK } from "@server/common/llm/tasks";
+import type {
+  ExtractionRefs,
+  ExtractionWindow,
+  WindowMessage,
+} from "@server/common/memory/extract";
+import type { Llm } from "../pipeline";
+import type { AdmittedWindow } from "../validate-window";
+
+type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
+type Folding = WindowMessage & { texts: string[] };
+
+/**
+ * The window's messages as extraction reads them: one per source message,
+ * its parts' text joined in stream order, sent at its first part's time
+ * (as the commit lists its sources), with media parts counted. Edits and
+ * deletes are source changes (P2-07), not evidence.
+ */
+export function extractionWindow(window: r<AdmittedWindow>): ExtractionWindow {
+  const messages = new Map<string, Folding>();
+  for (const event of window.events) {
+    if (event.kind !== "message") continue;
+    const part: r<MessageEvent> = event;
+    const media = part.mediaHandle === undefined ? 0 : 1;
+    const known = messages.get(part.source.messageId);
+    if (known !== undefined) {
+      known.texts.push(part.text);
+      known.mediaParts += media;
+      continue;
+    }
+    messages.set(part.source.messageId, {
+      sourceMessageId: part.source.messageId,
+      revision: ORIGINAL_REVISION,
+      sentAt: new Date(part.sourceTimestamp).toISOString(),
+      senderId: part.senderId,
+      text: "",
+      texts: [part.text],
+      mediaParts: media,
+      ...(part.replyTo === undefined
+        ? {}
+        : { replyToMessageId: part.replyTo.messageId }),
+    });
+  }
+  return {
+    chatKey: window.begin.chatKey,
+    messages: [...messages.values()].map(({ texts, ...message }) => ({
+      ...message,
+      text: texts.filter((text) => text.trim().length > 0).join("\n"),
+    })),
+    names: new Map(
+      window.begin.participants.map((item) => [
+        item.senderId,
+        item.displayName,
+      ]),
+    ),
+    self: new Set(window.begin.selfSenderIds),
+  };
+}
+
+/** `text` cut to at most `maxBytes` of UTF-8, at a code point. */
+function cutBytes(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  let bytes = 0;
+  let end = 0;
+  for (const char of text) {
+    bytes += Buffer.byteLength(char, "utf8");
+    if (bytes > maxBytes) break;
+    end += char.length;
+  }
+  return text.slice(0, end);
+}
+
+/** The window's text in embedding inputs of at most the task's byte bound, messages kept whole where they fit. */
+function queryChunks(messages: readonly r<WindowMessage>[]): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const message of messages) {
+    const text = cutBytes(message.text.trim(), EMBED_TASK.maxInputBytes);
+    if (text.length === 0) continue;
+    const joined = current.length === 0 ? text : `${current}\n${text}`;
+    if (Buffer.byteLength(joined, "utf8") <= EMBED_TASK.maxInputBytes)
+      current = joined;
+    else {
+      chunks.push(current);
+      current = text;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  if (chunks.length <= EMBED_TASK.maxInputs) return chunks;
+  // A window past the call's input count is sampled evenly across its length.
+  const stride = chunks.length / EMBED_TASK.maxInputs;
+  return Array.from(
+    { length: EMBED_TASK.maxInputs },
+    (_, index) => chunks[Math.floor(index * stride)]!,
+  );
+}
+
+/**
+ * The window's query embedding for memory context (target §4.1 step 6): the
+ * mean of its chunks' embeddings, from one gateway call. The vector, never
+ * the text, goes to the API.
+ */
+export async function windowQuery(
+  llm: Llm,
+  window: r<ExtractionWindow>,
+  options: r<{ tenantId: string; idempotencyKey: string; signal: AbortSignal }>,
+): Promise<
+  | { kind: "ok"; vector: Float32Array; usage: Usage }
+  | { kind: "failed"; retryable: boolean; usage: Usage }
+> {
+  const result = await llm.embed(queryChunks(window.messages), options);
+  if (result.kind !== "ok")
+    return { kind: "failed", retryable: result.retryable, usage: result.usage };
+  const vector = new Float32Array(llm.embedding.dims);
+  for (const item of result.value)
+    for (const [index, value] of item.entries())
+      vector[index] = vector[index]! + value / result.value.length;
+  return { kind: "ok", vector, usage: result.usage };
+}
+
+/**
+ * The device's context tools take message ids; the model knows window
+ * messages by ref, so an anchor or id it names by ref resolves to its
+ * source message id. Other ids (from earlier results) pass through.
+ */
+export function resolveToolRefs(
+  args: unknown,
+  messages: ExtractionRefs["messages"],
+): unknown {
+  if (typeof args !== "object" || args === null || Array.isArray(args))
+    return args;
+  const source = (value: unknown) => {
+    if (typeof value !== "object" || value === null) return value;
+    const ref: unknown = (value as { messageId?: unknown }).messageId;
+    const message = typeof ref === "string" ? messages.get(ref) : undefined;
+    return message === undefined
+      ? value
+      : { ...value, messageId: message.sourceMessageId };
+  };
+  const fields = args as Record<string, unknown>;
+  return {
+    ...fields,
+    ...("anchor" in fields ? { anchor: source(fields.anchor) } : {}),
+    ...(Array.isArray(fields.sources)
+      ? { sources: fields.sources.map(source) }
+      : {}),
+  };
+}

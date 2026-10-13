@@ -229,9 +229,28 @@ describe("worker and ticket HTTP contracts", () => {
       leaseGeneration: 1,
       resultSummary: { processedCount: 3 },
     });
+    // A history job's extraction counts: numbers by known reason only.
+    accepts(CompleteJob, {
+      leaseGeneration: 1,
+      resultSummary: {
+        processedCount: 3,
+        mediaSkipped: 1,
+        textTruncated: 0,
+        rejected: { citation_not_admitted: 2 },
+      },
+    });
+    rejects(CompleteJob, {
+      leaseGeneration: 1,
+      resultSummary: { rejected: { "the model said": 1 } },
+    });
     rejects(CompleteJob, {
       leaseGeneration: 1,
       resultSummary: { text: "hello" },
+    });
+    accepts(FailJob, {
+      leaseGeneration: 1,
+      retryable: true,
+      errorCode: "invalid_output",
     });
     accepts(FailJob, {
       leaseGeneration: 1,

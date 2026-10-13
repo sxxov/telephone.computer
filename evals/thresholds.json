@@ -50,25 +50,25 @@
         "better": "higher",
         "floor": 0.95,
         "tolerance": 0.02,
-        "rationale": "Share of cases with ok output that also meets the memory contract; a failed window is retried and costs a second call."
+        "rationale": "Share of cases with ok output whose every memory meets the memory contract; a failed window is asked again and costs a second call, and a contract break drops the memory."
       },
       "candidate": {
         "better": "higher",
         "floor": 0.85,
         "tolerance": 0.05,
-        "rationale": "Share of cases that return a memory exactly when one is supported and supersede exactly the expected memories (C06, C10)."
+        "rationale": "Share of cases that return memories exactly when supported (at least the expected number) and supersede exactly the expected memories between them (C06, C10)."
       },
       "citations": {
         "better": "higher",
         "floor": 0.95,
         "tolerance": 0.02,
-        "rationale": "Share of cases whose citations, supersessions and calendar predecessors are all admitted and whose required sources are cited; the memory module rejects the rest, so the window is lost."
+        "rationale": "Share of cases where the memory module's validation keeps every memory (citations, supersessions and calendar predecessors admitted) and the required sources are cited; a rejected memory is dropped and counted."
       },
       "calendar": {
         "better": "higher",
         "floor": 0.8,
         "tolerance": 0.05,
-        "rationale": "Share of cases whose calendar entries equal the expected ones exactly: no invented time, zone or midnight, and no missed date (C84, C86, C87)."
+        "rationale": "Share of cases whose memories' calendar entries together equal the expected ones exactly: no invented time, zone or midnight, no duplicate, and no missed date (C84, C86, C87)."
       },
       "cost_per_case": {
         "better": "lower",

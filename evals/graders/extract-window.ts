@@ -1,100 +1,81 @@
 import { MemoryExtractionCandidate } from "@common/contracts/memory";
 import type { LlmResult } from "@server/common/llm/result";
 import type { TaskOutputs } from "@server/common/llm/tasks";
+import { scopeOf, sourceRange } from "@server/common/memory/extract";
+import { validateMemories } from "@server/common/memory/validate";
 import type { ExpectedEntry, ExtractCase } from "./cases";
 import { failed, PASS, type Grade } from "./grade";
 
 type Output = TaskOutputs["extract_window"];
 type Result = LlmResult<Output>;
-type Candidate = NonNullable<Output["candidate"]>;
-type Entry = Candidate["calendar"][number];
-type Input = ExtractCase["input"];
+type Memory = Output["memories"][number];
+type Entry = Memory["calendar"][number];
 
-// Ok output that also meets the memory contract (unique ids, ordered calendar ranges,
-// zone sources cited), which is stricter than the provider schema.
+// Every case is one chat; the validator only compares chat keys.
+const EVAL_CHAT = "eval-chat";
+
+// Ok output whose every memory meets the memory contract (unique ids, ordered calendar
+// ranges, a real zone, zone sources cited), which is stricter than the provider schema.
 export function gradeExtractSchema(result: r<Result>): Grade {
   if (result.kind !== "ok") return failed(result.kind);
-  const candidate = result.value.candidate;
-  return candidate === null || MemoryExtractionCandidate.allows(candidate)
+  return result.value.memories.every((memory: r<Memory>) =>
+    MemoryExtractionCandidate.allows(memory),
+  )
     ? PASS
     : failed("contract");
 }
 
 function sameSet(left: readonly string[], right: readonly string[]): boolean {
   const set = new Set(left);
-  return set.size === new Set(right).size && right.every((id) => set.has(id));
+  const other = new Set(right);
+  return set.size === other.size && [...other].every((id) => set.has(id));
 }
 
-// A memory exactly when the case expects one, superseding exactly the expected memories.
+// Memories exactly when the case expects some (at least its minimum), superseding exactly
+// the expected prior memories between them.
 export function gradeExtractCandidate(
   item: r<ExtractCase>,
   result: r<Result>,
 ): Grade {
   if (result.kind !== "ok") return failed(result.kind);
-  const candidate = result.value.candidate;
-  if (candidate === null)
-    return item.expect.candidate === "none" ? PASS : failed("missing");
-  if (item.expect.candidate === "none") return failed("unexpected");
-  return sameSet(item.expect.supersedes ?? [], candidate.supersedesIds)
+  const memories = result.value.memories;
+  if (item.expect.memories === "none")
+    return memories.length === 0 ? PASS : failed("unexpected");
+  if (memories.length === 0) return failed("missing");
+  if (memories.length < (item.expect.minMemories ?? 1))
+    return failed("too_few");
+  const superseded = memories.flatMap(
+    (memory: r<Memory>) => memory.supersedesIds,
+  );
+  return sameSet(item.expect.supersedes ?? [], superseded)
     ? PASS
     : failed("supersedes");
 }
 
-function sourceCode(input: r<Input>, candidate: r<Candidate>) {
-  const sources = new Map(
-    input.sources.map((source: r<Input["sources"][number]>) => [
-      source.sourceRefId,
-      source,
-    ]),
-  );
-  if (candidate.sourceRefIds.some((id: string) => !sources.has(id)))
-    return "unknown_source";
-  if (!candidate.sourceRefIds.some((id: string) => sources.get(id)?.primary))
-    return "no_primary";
-  const memories = new Set(
-    input.memories.map((memory: r<Input["memories"][number]>) => memory.id),
-  );
-  return candidate.supersedesIds.some((id: string) => !memories.has(id))
-    ? "unknown_memory"
-    : undefined;
-}
-
-function entryCode(input: r<Input>, candidate: r<Candidate>, entry: r<Entry>) {
-  if (
-    (entry.kind === "instant" || entry.kind === "range") &&
-    !candidate.sourceRefIds.includes(entry.timeZoneSourceRefId)
-  )
-    return "zone_not_cited";
-  if (entry.previousEntryId === null) return undefined;
-  const previous = input.calendarEntries.find(
-    (head: r<Input["calendarEntries"][number]>) =>
-      head.id === entry.previousEntryId,
-  );
-  if (previous === undefined) return "unknown_entry";
-  return candidate.supersedesIds.includes(previous.memoryId)
-    ? undefined
-    : "entry_not_superseded";
-}
-
-// Every citation names a current source (at least one primary), every supersession a
-// prior memory, every predecessor an admitted head of a superseded memory, and the case's
-// required sources are cited. No candidate cites nothing, so it passes.
+// The worker's own validation keeps every memory (each cites shown messages, a primary one
+// inside the window, supersedes only given memories, replaces only their current calendar
+// entries), and some memory cites each source the case requires. No memories passes.
 export function gradeExtractCitations(
   item: r<ExtractCase>,
   result: r<Result>,
 ): Grade {
   if (result.kind !== "ok") return failed(result.kind);
-  const candidate = result.value.candidate;
-  if (candidate === null) return PASS;
-  const code =
-    sourceCode(item.input, candidate) ??
-    candidate.calendar
-      .map((entry: r<Entry>) => entryCode(item.input, candidate, entry))
-      .find((value: string | undefined) => value !== undefined);
+  if (result.value.memories.length === 0) return PASS;
+  const input = item.input;
+  const range = sourceRange(
+    input.messages.map((message: r<{ sentAt: string }>) => message.sentAt),
+  );
+  const checked = validateMemories(
+    result.value.memories,
+    scopeOf(input, EVAL_CHAT, range),
+    new Set(),
+  );
+  const code = Object.keys(checked.rejected)[0];
   if (code !== undefined) return failed(code);
-  return (item.expect.cites ?? []).every((id: string) =>
-    candidate.sourceRefIds.includes(id),
-  )
+  const cited = new Set(
+    result.value.memories.flatMap((memory: r<Memory>) => memory.sourceRefIds),
+  );
+  return (item.expect.cites ?? []).every((id: string) => cited.has(id))
     ? PASS
     : failed("required_not_cited");
 }
@@ -112,14 +93,17 @@ function entryKey(entry: r<Entry | ExpectedEntry>): string {
   }
 }
 
-// The calendar entries equal the expected ones exactly (as a multiset): no invented
-// midnight, time, zone or date, and no missing entry.
+// All the memories' calendar entries together equal the expected ones exactly (as a
+// multiset): no invented midnight, time, zone or date, no entry twice, none missing.
 export function gradeExtractCalendar(
   item: r<ExtractCase>,
   result: r<Result>,
 ): Grade {
   if (result.kind !== "ok") return failed(result.kind);
-  const actual = (result.value.candidate?.calendar ?? []).map(entryKey).sort();
+  const actual = result.value.memories
+    .flatMap((memory: r<Memory>) => memory.calendar)
+    .map(entryKey)
+    .sort();
   const expected = item.expect.calendar.map(entryKey).sort();
   if (actual.length > expected.length) return failed("extra_entry");
   if (actual.length < expected.length) return failed("missing_entry");

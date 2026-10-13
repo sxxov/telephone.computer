@@ -67,6 +67,7 @@ test("memory context searches only the job's chat in its owner's tenant, under i
       sourceEndAt: "2026-10-01T00:01:00.000Z",
       score: expect.any(Number),
       citations: [citationOf(first.id)],
+      calendar: [],
     });
     // The other owner's job sees its own tenant only: the same chat there holds nothing.
     const otherToken = capability(api, other);

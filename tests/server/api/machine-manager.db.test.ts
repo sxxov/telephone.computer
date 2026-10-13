@@ -99,7 +99,14 @@ test("queued jobs get created machines up to the cap, each recreated with its ow
         "API_PRIVATE_URL",
         "JOB_CAPABILITY",
         "JOB_ID",
+        "LLM_API_KEY",
+        "LLM_BASE_URL",
         "PORT",
+      ]);
+      // The model key (owner decision A) is the one credential beside the capability.
+      expect([env.LLM_BASE_URL, env.LLM_API_KEY]).toEqual([
+        "http://127.0.0.1:9/v1/",
+        "synthetic-openai-key",
       ]);
       expect(jobs.slice(0, 2)).toContain(env.JOB_ID!);
       expect(

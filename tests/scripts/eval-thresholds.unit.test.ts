@@ -111,20 +111,23 @@ test("the gate needs every metric measured and within its threshold", () => {
   ]);
 });
 
-test("the committed thresholds and baselines parse, and the suggestion baseline records every gated metric", async () => {
+test("the committed thresholds and baselines parse, and each task's baseline records every gated metric", async () => {
   const thresholds = await loadThresholds(evalsDir);
-  for (const task of EVAL_TASKS)
+  for (const [task, cases] of [
+    ["generate_suggestion", 90],
+    ["extract_window", 99],
+  ] as const) {
     expect(Object.keys(thresholds.tasks[task]).length).toBeGreaterThan(0);
-  const suggestion = await loadBaseline(evalsDir, "generate_suggestion");
-  if (suggestion?.status !== "recorded")
-    throw new Error("the generate_suggestion baseline is not recorded");
-  expect(suggestion.run.cases).toBe(90);
-  // A gated metric missing from the baseline would silently fall back to its floor.
-  expect(Object.keys(suggestion.run.metrics).sort()).toEqual(
-    Object.keys(thresholds.tasks.generate_suggestion).sort(),
-  );
-  // extract_window records its first baseline in P2-05.
-  expect(await loadBaseline(evalsDir, "extract_window")).toBeUndefined();
+    const baseline = await loadBaseline(evalsDir, task);
+    if (baseline?.status !== "recorded")
+      throw new Error(`the ${task} baseline is not recorded`);
+    expect(baseline.run.cases).toBe(cases);
+    // A gated metric missing from the baseline would silently fall back to its floor.
+    expect(Object.keys(baseline.run.metrics).sort()).toEqual(
+      Object.keys(thresholds.tasks[task]).sort(),
+    );
+  }
+  expect(EVAL_TASKS).toEqual(["generate_suggestion", "extract_window"]);
 });
 
 test("a recorded baseline keeps the run's revisions, metrics and cost", () => {

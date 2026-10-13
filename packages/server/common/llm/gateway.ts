@@ -184,6 +184,15 @@ export function createLlmGateway(
     get embedding() {
       return { model: EMBED_TASK.model, dims: context.embeddingDims } as const;
     },
+    /** The model and prompt revision a task's calls use, for extraction keys and stored results. */
+    revision(task: StructuredTaskId): { model: string; promptRev: string } {
+      const prompt = context.prompts.get(task);
+      if (prompt === undefined) throw new AppError("llm_prompt_missing", {});
+      return {
+        model: STRUCTURED_TASKS[task].model,
+        promptRev: prompt.revision,
+      };
+    },
     callStructured<K extends StructuredTaskId>(
       task: K,
       input: r<TaskInputs[K]>,

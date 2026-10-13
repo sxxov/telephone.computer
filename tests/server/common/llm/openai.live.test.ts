@@ -43,23 +43,17 @@ describeLive("OpenAI gateway, one call per task", ["OPENAI_API_KEY"], () => {
       const result = await gateway().callStructured(
         "extract_window",
         {
-          version: 1,
-          job: {
-            chat: { network: "whatsapp", conversationId: "live-chat" },
-            sourceStartAt: "2026-09-30T00:00:00.000Z",
-            sourceEndAt: "2026-10-01T00:00:00.000Z",
-          },
-          sources: [
+          maxMemories: 32,
+          participants: [{ id: "p1", name: "Aisha", self: false }],
+          messages: [
             {
-              sourceRefId: "source-1",
-              occurredAt: "2026-09-30T01:00:00.000Z",
-              primary: true,
-              normalizedText:
-                "The workshop is on 2026-10-05. No time is specified.",
+              id: "s1",
+              sentAt: "2026-09-30T01:00:00.000Z",
+              sender: "p1",
+              text: "The workshop is on 2026-10-05. No time is specified.",
             },
           ],
           memories: [],
-          calendarEntries: [],
         },
         options("extract_window"),
       );

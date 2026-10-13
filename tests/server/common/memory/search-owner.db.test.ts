@@ -5,6 +5,10 @@ import {
 import { vectorBytes } from "@server/common/memory/vectors";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import {
+  insertCalendarEntries,
+  type CalendarRow,
+} from "@server/common/tenant-db/queries/calendar";
+import {
   insertCitations,
   insertSupersessions,
   invalidateCiting,
@@ -95,6 +99,7 @@ test("without text, hits are the exact cosine ranking of the chats' active memor
       sourceEndAt: "2026-10-01T00:01:00.000Z",
       score: expect.closeTo(1, 5),
       citations: [citationOf(memory.id)],
+      calendar: [],
     });
   } finally {
     await tenant.cleanup();
@@ -225,6 +230,78 @@ test("a memory's citations come oldest first", async () => {
       citationOf(memory.id),
       later[1]!,
       later[0]!,
+    ]);
+  } finally {
+    await tenant.cleanup();
+  }
+});
+
+test("a memory carries its current calendar entries: not replaced, not cancellations", async () => {
+  const tenant = await seeded();
+  try {
+    const [first, second] = [memories[8]!, memories[10]!];
+    const entry = (
+      id: string,
+      memoryId: string,
+      fields: r<Pick<CalendarRow, "kind"> & Partial<CalendarRow>>,
+    ): CalendarRow => ({
+      id,
+      memoryId,
+      previousEntryId: null,
+      chatKey: CHAT_A,
+      recordedAt: 1,
+      fromAt: null,
+      toAt: null,
+      fromDate: null,
+      toDate: null,
+      timeZone: null,
+      timeZoneSourceRefId: null,
+      ...fields,
+    });
+    const day = (from: string, to: string) => ({
+      kind: "date" as const,
+      fromDate: from,
+      toDate: to,
+    });
+    await tenant.write((_db, client) =>
+      runTenantBatch(
+        client,
+        insertCalendarEntries([
+          entry("e1", first.id, day("2026-10-05", "2026-10-06")),
+          entry("e2", first.id, {
+            kind: "instant",
+            fromAt: "2026-10-08T02:00:00.000Z",
+            toAt: "2026-10-08T02:00:00.000Z",
+            timeZone: "+08:00",
+            timeZoneSourceRefId: sourceRefId(
+              CHAT_A,
+              citationOf(first.id).sourceMessageId,
+              "original",
+            ),
+          }),
+          entry("e3", first.id, day("2026-10-09", "2026-10-10")),
+          // A later memory moves e1 and cancels e3.
+          entry("e4", second.id, {
+            ...day("2026-10-07", "2026-10-08"),
+            previousEntryId: "e1",
+          }),
+          entry("e5", second.id, { kind: "cancel", previousEntryId: "e3" }),
+        ]),
+      ),
+    );
+    const heads = async (vector: r<Float32Array>) =>
+      (await tenant.search(vector, EXACT)).hits[0]!.calendar;
+    expect(await heads(first.vector)).toEqual([
+      {
+        id: "e2",
+        kind: "instant",
+        fromAt: "2026-10-08T02:00:00.000Z",
+        toAt: "2026-10-08T02:00:00.000Z",
+        timeZone: "+08:00",
+      },
+    ]);
+    expect(await heads(second.vector)).toEqual([
+      { id: "e4", kind: "date", fromDate: "2026-10-07", toDate: "2026-10-08" },
     ]);
   } finally {
     await tenant.cleanup();

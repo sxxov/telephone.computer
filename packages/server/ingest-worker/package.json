@@ -11,7 +11,9 @@
     "./adapters/api-client": "./src/adapters/api-client.ts",
     "./pipeline": "./src/pipeline.ts",
     "./pipeline/commit": "./src/pipeline/commit.ts",
-    "./pipeline/embed": "./src/pipeline/embed.ts"
+    "./pipeline/embed": "./src/pipeline/embed.ts",
+    "./pipeline/extract": "./src/pipeline/extract.ts",
+    "./pipeline/extract-input": "./src/pipeline/extract-input.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",
