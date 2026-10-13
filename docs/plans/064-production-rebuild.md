@@ -78,7 +78,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
-| M1b    | Device message search                                        | M1, M2b                           | orch       | doing |         |
+| M1b    | Device message search                                        | M1, M2b                           | orch       | done | 75dbc2c |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | done | e3b60a1 |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | done | b705c10 |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
@@ -1911,7 +1911,7 @@ Prerequisites, all owner or environment:
 Rules for every mobile card:
 
 - **Paths:** `CR` is `packages/client/messenger/modules/connector-runtime`.
-- **Go:** follows the repository rules (no swallowed errors; logs carry no content). Run `go test ./...` from `CR/go`.
+- **Go:** follows the repository rules (no swallowed errors; logs carry no content). Run `go test -tags sqlite_fts5` on the changed packages from `CR/go` (the tag is required since M1b).
 - **React Native:** follows the TypeScript rules, and every server call uses `parseResponse`.
 - **No test code in release builds:** test-only code such as a fake connector sits behind a Go build tag that release builds never set (AP-09).
 

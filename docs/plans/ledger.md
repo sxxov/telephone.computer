@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M1b done — 2026-10-13
+
+- **Change:** `75dbc2c`: upgrade 018 adds a contentless FTS5 index (`unicode61 remove_diacritics 2`, Chinese runs written as characters and overlapping pairs, C105) kept in step by `SaveInbound`/`SaveRemoval` and backfilled 100 rows at a time; `searchMessages` on the generated bridge (newest observation first, cursor paging, `indexing` flag); a search screen and route; `-tags sqlite_fts5` in `build-mobile.sh`, `test:go` and the legacy Go build. `tests/fixtures/search-tokenization.json` (15 index, 17 query, 18 search vectors) is the shared rule P3-05b reuses. Glossary row: search index.
+- **Fixed along the way:** M1's edit lookup walked the whole chat per unedited message on devices without ANALYZE (100-message page of a 20,000-message chat 737 ms → 0.47 ms, plan asserted); the background indexer's cancel no longer fails `Close`.
+- **Metrics (host, 100,000 events, no ANALYZE, p95):** English 2.4 ms (one chat 4.3), Malay 2.4, Chinese 1-char 1.8, 2-char 1.3, 3+-char 2.0/3.0 ms; backfill 100,000 rows in 3.06 s, writer held 3.0 ms p50 per batch.
+- **Gate (C116):** static checks pass; 56 covering TS files one by one on the rebased tree: 332 pass, 0 failing; `go test -tags sqlite_fts5` on localmatrix, readmodel, searchtext and mobile pass. Opening a match opens its chat at the newest message (jumping to the match needs a later read-after call). The mobile-track Go rule now names the tag.
+
 ## P3-02 done — 2026-10-13
 
 - **Change:** `f1433b9`–`3ce499e`: `searchOwnerMemories` (one statement: exact cosine over the chats' active memories up to 20,000 rows, else `vector_top_k` with 8 × k over-fetch inside its ~200-row ceiling; model-filtered; citations oldest first) and `POST /internal/v2/jobs/{id}/memory-context` (`{ vector, leaseGeneration }`, no text field; 401 bad capability, 403 another job's capability or a job without an owner chat, 409 lost lease; top `MEMORY_CONTEXT_K` = 20 with coverage), plus the worker client call. Text search stays for P3-05b.
