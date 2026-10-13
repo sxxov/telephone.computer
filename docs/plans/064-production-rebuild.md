@@ -60,13 +60,13 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | done | 2cad98c |
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | done | e59854c |
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | doing |         |
-| P2-07  | Source edits and deletes                                     | P2-05                             | orch       | doing |         |
+| P2-07  | Source edits and deletes                                     | P2-05                             | orch       | done | 38fd254 |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | done | 3a5b562 |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | done | 743e44c |
 | P2-12 | Usage on failed model calls | P2-05 | haiku | doing | |
-| P2-13 | Immediate edit invalidation | P2-07 | orch | todo | |
+| P2-13 | Immediate edit invalidation | P2-07 | orch | doing | |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |

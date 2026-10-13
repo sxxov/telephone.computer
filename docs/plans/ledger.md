@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-07 done — 2026-10-13
+
+- **Change:** `38fd254`: `POST /v2/chats/{chatKey}/source-changes` (lock holder; edits carry their window bounds); deletes run as the control kind `source_delete` (ported `head_conflict`, `parent_deleted`; tombstones even for never-committed messages; only citing memories invalidated, outbox rows written; idempotent through a delete receipt); edits run as `source_change` worker jobs that re-extract the window and commit invalidations computed in SQL plus new memories and supersessions in one batch. Tenant migration 0002 (expand-only) adds the citation trigger that aborts a commit citing a deleted or older revision. Glossary rows: source change, tombstone.
+- **Evidence:** db 6/0 (each rule; a delete invalidates only citing memories, C33); e2e 2/0: editing one of 500 messages regenerates only its window's memories, a delete changes no other memory, both reach cache markers through `apply_outbox`, and a delete during extraction fails that commit (`source_changed`) and the re-enqueued window omits the message. Gate (C116) after rebasing onto P2-11 and P3-04: 149 covering files one by one, 867 pass, 0 failing; static checks pass.
+- **Follow-ups:** new card P2-13 (M11 immediate invalidation without funding; reject a late older edit); M3's card gained the edit stream contract, delete reporting and `window_unavailable` for deleted history.
+
 ## P3-04 done — 2026-10-13
 
 - **Change:** `2d5b08f`–`d799558`: `extract_window` returns `speakerRef` (required) and `subjectRef`; validation requires the speaker to have sent one of the cited messages (blocks "A reports what B said" stored as B's words) and counts `attribution_not_admitted`; refs are the per-chat sender digest (no cross-tenant linking); `memory/render.ts` renders `<memory speaker subject time>` with markup escaped, and prompts treat memory text as evidence, never instructions. Glossary row added.
