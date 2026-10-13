@@ -53,6 +53,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | done | 386ac2e |
 | P1-17 | Distinct suggestion options | P1-10 | orch | done | 4d8688f |
+| P1-18 | Chat registration and member listing | P1-04, M2d | orch | todo | |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
@@ -81,7 +82,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | done | e3b60a1 |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | doing |         |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
-| M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | doing |         |
+| M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | todo    |         |
 | M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
@@ -1315,6 +1316,26 @@ Acceptance: one eval run with every metric at or above its threshold, including 
 
 Commit: `Make suggestion options meaningfully different`
 
+### P1-18 Chat registration and member listing
+
+M2d found two gaps in the v2 API. No route registers a user's chats in the control DB, so assigning or removing one specific chat answers `unknown_chat`; only Select All works. No route lists a group's members, so the app cannot show the members it can already re-role or remove (P1-04 has the `PATCH` and `DELETE` member routes).
+
+Files: `packages/server/api/src/routes/{chats,groups-members}.ts`, `packages/server/common/control-db/queries/{chats,group-members}.ts`, `packages/common/contracts/http/{chats,groups}.ts`, `packages/client/messenger/src/features/groups/**`.
+
+Steps:
+
+1. `PUT /v2/chats` (session and registered device) registers a batch of chat identities `{ network, accountId, realmId, conversationId }` and returns their chat keys (`digest("chat_key.v1", …)`, the same on device and server). It is idempotent, bounded per request (callers page), stores identity only (no titles or content), and is authorized to the caller's own source accounts.
+2. `GET /v2/groups/{groupId}/members?cursor=` lists members with roles and status, newest first, authorized by active membership; it binds `access_epoch` in the cursor like group browsing.
+3. App: the groups screen registers the chats it assigns before assigning them, and shows the member list with the existing role and removal actions. M3's sync service takes over registration for synced chats.
+
+Acceptance:
+
+- **route tests:** registration idempotency, another user's account refused, batch bound; member listing paging, a non-member refused, an epoch change mid-paging answers `access_changed`.
+- **e2e:** the app's client assigns and then removes one specific chat (not Select All) against the real API, and lists members.
+- The step 7 gate.
+
+Commit: `Register chats and list group members`
+
 ---
 
 ## Phase 2: ingest v2
@@ -2133,7 +2154,8 @@ Steps:
 6. **Source changes:** edits and deletes seen by the connectors (`local_message_removal`, new revisions) enqueue P2-07 changes.
 7. **History coverage:** report `discovered` and `fetched` counts to P2-08.
 8. **Status:** the UI reads sync status through one generated bridge call and one change event. The UI holds no upload logic.
-9. **Delete the legacy upload path:** `packages/client/messenger/src/data/ingest.ts`, `src/data/context.ts`, the `paid_chat_*` Go files, and the paid-upload bridge methods.
+9. **Replace the Meta login re-read:** M2d's Meta login screen re-reads `readMetaLoginStep` every 500 ms because the native side sends no step event (AP-13); emit a step change event from Go and move the login methods to the generated bridge.
+10. **Delete the legacy upload path:** `packages/client/messenger/src/data/ingest.ts`, `src/data/context.ts`, the `paid_chat_*` Go files, and the paid-upload bridge methods.
 
 Acceptance:
 

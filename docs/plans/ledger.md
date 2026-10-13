@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M2d done — 2026-10-13
+
+- **Change:** `35918a2`–`1f6e2be`: groups on `/v2/groups` through the typed client and TanStack hooks (create with a saved intent across restarts, Select All including future chats, deselect to an explicit list, invite, join, revoke, leave), local filters, All Chats undeletable, Meta login screen, titled stack screens; `MessengerHome.tsx`, `ChatSelection.tsx`, `PaidGroups.tsx`, `RecentConversation.tsx`, `SuggestionSlot.tsx` and the v1 suggestion read deleted, `tooling/legacy-files.json` shrunk.
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 27 messenger and guard files one by one: 185 pass, 0 failing; `groups.e2e` drives the app client against the real API (1.4 s).
+- **Decisions:** knip ignores the frozen v1 client `data/{ingest,context,installation,control}.ts` and `contracts/control.ts` (only legacy tests use them; M3 and P3-08 delete them), following the existing frozen-file entries; the old paid-upload screen flow is gone (M3 replaces it).
+- **Gaps → cards:** new P1-18 (register chats, list members); M3 gains a step to replace the Meta login's 500 ms re-read (AP-13) with a native event. Simulator check of the drawer and group screens is pending.
+
 ## M2c done — 2026-10-13
 
 - **Change:** `5367ebd`: `sendMessage`/`readSendStatus`/`listSends`/`readReplyTarget` moved to the generated bridge (contracts `native/send.ts`, Go `send.go`/`send_dispatch.go`; the hand-written Swift, Kotlin and TS methods deleted); drafts per (owner, chat) in `composer_drafts` with the latest send command; an outbox with U05 send states that never reuses a command id and reports a dispatch from an earlier run as "outcome unknown"; replies render before a reserved `SUGGESTION_OPTIONS` slot (empty until P2-06's listing). Glossary rows: send command, outbox.
