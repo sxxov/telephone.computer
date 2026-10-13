@@ -202,9 +202,10 @@ export const EMBED_BACKFILL_PAGE_SIZE = 100;
 // at most 160 KiB to extract_window's 512 KiB request, beside the window's evidence.
 export const MEMORY_CONTEXT_K = 20;
 // Rank every active memory of the searched chats exactly up to this many: 10,000 512-dim vectors take about
-// 25 ms on a local file (P3-02). The index's neighbours come from the whole tenant, so filtering them to a
-// chat that holds a small share of it leaves few candidates; an exact ranking of the chat misses nothing.
-const EXACT_SEARCH_MAX_ROWS = 10_000;
+// 25 ms on a local file (P3-02), so 20,000 stay near 50 ms, well inside a window job. The index's neighbours
+// come from the whole tenant, so filtering them to a chat that holds a small share of it leaves few candidates
+// (recall@10 0.28 when the chat held 25%); an exact ranking of the chat misses nothing, and few chats exceed it.
+const EXACT_SEARCH_MAX_ROWS = 20_000;
 // Above it, rank 8 × k index neighbours. vector_top_k returns at most about 200 rows (its search list), so
 // 8 × MEMORY_CONTEXT_K = 160 still stays inside what the index returns.
 const OWNER_SEARCH_OVERFETCH = 8;
