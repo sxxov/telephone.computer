@@ -1,0 +1,178 @@
+import type {
+  AssignmentChangeResult,
+  CreateGroup,
+  CreateGroupResult,
+  InviteMember,
+  InviteMemberResult,
+  JoinGroupResult,
+  ListGroupsResult,
+  MembershipChangeResult,
+  RevokeInviteResult,
+} from "@common/contracts/http/groups";
+import type { Type } from "arktype";
+import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
+import { groupRoutes, type SelectionCursor } from "./routes";
+import type { SelectionChange, SelectionPage } from "./selection";
+
+/** A group call the session could not make; the API events handle both. */
+export class GroupSessionError extends Error {
+  readonly kind: "unauthenticated" | "upgrade_required";
+
+  constructor(kind: GroupSessionError["kind"]) {
+    super(`Group request ${kind}`);
+    this.name = "GroupSessionError";
+    this.kind = kind;
+  }
+}
+
+/** Calls one route and returns its body; an answer the app cannot use throws. */
+async function call<Req, Res extends Type>(
+  client: ApiClient,
+  route: ApiRoute<Req, Res>,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Res["infer"]> {
+  const result = await client.call(route, body, signal);
+  switch (result.kind) {
+    case "response":
+      return result.body;
+    case "unsupported":
+      throw new ApiError("invalid_response", result.status);
+    case "unauthenticated":
+    case "upgrade_required":
+      throw new GroupSessionError(result.kind);
+  }
+}
+
+export type GroupItem = ListGroupsResult["items"][number];
+export type GroupsPage = { items: readonly GroupItem[]; next: string | null };
+
+/** One page of the paid groups this account belongs to. */
+export async function readGroupsPage(
+  client: ApiClient,
+  after: string | null,
+  signal?: AbortSignal,
+): Promise<GroupsPage> {
+  const body = await call(client, groupRoutes.list(after), undefined, signal);
+  // Declared fields only: the cache keeps no field this app did not read.
+  return {
+    items: body.items.map((item: r<GroupItem>) => ({
+      groupId: item.groupId,
+      name: item.name,
+      status: item.status,
+      role: item.role,
+      accessEpoch: item.accessEpoch,
+    })),
+    next: body.next,
+  };
+}
+
+/** One page of a paid group's selection, read at one access epoch. */
+export async function readSelectionPage(
+  client: ApiClient,
+  groupId: string,
+  cursor: r<SelectionCursor> | null,
+  signal?: AbortSignal,
+): Promise<SelectionPage> {
+  const body = await call(
+    client,
+    groupRoutes.selection(groupId, cursor),
+    undefined,
+    signal,
+  );
+  if (body.kind !== "selection") return { kind: body.kind };
+  return {
+    kind: "selection",
+    mode: body.mode,
+    accessEpoch: body.accessEpoch,
+    keys: body.items.map((item: r<{ chatKey: string }>) => item.chatKey),
+    next: body.next,
+  };
+}
+
+/** Applies one selection change; the server checks it against the epoch. */
+export async function changeSelection(
+  client: ApiClient,
+  groupId: string,
+  change: r<SelectionChange>,
+): Promise<AssignmentChangeResult["kind"]> {
+  const result =
+    change.kind === "mode"
+      ? await call(client, groupRoutes.mode(groupId), {
+          mode: change.mode,
+          expectedAccessEpoch: change.expectedAccessEpoch,
+        })
+      : await call(
+          client,
+          groupRoutes.assignment(
+            groupId,
+            change.chatKey,
+            change.kind === "assign" ? "PUT" : "DELETE",
+          ),
+          undefined,
+        );
+  return result.kind;
+}
+
+/** Asks for a new paid group; the operation id makes a retry safe. */
+export async function requestGroup(
+  client: ApiClient,
+  intent: r<CreateGroup>,
+): Promise<CreateGroupResult> {
+  const body = await call(client, groupRoutes.create, intent);
+  return body.kind === "created" || body.kind === "existing"
+    ? {
+        kind: body.kind,
+        groupId: body.groupId,
+        status: body.status,
+        accessEpoch: body.accessEpoch,
+      }
+    : { kind: body.kind };
+}
+
+export async function joinGroup(
+  client: ApiClient,
+  token: string,
+): Promise<JoinGroupResult["kind"]> {
+  return (await call(client, groupRoutes.join, { token })).kind;
+}
+
+export type Invitation = Extract<InviteMemberResult, { kind: "invited" }>;
+
+/** Invites one person by email; they join with the returned code. */
+export async function inviteMember(
+  client: ApiClient,
+  groupId: string,
+  input: r<InviteMember>,
+): Promise<Invitation | { kind: "not_authorized" }> {
+  const body = await call(client, groupRoutes.invite(groupId), input);
+  return body.kind === "invited"
+    ? {
+        kind: "invited",
+        invitationId: body.invitationId,
+        token: body.token,
+        expiresAt: body.expiresAt,
+      }
+    : { kind: body.kind };
+}
+
+export async function revokeInvitation(
+  client: ApiClient,
+  groupId: string,
+  invitationId: string,
+): Promise<RevokeInviteResult["kind"]> {
+  return (
+    await call(
+      client,
+      groupRoutes.revokeInvite(groupId, invitationId),
+      undefined,
+    )
+  ).kind;
+}
+
+export async function leaveGroup(
+  client: ApiClient,
+  groupId: string,
+): Promise<MembershipChangeResult["kind"]> {
+  return (await call(client, groupRoutes.leave(groupId), undefined)).kind;
+}

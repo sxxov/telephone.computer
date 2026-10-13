@@ -1,19 +1,19 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { MetaLoginForm } from "../MetaLoginForm";
 import { Action, FormScreen, Status } from "../../account/components/Form";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
-import { connectionKeys, useLinkedAccounts } from "../api";
+import { useLinkedAccounts } from "../api";
 import { WhatsAppLink } from "../components/WhatsAppLink";
+import { useMetaLogin } from "../meta";
+import { settled } from "../meta-login";
 import { useWhatsAppLogin } from "../whatsapp";
-import { useQueryClient } from "@tanstack/react-query";
 
+/** Accounts linked on this phone, and the screens that link more. */
 export function ConnectionsScreen() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const linked = useLinkedAccounts();
   const login = useWhatsAppLogin();
-  const [meta, setMeta] = useState<"instagram" | null>(null);
+  const meta = useMetaLogin();
+  const metaActive = meta.network !== null && !settled(meta.status);
   const hasWhatsApp = linked.accounts.some(
     (account: r<LinkedLocalAccount>) =>
       account.connection.network === "whatsapp",
@@ -24,41 +24,34 @@ export function ConnectionsScreen() {
       <WhatsAppLink
         inventory={linked.whatsapp}
         hasAccount={hasWhatsApp}
-        disabled={meta !== null}
+        disabled={metaActive}
       />
-      {meta === null && !login.active && (
+      {!login.active && (
         <>
           <Action
-            label="Link Instagram"
+            label={metaActive ? "Continue Instagram sign-in" : "Link Instagram"}
             disabled={login.busy}
-            onPress={() => setMeta("instagram")}
+            onPress={() =>
+              router.push({
+                pathname: "/connections/[network]",
+                params: { network: "instagram" },
+              })
+            }
           />
           <Status text="Messenger linking temporarily unavailable" />
         </>
       )}
-      {meta !== null && (
-        <MetaLoginForm
-          network={meta}
-          onClose={() => {
-            setMeta(null);
-            void queryClient.invalidateQueries({
-              queryKey: connectionKeys.accounts,
-            });
-          }}
-        />
-      )}
       <Status
         text={`${String(linked.accounts.length)} linked accounts observed; open them from Chats`}
       />
-      {meta === null &&
-        linked.more.map((more: r<(typeof linked.more)[number]>) => (
-          <Action
-            key={more.network}
-            label={`Load more ${more.network} accounts`}
-            disabled={linked.loadingMore}
-            onPress={more.load}
-          />
-        ))}
+      {linked.more.map((more: r<(typeof linked.more)[number]>) => (
+        <Action
+          key={more.network}
+          label={`Load more ${more.network} accounts`}
+          disabled={linked.loadingMore}
+          onPress={more.load}
+        />
+      ))}
       <Action
         quiet
         label="Account and paid groups"

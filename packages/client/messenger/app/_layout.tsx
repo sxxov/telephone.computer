@@ -73,10 +73,14 @@ function RootLayout() {
             <Stack
               screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
             >
-              <Stack.Screen name="index" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="index"
+                options={{ headerShown: false, title: "Chats" }}
+              />
+              {/* The title also labels the back button of the next screen. */}
               <Stack.Screen
                 name="chats/index"
-                options={{ headerShown: false }}
+                options={{ headerShown: false, title: "Chats" }}
               />
               <Stack.Screen
                 name="chats/[chatKey]"
@@ -85,6 +89,10 @@ function RootLayout() {
               <Stack.Screen
                 name="connections/index"
                 options={{ title: "Connections" }}
+              />
+              <Stack.Screen
+                name="connections/[network]"
+                options={{ title: "Link account" }}
               />
               <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
               <Stack.Screen

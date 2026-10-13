@@ -3,10 +3,11 @@ import {
   CanonicalChatRef,
   OpaqueId,
 } from "@common/contracts/source";
-import * as Crypto from "expo-crypto";
 import type { SqliteConnection } from "../db/sqlite";
+import { LOCAL_FILTER_MEMBER_PAGE } from "../limits";
 
-const ALL_CHATS_ID = "all-chats";
+/** The built-in view of every chat on this phone; it cannot be deleted (C46). */
+export const ALL_CHATS_ID = "all-chats";
 
 export interface LocalChatFilter {
   id: string;
@@ -14,6 +15,10 @@ export interface LocalChatFilter {
   kind: "all" | "filter";
 }
 
+/**
+ * Free groups: chat filters that live only on this phone (C29). They never
+ * reach the server, so they survive signing in and out.
+ */
 export class LocalGroups {
   readonly #db: SqliteConnection;
 
@@ -21,11 +26,12 @@ export class LocalGroups {
     this.#db = db;
   }
 
+  /** All Chats first, then the filters in the order they were made. */
   async list(ownerId: string): Promise<LocalChatFilter[]> {
     const owner = OpaqueId.assert(ownerId);
     const rows = await this.#db.getAllAsync<{ id: string; name: string }>(
       `SELECT id, name FROM local_chat_filters
-        WHERE owner_id = ? ORDER BY created_at, id`,
+        WHERE owner_id = ? ORDER BY created_at, rowid`,
       owner,
     );
     return [
@@ -44,16 +50,16 @@ export class LocalGroups {
     if (name.length === 0 || name.length > 120) {
       throw new Error("Local filter name must be between 1 and 120 characters");
     }
-    const id = Crypto.randomUUID();
-    await this.#db.runAsync(
+    // SQLite draws the 128-bit id from the OS entropy it is seeded with.
+    const row = await this.#db.getFirstAsync<{ id: string }>(
       `INSERT INTO local_chat_filters (owner_id, id, name, created_at)
-        VALUES (?, ?, ?, ?)`,
+        VALUES (?, lower(hex(randomblob(16))), ?, ?) RETURNING id`,
       owner,
-      id,
       name,
       new Date().toISOString(),
     );
-    return id;
+    if (row === null) throw new Error("Local filter was not saved");
+    return row.id;
   }
 
   async delete(
@@ -66,7 +72,8 @@ export class LocalGroups {
       OpaqueId.assert(ownerId),
       OpaqueId.assert(filterId),
     );
-    return result.changes === 1 ? "deleted" : "not_found";
+    // One row at most matches; some drivers also count the cascaded members.
+    return result.changes > 0 ? "deleted" : "not_found";
   }
 
   async setIncluded(
@@ -88,42 +95,46 @@ export class LocalGroups {
           filter,
         );
         if (row === null) return;
-        if (included) {
-          await txn.runAsync(
-            `INSERT OR IGNORE INTO local_chat_filter_members
-            (owner_id, filter_id, chat_key) VALUES (?, ?, ?)`,
-            owner,
-            filter,
-            key,
-          );
-        } else {
-          await txn.runAsync(
-            `DELETE FROM local_chat_filter_members
-            WHERE owner_id = ? AND filter_id = ? AND chat_key = ?`,
-            owner,
-            filter,
-            key,
-          );
-        }
+        await txn.runAsync(
+          included
+            ? `INSERT OR IGNORE INTO local_chat_filter_members
+                (owner_id, filter_id, chat_key) VALUES (?, ?, ?)`
+            : `DELETE FROM local_chat_filter_members
+                WHERE owner_id = ? AND filter_id = ? AND chat_key = ?`,
+          owner,
+          filter,
+          key,
+        );
         result = "changed";
       },
     );
     return result;
   }
 
-  async includes(
-    ownerId: string,
-    filterId: string,
-    chat: r<CanonicalChatRef>,
-  ): Promise<boolean> {
-    if (filterId === ALL_CHATS_ID) return true;
-    const row = await this.#db.getFirstAsync<{ chat_key: string }>(
-      `SELECT chat_key FROM local_chat_filter_members
-        WHERE owner_id = ? AND filter_id = ? AND chat_key = ?`,
-      OpaqueId.assert(ownerId),
-      OpaqueId.assert(filterId),
-      canonicalChatKey(CanonicalChatRef.assert(chat)),
-    );
-    return row !== null;
+  /**
+   * The canonical keys of the chats in a filter, read a page at a time. A
+   * person adds each chat by hand, so a filter stays small enough to hold.
+   */
+  async memberKeys(ownerId: string, filterId: string): Promise<Set<string>> {
+    const owner = OpaqueId.assert(ownerId);
+    const filter = OpaqueId.assert(filterId);
+    const keys = new Set<string>();
+    let after = "";
+    for (;;) {
+      const rows = await this.#db.getAllAsync<{ chat_key: string }>(
+        `SELECT chat_key FROM local_chat_filter_members
+          WHERE owner_id = ? AND filter_id = ? AND chat_key > ?
+          ORDER BY chat_key LIMIT ?`,
+        owner,
+        filter,
+        after,
+        LOCAL_FILTER_MEMBER_PAGE,
+      );
+      for (const row of rows) keys.add(row.chat_key);
+      const last = rows.at(-1);
+      if (last === undefined || rows.length < LOCAL_FILTER_MEMBER_PAGE)
+        return keys;
+      after = last.chat_key;
+    }
   }
 }

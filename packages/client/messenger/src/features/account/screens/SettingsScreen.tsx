@@ -2,28 +2,20 @@ import { useRouter } from "expo-router";
 import { Text } from "react-native";
 import { useApi } from "../../../api/context";
 import type { AppApi } from "../../../api/app";
-import { useLinkedAccounts } from "../../connections/api";
-import { PaidGroups } from "../../groups/PaidGroups";
-import { useAccount, useAuthIdentity, useSignOut } from "../api";
+import { PaidGroupsSection } from "../../groups/components/PaidGroupsSection";
+import { useAccount, useSignOut } from "../api";
 import { Action, FormScreen, Status } from "../components/Form";
 
-function SignedIn({ api, email }: r<{ api: AppApi; email: string }>) {
-  const identity = useAuthIdentity();
-  const linked = useLinkedAccounts();
+function SignedIn({
+  api,
+  email,
+  userId,
+}: r<{ api: AppApi; email: string; userId: string }>) {
   const signOut = useSignOut();
-  const ids = identity.data ?? null;
   return (
     <>
       <Text>{email}</Text>
-      {ids !== null && (
-        <PaidGroups
-          client={api.cookieClient}
-          linkedAccounts={linked.accounts}
-          origin={api.origin}
-          sessionId={ids.sessionId}
-          userId={ids.userId}
-        />
-      )}
+      <PaidGroupsSection account={{ api, userId }} />
       <Action
         label="Sign out"
         disabled={signOut.isPending}
@@ -54,7 +46,7 @@ function AccountSection({ api }: r<{ api: AppApi }>) {
   if (state === undefined) return <Status text="Checking your account…" />;
   switch (state.kind) {
     case "signed_in":
-      return <SignedIn api={api} email={state.email} />;
+      return <SignedIn api={api} email={state.email} userId={state.userId} />;
     case "upgrade_required":
       return (
         <Action

@@ -5,7 +5,6 @@ import {
   type SecretStore,
   type SessionCookies,
 } from "../auth/session";
-import type { CookieClient } from "../data/control";
 import { createApiClient, type ApiClient, type ApiFetch } from "./client";
 import { createApiEvents } from "./events";
 
@@ -48,8 +47,6 @@ export type AppApi = {
   readonly origin: string;
   readonly client: ApiClient;
   readonly cookies: SessionCookies;
-  /** The session cookie for the legacy /v1 screens until M2b–M2e replace them. */
-  readonly cookieClient: CookieClient;
 };
 
 export const apiEvents = createApiEvents();
@@ -61,7 +58,6 @@ function createAppApi(): AppApi | null {
   return {
     origin,
     cookies,
-    cookieClient: { getCookie: () => cookies.header() },
     client: createApiClient({
       origin,
       appVersion: Constants.expoConfig?.version ?? "0.0.0",

@@ -1,0 +1,352 @@
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  createApiClient,
+  type ApiClient,
+  type ApiFetch,
+} from "../../../packages/client/messenger/src/api/client";
+import { routes } from "../../../packages/client/messenger/src/api/routes";
+import {
+  createSessionCookies,
+  type SessionCookies,
+} from "../../../packages/client/messenger/src/auth/session";
+import { openLocalDatabase } from "../../../packages/client/messenger/src/db/open";
+import type { SqliteConnection } from "../../../packages/client/messenger/src/db/sqlite";
+import {
+  createPaidGroup,
+  PendingGroupCreation,
+} from "../../../packages/client/messenger/src/features/groups/creation";
+import { selectionQuery } from "../../../packages/client/messenger/src/features/groups/queries";
+import {
+  changeSelection,
+  inviteMember,
+  joinGroup,
+  leaveGroup,
+  readGroupsPage,
+  readSelectionPage,
+  revokeInvitation,
+} from "../../../packages/client/messenger/src/features/groups/requests";
+import {
+  readSelection,
+  selectAll,
+  stopFutureChats,
+  toggleChat,
+  type Selection,
+  type SelectionPage,
+} from "../../../packages/client/messenger/src/features/groups/selection";
+import { spawnAuthApi } from "../../support/auth-harness-process";
+import { createAuthHttpClient } from "../../support/auth-http-client";
+import {
+  GROUP_PASSWORD,
+  seedFutureGroupChat,
+  seedGroupChats,
+  seedGroupGrant,
+  seedGroupUsers,
+} from "../../support/groups-fixture";
+import { makeTempDir } from "../../support/tmp";
+import { queryHarness, until, idle } from "./query.support";
+import { fileSqliteDriver } from "./sqlite-driver";
+
+let api: Awaited<ReturnType<typeof spawnAuthApi>>;
+let http: ReturnType<typeof createAuthHttpClient>;
+let users: Awaited<ReturnType<typeof seedGroupUsers>>;
+const harness = queryHarness();
+const cleanups: (() => Promise<void>)[] = [];
+
+beforeAll(async () => {
+  api = await spawnAuthApi();
+  const ca = await Bun.file(
+    fileURLToPath(
+      new URL("../../support/auth-tls/ca-cert.pem", import.meta.url),
+    ),
+  ).text();
+  http = createAuthHttpClient(ca);
+  users = await seedGroupUsers(api.control, 6);
+});
+
+afterEach(async () => {
+  harness.reset();
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+afterAll(async () => {
+  http.close();
+  await api.cleanup();
+});
+
+// The app's API client, over HTTPS to the real API in its own process.
+const httpsFetch: ApiFetch = (url, init) =>
+  http.request(new URL(url), {
+    method: init.method,
+    headers: { ...init.headers },
+    ...(init.body === undefined ? {} : { body: init.body }),
+  });
+
+function appClient(cookies: SessionCookies, fetch: ApiFetch): ApiClient {
+  return createApiClient({
+    origin: api.origin,
+    appVersion: "1.2.3",
+    fetch,
+    cookies,
+    onEvent: () => undefined,
+  });
+}
+
+/** Signs a seeded user in through the app's own client. */
+async function signIn(index: number) {
+  const memory = new Map<string, string>();
+  const cookies = createSessionCookies(
+    {
+      getItemAsync: async (key: string) => memory.get(key) ?? null,
+      setItemAsync: async (key: string, value: string) => {
+        memory.set(key, value);
+      },
+      deleteItemAsync: async (key: string) => {
+        memory.delete(key);
+      },
+    },
+    api.origin,
+    Date.now,
+  );
+  const client = appClient(cookies, httpsFetch);
+  const user = users[index]!;
+  const result = await client.call(routes.signIn, {
+    email: user.email,
+    password: GROUP_PASSWORD,
+  });
+  expect(result).toMatchObject({ kind: "response", status: 200 });
+  return { client, cookies, user };
+}
+
+/** The app's local database in a temporary directory, reopened at will. */
+async function localDatabase() {
+  const directory = await makeTempDir("groups-e2e-");
+  let opened: SqliteConnection[] = [];
+  cleanups.push(async () => {
+    for (const db of opened) await db.closeAsync();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  return {
+    open: async () => {
+      const db = await openLocalDatabase(fileSqliteDriver(directory));
+      opened.push(db);
+      return db;
+    },
+    close: async (db: SqliteConnection) => {
+      opened = opened.filter((item: SqliteConnection) => item !== db);
+      await db.closeAsync();
+    },
+  };
+}
+
+async function newGroup(index: number, name: string) {
+  const session = await signIn(index);
+  await seedGroupGrant(api.control, session.user.userId, `grant-${name}`);
+  const db = await (await localDatabase()).open();
+  const created = await createPaidGroup(
+    new PendingGroupCreation(db, () => crypto.randomUUID()),
+    session.client,
+    { origin: api.origin, ownerId: session.user.userId },
+    name,
+  );
+  if (created.kind !== "created") throw new Error(`Group ${created.kind}`);
+  return { ...session, groupId: created.groupId };
+}
+
+/** Reads every page of a selection, as the group screen does. */
+async function selection(
+  client: ApiClient,
+  groupId: string,
+): Promise<Selection> {
+  const pages: SelectionPage[] = [];
+  let next: { after: string; accessEpoch: number } | null = null;
+  do {
+    const page = await readSelectionPage(client, groupId, next);
+    pages.push(page);
+    next =
+      page.kind === "selection" && page.next !== null
+        ? { after: page.next, accessEpoch: page.accessEpoch }
+        : null;
+  } while (next !== null);
+  const read = readSelection(pages);
+  if (read.kind !== "ready") throw new Error(`Selection is ${read.kind}`);
+  return read.selection;
+}
+
+test("a paid group is created once when its answer is lost and the app restarts", async () => {
+  const session = await signIn(0);
+  await seedGroupGrant(api.control, session.user.userId, "grant-restart");
+  const scope = { origin: api.origin, ownerId: session.user.userId };
+  const local = await localDatabase();
+  const first = await local.open();
+  // The request reaches the API; its answer never reaches the app.
+  const lossy = appClient(session.cookies, async (url, init) => {
+    const response = await httpsFetch(url, init);
+    await response.arrayBuffer();
+    throw new TypeError("Network request failed");
+  });
+  await expect(
+    createPaidGroup(
+      new PendingGroupCreation(first, () => crypto.randomUUID()),
+      lossy,
+      scope,
+      "Family",
+    ),
+  ).rejects.toThrow("Network request failed");
+  await local.close(first);
+
+  const reopened = await local.open();
+  const store = new PendingGroupCreation(reopened, () => crypto.randomUUID());
+  const retried = await createPaidGroup(store, session.client, scope, "Other");
+  expect(retried.kind).toBe("created");
+  expect(await store.read(scope)).toBeNull();
+  const owned = await api.control.db
+    .selectFrom("groups")
+    .select(["id", "name"])
+    .where("owner_tenant_id", "=", session.user.userId)
+    .execute();
+  expect(owned).toEqual([
+    { id: retried.kind === "created" ? retried.groupId : "", name: "Family" },
+  ]);
+  const listed = await readGroupsPage(session.client, null);
+  expect(listed.items).toEqual([
+    {
+      groupId: owned[0]!.id,
+      name: "Family",
+      status: "active",
+      role: "owner",
+      accessEpoch: expect.any(Number),
+    },
+  ]);
+});
+
+test("Select All takes future chats; deselecting keeps the rest as a list (C44, C55)", async () => {
+  const owner = await newGroup(1, "Selection");
+  const chats = await seedGroupChats(api.control, owner.user.userId, 3);
+  const [k0, k1, k2] = [chats[0]!, chats[1]!, chats[2]!];
+  let current = await selection(owner.client, owner.groupId);
+  expect(current).toMatchObject({ mode: "explicit", complete: true });
+  expect(current.keys.size).toBe(0);
+
+  expect(
+    await changeSelection(owner.client, owner.groupId, selectAll(current)!),
+  ).toBe("changed");
+  const future = "f".repeat(64);
+  await seedFutureGroupChat(api.control, owner.user.userId, future);
+  current = await selection(owner.client, owner.groupId);
+  expect(current.mode).toBe("all");
+  expect([...current.keys].sort()).toEqual([k0, k1, k2, future].sort());
+
+  expect(
+    await changeSelection(owner.client, owner.groupId, toggleChat(current, k1)),
+  ).toBe("changed");
+  const later = "e".repeat(64);
+  await seedFutureGroupChat(api.control, owner.user.userId, later);
+  current = await selection(owner.client, owner.groupId);
+  expect(current.mode).toBe("explicit");
+  expect([...current.keys].sort()).toEqual([k0, k2, future].sort());
+
+  expect(
+    await changeSelection(owner.client, owner.groupId, toggleChat(current, k1)),
+  ).toBe("changed");
+  expect(
+    await changeSelection(owner.client, owner.groupId, toggleChat(current, k0)),
+  ).toBe("changed");
+  current = await selection(owner.client, owner.groupId);
+  expect([...current.keys].sort()).toEqual([k1, k2, future].sort());
+  expect(stopFutureChats(current)).toBeNull();
+
+  expect(
+    await changeSelection(owner.client, owner.groupId, {
+      kind: "assign",
+      chatKey: "d".repeat(64),
+    }),
+  ).toBe("unknown_chat");
+  expect(
+    await changeSelection(owner.client, owner.groupId, {
+      kind: "mode",
+      mode: "all",
+      expectedAccessEpoch: current.accessEpoch - 1,
+    }),
+  ).toBe("conflict");
+});
+
+test("a selection that changes while it is paged is read again from the start", async () => {
+  const owner = await newGroup(2, "Paging");
+  const keys = await seedGroupChats(api.control, owner.user.userId, 150);
+  const start = await selection(owner.client, owner.groupId);
+  await changeSelection(owner.client, owner.groupId, selectAll(start)!);
+  const all = await selection(owner.client, owner.groupId);
+  await changeSelection(owner.client, owner.groupId, stopFutureChats(all)!);
+
+  const options = selectionQuery(
+    owner.client,
+    owner.user.userId,
+    owner.groupId,
+  );
+  const observer = harness.mount(options);
+  const first = await until(observer, idle);
+  expect(first.hasNextPage).toBe(true);
+  await changeSelection(owner.client, owner.groupId, {
+    kind: "unassign",
+    chatKey: keys[5]!,
+  });
+  await observer.fetchNextPage();
+  const pages = observer.getCurrentResult().data?.pages as SelectionPage[];
+  expect(readSelection(pages)).toEqual({ kind: "changed" });
+
+  // The group screen resets the query, then reads every page again.
+  const client = harness.client() as unknown as {
+    resetQueries(filters: r<{ queryKey: readonly unknown[] }>): Promise<void>;
+  };
+  await client.resetQueries({ queryKey: options.queryKey });
+  await until(observer, idle);
+  while (observer.getCurrentResult().hasNextPage)
+    await observer.fetchNextPage();
+  const read = readSelection(
+    observer.getCurrentResult().data?.pages as SelectionPage[],
+  );
+  if (read.kind !== "ready") throw new Error(`Selection is ${read.kind}`);
+  expect(read.selection.complete).toBe(true);
+  expect(read.selection.keys.size).toBe(149);
+  expect(read.selection.keys.has(keys[5]!)).toBe(false);
+});
+
+test("an invited person joins with the code; members leave, owners cannot", async () => {
+  const owner = await newGroup(3, "Members");
+  const member = await signIn(4);
+  const other = await signIn(5);
+  const invited = await inviteMember(owner.client, owner.groupId, {
+    email: member.user.email,
+    role: "member",
+  });
+  if (invited.kind !== "invited") throw new Error("Expected an invitation");
+  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  const listed = await readGroupsPage(member.client, null);
+  expect(listed.items).toMatchObject([
+    { groupId: owner.groupId, name: "Members", role: "member" },
+  ]);
+
+  const revoked = await inviteMember(owner.client, owner.groupId, {
+    email: other.user.email,
+    role: "admin",
+  });
+  if (revoked.kind !== "invited") throw new Error("Expected an invitation");
+  expect(
+    await revokeInvitation(owner.client, owner.groupId, revoked.invitationId),
+  ).toBe("revoked");
+  expect(await joinGroup(other.client, revoked.token)).toBe(
+    "invalid_invitation",
+  );
+  expect(
+    await inviteMember(member.client, owner.groupId, {
+      email: other.user.email,
+      role: "member",
+    }),
+  ).toEqual({ kind: "not_authorized" });
+
+  expect(await leaveGroup(owner.client, owner.groupId)).toBe("not_authorized");
+  expect(await leaveGroup(member.client, owner.groupId)).toBe("changed");
+  expect((await readGroupsPage(member.client, null)).items).toEqual([]);
+});

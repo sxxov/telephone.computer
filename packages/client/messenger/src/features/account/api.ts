@@ -20,7 +20,6 @@ import { routes } from "../../api/routes";
 export const accountKeys = {
   all: ["account"] as const,
   me: ["account", "me"] as const,
-  session: ["account", "session"] as const,
 };
 
 export type Account =
@@ -52,23 +51,6 @@ async function readAccount(
   }
 }
 
-export type AuthIdentity = { userId: string; sessionId: string } | null;
-
-/** The Better Auth session ids the legacy paid-group screens are scoped by. */
-async function readAuthIdentity(
-  client: ApiClient,
-  signal?: AbortSignal,
-): Promise<AuthIdentity> {
-  const result = await client.call(routes.session, undefined, signal);
-  if (result.kind !== "response") return null;
-  if (result.status !== 200)
-    throw new ApiError("invalid_response", result.status);
-  const body = result.body;
-  return body === null
-    ? null
-    : { userId: body.user.id, sessionId: body.session.id };
-}
-
 export type AuthOutcome = { kind: "done" } | { kind: "failed"; code: string };
 
 /** One /api/auth form submission; a failure carries the library's code. */
@@ -97,15 +79,6 @@ export function useAccount() {
   return useQuery({
     queryKey: accountKeys.me,
     queryFn: ({ signal }) => readAccount(configured(api).client, signal),
-    enabled: api !== null,
-  });
-}
-
-export function useAuthIdentity() {
-  const api = useApi();
-  return useQuery({
-    queryKey: accountKeys.session,
-    queryFn: ({ signal }) => readAuthIdentity(configured(api).client, signal),
     enabled: api !== null,
   });
 }

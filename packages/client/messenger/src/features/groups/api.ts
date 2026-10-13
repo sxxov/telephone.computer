@@ -1,0 +1,194 @@
+import type { InviteMember } from "@common/contracts/http/groups";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import * as Crypto from "expo-crypto";
+import { useEffect, useMemo } from "react";
+import type { AppApi } from "../../api/app";
+import { useApi } from "../../api/context";
+import { localDatabase } from "../../db/local";
+import { useAccount } from "../account/api";
+import { createPaidGroup, PendingGroupCreation } from "./creation";
+import { groupKeys, groupsQuery, selectionQuery } from "./queries";
+import {
+  changeSelection,
+  inviteMember,
+  joinGroup,
+  leaveGroup,
+  revokeInvitation,
+  type GroupItem,
+  type GroupsPage,
+} from "./requests";
+import { readSelection, type SelectionChange } from "./selection";
+
+type MembershipChange = Awaited<ReturnType<typeof leaveGroup>>;
+
+/** A signed-in account: paid groups belong to it. */
+export type ReadyAccount = { readonly api: AppApi; readonly userId: string };
+
+export type PaidAccount =
+  | { readonly kind: "ready"; readonly account: ReadyAccount }
+  | {
+      readonly kind:
+        | "unconfigured"
+        | "checking"
+        | "signed_out"
+        | "upgrade_required"
+        | "failed";
+    };
+
+/** The account paid groups are read for, or why there is none. */
+export function usePaidAccount(): PaidAccount {
+  const api = useApi();
+  const account = useAccount();
+  if (api === null) return { kind: "unconfigured" };
+  if (account.isError) return { kind: "failed" };
+  const data = account.data;
+  if (data === undefined) return { kind: "checking" };
+  return data.kind === "signed_in"
+    ? { kind: "ready", account: { api, userId: data.userId } }
+    : { kind: data.kind };
+}
+
+/** The paid groups of a signed-in account; more pages load on request. */
+export function usePaidGroups(paid: PaidAccount) {
+  const account = paid.kind === "ready" ? paid.account : null;
+  const query = useInfiniteQuery({
+    ...groupsQuery(account?.api.client ?? null, account?.userId ?? ""),
+    enabled: account !== null,
+  });
+  const items = useMemo(
+    () => query.data?.pages.flatMap((page: r<GroupsPage>) => page.items) ?? [],
+    [query.data],
+  );
+  return {
+    items: items as readonly GroupItem[],
+    pending: account !== null && query.isPending,
+    failed: query.isError,
+    hasMore: query.hasNextPage,
+    loadingMore: query.isFetchingNextPage,
+    loadMore: () => void query.fetchNextPage(),
+    retry: () => void query.refetch(),
+  };
+}
+
+/** One paid group, reading further pages of the list until it is found. */
+export function usePaidGroup(account: ReadyAccount, groupId: string) {
+  const groups = usePaidGroups({ kind: "ready", account });
+  const group = groups.items.find(
+    (item: r<GroupItem>) => item.groupId === groupId,
+  );
+  const missing = group === undefined && !groups.pending;
+  const { hasMore, loadingMore, failed, loadMore } = groups;
+  useEffect(() => {
+    if (missing && hasMore && !loadingMore && !failed) loadMore();
+  }, [missing, hasMore, loadingMore, failed]);
+  return {
+    group: group ?? null,
+    settled: group !== undefined || failed || (missing && !hasMore),
+    failed,
+    retry: groups.retry,
+  };
+}
+
+/**
+ * A paid group's whole selection. Pages are read one after another as each
+ * arrives; a change while paging starts the read again from the first page.
+ */
+export function useSelection(account: ReadyAccount, groupId: string) {
+  const queryClient = useQueryClient();
+  const options = selectionQuery(account.api.client, account.userId, groupId);
+  const query = useInfiniteQuery(options);
+  const read = readSelection(query.data?.pages);
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  useEffect(() => {
+    if (isError || isFetching) return;
+    if (read.kind === "changed")
+      void queryClient.resetQueries({ queryKey: options.queryKey });
+    else if (hasNextPage) void fetchNextPage();
+  }, [query.data, read.kind, isError, isFetching, hasNextPage]);
+  return {
+    read,
+    failed: isError,
+    retry: () => void query.refetch(),
+  };
+}
+
+function useAccountMutation<In, Out>(
+  account: ReadyAccount,
+  run: (input: In) => Promise<Out>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: groupKeys.account(account.userId),
+      }),
+  });
+}
+
+/** Changes a selection; the group's cached reads are then read again. */
+export function useChangeSelection(account: ReadyAccount, groupId: string) {
+  return useAccountMutation(account, (change: r<SelectionChange>) =>
+    changeSelection(account.api.client, groupId, change),
+  );
+}
+
+async function creationStore(): Promise<PendingGroupCreation> {
+  return new PendingGroupCreation(await localDatabase(), Crypto.randomUUID);
+}
+
+const pendingKey = (account: ReadyAccount) =>
+  [...groupKeys.account(account.userId), "pending-creation"] as const;
+
+/** A paid group creation this phone has not seen confirmed. */
+export function usePendingCreation(account: ReadyAccount) {
+  return useQuery({
+    queryKey: pendingKey(account),
+    queryFn: async () =>
+      (await creationStore()).read({
+        origin: account.api.origin,
+        ownerId: account.userId,
+      }),
+  });
+}
+
+/** Creates a new paid group, or confirms the pending one. */
+export function useCreateGroup(account: ReadyAccount) {
+  return useAccountMutation(account, async (name: string) =>
+    createPaidGroup(
+      await creationStore(),
+      account.api.client,
+      { origin: account.api.origin, ownerId: account.userId },
+      name,
+    ),
+  );
+}
+
+export function useJoinGroup(account: ReadyAccount) {
+  return useAccountMutation(account, (token: string) =>
+    joinGroup(account.api.client, token),
+  );
+}
+
+export function useInvite(account: ReadyAccount, groupId: string) {
+  return useAccountMutation(account, (input: r<InviteMember>) =>
+    inviteMember(account.api.client, groupId, input),
+  );
+}
+
+export function useRevokeInvite(account: ReadyAccount, groupId: string) {
+  return useAccountMutation(account, (invitationId: string) =>
+    revokeInvitation(account.api.client, groupId, invitationId),
+  );
+}
+
+export function useLeaveGroup(account: ReadyAccount, groupId: string) {
+  return useAccountMutation<void, MembershipChange>(account, () =>
+    leaveGroup(account.api.client, groupId),
+  );
+}

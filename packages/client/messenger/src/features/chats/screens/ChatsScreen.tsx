@@ -1,77 +1,98 @@
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useApi } from "../../../api/context";
-import { useDraftWriteFailed, useLocalStores } from "../../../db/stores";
-import { useAuthIdentity } from "../../account/api";
+import { useDraftWriteFailed } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
-import { useChatList } from "../api";
+import { GroupChats } from "../../groups/components/GroupChats";
+import { GroupDrawer } from "../../groups/components/GroupDrawer";
+import { useGroupView } from "../../groups/hooks/useGroupView";
+import { useChatList, type ChatList } from "../api";
+import { networkLabel } from "../format";
 import type { ChatListRow } from "../merge";
-import { MessengerHome } from "../MessengerHome";
 
-/** Every chat on this phone from the native read model, with local filters. */
-export function ChatsScreen() {
-  const router = useRouter();
-  const api = useApi();
-  const stores = useLocalStores();
-  const linked = useLinkedAccounts();
-  const chats = useChatList(linked.accounts);
-  const identity = useAuthIdentity();
+function ListHeader(
+  props: r<{ status: string; moreAccounts: boolean; chats: ChatList }>,
+) {
   const draftsFailed = useDraftWriteFailed();
-  const ids = identity.data ?? null;
   return (
-    <SafeAreaView style={styles.root}>
+    <View>
       {draftsFailed && (
-        <Text accessibilityRole="alert">
+        <Text accessibilityRole="alert" style={styles.error}>
           Drafts could not be saved on this device.
         </Text>
       )}
-      {stores.data === undefined ? (
-        <View style={styles.opening}>
-          <Text>
-            {stores.isError
-              ? "Drafts could not be opened on this device."
-              : "Opening drafts"}
+      <Text style={styles.detail}>
+        {props.status}
+        {props.moreAccounts ? " · More accounts in Connections" : ""}
+      </Text>
+      {props.chats.failed.length > 0 && (
+        <Pressable accessibilityRole="button" onPress={props.chats.retry}>
+          <Text style={styles.error}>
+            {props.chats.failed.map(networkLabel).join(", ")} chats could not be
+            read. Try again
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push("/connections")}
-          >
-            <Text>Connections</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <MessengerHome
-          drafts={stores.data.drafts}
-          groups={stores.data.groups}
-          groupsUnavailable={false}
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Every chat on this phone, shown through the chosen group. */
+export function ChatsScreen() {
+  const router = useRouter();
+  const linked = useLinkedAccounts();
+  const chats = useChatList(linked.accounts);
+  const view = useGroupView();
+  return (
+    <SafeAreaView style={styles.root}>
+      <View style={styles.top}>
+        <Text accessibilityRole="header" style={styles.title}>
+          Chats
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/connections")}
+          style={styles.action}
+        >
+          <Text style={styles.actionText}>Connections</Text>
+        </Pressable>
+      </View>
+      <GroupDrawer view={view} />
+      <View style={styles.content}>
+        <GroupChats
+          view={view}
           chats={chats}
-          inventoryStatus={linked.status}
-          inventoryHasMore={linked.more.length > 0}
-          onConnections={() => router.push("/connections")}
-          onOpenChat={(row: r<ChatListRow>) =>
+          header={
+            <ListHeader
+              status={linked.status}
+              moreAccounts={linked.more.length > 0}
+              chats={chats}
+            />
+          }
+          onOpen={(row: r<ChatListRow>) =>
             router.push({
               pathname: "/chats/[chatKey]",
               params: { chatKey: row.chatKey, network: row.summary.network },
             })
           }
-          paid={
-            api === null || ids === null
-              ? null
-              : {
-                  client: api.cookieClient,
-                  origin: api.origin,
-                  userId: ids.userId,
-                  sessionId: ids.sessionId,
-                }
-          }
         />
-      )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#ffffff" },
-  opening: { flex: 1, alignItems: "center", paddingTop: 20, gap: 16 },
+  root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 20,
+  },
+  title: { fontSize: 24, fontWeight: "600", color: "#101820" },
+  action: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
+  actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
+  content: { flex: 1, marginTop: 8 },
+  detail: { marginTop: 8, color: "#35454f", fontSize: 15 },
+  error: { marginTop: 8, color: "#9a2020", fontSize: 15 },
 });
