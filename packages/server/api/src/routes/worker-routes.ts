@@ -35,6 +35,34 @@ export type WorkerPool = MachinePool & {
 type WorkerJobs = InternalJobDeps["jobs"] &
   Parameters<typeof createWindowRoutes>[1];
 
+/** What committed windows' extraction left out, counted by the commit route (P2-05). */
+function extractionMetrics(
+  registry: r<ReturnType<typeof createRegistry>>,
+): InternalJobDeps["extractionMetrics"] {
+  return {
+    rejected: registry.counter("memories_rejected_total", ["code"]),
+    mediaSkipped: registry.counter("extraction_media_skipped_total"),
+    textTruncated: registry.counter("extraction_text_truncated_total"),
+  };
+}
+
+/** The group-search route's eligibility queries and limits (target §6.2). */
+function groupSearch(
+  db: ControlDb,
+  requiredSchemaVersion: number,
+): InternalJobDeps["groupSearch"] {
+  return {
+    eligibility: createEligibilityQueries(db, { requiredSchemaVersion }),
+    policy: {
+      concurrency: GROUP_SEARCH_POLICY.concurrency,
+      tenantTimeoutMs: GROUP_SEARCH_POLICY.tenantTimeoutMs,
+      owner: OWNER_SEARCH_POLICY,
+    },
+    deadlineMs: GROUP_SEARCH_POLICY.deadlineMs,
+    k: GROUP_SEARCH_POLICY.k,
+  };
+}
+
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
@@ -102,30 +130,9 @@ export function createWorkerRoutes(
         pool: worker.tenants,
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
-        extractionMetrics: {
-          rejected: worker.registry.counter("memories_rejected_total", [
-            "code",
-          ]),
-          mediaSkipped: worker.registry.counter(
-            "extraction_media_skipped_total",
-          ),
-          textTruncated: worker.registry.counter(
-            "extraction_text_truncated_total",
-          ),
-        },
+        extractionMetrics: extractionMetrics(worker.registry),
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
-        groupSearch: {
-          eligibility: createEligibilityQueries(db, {
-            requiredSchemaVersion: worker.requiredSchemaVersion,
-          }),
-          policy: {
-            concurrency: GROUP_SEARCH_POLICY.concurrency,
-            tenantTimeoutMs: GROUP_SEARCH_POLICY.tenantTimeoutMs,
-            owner: OWNER_SEARCH_POLICY,
-          },
-          deadlineMs: GROUP_SEARCH_POLICY.deadlineMs,
-          k: GROUP_SEARCH_POLICY.k,
-        },
+        groupSearch: groupSearch(db, worker.requiredSchemaVersion),
         tickets,
         history,
         capability: createCapability(worker.pool.capabilitySecret, clock),

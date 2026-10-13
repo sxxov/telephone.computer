@@ -217,6 +217,23 @@ function waiter(changed: EventTarget) {
   };
 }
 
+/** One attempt per job and a fast sweep, so tests see failures and queue changes at once. */
+function runtimePolicy(options: r<WorkerApiOptions>) {
+  return {
+    maxAttempts: 1,
+    concurrency: 1,
+    controlLeaseMs: 60_000,
+    workerLeaseMs: options.workerLeaseMs,
+    sweepMs: 20,
+    retryBaseMs: 1,
+    retryMaxMs: 1,
+    reapBatchSize: 100,
+    maxQueuedJobs: options.maxQueuedJobs ?? 1000,
+    claimOffsetMax: 0,
+    random: createSeededJobRandom(7),
+  };
+}
+
 async function launch(
   fixture: r<Awaited<ReturnType<typeof makeControlDb>>>,
   root: string,
@@ -261,19 +278,7 @@ async function launch(
     startJobTicks,
     listen,
     openControlDb,
-    {
-      maxAttempts: 1,
-      concurrency: 1,
-      controlLeaseMs: 60_000,
-      workerLeaseMs: options.workerLeaseMs,
-      sweepMs: 20,
-      retryBaseMs: 1,
-      retryMaxMs: 1,
-      reapBatchSize: 100,
-      maxQueuedJobs: options.maxQueuedJobs ?? 1000,
-      claimOffsetMax: 0,
-      random: createSeededJobRandom(7),
-    },
+    runtimePolicy(options),
     async () => provider,
     { kind: "file" },
     tenantMigrations(EMBEDDING_DIMS),
