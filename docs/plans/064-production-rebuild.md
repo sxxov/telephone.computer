@@ -66,6 +66,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | done | 743e44c |
 | P2-12 | Usage on failed model calls | P2-05 | haiku | doing | |
+| P2-13 | Immediate edit invalidation | P2-07 | orch | todo | |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
@@ -1663,6 +1664,25 @@ Acceptance: a db test where a job fails after a paid call has its usage in the l
 
 Commit: `Record model usage for failed jobs`
 
+### P2-13 Immediate edit invalidation
+
+P2-07 invalidates the memories citing an edited revision only when the edit's `source_change` job commits, so an edit in a chat with no funding group invalidates nothing, and invalidation waits for regeneration. Requirement M11 (memories-and-retention.md) says edits invalidate immediately, then regenerate when authorized and capacity allows. P2-07 also found that a retried older edit committing after a newer one makes the older revision current.
+
+Files: `packages/server/api/src/{routes/source-changes.ts,jobs/source-edit-invalidate.ts,commit/source-change.ts}`, `packages/server/common/memory/source-change.ts`, `packages/server/common/jobs/kinds.ts`, `packages/server/common/tenant-db/queries/source-changes.ts`.
+
+Steps:
+
+1. An edit report enqueues a content-free control job that records the new revision as current (identity, revision, digest only) and invalidates every memory citing an older revision with reason `source_edited`, writing outbox rows, whether or not a funding group exists. The `source_change` worker job, when funded, then regenerates.
+2. Revisions are ordered: an edit report carries the device's revision order, and a commit or invalidation for a revision older than the current one is rejected (`stale_revision`), so a late older edit never becomes current. Queued older edits of the same message are cancelled at enqueue.
+3. Add the control kind to `kinds.ts` and the glossary if a new term is needed.
+
+Acceptance:
+
+- **db:** an unfunded chat's edit invalidates the citing memories and writes outbox rows; a funded edit invalidates first and regenerates on commit; an older edit committing after a newer one is rejected and the newer stays current; replay is a no-op.
+- The step 7 gate.
+
+Commit: `Invalidate edited memories immediately`
+
 ---
 
 ## Phase 3: retrieval and suggestions
@@ -2173,7 +2193,7 @@ Steps:
    - Enqueue the job, open `/v2/jobs/{id}/stream` (P2-03), honouring `worker_starting` retries.
    - Stream the window, including attachments (P2-11), and answer `context_call` frames from the local DB within the budgets.
    - Record `done`.
-6. **Source changes:** edits and deletes seen by the connectors (`local_message_removal`, new revisions) enqueue P2-07 changes.
+6. **Source changes:** edits and deletes seen by the connectors (`local_message_removal`, new revisions) enqueue P2-07 changes. An edit job's stream must carry the message's original events plus the edit event, and every delete is also reported through the source-changes route. A history window whose message was deleted after planning answers `window_unavailable` (P2-08), so its other messages still process.
 7. **History coverage:** report `discovered` and `fetched` counts to P2-08.
 8. **Status:** the UI reads sync status through one generated bridge call and one change event. The UI holds no upload logic.
 9. **Replace the Meta login re-read:** M2d's Meta login screen re-reads `readMetaLoginStep` every 500 ms because the native side sends no step event (AP-13); emit a step change event from Go and move the login methods to the generated bridge.
