@@ -5,6 +5,7 @@ import {
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
 import type { SourceMessageEvent } from "@common/contracts/ws/job-stream";
+import { senderRef } from "@server/common/memory/participants";
 import { digest } from "@server/common/platform/digest";
 import { AppError } from "@server/common/platform/errors";
 import type { ApiClient } from "../adapters/api-client";
@@ -28,8 +29,6 @@ export type WindowResults = Omit<
 export type UsageTotal = CommitJob["usage"][number];
 type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
 
-// A sender is stored as a digest, so the tenant DB never holds a network's sender id.
-const SENDER_REF_DOMAIN = "sender_ref.v1";
 // One digest over a message's parts in stream order; the content itself never leaves the worker.
 const SOURCE_CONTENT_DOMAIN = "source_content.v1";
 
@@ -50,10 +49,8 @@ function sourceMessagesOf(
       sourceMessageId: messageId,
       revision: ORIGINAL_REVISION,
       sentAt: new Date(first.sourceTimestamp).toISOString(),
-      senderRef: digest(SENDER_REF_DOMAIN, [
-        window.begin.chatKey,
-        first.senderId,
-      ]),
+      // The digest memories name their speaker and subject by (participants.ts).
+      senderRef: senderRef(window.begin.chatKey, first.senderId),
       contentDigest: digest(
         SOURCE_CONTENT_DOMAIN,
         parts.map((part) => ({

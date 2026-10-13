@@ -86,10 +86,10 @@ test(
       expect(report).toMatchObject({
         task: "generate_suggestion",
         dryRun: true,
-        dataset: { cases: { en: 30, zh: 30, ms: 30 } },
-        calls: { "generate_suggestion.ok": 90, "judge_suggestions.ok": 90 },
+        dataset: { cases: { en: 33, zh: 33, ms: 33 } },
+        calls: { "generate_suggestion.ok": 99, "judge_suggestions.ok": 99 },
       });
-      expect(report.cases).toHaveLength(90);
+      expect(report.cases).toHaveLength(99);
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.generate_suggestion).sort(),
       );
@@ -115,7 +115,7 @@ test(
       expect(result.stdout).toContain("FAIL calendar");
       expect(result.stdout).toContain("pass citations");
       const report = await runFile(dir);
-      expect(report.calls).toEqual({ "extract_window.ok": 99 });
+      expect(report.calls).toEqual({ "extract_window.ok": 108 });
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.extract_window).sort(),
       );

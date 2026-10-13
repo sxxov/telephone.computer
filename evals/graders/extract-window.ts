@@ -16,10 +16,12 @@ const EVAL_CHAT = "eval-chat";
 
 // Ok output whose every memory meets the memory contract (unique ids, ordered calendar
 // ranges, a real zone, zone sources cited), which is stricter than the provider schema.
+// The provider schema already holds the attribution fields; the contract checks the rest.
 export function gradeExtractSchema(result: r<Result>): Grade {
   if (result.kind !== "ok") return failed(result.kind);
-  return result.value.memories.every((memory: r<Memory>) =>
-    MemoryExtractionCandidate.allows(memory),
+  return result.value.memories.every(
+    ({ speakerRef: _speaker, subjectRef: _subject, ...memory }: r<Memory>) =>
+      MemoryExtractionCandidate.allows(memory),
   )
     ? PASS
     : failed("contract");
@@ -31,8 +33,23 @@ function sameSet(left: readonly string[], right: readonly string[]): boolean {
   return set.size === other.size && [...other].every((id) => set.has(id));
 }
 
+// Every memory citing a source the case attributes names that source's speaker (P3-04).
+function attributedAsExpected(
+  item: r<ExtractCase>,
+  memories: readonly r<Memory>[],
+): boolean {
+  return (item.expect.speakers ?? []).every(
+    (expected: r<{ source: string; speaker: string }>) =>
+      memories.every(
+        (memory: r<Memory>) =>
+          !memory.sourceRefIds.includes(expected.source) ||
+          memory.speakerRef === expected.speaker,
+      ),
+  );
+}
+
 // Memories exactly when the case expects some (at least its minimum), superseding exactly
-// the expected prior memories between them.
+// the expected prior memories between them, each attributed to the expected speaker.
 export function gradeExtractCandidate(
   item: r<ExtractCase>,
   result: r<Result>,
@@ -47,14 +64,15 @@ export function gradeExtractCandidate(
   const superseded = memories.flatMap(
     (memory: r<Memory>) => memory.supersedesIds,
   );
-  return sameSet(item.expect.supersedes ?? [], superseded)
-    ? PASS
-    : failed("supersedes");
+  if (!sameSet(item.expect.supersedes ?? [], superseded))
+    return failed("supersedes");
+  return attributedAsExpected(item, memories) ? PASS : failed("speaker");
 }
 
 // The worker's own validation keeps every memory (each cites shown messages, a primary one
-// inside the window, supersedes only given memories, replaces only their current calendar
-// entries), and some memory cites each source the case requires. No memories passes.
+// inside the window, names a listed speaker who sent a cited message and a listed subject or
+// none, supersedes only given memories, replaces only their current calendar entries), and
+// some memory cites each source the case requires. No memories passes.
 export function gradeExtractCitations(
   item: r<ExtractCase>,
   result: r<Result>,

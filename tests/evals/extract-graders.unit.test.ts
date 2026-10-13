@@ -1,3 +1,4 @@
+import { renderMemory } from "@server/common/memory/render";
 import { expect, test } from "bun:test";
 import type { ExtractCase } from "../../evals/graders/cases";
 import {
@@ -35,9 +36,11 @@ const item: ExtractCase = {
     memories: [
       {
         id: "m1",
-        text: "Workshop 2026-10-05.",
-        sourceStartAt: "2026-09-20T00:00:00.000Z",
-        sourceEndAt: "2026-09-20T01:00:00.000Z",
+        memory: renderMemory({
+          speaker: "p1",
+          time: "2026-09-20T00:00:00.000Z",
+          text: "Workshop 2026-10-05.",
+        }),
         calendar: [
           {
             id: "c1",
@@ -68,6 +71,10 @@ const item: ExtractCase = {
     ],
     supersedes: ["m1"],
     cites: ["s1", "s2"],
+    speakers: [
+      { source: "s1", speaker: "p1" },
+      { source: "s2", speaker: "p2" },
+    ],
   },
 };
 const none: ExtractCase = {
@@ -78,6 +85,8 @@ const none: ExtractCase = {
 type Memory = {
   content: string;
   sourceRefIds: string[];
+  speakerRef: string;
+  subjectRef: string | null;
   supersedesIds: string[];
   calendar: (
     | {
@@ -115,12 +124,16 @@ const call = {
 const workshop: Memory = {
   content: "The workshop moved to 2026-10-07; the call is on 2026-10-08.",
   sourceRefIds: ["s1"],
+  speakerRef: "p1",
+  subjectRef: null,
   supersedesIds: ["m1"],
   calendar: [call, moved],
 };
 const projector: Memory = {
   content: "Ben will bring the projector.",
   sourceRefIds: ["s2"],
+  speakerRef: "p2",
+  subjectRef: "p2",
   supersedesIds: [],
   calendar: [],
 };
@@ -193,6 +206,26 @@ test("memories appear exactly when expected, at least the expected count, supers
   });
 });
 
+test("every memory citing an attributed source names that source's speaker", () => {
+  // Aisha's message also cited by Ben's memory: Ben's words are not Aisha's.
+  expect(
+    gradeExtractCandidate(
+      item,
+      result({}, [{ ...projector, sourceRefIds: ["s2", "s1"] }]),
+    ),
+  ).toEqual({ pass: false, code: "speaker" });
+  expect(
+    gradeExtractCandidate(
+      item,
+      result({ speakerRef: "p2", sourceRefIds: ["s1", "s2"] }),
+    ),
+  ).toEqual({ pass: false, code: "speaker" });
+  // A subject is not graded against a speaker expectation.
+  expect(
+    gradeExtractCandidate(item, result({ subjectRef: "p2" })),
+  ).toMatchObject({ pass: true });
+});
+
 test("citations pass the worker's validation and cover the case", () => {
   const cases: [Partial<Memory>, string][] = [
     [{ sourceRefIds: ["s1", "s99"] }, "citation_not_admitted"],
@@ -206,6 +239,9 @@ test("citations pass the worker's validation and cover the case", () => {
     ],
     [{ supersedesIds: [], calendar: [call, moved] }, "calendar_not_admitted"],
     [{ calendar: [{ ...call, timeZoneSourceRefId: "s2" }] }, "invalid_shape"],
+    // Ben sent none of the cited messages; p9 is no participant.
+    [{ speakerRef: "p2" }, "attribution_not_admitted"],
+    [{ subjectRef: "p9" }, "attribution_not_admitted"],
     [{ sourceRefIds: ["s1", "s2"] }, "ok"],
   ];
   for (const [changes, code] of cases)

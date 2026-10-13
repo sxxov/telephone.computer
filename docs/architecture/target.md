@@ -123,6 +123,7 @@ Use these names in code. A new domain term needs a row here first.
 | extraction key | digest of a window's inputs plus model and prompt version, used for idempotency | seal, work key |
 | segment | the part of a window one `extract_window` call carries; a window past the call's input bound is split into segments, whose memories commit together under the window's extraction key | — |
 | calendar head | a memory's current calendar entry: neither replaced by a later entry nor a cancellation. Memory context returns each memory's heads, so extraction can move or cancel one when it supersedes the memory (C84) | admitted calendar entry |
+| speaker ref, subject ref | a memory's attribution: the sender ref (`digest("sender_ref.v1", [chat key, sender id])`, as `source_messages.sender_ref` stores it) of the participant who stated its evidence, always a sender of a message it cites, and of the participant it is about, if any. Prompts show memories as quoted `<memory speaker=… time=…>` elements whose text is evidence, never instructions (P3-04) | — |
 | result | what a job produced, committed atomically | terminal, terminal binding |
 | coverage | how much of a requested retrieval was actually searched | budget refusal |
 | suggestion options | the distinct alternative replies generated together for one target in one group; the user taps one into the composer (C104) | suggestion, base suggestion |

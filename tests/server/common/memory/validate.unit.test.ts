@@ -3,6 +3,7 @@ import {
   sourceRange,
   type ExtractWindowInput,
 } from "@server/common/memory/extract";
+import { renderMemory } from "@server/common/memory/render";
 import {
   validateMemories,
   type ValidationScope,
@@ -12,10 +13,14 @@ import { expect, test } from "bun:test";
 const CHAT = "a".repeat(64);
 const OTHER = "b".repeat(64);
 
-// A window of three messages, with two prior memories: m1 (two calendar entries) and m2.
+// A window of three messages from Aisha, with two prior memories: m1 (two calendar entries)
+// and m2, which Ben stated; Ben sent nothing in the window.
 const input: ExtractWindowInput = {
   maxMemories: 8,
-  participants: [{ id: "p1", name: "Aisha", self: false }],
+  participants: [
+    { id: "p1", name: "Aisha", self: false },
+    { id: "p2", name: "Ben", self: false },
+  ],
   messages: ["01:00", "01:05", "01:10"].map((time, index) => ({
     id: `s${index + 1}`,
     sentAt: `2026-09-30T${time}:00.000Z`,
@@ -25,9 +30,11 @@ const input: ExtractWindowInput = {
   memories: [
     {
       id: "m1",
-      text: "The workshop is on 2026-10-05; the call is at 10:00 UTC+08:00 on 2026-10-08.",
-      sourceStartAt: "2026-09-20T00:00:00.000Z",
-      sourceEndAt: "2026-09-20T01:00:00.000Z",
+      memory: renderMemory({
+        speaker: "p1",
+        time: "2026-09-20T00:00:00.000Z",
+        text: "The workshop is on 2026-10-05; the call is at 10:00 UTC+08:00 on 2026-10-08.",
+      }),
       calendar: [
         {
           id: "c1",
@@ -46,9 +53,12 @@ const input: ExtractWindowInput = {
     },
     {
       id: "m2",
-      text: "Ben prefers tea.",
-      sourceStartAt: "2026-09-20T00:00:00.000Z",
-      sourceEndAt: "2026-09-20T01:00:00.000Z",
+      memory: renderMemory({
+        speaker: "p2",
+        subject: "p2",
+        time: "2026-09-20T00:00:00.000Z",
+        text: "Ben prefers tea.",
+      }),
       calendar: [],
     },
   ],
@@ -63,11 +73,21 @@ const scope: ValidationScope = {
     // A message of another chat, and one shown only as context (not primary).
     [
       "s8",
-      { chatKey: OTHER, sentAt: "2026-09-30T01:01:00.000Z", primary: true },
+      {
+        chatKey: OTHER,
+        sentAt: "2026-09-30T01:01:00.000Z",
+        sender: "p1",
+        primary: true,
+      },
     ],
     [
       "s9",
-      { chatKey: CHAT, sentAt: "2026-09-29T09:00:00.000Z", primary: false },
+      {
+        chatKey: CHAT,
+        sentAt: "2026-09-29T09:00:00.000Z",
+        sender: "p2",
+        primary: false,
+      },
     ],
   ]),
   memories: new Map([...base.memories, ["m9", OTHER]]),
@@ -77,6 +97,8 @@ function memory(fields: Record<string, unknown> = {}) {
   return {
     content: "Aisha booked the court.",
     sourceRefIds: ["s1"],
+    speakerRef: "p1",
+    subjectRef: null,
     supersedesIds: [],
     calendar: [],
     ...fields,
@@ -230,6 +252,10 @@ test("memories that break the memory contract are dropped as invalid_shape", () 
     memory({ sourceRefIds: ["s2"], calendar: [{ ...call, timeZone: "MYT" }] }),
     // A timed entry must cite the message that states its zone.
     memory({ calendar: [call] }),
+    // Every memory names its speaker, and its subject or null.
+    { ...memory(), speakerRef: undefined },
+    memory({ speakerRef: 1 }),
+    memory({ subjectRef: undefined }),
     { content: "Missing fields." },
     "not a memory",
   ];
@@ -260,4 +286,35 @@ test("valid memories past the call's limit are dropped as over_limit; invalid on
     citation_not_admitted: 1,
     over_limit: 1,
   });
+});
+
+test("a memory's speaker is a listed participant who sent one of its cited messages; its subject is a listed participant or none", () => {
+  const checked = validateMemories(
+    [
+      memory(),
+      memory({ subjectRef: "p2", content: "Aisha will drive Ben." }),
+      // Ben is listed but sent none of the cited messages: Aisha's report is hers.
+      memory({ speakerRef: "p2", content: "Ben said the court is booked." }),
+      // Refs the call never listed.
+      memory({ speakerRef: "p9" }),
+      memory({ subjectRef: "p9" }),
+      // A cited context message Ben sent makes him a speaker the evidence supports.
+      memory({ speakerRef: "p2", sourceRefIds: ["s1", "s9"] }),
+    ],
+    scope,
+    new Set(),
+  );
+  expect(
+    checked.accepted.map((item) => [item.speakerRef, item.subjectRef]),
+  ).toEqual([
+    ["p1", null],
+    ["p1", "p2"],
+    ["p2", null],
+  ]);
+  expect(checked.rejected).toEqual({ attribution_not_admitted: 3 });
+  // A call that lists only Aisha admits no ref to Ben.
+  const alone = { ...scope, participants: new Set(["p1"]) };
+  expect(
+    validateMemories([memory({ subjectRef: "p2" })], alone, new Set()).rejected,
+  ).toEqual({ attribution_not_admitted: 1 });
 });

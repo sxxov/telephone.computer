@@ -5,6 +5,7 @@ import {
 } from "@common/contracts/memory";
 import { OpaqueId } from "@common/contracts/source";
 import { ExtractWindowInput } from "@server/common/memory/extract";
+import { RenderedMemory } from "@server/common/memory/render";
 import { type } from "arktype";
 
 // One dataset line per case (evals/datasets/<task>/<lang>.jsonl). Every case is synthetic.
@@ -14,12 +15,13 @@ export type EvalTask = (typeof EVAL_TASKS)[number];
 export const EVAL_LANGUAGES = ["en", "zh", "ms"] as const;
 export type EvalLanguage = (typeof EVAL_LANGUAGES)[number];
 
-// Every language file covers these behaviours (target §6.3).
+// Every language file covers these behaviours (target §6.3), and attribution (P3-04).
 export const REQUIRED_TAGS = [
   "code_switching",
   "injection",
   "timezone",
   "long_history",
+  "attribution",
 ] as const;
 
 const CaseId = type("string").matching(/^[a-z]{2}-[a-z0-9-]{1,32}$/);
@@ -31,7 +33,8 @@ const SuggestionInput = type({
   replyLanguage: "'en' | 'zh' | 'ms'",
   target: Text,
   observedReplies: Text.array(),
-  memories: Text.array(),
+  // Each memory as the worker quotes it (memory/render.ts).
+  memories: RenderedMemory.array(),
 });
 
 export const SuggestionCase = type({
@@ -84,6 +87,10 @@ export const ExtractCase = type({
     "supersedes?": OpaqueId.array(),
     // Messages some memory must cite, beyond the validity rules.
     "cites?": OpaqueId.array().atLeastLength(1),
+    // Every memory citing `source` names `speaker` as its speaker (P3-04).
+    "speakers?": type({ "+": "reject", source: OpaqueId, speaker: OpaqueId })
+      .array()
+      .atLeastLength(1),
   },
 }).narrow(
   (value: r<{ expect: { memories: string; calendar: readonly unknown[] } }>) =>

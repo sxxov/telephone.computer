@@ -56,13 +56,13 @@
         "better": "higher",
         "floor": 0.85,
         "tolerance": 0.05,
-        "rationale": "Share of cases that return memories exactly when supported (at least the expected number) and supersede exactly the expected memories between them (C06, C10)."
+        "rationale": "Share of cases that return memories exactly when supported (at least the expected number), supersede exactly the expected memories between them (C06, C10) and attribute the expected sources to their speakers (P3-04)."
       },
       "citations": {
         "better": "higher",
         "floor": 0.95,
         "tolerance": 0.02,
-        "rationale": "Share of cases where the memory module's validation keeps every memory (citations, supersessions and calendar predecessors admitted) and the required sources are cited; a rejected memory is dropped and counted."
+        "rationale": "Share of cases where the memory module's validation keeps every memory (citations, speakers and subjects, supersessions and calendar predecessors admitted) and the required sources are cited; a rejected memory is dropped and counted."
       },
       "calendar": {
         "better": "higher",

@@ -9,9 +9,10 @@ import {
 import { MAX_OPAQUE_ID_LENGTH } from "@common/contracts/source";
 import { type } from "arktype";
 
-// One window's memories (P2-05): 0..k memories, each with its citations, supersessions and
-// calendar entries, ported from the one-candidate legacy/packages/memory/src/openai-extraction.ts.
-// The memory module validates each memory: its contract, citations, supersessions and calendar.
+// One window's memories (P2-05): 0..k memories, each with its citations, its speaker and
+// subject (P3-04), supersessions and calendar entries, ported from the one-candidate
+// legacy/packages/memory/src/openai-extraction.ts. The memory module validates each memory: its
+// contract, citations, attribution, supersessions and calendar.
 
 const DATE_PATTERN = "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
 const INSTANT_PATTERN =
@@ -91,6 +92,9 @@ const MemorySchema = {
       minItems: 1,
       maxItems: MAX_MEMORY_SOURCE_REFS,
     },
+    // A participant ref; strict outputs make every field required, so no subject is null.
+    speakerRef: OpaqueIdSchema,
+    subjectRef: NullableIdSchema,
     supersedesIds: {
       type: "array",
       items: OpaqueIdSchema,
@@ -102,7 +106,14 @@ const MemorySchema = {
       items: CalendarSchema,
     },
   },
-  required: ["content", "sourceRefIds", "supersedesIds", "calendar"],
+  required: [
+    "content",
+    "sourceRefIds",
+    "speakerRef",
+    "subjectRef",
+    "supersedesIds",
+    "calendar",
+  ],
   additionalProperties: false,
 } as const;
 
@@ -152,6 +163,8 @@ const Candidate = type({
   sourceRefIds: Id.array()
     .atLeastLength(1)
     .atMostLength(MAX_MEMORY_SOURCE_REFS),
+  speakerRef: Id,
+  subjectRef: Id.or("null"),
   supersedesIds: Id.array().atMostLength(MAX_MEMORY_SUPERSESSIONS),
   calendar: DateEntry.or(TimedEntry)
     .or(CancelEntry)

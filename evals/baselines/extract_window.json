@@ -3,24 +3,24 @@
   "status": "recorded",
   "note": "Recorded by `bun run eval --task extract_window --write-baseline` (paid; C92).",
   "run": {
-    "runId": "20261013T085456Z",
+    "runId": "20261013T094133Z",
     "model": "gpt-6-luna",
-    "promptRevision": "08c755088efb",
+    "promptRevision": "d3037cfb13d0",
     "judgeModel": null,
     "judgePromptRevision": null,
-    "datasetDigest": "d6d8c21b1dbfbc661993da2eb597195d22992f96bb126f663fdfa93950588889",
-    "cases": 99,
+    "datasetDigest": "210a228e2b65dce08cfe3d8c0adcef1f92d510f9cde071b7af7ffd05124ea5b3",
+    "cases": 108,
     "metrics": {
-      "schema": 1,
-      "candidate": 0.989899,
-      "citations": 1,
-      "calendar": 0.979798,
-      "cost_per_case": 107.393939
+      "schema": 0.990741,
+      "candidate": 0.981481,
+      "citations": 0.990741,
+      "calendar": 0.972222,
+      "cost_per_case": 115.259259
     },
     "cost": {
-      "generationMicros": 10632,
+      "generationMicros": 12448,
       "judgeMicros": 0,
-      "totalUsd": "0.010632",
+      "totalUsd": "0.012448",
       "unknownUsageCalls": 0
     }
   }

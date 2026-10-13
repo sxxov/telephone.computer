@@ -3,17 +3,19 @@ import {
   CalendarDate,
   CalendarTimeZone,
   CanonicalUtcInstant,
-  MemoryContent,
 } from "@common/contracts/memory";
 import { digest } from "@server/common/platform/digest";
 import { type } from "arktype";
+import { ParticipantRefs, type ParticipantEntry } from "./participants";
+import { RenderedMemory, renderMemory, UNKNOWN_SPEAKER } from "./render";
 import type { CalendarHead } from "./search-owner";
 import type { ValidationScope } from "./validate";
 
 // Windowed extraction (target §4.1 step 7, C98): one window's messages and
 // the chat's most relevant prior memories become the `extract_window`
 // input, which names everything by short refs (s1 for a message, p1 for a
-// sender, m1 for a prior memory, c1 for one of its calendar entries). The
+// participant, m1 for a prior memory, c1 for one of its calendar entries).
+// Prior memories are rendered as quoted, attributed data (render.ts). The
 // model answers in refs; validation admits only refs the input showed, and
 // the refs then resolve to stored identities for the commit.
 
@@ -21,9 +23,9 @@ const Ref = type(/^[a-z][1-9][0-9]{0,6}$/);
 const Participant = type({
   "+": "reject",
   id: Ref,
-  /** The sender's display name as the device knows it; empty when unknown. */
+  /** The participant's display name as the device knows it; empty when unknown. */
   name: type("string").atMostLength(256),
-  /** Whether the sender is the chat's owner. */
+  /** Whether the participant is the chat's owner. */
   self: "boolean",
 });
 const Message = type({
@@ -54,9 +56,8 @@ const InputCalendarHead = type({
 const PriorMemory = type({
   "+": "reject",
   id: Ref,
-  text: MemoryContent,
-  sourceStartAt: CanonicalUtcInstant,
-  sourceEndAt: CanonicalUtcInstant,
+  /** The memory as quoted data: its speaker and subject refs, when it was stated, its text. */
+  memory: RenderedMemory,
   calendar: InputCalendarHead.array(),
 });
 
@@ -65,6 +66,7 @@ export const ExtractWindowInput = type({
   "+": "reject",
   /** The most memories the call may return. */
   maxMemories: type("number.integer > 0").atMost(MAX_COMMIT_MEMORIES),
+  /** The call's senders, and the window's participants its prior memories name. */
   participants: Participant.array(),
   messages: Message.array().atLeastLength(1),
   memories: PriorMemory.array(),
@@ -85,8 +87,9 @@ export function sourceRange(sentAt: readonly string[]): {
 
 /**
  * What a call's memories are checked against: the messages it showed (all
- * the window's own, so primary), its prior memories and their current
- * calendar entries, all of `chatKey`, and the window's whole source range.
+ * the window's own, so primary) with their senders, the participants it
+ * listed, its prior memories and their current calendar entries, all of
+ * `chatKey`, and the window's whole source range.
  */
 export function scopeOf(
   input: r<ExtractWindowInput>,
@@ -100,9 +103,15 @@ export function scopeOf(
     messages: new Map(
       input.messages.map((message) => [
         message.id,
-        { chatKey, sentAt: message.sentAt, primary: true },
+        {
+          chatKey,
+          sentAt: message.sentAt,
+          sender: message.sender,
+          primary: true,
+        },
       ]),
     ),
+    participants: new Set(input.participants.map((item) => item.id)),
     memories: new Map(input.memories.map((memory) => [memory.id, chatKey])),
     heads: new Map(
       input.memories.flatMap((memory) =>
@@ -155,6 +164,9 @@ export type ExtractionWindow = {
 export type ContextMemory = {
   id: string;
   text: string;
+  /** Stored sender refs (participants.ts); null when the memory has none. */
+  speakerRef: string | null;
+  subjectRef: string | null;
   sourceStartAt: string;
   sourceEndAt: string;
   calendar: readonly CalendarHead[];
@@ -167,12 +179,14 @@ export type ExtractionLimits = {
   segmentBytes: number;
   /** Request bytes of one message's text; a longer text is cut and marked `truncated`. */
   messageTextBytes: number;
-  /** Request bytes of prior memories one call carries; less relevant ones past it are left out. */
+  /** Request bytes of prior memories one call carries, with the participants they name; less relevant ones past it are left out. */
   contextBytes: number;
 };
 /** How refs resolve to stored identities. */
 export type ExtractionRefs = {
   messages: ReadonlyMap<string, r<WindowMessage>>;
+  /** Participant ref → stored sender ref. */
+  participants: ReadonlyMap<string, string>;
   memories: ReadonlyMap<string, string>;
   calendar: ReadonlyMap<string, string>;
 };
@@ -184,7 +198,6 @@ export type ExtractionPlan = {
   textTruncated: number;
 };
 type MessageEntry = ExtractWindowInput["messages"][number];
-type ParticipantEntry = ExtractWindowInput["participants"][number];
 type Segment = {
   messages: MessageEntry[];
   participants: ParticipantEntry[];
@@ -215,13 +228,25 @@ function cutText(text: string, maxBytes: number) {
   return { text: text.slice(0, end), truncated: true };
 }
 
-/** Prior memories under refs, most relevant first, within the context bound. */
+type PriorContext = {
+  entries: ExtractWindowInput["memories"];
+  /** The window's participants the entries name, listed with every call's participants. */
+  participants: ParticipantEntry[];
+};
+
+/**
+ * Prior memories under refs, most relevant first, rendered as quoted data
+ * within the context bound. A speaker or subject who is one of the window's
+ * participants is named by ref and listed with the calls' participants; any
+ * other speaker is `unknown`, and any other subject is left out.
+ */
 function contextEntries(
   prior: readonly r<ContextMemory>[],
   maxBytes: number,
   refs: re<{ memories: Map<string, string>; calendar: Map<string, string> }>,
-): ExtractWindowInput["memories"] {
-  const entries: ExtractWindowInput["memories"] = [];
+  participants: wr<ParticipantRefs>,
+): PriorContext {
+  const context: PriorContext = { entries: [], participants: [] };
   let bytes = 0;
   for (const memory of prior) {
     const ref = `m${refs.memories.size + 1}`;
@@ -229,51 +254,52 @@ function contextEntries(
       ...head,
       id: `c${refs.calendar.size + index + 1}`,
     }));
+    const speaker = participants.known(memory.speakerRef);
+    const subject = participants.known(memory.subjectRef);
+    const named = new Map(
+      [speaker, subject].flatMap((item) =>
+        item === undefined ||
+        context.participants.some((listed) => listed.id === item.id)
+          ? []
+          : [[item.id, item] as const],
+      ),
+    );
     const entry = {
       id: ref,
-      text: memory.text,
-      sourceStartAt: memory.sourceStartAt,
-      sourceEndAt: memory.sourceEndAt,
+      memory: renderMemory({
+        speaker: speaker?.id ?? UNKNOWN_SPEAKER,
+        ...(subject === undefined ? {} : { subject: subject.id }),
+        time: memory.sourceStartAt,
+        text: memory.text,
+      }),
       calendar,
     };
     bytes += jsonBytes(entry);
+    for (const item of named.values()) bytes += jsonBytes(item);
     if (bytes > maxBytes) break;
     refs.memories.set(ref, memory.id);
     memory.calendar.forEach((head, index) =>
       refs.calendar.set(calendar[index]!.id, head.id),
     );
-    entries.push(entry);
+    context.entries.push(entry);
+    context.participants.push(...named.values());
   }
-  return entries;
+  return context;
 }
 
 class SegmentPlanner {
   readonly segments: Segment[] = [];
   readonly messages = new Map<string, r<WindowMessage>>();
+  readonly participants: ParticipantRefs;
   readonly #refByMessage = new Map<string, string>();
-  readonly #senders = new Map<string, string>();
-  readonly #window: r<ExtractionWindow>;
   readonly #limits: r<ExtractionLimits>;
   #current: Segment = { messages: [], participants: [], bytes: 0 };
   mediaSkipped = 0;
   textTruncated = 0;
 
   constructor(window: r<ExtractionWindow>, limits: r<ExtractionLimits>) {
-    this.#window = window;
+    this.participants = new ParticipantRefs(window);
     this.#limits = limits;
-  }
-
-  #participant(senderId: string): ParticipantEntry {
-    let ref = this.#senders.get(senderId);
-    if (ref === undefined) {
-      ref = `p${this.#senders.size + 1}`;
-      this.#senders.set(senderId, ref);
-    }
-    return {
-      id: ref,
-      name: this.#window.names.get(senderId) ?? "",
-      self: this.#window.self.has(senderId),
-    };
   }
 
   add(message: r<WindowMessage>): void {
@@ -282,7 +308,7 @@ class SegmentPlanner {
     const ref = `s${this.messages.size + 1}`;
     const cut = cutText(message.text, this.#limits.messageTextBytes);
     if (cut.truncated) this.textTruncated += 1;
-    const participant = this.#participant(message.senderId);
+    const participant = this.participants.of(message.senderId);
     const replyTo =
       message.replyToMessageId === undefined
         ? undefined
@@ -326,9 +352,10 @@ class SegmentPlanner {
 /**
  * Plans one window's `extract_window` calls: messages with text in order
  * (media-only messages are counted as skipped), split into segments within
- * `segmentBytes`, each with the prior memories that fit `contextBytes`, and
- * each allowed an equal share of `maxMemories` (at least one). A window
- * without text plans no call and yields no memories.
+ * `segmentBytes`, each with its senders, the prior memories that fit
+ * `contextBytes` and the participants they name, and each allowed an equal
+ * share of `maxMemories` (at least one). A window without text plans no call
+ * and yields no memories.
  */
 export function planExtraction(
   window: r<ExtractionWindow>,
@@ -342,8 +369,13 @@ export function planExtraction(
   const calendar = new Map<string, string>();
   const context =
     segments.length === 0
-      ? []
-      : contextEntries(prior, limits.contextBytes, { memories, calendar });
+      ? { entries: [], participants: [] }
+      : contextEntries(
+          prior,
+          limits.contextBytes,
+          { memories, calendar },
+          planner.participants,
+        );
   const range =
     planner.messages.size === 0
       ? undefined
@@ -356,13 +388,23 @@ export function planExtraction(
     calls: segments.map((segment) => {
       const input: ExtractWindowInput = {
         maxMemories,
-        participants: segment.participants,
+        participants: [
+          ...segment.participants,
+          ...context.participants.filter(
+            (item) => !segment.participants.some(({ id }) => id === item.id),
+          ),
+        ],
         messages: segment.messages,
-        memories: context,
+        memories: context.entries,
       };
       return { input, scope: scopeOf(input, window.chatKey, range!) };
     }),
-    refs: { messages: planner.messages, memories, calendar },
+    refs: {
+      messages: planner.messages,
+      participants: planner.participants.stored,
+      memories,
+      calendar,
+    },
     mediaSkipped: planner.mediaSkipped,
     textTruncated: planner.textTruncated,
   };

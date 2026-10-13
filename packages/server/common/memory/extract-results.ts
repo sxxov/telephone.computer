@@ -18,9 +18,9 @@ function resolve<T>(map: ReadonlyMap<string, T>, ref: string): T {
 
 /**
  * A window's accepted memories, from all its calls in order, as the commit
- * carries them: each memory with its source range, and its citations,
- * supersessions and calendar entries by its index, refs resolved to stored
- * identities.
+ * carries them: each memory with its source range and its speaker and
+ * subject as stored sender refs, and its citations, supersessions and
+ * calendar entries by its index, refs resolved to stored identities.
  */
 export function memoryResults(
   accepted: readonly r<AcceptedMemory>[],
@@ -42,6 +42,10 @@ export function memoryResults(
       content: memory.content,
       sourceStartAt: memory.sourceStartAt,
       sourceEndAt: memory.sourceEndAt,
+      speakerRef: resolve(refs.participants, memory.speakerRef),
+      ...(memory.subjectRef === null
+        ? {}
+        : { subjectRef: resolve(refs.participants, memory.subjectRef) }),
     })),
     citations: accepted.flatMap((memory, index) =>
       memory.sourceRefIds.map((ref) => ({ memory: index, ...source(ref) })),

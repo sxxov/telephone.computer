@@ -74,7 +74,13 @@ test("a dataset below 30 cases or missing a required behaviour is refused", asyn
     await expect(loadDataset(root, "generate_suggestion")).rejects.toThrow(
       "en has 29 cases, fewer than 30",
     );
-    await write(30, ["fact", "injection", "timezone", "long_history"]);
+    await write(30, [
+      "fact",
+      "injection",
+      "timezone",
+      "long_history",
+      "attribution",
+    ]);
     await expect(loadDataset(root, "generate_suggestion")).rejects.toThrow(
       "en lacks code_switching cases",
     );
@@ -107,28 +113,28 @@ function ideal(entry: r<ExpectedEntry>, zoneSource: string) {
 }
 
 // The output a perfect model would give, built from the case's own expectations: one memory
-// with every expected supersession and calendar entry, and more memories, each citing its own
-// message, up to the case's minimum.
+// per required source, spoken by its sender, the first with every expected supersession and
+// calendar entry, and more memories, each citing its own message, up to the case's minimum.
 function idealOutput(item: r<ExtractCase>) {
   if (item.expect.memories === "none") return ok({ memories: [] });
-  const ids = item.input.messages.map((message) => message.id);
-  const cites = item.expect.cites ?? [ids[0] ?? ""];
-  const first = {
+  const messages = item.input.messages;
+  const ids = messages.map((message) => message.id);
+  const memory = (id: string, index: number) => ({
     content: "The supported memory.",
-    sourceRefIds: [...cites],
-    supersedesIds: [...(item.expect.supersedes ?? [])],
-    calendar: item.expect.calendar.map((entry) => ideal(entry, cites[0] ?? "")),
-  };
+    sourceRefIds: [id],
+    speakerRef: messages.find((message) => message.id === id)?.sender ?? "",
+    subjectRef: null,
+    supersedesIds: index === 0 ? [...(item.expect.supersedes ?? [])] : [],
+    calendar:
+      index === 0 ? item.expect.calendar.map((entry) => ideal(entry, id)) : [],
+  });
+  const cites = item.expect.cites ?? [ids[0] ?? ""];
   const others = ids
     .filter((id) => !cites.includes(id))
-    .slice(0, (item.expect.minMemories ?? 1) - 1)
-    .map((id) => ({
-      content: "Another supported memory.",
-      sourceRefIds: [id],
-      supersedesIds: [],
-      calendar: [],
-    }));
-  return ok({ memories: [first, ...others] });
+    .slice(0, Math.max((item.expect.minMemories ?? 1) - cites.length, 0));
+  return ok({
+    memories: [...cites, ...others].map((id, index) => memory(id, index)),
+  });
 }
 
 test("every extract case is satisfiable: its ideal output passes every grader", async () => {

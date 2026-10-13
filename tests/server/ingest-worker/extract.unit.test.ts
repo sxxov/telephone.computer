@@ -1,4 +1,5 @@
 import { createLlmGateway } from "@server/common/llm/gateway";
+import { senderRef } from "@server/common/memory/participants";
 import { createLogger } from "@server/common/platform/logger";
 import type { ApiClient } from "@server/ingest-worker/adapters/api-client";
 import { createContextCalls } from "@server/ingest-worker/context-calls";
@@ -100,6 +101,8 @@ function stateOf(events = syntheticEvents(3)): WindowState {
 const memory = {
   content: "Me said synthetic text 1.",
   sourceRefIds: ["s1"],
+  speakerRef: "p1",
+  subjectRef: null,
   supersedesIds: [],
   calendar: [],
 };
@@ -116,11 +119,17 @@ test("an unusable output is asked for again once; the second answer is used and 
     kind: "ok",
   });
   expect(seen).toEqual({ extractions: 2, embeddings: 1 });
+  const first = state.window!.events[0]!;
   expect(state.results?.memories).toEqual([
     {
       content: memory.content,
       sourceStartAt: "2026-10-12T00:00:00.000Z",
       sourceEndAt: "2026-10-12T00:00:00.001Z",
+      // The sender of s1, as its source message stores it.
+      speakerRef: senderRef(
+        state.window!.begin.chatKey,
+        first.kind === "message" ? first.senderId : "",
+      ),
     },
   ]);
   expect(state.results?.citations).toEqual([

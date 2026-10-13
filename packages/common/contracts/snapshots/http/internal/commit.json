@@ -674,6 +674,11 @@
           "rejected": {
             "type": "object",
             "properties": {
+              "attribution_not_admitted": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
               "calendar_not_admitted": {
                 "type": "integer",
                 "maximum": 9007199254740991,

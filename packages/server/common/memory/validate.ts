@@ -13,12 +13,15 @@ import {
 // candidate to the 0..k memories of one extraction call. Each memory is
 // checked on its own; an invalid one is dropped and its reason counted, and
 // the others stand. Every id the model writes is a ref it was shown (a
-// window message, a prior memory, a calendar entry); nothing else is admitted.
+// window message, a participant, a prior memory, a calendar entry); nothing
+// else is admitted.
 
 /** A window message as validation sees it. */
 type Evidence = {
   chatKey: string;
   sentAt: string;
+  /** The participant ref of its sender. */
+  sender: string;
   /** Whether the message is one this window processes, rather than context around it. */
   primary: boolean;
 };
@@ -31,17 +34,22 @@ export type ValidationScope = CalendarScope & {
   range: { startAt: string; endAt: string };
   /** The messages the call showed, by ref. */
   messages: ReadonlyMap<string, r<Evidence>>;
+  /** The participant refs the call listed. */
+  participants: ReadonlySet<string>;
   /** The prior memories the call gave as context, by ref, with each one's chat. */
   memories: ReadonlyMap<string, string>;
   /** Memories this call may return; the model was asked for at most this many. */
   maxMemories: number;
 };
 
+/** Who stated a memory's evidence, and whom it is about (P3-04), as participant refs. */
+type Attribution = { speakerRef: string; subjectRef: string | null };
 /** A memory that passed every rule, with the source range its primary citations span. */
-export type AcceptedMemory = MemoryExtractionCandidate & {
-  sourceStartAt: string;
-  sourceEndAt: string;
-};
+export type AcceptedMemory = MemoryExtractionCandidate &
+  Attribution & {
+    sourceStartAt: string;
+    sourceEndAt: string;
+  };
 export type Validated = {
   accepted: AcceptedMemory[];
   rejected: RejectedMemories;
@@ -86,30 +94,77 @@ function citedRange(
   };
 }
 
+/**
+ * A memory's attribution and the rest of it, which the memory contract
+ * checks; undefined when the attribution fields are missing or malformed.
+ */
+function splitAttribution(
+  memory: unknown,
+): { attribution: Attribution; candidate: unknown } | undefined {
+  if (typeof memory !== "object" || memory === null) return undefined;
+  const { speakerRef, subjectRef, ...candidate } = memory as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof speakerRef !== "string" ||
+    (subjectRef !== null && typeof subjectRef !== "string")
+  )
+    return undefined;
+  return { attribution: { speakerRef, subjectRef }, candidate };
+}
+
+/**
+ * The speaker is a participant the call listed who sent one of the memory's
+ * cited messages: what one participant reports another said is the
+ * reporter's statement. The subject, when there is one, is a listed
+ * participant too.
+ */
+function attributed(
+  attribution: r<Attribution>,
+  sourceRefIds: readonly string[],
+  scope: r<ValidationScope>,
+): boolean {
+  const { speakerRef, subjectRef } = attribution;
+  return (
+    scope.participants.has(speakerRef) &&
+    sourceRefIds.some(
+      (ref) => scope.messages.get(ref)?.sender === speakerRef,
+    ) &&
+    (subjectRef === null || scope.participants.has(subjectRef))
+  );
+}
+
 function checkMemory(
   memory: unknown,
   scope: r<ValidationScope>,
   claimed: ReadonlySet<string>,
 ): Check {
-  if (!MemoryExtractionCandidate.allows(memory))
+  const split = splitAttribution(memory);
+  if (split === undefined) return rejected("invalid_shape");
+  const { attribution, candidate } = split;
+  if (!MemoryExtractionCandidate.allows(candidate))
     return rejected("invalid_shape");
-  const range = citedRange(memory, scope);
+  const range = citedRange(candidate, scope);
   if (typeof range === "string") return rejected(range);
+  if (!attributed(attribution, candidate.sourceRefIds, scope))
+    return rejected("attribution_not_admitted");
   if (
-    memory.supersedesIds.some(
+    candidate.supersedesIds.some(
       (ref: string) => scope.memories.get(ref) !== scope.chatKey,
     )
   )
     return rejected("invalid_supersession");
-  const calendar = calendarRejection(memory, scope, claimed);
+  const calendar = calendarRejection(candidate, scope, claimed);
   if (calendar !== undefined) return rejected(calendar);
   return {
     kind: "accepted",
     memory: {
-      content: memory.content,
-      sourceRefIds: memory.sourceRefIds,
-      supersedesIds: memory.supersedesIds,
-      calendar: memory.calendar,
+      content: candidate.content,
+      sourceRefIds: candidate.sourceRefIds,
+      supersedesIds: candidate.supersedesIds,
+      calendar: candidate.calendar,
+      ...attribution,
       sourceStartAt: range.startAt,
       sourceEndAt: range.endAt,
     },
@@ -128,10 +183,12 @@ function countRejection(
  * Checks each memory of one call in order. A memory is dropped, with its
  * reason counted, when it breaks the memory contract, cites a message the
  * call did not show (or of another chat), cites no primary message inside
- * the window, supersedes a memory outside the given context, or breaks a
- * calendar rule; valid memories beyond `maxMemories` are dropped as
- * `over_limit`. `claimed` holds the calendar entries the window's earlier
- * memories already replaced; accepted memories add theirs.
+ * the window, names a speaker who sent none of its cited messages or a
+ * speaker or subject the call did not list, supersedes a memory outside the
+ * given context, or breaks a calendar rule; valid memories beyond
+ * `maxMemories` are dropped as `over_limit`. `claimed` holds the calendar
+ * entries the window's earlier memories already replaced; accepted memories
+ * add theirs.
  */
 export function validateMemories(
   memories: readonly unknown[],

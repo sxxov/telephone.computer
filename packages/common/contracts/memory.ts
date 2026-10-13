@@ -175,14 +175,17 @@ const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 
 /**
  * Why the memory module dropped one extracted memory (P2-05): its shape, an
- * uncited or foreign source, no citation of the window, a supersession or
- * calendar predecessor outside the given context, or more memories than the
- * call allowed. Each drop is counted, never silent (AP-04).
+ * uncited or foreign source, no citation of the window, a speaker or subject
+ * who is not a participant of the window or a speaker who sent none of its
+ * cited messages (P3-04), a supersession or calendar predecessor outside the
+ * given context, or more memories than the call allowed. Each drop is
+ * counted, never silent (AP-04).
  */
 export const MEMORY_REJECT_REASONS = [
   "invalid_shape",
   "citation_not_admitted",
   "no_primary_citation",
+  "attribution_not_admitted",
   "invalid_supersession",
   "calendar_not_admitted",
   "over_limit",
@@ -195,6 +198,7 @@ export const RejectedMemories = type({
   "invalid_shape?": Count,
   "citation_not_admitted?": Count,
   "no_primary_citation?": Count,
+  "attribution_not_admitted?": Count,
   "invalid_supersession?": Count,
   "calendar_not_admitted?": Count,
   "over_limit?": Count,

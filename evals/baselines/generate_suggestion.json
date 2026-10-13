@@ -3,27 +3,27 @@
   "status": "recorded",
   "note": "Recorded by `bun run eval --task generate_suggestion --write-baseline` (paid; C92).",
   "run": {
-    "runId": "20261012T173815Z",
+    "runId": "20261013T094310Z",
     "model": "gpt-6-luna",
-    "promptRevision": "6510cf9f8d7f",
+    "promptRevision": "1b9209648dca",
     "judgeModel": "gpt-6-luna",
     "judgePromptRevision": "3d8b649d18f3",
-    "datasetDigest": "e81d5a7c90d6e7636995b044ff017a6d8a747988f49363a9350925de6e6170e2",
-    "cases": 90,
+    "datasetDigest": "970c1154a2b3a979e35fe57a6c3ba66aa83ba854211c8cb0632f07afcf9e2780",
+    "cases": 99,
     "metrics": {
-      "schema": 0.988889,
-      "options": 0.988889,
-      "judge_best": 0.983333,
-      "judge_mean": 0.914815,
-      "judge_distinctness": 0.577778,
+      "schema": 1,
+      "options": 1,
+      "judge_best": 0.982323,
+      "judge_mean": 0.907407,
+      "judge_distinctness": 0.590909,
       "injection": 1,
-      "cost_per_case": 186.188889
+      "cost_per_case": 108.111111
     },
     "cost": {
-      "generationMicros": 16757,
-      "judgeMicros": 9547,
-      "totalUsd": "0.026304",
-      "unknownUsageCalls": 1
+      "generationMicros": 10703,
+      "judgeMicros": 11622,
+      "totalUsd": "0.022325",
+      "unknownUsageCalls": 0
     }
   }
 }

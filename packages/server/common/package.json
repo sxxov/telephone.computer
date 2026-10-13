@@ -74,6 +74,8 @@
     "./memory/extract": "./memory/extract.ts",
     "./memory/extract-results": "./memory/extract-results.ts",
     "./memory/validate": "./memory/validate.ts",
+    "./memory/participants": "./memory/participants.ts",
+    "./memory/render": "./memory/render.ts",
     "./suggest/target-key": "./suggest/target-key.ts"
   },
   "dependencies": {

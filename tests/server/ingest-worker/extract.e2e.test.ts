@@ -61,15 +61,19 @@ function chatEvents(fromSeq: number, count: number): SourceMessageEvent[] {
 }
 
 /**
- * A fake model: one memory per fact message, dated from its text; the first
- * also supersedes the most relevant prior memory and moves its date entry.
- * Windows with facts also get one memory citing a message they never saw.
+ * A fake model: one memory per fact message, spoken by its sender and dated
+ * from its text; the first also names the other participant as its subject,
+ * supersedes the most relevant prior memory and moves its date entry.
+ * Windows with facts also get one memory citing a message they never saw,
+ * and one that puts the first fact in the other participant's mouth.
  */
 const answer: ExtractAnswer = (input: r<ExtractWindowInput>) => {
   const facts = input.messages.filter((message) =>
     message.text.startsWith("Fact"),
   );
   const prior = input.memories[0];
+  const other = (sender: string) =>
+    input.participants.find((item) => item.id !== sender)!.id;
   const memories: unknown[] = facts.map((message, index) => {
     const date = /2026-11-(\d{2})/.exec(message.text)![1]!;
     const next = String(Number(date) + 1).padStart(2, "0");
@@ -77,6 +81,8 @@ const answer: ExtractAnswer = (input: r<ExtractWindowInput>) => {
     return {
       content: `Remembered: ${message.text}`,
       sourceRefIds: [message.id],
+      speakerRef: message.sender,
+      subjectRef: index === 0 ? other(message.sender) : null,
       supersedesIds: supersede ? [prior.id] : [],
       calendar: [
         {
@@ -89,12 +95,24 @@ const answer: ExtractAnswer = (input: r<ExtractWindowInput>) => {
     };
   });
   if (facts.length > 0)
-    memories.push({
-      content: "Invented.",
-      sourceRefIds: ["s9999"],
-      supersedesIds: [],
-      calendar: [],
-    });
+    memories.push(
+      {
+        content: "Invented.",
+        sourceRefIds: ["s9999"],
+        speakerRef: facts[0]!.sender,
+        subjectRef: null,
+        supersedesIds: [],
+        calendar: [],
+      },
+      {
+        content: "Misattributed.",
+        sourceRefIds: [facts[0]!.id],
+        speakerRef: other(facts[0]!.sender),
+        subjectRef: null,
+        supersedesIds: [],
+        calendar: [],
+      },
+    );
   return { memories };
 };
 
@@ -158,7 +176,7 @@ test("a 500-message chat yields memories with valid citations, and a window with
           committedCount: 5,
           mediaSkipped: 2,
           textTruncated: 0,
-          rejected: { citation_not_admitted: 1 },
+          rejected: { citation_not_admitted: 1, attribution_not_admitted: 1 },
         },
       });
     }
@@ -191,6 +209,14 @@ test("a 500-message chat yields memories with valid citations, and a window with
     ).toBe(true);
     // The model saw message refs and text, never the device's ids.
     expect(JSON.stringify(extractions)).not.toContain("message-");
+    // Prior memories come back quoted, their speakers named by this window's participant refs:
+    // the stored speaker refs match the window's senders across commits and searches.
+    expect(
+      extractions
+        .slice(1)
+        .flatMap((input) => input.memories)
+        .every((memory) => /^<memory speaker="p[12]"/u.test(memory.memory)),
+    ).toBe(true);
 
     const tenant = new Database(join(api.tenantsRoot, `${api.tenantId}.db`), {
       readonly: true,
@@ -208,6 +234,21 @@ test("a 500-message chat yields memories with valid citations, and a window with
           "SELECT COUNT(*) AS n FROM calendar_entries WHERE previous_entry_id IS NOT NULL",
         ),
       ).toBe(4);
+      // Each memory's speaker is the stored sender of the message it cites, and a subject is a sender of the chat.
+      expect(
+        count(
+          `SELECT COUNT(*) AS n FROM memory_citations AS citation
+           JOIN memories AS memory ON memory.id = citation.memory_id
+           JOIN source_messages AS source ON source.id = citation.source_ref_id
+           WHERE memory.speaker_ref = source.sender_ref`,
+        ),
+      ).toBe(25);
+      expect(
+        count(
+          `SELECT COUNT(*) AS n FROM memories
+           WHERE subject_ref IN (SELECT sender_ref FROM source_messages)`,
+        ),
+      ).toBe(5);
       // NOT INDEXED: plain SQLite would count the vector index's empty b-tree.
       expect(
         count("SELECT COUNT(*) AS n FROM memory_vectors NOT INDEXED"),
@@ -247,6 +288,9 @@ test("a 500-message chat yields memories with valid citations, and a window with
     const metrics = await (await fetch(`${api.privateUrl()}/metrics`)).text();
     expect(metrics).toContain(
       'memories_rejected_total{code="citation_not_admitted"} 5',
+    );
+    expect(metrics).toContain(
+      'memories_rejected_total{code="attribution_not_admitted"} 5',
     );
     expect(metrics).toContain("extraction_media_skipped_total 11");
     createLogger({ service: "test", strict: true }).info(

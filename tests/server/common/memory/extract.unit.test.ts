@@ -5,6 +5,7 @@ import {
   type WindowMessage,
 } from "@server/common/memory/extract";
 import { memoryResults } from "@server/common/memory/extract-results";
+import { senderRef } from "@server/common/memory/participants";
 import { validateMemories } from "@server/common/memory/validate";
 import { digest } from "@server/common/platform/digest";
 import { expect, test } from "bun:test";
@@ -35,14 +36,18 @@ function windowOf(messages: readonly WindowMessage[]): ExtractionWindow {
     names: new Map([
       ["sender-self", "Me"],
       ["sender-peer", "Aisha"],
+      ["sender-ben", "Ben"],
     ]),
     self: new Set(["sender-self"]),
   };
 }
+// Aisha stated memory-a; Ben, a participant who sends nothing in these windows, stated memory-b about himself.
 const prior = [
   {
     id: "memory-a",
     text: "The workshop is on 2026-10-05.",
+    speakerRef: senderRef(CHAT, "sender-peer"),
+    subjectRef: null,
     sourceStartAt: "2026-09-20T00:00:00.000Z",
     sourceEndAt: "2026-09-20T01:00:00.000Z",
     calendar: [
@@ -57,6 +62,8 @@ const prior = [
   {
     id: "memory-b",
     text: "Ben prefers tea.",
+    speakerRef: senderRef(CHAT, "sender-ben"),
+    subjectRef: senderRef(CHAT, "sender-ben"),
     sourceStartAt: "2026-09-20T00:00:00.000Z",
     sourceEndAt: "2026-09-20T01:00:00.000Z",
     calendar: [],
@@ -64,6 +71,14 @@ const prior = [
 ];
 
 test("one call names messages, senders, prior memories and their entries by refs; media-only messages are counted, not shown", () => {
+  // A memory stated by someone who is not a participant of this window.
+  const stranger = {
+    ...prior[1]!,
+    id: "memory-c",
+    text: "The hall closes at 22:00.",
+    speakerRef: senderRef(CHAT, "sender-gone"),
+    subjectRef: null,
+  };
   const plan = planExtraction(
     windowOf([
       message(0),
@@ -71,15 +86,19 @@ test("one call names messages, senders, prior memories and their entries by refs
       message(2, { replyToMessageId: "message-0", mediaParts: 1 }),
       message(3, { senderId: "sender-new" }),
     ]),
-    prior,
+    [...prior, stranger],
     LIMITS,
   );
   expect(plan.calls).toHaveLength(1);
+  const time = prior[0]!.sourceStartAt;
   expect(plan.calls[0]!.input).toEqual({
     maxMemories: 32,
+    // The senders, then the participants the prior memories name.
     participants: [
       { id: "p1", name: "Me", self: true },
       { id: "p2", name: "", self: false },
+      { id: "p3", name: "Aisha", self: false },
+      { id: "p4", name: "Ben", self: false },
     ],
     messages: [
       { id: "s1", sentAt: message(0).sentAt, sender: "p1", text: "Text 0" },
@@ -94,18 +113,34 @@ test("one call names messages, senders, prior memories and their entries by refs
     ],
     memories: [
       {
-        ...prior[0]!,
         id: "m1",
+        memory: `<memory speaker="p3" time="${time}">The workshop is on 2026-10-05.</memory>`,
         calendar: [{ ...prior[0]!.calendar[0]!, id: "c1" }],
       },
-      { ...prior[1]!, id: "m2" },
+      {
+        id: "m2",
+        memory: `<memory speaker="p4" subject="p4" time="${time}">Ben prefers tea.</memory>`,
+        calendar: [],
+      },
+      {
+        id: "m3",
+        memory: `<memory speaker="unknown" time="${time}">The hall closes at 22:00.</memory>`,
+        calendar: [],
+      },
     ],
   });
   expect([plan.mediaSkipped, plan.textTruncated]).toEqual([3, 0]);
   expect(plan.refs.messages.get("s2")?.sourceMessageId).toBe("message-2");
+  // Participant refs resolve to the stored sender refs that source messages carry.
+  expect([...plan.refs.participants]).toEqual(
+    ["sender-self", "sender-new", "sender-peer", "sender-ben"].map(
+      (sender, index) => [`p${index + 1}`, senderRef(CHAT, sender)],
+    ),
+  );
   expect([...plan.refs.memories]).toEqual([
     ["m1", "memory-a"],
     ["m2", "memory-b"],
+    ["m3", "memory-c"],
   ]);
   expect([...plan.refs.calendar]).toEqual([["c1", "entry-a"]]);
   // The window's range spans its shown messages.
@@ -145,11 +180,14 @@ test("a long window is split into calls within the segment bound, sharing the me
   expect(ids).toEqual(messages.map((_, index) => `s${index + 1}`));
   for (const call of plan.calls) {
     expect(call.input.maxMemories).toBe(6);
+    const senders = call.input.participants.filter((item) =>
+      call.input.messages.some((shown) => shown.sender === item.id),
+    );
     expect(
-      Buffer.byteLength(
-        JSON.stringify([call.input.messages, call.input.participants]),
-      ),
+      Buffer.byteLength(JSON.stringify([call.input.messages, senders])),
     ).toBeLessThanOrEqual(10 * 1024 + 64);
+    // Ben, whom a prior memory names, is listed with every call's senders.
+    expect(call.input.participants.map((item) => item.name)).toContain("Ben");
     expect(call.input.memories.map((item) => item.id)).toEqual(["m1", "m2"]);
   }
   // A memory of the second call citing a message only the first call showed is not admitted.
@@ -157,6 +195,8 @@ test("a long window is split into calls within the segment bound, sharing the me
   const outside = {
     content: "x",
     sourceRefIds: ["s1"],
+    speakerRef: "p1",
+    subjectRef: null,
     supersedesIds: [],
     calendar: [],
   };
@@ -223,6 +263,8 @@ test("accepted memories become commit rows with refs resolved to stored identiti
         content:
           "The workshop moved to 2026-10-07; the call is at 10:00 UTC+08:00.",
         sourceRefIds: ["s2", "s1"],
+        speakerRef: "p2",
+        subjectRef: null,
         supersedesIds: ["m1"],
         calendar: [
           {
@@ -242,8 +284,10 @@ test("accepted memories become commit rows with refs resolved to stored identiti
         ],
       },
       {
-        content: "Aisha likes tea.",
+        content: "Aisha said Ben likes tea.",
         sourceRefIds: ["s2"],
+        speakerRef: "p2",
+        subjectRef: "p3",
         supersedesIds: [],
         calendar: [],
       },
@@ -255,6 +299,9 @@ test("accepted memories become commit rows with refs resolved to stored identiti
     sourceMessageId: `message-${index}`,
     revision: "original",
   });
+  // Speaker and subject are stored as the digests source messages carry (P2-04's sender_ref).
+  const aisha = digest("sender_ref.v1", [CHAT, "sender-peer"]);
+  expect(senderRef(CHAT, "sender-peer")).toBe(aisha);
   expect(memoryResults(checked.accepted, plan.refs)).toEqual({
     memories: [
       {
@@ -262,11 +309,14 @@ test("accepted memories become commit rows with refs resolved to stored identiti
           "The workshop moved to 2026-10-07; the call is at 10:00 UTC+08:00.",
         sourceStartAt: message(0).sentAt,
         sourceEndAt: new Date(Date.parse(message(1).sentAt) + 1).toISOString(),
+        speakerRef: aisha,
       },
       {
-        content: "Aisha likes tea.",
+        content: "Aisha said Ben likes tea.",
         sourceStartAt: message(1).sentAt,
         sourceEndAt: new Date(Date.parse(message(1).sentAt) + 1).toISOString(),
+        speakerRef: aisha,
+        subjectRef: senderRef(CHAT, "sender-ben"),
       },
     ],
     citations: [

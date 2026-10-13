@@ -159,6 +159,11 @@
       "rejected": {
         "type": "object",
         "properties": {
+          "attribution_not_admitted": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
           "calendar_not_admitted": {
             "type": "integer",
             "maximum": 9007199254740991,
@@ -387,6 +392,11 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "attribution_not_admitted": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
       "calendar_not_admitted": {
         "type": "integer",
         "maximum": 9007199254740991,
