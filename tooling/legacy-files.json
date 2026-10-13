@@ -1,11 +1,9 @@
 {
   "shape": [
     "packages/client/messenger/src/connectors/runtime.ts",
-    "packages/client/messenger/src/data/common-suggestion-view.ts",
     "packages/client/messenger/src/data/context.ts",
     "packages/client/messenger/src/data/control.ts",
     "packages/client/messenger/src/data/ingest.ts",
-    "packages/client/messenger/src/features/conversation/RecentConversation.tsx",
     "packages/common/contracts/connector.ts",
     "packages/common/contracts/context.ts",
     "packages/common/contracts/ingest.ts",
@@ -19,12 +17,10 @@
   "safety": {
     "no-restricted-syntax": [
       "packages/client/messenger/src/connectors/runtime.ts",
-      "packages/client/messenger/src/data/common-suggestion-view.ts",
       "packages/client/messenger/src/data/context.ts",
       "packages/client/messenger/src/data/control.ts",
       "packages/client/messenger/src/data/drafts.ts",
       "packages/client/messenger/src/data/ingest.ts",
-      "packages/client/messenger/src/features/conversation/RecentConversation.tsx",
       "tests/common/contracts/connector.unit.test.ts",
       "tests/common/contracts/ingest.unit.test.ts"
     ]
