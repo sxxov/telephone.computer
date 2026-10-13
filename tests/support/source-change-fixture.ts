@@ -113,39 +113,28 @@ export async function commitCiting(
   return outcome;
 }
 
+type Edit = {
+  sourceMessageId: string;
+  revision: string;
+  /** The revision's order; 1 when a test edits a message once. */
+  revisionOrder?: number;
+  digest: string;
+  sentAt?: string;
+  cites?: readonly (readonly string[])[];
+};
+
 /**
- * Enqueues and claims an edit's `source_change` job for `window` streamed
- * again as `digest`, then commits it listing the message at `revision`.
+ * Claims an edit's `source_change` job for `window` streamed again as
+ * `digest`, then commits it listing the message at `revision`.
  */
-export async function commitEdit(
+export async function commitEditJob(
   fixture: CommitFixture,
   window: r<Window>,
-  edit: r<{
-    sourceMessageId: string;
-    revision: string;
-    digest: string;
-    sentAt?: string;
-    cites?: readonly (readonly string[])[];
-  }>,
+  jobId: string,
+  edit: r<Edit>,
 ) {
   const edited = { ...window, digest: edit.digest };
-  const enqueued = await fixture.jobs.enqueue(
-    {
-      kind: "source_change",
-      idempotencyKey: `edit-${edit.digest}`,
-      priority: 0,
-      payload: {
-        tenantId: TENANT,
-        sourceMessageId: edit.sourceMessageId,
-        revision: edit.revision,
-        ...edited,
-        uploadLockGeneration: 1,
-      },
-    },
-    signal,
-  );
-  if (enqueued.kind !== "enqueued") throw new Error("Edit not enqueued");
-  const lease = await fixture.claim(enqueued.jobId);
+  const lease = await fixture.claim(jobId);
   const sources = sourcesWith(window, {
     [edit.sourceMessageId]: {
       revision: edit.revision,
@@ -158,7 +147,34 @@ export async function commitEdit(
     commitRequest(edited, lease, results, sources),
   );
   await settleRefused(fixture, lease, outcome);
-  return { jobId: enqueued.jobId, outcome };
+  return { jobId, outcome };
+}
+
+/** Enqueues an edit's `source_change` job directly (no report) and commits it with `commitEditJob`. */
+export async function commitEdit(
+  fixture: CommitFixture,
+  window: r<Window>,
+  edit: r<Edit>,
+) {
+  const enqueued = await fixture.jobs.enqueue(
+    {
+      kind: "source_change",
+      idempotencyKey: `edit-${edit.digest}`,
+      priority: 0,
+      payload: {
+        tenantId: TENANT,
+        sourceMessageId: edit.sourceMessageId,
+        revision: edit.revision,
+        revisionOrder: edit.revisionOrder ?? 1,
+        ...window,
+        digest: edit.digest,
+        uploadLockGeneration: 1,
+      },
+    },
+    signal,
+  );
+  if (enqueued.kind !== "enqueued") throw new Error("Edit not enqueued");
+  return commitEditJob(fixture, window, enqueued.jobId, edit);
 }
 
 /** Enqueues one `source_delete` job, claims it and runs its handler, then settles it as the runner does. */

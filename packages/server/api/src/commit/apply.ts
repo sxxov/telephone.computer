@@ -25,7 +25,7 @@ import {
 import { isSourceChanged } from "@server/common/tenant-db/queries/source-changes";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
 import { controlEffects, type CommitScope } from "./control-effects";
-import { refusedEdit, sameEdit } from "./source-change";
+import { commitEdit, refusedEdit, sameEdit } from "./source-change";
 import { onTenant, type TenantPool } from "./tenant";
 
 export type CommitDeps = {
@@ -168,11 +168,13 @@ async function writeResults(
   body: r<CommitJob>,
   signal: AbortSignal,
 ) {
+  const edit = commitEdit(scope.job);
   const plan = planCommit({
     chatKey: scope.chatKey,
     results: body,
     now: deps.clock.now(),
     newId: uuidv7,
+    ...(edit === undefined ? {} : { edit }),
   });
   // Step 1: mark before the outbox rows exist, so a crash after the batch still leaves the mark.
   if (plan.writesOutbox)

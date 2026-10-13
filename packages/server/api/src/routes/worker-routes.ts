@@ -77,13 +77,36 @@ function groupSearch(
   };
 }
 
-/** Edits queue among source changes by age; deletes rank with the other control jobs. */
-function sourceChangePolicy(capacityRetryAfterSeconds: number) {
-  return {
-    editPriority: SOURCE_CHANGE_PRIORITY,
-    deletePriority: SOURCE_DELETE_PRIORITY,
-    capacityRetryAfterSeconds,
-  };
+/**
+ * The source-change route (target §4.3): edits invalidate at once and queue
+ * among source changes by age; deletes rank with the other control jobs.
+ */
+function sourceChangeRoutes(
+  db: ControlDb,
+  clock: Clock,
+  logger: r<ReturnType<typeof createLogger>>,
+  jobs: r<WorkerJobs>,
+  worker: r<{ tenants: TenantPool; capacityRetryAfterSeconds: number }>,
+) {
+  return createSourceChangeRoutes(
+    createSourceChangeQueries(db),
+    jobs,
+    clock,
+    logger,
+    {
+      editPriority: SOURCE_CHANGE_PRIORITY,
+      deletePriority: SOURCE_DELETE_PRIORITY,
+      capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
+    },
+    {
+      pool: worker.tenants,
+      jobs,
+      clock,
+      logger,
+      applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+    },
+    db,
+  );
 }
 
 /**
@@ -142,13 +165,7 @@ export function createWorkerRoutes(
       priority: LIVE_WINDOW_PRIORITY,
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
-    sourceChanges: createSourceChangeRoutes(
-      createSourceChangeQueries(db),
-      jobs,
-      clock,
-      logger,
-      sourceChangePolicy(worker.capacityRetryAfterSeconds),
-    ),
+    sourceChanges: sourceChangeRoutes(db, clock, logger, jobs, worker),
     tickets: createStreamTicketRoutes(tickets, clock, logger, {
       ttlMs: policy.streamTicketTtlMs,
       purgeLimit: policy.streamTicketPurgeBatch,

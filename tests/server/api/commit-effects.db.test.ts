@@ -304,6 +304,7 @@ test("a source edit invalidates only the memories citing the revision it replace
           tenantId: TENANT,
           sourceMessageId: "m-1",
           revision: "r-2",
+          revisionOrder: 1,
           ...edited,
           uploadLockGeneration: 1,
         },

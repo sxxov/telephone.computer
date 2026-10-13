@@ -871,7 +871,8 @@
             "enum": [
               "head_conflict",
               "parent_deleted",
-              "source_time_conflict"
+              "source_time_conflict",
+              "stale_revision"
             ]
           },
           "kind": {
@@ -999,7 +1000,8 @@
     "enum": [
       "head_conflict",
       "parent_deleted",
-      "source_time_conflict"
+      "source_time_conflict",
+      "stale_revision"
     ]
   },
   "VectorBase64": {

@@ -22,7 +22,7 @@ export function readSourceRevisions(
 ) {
   return db
     .selectFrom("source_messages")
-    .select(["revision", "status", "sent_at"])
+    .select(["revision", "status", "sent_at", "revision_order"])
     .where("chat_key", "=", message.chatKey)
     .where("source_message_id", "=", message.sourceMessageId)
     .execute();
@@ -92,35 +92,85 @@ function markAffected(
   };
 }
 
+/** A revision's order as SQL over `{source}` columns: the original is 0, an edit its recorded order or NULL. */
+const ORDER = `(CASE WHEN {source}revision = 'original' THEN 0 ELSE {source}revision_order END)`;
+
+export type SourceEdit = Message & {
+  /** The new revision; never the original. */
+  revision: string;
+  /** The device's order of the new revision: higher than every earlier revision of the message. */
+  revisionOrder: number;
+  /** The edit report's digest: the row's digest when no commit listed the revision first. */
+  digest: string;
+};
+
 /**
- * Makes a newly listed revision the message's current one (target §4.3): the
- * memories citing the revision it replaces are invalidated as
- * `source_edited`, with outbox rows, and that revision becomes `edited`. It
- * runs in the commit batch after the sources are inserted, and only while
- * the new revision is current: a stale or deleted one changes nothing, and
- * the citation trigger refuses a commit citing it.
+ * Records an edit's revision as the message's current one (P2-13): inserted
+ * with its order (identity, revision and digest only), or given its order
+ * when a commit listed it first. Nothing is recorded for a deleted message,
+ * or when a revision of equal or higher order is already stored, so a late
+ * older edit never becomes current.
  */
-export function replaceRevisions(
+function recordRevision(edit: r<SourceEdit>, current: string): TenantStatement {
+  const message = [edit.chatKey, edit.sourceMessageId];
+  return {
+    sql: `INSERT INTO source_messages (id, chat_key, source_message_id, revision,
+        sent_at, sender_ref, status, content_digest, revision_order)
+      SELECT ?, ?, ?, ?, ${latest("sent_at")}, ${latest("sender_ref")}, 'present', ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM source_messages AS other
+        WHERE other.chat_key = ? AND other.source_message_id = ? AND other.id <> ?
+          AND (other.status = 'deleted' OR ${ORDER.replaceAll("{source}", "other.")} >= ?))
+      ON CONFLICT (id) DO UPDATE SET revision_order = excluded.revision_order
+        WHERE source_messages.status = 'present'
+          AND coalesce(source_messages.revision_order, excluded.revision_order)
+            = excluded.revision_order`,
+    args: [
+      current,
+      ...message,
+      edit.revision,
+      ...message,
+      ...message,
+      edit.digest,
+      edit.revisionOrder,
+      ...message,
+      current,
+      edit.revisionOrder,
+    ],
+  };
+}
+
+/**
+ * An edit's tenant statements (target §4.3, P2-13): record the new revision
+ * as current, then invalidate every memory citing a current revision of
+ * lower order as `source_edited`, with outbox rows, and mark those revisions
+ * `edited`. The edit report runs them at once, funded or not (M11), and the
+ * edit's `source_change` commit runs them again after its sources; a replay
+ * changes nothing. A revision a commit listed before its report (no order
+ * yet) is left for its own report.
+ */
+export function recordEdit(
   prefix: string,
-  message: r<Message & { revision: string }>,
+  edit: r<SourceEdit>,
   at: number,
 ): TenantStatement[] {
   const current = sourceRefId(
-    message.chatKey,
-    message.sourceMessageId,
-    message.revision,
+    edit.chatKey,
+    edit.sourceMessageId,
+    edit.revision,
   );
   const replaced: Affected = {
-    where: `{source}status = 'present' AND {source}id <> ?
-      AND EXISTS (SELECT 1 FROM source_messages AS head WHERE head.id = ? AND head.status = 'present')`,
-    args: [current, current],
+    where: `{source}status = 'present' AND {source}id <> ? AND ${ORDER} < ?
+      AND EXISTS (SELECT 1 FROM source_messages AS head
+        WHERE head.id = ? AND head.status = 'present' AND head.revision_order = ?)`,
+    args: [current, edit.revisionOrder, current, edit.revisionOrder],
   };
   return [
-    ...invalidateAffected(prefix, message, replaced, {
+    recordRevision(edit, current),
+    ...invalidateAffected(prefix, edit, replaced, {
       reason: "source_edited",
       at,
     }),
-    markAffected(message, replaced, "edited"),
+    markAffected(edit, replaced, "edited"),
   ];
 }
 

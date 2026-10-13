@@ -1,7 +1,4 @@
-import {
-  ORIGINAL_REVISION,
-  type CommitJob,
-} from "@common/contracts/http/internal/commit";
+import type { CommitJob } from "@common/contracts/http/internal/commit";
 import {
   insertCalendarEntries,
   type CalendarRow,
@@ -22,7 +19,10 @@ import {
   outboxSuperseded,
 } from "@server/common/tenant-db/queries/outbox";
 import { insertReceipt } from "@server/common/tenant-db/queries/receipts";
-import { replaceRevisions } from "@server/common/tenant-db/queries/source-changes";
+import {
+  recordEdit,
+  type SourceEdit,
+} from "@server/common/tenant-db/queries/source-changes";
 import {
   insertSourceMessages,
   sourceRefId,
@@ -37,6 +37,8 @@ export type CommitPlanInput = {
   now: number;
   /** New row ids (UUIDv7 in the API); passing them in keeps the plan pure. */
   newId: () => string;
+  /** A `source_change` job's edit (its payload): the commit makes that revision current. */
+  edit?: Omit<SourceEdit, "chatKey">;
 };
 export type CommitPlan = {
   statements: readonly TenantStatement[];
@@ -139,9 +141,10 @@ function memoryRows(
  * (each new memory with its vector),
  * the outbox rows, and last the guard's removal. libSQL runs it as one
  * transaction, so a stale fence or any failing row rolls all of it back.
- * A listed revision other than the original is an edit: it replaces the
- * message's current revision, invalidating the memories citing that one in
- * SQL (target §4.3, C51).
+ * An edit job's commit records its revision as current and invalidates the
+ * memories citing older ones in SQL (target §4.3, C51), as the edit's
+ * report already did (P2-13); other revisions a commit lists are made
+ * current only by their own edit reports.
  */
 export function planCommit(input: r<CommitPlanInput>): CommitPlan {
   const { chatKey, results, now } = input;
@@ -162,9 +165,7 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
     ...calendarFields(entry, ref),
   }));
   const prefix = input.newId();
-  const edited = results.sourceMessages.filter(
-    (source) => source.revision !== ORIGINAL_REVISION,
-  );
+  const edit = input.edit;
   const outbox = [
     ...outboxSuperseded(
       prefix,
@@ -181,9 +182,9 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
       insertReceipt(results.extractionKey, results.resultDigest, now),
       ...insertSourceMessages(chatKey, results.sourceMessages),
       // Before the new memories, so only memories committed earlier are invalidated.
-      ...edited.flatMap((source) =>
-        replaceRevisions(prefix, { chatKey, ...source }, now),
-      ),
+      ...(edit === undefined
+        ? []
+        : recordEdit(prefix, { chatKey, ...edit }, now)),
       ...invalidations.flatMap((invalidation) =>
         invalidateCiting(invalidation.sourceRefId, invalidation.reason, now),
       ),
@@ -192,6 +193,6 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
       releaseCommitGuard(chatKey),
     ],
     memoryIds,
-    writesOutbox: outbox.length > 0 || edited.length > 0,
+    writesOutbox: outbox.length > 0 || edit !== undefined,
   };
 }

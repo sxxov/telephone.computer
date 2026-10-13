@@ -10,6 +10,8 @@ export interface TenantSchema {
     sender_ref: string;
     status: "present" | "edited" | "deleted";
     content_digest: string;
+    /** The device's order of this revision (P2-13); null until an edit report names it. */
+    revision_order: ColumnType<number | null, number | null | undefined>;
   };
   memories: {
     id: string;

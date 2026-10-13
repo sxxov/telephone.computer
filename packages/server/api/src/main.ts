@@ -165,10 +165,10 @@ try {
     providerFactory,
     provisioning,
     tenantMigrations(EMBEDDING_DIMS),
-    // Version 2 (source changes) is expand-only, so this code still reads version 1 tenants.
+    // Versions 2 and 3 (source changes, revision order) are expand-only, so this code still reads version 1 tenants.
     {
       oldestSchema: 1,
-      readerVersion: 2,
+      readerVersion: 3,
     },
     FLEET_MIGRATION_POLICY,
     createLlmGateway(env.OPENAI_API_KEY, openAiTransport, systemClock, logger),

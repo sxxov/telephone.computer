@@ -346,9 +346,13 @@ export function commitResultValue(body: r<CommitJob>) {
   };
 }
 
-/** Why a `source_change` job's edit was refused (the legacy source-change rules, P2-07). */
+/**
+ * Why a source change was refused: the legacy source-change rules (P2-07),
+ * and `stale_revision` for an edit older than the message's current
+ * revision (P2-13).
+ */
 export const SourceChangeRejection = type(
-  "'head_conflict' | 'parent_deleted' | 'source_time_conflict'",
+  "'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision'",
 );
 export type SourceChangeRejection = typeof SourceChangeRejection.infer;
 
@@ -359,9 +363,10 @@ export type SourceChangeRejection = typeof SourceChangeRejection.infer;
  * `lost`: the job's lease is no longer this worker's. `source_changed`: a
  * cited source message was deleted or edited after the window was read, so
  * nothing was written; the device streams the window again as it is now.
- * `source_rejected`: a `source_change` job's edit is stale (`head_conflict`),
- * names a deleted message (`parent_deleted`) or moves its sent time
- * (`source_time_conflict`); nothing was written.
+ * `source_rejected`: a `source_change` job's edit is older than the
+ * message's current revision (`stale_revision`), names a deleted message
+ * (`parent_deleted`) or moves its sent time (`source_time_conflict`);
+ * nothing was written.
  */
 export const CommitJobResult = type({ "+": "reject", kind: "'committed'" })
   .or({ "+": "reject", kind: "'already_committed'" })

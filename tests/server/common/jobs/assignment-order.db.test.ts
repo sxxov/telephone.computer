@@ -138,6 +138,7 @@ test("worker kinds are assigned live windows first, then refinements, suggestion
         chatKey: chat("e"),
         sourceMessageId: "m-1",
         revision: "r-2",
+        revisionOrder: 1,
         fromSeq: 1,
         throughSeq: 5,
         messageCount: 5,

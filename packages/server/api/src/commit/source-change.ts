@@ -4,7 +4,8 @@ import type {
 } from "@common/contracts/http/internal/commit";
 import type { Job } from "@server/common/control-db/queries/jobs";
 import { SourceChangePayload } from "@server/common/jobs/kinds";
-import { checkSourceChange } from "@server/common/memory/source-change";
+import type { CommitPlanInput } from "@server/common/memory/commit-plan";
+import { checkSourceEdit } from "@server/common/memory/source-change";
 import { readSourceRevisions } from "@server/common/tenant-db/queries/source-changes";
 import type { TenantSchema } from "@server/common/tenant-db/schema";
 import type { Kysely } from "kysely";
@@ -14,6 +15,19 @@ function editOf(job: r<Job>): SourceChangePayload | undefined {
   if (job.kind !== "source_change") return undefined;
   // The payload was validated at enqueue; this re-reads the stored JSON column.
   return SourceChangePayload.assert(JSON.parse(job.payload));
+}
+
+/** The edit an edit job's commit makes current (P2-13); undefined for other kinds. */
+export function commitEdit(job: r<Job>): CommitPlanInput["edit"] {
+  const edit = editOf(job);
+  return edit === undefined
+    ? undefined
+    : {
+        sourceMessageId: edit.sourceMessageId,
+        revision: edit.revision,
+        revisionOrder: edit.revisionOrder,
+        digest: edit.digest,
+      };
 }
 
 /** The commit's listing of the edited message at the edit's revision. */
@@ -44,11 +58,13 @@ export function sameEdit(job: r<Job>, body: r<CommitJob>): boolean {
 }
 
 /**
- * The legacy rules for an edit job's commit (`checkSourceChange`), over the
+ * The edit rules for an edit job's commit (`checkSourceEdit`), over the
  * message's stored revisions; null when the commit may proceed or the job
- * is not an edit. The commit batch rechecks what matters in SQL: the new
- * revision replaces the current one only while it is current, and the
- * citation trigger refuses citing a deleted or replaced revision.
+ * is not an edit. An edit older than the current revision is
+ * `stale_revision`, so a late older edit never becomes current (P2-13). The
+ * commit batch rechecks what matters in SQL: the revision is recorded only
+ * while no revision of equal or higher order is stored, and the citation
+ * trigger refuses citing a deleted or older revision.
  */
 export async function refusedEdit(
   db: Kysely<TenantSchema>,
@@ -58,8 +74,9 @@ export async function refusedEdit(
   const edit = editOf(job);
   if (edit === undefined) return null;
   const stored = await readSourceRevisions(db, edit);
-  const check = checkSourceChange(stored, {
+  const check = checkSourceEdit(stored, {
     revision: edit.revision,
+    revisionOrder: edit.revisionOrder,
     // `sameEdit` checked the listing exists.
     sentAt: editedSource(edit, body)!.sentAt,
   });

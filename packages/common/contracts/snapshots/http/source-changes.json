@@ -39,6 +39,11 @@
         "maxLength": 256,
         "minLength": 1
       },
+      "revisionOrder": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
       "window": {
         "type": "object",
         "properties": {
@@ -83,6 +88,25 @@
   "RequestSourceChangeResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "code": {
+            "enum": [
+              "parent_deleted",
+              "stale_revision"
+            ]
+          },
+          "kind": {
+            "const": "rejected"
+          }
+        },
+        "required": [
+          "code",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
       {
         "type": "object",
         "properties": {
@@ -149,7 +173,19 @@
         "type": "object",
         "properties": {
           "kind": {
-            "const": "not_entitled"
+            "const": "recorded"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "tenant_unavailable"
           }
         },
         "required": [

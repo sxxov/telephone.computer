@@ -4,6 +4,7 @@ import {
   type InvalidSourceChange,
   type RequestSourceChangeResult,
 } from "@common/contracts/http/source-changes";
+import type { ControlDb } from "@server/common/control-db/client";
 import type { createSourceChangeQueries } from "@server/common/control-db/queries/source-changes";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { Clock } from "@server/common/platform/clock";
@@ -13,6 +14,10 @@ import { ArkErrors, type } from "arktype";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import {
+  reportEdit,
+  type EditReportDeps,
+} from "../commit/source-edit-invalidate";
 
 type SourceChangePolicy = {
   /** An edit's priority among `source_change` jobs; worker kinds order first (target §4.4). */
@@ -44,9 +49,11 @@ const invalidRequest: r<InvalidSourceChange> = { kind: "invalid_request" };
 const status = {
   enqueued: 201,
   existing: 200,
+  recorded: 202,
+  rejected: 409,
   upload_lock_required: 409,
-  not_entitled: 403,
   capacity_exhausted: 503,
+  tenant_unavailable: 503,
   device_registration_required: 409,
   unauthenticated: 401,
 } satisfies Record<RequestSourceChangeResult["kind"], ContentfulStatusCode>;
@@ -78,13 +85,14 @@ function prepare(
   input: r<Change>,
 ) {
   const { change, tenantId, chatKey } = input;
-  // One job per (tenant, chat, message, kind, revision, digest); the key stays a bounded token.
+  // One job per (tenant, chat, message, kind, revision, order, digest); the key stays a bounded token.
   const key = digest("source_change_job.v1", [
     tenantId,
     chatKey,
     change.sourceMessageId,
     change.kind,
     change.revision,
+    change.revisionOrder ?? null,
     change.digest,
   ]);
   if (change.kind === "edit")
@@ -98,6 +106,7 @@ function prepare(
         chatKey,
         sourceMessageId: change.sourceMessageId,
         revision: change.revision,
+        revisionOrder: change.revisionOrder!,
         ...change.window!,
         digest: change.digest,
         uploadLockGeneration: 0,
@@ -142,9 +151,50 @@ async function enqueue(
 }
 
 /**
+ * An edit reports at once (P2-13): its invalidations apply before the
+ * answer, and its `source_change` job, when funded, regenerates. A delete
+ * is a `source_delete` control job.
+ */
+async function applyChange(
+  queries: Queries,
+  jobs: r<SourceChangeJobs>,
+  policy: r<SourceChangePolicy>,
+  edits: r<EditReportDeps>,
+  control: ControlDb,
+  input: r<Change>,
+  signal: AbortSignal,
+): Promise<RequestSourceChangeResult> {
+  const { change } = input;
+  const queue = () => enqueue(queries, jobs, policy, input, signal);
+  if (change.kind === "edit")
+    return reportEdit(
+      edits,
+      control,
+      {
+        tenantId: input.tenantId,
+        edit: {
+          chatKey: input.chatKey,
+          sourceMessageId: change.sourceMessageId,
+          revision: change.revision,
+          revisionOrder: change.revisionOrder!,
+          digest: change.digest,
+        },
+      },
+      queue,
+      signal,
+    );
+  const result = await queue();
+  // A delete needs no funding, so only an edit can be unfunded.
+  if (result.kind === "unfunded")
+    throw new TypeError("A delete is never unfunded");
+  return result;
+}
+
+/**
  * `POST /v2/chats/{chatKey}/source-changes`: the device holding the chat's
- * upload lock reports an edit (a `source_change` worker job) or a delete (a
- * `source_delete` control job) of one message, content-free (target §4.3).
+ * upload lock reports an edit (its invalidations at once, then a
+ * `source_change` worker job when funded) or a delete (a `source_delete`
+ * control job) of one message, content-free (target §4.3).
  */
 export function createSourceChangeRoutes(
   queries: Queries,
@@ -152,6 +202,8 @@ export function createSourceChangeRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<SourceChangePolicy>,
+  edits: r<EditReportDeps>,
+  control: ControlDb,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:chatKey/source-changes", async (context) => {
@@ -161,10 +213,12 @@ export function createSourceChangeRoutes(
     const result: RequestSourceChangeResult =
       actor.deviceId === null
         ? { kind: "device_registration_required" }
-        : await enqueue(
+        : await applyChange(
             queries,
             jobs,
             policy,
+            edits,
+            control,
             {
               tenantId: actor.userId,
               deviceId: actor.deviceId,
@@ -179,8 +233,12 @@ export function createSourceChangeRoutes(
       kind: input.body.kind,
       state: result.kind,
       ...("jobId" in result ? { jobId: result.jobId } : {}),
+      ...("code" in result ? { code: result.code } : {}),
     });
-    if (result.kind === "capacity_exhausted")
+    if (
+      result.kind === "capacity_exhausted" ||
+      result.kind === "tenant_unavailable"
+    )
       context.header("retry-after", String(policy.capacityRetryAfterSeconds));
     return context.json(result, status[result.kind]);
   });

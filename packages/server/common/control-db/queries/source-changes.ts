@@ -19,7 +19,9 @@ type EnqueueInput = {
 };
 export type SourceChangeEnqueueResult =
   | { kind: "enqueued" | "existing"; jobId: string }
-  | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" };
+  | { kind: "upload_lock_required" }
+  | { kind: "unfunded" }
+  | { kind: "capacity_exhausted" };
 
 function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
   const { job } = input.prepared;
@@ -58,16 +60,30 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
       AND ${generation} IS NOT NULL AND ${group} IS NOT NULL
       AND (jobs.group_id IS NULL
         OR json_extract(jobs.payload, '$.uploadLockGeneration') < ${generation})`;
+  // A newer edit makes the message's older queued edits pointless: they are cancelled (P2-13).
+  const cancel = sql`UPDATE jobs SET state = 'cancelled', updated_at = ${input.now}
+    WHERE jobs.kind = 'source_change' AND jobs.state = 'queued'
+      AND jobs.tenant_id = ${job.tenant_id} AND jobs.chat_key = ${job.chat_key}
+      AND ${edit ? 1 : 0} = 1 AND ${generation} IS NOT NULL
+      AND json_extract(jobs.payload, '$.sourceMessageId')
+        = json_extract(${job.payload}, '$.sourceMessageId')
+      AND json_extract(jobs.payload, '$.revisionOrder')
+        < json_extract(${job.payload}, '$.revisionOrder')`;
   const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id`;
-  return { statements: [insert!, bind, existing!, scope] as const, edit };
+  return {
+    statements: [cancel, insert!, bind, existing!, scope] as const,
+    edit,
+  };
 }
 
 export function createSourceChangeQueries(control: ControlDb) {
   return {
     /**
      * Enqueues a source change in one batch, idempotent on its key: only for
-     * the device holding the chat's upload lock; an edit also needs the
-     * chat's funding group, and records the lock generation in its payload.
+     * the device holding the chat's upload lock. An edit job also needs the
+     * chat's funding group (`unfunded` otherwise), records the lock
+     * generation in its payload, and cancels the message's queued edits of
+     * lower revision order.
      */
     enqueue(
       input: r<EnqueueInput>,
@@ -75,12 +91,12 @@ export function createSourceChangeQueries(control: ControlDb) {
     ): Promise<SourceChangeEnqueueResult> {
       return control.withWriteRetry(async () => {
         const { statements, edit } = enqueueStatements(control, input);
-        const [inserted, , existing, scope] = await control.batch(statements);
+        const [, inserted, , existing, scope] = await control.batch(statements);
         const state = scope?.rows[0];
         if (typeof state?.generation !== "number")
           return { kind: "upload_lock_required" };
         if (edit && typeof state.group_id !== "string")
-          return { kind: "not_entitled" };
+          return { kind: "unfunded" };
         const result = readEnqueueResult(input.prepared, [
           inserted!,
           existing!,

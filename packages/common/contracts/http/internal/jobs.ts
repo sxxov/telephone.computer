@@ -136,11 +136,11 @@ export const CompleteJob = type({
  * rate limited or failed; `invalid_output`: extraction returned no usable
  * output twice in one window (P2-05). `source_changed`: the commit cited a
  * source message deleted or edited since the window was read;
- * `head_conflict`, `parent_deleted`, `source_time_conflict`: a source edit
- * was refused (P2-07).
+ * `head_conflict`, `parent_deleted`, `source_time_conflict`,
+ * `stale_revision`: a source edit was refused (P2-07, P2-13).
  */
 export const JobErrorCode = type(
-  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict'",
+  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision'",
 );
 export type JobErrorCode = typeof JobErrorCode.infer;
 

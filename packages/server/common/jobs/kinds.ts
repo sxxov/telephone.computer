@@ -181,8 +181,9 @@ export const SourceDeletePayload = type({
 export type SourceDeletePayload = typeof SourceDeletePayload.infer;
 
 /**
- * A source_change job's payload: the edited message and its new revision,
- * and the window the device streams for it (its range, count and digest).
+ * A source_change job's payload: the edited message, its new revision and
+ * that revision's order (P2-13), and the window the device streams for it
+ * (its range, count and digest).
  */
 export const SourceChangePayload = type({
   "+": "reject",
@@ -190,6 +191,7 @@ export const SourceChangePayload = type({
   chatKey: ChatKey,
   sourceMessageId: OpaqueId,
   revision: OpaqueId,
+  revisionOrder: type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER),
   fromSeq: Count,
   throughSeq: Count,
   messageCount: Count,

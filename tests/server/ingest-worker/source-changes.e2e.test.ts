@@ -252,6 +252,7 @@ test("an edit regenerates only its window's memories and a delete changes no oth
         sourceMessageId: "message-250",
         kind: "edit",
         revision: "rev-1",
+        revisionOrder: 1,
         digest: window.digest,
         window: {
           fromSeq: window.fromSeq,
@@ -299,12 +300,14 @@ test("an edit regenerates only its window's memories and a delete changes no oth
           "SELECT memory_id, reason FROM memory_invalidations ORDER BY rowid",
         ),
       ).toEqual([{ memory_id: old250.id, reason: "source_edited" }]);
+      // The report invalidated the old memory before extraction (M11), so the
+      // model never saw it and the new memory supersedes nothing.
       expect(
         tableRows(
           tenant,
           "SELECT old_memory_id, new_memory_id FROM memory_supersessions",
         ),
-      ).toEqual([{ old_memory_id: old250.id, new_memory_id: added.id }]);
+      ).toEqual([]);
       expect(
         tableRows(
           tenant,

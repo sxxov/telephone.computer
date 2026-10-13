@@ -53,6 +53,7 @@ const payloads = {
     chatKey: digest,
     sourceMessageId: "source opaque id",
     revision: "revision opaque id",
+    revisionOrder: 2,
     fromSeq: 1,
     throughSeq: 501,
     messageCount: 101,

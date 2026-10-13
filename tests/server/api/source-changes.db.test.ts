@@ -255,7 +255,12 @@ test("an edit is refused for a deleted message, a replaced revision or a moved s
     });
     const edits = [
       { sourceMessageId: "m-2", revision: "r-2", digest: digestOf("a") },
-      { sourceMessageId: "m-2", revision: "r-3", digest: digestOf("b") },
+      {
+        sourceMessageId: "m-2",
+        revision: "r-3",
+        revisionOrder: 2,
+        digest: digestOf("b"),
+      },
     ];
     for (const edit of edits)
       expect((await commitEdit(fixture, first, edit)).outcome).toEqual({
@@ -278,7 +283,7 @@ test("an edit is refused for a deleted message, a replaced revision or a moved s
           revision: "r-2",
           digest: digestOf("e"),
         },
-        code: "head_conflict",
+        code: "stale_revision",
       },
       {
         edit: {

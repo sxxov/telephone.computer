@@ -2,6 +2,7 @@ import { AppError } from "@server/common/platform/errors";
 import { LibsqlError, type Client } from "@libsql/client";
 import { baselineStatements } from "./migrations/0001-baseline";
 import { sourceChangeStatements } from "./migrations/0002-source-changes";
+import { revisionOrderStatements } from "./migrations/0003-revision-order";
 
 export interface TenantMigration {
   version: number;
@@ -24,6 +25,8 @@ export function tenantMigrations(
     },
     // Expand-only: version 1 readers ignore the trigger, so they still open it.
     { version: 2, minSupported: 1, statements: sourceChangeStatements },
+    // Expand-only: a new nullable column and a stricter trigger; version 1 and 2 readers still open it.
+    { version: 3, minSupported: 1, statements: revisionOrderStatements },
   ];
 }
 

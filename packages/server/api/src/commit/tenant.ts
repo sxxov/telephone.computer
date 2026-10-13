@@ -36,7 +36,7 @@ function unavailable(error: unknown): boolean {
 export async function onTenant<T>(
   run: () => Promise<PoolResult<T>>,
   logger: r<ReturnType<typeof createLogger>>,
-  fields: r<{ jobId: string; tenantId: string }>,
+  fields: r<{ jobId?: string; tenantId: string }>,
 ): Promise<{ kind: "ready"; value: T } | TenantUnavailable> {
   try {
     const result = await run();
