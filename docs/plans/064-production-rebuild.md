@@ -58,13 +58,14 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | done | 2cad98c |
-| P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | doing |         |
+| P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | done | e59854c |
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | todo    |         |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | done | 3a5b562 |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
-| P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
+| P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo |         |
+| P2-12 | Usage on failed model calls | P2-05 | haiku | todo | |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
@@ -1646,6 +1647,21 @@ Acceptance:
 - **e2e with fake transcription:** an audio message's derived text appears in a memory citing that message, a skipped attachment is counted in the summary, and scratch is empty after exit.
 
 Commit: `Normalize media into text inside the worker`
+
+### P2-12 Usage on failed model calls
+
+P2-05 found that a model call whose job then fails records no usage: the `fail` route takes none, and the embed step has the same gap. A funded call that failed still costs money (ai-provider.md: keep the reserved cost when usage is unknown).
+
+Files: `packages/common/contracts/http/internal/jobs.ts`, `packages/server/api/src/routes/internal/fail.ts`, `packages/server/ingest-worker/src/**`, `packages/server/common/control-db/queries/usage.ts`.
+
+Steps:
+
+1. `fail` accepts the attempt's usage (the same per-task running totals as `commit`, known or reserved) and writes it to `usage_ledger` keyed by (job, attempt, task) with the same `max` upsert, in the batch that fails the job.
+2. The worker sends its accumulated usage on every `fail`, including extraction, embedding and context-call failures.
+
+Acceptance: a db test where a job fails after a paid call has its usage in the ledger once, a retried failure does not double-count, and the history cost status includes failed attempts; the step 7 gate.
+
+Commit: `Record model usage for failed jobs`
 
 ---
 

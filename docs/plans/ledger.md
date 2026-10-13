@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-05 done — 2026-10-13
+
+- **Change:** `fed0f33`–`e59854c`: per window the worker embeds the text, asks `memory-context` (now with each memory's current calendar heads, C84), calls `extract_window` once (`window_memories_v1`, ≤ 32 memories per window, long windows split into segments), validates each memory (citations in the window and chat with a primary inside its time range; supersessions only from the given context; timed calendar entries cite their timezone source), drops and counts invalid ones (`memories_rejected_total{code}`, result summary), retries an unusable output once, and commits with vectors. Worker env `LLM_BASE_URL`/`LLM_API_KEY`, passed by the machine manager (C118). Glossary rows: segment, calendar head.
+- **Evals (paid, C92):** 3 runs, US$0.031810 (usage.md); baseline `20261013T085456Z`, prompt `08c755088efb`: schema 1, candidate 0.990, citations 1, calendar 0.980, 107 µ$ per case; all three languages meet `evals/thresholds.json`.
+- **Gate (C116):** e2e streams a 500-message chat as five windows to the production worker with a fake LLM (25 cited memories, 4 supersessions, drops counted; an empty window commits a receipt with zero memories), about 2.6 s. On the rebased tree: static checks pass; 86 covering files one by one, 464 pass, 0 failing. Rebase also passes calendar heads through P3-03's group search.
+- **Follow-up card P2-12:** usage of a model call whose job then fails is not recorded (the `fail` route takes none).
+
 ## P3-03 done — 2026-10-13
 
 - **Change:** `aa79f5e`: one eligibility query (group active and entitled, actor and owners active members, ready tenants at the required schema, chat assigned or `select_all` over registered chats; C35), `searchGroupMemories` (16 owners at once, 300 ms each, 2 s overall; merge by score; coverage `owners/ownersSearched/timedOut/truncated`; failed owners logged and counted, never a refusal; epoch re-check → `access_changed`), `POST /internal/v2/jobs/{id}/group-search` with `ownerTenantId` and `chatKey` per memory for P3-06. The pool keeps a cached tenant client when the caller's own deadline ended the call, and a caller stops waiting for a slow open.
