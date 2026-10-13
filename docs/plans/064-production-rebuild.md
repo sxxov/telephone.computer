@@ -71,9 +71,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | done | d799558 |
-| P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | doing |         |
-| P3-05b | Memory text search                                           | P3-05                             | haiku      | todo    |         |
-| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | todo    |         |
+| P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | done | 675ca9d |
+| P3-05b | Memory text search                                           | P3-05                             | haiku      | doing |         |
+| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | doing |         |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo    |         |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
@@ -1843,7 +1843,7 @@ Commit: `Search memories by text`
 
 Files: `packages/server/common/control-db/queries/suggestion-cache.ts`, `packages/server/common/suggest/{generate,target-key}.ts`, `packages/server/api/src/{routes/suggestions.ts,jobs/apply-outbox.ts}`, `packages/server/ingest-worker/src/pipeline/suggest.ts`.
 
-P2-06's watermark is time only, and live windows run before history, so a message older than the watermark may still be waiting in an unprocessed history window; `not_processed` must also cover messages inside a chat's active or queued history runs. `suggest` and `refine` jobs carry `group_id` but no `tenant_id`, so P3-03's group search answers them 403: give them an actor (the requesting device's user) when they are enqueued.
+P2-06's watermark is time only, and live windows run before history, so a message older than the watermark may still be waiting in an unprocessed history window; `not_processed` must also cover messages inside a chat's active or queued history runs. P3-05 labels cross-member speakers by role ("a participant in this chat", "a participant in another chat", `unknown`); add role-labelled cross-member eval cases and rerun `generate_suggestion` against its thresholds (paid, C92). `suggest` and `refine` jobs carry `group_id` but no `tenant_id`, so P3-03's group search answers them 403: give them an actor (the requesting device's user) when they are enqueued.
 
 Steps:
 

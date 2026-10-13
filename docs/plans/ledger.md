@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-05 done — 2026-10-13
+
+- **Change:** `675ca9d`: `suggest/context.ts` assembles the suggestion context in the API's group-search route (group top k plus the actor's own top k for the job's chat when the group shares it, greedy by score within `SUGGESTION_CONTEXT_BYTES` = 5 KiB, rendered as data with role-labelled speakers, coverage and dependencies returned; other members' citations and refs no longer reach the worker); owner browsing `GET /v2/memories?chatKey=` and group browsing `GET /v2/groups/{id}/assignments` plus `…/assignments/{id}/memories` (epoch-bound cursors, statuses active/superseded/invalidated with links and reasons; group pages omit refs, chat keys and revisions). Target §4.2 updated; glossary row: suggestion context.
+- **Speaker labels (agent decision, accepted):** roles computed at assembly, nothing stored, nobody linked across chats or tenants; the memory text already names who said what.
+- **Evidence:** a member pages 200 memories of another member's chat in fours of 50 (21–34 ms) and sees a superseded memory linked to its replacement; context e2e fills 5,094 of 5,120 bytes. Gate (C116) on the rebased tree: static checks pass; 126 covering files, 678 pass, 0 failing. A size-limit fix after merging with P2-13 names `GroupPolicy`.
+
 ## P2-12 done — 2026-10-13
 
 - **Change:** `fe66673`: `fail` requires the attempt's per-task usage and writes it in the lease-guarded fail batch (max upsert per (job, attempt, task); a lost lease writes nothing); every model call (media, extract, classify, embed) adds its usage to the job's running total as it returns, and a failure from outside the steps aborts them and waits up to `FAIL_DRAIN_MS` (2 s) so an in-flight call records its reserved cost.
