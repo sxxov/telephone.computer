@@ -1,5 +1,10 @@
 # Planning ledger
 
+## M2a done — 2026-10-13
+
+- **Simulator evidence:** on "Telephone iOS 26.5", the Release build under the temporary bundle id `computer.telephone.messenger.m2acheck` signed in through the UI (Connections → Account and paid groups → Sign in) against a local `main.ts` API with a throwaway verified user; the Account screen shows the user, and the API logged the sign-in POST 200 and `/v2/me` 200. The owner's app was untouched. Implementation commit `e3b60a1`; the Release-build fix is `e0b6a32`.
+- **Known gaps for later cards:** paid groups still call legacy `/v1/groups` ("Could not load paid groups"; M2d moves them to `/v2`); the Connections back button reads "chats/index" (screen titles, M2b/M2d).
+
 ## P1-17 done — 2026-10-13
 
 - **Cause:** the options really were paraphrases; the prompt's rule "vary the wording, detail or tone, never the facts" asked for that (50 of 90 sets scored distinctness 1/5). The judge rubric was consistent and is unchanged (revision `3d8b649d18f3`).

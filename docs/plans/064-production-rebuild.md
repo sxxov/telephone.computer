@@ -78,7 +78,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
-| M2a    | App shell, local DB, API client                              | P1-03                             | orch       | doing |         |
+| M2a    | App shell, local DB, API client                              | P1-03                             | orch       | done | e3b60a1 |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | doing |         |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | todo    |         |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | todo    |         |
@@ -93,7 +93,6 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - M0: punted by the owner (C117, 2026-10-13). Mobile work uses the iOS Simulator first; Android feasibility comes back later.
-- M2a (2026-10-13): code merged; the simulator UI sign-in needs the owner to grant Claude access to "Telephone iOS 26.5" in the simulator panel ("Let Claude use it"). A Release build under the temporary bundle id `computer.telephone.messenger.m2acheck` and a local API are ready.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
