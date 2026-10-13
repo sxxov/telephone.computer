@@ -138,8 +138,8 @@ async function streamWindow(
     });
   }
   socket.send({ kind: "window_end" });
-  // Validation, extraction (the fake model finds nothing to remember) and the commit.
-  for (const step of ["validate", "extract", "commit"])
+  // Validation, extraction (the fake model finds nothing to remember), replyability and the commit.
+  for (const step of ["validate", "extract", "replyability", "commit"])
     expect(await socket.next()).toMatchObject({ kind: "progress", step });
   expect(await socket.next()).toEqual({
     kind: "done",

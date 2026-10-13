@@ -64,6 +64,7 @@
     "./llm/extract-window": "./llm/extract-window.ts",
     "./llm/transcription": "./llm/transcription.ts",
     "./llm/vision": "./llm/vision.ts",
+    "./llm/replyability": "./llm/replyability.ts",
     "./jobs/lifecycle": "./jobs/lifecycle.ts",
     "./jobs/kinds": "./jobs/kinds.ts",
     "./jobs/limits": "./jobs/limits.ts",
@@ -79,7 +80,8 @@
     "./memory/validate": "./memory/validate.ts",
     "./memory/participants": "./memory/participants.ts",
     "./memory/render": "./memory/render.ts",
-    "./suggest/target-key": "./suggest/target-key.ts"
+    "./suggest/target-key": "./suggest/target-key.ts",
+    "./suggest/replyability": "./suggest/replyability.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",

@@ -150,6 +150,33 @@ test("a supersession leaves an outbox row that apply_outbox applies to the cache
   }
 });
 
+test("a replyable flag survives a later window that finds the message not replyable (C47)", async () => {
+  const fixture = await makeCommitFixture();
+  const flags = () =>
+    fixture.control.db
+      .selectFrom("replyable_targets")
+      .select(["source_message_id", "sent_at", "classified_at"])
+      .orderBy("source_message_id")
+      .execute();
+  try {
+    await committedMemories(fixture);
+    const flagged = await flags();
+    expect(flagged.map((row) => row.source_message_id)).toEqual(["m-2", "m-4"]);
+    // A later window over messages 2 to 5 classifies all of them as not replyable.
+    const overlap = windowOf(2);
+    fixture.clock.advance(1000);
+    const lease = await fixture.leasedWindow(overlap);
+    const body = commitRequest(overlap, lease, {
+      ...resultsFor(overlap, "again"),
+      replyability: [],
+    });
+    expect(await fixture.commit(lease, body)).toEqual({ kind: "committed" });
+    expect(await flags()).toEqual(flagged);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("options are cached only under the group's current epoch, with their dependencies", async () => {
   const fixture = await makeCommitFixture();
   try {

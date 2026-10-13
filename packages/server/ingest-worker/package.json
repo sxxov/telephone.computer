@@ -16,7 +16,8 @@
     "./pipeline/extract": "./src/pipeline/extract.ts",
     "./pipeline/extract-input": "./src/pipeline/extract-input.ts",
     "./pipeline/media": "./src/pipeline/media.ts",
-    "./pipeline/audio-duration": "./src/pipeline/audio-duration.ts"
+    "./pipeline/audio-duration": "./src/pipeline/audio-duration.ts",
+    "./pipeline/replyability": "./src/pipeline/replyability.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",

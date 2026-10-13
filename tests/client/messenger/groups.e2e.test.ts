@@ -40,6 +40,12 @@ import {
   setMemberRole,
 } from "../../../packages/client/messenger/src/features/groups/requests";
 import {
+  replyableIds,
+  replyableQuery,
+  timelineRange,
+  type ReplyablePage,
+} from "../../../packages/client/messenger/src/features/conversation/replyable";
+import {
   chatsToRegister,
   readSelection,
   selectAll,
@@ -48,6 +54,11 @@ import {
   type Selection,
   type SelectionPage,
 } from "../../../packages/client/messenger/src/features/groups/selection";
+import type { TimelineEvent } from "@common/contracts/native/read-model";
+import {
+  advanceChatProgress,
+  flagReplyableTargets,
+} from "@server/common/control-db/queries/replyable-targets";
 import { spawnAuthApi } from "../../support/auth-harness-process";
 import { createAuthHttpClient } from "../../support/auth-http-client";
 import {
@@ -58,7 +69,7 @@ import {
   seedGroupUsers,
 } from "../../support/groups-fixture";
 import { makeTempDir } from "../../support/tmp";
-import { queryHarness, until, idle } from "./query.support";
+import { queryHarness, until, idle, readAll } from "./query.support";
 import { fileSqliteDriver } from "./sqlite-driver";
 
 let api: Awaited<ReturnType<typeof spawnAuthApi>>;
@@ -484,4 +495,86 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
     items: [{ memberTenantId: owner.user.userId, role: "owner" }],
     next: null,
   });
+});
+
+test("a member's conversation reads the chat's replyable targets a page at a time (P2-06)", async () => {
+  const owner = await newGroup(4, "Replyable");
+  const member = await signIn(5);
+  const invited = await inviteMember(owner.client, owner.groupId, {
+    email: member.user.email,
+    role: "member",
+  });
+  if (invited.kind !== "invited") throw new Error("Expected an invitation");
+  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  const [chatKey] = await seedGroupChats(api.control, owner.user.userId, 1);
+  expect(
+    await changeSelection(owner.client, owner.groupId, {
+      kind: "assign",
+      chatKey: chatKey!,
+    }),
+  ).toBe("changed");
+  const t0 = Date.UTC(2026, 9, 1);
+  // 150 messages a minute apart were flagged; the timeline on screen holds the first 120.
+  await api.control.batch([
+    ...flagReplyableTargets(
+      api.control,
+      Array.from({ length: 150 }, (_, index) => ({
+        targetKey: index.toString(16).padStart(64, "0"),
+        network: "whatsapp" as const,
+        canonicalChatId: chatKey!,
+        sourceMessageId: `message-${index}`,
+        sentAt: t0 + index * 60_000,
+        classifiedAt: t0,
+      })),
+    ),
+    advanceChatProgress(api.control, {
+      tenantId: owner.user.userId,
+      chatKey: chatKey!,
+      throughSeq: 150,
+      throughAt: t0 + 149 * 60_000,
+      now: t0,
+    }),
+  ]);
+  const shown = [0, 60, 119].map(
+    (index) =>
+      ({
+        sentAt: new Date(t0 + index * 60_000).toISOString(),
+      }) as TimelineEvent,
+  );
+  const range = timelineRange(chatKey!, shown);
+  expect(range).toEqual({
+    chatKey: chatKey!,
+    from: new Date(t0).toISOString(),
+    to: new Date(t0 + 119 * 60_000 + 1).toISOString(),
+  });
+  const read = harness.mount(
+    replyableQuery(
+      member.client,
+      { userId: member.user.userId, groupId: owner.groupId },
+      range!,
+    ),
+  );
+  await readAll(read);
+  const pages = read.getCurrentResult().data?.pages as ReplyablePage[];
+  expect(pages.map((page) => page.kind)).toEqual(["replyable", "replyable"]);
+  expect([...replyableIds(pages)]).toEqual(
+    Array.from({ length: 120 }, (_, index) => `message-${index}`),
+  );
+  expect(pages[0]).toMatchObject({
+    processedThroughAt: new Date(t0 + 149 * 60_000).toISOString(),
+  });
+  // Pages of two access epochs never mix, and a non-member reads nothing.
+  expect(replyableIds([pages[0]!, { kind: "access_changed" }]).size).toBe(0);
+  const outsider = await signIn(3);
+  const refused = harness.mount(
+    replyableQuery(
+      outsider.client,
+      { userId: outsider.user.userId, groupId: owner.groupId },
+      range!,
+    ),
+  );
+  await readAll(refused);
+  expect(refused.getCurrentResult().data?.pages).toEqual([
+    { kind: "not_authorized" },
+  ]);
 });

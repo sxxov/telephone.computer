@@ -169,7 +169,7 @@ test("a 500-message chat yields memories with valid citations, and a window with
         chatEvents(fromSeq, WINDOW),
       );
       expect(done).toEqual({
-        steps: ["validate", "extract", "embed", "commit"],
+        steps: ["validate", "extract", "replyability", "embed", "commit"],
         state: "succeeded",
         summary: {
           processedCount: WINDOW,
@@ -188,7 +188,7 @@ test("a 500-message chat yields memories with valid citations, and a window with
         : event,
     );
     expect(await extractWindow(api, session, quiet)).toEqual({
-      steps: ["validate", "extract", "commit"],
+      steps: ["validate", "extract", "replyability", "commit"],
       state: "succeeded",
       summary: {
         processedCount: 40,

@@ -56,7 +56,11 @@ export function Conversation(props: r<ConversationProps>) {
     () => unshownSends(sends.data?.pages ?? []),
     [sends.data],
   );
-  const replyable = useReplyableTargets(props.groupId, chatKey);
+  const replyable = useReplyableTargets(
+    props.groupId,
+    chatKey,
+    timeline.events,
+  );
   return (
     <View style={styles.root}>
       <Text style={styles.detail}>

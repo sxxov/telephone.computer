@@ -7,6 +7,11 @@ import {
 } from "./extract-window";
 import type { PromptId } from "./prompts";
 import {
+  parseReplyability,
+  REPLYABILITY_SCHEMA,
+  type ReplyabilityOutput,
+} from "./replyability";
+import {
   parseSuggestionOptions,
   parseSuggestionScores,
   SUGGESTION_OPTIONS_SCHEMA,
@@ -40,10 +45,8 @@ export type JsonObject = { readonly [key: string]: JsonValue };
 export interface TaskInputs {
   // One window's evidence and prior memories as the memory module builds them (memory/extract.ts).
   extract_window: JsonObject;
-  classify_replyability: {
-    target: string;
-    precedingMessages: readonly string[];
-  };
+  // One window's messages and the incoming ones to classify as the suggest module builds them (suggest/replyability.ts).
+  classify_replyability: JsonObject;
   generate_suggestion: {
     replyLanguage: string;
     target: string;
@@ -67,7 +70,7 @@ export interface TaskInputs {
 
 export interface TaskOutputs {
   extract_window: ExtractWindowOutput;
-  classify_replyability: { replyable: boolean };
+  classify_replyability: ReplyabilityOutput;
   generate_suggestion: SuggestionOptions;
   refine_suggestion: { text: string };
   describe_media: { text: string };
@@ -107,8 +110,6 @@ function parseText(
     : { text };
 }
 
-const Replyability = type({ "+": "reject", replyable: "boolean" });
-
 export const STRUCTURED_TASKS: {
   readonly [K in StructuredTaskId]: StructuredTask<K>;
 } = {
@@ -128,25 +129,15 @@ export const STRUCTURED_TASKS: {
   classify_replyability: {
     model: REASONING_MODEL,
     effort: "low",
-    // A boolean plus low-effort reasoning.
-    maxOutputTokens: 256,
-    // Legacy replyability deadline.
-    timeoutMs: 20_000,
-    // One target and up to 8 preceding messages (legacy bound).
-    maxRequestBytes: 16 * 1024,
-    schemaName: "replyability_v1",
-    schema: {
-      type: "object",
-      properties: { replyable: { type: "boolean" } },
-      required: ["replyable"],
-      additionalProperties: false,
-    },
-    parse: (_text: string, decoded: unknown) => {
-      const parsed = Replyability(decoded);
-      return parsed instanceof type.errors
-        ? undefined
-        : { replyable: parsed.replyable };
-    },
+    // About 12 output tokens per target keeps a call's 100 targets near 1,200 tokens, with room for low-effort reasoning.
+    maxOutputTokens: 8_192,
+    // A window's targets take longer than the legacy one-message 20 s; a slower call fails the window as retryable.
+    timeoutMs: 60_000,
+    // A window's messages and targets; the worker splits larger windows into several calls.
+    maxRequestBytes: 128 * 1024,
+    schemaName: "window_replyability_v1",
+    schema: REPLYABILITY_SCHEMA,
+    parse: parseReplyability,
   },
   generate_suggestion: {
     model: REASONING_MODEL,

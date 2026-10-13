@@ -9,6 +9,7 @@ import {
   JoinGroupResult,
   ListGroupsResult,
   ListMembersResult,
+  ListReplyableResult,
   MembershipChangeResult,
   ReadSelectionResult,
   RevokeInviteResult,
@@ -43,6 +44,9 @@ function query(params: r<Record<string, string | undefined>>): string {
     if (value !== undefined) search.set(name, value);
   return `?${search.toString()}`;
 }
+
+/** One chat's messages sent in [from, to), as canonical UTC instants. */
+export type ReplyableRange = { chatKey: string; from: string; to: string };
 
 /** Where a selection read continues: after a key, at the epoch it began. */
 export type SelectionCursor = { after: string; accessEpoch: number };
@@ -110,6 +114,24 @@ export const groupRoutes = {
       })}`,
       null,
       ListMembersResult,
+    ),
+  /** A page of a chat's replyable targets (P2-06); the cursor came from the previous page. */
+  replyable: (
+    groupId: string,
+    range: r<ReplyableRange>,
+    cursor: string | null,
+  ) =>
+    route(
+      "GET",
+      `${group(groupId)}/replyable${query({
+        chatKey: ChatKey.assert(range.chatKey),
+        from: range.from,
+        to: range.to,
+        limit: String(GROUP_PAGE_MAX),
+        cursor: cursor ?? undefined,
+      })}`,
+      null,
+      ListReplyableResult,
     ),
   removeMember: (groupId: string, memberTenantId: string) =>
     route(

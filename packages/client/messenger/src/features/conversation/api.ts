@@ -5,7 +5,11 @@ import type {
 } from "@common/contracts/native/read-model";
 import { ChatKey } from "@common/contracts/primitives";
 import { SourceNetwork, type CanonicalChatRef } from "@common/contracts/source";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
@@ -16,8 +20,15 @@ import {
   staleOnScreen,
 } from "../../native/timeline-refresh";
 import { useChatSummary } from "../chats/api";
+import { usePaidAccount } from "../groups/api";
 import { useSearchedChat } from "../search/api";
 import { indexReplies, type Replies } from "./replies";
+import {
+  replyableIds,
+  replyableQuery,
+  timelineRange,
+  type ReplyablePage,
+} from "./replyable";
 import { timelineEvents } from "./timeline";
 
 export type Timeline = {
@@ -178,15 +189,46 @@ export function useConversationTarget(
 }
 
 const NO_TARGETS: ReadonlySet<string> = new Set();
+const NO_RANGE = { chatKey: "", from: "", to: "" } as const;
 
 /**
  * The chat's replyable messages by source message id, from the group's
- * replyable listing (P2-06). The listing route is not on the API yet, so
- * there are none; M2e reads the listing and fills each target's slot.
+ * replyable listing (P2-06) over the loaded timeline's time range. Pages are
+ * read one after another as each arrives; a membership or assignment change
+ * while paging reads the range again. Outside a paid group there are none.
  */
 export function useReplyableTargets(
-  _groupId: string | null,
-  _chatKey: string,
+  groupId: string | null,
+  chatKey: string,
+  events: readonly r<TimelineEvent>[],
 ): ReadonlySet<string> {
-  return NO_TARGETS;
+  const paid = usePaidAccount();
+  const account = paid.kind === "ready" ? paid.account : null;
+  const cache = useQueryClient();
+  const range = useMemo(
+    () => timelineRange(chatKey, events),
+    [chatKey, events],
+  );
+  const options = replyableQuery(
+    account?.api.client ?? null,
+    { userId: account?.userId ?? "", groupId: groupId ?? "" },
+    range ?? NO_RANGE,
+  );
+  const query = useInfiniteQuery({
+    ...options,
+    enabled: account !== null && groupId !== null && range !== null,
+    placeholderData: keepPreviousData,
+  });
+  const pages = query.data?.pages;
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  useEffect(() => {
+    if (pages === undefined || isError || isFetching) return;
+    if (pages.some((page: r<ReplyablePage>) => page.kind === "access_changed"))
+      void cache.resetQueries({ queryKey: options.queryKey });
+    else if (hasNextPage) void fetchNextPage();
+  }, [pages, isError, isFetching, hasNextPage]);
+  return useMemo(
+    () => (pages === undefined ? NO_TARGETS : replyableIds(pages)),
+    [pages],
+  );
 }

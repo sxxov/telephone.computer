@@ -534,6 +534,112 @@
       }
     ]
   },
+  "ListReplyableResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "accessEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "sentAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "sourceMessageId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "targetKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "minLength": 64,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "sentAt",
+                "sourceMessageId",
+                "targetKey"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "replyable"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([0-9a-f]{64})\\.([0-9a-f]{16})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watermark": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "processedThroughAt": {
+                    "type": "string",
+                    "x-unjsonifiable": [
+                      "predicate"
+                    ]
+                  }
+                },
+                "required": [
+                  "processedThroughAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accessEpoch",
+          "items",
+          "kind",
+          "next",
+          "watermark"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "access_changed",
+              "not_authorized"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "MemberParams": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -690,6 +796,47 @@
         ],
         "additionalProperties": false
       }
+    ]
+  },
+  "ReplyablePage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "from": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "to": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "default": "50"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([0-9a-f]{64})\\.([0-9a-f]{16})$"
+      }
+    },
+    "required": [
+      "chatKey",
+      "from",
+      "to"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "morph"
     ]
   },
   "RevokeInviteResult": {

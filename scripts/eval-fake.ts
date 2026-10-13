@@ -21,6 +21,15 @@ function judgedOptions(userContent: string): number {
   return Array.isArray(input.options) ? input.options.length : 1;
 }
 
+// Every target answered, none replyable: a valid answer with no flags.
+function unflagged(userContent: string) {
+  const input = JSON.parse(userContent) as { targets?: unknown };
+  const targets = Array.isArray(input.targets) ? input.targets : [];
+  return {
+    targets: targets.map((id: unknown) => ({ id, replyable: false })),
+  };
+}
+
 function outputFor(schemaName: string, userContent: string): unknown {
   switch (schemaName) {
     case "reply_suggestion_options_v1":
@@ -32,6 +41,11 @@ function outputFor(schemaName: string, userContent: string): unknown {
           }),
         ),
       };
+    case "window_replyability_v1":
+      return unflagged(userContent);
+    // The legacy one-message classifier the replyability eval compares against.
+    case "replyability_v1":
+      return { replyable: false };
     case "suggestion_scores_v1":
       return {
         scores: Array.from({ length: judgedOptions(userContent) }, () => 5),

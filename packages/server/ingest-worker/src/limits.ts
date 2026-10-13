@@ -37,3 +37,20 @@ export const MEDIA_CONCURRENCY = 4;
 // The longest audio the worker transcribes: about an hour of speech fills transcribe's text bound, and one
 // call's reserved cost (60 minutes) stays well inside the tenant's per-minute bucket. Longer audio is skipped.
 export const MEDIA_AUDIO_MAX_SECONDS = 3600;
+
+// Batched replyability (P2-06, target §4.1 step 7).
+// Targets one classify_replyability call answers: about 12 output tokens each keeps 100 near 1,200 tokens, inside the
+// task's 8,192-token cap with low-effort reasoning. A window with more incoming messages takes one call per 100, so
+// calls per message still fall a hundredfold against the legacy call per message.
+export const REPLYABILITY_TARGETS_PER_CALL = 100;
+// Request bytes of the messages and senders one call carries; with the prompt and schema a request stays under the
+// task's 128 KiB bound. A longer window is split into several calls.
+export const REPLYABILITY_SEGMENT_BYTES = 96 * 1024;
+// Request bytes of one message's text: the legacy replyability target bound (4,000 bytes). A message's opening shows
+// whether it asks for a reply; longer text is cut and marked truncated.
+export const REPLYABILITY_MESSAGE_TEXT_BYTES = 4 * 1024;
+// Messages a later call of a split window repeats before its own, as context: the legacy classifier's eight
+// preceding messages.
+export const REPLYABILITY_CONTEXT_MESSAGES = 8;
+// Calls per replyability segment when the output is invalid, as for extraction (EXTRACT_ATTEMPTS).
+export const REPLYABILITY_ATTEMPTS = 2;

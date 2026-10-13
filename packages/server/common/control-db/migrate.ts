@@ -8,6 +8,7 @@ import { sessionDeviceMigration } from "./migrations/0005-session-device";
 import { workerMachinesMigration } from "./migrations/0006-worker-machines";
 import { streamTicketsMigration } from "./migrations/0007-stream-tickets";
 import { historyRunsMigration } from "./migrations/0008-history-runs";
+import { replyableListingMigration } from "./migrations/0009-replyable-listing";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -27,6 +28,7 @@ export async function migrateControlDb(
         "0006-worker-machines": workerMachinesMigration,
         "0007-stream-tickets": streamTicketsMigration,
         "0008-history-runs": historyRunsMigration,
+        "0009-replyable-listing": replyableListingMigration,
       }),
     },
   });

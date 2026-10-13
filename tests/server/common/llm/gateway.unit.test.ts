@@ -1,5 +1,6 @@
 import { createLlmGateway } from "@server/common/llm/gateway";
 import { loadPrompts } from "@server/common/llm/prompts";
+import { STRUCTURED_TASKS } from "@server/common/llm/tasks";
 import { createLogger } from "@server/common/platform/logger";
 import { AppError } from "@server/common/platform/errors";
 import { expect, test } from "bun:test";
@@ -16,6 +17,20 @@ import {
   textOutput,
   usage,
 } from "../../../support/llm-fake";
+
+const classifyInput = {
+  participants: [{ id: "p1", name: "", self: false }],
+  messages: [
+    {
+      id: "s1",
+      sentAt: "2026-10-12T08:00:00.000Z",
+      sender: "p1",
+      text: "Can you join us?",
+    },
+  ],
+  targets: ["s1"],
+};
+const classified = { targets: [{ id: "s1", replyable: true }] };
 
 const suggestionInput = {
   replyLanguage: "en",
@@ -96,18 +111,17 @@ test("an ok result carries the parsed value and priced usage", async () => {
 
 test("a dated snapshot of the model family is accepted and another model is not", async () => {
   const harness = createLlmHarness([
-    () =>
-      json(textOutput({ replyable: true }, { model: "gpt-6-luna-2026-09-01" })),
-    () => json(textOutput({ replyable: true }, { model: "gpt-6-luna-mini" })),
+    () => json(textOutput(classified, { model: "gpt-6-luna-2026-09-01" })),
+    () => json(textOutput(classified, { model: "gpt-6-luna-mini" })),
   ]);
-  const input = { target: "Can you join us?", precedingMessages: ["Hi"] };
+  const input = classifyInput;
   expect(
     await harness.gateway.callStructured(
       "classify_replyability",
       input,
       callOptions(),
     ),
-  ).toMatchObject({ kind: "ok", value: { replyable: true } });
+  ).toMatchObject({ kind: "ok", value: classified });
   expect(
     await harness.gateway.callStructured(
       "classify_replyability",
@@ -255,14 +269,20 @@ test("a timeout or dropped connection after sending is not repeated", async () =
     ]);
     const result = await harness.gateway.callStructured(
       "classify_replyability",
-      { target: "Can you join us?", precedingMessages: [] },
+      classifyInput,
       callOptions(),
     );
     const bytes = Buffer.byteLength(await harness.requests[0]!.text(), "utf8");
     expect(result).toEqual({
       kind,
       retryable: true,
-      usage: { known: false, reservedCostMicros: lunaReservedCost(bytes, 256) },
+      usage: {
+        known: false,
+        reservedCostMicros: lunaReservedCost(
+          bytes,
+          STRUCTURED_TASKS.classify_replyability.maxOutputTokens,
+        ),
+      },
     });
     expect(harness.requests).toHaveLength(1);
   }

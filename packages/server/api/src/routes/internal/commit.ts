@@ -37,6 +37,21 @@ function countExtraction(deps: r<InternalJobDeps>, body: r<CommitJob>): void {
     metrics.rejected.inc(count, { code });
 }
 
+/** Counts a committed window's replyability by outcome and the ids it dropped (AP-04). */
+function countReplyability(deps: r<InternalJobDeps>, body: r<CommitJob>): void {
+  const counts = body.replyabilityCounts;
+  if (counts === undefined) return;
+  const { targets, rejectedIds } = deps.replyabilityMetrics;
+  targets.inc(counts.flagged, { state: "flagged" });
+  targets.inc(counts.targets - counts.flagged - counts.unanswered, {
+    state: "not_flagged",
+  });
+  targets.inc(counts.unanswered, { state: "unanswered" });
+  targets.inc(counts.withoutText, { state: "without_text" });
+  rejectedIds.inc(counts.foreignIds, { code: "foreign" });
+  rejectedIds.inc(counts.duplicateIds, { code: "duplicate" });
+}
+
 /**
  * `POST /internal/v2/jobs/{id}/commit`: one window's derived results, written
  * under the chat's fence and the job's lease, idempotent on the extraction key.
@@ -54,7 +69,10 @@ export function commitHandler(deps: r<InternalJobDeps>, control: ControlDb) {
       body,
       context.req.raw.signal,
     );
-    if (outcome.kind === "committed") countExtraction(deps, body);
+    if (outcome.kind === "committed") {
+      countExtraction(deps, body);
+      countReplyability(deps, body);
+    }
     deps.logger.info("commit.applied", {
       requestId: context.get("requestId"),
       jobId: worker.jobId,

@@ -125,13 +125,58 @@ test(
 );
 
 test(
+  "a replyability dry run classifies each window in one call; its legacy arm makes one call per target",
+  async () => {
+    const thresholds = await loadThresholds(evalsDir);
+    await withRunsDir(async (dir: string) => {
+      const result = await run(
+        ["--task", "classify_replyability", "--dry-run", "--runs-dir", dir],
+        dir,
+      );
+      // The fake flags nothing, so recall falls below its floor.
+      expect(result.exit).toBe(1);
+      expect(result.stdout).toContain("pass schema");
+      expect(result.stdout).toContain("FAIL recall");
+      const report = await runFile(dir);
+      expect(report.calls).toEqual({ "classify_replyability.ok": 115 });
+      expect(Object.keys(report.metrics).sort()).toEqual(
+        Object.keys(thresholds.tasks.classify_replyability).sort(),
+      );
+    });
+    await withRunsDir(async (dir: string) => {
+      const result = await run(
+        [
+          "--task",
+          "classify_replyability",
+          "--legacy",
+          "--dry-run",
+          "--runs-dir",
+          dir,
+        ],
+        dir,
+      );
+      expect(result.stdout).toContain("legacy one-message arm");
+      expect(result.stdout).toContain("prompt replyability-v1");
+      const report = await runFile(dir);
+      expect(report.calls).toEqual({ "classify_replyability_v1.ok": 303 });
+      expect(report.cases).toHaveLength(115);
+    });
+  },
+  TIMEOUT_MS,
+);
+
+test(
   "usage errors exit 2 before any call or run file",
   async () => {
     await withRunsDir(async (dir: string) => {
       const runs = ["--runs-dir", dir];
       const cases: [string[], string][] = [
         [[], "Usage:"],
-        [["--task", "classify_replyability", "--dry-run"], "Usage:"],
+        [["--task", "judge_suggestions", "--dry-run"], "Usage:"],
+        [
+          ["--task", "extract_window", "--legacy", "--dry-run"],
+          "--legacy runs the legacy replyability-v1 prompt",
+        ],
         [["--task", "generate_suggestion", "--bogus"], "bogus"],
         [
           [

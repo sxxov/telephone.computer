@@ -35,14 +35,18 @@ const Thresholds = type({
     "+": "reject",
     generate_suggestion: TaskThresholds,
     extract_window: TaskThresholds,
+    classify_replyability: TaskThresholds,
   },
 });
 
 const Micros = type("number.integer >= 0");
+const Task = type(
+  "'generate_suggestion' | 'extract_window' | 'classify_replyability'",
+);
 
 const PendingBaseline = type({
   "+": "reject",
-  task: "'generate_suggestion' | 'extract_window'",
+  task: Task,
   status: "'pending'",
   note: Rationale,
   estimate: {
@@ -54,9 +58,29 @@ const PendingBaseline = type({
   },
 });
 
+// classify_replyability's legacy one-message arm on the same dataset (P2-06): what the
+// batched prompt replaced, kept beside the baseline for comparison; it gates nothing.
+const LegacyComparison = type({
+  "+": "reject",
+  arm: "'legacy_one_message'",
+  runId: Rationale,
+  model: Rationale,
+  promptRevision: Rationale,
+  datasetDigest: Rationale,
+  cases: "number.integer > 0",
+  metrics: { "[string]": "number" },
+  cost: {
+    "+": "reject",
+    generationMicros: Micros,
+    totalUsd: Rationale,
+    unknownUsageCalls: Micros,
+  },
+});
+type LegacyComparison = typeof LegacyComparison.infer;
+
 const RecordedBaseline = type({
   "+": "reject",
-  task: "'generate_suggestion' | 'extract_window'",
+  task: Task,
   status: "'recorded'",
   note: Rationale,
   run: {
@@ -77,6 +101,7 @@ const RecordedBaseline = type({
       unknownUsageCalls: Micros,
     },
   },
+  "comparison?": LegacyComparison,
 });
 type RecordedBaseline = typeof RecordedBaseline.infer;
 
@@ -136,7 +161,42 @@ export function usd(value: number): string {
   return `US$${micros(value)}`;
 }
 
-export function recordedBaseline(report: r<EvalReport>): RecordedBaseline {
+function legacyComparison(report: r<EvalReport>): LegacyComparison {
+  return {
+    arm: "legacy_one_message",
+    runId: report.runId,
+    model: report.model,
+    promptRevision: report.promptRevision,
+    datasetDigest: report.dataset.digest,
+    cases: report.cases.length,
+    metrics: report.metrics,
+    cost: {
+      generationMicros: report.cost.generationMicros,
+      totalUsd: micros(report.cost.totalMicros),
+      unknownUsageCalls: report.cost.unknownUsageCalls,
+    },
+  };
+}
+
+/**
+ * The baseline file a paid run writes. A legacy arm run is recorded as the
+ * comparison of the recorded baseline (which it needs); a baseline run keeps
+ * a comparison measured on the same dataset.
+ */
+export function recordedBaseline(
+  report: r<EvalReport>,
+  previous?: r<Baseline>,
+): RecordedBaseline {
+  const recorded = previous?.status === "recorded" ? previous : undefined;
+  if (report.legacy === true) {
+    if (recorded === undefined)
+      throw new Error("A legacy comparison needs a recorded baseline");
+    return { ...recorded, comparison: legacyComparison(report) };
+  }
+  const comparison =
+    recorded?.comparison?.datasetDigest === report.dataset.digest
+      ? { comparison: recorded.comparison }
+      : {};
   return {
     task: report.task,
     status: "recorded",
@@ -157,6 +217,7 @@ export function recordedBaseline(report: r<EvalReport>): RecordedBaseline {
         unknownUsageCalls: report.cost.unknownUsageCalls,
       },
     },
+    ...comparison,
   };
 }
 

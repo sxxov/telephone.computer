@@ -137,6 +137,23 @@ const CalendarEntry =
 /** A replyable incoming message of the window; its flag never clears (C47). */
 const Replyable = type({ "+": "reject", sourceMessageId: OpaqueId });
 
+/**
+ * Content-free counts of a window's replyability classification (P2-06): the
+ * incoming messages it classified and flagged, those it had no text for, the
+ * targets the model left out, and the ids it answered that were not targets
+ * (foreign) or answered twice; dropped ids are counted, never silent.
+ */
+export const ReplyabilityCounts = type({
+  "+": "reject",
+  targets: Count,
+  flagged: Count,
+  withoutText: Count,
+  unanswered: Count,
+  foreignIds: Count,
+  duplicateIds: Count,
+}).narrow((counts) => counts.flagged + counts.unanswered <= counts.targets);
+export type ReplyabilityCounts = typeof ReplyabilityCounts.infer;
+
 /** Options for one replyable target in one group, with the search they came from (§4.2). */
 const Suggestion = type({
   "+": "reject",
@@ -213,6 +230,8 @@ const CommitShape = type({
   usage: Usage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
   /** What the window's extraction left out, counted for the job's summary and metrics (P2-05). */
   "extraction?": ExtractionCounts,
+  /** What the window's replyability classification flagged and dropped, counted for metrics (P2-06). */
+  "replyabilityCounts?": ReplyabilityCounts,
   /** A history job checkpoints with its progress; without it the commit completes the job. */
   "progress?": JobProgress,
 });

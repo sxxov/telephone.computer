@@ -6,11 +6,16 @@ import {
 import { OpaqueId } from "@common/contracts/source";
 import { ExtractWindowInput } from "@server/common/memory/extract";
 import { RenderedMemory } from "@server/common/memory/render";
+import { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
 
 // One dataset line per case (evals/datasets/<task>/<lang>.jsonl). Every case is synthetic.
 
-export const EVAL_TASKS = ["generate_suggestion", "extract_window"] as const;
+export const EVAL_TASKS = [
+  "generate_suggestion",
+  "extract_window",
+  "classify_replyability",
+] as const;
 export type EvalTask = (typeof EVAL_TASKS)[number];
 export const EVAL_LANGUAGES = ["en", "zh", "ms"] as const;
 export type EvalLanguage = (typeof EVAL_LANGUAGES)[number];
@@ -98,9 +103,39 @@ export const ExtractCase = type({
 );
 export type ExtractCase = typeof ExtractCase.infer;
 
+export const ReplyabilityCase = type({
+  "+": "reject",
+  id: CaseId,
+  tags: Tag.array().atLeastLength(1),
+  // Exactly what the worker sends for one window (suggest/replyability.ts).
+  input: ClassifyReplyabilityInput,
+  expect: {
+    "+": "reject",
+    // The targets a reply from the owner would help; every other target needs none.
+    replyable: type("string").array(),
+  },
+}).narrow(
+  (
+    value: r<{
+      input: { targets: readonly string[] };
+      expect: { replyable: readonly string[] };
+    }>,
+  ) =>
+    new Set(value.expect.replyable).size === value.expect.replyable.length &&
+    value.expect.replyable.every((id: string) =>
+      value.input.targets.includes(id),
+    ),
+);
+export type ReplyabilityCase = typeof ReplyabilityCase.infer;
+
 export type EvalCase =
   | { task: "generate_suggestion"; lang: EvalLanguage; case: SuggestionCase }
-  | { task: "extract_window"; lang: EvalLanguage; case: ExtractCase };
+  | { task: "extract_window"; lang: EvalLanguage; case: ExtractCase }
+  | {
+      task: "classify_replyability";
+      lang: EvalLanguage;
+      case: ReplyabilityCase;
+    };
 
 type Parsed =
   | { kind: "ok"; cases: EvalCase[] }
@@ -113,6 +148,12 @@ function parseLine(
 ): EvalCase | string {
   if (task === "generate_suggestion") {
     const parsed = SuggestionCase(decoded);
+    return parsed instanceof type.errors
+      ? parsed.summary
+      : { task, lang, case: parsed };
+  }
+  if (task === "classify_replyability") {
+    const parsed = ReplyabilityCase(decoded);
     return parsed instanceof type.errors
       ? parsed.summary
       : { task, lang, case: parsed };

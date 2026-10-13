@@ -1,12 +1,13 @@
 import type { ExtractWindowInput } from "@server/common/memory/extract";
+import type { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
 import { syntheticVector } from "./embedder-fake";
 import { textOutput } from "./llm-fake";
 
 // A fake OpenAI endpoint on loopback for worker processes: embeddings get
-// synthetic vectors, extraction gets whatever the test's answer returns for
-// the window's input, and transcription and image text get the test's media
-// answer. Workers reach it through LLM_BASE_URL, as they would reach the
+// synthetic vectors, extraction and replyability get whatever the test's
+// answers return for the window's input, and transcription and image text get
+// the test's media answer. Workers reach it through LLM_BASE_URL, as they would reach the
 // provider; nothing here is a real model.
 
 const EmbeddingsRequest = type({
@@ -26,6 +27,10 @@ const ImageContent = type([{ image_url: /^data:image\/[a-z]+;base64,/ }]);
  * object, or a promise of it (a test can act while the call is open).
  */
 export type ExtractAnswer = (input: r<ExtractWindowInput>) => unknown;
+/** What the fake answers one replyability call with: the model's `{ targets }` object. */
+export type ReplyabilityAnswer = (
+  input: r<ClassifyReplyabilityInput>,
+) => unknown;
 /** The text a transcription or image call returns for the media's bytes. */
 type MediaAnswer = (bytes: r<Uint8Array>) => string;
 type Recorded =
@@ -34,10 +39,24 @@ type Recorded =
       task: "extract_window";
       input: ExtractWindowInput;
     }
+  | {
+      task: "classify_replyability";
+      input: ClassifyReplyabilityInput;
+    }
   | { task: "transcribe" | "describe_media"; bytes: number };
+type State = {
+  answer: ExtractAnswer;
+  replyability: ReplyabilityAnswer;
+  transcribe: MediaAnswer;
+  describe: MediaAnswer;
+};
 
 /** No memories for any window. */
 export const NO_MEMORIES: ExtractAnswer = () => ({ memories: [] });
+/** Every target answered, none replyable. */
+export const NONE_REPLYABLE: ReplyabilityAnswer = (input) => ({
+  targets: input.targets.map((id) => ({ id, replyable: false })),
+});
 
 function embeddings(body: r<typeof EmbeddingsRequest.infer>): Response {
   return Response.json({
@@ -74,10 +93,13 @@ async function transcription(request: Request, answer: MediaAnswer) {
   };
 }
 
-/** One structured call: extraction answers memories, describe_media the image's text. */
+/**
+ * One structured call: extraction answers memories, replyability its
+ * targets, describe_media the image's text.
+ */
 async function structured(
   body: r<typeof ResponsesRequest.infer>,
-  state: r<{ answer: ExtractAnswer; describe: MediaAnswer }>,
+  state: r<State>,
   calls: wr<Recorded[]>,
 ): Promise<Response> {
   const content = body.input[1]!.content;
@@ -86,6 +108,14 @@ async function structured(
     const bytes = Buffer.from(image.image_url.split(",")[1]!, "base64");
     calls.push({ task: "describe_media", bytes: bytes.byteLength });
     return Response.json(textOutput({ text: state.describe(bytes) }));
+  }
+  if (
+    body.text.format.name === "window_replyability_v1" &&
+    typeof content === "string"
+  ) {
+    const input = JSON.parse(content) as ClassifyReplyabilityInput;
+    calls.push({ task: "classify_replyability", input });
+    return Response.json(textOutput(state.replyability(input)));
   }
   if (
     body.text.format.name !== "window_memories_v1" ||
@@ -98,14 +128,14 @@ async function structured(
 }
 
 /** Starts the fake on 127.0.0.1; `answer` decides each extraction call's output. */
-export function startFakeLlm(answer: ExtractAnswer = NO_MEMORIES) {
+export function startFakeLlm(
+  answer: ExtractAnswer = NO_MEMORIES,
+  replyability: ReplyabilityAnswer = NONE_REPLYABLE,
+) {
   const calls: Recorded[] = [];
-  const state: {
-    answer: ExtractAnswer;
-    transcribe: MediaAnswer;
-    describe: MediaAnswer;
-  } = {
+  const state: State = {
     answer,
+    replyability,
     transcribe: () => "Synthetic transcript.",
     describe: () => "SYNTHETIC TEXT",
   };
@@ -137,6 +167,10 @@ export function startFakeLlm(answer: ExtractAnswer = NO_MEMORIES) {
     /** Changes how later extraction calls are answered. */
     answer(next: ExtractAnswer): void {
       state.answer = next;
+    },
+    /** Changes how later replyability calls are answered. */
+    answerReplyability(next: ReplyabilityAnswer): void {
+      state.replyability = next;
     },
     /** Changes the text later transcription and image calls return. */
     media(next: r<{ transcribe?: MediaAnswer; describe?: MediaAnswer }>): void {

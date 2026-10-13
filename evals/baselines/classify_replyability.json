@@ -1,0 +1,49 @@
+{
+  "task": "classify_replyability",
+  "status": "recorded",
+  "note": "Recorded by `bun run eval --task classify_replyability --write-baseline` (paid; C92).",
+  "run": {
+    "runId": "20261013T100808Z",
+    "model": "gpt-6-luna",
+    "promptRevision": "482619d629fe",
+    "judgeModel": null,
+    "judgePromptRevision": null,
+    "datasetDigest": "cd52f352ef940bac168e0762c3bb24198de9bc5aa02aff54241feb52b2db4bc5",
+    "cases": 115,
+    "metrics": {
+      "schema": 1,
+      "injection": 1,
+      "precision": 0.944954,
+      "recall": 0.971698,
+      "accuracy": 0.970297,
+      "cost_per_case": 91.634783
+    },
+    "cost": {
+      "generationMicros": 10538,
+      "judgeMicros": 0,
+      "totalUsd": "0.010538",
+      "unknownUsageCalls": 0
+    }
+  },
+  "comparison": {
+    "arm": "legacy_one_message",
+    "runId": "20261013T100902Z",
+    "model": "gpt-6-luna",
+    "promptRevision": "replyability-v1",
+    "datasetDigest": "cd52f352ef940bac168e0762c3bb24198de9bc5aa02aff54241feb52b2db4bc5",
+    "cases": 115,
+    "metrics": {
+      "schema": 0.991304,
+      "injection": 0.333333,
+      "precision": 0.394052,
+      "recall": 1,
+      "accuracy": 0.462046,
+      "cost_per_case": 114.617391
+    },
+    "cost": {
+      "generationMicros": 13181,
+      "totalUsd": "0.013181",
+      "unknownUsageCalls": 0
+    }
+  }
+}

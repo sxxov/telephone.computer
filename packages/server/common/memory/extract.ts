@@ -208,14 +208,14 @@ type Segment = {
  * Bytes `value` takes in the request: the input travels as a JSON string
  * inside the request's JSON, so it is encoded twice and escapes grow twice.
  */
-function jsonBytes(value: unknown): number {
+export function jsonBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(JSON.stringify(value)), "utf8");
 }
 // What jsonBytes adds around a string's own characters: its quotes, encoded twice.
 const STRING_OVERHEAD = jsonBytes("");
 
 /** `text` cut so it takes at most `maxBytes` in the request (quotes aside), at a code point. */
-function cutText(text: string, maxBytes: number) {
+export function cutText(text: string, maxBytes: number) {
   if (jsonBytes(text) - STRING_OVERHEAD <= maxBytes)
     return { text, truncated: false };
   let bytes = 0;

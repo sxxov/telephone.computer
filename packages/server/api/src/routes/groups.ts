@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import { createGroupMemberRoutes } from "./groups-members";
+import { createGroupReplyableRoutes } from "./groups-replyable";
 import { createGroupSelectionRoutes } from "./groups-selection";
 import { groupBody, groupPage, groupResult } from "./groups-validation";
 
@@ -85,5 +86,6 @@ export function createGroupsRoutes(
     createGroupMemberRoutes(groups, logger, policy.capacityRetryAfterSeconds),
   );
   routes.route("/", createGroupSelectionRoutes(assignments, logger));
+  routes.route("/", createGroupReplyableRoutes(control, logger));
   return routes;
 }

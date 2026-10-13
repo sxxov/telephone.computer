@@ -13,7 +13,7 @@ type Row = {
 };
 
 /** The group is active and entitled, and the actor is one of its members. */
-function scope(groupId: string, actor: string) {
+export function scope(groupId: string, actor: string) {
   return sql`SELECT groups.access_epoch FROM groups
     JOIN entitlements ON entitlements.group_id = groups.id
       AND entitlements.active = 1

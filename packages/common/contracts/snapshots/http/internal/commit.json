@@ -789,6 +789,53 @@
             "additionalProperties": false
           }
         ]
+      },
+      "replyabilityCounts": {
+        "type": "object",
+        "properties": {
+          "duplicateIds": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "flagged": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "foreignIds": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "targets": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "unanswered": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "withoutText": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "duplicateIds",
+          "flagged",
+          "foreignIds",
+          "targets",
+          "unanswered",
+          "withoutText"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
       }
     },
     "required": [
@@ -897,6 +944,54 @@
         ],
         "additionalProperties": false
       }
+    ]
+  },
+  "ReplyabilityCounts": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "duplicateIds": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "flagged": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "foreignIds": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "targets": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "unanswered": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "withoutText": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "duplicateIds",
+      "flagged",
+      "foreignIds",
+      "targets",
+      "unanswered",
+      "withoutText"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
     ]
   },
   "SourceChangeRejection": {

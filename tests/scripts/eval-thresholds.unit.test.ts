@@ -116,6 +116,7 @@ test("the committed thresholds and baselines parse, and each task's baseline rec
   for (const [task, cases] of [
     ["generate_suggestion", 99],
     ["extract_window", 108],
+    ["classify_replyability", 115],
   ] as const) {
     expect(Object.keys(thresholds.tasks[task]).length).toBeGreaterThan(0);
     const baseline = await loadBaseline(evalsDir, task);
@@ -127,7 +128,20 @@ test("the committed thresholds and baselines parse, and each task's baseline rec
       Object.keys(thresholds.tasks[task]).sort(),
     );
   }
-  expect(EVAL_TASKS).toEqual(["generate_suggestion", "extract_window"]);
+  expect(EVAL_TASKS).toEqual([
+    "generate_suggestion",
+    "extract_window",
+    "classify_replyability",
+  ]);
+  // The replyability baseline keeps the legacy one-message arm it replaced, on the same dataset.
+  const replyability = await loadBaseline(evalsDir, "classify_replyability");
+  if (replyability?.status !== "recorded")
+    throw new Error("the classify_replyability baseline is not recorded");
+  expect(replyability.comparison).toMatchObject({
+    arm: "legacy_one_message",
+    promptRevision: "replyability-v1",
+    datasetDigest: replyability.run.datasetDigest,
+  });
 });
 
 test("a recorded baseline keeps the run's revisions, metrics and cost", () => {
@@ -169,4 +183,52 @@ test("a recorded baseline keeps the run's revisions, metrics and cost", () => {
       totalUsd: "0.059000",
     },
   });
+});
+
+test("a legacy arm run is recorded beside the baseline, which keeps it only on the same dataset", () => {
+  const report = (legacy: boolean, digest: string) =>
+    ({
+      task: "classify_replyability",
+      runId: legacy ? "legacy-run" : "batched-run",
+      dryRun: false,
+      ...(legacy ? { legacy: true as const } : {}),
+      model: "gpt-6-luna",
+      promptRevision: legacy ? "replyability-v1" : "0123456789ab",
+      judge: null,
+      dataset: { digest, cases: { en: 1, zh: 1, ms: 1 } },
+      metrics: { precision: legacy ? 0.4 : 0.9 },
+      byLanguage: { en: {}, zh: {}, ms: {} },
+      cost: {
+        generationMicros: 300,
+        judgeMicros: 0,
+        totalMicros: 300,
+        unknownUsageCalls: 0,
+        requestBytes: 1,
+      },
+      calls: {},
+      cases: [{} as EvalReport["cases"][number]],
+    }) satisfies EvalReport;
+  const digest = "a".repeat(64);
+  expect(() => recordedBaseline(report(true, digest))).toThrow(
+    "needs a recorded baseline",
+  );
+  const baseline = recordedBaseline(report(false, digest));
+  const compared = recordedBaseline(report(true, digest), baseline);
+  expect(compared.run).toEqual(baseline.run);
+  expect(compared.comparison).toMatchObject({
+    arm: "legacy_one_message",
+    runId: "legacy-run",
+    promptRevision: "replyability-v1",
+    metrics: { precision: 0.4 },
+    cost: { totalUsd: "0.000300" },
+  });
+  // The CLI writes the merged file; the loader reads it back.
+  const written = JSON.stringify(compared, null, 2);
+  expect(Baseline(JSON.parse(written))).toEqual(compared);
+  expect(recordedBaseline(report(false, digest), compared).comparison).toEqual(
+    compared.comparison,
+  );
+  expect(
+    recordedBaseline(report(false, "b".repeat(64)), compared).comparison,
+  ).toBeUndefined();
 });

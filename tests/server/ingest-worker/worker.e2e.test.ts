@@ -60,8 +60,8 @@ test("a 1,000-message window streams, validates, extracts and commits, then the 
     const started = performance.now();
     const socket = await device(api, jobId, machine.port);
     await streamWindow(socket, window, events);
-    // Synthetic chatter yields no memories: the commit holds a receipt and ends the job.
-    for (const step of ["validate", "extract", "commit"])
+    // Synthetic chatter yields no memories and no replyable message: the commit holds a receipt and ends the job.
+    for (const step of ["validate", "extract", "replyability", "commit"])
       expect(await socket.next()).toEqual({
         kind: "progress",
         step,

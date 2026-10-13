@@ -119,7 +119,14 @@ test("a voice note's transcript and a photo's text reach memories citing their m
       }
       steps.push(frame.step);
     }
-    expect(steps).toEqual(["validate", "media", "extract", "embed", "commit"]);
+    expect(steps).toEqual([
+      "validate",
+      "media",
+      "extract",
+      "replyability",
+      "embed",
+      "commit",
+    ]);
     expect(await exitCode(api, machine.machineId)).toBe(0);
     const durationMs = Math.round(performance.now() - started);
 
@@ -147,6 +154,7 @@ test("a voice note's transcript and a photo's text reach memories citing their m
 
     // The model read the derived text quoted on its own message, and only those two calls saw media.
     expect(api.llm.calls.map((call) => call.task).sort()).toEqual([
+      "classify_replyability",
       "describe_media",
       "embed",
       "embed",
@@ -163,6 +171,15 @@ test("a voice note's transcript and a photo's text reach memories citing their m
       `menu\n[text in image] ${JSON.stringify(IMAGE_TEXT)}`,
       "ok",
     ]);
+    // Replyability classified the same messages, media text included (P2-06).
+    const classified = api.llm.calls.find(
+      (call) => call.task === "classify_replyability",
+    );
+    if (classified?.task !== "classify_replyability")
+      throw new Error("No replyability call");
+    expect(classified.input.messages.map((message) => message.text)).toEqual(
+      extraction.input.messages.map((message) => message.text),
+    );
 
     // Transcription is billed by the duration the worker read from the WAV: 40 s at 0.0045 USD a minute.
     const usage = await api.control.db

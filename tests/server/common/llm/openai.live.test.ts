@@ -68,12 +68,47 @@ describeLive("OpenAI gateway, one call per task", ["OPENAI_API_KEY"], () => {
       const result = await gateway().callStructured(
         "classify_replyability",
         {
-          target: "Can you join us tomorrow?",
-          precedingMessages: ["We are meeting at 6 pm.", "Yes, I can make it."],
+          participants: [
+            { id: "p1", name: "Aisha", self: false },
+            { id: "p2", name: "Me", self: true },
+          ],
+          messages: [
+            {
+              id: "s1",
+              sentAt: "2026-10-12T10:00:00.000Z",
+              sender: "p1",
+              text: "We are meeting at 6 pm.",
+            },
+            {
+              id: "s2",
+              sentAt: "2026-10-12T10:01:00.000Z",
+              sender: "p1",
+              text: "Can you join us tomorrow?",
+            },
+            {
+              id: "s3",
+              sentAt: "2026-10-12T10:02:00.000Z",
+              sender: "p2",
+              text: "Yes, I can make it.",
+            },
+            {
+              id: "s4",
+              sentAt: "2026-10-12T10:03:00.000Z",
+              sender: "p1",
+              text: "ok 👍",
+            },
+          ],
+          targets: ["s1", "s2", "s4"],
         },
         options("classify_replyability"),
       );
-      expect(result).toMatchObject({ kind: "ok", value: { replyable: true } });
+      if (result.kind !== "ok") throw new Error(result.kind);
+      // The question needs an answer and the thumbs-up does not; the notice may go either way.
+      const answers = new Map(
+        result.value.targets.map((item) => [item.id, item.replyable]),
+      );
+      expect([...answers.keys()].sort()).toEqual(["s1", "s2", "s4"]);
+      expect([answers.get("s2"), answers.get("s4")]).toEqual([true, false]);
     },
     TIMEOUT_MS,
   );

@@ -1,3 +1,4 @@
+import { STRUCTURED_TASKS } from "@server/common/llm/tasks";
 import { expect, test } from "bun:test";
 import {
   callOptions,
@@ -8,8 +9,20 @@ import {
   textOutput,
 } from "../../../support/llm-fake";
 
-const input = { target: "Can you join us tomorrow?", precedingMessages: [] };
-const ok = () => json(textOutput({ replyable: true }));
+const input = {
+  participants: [{ id: "p1", name: "", self: false }],
+  messages: [
+    {
+      id: "s1",
+      sentAt: "2026-10-12T08:00:00.000Z",
+      sender: "p1",
+      text: "Can you join us tomorrow?",
+    },
+  ],
+  targets: ["s1"],
+};
+const answer = { targets: [{ id: "s1", replyable: true }] };
+const ok = () => json(textOutput(answer));
 const classify = (
   gateway: r<ReturnType<typeof createLlmHarness>["gateway"]>,
   tenantId = "tenant-1",
@@ -24,7 +37,10 @@ async function reservedCost(): Promise<number> {
   const probe = createLlmHarness([ok]);
   await classify(probe.gateway);
   const body = await probe.requests[0]!.text();
-  return lunaReservedCost(Buffer.byteLength(body, "utf8"), 256);
+  return lunaReservedCost(
+    Buffer.byteLength(body, "utf8"),
+    STRUCTURED_TASKS.classify_replyability.maxOutputTokens,
+  );
 }
 
 test("429 and 5xx honour Retry-After in seconds, milliseconds and HTTP dates", async () => {
@@ -175,8 +191,7 @@ test("token buckets pace a tenant and leave other tenants alone", async () => {
 });
 
 test("an empty bucket waits for its refill, then returns rate_limited past the cap", async () => {
-  const unknownUsage = () =>
-    json({ ...textOutput({ replyable: true }), usage: undefined });
+  const unknownUsage = () => json({ ...textOutput(answer), usage: undefined });
   const reserved = await reservedCost();
   const harness = createLlmHarness([unknownUsage, ok], {
     buckets: { tenantPerMinute: reserved * 1.5, globalPerMinute: 1_000_000 },
@@ -206,8 +221,7 @@ test("an empty bucket waits for its refill, then returns rate_limited past the c
 });
 
 test("the global bucket paces every tenant", async () => {
-  const unknownUsage = () =>
-    json({ ...textOutput({ replyable: true }), usage: undefined });
+  const unknownUsage = () => json({ ...textOutput(answer), usage: undefined });
   const reserved = await reservedCost();
   const harness = createLlmHarness([unknownUsage, ok], {
     buckets: { tenantPerMinute: 1_000_000, globalPerMinute: reserved * 1.5 },

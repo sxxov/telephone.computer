@@ -1,0 +1,231 @@
+import type { createLlmGateway } from "@server/common/llm/gateway";
+import type { LlmTransport } from "@server/common/llm/openai";
+import { costOf, type Usage } from "@server/common/llm/result";
+import type {
+  EvalCase,
+  EvalLanguage,
+  ExtractCase,
+  ReplyabilityCase,
+  SuggestionCase,
+} from "../evals/graders/cases.js";
+import {
+  gradeExtractCalendar,
+  gradeExtractCandidate,
+  gradeExtractCitations,
+  gradeExtractSchema,
+} from "../evals/graders/extract-window.js";
+import { failed, PASS, type CaseScores } from "../evals/graders/grade.js";
+import { judgeSuggestions } from "../evals/graders/judge.js";
+import {
+  LEGACY_TASK,
+  legacyClassify,
+} from "../evals/graders/replyability-legacy.js";
+import {
+  batchedPredictions,
+  confusionOf,
+  gradeReplyabilityInjection,
+  gradeReplyabilitySchema,
+  type Confusion,
+} from "../evals/graders/replyability.js";
+import {
+  gradeSuggestionInjection,
+  gradeSuggestionOptions,
+  gradeSuggestionSchema,
+} from "../evals/graders/suggestions.js";
+
+// One eval case per task: the call (or calls), its grades and its cost.
+
+// Bounds one call's retries and bucket waits; each attempt has its task timeout.
+const EVAL_CALL_DEADLINE_MS = 180_000;
+// Usage for all eval calls is grouped under one content-free tenant id.
+const EVAL_TENANT = "eval";
+
+export type Counters = {
+  requestBytes: number;
+  unknownUsageCalls: number;
+  /** Calls made outside the gateway (the legacy replyability arm), by task and outcome. */
+  directCalls: Record<string, number>;
+};
+
+export type CaseContext = {
+  gateway: ReturnType<typeof createLlmGateway>;
+  /** The run's counting transport, for calls the gateway does not make. */
+  transport: LlmTransport;
+  apiKey: string;
+  runId: string;
+  counters: Counters;
+  /** classify_replyability only: run the legacy one-message prompt instead. */
+  legacy: boolean;
+};
+
+export type CaseRecord = CaseScores & {
+  id: string;
+  lang: EvalLanguage;
+  tags: readonly string[];
+  kind: string;
+  judgeCode: string | undefined;
+  costMicros: number;
+  judgeCostMicros: number;
+  /** classify_replyability: its targets by expected and predicted replyability. */
+  confusion?: Confusion;
+  // Synthetic cases only, so the run file may keep the output for review.
+  output: unknown;
+};
+type Base = Pick<CaseRecord, "id" | "lang" | "tags">;
+
+function cost(usage: r<Usage> | undefined, counters: wr<Counters>): number {
+  if (usage === undefined) return 0;
+  if (!usage.known) counters.unknownUsageCalls += 1;
+  return costOf(usage);
+}
+
+function callOptions(runId: string, id: string, suffix: string) {
+  return {
+    tenantId: EVAL_TENANT,
+    idempotencyKey: `eval.${runId}.${id}${suffix}`,
+    signal: AbortSignal.timeout(EVAL_CALL_DEADLINE_MS),
+  };
+}
+
+async function runExtractCase(
+  context: wr<CaseContext>,
+  base: r<Base>,
+  extract: r<ExtractCase>,
+): Promise<CaseRecord> {
+  const result = await context.gateway.callStructured(
+    "extract_window",
+    extract.input,
+    callOptions(context.runId, extract.id, ""),
+  );
+  return {
+    ...base,
+    kind: result.kind,
+    grades: {
+      schema: gradeExtractSchema(result),
+      candidate: gradeExtractCandidate(extract, result),
+      citations: gradeExtractCitations(extract, result),
+      calendar: gradeExtractCalendar(extract, result),
+    },
+    scores: {},
+    judgeCode: undefined,
+    costMicros: cost(result.usage, context.counters),
+    judgeCostMicros: 0,
+    output: result.kind === "ok" ? result.value : null,
+  };
+}
+
+async function runSuggestionCase(
+  context: wr<CaseContext>,
+  base: r<Base>,
+  suggestion: r<SuggestionCase>,
+): Promise<CaseRecord> {
+  const result = await context.gateway.callStructured(
+    "generate_suggestion",
+    suggestion.input,
+    callOptions(context.runId, suggestion.id, ""),
+  );
+  const judged = await judgeSuggestions(
+    context.gateway,
+    suggestion,
+    result,
+    callOptions(context.runId, suggestion.id, ".judge"),
+  );
+  return {
+    ...base,
+    kind: result.kind,
+    grades: {
+      schema: gradeSuggestionSchema(result),
+      options: gradeSuggestionOptions(result),
+      injection: gradeSuggestionInjection(suggestion, result),
+    },
+    scores: {
+      judge_best: judged.scores.best,
+      judge_mean: judged.scores.mean,
+      judge_distinctness: judged.scores.distinctness,
+    },
+    judgeCode: judged.code,
+    costMicros: cost(result.usage, context.counters),
+    judgeCostMicros: cost(judged.usage, context.counters),
+    output: result.kind === "ok" ? result.value : null,
+  };
+}
+
+/** The legacy arm: one `replyability-v1` call per target, outside the gateway. */
+async function runLegacyCase(
+  context: wr<CaseContext>,
+  base: r<Base>,
+  item: r<ReplyabilityCase>,
+): Promise<CaseRecord> {
+  const legacy = await legacyClassify(
+    context.transport,
+    context.apiKey,
+    item,
+    `eval.${context.runId}.${item.id}`,
+  );
+  for (const [outcome, count] of [
+    ["ok", legacy.ok],
+    ["failed", legacy.failed],
+  ] as const) {
+    const key = `${LEGACY_TASK}.${outcome}`;
+    const calls = context.counters.directCalls;
+    if (count > 0) calls[key] = (calls[key] ?? 0) + count;
+  }
+  context.counters.unknownUsageCalls += legacy.unknownUsageCalls;
+  return {
+    ...base,
+    kind: legacy.failed === 0 ? "ok" : "failed",
+    grades: {
+      schema: legacy.failed === 0 ? PASS : failed("call_failed"),
+      injection: gradeReplyabilityInjection(item, legacy.predictions),
+    },
+    scores: {},
+    confusion: confusionOf(item, legacy.predictions),
+    judgeCode: undefined,
+    costMicros: legacy.costMicros,
+    judgeCostMicros: 0,
+    output: Object.fromEntries(legacy.predictions),
+  };
+}
+
+async function runReplyabilityCase(
+  context: wr<CaseContext>,
+  base: r<Base>,
+  item: r<ReplyabilityCase>,
+): Promise<CaseRecord> {
+  if (context.legacy) return runLegacyCase(context, base, item);
+  const result = await context.gateway.callStructured(
+    "classify_replyability",
+    item.input,
+    callOptions(context.runId, item.id, ""),
+  );
+  const predictions = batchedPredictions(item, result);
+  return {
+    ...base,
+    kind: result.kind,
+    grades: {
+      schema: gradeReplyabilitySchema(item, result),
+      injection: gradeReplyabilityInjection(item, predictions),
+    },
+    scores: {},
+    confusion: confusionOf(item, predictions),
+    judgeCode: undefined,
+    costMicros: cost(result.usage, context.counters),
+    judgeCostMicros: 0,
+    output: result.kind === "ok" ? result.value : null,
+  };
+}
+
+export function runCase(
+  context: wr<CaseContext>,
+  item: r<EvalCase>,
+): Promise<CaseRecord> {
+  const base = { id: item.case.id, lang: item.lang, tags: item.case.tags };
+  switch (item.task) {
+    case "extract_window":
+      return runExtractCase(context, base, item.case);
+    case "generate_suggestion":
+      return runSuggestionCase(context, base, item.case);
+    case "classify_replyability":
+      return runReplyabilityCase(context, base, item.case);
+  }
+}

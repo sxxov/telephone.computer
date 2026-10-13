@@ -6,12 +6,14 @@ import {
   GROUP_PAGE_DEFAULT,
   GROUP_PAGE_MAX,
 } from "../limits";
+import { CanonicalUtcInstant } from "../memory";
 import { ChatKey } from "../primitives";
 import {
   MAX_OPAQUE_ID_LENGTH,
   OpaqueId,
   SafeNonnegativeRevision,
 } from "../source";
+import { HexSha256 } from "../upload";
 
 const PageLimit = type("string.numeric.parse").narrow(
   (value) => Number.isInteger(value) && value >= 1 && value <= GROUP_PAGE_MAX,
@@ -74,6 +76,35 @@ export const MembersPage = type({
   limit: PageLimit.default(String(GROUP_PAGE_DEFAULT)),
 });
 export type MembersPage = typeof MembersPage.infer;
+
+// The server writes `${accessEpoch}.${sentAt}.${targetKey}.${scope}`, where scope binds the
+// group, chat and range the cursor was issued for; clients pass it back unread (S12).
+const REPLYABLE_CURSOR =
+  /^(0|[1-9]\d{0,15})\.(0|[1-9]\d{0,15})\.([0-9a-f]{64})\.([0-9a-f]{16})$/;
+const ReplyableCursor = type("string").matching(REPLYABLE_CURSOR);
+const ParsedReplyableCursor = ReplyableCursor.pipe((text, context) => {
+  const [, epoch, sent, targetKey, scope] = REPLYABLE_CURSOR.exec(text)!;
+  const accessEpoch = Number(epoch);
+  const sentAt = Number(sent);
+  if (!Number.isSafeInteger(accessEpoch) || !Number.isSafeInteger(sentAt))
+    return context.error("a replyable cursor");
+  return { accessEpoch, sentAt, targetKey: targetKey!, scope: scope! };
+});
+
+/**
+ * A page of one chat's replyable targets sent in the half-open UTC range
+ * [from, to), oldest first (S01). The cursor binds the access epoch and the
+ * query it continues.
+ */
+export const ReplyablePage = type({
+  "+": "reject",
+  chatKey: ChatKey,
+  from: CanonicalUtcInstant,
+  to: CanonicalUtcInstant,
+  "cursor?": ParsedReplyableCursor,
+  limit: PageLimit.default(String(GROUP_PAGE_DEFAULT)),
+}).narrow((page) => page.from < page.to);
+export type ReplyablePage = typeof ReplyablePage.infer;
 
 export const CreateGroup = type({
   "+": "reject",
@@ -202,6 +233,32 @@ export const ListMembersResult = type({
   next: MemberCursor.or("null"),
 }).or({ "+": "reject", kind: "'not_authorized' | 'access_changed'" });
 export type ListMembersResult = typeof ListMembersResult.infer;
+
+/**
+ * One chat's replyable targets (S01, S02) and how far its windows have been
+ * processed (S11): a message sent at or before `processedThroughAt` that is
+ * not listed needs no reply; a later one may not be classified yet. The
+ * watermark is null before any window of the chat was processed.
+ */
+export const ListReplyableResult = type({
+  "+": "reject",
+  kind: "'replyable'",
+  accessEpoch: SafeNonnegativeRevision,
+  items: type({
+    "+": "reject",
+    targetKey: HexSha256,
+    sourceMessageId: OpaqueId,
+    sentAt: CanonicalUtcInstant,
+  })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: ReplyableCursor.or("null"),
+  watermark: type({
+    "+": "reject",
+    processedThroughAt: CanonicalUtcInstant,
+  }).or("null"),
+}).or({ "+": "reject", kind: "'not_authorized' | 'access_changed'" });
+export type ListReplyableResult = typeof ListReplyableResult.infer;
 
 export const InvalidGroupRequest = type({
   "+": "reject",

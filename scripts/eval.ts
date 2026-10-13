@@ -23,12 +23,14 @@ import {
 // Exit codes: 0 every threshold met, 1 a threshold missed, 2 a usage error.
 
 const USAGE =
-  "Usage: bun run eval --task <generate_suggestion|extract_window> [--prompt <revision>] [--model <id>] [--dry-run] [--write-baseline] [--runs-dir <dir>]";
+  "Usage: bun run eval --task <generate_suggestion|extract_window|classify_replyability> [--prompt <revision>] [--model <id>] [--legacy] [--dry-run] [--write-baseline] [--runs-dir <dir>]";
 const evalsDir = fileURLToPath(new URL("../evals/", import.meta.url));
 
 type Options = {
   task: EvalTask;
   dryRun: boolean;
+  /** classify_replyability only: the legacy one-message prompt, for the P2-06 comparison. */
+  legacy: boolean;
   writeBaseline: boolean;
   runsDir: string;
   apiKey: string;
@@ -47,6 +49,7 @@ function readArgs(argv: readonly string[]) {
         prompt: { type: "string" },
         model: { type: "string" },
         "dry-run": { type: "boolean", default: false },
+        legacy: { type: "boolean", default: false },
         "write-baseline": { type: "boolean", default: false },
         "runs-dir": { type: "string" },
       },
@@ -77,6 +80,14 @@ function options(argv: readonly string[], env: r<NodeJS.ProcessEnv>): Options {
   const task = EVAL_TASKS.find((id: EvalTask) => id === values.task);
   if (task === undefined) throw new UsageError(USAGE);
   checkPinned(task, values.prompt, values.model);
+  const legacy = values.legacy;
+  if (
+    legacy &&
+    (task !== "classify_replyability" || values.prompt !== undefined)
+  )
+    throw new UsageError(
+      "--legacy runs the legacy replyability-v1 prompt for --task classify_replyability, without --prompt",
+    );
   const dryRun = values["dry-run"];
   if (dryRun && values["write-baseline"])
     throw new UsageError("--write-baseline needs a paid run, not --dry-run");
@@ -86,6 +97,7 @@ function options(argv: readonly string[], env: r<NodeJS.ProcessEnv>): Options {
   return {
     task,
     dryRun,
+    legacy,
     writeBaseline: values["write-baseline"],
     runsDir: resolve(values["runs-dir"] ?? join(evalsDir, "runs")),
     apiKey,
@@ -110,7 +122,7 @@ function summary(
 ): string {
   const cases = report.dataset.cases;
   const out = [
-    `eval ${report.task} ${report.runId}${report.dryRun ? " (dry run: fake transport, no calls)" : ""}`,
+    `eval ${report.task} ${report.runId}${report.dryRun ? " (dry run: fake transport, no calls)" : ""}${report.legacy === true ? " (legacy one-message arm)" : ""}`,
     `model ${report.model}, prompt ${report.promptRevision}${report.judge === null ? "" : `, judge prompt ${report.judge.promptRevision}`}`,
     `dataset ${report.cases.length} cases (en ${cases.en}, zh ${cases.zh}, ms ${cases.ms}), digest ${report.dataset.digest.slice(0, 12)}`,
     `baseline ${baseline?.status ?? "none"}`,
@@ -146,12 +158,23 @@ async function main(argv: readonly string[]): Promise<number> {
     loadThresholds(evalsDir),
     loadBaseline(evalsDir, parsed.task),
   ]);
+  if (
+    parsed.writeBaseline &&
+    parsed.legacy &&
+    baseline?.status !== "recorded"
+  ) {
+    process.stderr.write(
+      "--legacy --write-baseline records a comparison beside a recorded baseline; record the baseline first\n",
+    );
+    return 2;
+  }
   const report = await runEval(
     {
       task: parsed.task,
       apiKey: parsed.apiKey,
       runId: runId(new Date()),
       dryRun: parsed.dryRun,
+      legacy: parsed.legacy,
       evalsDir,
     },
     parsed.dryRun ? dryRunTransport : openAiTransport,
@@ -163,8 +186,10 @@ async function main(argv: readonly string[]): Promise<number> {
   process.stdout.write(`run file ${runFile}\n`);
   if (parsed.writeBaseline) {
     const path = join(evalsDir, "baselines", `${parsed.task}.json`);
-    await writeJson(path, recordedBaseline(report));
-    process.stdout.write(`baseline written ${path}\n`);
+    await writeJson(path, recordedBaseline(report, baseline));
+    process.stdout.write(
+      `${report.legacy === true ? "legacy comparison" : "baseline"} written ${path}\n`,
+    );
   }
   return lines.every((line: r<GateLine>) => line.pass) ? 0 : 1;
 }

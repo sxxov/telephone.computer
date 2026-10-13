@@ -50,6 +50,16 @@ function extractionMetrics(
   };
 }
 
+/** What committed windows' replyability flagged, left unanswered and dropped (P2-06). */
+function replyabilityMetrics(
+  registry: r<ReturnType<typeof createRegistry>>,
+): InternalJobDeps["replyabilityMetrics"] {
+  return {
+    targets: registry.counter("replyability_targets_total", ["state"]),
+    rejectedIds: registry.counter("replyability_ids_rejected_total", ["code"]),
+  };
+}
+
 /** The group-search route's eligibility queries and limits (target §6.2). */
 function groupSearch(
   db: ControlDb,
@@ -151,6 +161,7 @@ export function createWorkerRoutes(
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
         extractionMetrics: extractionMetrics(worker.registry),
+        replyabilityMetrics: replyabilityMetrics(worker.registry),
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
         groupSearch: groupSearch(db, worker.requiredSchemaVersion),
         tickets,
