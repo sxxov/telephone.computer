@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-11 done — 2026-10-13
+
+- **Change:** `743e44c`: `attachment_begin`/binary chunks/`attachment_end` device frames after a window's events (and a worker `attachment_skipped`), bytes only in `SCRATCH_DIR` with size and SHA-256 checks, audio → `transcribe` (duration read from WAV/Ogg/MP4/MP3/WebM headers, ≤ 1 h; Ogg accepted) and images → `describe_media`, the derived text joined to its message's text as `[audio transcript] "…"`/`[text in image] "…"`; other types and failures are skipped and counted. Glossary rows: attachment, media text.
+- **Evidence (fake providers, no paid call):** a 40 s voice note's transcript appears in a memory citing that message, a skipped video is counted, scratch is empty after exit, transcription is priced from the measured 40 s; 71 ms for a 1.28 MB note. Gate (C116): static checks pass; 62 covering files one by one, 340 pass, 0 failing.
+- **Follow-ups:** `describe_media` asks only for printed text (scene descriptions need a prompt card with evals); a live check that the provider accepts `audio/ogg`; M3's device must follow the attachment protocol.
+
 ## P2-05 done — 2026-10-13
 
 - **Change:** `5fbd293`–`e59854c`: per window the worker embeds the text, asks `memory-context` (now with each memory's current calendar heads, C84), calls `extract_window` once (`window_memories_v1`, ≤ 32 memories per window, long windows split into segments), validates each memory (citations in the window and chat with a primary inside its time range; supersessions only from the given context; timed calendar entries cite their timezone source), drops and counts invalid ones (`memories_rejected_total{code}`, result summary), retries an unusable output once, and commits with vectors. Worker env `LLM_BASE_URL`/`LLM_API_KEY`, passed by the machine manager (C118). Glossary rows: segment, calendar head.
