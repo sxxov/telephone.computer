@@ -20,3 +20,5 @@ One row per paid run: live tests, evals and cost samples (C92). Append only.
 | 2026-10-13 | P2-05 | `bun run eval --task extract_window`, run `20261013T085456Z`, prompt `08c755088efb` (99 synthetic cases) | 99 | usage known for all calls | 0.010632 |
 | 2026-10-13 | P3-04 | `bun run eval --task extract_window --write-baseline`, run `20261013T094133Z`, prompt `d3037cfb13d0` (108 synthetic cases) | 108 | 875,962 request bytes; usage known for all calls | 0.012448 |
 | 2026-10-13 | P3-04 | `bun run eval --task generate_suggestion --write-baseline`, run `20261013T094310Z`, prompt `1b9209648dca` (99 cases, generation plus judge) | 198 | 846,630 request bytes; usage known for all calls | 0.022325 |
+| 2026-10-13 | P2-06 | `bun run eval --task classify_replyability --write-baseline`, run `20261013T095016Z`, batched prompt `482619d629fe` (106 synthetic windows) | 106 | usage known for all calls | 0.011608 |
+| 2026-10-13 | P2-06 | `bun run eval --task classify_replyability --legacy`, run `20261013T095122Z`, legacy `replyability-v1` one call per target (comparison) | 282 (2 failed) | usage known for all completed calls | 0.012618 |

@@ -1843,7 +1843,7 @@ Commit: `Search memories by text`
 
 Files: `packages/server/common/control-db/queries/suggestion-cache.ts`, `packages/server/common/suggest/{generate,target-key}.ts`, `packages/server/api/src/{routes/suggestions.ts,jobs/apply-outbox.ts}`, `packages/server/ingest-worker/src/pipeline/suggest.ts`.
 
-`suggest` and `refine` jobs carry `group_id` but no `tenant_id`, so P3-03's group search answers them 403: give them an actor (the requesting device's user) when they are enqueued.
+P2-06's watermark is time only, and live windows run before history, so a message older than the watermark may still be waiting in an unprocessed history window; `not_processed` must also cover messages inside a chat's active or queued history runs. `suggest` and `refine` jobs carry `group_id` but no `tenant_id`, so P3-03's group search answers them 403: give them an actor (the requesting device's user) when they are enqueued.
 
 Steps:
 
