@@ -109,6 +109,8 @@ Use these names in code. A new domain term needs a row here first.
 | checkpoint | a history job's durable record of its last committed window, in `jobs.progress` | continuation |
 | target | one replyable message, keyed by `digest(network, canonical chat, source message id)`; the unit of suggestion caching | slot, target ref |
 | source message event | one message, edit or delete as streamed from the device to a worker | observation |
+| attachment | the media bytes of one message part, streamed after its window's events as `attachment_begin`, binary chunks and `attachment_end`; a worker keeps it only in `SCRATCH_DIR`, counted in the window's buffer, or skips it whole | — |
+| media text | the text media normalization derives from an attachment (a transcript, or an image's text); extraction reads it quoted on its message; only the memories made from it are committed | — |
 | lease | a job's time-limited claim by one worker | reservation TTL |
 | fence | a per-(tenant, chat) generation number, bumped when a fencing job is claimed, that rejects stale commits | worker fence, claim fence, resource generation |
 | capability | an HMAC-signed, expiring token over (job id, machine id, expiry), minted at assignment into that machine's environment | ticket, grant, step authority |

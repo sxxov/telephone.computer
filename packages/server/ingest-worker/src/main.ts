@@ -1,8 +1,17 @@
+import { createLogger } from "@server/common/platform/logger";
 import { extractStep } from "./pipeline/extract";
+import { mediaStep } from "./pipeline/media";
 import { windowSteps } from "./pipeline";
 import { runWorkerProcess } from "./process";
 
-// A window's steps: validation, extraction, embedding the new memories, the commit.
+const logger = createLogger({ service: "ingest-worker" });
+
+// A window's steps: validation, media to text, extraction, embedding the new memories, the commit.
 await runWorkerProcess((admitted, api, llm) =>
-  windowSteps(admitted, api, [extractStep(llm, api)], llm),
+  windowSteps(
+    admitted,
+    api,
+    [mediaStep(llm, logger), extractStep(llm, api)],
+    llm,
+  ),
 );

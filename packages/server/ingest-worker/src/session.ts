@@ -4,8 +4,13 @@ import {
   MAX_CONTEXT_RESULT_BYTES,
 } from "@common/contracts/limits";
 import type { WindowDescriptor } from "@common/contracts/http/internal/jobs";
-import type { DeviceFrame, WorkerFrame } from "@common/contracts/ws/job-stream";
+import type {
+  AttachmentBegin,
+  DeviceFrame,
+  WorkerFrame,
+} from "@common/contracts/ws/job-stream";
 import type { createLogger } from "@server/common/platform/logger";
+import type { AttachmentPolicy } from "./attachments";
 import { createContextCalls } from "./context-calls";
 import { CONTEXT_CALLS_PER_JOB } from "./limits";
 import {
@@ -24,22 +29,26 @@ type Expected = {
   admission: ReturnType<typeof createWindowAdmission>;
   result: ReturnType<typeof Promise.withResolvers<Admitted>>;
   allowUnavailable: boolean;
+  /** Once the window is admitted or rejected, later frames change nothing. */
+  settled: boolean;
 };
 
 const invalidFrame: Rejection = { kind: "rejected", code: "invalid_frame" };
 
 /**
  * One job's device conversation. The job expects one window at a time (a
- * window job one, a history job each of its windows in turn): its frames go
- * through that window's admission, acks and context results come back, and
- * the admitted window (or the first rejection) resolves the expectation.
- * Context calls share one budget across the job's windows.
+ * window job one, a history job each of its windows in turn): its frames and
+ * its attachments' binary chunks go through that window's admission, acks
+ * and context results come back, and the admitted window (or the first
+ * rejection) resolves the expectation. Context calls share one budget
+ * across the job's windows.
  */
 class JobSession {
   readonly context;
   readonly #bufferBytes: number;
   readonly #send: (frame: r<WorkerFrame>) => void;
   readonly #logger: r<ReturnType<typeof createLogger>>;
+  readonly #attachments: r<AttachmentPolicy> | undefined;
   #expected: Expected | undefined;
   /** A bad frame that arrived when no window was expected; the next expectation fails with it. */
   #stray: Rejection | undefined;
@@ -48,10 +57,12 @@ class JobSession {
     bufferBytes: number,
     send: (frame: r<WorkerFrame>) => void,
     logger: r<ReturnType<typeof createLogger>>,
+    attachments: r<AttachmentPolicy> | undefined,
   ) {
     this.#bufferBytes = bufferBytes;
     this.#send = send;
     this.#logger = logger;
+    this.#attachments = attachments;
     this.context = createContextCalls(send, {
       callsPerJob: CONTEXT_CALLS_PER_JOB,
       callBytes: MAX_CONTEXT_CALL_BYTES,
@@ -68,9 +79,14 @@ class JobSession {
     this.#expected?.admission.clear();
     const result = Promise.withResolvers<Admitted>();
     this.#expected = {
-      admission: createWindowAdmission(window, this.#bufferBytes),
+      admission: createWindowAdmission(
+        window,
+        this.#bufferBytes,
+        this.#attachments,
+      ),
       result,
       allowUnavailable,
+      settled: this.#stray !== undefined,
     };
     if (this.#stray !== undefined) result.resolve(this.#stray);
     return result.promise;
@@ -82,11 +98,21 @@ class JobSession {
       if (result.kind === "rejected") this.#stray ??= result;
       return;
     }
+    // A frame after the window settled must not delete the attachments its pipeline reads.
+    if (expected.settled) return;
+    expected.settled = true;
     if (result.kind !== "admitted") expected.admission.clear();
     expected.result.resolve(result);
   }
 
   receive(message: string | r<Uint8Array>): void {
+    if (typeof message !== "string") {
+      // A binary frame is a chunk of the open attachment.
+      const result =
+        this.#expected?.admission.attachmentChunk(message) ?? invalidFrame;
+      if (result.kind === "rejected") this.#settle(result);
+      return;
+    }
     const decoded = decodeDeviceFrame(message);
     if (decoded.kind === "rejected") {
       this.#settle(decoded);
@@ -136,6 +162,24 @@ class JobSession {
           expected!.allowUnavailable ? { kind: "unavailable" } : invalidFrame,
         );
         return;
+      case "attachment_begin":
+        this.#attachmentBegin(expected!, frame);
+        return;
+      case "attachment_end": {
+        const result = expected!.admission.attachmentEnd();
+        if (result.kind === "rejected") this.#settle(result);
+        return;
+      }
+    }
+  }
+
+  /** Opens an attachment; the device hears at once when the worker will not use it. */
+  #attachmentBegin(expected: r<Expected>, frame: r<AttachmentBegin>): void {
+    const result = expected.admission.attachmentBegin(frame);
+    if (result.kind === "rejected") this.#settle(result);
+    else if (result.kind === "skipped") {
+      this.#logger.info("worker.attachment_skipped", { bytes: frame.bytes });
+      this.#send({ kind: "attachment_skipped", eventId: frame.eventId });
     }
   }
 
@@ -156,11 +200,13 @@ class JobSession {
   }
 }
 
+/** A job's session; `attachments` says where kept attachments go and which are kept. */
 export function createJobSession(
   bufferBytes: number,
   send: (frame: r<WorkerFrame>) => void,
   logger: r<ReturnType<typeof createLogger>>,
+  attachments?: r<AttachmentPolicy>,
 ) {
-  return new JobSession(bufferBytes, send, logger);
+  return new JobSession(bufferBytes, send, logger, attachments);
 }
 export type { JobSession };

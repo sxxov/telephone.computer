@@ -118,6 +118,26 @@ const WindowBegin = type({
 }).narrow((frame) => frame.throughSeq >= frame.fromSeq);
 export type WindowBegin = typeof WindowBegin.infer;
 
+/**
+ * Opens one message part's media: the window's message event that carries
+ * its `mediaHandle`, a media type without parameters, and the size and
+ * SHA-256 of its bytes. The bytes follow as binary frames of 1 to
+ * MAX_FRAME_BYTES each (never base64), then `attachment_end`. Attachments
+ * follow the window's last events frame, one at a time. The worker answers
+ * `attachment_skipped` when it will not use one (a type it has no model for,
+ * or too large for its type or for the window's buffer); the device may then
+ * stop sending that attachment's bytes and end it.
+ */
+const AttachmentBegin = type({
+  "+": "reject",
+  kind: "'attachment_begin'",
+  eventId: OpaqueId,
+  mime: type(/^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$/),
+  bytes: type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER),
+  digest: HexSha256,
+});
+export type AttachmentBegin = typeof AttachmentBegin.infer;
+
 /** Frames a device sends to its job's worker. */
 export const DeviceFrame = WindowBegin.or({
   "+": "reject",
@@ -127,6 +147,8 @@ export const DeviceFrame = WindowBegin.or({
     .atMostLength(MAX_FRAME_EVENTS),
 })
   .or({ "+": "reject", kind: "'window_end'" })
+  .or(AttachmentBegin)
+  .or({ "+": "reject", kind: "'attachment_end'" })
   // A history job's device answers `next_window` with this when it can no longer supply that window.
   .or({ "+": "reject", kind: "'window_unavailable'" })
   .or({
@@ -158,6 +180,7 @@ export type WorkerErrorCode = typeof WorkerErrorCode.infer;
  */
 export const WorkerFrame = type({ "+": "reject", kind: "'ready'" })
   .or({ "+": "reject", kind: "'ack'", throughSeq: Count })
+  .or({ "+": "reject", kind: "'attachment_skipped'", eventId: OpaqueId })
   .or({
     "+": "reject",
     kind: "'next_window'",

@@ -1,5 +1,6 @@
 import { errorFields } from "@server/common/platform/errors";
 import {
+  attachmentPolicy,
   failure,
   watchJob,
   wireDevice,
@@ -55,6 +56,7 @@ export async function runWindow(
     WINDOW_BUFFER_BYTES,
     (frame) => stream.send(frame),
     logger,
+    attachmentPolicy(options),
   );
   const admitted = session.expect(job.window, false);
   const device = wireDevice(

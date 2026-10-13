@@ -169,6 +169,10 @@ export function connectDevice(
     next,
     send: (frame: r<DeviceFrame> | string) =>
       socket.send(typeof frame === "string" ? frame : JSON.stringify(frame)),
+    /** One binary frame: a chunk of the open attachment. */
+    sendBytes: (bytes: r<Uint8Array>) =>
+      // The socket reads the chunk without writing it.
+      socket.send(bytes as wr.unsafe<typeof bytes>),
     close: () => socket.close(),
   };
 }

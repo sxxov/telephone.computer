@@ -3,11 +3,24 @@ import { AppError } from "@server/common/platform/errors";
 // Adapted from legacy/tests/integration/openai-vision-*.ts: describe_media sends one
 // image as a data URL to the Responses API.
 
-type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp";
+const IMAGE_MEDIA_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+] as const);
+type ImageMediaType = typeof IMAGE_MEDIA_TYPES extends Set<infer T> ? T : never;
 export type ImageInput = { mediaType: ImageMediaType; bytes: Uint8Array };
 
 // Base64 of a 12 MiB image stays under the 16 MiB window buffer (target §12).
-const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+export const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+
+/** Whether `describe_media` takes images of this media type. */
+export function isImageMediaType(
+  mediaType: string,
+): mediaType is ImageMediaType {
+  return (IMAGE_MEDIA_TYPES as ReadonlySet<string>).has(mediaType);
+}
 
 function startsWith(bytes: r<Uint8Array>, prefix: readonly number[], at = 0) {
   return prefix.every(
@@ -19,7 +32,8 @@ function ascii(text: string): number[] {
   return [...text].map((character: string) => character.charCodeAt(0));
 }
 
-function detected(bytes: r<Uint8Array>): ImageMediaType | undefined {
+/** The image type `bytes` start with, if any; media normalization checks an attachment with it first. */
+export function imageTypeOf(bytes: r<Uint8Array>): ImageMediaType | undefined {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
     return "image/png";
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "image/jpeg";
@@ -35,7 +49,7 @@ export function imageMessage(image: r<ImageInput>) {
   if (
     image.bytes.byteLength === 0 ||
     image.bytes.byteLength > IMAGE_MAX_BYTES ||
-    detected(image.bytes) !== image.mediaType
+    imageTypeOf(image.bytes) !== image.mediaType
   )
     throw new AppError("llm_invalid_image", {});
   // Reading the caller's bytes in place avoids copying an image of up to 12 MiB.

@@ -6,6 +6,7 @@ import type { ExtractionCounts } from "@common/contracts/memory";
 import { addRejections } from "@server/common/memory/extract-results";
 import { errorFields } from "@server/common/platform/errors";
 import {
+  attachmentPolicy,
   failure,
   watchJob,
   wireDevice,
@@ -204,6 +205,7 @@ export async function runHistory(
     WINDOW_BUFFER_BYTES,
     (frame) => stream.send(frame),
     logger,
+    attachmentPolicy(options),
   );
   const device = wireDevice(
     handlers,

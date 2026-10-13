@@ -138,7 +138,7 @@ export type WindowMessage = {
   senderId: string;
   /** The parts' text joined in stream order; empty for a message that is only media. */
   text: string;
-  /** Media parts whose content has no text yet (media normalization arrives in P2-11). */
+  /** Media parts that media normalization gave no text (skipped, not streamed, or unreadable). */
   mediaParts: number;
   replyToMessageId?: string;
 };

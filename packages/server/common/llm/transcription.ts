@@ -11,11 +11,13 @@ import { TRANSCRIBE_TASK } from "./tasks";
 // Adapted from legacy/tests/integration/openai-transcription-*.ts. gpt-transcribe takes
 // `languages[]` hints (not the older singular `language`) and returns detected codes.
 
+// Ogg carries the Opus voice notes of WhatsApp and Telegram; the transcription API lists it with the others.
 const AUDIO_FILES = {
   "audio/wav": "audio.wav",
   "audio/mpeg": "audio.mp3",
   "audio/mp4": "audio.m4a",
   "audio/webm": "audio.webm",
+  "audio/ogg": "audio.ogg",
 } as const;
 
 export type AudioInput = {
@@ -26,6 +28,13 @@ export type AudioInput = {
   languages?: readonly ("en" | "zh" | "ms")[];
 };
 export type Transcript = { text: string; languages: string[] };
+
+/** Whether `transcribe` takes audio of this media type. */
+export function isAudioMediaType(
+  mediaType: string,
+): mediaType is AudioInput["mediaType"] {
+  return Object.hasOwn(AUDIO_FILES, mediaType);
+}
 
 const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 const TranscriptBody = type({

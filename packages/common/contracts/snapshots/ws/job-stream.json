@@ -5,6 +5,42 @@
       {
         "type": "object",
         "properties": {
+          "bytes": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "eventId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "attachment_begin"
+          },
+          "mime": {
+            "type": "string",
+            "pattern": "^[a-z]{1,32}\\/[a-z0-9][a-z0-9.+-]{0,95}$"
+          }
+        },
+        "required": [
+          "bytes",
+          "digest",
+          "eventId",
+          "kind",
+          "mime"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
           "callId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$"
@@ -5322,6 +5358,18 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "attachment_end"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "events"
           },
           "sourceMessageEvents": {
@@ -7609,6 +7657,24 @@
           "draftRevision",
           "kind",
           "text"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "attachment_skipped"
+          }
+        },
+        "required": [
+          "eventId",
+          "kind"
         ],
         "additionalProperties": false
       },

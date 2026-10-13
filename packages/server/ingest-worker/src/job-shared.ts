@@ -7,8 +7,10 @@ import type {
 import { errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { ApiClient } from "./adapters/api-client";
+import type { AttachmentPolicy } from "./attachments";
 import type { WorkerEnv } from "./env";
 import type { ClaimedJob, Llm, StepFactory } from "./pipeline";
+import { attachmentMaxBytes } from "./pipeline/media";
 import type { JobSession } from "./session";
 import type { JobStream } from "./stream";
 
@@ -37,7 +39,7 @@ export type Outcome =
   | { kind: "lost" }
   | { kind: "yielded" };
 export type JobOptions = {
-  env: Pick<WorkerEnv, "JOB_ID" | "HOST" | "PORT">;
+  env: Pick<WorkerEnv, "JOB_ID" | "HOST" | "PORT" | "SCRATCH_DIR">;
   api: ApiClient;
   logger: ReturnType<typeof createLogger>;
   /** Aborted when the platform stops the worker (SIGTERM). */
@@ -55,6 +57,14 @@ export type Handlers = {
   onMessage?: (message: string | r<Uint8Array>) => void;
   onDisconnect?: () => void;
 };
+
+/** Kept attachments go only to the job's scratch directory, which every exit clears (C103). */
+export function attachmentPolicy(options: r<JobOptions>): AttachmentPolicy {
+  return {
+    scratchDir: options.env.SCRATCH_DIR,
+    maxBytes: attachmentMaxBytes,
+  };
+}
 
 export function failure(
   code: JobErrorCode,

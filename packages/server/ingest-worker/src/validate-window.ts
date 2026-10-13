@@ -9,12 +9,18 @@ import {
 import {
   DeviceFrame,
   WINDOW_DIGEST_DOMAIN,
+  type AttachmentBegin,
   type SourceMessageEvent,
   type WindowBegin,
 } from "@common/contracts/ws/job-stream";
 import { canonicalJson, digest } from "@server/common/platform/digest";
 import { ArkErrors } from "arktype";
 import { createHash, type Hash } from "node:crypto";
+import {
+  createAttachmentIntake,
+  type AttachmentPolicy,
+  type StoredAttachment,
+} from "./attachments";
 
 export type Rejection = {
   kind: "rejected";
@@ -23,7 +29,10 @@ export type Rejection = {
 export type AdmittedWindow = {
   readonly begin: r<WindowBegin>;
   readonly events: readonly r<SourceMessageEvent>[];
+  /** Events and kept attachments together; both count toward the window's buffer. */
   readonly bytes: number;
+  /** Kept attachments by their message event's id; absent when none was kept. */
+  readonly attachments?: ReadonlyMap<string, StoredAttachment>;
 };
 type Decoded = { kind: "frame"; frame: DeviceFrame; bytes: number };
 
@@ -83,6 +92,7 @@ function eventChats(event: r<SourceMessageEvent>): r<CanonicalChatRef>[] {
  * checks): the descriptor the job was enqueued with, one chat, strictly
  * increasing sequences within the window, no duplicate event or part
  * revision, a bounded buffer, and the count and digest the device declared.
+ * After the last events frame come the attachments of its media events.
  */
 class WindowAdmission {
   readonly #expected: r<WindowDescriptor>;
@@ -90,6 +100,9 @@ class WindowAdmission {
   readonly #eventIds = new Set<string>();
   readonly #partRevisions = new Set<string>();
   readonly #chats = new Map<string, boolean>();
+  /** Message events that carry media, by event id: the events an attachment may name. */
+  readonly #mediaEvents = new Set<string>();
+  readonly #attachments;
   #events: r<SourceMessageEvent>[] = [];
   #begin: r<WindowBegin> | undefined;
   #hash: Hash | undefined;
@@ -97,9 +110,14 @@ class WindowAdmission {
   #last = 0;
   #ended = false;
 
-  constructor(expected: r<WindowDescriptor>, bufferBytes: number) {
+  constructor(
+    expected: r<WindowDescriptor>,
+    bufferBytes: number,
+    attachments: r<AttachmentPolicy> | undefined,
+  ) {
     this.#expected = expected;
     this.#bufferBytes = bufferBytes;
+    this.#attachments = createAttachmentIntake(attachments);
   }
 
   begin(frame: r<WindowBegin>): { kind: "ok" } | Rejection {
@@ -155,6 +173,8 @@ class WindowAdmission {
       return false;
     this.#eventIds.add(eventId);
     this.#partRevisions.add(partRevision);
+    if (event.kind === "message" && event.mediaHandle !== undefined)
+      this.#mediaEvents.add(event.eventId);
     this.#last = event.sequence;
     this.#hash!.update(
       `${this.#events.length === 0 ? "" : ","}${canonicalJson(event)}`,
@@ -184,33 +204,77 @@ class WindowAdmission {
     return same;
   }
 
+  /**
+   * Opens an attachment of one of the window's media events, once all its
+   * events arrived. It is kept only when its type is usable and it fits what
+   * is left of the buffer; otherwise it is skipped whole.
+   */
+  attachmentBegin(
+    frame: r<AttachmentBegin>,
+  ): { kind: "kept" | "skipped" } | Rejection {
+    const begin = this.#begin;
+    if (
+      begin === undefined ||
+      this.#ended ||
+      this.#events.length !== begin.messageCount
+    )
+      return invalidFrame;
+    if (!this.#mediaEvents.has(frame.eventId)) return invalidWindow;
+    const opened = this.#attachments.begin(
+      frame,
+      this.#bufferBytes - this.#bytes,
+    );
+    if (opened.kind === "kept") this.#bytes += frame.bytes;
+    return opened;
+  }
+
+  /** One binary frame of the open attachment. */
+  attachmentChunk(bytes: r<Uint8Array>): { kind: "ok" } | Rejection {
+    return this.#ended ? invalidFrame : this.#attachments.chunk(bytes);
+  }
+
+  attachmentEnd(): { kind: "ok" } | Rejection {
+    return this.#ended ? invalidFrame : this.#attachments.end();
+  }
+
   /** Ends the window: every declared event arrived and the digest matches. */
   end(): { kind: "admitted"; window: AdmittedWindow } | Rejection {
     const begin = this.#begin;
-    if (begin === undefined || this.#ended) return invalidFrame;
+    if (begin === undefined || this.#ended || this.#attachments.open)
+      return invalidFrame;
     this.#ended = true;
     const digested = this.#hash!.update("]").digest("hex");
     if (this.#events.length !== begin.messageCount || digested !== begin.digest)
       return invalidWindow;
+    const attachments = this.#attachments.stored();
     return {
       kind: "admitted",
-      window: { begin, events: this.#events, bytes: this.#bytes },
+      window: {
+        begin,
+        events: this.#events,
+        bytes: this.#bytes,
+        ...(attachments.size === 0 ? {} : { attachments }),
+      },
     };
   }
 
-  /** Drops the buffered content; the admission accepts nothing afterwards. */
+  /** Drops the buffered content and deletes its attachments; the admission accepts nothing afterwards. */
   clear(): void {
     this.#ended = true;
     this.#events = [];
     this.#eventIds.clear();
     this.#partRevisions.clear();
     this.#chats.clear();
+    this.#mediaEvents.clear();
+    this.#attachments.clear();
   }
 }
 
+/** One window's admission; without `attachments` every attachment is skipped. */
 export function createWindowAdmission(
   expected: r<WindowDescriptor>,
   bufferBytes: number,
+  attachments?: r<AttachmentPolicy>,
 ) {
-  return new WindowAdmission(expected, bufferBytes);
+  return new WindowAdmission(expected, bufferBytes, attachments);
 }

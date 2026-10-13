@@ -203,8 +203,8 @@ export type RejectedMemories = typeof RejectedMemories.infer;
 
 /**
  * Content-free counts of what one window's extraction left out: media parts
- * it had no text for (until media normalization), message texts it cut to
- * the evidence bound, and the memories it dropped.
+ * media normalization gave no text, message texts it cut to the evidence
+ * bound, and the memories it dropped.
  */
 export const ExtractionCounts = type({
   "+": "reject",

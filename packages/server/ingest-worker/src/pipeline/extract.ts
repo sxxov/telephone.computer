@@ -194,7 +194,7 @@ export function extractStep(llm: Llm, api: r<ApiClient>): PipelineStep {
         signal,
         usage: [],
       };
-      const window = extractionWindow(state.window);
+      const window = extractionWindow(state.window, state.mediaText);
       const prior = window.messages.some((item) => item.text.trim() !== "")
         ? await priorMemories(run, api, window)
         : { kind: "found" as const, memories: [] };

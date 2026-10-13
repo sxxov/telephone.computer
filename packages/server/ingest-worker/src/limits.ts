@@ -29,3 +29,11 @@ export const EXTRACT_SEGMENT_BYTES = 256 * 1024;
 export const EXTRACT_CONTEXT_BYTES = 192 * 1024;
 // Request bytes of one message's text: the legacy extraction source bound. Longer text is cut and marked truncated.
 export const EXTRACT_MESSAGE_TEXT_BYTES = 64 * 1024;
+
+// Media normalization (P2-11): a window's attachments become text before extraction.
+// Model calls one window makes for its attachments at once: a voice-heavy window finishes in a few
+// transcription round trips while the tenant's rate bucket still paces the calls.
+export const MEDIA_CONCURRENCY = 4;
+// The longest audio the worker transcribes: about an hour of speech fills transcribe's text bound, and one
+// call's reserved cost (60 minutes) stays well inside the tenant's per-minute bucket. Longer audio is skipped.
+export const MEDIA_AUDIO_MAX_SECONDS = 3600;

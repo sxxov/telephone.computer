@@ -9,25 +9,46 @@ import type {
 } from "@server/common/memory/extract";
 import type { Llm } from "../pipeline";
 import type { AdmittedWindow } from "../validate-window";
+import type { MediaText } from "./media";
 
 type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
 type Folding = WindowMessage & { texts: string[] };
 
+// How derived media text reads inside its message: labelled by origin and quoted as a JSON string, so it
+// stays data the model reads about the message, never text the sender typed or an instruction.
+const MEDIA_LABELS = { audio: "audio transcript", image: "text in image" };
+
+/** A part's text, then its media's derived text quoted; media without text counts as one media part. */
+function partTexts(
+  part: r<MessageEvent>,
+  mediaText: ReadonlyMap<string, r<MediaText>> | undefined,
+) {
+  if (part.mediaHandle === undefined) return { texts: [part.text], media: 0 };
+  const derived = mediaText?.get(part.eventId);
+  if (derived === undefined) return { texts: [part.text], media: 1 };
+  const quoted = `[${MEDIA_LABELS[derived.kind]}] ${JSON.stringify(derived.text)}`;
+  return { texts: [part.text, quoted], media: 0 };
+}
+
 /**
  * The window's messages as extraction reads them: one per source message,
- * its parts' text joined in stream order, sent at its first part's time
- * (as the commit lists its sources), with media parts counted. Edits and
- * deletes are source changes (P2-07), not evidence.
+ * its parts' text joined in stream order with each part's media text after
+ * it, sent at its first part's time (as the commit lists its sources), with
+ * media parts that have no text counted. Edits and deletes are source
+ * changes (P2-07), not evidence.
  */
-export function extractionWindow(window: r<AdmittedWindow>): ExtractionWindow {
+export function extractionWindow(
+  window: r<AdmittedWindow>,
+  mediaText?: ReadonlyMap<string, r<MediaText>>,
+): ExtractionWindow {
   const messages = new Map<string, Folding>();
   for (const event of window.events) {
     if (event.kind !== "message") continue;
     const part: r<MessageEvent> = event;
-    const media = part.mediaHandle === undefined ? 0 : 1;
+    const { texts, media } = partTexts(part, mediaText);
     const known = messages.get(part.source.messageId);
     if (known !== undefined) {
-      known.texts.push(part.text);
+      known.texts.push(...texts);
       known.mediaParts += media;
       continue;
     }
@@ -37,7 +58,7 @@ export function extractionWindow(window: r<AdmittedWindow>): ExtractionWindow {
       sentAt: new Date(part.sourceTimestamp).toISOString(),
       senderId: part.senderId,
       text: "",
-      texts: [part.text],
+      texts,
       mediaParts: media,
       ...(part.replyTo === undefined
         ? {}

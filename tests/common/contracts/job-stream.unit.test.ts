@@ -149,6 +149,32 @@ describe("device frames", () => {
     rejects(DeviceFrame, { kind: "events", sourceMessageEvents: [] });
   });
 
+  test("attachment frames name an event, a bare media type, a positive size and a SHA-256; binary chunks carry the bytes", () => {
+    const attachment = {
+      kind: "attachment_begin",
+      eventId: "event-2",
+      mime: "audio/ogg",
+      bytes: 1024,
+      digest: "a".repeat(64),
+    };
+    accepts(DeviceFrame, attachment);
+    accepts(DeviceFrame, { ...attachment, mime: "image/svg+xml" });
+    for (const invalid of [
+      { mime: "audio/ogg; codecs=opus" },
+      { mime: "Audio/OGG" },
+      { mime: "audio" },
+      { bytes: 0 },
+      { bytes: 1.5 },
+      { digest: "A".repeat(64) },
+      { eventId: "" },
+      // No base64 bytes in JSON.
+      { data: "AAAA" },
+    ])
+      rejects(DeviceFrame, { ...attachment, ...invalid });
+    accepts(DeviceFrame, { kind: "attachment_end" });
+    rejects(DeviceFrame, { kind: "attachment_end", eventId: "event-2" });
+  });
+
   test("window_end, context_result and draft frames are closed", () => {
     accepts(DeviceFrame, { kind: "window_end" });
     rejects(DeviceFrame, { kind: "window_end", count: 1 });
@@ -182,6 +208,7 @@ describe("worker frames", () => {
     for (const frame of [
       { kind: "ready" },
       { kind: "ack", throughSeq: 100 },
+      { kind: "attachment_skipped", eventId: "event-4" },
       { kind: "progress", step: "validate", count: 1000 },
       { kind: "done", summary: { processedCount: 1000 } },
       { kind: "refined", draftRevision: 3, text: "revised" },

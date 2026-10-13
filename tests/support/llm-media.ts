@@ -70,6 +70,30 @@ export function pngWithText(text: string): Uint8Array {
   ]);
 }
 
+/** A 440 Hz tone of `seconds` as 16 kHz mono PCM16 WAV: synthetic audio with a known duration. */
+export function toneWav(seconds: number): Uint8Array {
+  const samples = Math.round(seconds * 16_000);
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0, "ascii");
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8, "ascii");
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16_000, 24);
+  wav.writeUInt32LE(32_000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36, "ascii");
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let index = 0; index < samples; index++)
+    wav.writeInt16LE(
+      Math.round(8000 * Math.sin((2 * Math.PI * 440 * index) / 16_000)),
+      44 + index * 2,
+    );
+  return wav;
+}
+
 // Speech from the macOS `say` command as 16 kHz mono PCM16 WAV.
 export async function spokenWav(
   text: string,

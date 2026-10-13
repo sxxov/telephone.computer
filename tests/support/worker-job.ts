@@ -1,7 +1,8 @@
-import { MAX_FRAME_EVENTS } from "@common/contracts/limits";
+import { MAX_FRAME_BYTES, MAX_FRAME_EVENTS } from "@common/contracts/limits";
 import type { SourceMessageEvent } from "@common/contracts/ws/job-stream";
 import type { ControlDb } from "@server/common/control-db/client";
 import { expect } from "bun:test";
+import { createHash } from "node:crypto";
 import { holdUploadLock } from "./window-streams";
 import type { WorkerApi } from "./worker-api";
 import {
@@ -167,4 +168,29 @@ export async function streamWindow(
     });
   }
   socket.send({ kind: "window_end" });
+}
+
+/**
+ * Streams one attachment after the window's events: begin with its size and
+ * digest, its bytes in binary chunks of at most MAX_FRAME_BYTES, then end.
+ * A device told `attachment_skipped` would stop early; this one sends it all.
+ */
+export function streamAttachment(
+  socket: r<Awaited<ReturnType<typeof connectToJob>>>,
+  attachment: r<{ eventId: string; mime: string; bytes: Uint8Array }>,
+): void {
+  const { bytes } = attachment;
+  socket.send({
+    kind: "attachment_begin",
+    eventId: attachment.eventId,
+    mime: attachment.mime,
+    bytes: bytes.byteLength,
+    // Hashing only reads the bytes.
+    digest: createHash("sha256")
+      .update(bytes as wr.unsafe<typeof bytes>)
+      .digest("hex"),
+  });
+  for (let offset = 0; offset < bytes.byteLength; offset += MAX_FRAME_BYTES)
+    socket.sendBytes(bytes.subarray(offset, offset + MAX_FRAME_BYTES));
+  socket.send({ kind: "attachment_end" });
 }

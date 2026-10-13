@@ -14,6 +14,7 @@ import {
   type WindowResults,
 } from "./pipeline/commit";
 import { embedStep } from "./pipeline/embed";
+import type { MediaText } from "./pipeline/media";
 import type { Admitted } from "./session";
 import type { AdmittedWindow, Rejection } from "./validate-window";
 
@@ -29,9 +30,14 @@ export type WindowState = {
   readonly ref: WindowDescriptor;
   /** A history job's checkpoint once this window is committed; the commit carries it. */
   readonly progress?: HistoryProgress;
-  /** The attempt's usage so far; the commit sends running totals and stores them back here. */
+  /**
+   * The attempt's usage so far; the media step adds its calls here, and the
+   * commit sends running totals and stores them back here.
+   */
   usage: readonly UsageTotal[];
   window: AdmittedWindow | undefined;
+  /** Text the media step derived from the window's attachments, by message event id. */
+  mediaText?: ReadonlyMap<string, MediaText>;
   /** Derived results for the commit, set by the steps that produce them. */
   results: WindowResults | undefined;
   /** Set once the API committed (or had already committed) the results. */
@@ -86,7 +92,8 @@ function validateStep(admitted: Promise<Admitted>): PipelineStep {
 
 /**
  * The ordered steps of one window: validation, the steps that produce
- * results (extraction, P2-05; replyability arrives in P2-06), embedding
+ * results (media normalization, P2-11; extraction, P2-05; replyability
+ * arrives in P2-06), embedding
  * the new memories, then the commit. A pipeline that produced no results has
  * nothing to commit; a window job is then completed instead, and a history
  * job checkpoints past it.
