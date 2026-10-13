@@ -56,15 +56,15 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
-| P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | doing |         |
+| P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | done | 2cad98c |
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | todo    |         |
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | todo    |         |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
-| P2-08  | History import scheduling                                    | P2-04                             | orch       | todo    |         |
+| P2-08  | History import scheduling                                    | P2-04                             | orch       | doing |         |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
-| P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | todo    |         |
+| P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | doing |         |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | todo    |         |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | todo    |         |
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | todo    |         |

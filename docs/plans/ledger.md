@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-04 done — 2026-10-13
+
+- **Change:** `2cad98c`: the claim bumps the chat's fence (503 when the tenant is unusable); `POST /internal/v2/jobs/{id}/commit` (4 MiB) applies the pure `memory/commit-plan.ts` batch (guard, receipt, sources, memories, citations, calendar, outbox, guard delete), then the control batch (replyable targets, watermark, usage upserted with max per (job, attempt, task), suggestion cache, complete/checkpoint, `apply_outbox`). A minimal correct `apply_outbox` handler ships; P3-06 adds the reaper re-enqueue.
+- **Evidence:** db: stale fence rolls back whole; replay with any digest → `already_committed`, no tenant row changed; "tenant applied, control missing" repaired. e2e: 100 windows, 5 tenants, seeded kills, 12/12 runs (16.5–27.5 s). Scenario: 2,000 windows, 20 tenants, 12 API and 335 worker kills, 381.7 s: one receipt per window, every job succeeded, 4,000 replyable targets.
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 97 covering files one by one on the rebased tree: 623 pass, 0 failing.
+- **Decisions:** fencing jobs end through `commit` when they produced results, `complete` otherwise; a replay keeps the idempotent control effects (target §5.4 updated); source row id = digest(chat, message id, revision), `sender_ref` a digest; fence aborts recognised by the RAISE message. Worker boot costs about 0.4 s CPU building contract schemas (for P2-09).
+
 ## M2b merged, simulator scroll check pending — 2026-10-13
 
 - **Change:** `b705c10` (with `0cc3b52`'s rebased parent): chat list and timeline from M1's `listChats`/`readTimeline` through TanStack infinite queries and FlashList 2.0.2 (no `inverted`; oldest first with `startRenderingFromBottom` and `onStartReached`), change events invalidating `(network, connectionId, generation, chatKey)` keys, sampling code and UI deleted (`recent-chats.ts`, `reply-groups.ts`, `MessengerHome.tsx` 2,247 → 1,789 lines).
