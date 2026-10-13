@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-13 done, with a card deviation — 2026-10-13
+
+- **Change:** `5587a37`: an edit report (now carrying `revisionOrder`) makes the revision current and invalidates every memory citing an older revision (`source_edited`, outbox rows, `apply_outbox`) inside the report request, funded or not; it answers `recorded` when nothing funds re-extraction, and the funded `source_change` job regenerates afterwards. Older edits are refused as `stale_revision` at report and at commit, and queued older edit jobs are cancelled at enqueue. Tenant migration 0003 adds `revision_order` and a stricter citation trigger. Glossary row: revision order.
+- **Deviation (accepted):** no new control kind: the control DB's `jobs.kind` CHECK lists every kind, so a new one means rebuilding `jobs` (and the `stream_tickets` foreign key). The in-request write is durable and idempotent (receipt), a tenant failure answers 503 for the device to retry, and the device gets the job id only after invalidation, which meets M11.
+- **Gate (C116):** source-edits db 5/0 (unfunded invalidation, invalidate-then-regenerate, stale ordering, cancellation and replay, deleted parent); on the rebased tree, static checks pass and 74 covering files one by one pass 421, 0 failing.
+
 ## P2-06 done — 2026-10-13
 
 - **Change:** `b471846`: one `classify_replyability` call per window (split at 100 targets or 96 KiB with 8 messages of overlap) over the window read through `currentMessages` and media text, answering by short refs mapped back to message ids; foreign, repeated and missing ids dropped and counted; the commit writes insert-only flags and the time watermark. `GET /v2/groups/{groupId}/replyable` pages a chat's targets in a half-open range with the watermark (control migration 0009 index); the app's reserved suggestion slot now reads it.
