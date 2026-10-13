@@ -13,7 +13,7 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 | API (`packages/server/api`, Bun, stateless, ≥2 replicas) | Fly app | nothing in memory | raw message content |
 | Control DB (`packages/server/common/control-db`, Turso; C101) | Turso, libSQL engine (MVCC no-go, C115) | identity, devices, groups, memberships, assignments, entitlements, jobs, upload locks, worker machines, suggestion cache, usage ledger | raw messages, memories |
 | Tenant DB (`packages/server/common/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
-| Ingest worker (`packages/server/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability; anything after exit |
+| Ingest worker (`packages/server/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability and the restricted LLM provider key the machine manager injects (C118); anything after exit |
 | LLM gateway (`packages/server/common/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
 | Notification relay (`packages/server/notification-relay`, later) | Fly app | push registrations | message content |
 

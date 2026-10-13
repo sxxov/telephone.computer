@@ -1,5 +1,10 @@
 # Planning ledger
 
+## Worker LLM credential decided (C118) — 2026-10-13
+
+- **Owner:** option A. The machine manager injects a restricted OpenAI project key (model allowlist, budget cap) into each worker machine's environment beside its capability; target §1 is amended and the Blockers line removed. Workers read `LLM_BASE_URL`/`LLM_API_KEY`, so a later egress proxy (option B) changes configuration only.
+- **Interruption:** P2-05 and P3-03 stopped at an API session limit and were resumed with their worktrees intact.
+
 ## M1b done — 2026-10-13
 
 - **Change:** `75dbc2c`: upgrade 018 adds a contentless FTS5 index (`unicode61 remove_diacritics 2`, Chinese runs written as characters and overlapping pairs, C105) kept in step by `SaveInbound`/`SaveRemoval` and backfilled 100 rows at a time; `searchMessages` on the generated bridge (newest observation first, cursor paging, `indexing` flag); a search screen and route; `-tags sqlite_fts5` in `build-mobile.sh`, `test:go` and the legacy Go build. `tests/fixtures/search-tokenization.json` (15 index, 17 query, 18 search vectors) is the shared rule P3-05b reuses. Glossary row: search index.
