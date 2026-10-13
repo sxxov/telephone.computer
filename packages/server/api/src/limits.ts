@@ -197,3 +197,18 @@ export const APPLY_OUTBOX_PRIORITY = 0;
 // embed_backfill embeds this many memories per claim: one gateway call (at most 128 inputs) and one tenant
 // batch of about 200 KiB of vectors at 512 dims, so a claim ends in seconds and the job yields to other work.
 export const EMBED_BACKFILL_PAGE_SIZE = 100;
+
+// Prior memories one extraction call compares a window against (target §4.1 step 6). At most 8 KiB each, 20 add
+// at most 160 KiB to extract_window's 512 KiB request, beside the window's evidence.
+export const MEMORY_CONTEXT_K = 20;
+// Rank every active memory of the searched chats exactly up to this many: 10,000 512-dim vectors take about
+// 25 ms on a local file (P3-02). The index's neighbours come from the whole tenant, so filtering them to a
+// chat that holds a small share of it leaves few candidates; an exact ranking of the chat misses nothing.
+const EXACT_SEARCH_MAX_ROWS = 10_000;
+// Above it, rank 8 × k index neighbours. vector_top_k returns at most about 200 rows (its search list), so
+// 8 × MEMORY_CONTEXT_K = 160 still stays inside what the index returns.
+const OWNER_SEARCH_OVERFETCH = 8;
+export const OWNER_SEARCH_POLICY = {
+  exactMaxRows: EXACT_SEARCH_MAX_ROWS,
+  overfetch: OWNER_SEARCH_OVERFETCH,
+};

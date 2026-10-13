@@ -343,6 +343,8 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       control: fixture.control,
       tenantId: context.users[0]!.userId,
       machinesRoot: join(root, "machines"),
+      /** The owners' file tenant DBs, which the API's tenant pool opens. */
+      tenantsRoot: join(root, "tenants"),
       jobs,
       ca,
       until: waiter(api.changed),

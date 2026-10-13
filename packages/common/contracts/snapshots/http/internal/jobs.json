@@ -581,6 +581,18 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "not_authorized"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "unauthorized"
           }
         },

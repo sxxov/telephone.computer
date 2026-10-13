@@ -3,9 +3,11 @@ import {
   type InternalJobRefusal,
 } from "@common/contracts/http/internal/jobs";
 import type { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
+import type { createMachineQueries } from "@server/common/control-db/queries/machines";
 import type { createStreamTicketQueries } from "@server/common/control-db/queries/stream-tickets";
 import type { createCapability } from "@server/common/jobs/capability";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { OwnerSearchPolicy } from "@server/common/memory/search-owner";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
 import { ArkErrors, type Type } from "arktype";
@@ -38,6 +40,8 @@ export type InternalJobDeps = {
   applyOutboxPriority: number;
   /** The embedding model and width commits must carry vectors for. */
   embedding: { model: string; dims: number };
+  /** Memory context: how many memories a call returns and how the owner search ranks them. */
+  memoryContext: { k: number; search: OwnerSearchPolicy };
   tickets: ReturnType<typeof createStreamTicketQueries>;
   /** History runs' windows: a history job's claim names them, its commits and checkpoints mark them. */
   history: ReturnType<typeof createHistoryStatusQueries>;
@@ -50,13 +54,38 @@ export type InternalJobDeps = {
 };
 
 const unauthorized: r<InternalJobRefusal> = { kind: "unauthorized" };
+const notAuthorized: r<InternalJobRefusal> = { kind: "not_authorized" };
 const invalidRequest: r<InternalJobRefusal> = { kind: "invalid_request" };
+
+/**
+ * Whether a token refused for `jobId` is valid for the job its machine runs
+ * now: an authenticated worker reaching for another job (and so possibly
+ * another tenant), which is refused 403 rather than 401.
+ */
+async function forAnotherJob(
+  deps: r<InternalJobDeps>,
+  machines: Pick<ReturnType<typeof createMachineQueries>, "assignedJob">,
+  token: string,
+  jobId: string,
+): Promise<boolean> {
+  const machineId = deps.capability.machineOf(token);
+  if (machineId === null) return false;
+  const assigned = await machines.assignedJob(machineId);
+  return (
+    assigned !== null &&
+    assigned !== jobId &&
+    deps.capability.authenticate({ token, jobId: assigned }) === machineId
+  );
+}
 
 /**
  * Authenticates the job capability once per request. The token names the
  * machine it was minted for; lease checks then bind the call to that machine.
  */
-export function workerCapability(deps: r<InternalJobDeps>) {
+export function workerCapability(
+  deps: r<InternalJobDeps>,
+  machines: Pick<ReturnType<typeof createMachineQueries>, "assignedJob">,
+) {
   return createMiddleware<WorkerEnvironment>(async (context, next) => {
     const params = InternalJobParams(context.req.param());
     const header = context.req.header("authorization") ?? "";
@@ -66,10 +95,16 @@ export function workerCapability(deps: r<InternalJobDeps>) {
         ? null
         : deps.capability.authenticate({ token, jobId: params.jobId });
     if (params instanceof ArkErrors || machineId === null) {
+      const elsewhere =
+        !(params instanceof ArkErrors) &&
+        (await forAnotherJob(deps, machines, token, params.jobId));
       deps.logger.warn("job.capability_refused", {
         requestId: context.get("requestId"),
+        state: elsewhere ? "another_job" : "invalid",
       });
-      return context.json(unauthorized, 401);
+      return elsewhere
+        ? context.json(notAuthorized, 403)
+        : context.json(unauthorized, 401);
     }
     context.set("worker", { jobId: params.jobId, machineId });
     await next();

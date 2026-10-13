@@ -8,6 +8,7 @@
     "./validate-window": "./src/validate-window.ts",
     "./context-calls": "./src/context-calls.ts",
     "./process": "./src/process.ts",
+    "./adapters/api-client": "./src/adapters/api-client.ts",
     "./pipeline": "./src/pipeline.ts",
     "./pipeline/commit": "./src/pipeline/commit.ts",
     "./pipeline/embed": "./src/pipeline/embed.ts"

@@ -10,6 +10,10 @@ import {
   type HistoryProgress,
   type JobErrorCode,
 } from "@common/contracts/http/internal/jobs";
+import {
+  MemoryContextResult,
+  type MemoryContextRequest,
+} from "@common/contracts/http/internal/memory-context";
 import { parseResponse } from "@common/contracts/parse-response";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { withFetchDeadline } from "@server/common/platform/fetch-deadline";
@@ -102,8 +106,8 @@ function caller(
 
 /**
  * The worker's only network client: job calls on the API's private listener,
- * authenticated by the job capability. Calls carry ids, counts and codes only,
- * never message content.
+ * authenticated by the job capability. Calls carry ids, counts, codes and
+ * vectors only, never message content.
  */
 export function createApiClient(options: r<Options>) {
   const request = withFetchDeadline((input: Request) => fetch(input), {
@@ -154,6 +158,22 @@ export function createApiClient(options: r<Options>) {
       failure: r<{ retryable: boolean; errorCode: JobErrorCode }>,
       signal: AbortSignal,
     ) => call("fail", { leaseGeneration, ...failure }, LeaseResult, signal),
+    /**
+     * The job chat's active memories nearest the window's embedding (target
+     * §4.1 step 6). The request carries the vector only, never text; a read,
+     * so a retry is safe.
+     */
+    memoryContext: (
+      leaseGeneration: number,
+      vector: r<MemoryContextRequest["vector"]>,
+      signal: AbortSignal,
+    ) =>
+      call(
+        "memory-context",
+        { leaseGeneration, vector },
+        MemoryContextResult,
+        signal,
+      ),
     redeemStreamTicket: (ticket: string, signal: AbortSignal) =>
       call(
         "redeem-stream-ticket",

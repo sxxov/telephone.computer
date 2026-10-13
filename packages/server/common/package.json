@@ -65,6 +65,7 @@
     "./jobs/assignment-order": "./jobs/assignment-order.ts",
     "./memory/commit-plan": "./memory/commit-plan.ts",
     "./memory/vectors": "./memory/vectors.ts",
+    "./memory/search-owner": "./memory/search-owner.ts",
     "./suggest/target-key": "./suggest/target-key.ts"
   },
   "dependencies": {

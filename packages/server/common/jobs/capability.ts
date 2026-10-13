@@ -83,6 +83,12 @@ export function createCapability(secret: string, clock: Clock) {
     },
     /** The machine id the capability was minted for, or null when it is invalid or expired. */
     authenticate,
+    /** The machine a well-formed token names, unverified: where to look for the job it was minted for. */
+    machineOf(token: unknown): string | null {
+      const parsed = Token(token);
+      if (parsed instanceof type.errors) return null;
+      return parts(parsed)?.machineId ?? null;
+    },
     verify(input: unknown): boolean {
       const parsed = Verification(input);
       if (parsed instanceof type.errors) return false;

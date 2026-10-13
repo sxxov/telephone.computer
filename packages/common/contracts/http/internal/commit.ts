@@ -64,10 +64,11 @@ const Memory = type({
 }).narrow((memory) => memory.sourceStartAt < memory.sourceEndAt);
 
 /** The base64 length of `bytes` bytes, with padding. */
-function base64Length(bytes: number): number {
+export function base64Length(bytes: number): number {
   return 4 * Math.ceil(bytes / 3);
 }
-const Base64 = type(/^[A-Za-z0-9+/]*={0,2}$/).atMostLength(
+/** One vector's float32 bytes as base64; its length is checked against its `dims`. */
+export const VectorBase64 = type(/^[A-Za-z0-9+/]*={0,2}$/).atMostLength(
   base64Length(MAX_EMBEDDING_DIMS * 4),
 );
 
@@ -80,7 +81,7 @@ const Embeddings = type({
   "+": "reject",
   model: Token,
   dims: type("number.integer > 0").atMost(MAX_EMBEDDING_DIMS),
-  vectors: Base64.array().atMostLength(MAX_COMMIT_MEMORIES),
+  vectors: VectorBase64.array().atMostLength(MAX_COMMIT_MEMORIES),
 }).narrow((embeddings) =>
   embeddings.vectors.every(
     (vector) => vector.length === base64Length(embeddings.dims * 4),

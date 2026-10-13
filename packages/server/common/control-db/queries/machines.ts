@@ -80,6 +80,17 @@ class MachineQueries {
     return this.#control.withWriteRetry(work, signal);
   }
 
+  /** The job a machine is assigned to or running now, if any. */
+  async assignedJob(machineId: string): Promise<string | null> {
+    const row = await this.#control.db
+      .selectFrom("worker_machines")
+      .select("job_id")
+      .where("machine_id", "=", machineId)
+      .where("state", "in", ["assigned", "running"])
+      .executeTakeFirst();
+    return row?.job_id ?? null;
+  }
+
   async assignable(now: number, limit: number): Promise<AssignableJob[]> {
     return (
       await assignableJobs(now, limit, this.#order).execute(this.#control.db)

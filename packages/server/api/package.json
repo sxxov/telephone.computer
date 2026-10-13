@@ -5,6 +5,7 @@
   "exports": {
     "./app": "./src/app.ts",
     "./env": "./src/env.ts",
+    "./limits": "./src/limits.ts",
     "./runtime": "./src/runtime.ts",
     "./auth/auth": "./src/auth/auth.ts",
     "./auth/email-jobs": "./src/auth/email-jobs.ts",

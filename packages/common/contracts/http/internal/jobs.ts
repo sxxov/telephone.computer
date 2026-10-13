@@ -162,9 +162,15 @@ export const TenantUnavailable = type({
 });
 export type TenantUnavailable = typeof TenantUnavailable.infer;
 
-/** Refusals before any job logic runs: a bad capability or a malformed request. */
+/**
+ * Refusals before any job logic runs: a bad or expired capability (401), a
+ * valid capability for another job than the one named (403), or a malformed
+ * request (400).
+ */
 export const InternalJobRefusal = type({
   "+": "reject",
   kind: "'unauthorized'",
-}).or({ "+": "reject", kind: "'invalid_request'" });
+})
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'invalid_request'" });
 export type InternalJobRefusal = typeof InternalJobRefusal.infer;

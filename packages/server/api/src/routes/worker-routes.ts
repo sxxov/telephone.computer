@@ -14,6 +14,8 @@ import {
   APPLY_OUTBOX_PRIORITY,
   HISTORY_POLICY,
   LIVE_WINDOW_PRIORITY,
+  MEMORY_CONTEXT_K,
+  OWNER_SEARCH_POLICY,
 } from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
 import { createHistoryRoutes } from "./history";
@@ -93,6 +95,7 @@ export function createWorkerRoutes(
         pool: worker.tenants,
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
+        memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
         tickets,
         history,
         capability: createCapability(worker.pool.capabilitySecret, clock),

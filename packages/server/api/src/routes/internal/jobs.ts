@@ -1,5 +1,8 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { createMachineQueries } from "@server/common/control-db/queries/machines";
+import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { Hono } from "hono";
+import { MACHINE_POOL_POLICY } from "../../limits";
 import { checkpointHandler } from "./checkpoint";
 import { claimHandler } from "./claim";
 import { commitHandler } from "./commit";
@@ -11,6 +14,7 @@ import {
 import { completeHandler } from "./complete";
 import { failHandler } from "./fail";
 import { heartbeatHandler } from "./heartbeat";
+import { memoryContextHandler } from "./memory-context";
 import { redeemStreamTicketHandler } from "./redeem-stream-ticket";
 import { yieldHandler } from "./yield";
 
@@ -22,7 +26,17 @@ export function createInternalJobRoutes(
   control: ControlDb,
 ) {
   const routes = new Hono<WorkerEnvironment>();
-  routes.use("/:jobId/*", workerCapability(deps));
+  routes.use(
+    "/:jobId/*",
+    workerCapability(
+      deps,
+      // Only the machine's assigned job is read here; the order matters to assignment, not to this check.
+      createMachineQueries(
+        control,
+        assignmentOrder(MACHINE_POOL_POLICY.maxRunningHistoryJobsPerTenant),
+      ),
+    ),
+  );
   routes.post("/:jobId/claim", claimHandler(deps));
   routes.post("/:jobId/heartbeat", heartbeatHandler(deps));
   routes.post("/:jobId/checkpoint", checkpointHandler(deps, control));
@@ -31,5 +45,6 @@ export function createInternalJobRoutes(
   routes.post("/:jobId/fail", failHandler(deps));
   routes.post("/:jobId/yield", yieldHandler(deps));
   routes.post("/:jobId/redeem-stream-ticket", redeemStreamTicketHandler(deps));
+  routes.post("/:jobId/memory-context", memoryContextHandler(deps));
   return routes;
 }
