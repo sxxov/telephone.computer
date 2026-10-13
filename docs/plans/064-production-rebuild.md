@@ -53,7 +53,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P1-15 | Tenant DB request deadline | P1-05, P1-14 | orch | done | 1c29839 |
 | P1-16 | Retry Better Auth transactions on write contention | P1-11 | orch | done | 386ac2e |
 | P1-17 | Distinct suggestion options | P1-10 | orch | done | 4d8688f |
-| P1-18 | Chat registration and member listing | P1-04, M2d | orch | doing | |
+| P1-18 | Chat registration and member listing | P1-04, M2d | orch | done | dd8330f |
 | P2-01  | Fly Machines adapter and worker machine pool                 | P1-07                             | orch       | done | f63a01d |
 | P2-02  | `packages/server/ingest-worker`                                         | P2-01, P1-05, P1-08               | orch       | done | 956ab2c |
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
@@ -1331,7 +1331,7 @@ Steps:
 
 Acceptance:
 
-- **route tests:** registration idempotency, another user's account refused, batch bound; member listing paging, a non-member refused, an epoch change mid-paging answers `access_changed`.
+- **route tests:** registration idempotency, another user's identical identities kept as that user's own rows (accounts are per user, not exclusive, C40), batch bound; member listing paging, a non-member refused, an epoch change mid-paging answers `access_changed`.
 - **e2e:** the app's client assigns and then removes one specific chat (not Select All) against the real API, and lists members.
 - The step 7 gate.
 

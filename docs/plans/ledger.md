@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P1-18 done, with a card correction — 2026-10-13
+
+- **Change:** `dd8330f`: `PUT /v2/chats` registers up to 100 chat identities (and the source accounts they name, as the caller's own, in one batch while the session's device is registered) and returns chat keys matching all 8 shared fixture vectors; `GET /v2/groups/{id}/members` pages members (name, role, tenant readiness, joined time; no email) with an `access_epoch`-bound cursor; the app registers the chats it assigns and shows members with re-role and remove.
+- **Card correction (orchestrator):** "another user's account refused" was wrong: C40 lets members share a linked account, and first-registrant ownership would let anyone lock out a phone number, so identical identities become each user's own rows. The acceptance line is updated.
+- **Gate (C116):** static checks pass; 71 covering files one by one on the rebased tree: 438 pass, 0 failing; the app e2e assigns and removes one specific chat and lists, re-roles and removes members against the real API.
+- **Notes:** a new chat does not bump Select All epochs (no cached suggestions yet; a bump would discard the group cache); member pages sort without an index (add `group_members(group_id, joined_at, tenant_id)` if groups grow large).
+
 ## P3-01 done — 2026-10-13
 
 - **Change:** `9c21057`: commits carry base64 little-endian float32 vectors of the API's embedding model and width (validated: finite, non-zero; else `invalid_request`), and `commit-plan.ts` writes `memory_vectors` in the same tenant batch; `embed_backfill` is a control kind, one job per (tenant, model) that checkpoints and yields after each page of 100 active memories. The P1-05 baseline already held the vector table and ANN index, so no migration 0002; the width is a parameter and `EMBEDDING_DIMS` lives only in `llm/tasks.ts`. The API `Env` now requires `OPENAI_API_KEY`.
