@@ -299,7 +299,7 @@ test("runner go selection runs the connector runtime suite offline through GO_BI
     expect(passed.exit).toBe(0);
     expect((await readFile(record, "utf8")).split("\n")).toEqual([
       realpathSync(module),
-      "test ./...",
+      "test -tags sqlite_fts5 ./...",
       "local",
       "off",
       "-mod=readonly",

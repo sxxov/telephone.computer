@@ -153,7 +153,7 @@ var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-
 var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 func Version() string {
-	return "mautrix-v0.2609.0-local-v17"
+	return "mautrix-v0.2609.0-local-v18"
 }
 
 // openReaders opens the read-only WAL pool that read model calls use, so reads

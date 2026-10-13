@@ -205,8 +205,12 @@ func TestReadModelQueriesUseTheChatIndexes(t *testing.T) {
 		WHERE e.network = ? AND e.account_id = ? AND e.portal_id = ? AND e.receiver_id = ?
 			AND e.sequence < ? AND e.revision_id IN ('', '0') ORDER BY e.sequence DESC LIMIT ?`,
 		"whatsapp", "owner", "chat-a", "owner", 10, 10)
-	if !strings.Contains(timeline, "USING INDEX local_event_chat_sequence") || strings.Contains(timeline, "SCAN e") ||
-		strings.Contains(timeline, "TEMP B-TREE") {
+	// The page itself is never sorted; the edit lookup sorts only the few
+	// rows of one message part, which it seeks by the part's key.
+	page, _, _ := strings.Cut(timeline, "CORRELATED SCALAR SUBQUERY")
+	if !strings.Contains(page, "USING INDEX local_event_chat_sequence") || strings.Contains(timeline, "SCAN e") ||
+		strings.Contains(page, "TEMP B-TREE") || !strings.Contains(timeline, "SEARCH r USING INDEX sqlite_autoindex_local_event_2 "+
+		"(network=? AND account_id=? AND portal_id=? AND receiver_id=? AND message_id=? AND part_id=?)") {
 		t.Fatalf("timeline does not page through local_event_chat_sequence:\n%s", timeline)
 	}
 	chats := plan(chatOrder, "whatsapp", true, "", "", "", 10)

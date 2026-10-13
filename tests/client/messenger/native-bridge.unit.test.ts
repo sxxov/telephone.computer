@@ -114,6 +114,22 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       text: "hello",
     },
   },
+  searchMessages: {
+    request: { ...connection, query: "明天见 kafé", chatKey, cursor: "41" },
+    response: {
+      matches: [
+        {
+          chatKey,
+          accountId: "account",
+          conversationId: "chat@s.whatsapp.net",
+          title: null,
+          event,
+        },
+      ],
+      nextCursor: "40",
+      indexing: false,
+    },
+  },
 };
 
 interface FakeCall {
@@ -172,6 +188,8 @@ function invoke(
       return bridge.listSends(request as never);
     case "readReplyTarget":
       return bridge.readReplyTarget(request as never);
+    case "searchMessages":
+      return bridge.searchMessages(request as never);
   }
 }
 
@@ -257,6 +275,12 @@ test("invalid requests never reach the native module", async () => {
       { ...sendChat, limit: 1, beforeSeq: "0" },
     ],
     readReplyTarget: [{ ...sendChat, messageId: "" }],
+    searchMessages: [
+      { ...connection, query: "" },
+      { ...connection, query: "x".repeat(257) },
+      { ...connection, query: "hi", chatKey: "chat" },
+      { ...connection, query: "hi", limit: 10 },
+    ],
   };
   for (const [method, requests] of Object.entries(invalid) as [
     Method,

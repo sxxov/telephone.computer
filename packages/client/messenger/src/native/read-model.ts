@@ -55,6 +55,30 @@ export const readModelKeys = {
       "timeline",
       chatKey,
     ] as const,
+  /** Every message search on one connection; any change makes them stale. */
+  searches: (connection: r<ReadConnection>) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "search",
+    ] as const,
+  /** One query's result pages in one chat, or in every chat (null). */
+  search: (
+    connection: r<ReadConnection>,
+    chatKey: string | null,
+    query: string,
+  ) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "search",
+      chatKey,
+      query,
+    ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

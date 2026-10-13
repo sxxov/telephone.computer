@@ -49,13 +49,22 @@ export function ChatsScreen() {
         <Text accessibilityRole="header" style={styles.title}>
           Chats
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push("/connections")}
-          style={styles.action}
-        >
-          <Text style={styles.actionText}>Connections</Text>
-        </Pressable>
+        <View style={styles.actions}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/search")}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>Search</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/connections")}
+            style={styles.action}
+          >
+            <Text style={styles.actionText}>Connections</Text>
+          </Pressable>
+        </View>
       </View>
       <GroupDrawer view={view} />
       <View style={styles.content}>
@@ -90,6 +99,7 @@ const styles = StyleSheet.create({
     paddingTop: 20,
   },
   title: { fontSize: 24, fontWeight: "600", color: "#101820" },
+  actions: { flexDirection: "row" },
   action: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
   actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
   content: { flex: 1, marginTop: 8 },

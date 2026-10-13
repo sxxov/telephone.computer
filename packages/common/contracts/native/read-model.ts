@@ -19,7 +19,9 @@ export const NativeText = type("string").atMostLength(NATIVE_TEXT_MAX_LENGTH);
 export const LocalSequence = type("string").matching(/^[1-9][0-9]{0,18}$/);
 
 /** An opaque native page cursor. */
-const NativeCursor = type("string > 0").atMostLength(NATIVE_CURSOR_MAX_LENGTH);
+export const NativeCursor = type("string > 0").atMostLength(
+  NATIVE_CURSOR_MAX_LENGTH,
+);
 
 const PageLimit = type("number.integer").atLeast(1).atMost(NATIVE_PAGE_MAX);
 export const PartId = type("string").atMostLength(MAX_OPAQUE_ID_LENGTH);

@@ -86,6 +86,10 @@ export class FakeDevice {
   readonly open = new Map<SourceNetwork, Connection>();
   readonly chats = new Map<SourceNetwork, ChatSummary[]>();
   readonly timelines = new Map<string, TimelineEvent[]>();
+  /** Matches per search page, and index entries one search read examines. */
+  searchPage = 2;
+  searchScanMax = 4;
+  searchIndexing = false;
   #listener: ((event: r<{ change: unknown }>) => void) | undefined;
 
   readonly native: NativeBridgeModule = {
@@ -99,6 +103,10 @@ export class FakeDevice {
         handle.generation !== parsed.generation
       )
         throw new Error("stale or foreign local connector handle");
+      if (method === "searchMessages")
+        return JSON.stringify(
+          this.#searchMessages(network as SourceNetwork, parsed),
+        );
       return JSON.stringify(
         method === "listChats"
           ? this.#listChats(network as SourceNetwork, parsed)
@@ -162,6 +170,56 @@ export class FakeDevice {
         after.length > chats.length && last !== undefined
           ? position(last)
           : null,
+    };
+  }
+
+  // Like the runtime's index, a search examines candidates newest first (here
+  // every message holding the query's first character) and keeps those that
+  // hold the whole query; a read stops at a page or at its scan budget.
+  #searchMessages(network: SourceNetwork, request: r<Record<string, unknown>>) {
+    const query = String(request.query).toLowerCase();
+    const before =
+      request.cursor === undefined ? null : BigInt(String(request.cursor));
+    const candidates = (this.chats.get(network) ?? [])
+      .filter(
+        (summary: r<ChatSummary>) =>
+          request.chatKey === undefined || summary.chatKey === request.chatKey,
+      )
+      .flatMap((summary: r<ChatSummary>) =>
+        (this.timelines.get(summary.chatKey) ?? [])
+          .filter(
+            (event: r<TimelineEvent>) =>
+              event.text.toLowerCase().includes(query.slice(0, 1)) &&
+              (before === null || BigInt(event.sequence) < before),
+          )
+          .map((event: r<TimelineEvent>) => ({
+            chatKey: summary.chatKey,
+            accountId: summary.accountId,
+            conversationId: summary.conversationId,
+            title: summary.title,
+            event,
+          })),
+      )
+      .sort((left, right) =>
+        BigInt(right.event.sequence) > BigInt(left.event.sequence) ? 1 : -1,
+      );
+    const matches = [];
+    let scanned = 0;
+    for (const candidate of candidates) {
+      if (matches.length === this.searchPage || scanned === this.searchScanMax)
+        break;
+      scanned += 1;
+      if (candidate.event.text.toLowerCase().includes(query))
+        matches.push(candidate);
+    }
+    const last = candidates[scanned - 1];
+    return {
+      matches,
+      nextCursor:
+        scanned < candidates.length && last !== undefined
+          ? last.event.sequence
+          : null,
+      indexing: this.searchIndexing,
     };
   }
 

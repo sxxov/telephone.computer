@@ -123,6 +123,7 @@ Use these names in code. A new domain term needs a row here first.
 | coverage | how much of a requested retrieval was actually searched | budget refusal |
 | suggestion options | the distinct alternative replies generated together for one target in one group; the user taps one into the composer (C104) | suggestion, base suggestion |
 | send command | one explicit send of a composer draft, named by a command id the device chooses. The connector runtime saves an id once; sending the same id again returns the saved outcome, so a message is never sent twice, and a new send always gets a new id (U05) | send ticket, submission |
+| search index | the device's FTS5 index of each message part's current text (its latest edit, else the original), tokenized as C105 sets and written in the same transaction as the message; messages stored before it existed are added by a bounded, resumable backfill, and a search reports `indexing` until that finishes | — |
 | outbox | the device's send commands still waiting for the connector runtime, kept with their drafts and delivered one at a time under their own ids when a connection opens, the app returns to the foreground or the connector reports a change | — |
 
 ## 4. Core flows

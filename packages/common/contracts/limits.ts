@@ -24,6 +24,10 @@ export const NATIVE_CURSOR_MAX_LENGTH = 512;
 export const NATIVE_REQUEST_MAX_BYTES = 262_144;
 // One read of a chat's saved sends; the connector runtime pages its outbox 16 records at a time.
 export const NATIVE_SEND_PAGE_MAX = 16;
+// One page of message search results is about two screens of one-line previews.
+export const NATIVE_SEARCH_PAGE_MAX = 50;
+// A search is the words a person types into one line; longer input is not a query (C105).
+export const NATIVE_SEARCH_QUERY_MAX_LENGTH = 256;
 
 // Job stream frames and device context calls (P2-02, target §12).
 // One device frame carries at most 1 MiB, the legacy upload batch bound, so no single frame holds a window open long.

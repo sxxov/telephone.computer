@@ -12,3 +12,7 @@ export const LOCAL_FILTER_MEMBER_PAGE = 500;
 // the generated bridge), so a step still in progress is read again after this
 // long: quick enough to follow a sign-in, rare enough to cost nothing.
 export const META_STEP_REREAD_MS = 500;
+// A search reads on by itself until about one screen of results is found, so a
+// page cut short by its bounded native read never leaves the screen empty;
+// past that, scrolling reads more.
+export const SEARCH_SCREEN_ROWS = 20;

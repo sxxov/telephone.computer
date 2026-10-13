@@ -3,6 +3,7 @@ import type {
   ListChatsResponse,
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
+import type { SearchMessagesResponse } from "@common/contracts/native/search";
 import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 import { CHAT_PAGE } from "../limits";
 import {
@@ -65,6 +66,34 @@ export function timelineQuery(
     }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<TimelinePage>) => last.nextBeforeSeq,
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * One query's matches, newest first, in one chat or (null) every chat. A
+ * page can be short while more remain; its cursor reads on.
+ */
+export function messageSearchQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string | null,
+  query: string,
+) {
+  return infiniteQueryOptions({
+    queryKey: readModelKeys.search(connection, chatKey, query),
+    queryFn: ({ pageParam }: r<{ pageParam: string | null }>) =>
+      readModel.bridge.searchMessages({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        query,
+        ...(chatKey === null ? {} : { chatKey }),
+        ...(pageParam === null ? {} : { cursor: pageParam }),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<SearchMessagesResponse>) => last.nextCursor,
+    // Results stay as found; a change marks them stale for the next search.
     staleTime: Infinity,
   });
 }

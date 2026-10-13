@@ -16,6 +16,7 @@ import {
   staleOnScreen,
 } from "../../native/timeline-refresh";
 import { useChatSummary } from "../chats/api";
+import { useSearchedChat } from "../search/api";
 import { indexReplies, type Replies } from "./replies";
 import { timelineEvents } from "./timeline";
 
@@ -109,9 +110,15 @@ export type ConversationTarget = {
 
 type RouteParams = { chatKey?: string | string[]; network?: string | string[] };
 
+/** What a target needs to know about its chat. */
+type ChatRef = Pick<
+  ChatSummary,
+  "network" | "accountId" | "conversationId" | "title"
+>;
+
 function describe(
   connection: r<LocalConnection> | null,
-  summary: r<ChatSummary> | null,
+  summary: r<ChatRef> | null,
 ): ConversationTarget["chat"] {
   if (connection === null || summary === null) return null;
   return {
@@ -137,13 +144,15 @@ function routeChat(
     : null;
 }
 
-function titleOf(summary: r<ChatSummary> | null): string {
+function titleOf(summary: r<ChatRef> | null): string {
   return summary?.title ?? summary?.conversationId ?? "Chat";
 }
 
 /**
  * The chat a route names, by network and chat key, on this phone's open
- * connection for that network; null when the route names no such chat.
+ * connection for that network; null when the route names no such chat. The
+ * chat itself comes from a loaded chat list page or, for a chat opened from
+ * a search, from the search results.
  */
 export function useConversationTarget(
   params: r<RouteParams>,
@@ -152,7 +161,8 @@ export function useConversationTarget(
   const route = routeChat(params, accounts);
   const connection = route?.connection ?? null;
   const listed = useChatSummary(connection, route?.chatKey ?? "");
-  const { summary } = listed;
+  const searched = useSearchedChat(connection, route?.chatKey ?? "");
+  const summary = listed.summary ?? searched;
   // Effects below key on these objects, so they change only with the chat.
   const chat = useMemo(
     () => describe(connection, summary),

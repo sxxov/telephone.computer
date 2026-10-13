@@ -1331,7 +1331,7 @@ export async function runUploadBuilder(
   };
   const go = process.env.GO_BIN ?? "go";
   const goCwd = join(repository, "packages/client/messenger/modules/connector-runtime/go");
-  execFileSync(go, ["test", "-c", "-o", goTestBinary, "./localmatrix"], {
+  execFileSync(go, ["test", "-tags", "sqlite_fts5", "-c", "-o", goTestBinary, "./localmatrix"], {
     cwd: goCwd,
     env: goEnvironment,
     stdio: "pipe",

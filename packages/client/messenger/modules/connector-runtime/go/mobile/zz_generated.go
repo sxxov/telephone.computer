@@ -13,6 +13,7 @@ import (
 const (
 	nativeChangeChatKeysMax = 256
 	nativeRequestMaxBytes   = 262144
+	nativeSearchPageMax     = 50
 	nativeSendPageMax       = 16
 	nativeUnreadCountMax    = 100
 )
@@ -693,6 +694,128 @@ func validateReplyReference(value replyReference) bool {
 	return true
 }
 
+type searchMatch struct {
+	AccountID      string        `json:"accountId"`
+	ChatKey        string        `json:"chatKey"`
+	ConversationID string        `json:"conversationId"`
+	Event          timelineEvent `json:"event"`
+	Title          *string       `json:"title"`
+}
+
+func validateSearchMatch(value searchMatch) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern1.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !validateTimelineEvent(value.Event) {
+		return false
+	}
+	return true
+}
+
+type searchMessagesRequest struct {
+	ConnectionID string  `json:"connectionId"`
+	Generation   string  `json:"generation"`
+	Network      string  `json:"network"`
+	Query        string  `json:"query"`
+	ChatKey      *string `json:"chatKey,omitempty"`
+	Cursor       *string `json:"cursor,omitempty"`
+}
+
+func validateSearchMessagesRequest(value searchMessagesRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeLength(value.Query, 1, 256) {
+		return false
+	}
+	if value.ChatKey != nil {
+		if !nativeLength(*value.ChatKey, 0, 64) {
+			return false
+		}
+		if !nativePattern1.MatchString(*value.ChatKey) {
+			return false
+		}
+	}
+	if value.Cursor != nil {
+		if !nativeLength(*value.Cursor, 1, 512) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeSearchMessagesRequest(raw json.RawMessage) (searchMessagesRequest, bool) {
+	var value searchMessagesRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network", "query") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "query":
+			value.Query, ok = nativeString(item)
+		case "chatKey":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.ChatKey = &decoded
+		case "cursor":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.Cursor = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSearchMessagesRequest(value)
+}
+
+type searchMessagesResponse struct {
+	Indexing   bool          `json:"indexing"`
+	Matches    []searchMatch `json:"matches"`
+	NextCursor *string       `json:"nextCursor"`
+}
+
+func validateSearchMessagesResponse(value searchMessagesResponse) bool {
+	if value.Matches == nil || len(value.Matches) > 50 {
+		return false
+	}
+	for _, item1 := range value.Matches {
+		if !validateSearchMatch(item1) {
+			return false
+		}
+	}
+	if value.NextCursor != nil {
+		if !nativeLength(*value.NextCursor, 1, 512) {
+			return false
+		}
+	}
+	return true
+}
+
 type sendMessageRequest struct {
 	AccountID      string     `json:"accountId"`
 	CommandID      string     `json:"commandId"`
@@ -942,6 +1065,7 @@ type nativeHandlers interface {
 	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
+	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 }
 
 var _ nativeHandlers = (*Runtime)(nil)
@@ -1026,6 +1150,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadReplyTargetResponse)
+	case "searchMessages":
+		decoded, ok := decodeSearchMessagesRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeSearchMessages(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSearchMessagesResponse)
 	default:
 		return "", errNativeMethod
 	}

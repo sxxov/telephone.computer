@@ -86,6 +86,7 @@ function RootLayout() {
                 name="chats/[chatKey]"
                 options={{ title: "Chat" }}
               />
+              <Stack.Screen name="search/index" options={{ title: "Search" }} />
               <Stack.Screen
                 name="connections/index"
                 options={{ title: "Connections" }}

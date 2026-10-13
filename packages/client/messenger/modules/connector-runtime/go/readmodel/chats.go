@@ -141,16 +141,25 @@ func orderChats(ctx context.Context, txn *sql.Tx, query ChatQuery, activity, aft
 	return chats, nil
 }
 
+// portalProfile reads a chat's bridge title and avatar; nil when unknown.
+func portalProfile(ctx context.Context, txn *sql.Tx, network, portalID, receiverID string) (*string, *string, error) {
+	var title, avatar sql.NullString
+	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
+		localmatrix.BridgeID(network), portalID, receiverID).Scan(&title, &avatar)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, fmt.Errorf("read chat title: %w", err)
+	}
+	return nullable(title.String), nullable(avatar.String), nil
+}
+
 // describeChat fills one page row: its bridge title and avatar, its newest
 // message and its bounded unread count.
 func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRow) error {
-	var title, avatar sql.NullString
-	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
-		localmatrix.BridgeID(query.Network), row.identity.portalID, row.identity.receiverID).Scan(&title, &avatar)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("read chat title: %w", err)
+	var err error
+	row.chat.Title, row.chat.Avatar, err = portalProfile(ctx, txn, query.Network, row.identity.portalID, row.identity.receiverID)
+	if err != nil {
+		return err
 	}
-	row.chat.Title, row.chat.Avatar = nullable(title.String), nullable(avatar.String)
 	if row.activity != "" {
 		sequence, err := strconv.ParseInt(row.activity[strings.IndexByte(row.activity, '/')+1:], 10, 64)
 		if err != nil {

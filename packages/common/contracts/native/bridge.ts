@@ -1,6 +1,7 @@
 import {
   NATIVE_CHANGE_CHAT_KEYS_MAX,
   NATIVE_REQUEST_MAX_BYTES,
+  NATIVE_SEARCH_PAGE_MAX,
   NATIVE_SEND_PAGE_MAX,
   NATIVE_UNREAD_COUNT_MAX,
 } from "../limits";
@@ -17,6 +18,11 @@ import {
   ReplyReference,
   TimelineEvent,
 } from "./read-model";
+import {
+  SearchMatch,
+  SearchMessagesRequest,
+  SearchMessagesResponse,
+} from "./search";
 import {
   ListSendsRequest,
   ListSendsResponse,
@@ -53,6 +59,10 @@ export const nativeBridge = {
       request: ReadReplyTargetRequest,
       response: ReadReplyTargetResponse,
     },
+    searchMessages: {
+      request: SearchMessagesRequest,
+      response: SearchMessagesResponse,
+    },
   },
   events: { onReadModelChange: LocalChange },
   types: {
@@ -61,6 +71,7 @@ export const nativeBridge = {
     messageRef: MessageRef,
     profile: Profile,
     replyReference: ReplyReference,
+    searchMatch: SearchMatch,
     sendRecord: SendRecord,
     sendReply: SendReply,
     timelineEvent: TimelineEvent,
@@ -68,6 +79,7 @@ export const nativeBridge = {
   constants: {
     nativeChangeChatKeysMax: NATIVE_CHANGE_CHAT_KEYS_MAX,
     nativeRequestMaxBytes: NATIVE_REQUEST_MAX_BYTES,
+    nativeSearchPageMax: NATIVE_SEARCH_PAGE_MAX,
     nativeSendPageMax: NATIVE_SEND_PAGE_MAX,
     nativeUnreadCountMax: NATIVE_UNREAD_COUNT_MAX,
   },

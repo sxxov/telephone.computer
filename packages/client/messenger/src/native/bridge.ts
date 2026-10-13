@@ -10,6 +10,10 @@ import {
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
 import {
+  SearchMessagesRequest,
+  SearchMessagesResponse,
+} from "@common/contracts/native/search";
+import {
   ListSendsRequest,
   ListSendsResponse,
   ReadReplyTargetRequest,
@@ -139,6 +143,12 @@ export function createNativeBridge(native: NativeBridgeModule) {
       "readReplyTarget",
       ReadReplyTargetRequest,
       ReadReplyTargetResponse,
+    ),
+    searchMessages: nativeMethod(
+      native,
+      "searchMessages",
+      SearchMessagesRequest,
+      SearchMessagesResponse,
     ),
   };
 }

@@ -531,6 +531,12 @@
     "type": "string",
     "pattern": "^[1-9][0-9]{0,18}$"
   },
+  "NativeCursor": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "maxLength": 512,
+    "minLength": 1
+  },
   "NativeText": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "string",

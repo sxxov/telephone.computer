@@ -55,14 +55,16 @@ func readTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 }
 
 // eventColumns select one ordinary message row `e` with its latest edit text
-// and whether the source removed it.
+// and whether the source removed it. The edit lookup orders by +r.sequence so
+// that SQLite, which has no statistics on a device, seeks the message's own
+// rows instead of walking the chat in sequence order.
 const eventColumns = `e.sequence, e.message_id, e.part_id, e.sender_id, e.source_time, e.text,
 	e.reply_to_id, e.reply_to_part_id, e.media_handle,
 	(SELECT r.text FROM local_event AS r
 		WHERE r.network = e.network AND r.account_id = e.account_id AND r.portal_id = e.portal_id
 			AND r.receiver_id = e.receiver_id AND r.message_id = e.message_id AND r.part_id = e.part_id
 			AND r.revision_id NOT IN ('', '0')
-		ORDER BY r.sequence DESC LIMIT 1),
+		ORDER BY +r.sequence DESC LIMIT 1),
 	EXISTS (SELECT 1 FROM local_message_removal AS m
 		WHERE m.network = e.network AND m.account_id = e.account_id AND m.portal_id = e.portal_id
 			AND m.receiver_id = e.receiver_id AND m.message_id = e.message_id)`

@@ -15,11 +15,15 @@ if [[ -z "${ANDROID_HOME:-}" || -z "${ANDROID_NDK_HOME:-}" ]]; then
   exit 1
 fi
 
+# mattn/go-sqlite3 compiles FTS5, which message search needs (C105), only
+# under this tag.
+tags="sqlite_fts5"
+
 mkdir -p "$output"
 cd "$go_dir"
-go test ./...
-gomobile bind -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
-gomobile bind -target=android/arm64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
+go test -tags "$tags" ./...
+gomobile bind -tags "$tags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
+gomobile bind -tags "$tags" -target=android/arm64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
 ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
 
 maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"

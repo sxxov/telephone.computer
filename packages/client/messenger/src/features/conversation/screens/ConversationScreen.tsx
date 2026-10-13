@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { StyleSheet, Text } from "react-native";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
@@ -19,7 +19,30 @@ function status(
     : "Opening chat…";
 }
 
-/** One chat's timeline and composer, opened from the chat list. */
+/** Opens the search of one chat from its header. */
+function SearchChat(props: r<{ target: ConversationTarget }>) {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Search this chat"
+      hitSlop={8}
+      onPress={() =>
+        router.push({
+          pathname: "/search",
+          params: {
+            chatKey: props.target.chatKey,
+            network: props.target.connection.network,
+          },
+        })
+      }
+    >
+      <Text style={styles.headerAction}>Search</Text>
+    </Pressable>
+  );
+}
+
+/** One chat's timeline and composer, opened from the chat list or a search. */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
   const linked = useLinkedAccounts();
@@ -28,7 +51,14 @@ export function ConversationScreen() {
   const chat = target?.chat ?? null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.root}>
-      <Stack.Screen options={{ title: target?.title ?? "Chat" }} />
+      <Stack.Screen
+        options={{
+          title: target?.title ?? "Chat",
+          ...(target === null
+            ? {}
+            : { headerRight: () => <SearchChat target={target} /> }),
+        }}
+      />
       {target === null || chat === null || stores.data === undefined ? (
         <Text style={styles.status}>
           {status(
@@ -53,4 +83,5 @@ export function ConversationScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ffffff" },
   status: { margin: 20, color: "#35454f", fontSize: 16 },
+  headerAction: { color: "#204d75", fontSize: 17 },
 });

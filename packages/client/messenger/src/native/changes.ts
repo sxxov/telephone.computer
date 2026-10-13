@@ -9,6 +9,8 @@ import { refreshTimeline } from "./timeline-refresh";
  * of native reads: the connection's chat list and every named chat whose
  * timeline is cached. Nothing is refetched page by page. A named chat's saved
  * sends are read again, at most one page per loaded page of a few records.
+ * The connection's search results are only marked stale: a search shows what
+ * it found, and the next search of the same words reads again.
  */
 export async function applyChange(
   cache: ReadModelCache,
@@ -16,6 +18,11 @@ export async function applyChange(
   change: r<LocalChange>,
 ): Promise<void> {
   await Promise.all([
+    cache.invalidateQueries({
+      queryKey: readModelKeys.searches(change),
+      exact: false,
+      refetchType: "none",
+    }),
     refreshChatList(cache, readModel.bridge, change, change.chatKeys),
     ...change.chatKeys.flatMap((chatKey: string) => [
       refreshTimeline(cache, readModel.bridge, change, chatKey),

@@ -1,0 +1,247 @@
+{
+  "description": "C105 text search, shared by the device message search (M1b, Go) and the server memory search (P3-05b, TypeScript). Index: an FTS5 table with tokenize = 'unicode61 remove_diacritics 2' stores indexText(text): the text split into maximal runs of Chinese (Unicode Script=Han) characters and runs of other characters, each Chinese run replaced by its single characters followed by its overlapping two-character pairs, all pieces joined by single spaces. `tokens` are the FTS5 tokens of indexText in order (fts5vocab 'instance', by offset). Query: split on White_Space and control characters into words, each word into Chinese runs and other runs. A Chinese run of 1 or 2 characters is the quoted term; a longer run adds each distinct pair as a quoted term and the run to `confirm`. Another run that holds a letter, number or private-use character is one quoted phrase with prefix matching (`\"run\"*`, a double quote inside doubled). Terms keep their first occurrence, in order, joined by ' AND ' into `match`; an empty `match` finds nothing. A row matches when the index matches `match` and its text contains every `confirm` string (instr). `search` cases index `documents` and list the matching document indexes in ascending order.",
+  "tokenizer": "unicode61 remove_diacritics 2",
+  "index": [
+    {
+      "name": "English is indexed as typed, folded by the tokenizer",
+      "text": "Meeting at 3pm, OK?",
+      "indexText": "Meeting at 3pm, OK?",
+      "tokens": ["meeting", "at", "3pm", "ok"]
+    },
+    {
+      "name": "Malay with a precomposed diacritic",
+      "text": "Jumpa di kafé esok",
+      "indexText": "Jumpa di kafé esok",
+      "tokens": ["jumpa", "di", "kafe", "esok"]
+    },
+    {
+      "name": "decomposed diacritic and capitals",
+      "text": "KAFÉ Ñyonya",
+      "indexText": "KAFÉ Ñyonya",
+      "tokens": ["kafe", "nyonya"]
+    },
+    {
+      "name": "one Chinese character",
+      "text": "好",
+      "indexText": "好",
+      "tokens": ["好"]
+    },
+    {
+      "name": "two Chinese characters",
+      "text": "你好",
+      "indexText": "你 好 你好",
+      "tokens": ["你", "好", "你好"]
+    },
+    {
+      "name": "three Chinese characters",
+      "text": "明天见",
+      "indexText": "明 天 见 明天 天见",
+      "tokens": ["明", "天", "见", "明天", "天见"]
+    },
+    {
+      "name": "Chinese punctuation ends a run",
+      "text": "你好，世界。",
+      "indexText": "你 好 你好 ， 世 界 世界 。",
+      "tokens": ["你", "好", "你好", "世", "界", "世界"]
+    },
+    {
+      "name": "Chinese and English without spaces",
+      "text": "明天meeting可以吗",
+      "indexText": "明 天 明天 meeting 可 以 吗 可以 以吗",
+      "tokens": [
+        "明",
+        "天",
+        "明天",
+        "meeting",
+        "可",
+        "以",
+        "吗",
+        "可以",
+        "以吗"
+      ]
+    },
+    {
+      "name": "Chinese between spaced words keeps their spaces",
+      "text": "ok 明天 jumpa",
+      "indexText": "ok  明 天 明天  jumpa",
+      "tokens": ["ok", "明", "天", "明天", "jumpa"]
+    },
+    {
+      "name": "repeated characters keep every token",
+      "text": "哈哈哈",
+      "indexText": "哈 哈 哈 哈哈 哈哈",
+      "tokens": ["哈", "哈", "哈", "哈哈", "哈哈"]
+    },
+    {
+      "name": "a digit before Chinese",
+      "text": "3点见",
+      "indexText": "3 点 见 点见",
+      "tokens": ["3", "点", "见", "点见"]
+    },
+    {
+      "name": "an emoji is not a token",
+      "text": "好👍",
+      "indexText": "好 👍",
+      "tokens": ["好"]
+    },
+    {
+      "name": "characters outside the Basic Multilingual Plane",
+      "text": "𠀀𠀁",
+      "indexText": "𠀀 𠀁 𠀀𠀁",
+      "tokens": ["𠀀", "𠀁", "𠀀𠀁"]
+    },
+    {
+      "name": "Malay greeting then Chinese",
+      "text": "Selamat pagi 早安",
+      "indexText": "Selamat pagi  早 安 早安",
+      "tokens": ["selamat", "pagi", "早", "安", "早安"]
+    },
+    {
+      "name": "empty text",
+      "text": "",
+      "indexText": "",
+      "tokens": []
+    }
+  ],
+  "query": [
+    {
+      "name": "an English prefix",
+      "query": "meet",
+      "match": "\"meet\"*",
+      "confirm": []
+    },
+    {
+      "name": "a diacritic is left to the tokenizer",
+      "query": "Kafé",
+      "match": "\"Kafé\"*",
+      "confirm": []
+    },
+    {
+      "name": "every word must match",
+      "query": "kafe   esok",
+      "match": "\"kafe\"* AND \"esok\"*",
+      "confirm": []
+    },
+    {
+      "name": "tabs and new lines separate words",
+      "query": "jumpa\tdi\nkafe",
+      "match": "\"jumpa\"* AND \"di\"* AND \"kafe\"*",
+      "confirm": []
+    },
+    {
+      "name": "one Chinese character",
+      "query": "好",
+      "match": "\"好\"",
+      "confirm": []
+    },
+    {
+      "name": "two Chinese characters",
+      "query": "你好",
+      "match": "\"你好\"",
+      "confirm": []
+    },
+    {
+      "name": "three Chinese characters match their pairs and are confirmed",
+      "query": "明天见",
+      "match": "\"明天\" AND \"天见\"",
+      "confirm": ["明天见"]
+    },
+    {
+      "name": "four Chinese characters",
+      "query": "明天见面",
+      "match": "\"明天\" AND \"天见\" AND \"见面\"",
+      "confirm": ["明天见面"]
+    },
+    {
+      "name": "a repeated pair is one term",
+      "query": "哈哈哈",
+      "match": "\"哈哈\"",
+      "confirm": ["哈哈哈"]
+    },
+    {
+      "name": "Chinese then English in one word",
+      "query": "明天meeting",
+      "match": "\"明天\" AND \"meeting\"*",
+      "confirm": []
+    },
+    {
+      "name": "English then Chinese in one word",
+      "query": "早安ok",
+      "match": "\"早安\" AND \"ok\"*",
+      "confirm": []
+    },
+    {
+      "name": "Chinese punctuation is not a term",
+      "query": " 你好，世界 ",
+      "match": "\"你好\" AND \"世界\"",
+      "confirm": []
+    },
+    {
+      "name": "a digit before Chinese",
+      "query": "3点",
+      "match": "\"3\"* AND \"点\"",
+      "confirm": []
+    },
+    {
+      "name": "quotes are escaped",
+      "query": "say \"hi\"",
+      "match": "\"say\"* AND \"\"\"hi\"\"\"*",
+      "confirm": []
+    },
+    {
+      "name": "punctuation inside a word stays in its phrase",
+      "query": "don't",
+      "match": "\"don't\"*",
+      "confirm": []
+    },
+    {
+      "name": "repeated terms are searched once",
+      "query": "明天见 kafé 明天见 kafé",
+      "match": "\"明天\" AND \"天见\" AND \"kafé\"*",
+      "confirm": ["明天见"]
+    },
+    {
+      "name": "nothing to search for",
+      "query": "!!! ？",
+      "match": "",
+      "confirm": []
+    }
+  ],
+  "search": [
+    {
+      "name": "mixed English, Malay and Chinese messages",
+      "documents": [
+        "Jumpa di kafé esok pagi",
+        "Meeting at the KAFE tomorrow",
+        "明天见",
+        "明天 天见",
+        "我们明天见面吧",
+        "你好",
+        "好的明天meeting",
+        "哈哈哈哈",
+        "哈哈",
+        "Selamat pagi 早安"
+      ],
+      "queries": [
+        { "query": "kafe", "matches": [0, 1] },
+        { "query": "Kafé", "matches": [0, 1] },
+        { "query": "KAF", "matches": [0, 1] },
+        { "query": "mee", "matches": [1, 6] },
+        { "query": "pagi", "matches": [0, 9] },
+        { "query": "esok pagi", "matches": [0] },
+        { "query": "好", "matches": [5, 6] },
+        { "query": "天", "matches": [2, 3, 4, 6] },
+        { "query": "你好", "matches": [5] },
+        { "query": "明天", "matches": [2, 3, 4, 6] },
+        { "query": "哈哈", "matches": [7, 8] },
+        { "query": "明天见", "matches": [2, 4] },
+        { "query": "明天见面", "matches": [4] },
+        { "query": "哈哈哈", "matches": [7] },
+        { "query": "meeting 明天", "matches": [6] },
+        { "query": "pagi 早", "matches": [9] },
+        { "query": "早安", "matches": [9] },
+        { "query": "!!!", "matches": [] }
+      ]
+    }
+  ]
+}

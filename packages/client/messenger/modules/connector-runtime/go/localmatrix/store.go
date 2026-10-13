@@ -327,20 +327,36 @@ func (store *Store) CloseContextTimeIndex() error {
 	return store.contextIndexError
 }
 
+// runContextTimeIndex completes each derived index over rows written before
+// its upgrade: the context time index, then the message search index.
 func (store *Store) runContextTimeIndex(ctx context.Context) error {
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
+	return runBackfills(ctx, store.contextTimeIndexBatch, store.searchIndexBatch)
+}
+
+// runBackfills runs each backfill to completion, one bounded batch at a time,
+// yielding between batches.
+func runBackfills(ctx context.Context, backfills ...func(context.Context) (bool, error)) error {
+	for _, batch := range backfills {
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			complete, err := batch(ctx)
+			// A cancel can end the batch's transaction before its next
+			// statement, which then fails with sql.ErrTxDone instead.
+			if cancelled := ctx.Err(); err != nil && cancelled != nil {
+				return errors.Join(cancelled, err)
+			}
+			if err != nil {
+				return err
+			}
+			if complete {
+				break
+			}
+			runtime.Gosched()
 		}
-		complete, err := store.contextTimeIndexBatch(ctx)
-		if err != nil {
-			return err
-		}
-		if complete {
-			return nil
-		}
-		runtime.Gosched()
 	}
+	return nil
 }
 
 func (store *Store) contextTimeIndexBatch(parent context.Context) (bool, error) {
@@ -1293,6 +1309,12 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err := persistContextTimeIndex(ctx, txn, contextTimeIndexRecord{sequence, message.Network, message.AccountID, message.PortalID, message.ReceiverID, &order}); err != nil {
 		return "", fmt.Errorf("persist local context time: %w", err)
 	}
+	if inserted == 1 {
+		part := messagePart{message.Network, message.AccountID, message.PortalID, message.ReceiverID, message.MessageID, message.PartID}
+		if err := indexMessagePart(ctx, txn, part); err != nil {
+			return "", err
+		}
+	}
 	if err := store.bindOwnSendProof(ctx, txn, message, eventID); err != nil {
 		return "", err
 	}
@@ -1387,6 +1409,10 @@ func (store *Store) SaveRemoval(ctx context.Context, removal InboundRemoval) (st
 		removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID)
 	if err != nil {
 		return "", fmt.Errorf("remove local context time: %w", err)
+	}
+	err = unindexMessage(ctx, txn, removal.Network, removal.AccountID, removal.PortalID, removal.ReceiverID, removal.MessageID)
+	if err != nil {
+		return "", err
 	}
 	if err := txn.Commit(); err != nil {
 		return "", fmt.Errorf("commit message removal: %w", err)
