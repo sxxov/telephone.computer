@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-06 done — 2026-10-13
+
+- **Change:** `b471846`: one `classify_replyability` call per window (split at 100 targets or 96 KiB with 8 messages of overlap) over the window read through `currentMessages` and media text, answering by short refs mapped back to message ids; foreign, repeated and missing ids dropped and counted; the commit writes insert-only flags and the time watermark. `GET /v2/groups/{groupId}/replyable` pages a chat's targets in a half-open range with the watermark (control migration 0009 index); the app's reserved suggestion slot now reads it.
+- **Evals (paid, C92):** 5 runs, US$0.076495 (usage.md). Baseline `20261013T100808Z`: schema 1, precision 0.945, recall 0.972, accuracy 0.970, injection 1, 91.6 µ$ per window, all 9 attribution cases right; the legacy one-message prompt compares at precision 0.394, accuracy 0.462, injection 0.333.
+- **Cost check:** a 1,000-message chat through the production worker makes 10 classify calls instead of 1,000. Gate (C116) on the rebased tree: static checks pass; 165 covering files one by one, 917 pass, 0 failing.
+- **Notes:** the time watermark can pass history not yet classified (P3-06 card updated); `REPLYABILITY_*` limits live in the worker's `limits.ts`.
+
 ## P2-07 done — 2026-10-13
 
 - **Change:** `38fd254`: `POST /v2/chats/{chatKey}/source-changes` (lock holder; edits carry their window bounds); deletes run as the control kind `source_delete` (ported `head_conflict`, `parent_deleted`; tombstones even for never-committed messages; only citing memories invalidated, outbox rows written; idempotent through a delete receipt); edits run as `source_change` worker jobs that re-extract the window and commit invalidations computed in SQL plus new memories and supersessions in one batch. Tenant migration 0002 (expand-only) adds the citation trigger that aborts a commit citing a deleted or older revision. Glossary rows: source change, tombstone.

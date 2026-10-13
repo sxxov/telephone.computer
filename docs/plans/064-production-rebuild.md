@@ -59,7 +59,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-03  | Window enqueue and device→worker routing                     | P2-02, P1-04                      | orch       | done | e99138b |
 | P2-04  | Claim and commit protocol                                    | P2-03, P1-05                      | orch       | done | 2cad98c |
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | done | e59854c |
-| P2-06  | Batched replyability                                         | P2-05                             | haiku      | doing |         |
+| P2-06  | Batched replyability                                         | P2-05                             | haiku      | done | b471846 |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | done | 38fd254 |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | done | 3a5b562 |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
