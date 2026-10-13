@@ -228,9 +228,14 @@ const GROUP_SEARCH_TENANT_TIMEOUT_MS = 300;
 // The whole fan-out ends after 2 s, the Phase 3 fan-out budget. With 16 at once and 300 ms each, even a group whose
 // every owner is slow gets six rounds (96 owners) searched; owners not reached by then are reported as timed out.
 const GROUP_SEARCH_DEADLINE_MS = 2_000;
-// The 20 nearest shared memories. A suggestion request carries at most 16 KiB (llm `generate_suggestion`), which
-// P3-05 fills with the top hits by score, so more hits would mostly be dropped.
+// The 20 nearest shared memories, plus the target chat's own 20 (P3-05). A suggestion request carries at most 16 KiB
+// (llm `generate_suggestion`), which SUGGESTION_CONTEXT_BYTES fills with the top hits by score, so more would mostly
+// be dropped.
 const GROUP_SEARCH_K = 20;
+// Quoted memories one suggestion call reads. generate_suggestion's request is at most 16 KiB; its prompt, schema and
+// envelope take 5,475 bytes and the target up to 4,000 (the legacy target bound), so 5 KiB of memories (about 25
+// at a typical 200 bytes) leaves about 1.7 KiB for observed replies and the request's second JSON escaping.
+export const SUGGESTION_CONTEXT_BYTES = 5 * 1024;
 export const GROUP_SEARCH_POLICY = {
   concurrency: GROUP_SEARCH_CONCURRENCY,
   tenantTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,

@@ -94,129 +94,19 @@
             "items": {
               "type": "object",
               "properties": {
-                "calendar": {
-                  "type": "array",
-                  "maxItems": 32,
-                  "items": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "fromAt": {
-                            "type": "string",
-                            "x-unjsonifiable": [
-                              "predicate"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "maxLength": 256,
-                            "minLength": 1
-                          },
-                          "kind": {
-                            "enum": [
-                              "instant",
-                              "range"
-                            ]
-                          },
-                          "timeZone": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 1,
-                            "x-unjsonifiable": [
-                              "predicate"
-                            ]
-                          },
-                          "toAt": {
-                            "type": "string",
-                            "x-unjsonifiable": [
-                              "predicate"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "fromAt",
-                          "id",
-                          "kind",
-                          "timeZone",
-                          "toAt"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "fromDate": {
-                            "type": "string",
-                            "x-unjsonifiable": [
-                              "predicate"
-                            ]
-                          },
-                          "id": {
-                            "type": "string",
-                            "maxLength": 256,
-                            "minLength": 1
-                          },
-                          "kind": {
-                            "const": "date"
-                          },
-                          "toDate": {
-                            "type": "string",
-                            "x-unjsonifiable": [
-                              "predicate"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "fromDate",
-                          "id",
-                          "kind",
-                          "toDate"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  }
-                },
                 "chatKey": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$",
                   "maxLength": 64
                 },
-                "citations": {
-                  "type": "array",
-                  "maxItems": 100,
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "revision": {
-                        "type": "string",
-                        "maxLength": 256,
-                        "minLength": 1
-                      },
-                      "sentAt": {
-                        "type": "string",
-                        "x-unjsonifiable": [
-                          "predicate"
-                        ]
-                      },
-                      "sourceMessageId": {
-                        "type": "string",
-                        "maxLength": 256,
-                        "minLength": 1
-                      }
-                    },
-                    "required": [
-                      "revision",
-                      "sentAt",
-                      "sourceMessageId"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
                 "id": {
                   "type": "string",
                   "maxLength": 256,
+                  "minLength": 1
+                },
+                "memory": {
+                  "type": "string",
+                  "maxLength": 65536,
                   "minLength": 1
                 },
                 "ownerTenantId": {
@@ -226,73 +116,30 @@
                 },
                 "score": {
                   "type": "number"
-                },
-                "sourceEndAt": {
-                  "type": "string",
-                  "x-unjsonifiable": [
-                    "predicate"
-                  ]
-                },
-                "sourceStartAt": {
-                  "type": "string",
-                  "x-unjsonifiable": [
-                    "predicate"
-                  ]
-                },
-                "speakerRef": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "maxLength": 256,
-                      "minLength": 1
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "subjectRef": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "maxLength": 256,
-                      "minLength": 1
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "text": {
-                  "type": "string",
-                  "maxLength": 8192,
-                  "x-unjsonifiable": [
-                    "predicate"
-                  ]
                 }
               },
               "required": [
-                "calendar",
                 "chatKey",
-                "citations",
                 "id",
+                "memory",
                 "ownerTenantId",
-                "score",
-                "sourceEndAt",
-                "sourceStartAt",
-                "speakerRef",
-                "subjectRef",
-                "text"
+                "score"
               ],
               "additionalProperties": false
             }
+          },
+          "omitted": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
           }
         },
         "required": [
           "accessEpoch",
           "coverage",
           "kind",
-          "memories"
+          "memories",
+          "omitted"
         ],
         "additionalProperties": false
       },

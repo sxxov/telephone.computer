@@ -1,0 +1,567 @@
+{
+  "GroupMemoriesPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "50"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d{0,15})\\.(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z)\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+        "maxLength": 320,
+        "x-unjsonifiable": [
+          "morph"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "GroupMemoriesParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "assignmentId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "groupId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "assignmentId",
+      "groupId"
+    ],
+    "additionalProperties": false
+  },
+  "GroupMemoriesResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "accessEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "citations": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sentAt": {
+                        "type": "string",
+                        "x-unjsonifiable": [
+                          "predicate"
+                        ]
+                      },
+                      "sourceMessageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "sentAt",
+                      "sourceMessageId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "reasons": {
+                  "type": "array",
+                  "maxItems": 2,
+                  "items": {
+                    "enum": [
+                      "source_deleted",
+                      "source_edited"
+                    ]
+                  }
+                },
+                "recordedAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "sourceEndAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "sourceStartAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "active",
+                    "invalidated",
+                    "superseded"
+                  ]
+                },
+                "supersededBy": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 8192,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "citations",
+                "id",
+                "reasons",
+                "recordedAt",
+                "sourceEndAt",
+                "sourceStartAt",
+                "status",
+                "supersededBy",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "memories"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d{0,15})\\.(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z)\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accessEpoch",
+          "items",
+          "kind",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "access_changed",
+              "not_authorized",
+              "not_found",
+              "tenant_unavailable"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "InvalidMemoriesRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "invalid_request"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "OwnerMemoriesPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "50"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z)\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+        "maxLength": 320,
+        "x-unjsonifiable": [
+          "morph"
+        ]
+      }
+    },
+    "required": [
+      "chatKey"
+    ],
+    "additionalProperties": false
+  },
+  "OwnerMemoriesResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "citations": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "sentAt": {
+                        "type": "string",
+                        "x-unjsonifiable": [
+                          "predicate"
+                        ]
+                      },
+                      "sourceMessageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "revision",
+                      "sentAt",
+                      "sourceMessageId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "reasons": {
+                  "type": "array",
+                  "maxItems": 2,
+                  "items": {
+                    "enum": [
+                      "source_deleted",
+                      "source_edited"
+                    ]
+                  }
+                },
+                "recordedAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "sourceEndAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "sourceStartAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "speakerRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "active",
+                    "invalidated",
+                    "superseded"
+                  ]
+                },
+                "subjectRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "supersededBy": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 8192,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "citations",
+                "id",
+                "reasons",
+                "recordedAt",
+                "sourceEndAt",
+                "sourceStartAt",
+                "speakerRef",
+                "status",
+                "subjectRef",
+                "supersededBy",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "memories"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z)\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "kind",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "tenant_unavailable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SharedAssignmentsPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "50"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+        "maxLength": 320,
+        "x-unjsonifiable": [
+          "morph"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "SharedAssignmentsResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "accessEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "assignedAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "assignmentId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "memberTenantId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "mode": {
+                  "enum": [
+                    "chat",
+                    "select_all"
+                  ]
+                }
+              },
+              "required": [
+                "assignedAt",
+                "assignmentId",
+                "memberTenantId",
+                "mode"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "assignments"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accessEpoch",
+          "items",
+          "kind",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "access_changed",
+              "not_authorized"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

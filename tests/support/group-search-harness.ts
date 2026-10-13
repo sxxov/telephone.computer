@@ -8,6 +8,7 @@ import {
   type GroupSearchContext,
   type GroupSearchPolicy,
 } from "@server/common/memory/search-group";
+import { searchSuggestionContext } from "@server/common/suggest/context";
 import { vectorBytes } from "@server/common/memory/vectors";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
@@ -97,6 +98,42 @@ async function openPool(
   );
 }
 
+/** The group search and the suggestion context, run for `actor`. */
+function searchesFor(context: r<GroupSearchContext>, actor: string) {
+  const query = (vector: r<Float32Array>) => ({
+    vector: vectorBytes(vector),
+    model: EMBEDDING_MODEL,
+  });
+  return {
+    search: (
+      vector: r<Float32Array>,
+      k: number,
+      deadline: AbortSignal = AbortSignal.timeout(60_000),
+    ) =>
+      searchGroupMemories(context, {
+        groupId: SEARCH_GROUP,
+        actor,
+        query: query(vector),
+        k,
+        deadline,
+      }),
+    /** The suggestion context, focused on `targetChatKey` when given. */
+    context: (
+      vector: r<Float32Array>,
+      k: number,
+      budget: r<{ targetChatKey?: string; maxBytes: number }>,
+    ) =>
+      searchSuggestionContext(context, {
+        groupId: SEARCH_GROUP,
+        actor,
+        query: query(vector),
+        k,
+        deadline: AbortSignal.timeout(60_000),
+        ...budget,
+      }),
+  };
+}
+
 /**
  * A control DB with one active group of `owners`, their file tenants holding
  * `perChat` memories per chat, and the group search over a tenant pool, as the
@@ -149,18 +186,9 @@ export async function startGroupSearch(options: r<HarnessOptions>) {
       wrap(next: (tenantId: string) => Promise<void>) {
         before = next;
       },
-      search: (
-        vector: r<Float32Array>,
-        k: number,
-        deadline: AbortSignal = AbortSignal.timeout(60_000),
-      ) =>
-        searchGroupMemories(context, {
-          groupId: SEARCH_GROUP,
-          actor: options.owners[0]!.tenantId,
-          query: { vector: vectorBytes(vector), model: EMBEDDING_MODEL },
-          k,
-          deadline,
-        }),
+      ...searchesFor(context, options.owners[0]!.tenantId),
+      /** The owners' file tenant DBs. */
+      root,
       cleanup: async () => {
         for (const close of closers) await close();
       },

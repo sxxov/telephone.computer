@@ -184,10 +184,12 @@ export function createApiClient(options: r<Options>) {
         signal,
       ),
     /**
-     * The job's funding group's memories nearest the embedding, across its
-     * members' assigned chats, with coverage and the access epoch they were
-     * authorized under (target §4.2). The request carries the vector only;
-     * a read, so a retry is safe, and `access_changed` asks for another.
+     * The suggestion context of the job's funding group for the embedding:
+     * the memories nearest it across its members' assigned chats and the
+     * job's own chat, quoted for the prompt within the context byte budget,
+     * with coverage and the access epoch they were authorized under (target
+     * §4.2, P3-05). The request carries the vector only; a read, so a retry
+     * is safe, and `access_changed` asks for another.
      */
     groupSearch: (
       leaseGeneration: number,

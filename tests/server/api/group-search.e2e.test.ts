@@ -1,4 +1,7 @@
-import { GROUP_SEARCH_POLICY } from "@server/api/limits";
+import {
+  GROUP_SEARCH_POLICY,
+  SUGGESTION_CONTEXT_BYTES,
+} from "@server/api/limits";
 import { createAssignmentQueries } from "@server/common/control-db/queries/assignments";
 import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
@@ -20,11 +23,7 @@ import {
   isotropicEmbeddings,
 } from "../../support/owner-memories";
 import { fakeMachines, startWorkerApi } from "../../support/worker-api";
-import {
-  SYNTHETIC_CHAT,
-  syntheticEvents,
-  windowDescriptor,
-} from "../../support/worker-device";
+import { syntheticEvents, windowDescriptor } from "../../support/worker-device";
 import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 
 const PER_CHAT = 20;
@@ -34,7 +33,7 @@ const logger = createLogger({ service: "test", strict: true });
 
 /**
  * A worker API whose tenant opens first run `before`, with five members of
- * its paid group sharing memories: the window job's owner (its first chat
+ * its paid group sharing memories: the window job's owner (the job's chat
  * assigned, a second not) and four more members, one assigning by Select All.
  */
 async function startGroupApi() {
@@ -53,13 +52,15 @@ async function startGroupApi() {
   try {
     const actor = api.users[0]!.userId;
     const unassigned = searchChatKey(9, 1);
+    // The window job's chat, which the owner shares with the group: the suggestion target's chat.
+    const window = windowDescriptor(syntheticEvents(3, 1));
     const others: SearchOwner[] = [1, 2, 3, 4].map((index) => ({
       tenantId: `search-member-${index}`,
       assigned: [searchChatKey(index, 0)],
       unassigned: index === 4 ? [] : [searchChatKey(index, 1)],
       selectAll: index === 4,
     }));
-    // The owner's first chat is already assigned to the group; its second is registered only.
+    // The owner's job chat is already assigned to the group; its second is registered only.
     await seedGroupOwners(
       api.control,
       api.groupId,
@@ -72,7 +73,7 @@ async function startGroupApi() {
       [
         {
           tenantId: actor,
-          assigned: [api.chatKeys[0]!],
+          assigned: [window.chatKey],
           unassigned: [unassigned],
         },
         ...others,
@@ -81,11 +82,9 @@ async function startGroupApi() {
       () => embed(0),
     );
     const eligible = new Set([
-      api.chatKeys[0]!,
+      window.chatKey,
       ...others.flatMap((owner) => owner.assigned),
     ]);
-    const chat = { ...SYNTHETIC_CHAT, conversationId: "group-search" };
-    const window = windowDescriptor(syntheticEvents(3, 1, chat), 1, chat);
     const enqueued = await api.jobs.enqueue(
       {
         kind: "window",
@@ -108,6 +107,7 @@ async function startGroupApi() {
       worker,
       memories,
       eligible,
+      target: window.chatKey,
       setBefore: (next: (tenantId: string) => Promise<void>) => {
         before = next;
       },
@@ -161,17 +161,44 @@ test("group search over five members: a slow member times out and the other four
         group.eligible.has(memory.chatKey) &&
         memory.ownerTenantId !== "search-member-3",
     );
-    expect(found.memories.map((memory) => memory.id)).toEqual(
-      exactRanking(answering, vector, GROUP_SEARCH_POLICY.k),
+    // The group's top k, and every memory of the job's own chat (its top k: it holds k).
+    const { target } = group;
+    const union = new Set([
+      ...exactRanking(answering, vector, GROUP_SEARCH_POLICY.k),
+      ...answering
+        .filter((memory) => memory.chatKey === target)
+        .map((memory) => memory.id),
+    ]);
+    const ranked = exactRanking(
+      answering.filter((memory) => union.has(memory.id)),
+      vector,
+      union.size,
     );
-    const first = found.memories[0]!;
-    const seeded = answering.find((memory) => memory.id === first.id)!;
-    expect(first).toMatchObject({
-      ownerTenantId: seeded.ownerTenantId,
-      chatKey: seeded.chatKey,
-      text: expect.stringContaining(first.id),
-      citations: [expect.objectContaining({ revision: "original" })],
-    });
+    const ids = found.memories.map((memory) => memory.id);
+    expect(ids).toEqual(ranked.slice(0, ids.length));
+    expect(ids.length + found.omitted).toBe(ranked.length);
+    expect(found.omitted).toBeGreaterThan(0);
+    const bytes = found.memories.reduce(
+      (sum, memory) =>
+        sum + Buffer.byteLength(JSON.stringify(memory.memory)) + 1,
+      0,
+    );
+    expect(bytes).toBeLessThanOrEqual(SUGGESTION_CONTEXT_BYTES);
+    logger.info("memory.suggestion_context", { count: ids.length, bytes });
+    for (const memory of found.memories) {
+      const seeded = answering.find((each) => each.id === memory.id)!;
+      expect([memory.ownerTenantId, memory.chatKey]).toEqual([
+        seeded.ownerTenantId,
+        seeded.chatKey,
+      ]);
+      const speaker =
+        memory.chatKey === target
+          ? "a participant in this chat"
+          : "a participant in another chat";
+      expect(memory.memory).toBe(
+        `<memory speaker="${speaker}" time="2026-10-01T00:00:00.000Z">Synthetic memory ${memory.id} about the weekly cafe meeting.</memory>`,
+      );
+    }
     // A query equal to the owner's unassigned memory still finds only shared memories.
     const hidden = group.memories.find(
       (memory) => !group.eligible.has(memory.chatKey),

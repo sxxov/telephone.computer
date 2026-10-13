@@ -36,6 +36,13 @@ export type GroupSearch = {
   k: number;
   /** The caller's deadline: owners not searched by then are reported as timed out. */
   deadline: AbortSignal;
+  /**
+   * One of the actor's own chats, such as a suggestion target's. When it is
+   * one of the actor's eligible chats, the actor's search also ranks it on
+   * its own and its top `k` join the hits beside the group's top `k`, so
+   * other members' memories never crowd out the chat's own.
+   */
+  focus?: string;
 };
 type OwnerHit = OwnerSearchResult["hits"][number];
 type GroupMemoryHit = r<OwnerHit & { ownerTenantId: string }>;
@@ -64,8 +71,44 @@ export type GroupSearchResult =
   | { kind: "access_changed" };
 type Owner = { tenantId: string; chatKeys: readonly string[] };
 type OwnerOutcome =
-  | { kind: "searched"; result: OwnerSearchResult }
+  | { kind: "searched"; result: OwnerSearchResult; focused?: OwnerSearchResult }
   | { kind: "timed_out" | "failed" | "skipped" };
+
+/** The focus chat when `owner` is the actor and shares it with the group. */
+function focusOf(search: r<GroupSearch>, owner: r<Owner>): string | undefined {
+  const { focus } = search;
+  return focus !== undefined &&
+    owner.tenantId === search.actor &&
+    owner.chatKeys.includes(focus)
+    ? focus
+    : undefined;
+}
+
+/** The owner's search, plus the focus chat's on its own when there is one. */
+async function ownerSearches(
+  db: Parameters<typeof searchOwnerMemories>[0],
+  search: r<GroupSearch>,
+  owner: r<Owner>,
+  policy: r<OwnerSearchPolicy>,
+): Promise<{ result: OwnerSearchResult; focused?: OwnerSearchResult }> {
+  const ranked = (chatKeys: readonly string[]) =>
+    searchOwnerMemories(
+      db,
+      {
+        chatKeys,
+        vector: search.query.vector,
+        model: search.query.model,
+        k: search.k,
+      },
+      policy,
+    );
+  const result = await ranked(owner.chatKeys);
+  const focus = focusOf(search, owner);
+  if (focus === undefined) return { result };
+  // The focus chat is the owner's only shared chat: its search was the focused one.
+  if (owner.chatKeys.length === 1) return { result, focused: result };
+  return { result, focused: await ranked([focus]) };
+}
 
 async function searchOwner(
   context: r<GroupSearchContext>,
@@ -82,19 +125,9 @@ async function searchOwner(
   const fields = { groupId: search.groupId, tenantId: owner.tenantId };
   try {
     const found = await context.pool.read(owner.tenantId, signal, (db) =>
-      searchOwnerMemories(
-        db,
-        {
-          chatKeys: owner.chatKeys,
-          vector: search.query.vector,
-          model: search.query.model,
-          k: search.k,
-        },
-        policy.owner,
-      ),
+      ownerSearches(db, search, owner, policy.owner),
     );
-    if (found.kind === "ready")
-      return { kind: "searched", result: found.value };
+    if (found.kind === "ready") return { kind: "searched", ...found.value };
     logger.warn("memory.group_owner_failed", { ...fields, code: found.kind });
     return { kind: "failed" };
   } catch (error) {
@@ -132,13 +165,25 @@ async function fanOut(
   return outcomes;
 }
 
-/** The top `k` hits of all searched owners by score, and the search's coverage. */
+function byScore(a: GroupMemoryHit, b: GroupMemoryHit): number {
+  return (
+    b.score - a.score ||
+    a.ownerTenantId.localeCompare(b.ownerTenantId) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/**
+ * The top `k` hits of all searched owners by score, then the focus chat's
+ * hits not among them, ordered by score; and the search's coverage.
+ */
 function merged(
   owners: r<readonly Owner[]>,
   outcomes: r<readonly OwnerOutcome[]>,
   k: number,
 ) {
   const hits: GroupMemoryHit[] = [];
+  const focused: GroupMemoryHit[] = [];
   const coverage = {
     owners: owners.length,
     ownersSearched: 0,
@@ -150,24 +195,26 @@ function merged(
       coverage.timedOut++;
     if (outcome.kind !== "searched") continue;
     coverage.ownersSearched++;
-    if (outcome.result.coverage.method === "approximate")
+    const results = [outcome.result, outcome.focused ?? outcome.result];
+    if (results.some((result) => result.coverage.method === "approximate"))
       coverage.truncated = true;
     const ownerTenantId = owners[index]!.tenantId;
     for (const hit of outcome.result.hits) hits.push({ ...hit, ownerTenantId });
+    for (const hit of outcome.focused?.hits ?? [])
+      focused.push({ ...hit, ownerTenantId });
   }
-  hits.sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.ownerTenantId.localeCompare(b.ownerTenantId) ||
-      a.id.localeCompare(b.id),
-  );
-  return { hits: hits.slice(0, k), coverage };
+  const top = hits.sort(byScore).slice(0, k);
+  const kept = new Set(top.map((hit) => `${hit.ownerTenantId}:${hit.id}`));
+  for (const hit of focused)
+    if (!kept.has(`${hit.ownerTenantId}:${hit.id}`)) top.push(hit);
+  return { hits: top.sort(byScore), coverage };
 }
 
 /**
  * The top `k` memories nearest the query across the group's eligible owners
- * (target §6.2). Eligibility is read once, with the group's access epoch;
- * each owner's tenant is then searched over its assigned chats only, at most
+ * (target §6.2), and the focus chat's own top `k` when the group shares it.
+ * Eligibility is read once, with the group's access epoch; each owner's
+ * tenant is then searched over its assigned chats only, at most
  * `concurrency` at once, each under `tenantTimeoutMs` and all inside the
  * caller's deadline. A slow or failed owner is logged and counted in
  * coverage, never a refusal. If the access epoch moved while the search ran

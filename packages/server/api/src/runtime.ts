@@ -33,8 +33,10 @@ import type { SentryReporter } from "./sentry";
 import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
+import { createGroupMemoryRoutes } from "./routes/group-memories";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
+import { createMemoriesRoutes } from "./routes/memories";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
 import type { TenantPool } from "./commit/tenant";
 import { createWorkerRoutes, type WorkerPool } from "./routes/worker-routes";
@@ -96,13 +98,24 @@ type AppJobs = Pick<
   | "yield"
 >;
 
-/** The worker routes' needs: the machine pool, the lease, owner tenant DBs and the embedding commits carry. */
+/** The worker routes' needs beside owner tenant DBs: the machine pool, the lease and the embedding commits carry. */
 type WorkerSide = {
   pool: WorkerPool;
   leaseMs: number;
-  tenants: TenantPool;
   embedding: Embedder["embedding"];
 };
+
+/** `/ready` pings the control DB (target §7). */
+function controlDbReadiness(db: ControlDb) {
+  return {
+    name: "control_db",
+    run: async (signal: AbortSignal) => {
+      signal.throwIfAborted();
+      await sql`SELECT 1`.execute(db.db);
+      signal.throwIfAborted();
+    },
+  };
+}
 
 function createAuthenticatedApp(
   env: r<Env>,
@@ -116,6 +129,7 @@ function createAuthenticatedApp(
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
+  tenants: TenantPool,
   worker: r<WorkerSide> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
@@ -130,16 +144,7 @@ function createAuthenticatedApp(
     logger,
     registry,
     ...(sentry === undefined ? {} : { sentry }),
-    readinessChecks: [
-      {
-        name: "control_db",
-        run: async (signal: AbortSignal) => {
-          signal.throwIfAborted();
-          await sql`SELECT 1`.execute(db.db);
-          signal.throwIfAborted();
-        },
-      },
-    ],
+    readinessChecks: [controlDbReadiness(db)],
   });
   app.public.all("/api/auth/*", (context) => auth.handler(context.req.raw));
   const workerRoutes =
@@ -147,6 +152,7 @@ function createAuthenticatedApp(
       ? undefined
       : createWorkerRoutes(db, clock, logger, jobs, {
           ...worker,
+          tenants,
           capacityRetryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
           requiredSchemaVersion: groupPolicy.requiredSchemaVersion,
           registry,
@@ -174,6 +180,14 @@ function createAuthenticatedApp(
       },
       jobs,
     ),
+  );
+  app.public.route(
+    "/v2/memories",
+    createMemoriesRoutes(db, tenants, logger, groupPolicy),
+  );
+  app.public.route(
+    "/v2/groups",
+    createGroupMemoryRoutes(db, tenants, logger, groupPolicy),
   );
   if (workerRoutes !== undefined) {
     app.public.route("/v2/chats", workerRoutes.windows);
@@ -340,12 +354,12 @@ export async function startApi(
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
       },
       uploadLockTtlMs,
+      running.pool,
       machinePool === undefined
         ? undefined
         : {
             pool: machinePool,
             leaseMs: policy.workerLeaseMs,
-            tenants: running.pool,
             embedding: embedder.embedding,
           },
       sentry,

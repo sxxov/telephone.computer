@@ -28,15 +28,15 @@ function unavailable(error: unknown): boolean {
 }
 
 /**
- * Runs one tenant pool call for a worker route. An unreachable tenant DB, or
- * one at an unsupported schema, is `tenant_unavailable` (503): the worker
- * retries, or the job's lease lapses and the job is retried. Anything else
- * is unexpected and propagates.
+ * Runs one tenant pool call for a route. An unreachable tenant DB, or one at
+ * an unsupported schema, is `tenant_unavailable` (503): a worker retries, or
+ * its job's lease lapses and the job is retried; an app asks again. Anything
+ * else is unexpected and propagates.
  */
 export async function onTenant<T>(
   run: () => Promise<PoolResult<T>>,
   logger: r<ReturnType<typeof createLogger>>,
-  fields: r<{ jobId?: string; tenantId: string }>,
+  fields: r<{ jobId?: string; requestId?: string; tenantId: string }>,
 ): Promise<{ kind: "ready"; value: T } | TenantUnavailable> {
   try {
     const result = await run();

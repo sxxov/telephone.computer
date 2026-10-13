@@ -57,12 +57,16 @@ export type InternalJobDeps = {
   replyabilityMetrics: { targets: Counter; rejectedIds: Counter };
   /** Memory context: how many memories a call returns and how the owner search ranks them. */
   memoryContext: { k: number; search: OwnerSearchPolicy };
-  /** Group search: who may read which owners' chats, the fan-out's limits, its deadline and how many memories it returns. */
+  /**
+   * Group search: who may read which owners' chats, the fan-out's limits, its
+   * deadline, how many memories it ranks and the suggestion context's byte budget.
+   */
   groupSearch: {
     eligibility: GroupSearchContext["eligibility"];
     policy: GroupSearchPolicy;
     deadlineMs: number;
     k: number;
+    contextBytes: number;
   };
   tickets: ReturnType<typeof createStreamTicketQueries>;
   /** History runs' windows: a history job's claim names them, its commits and checkpoints mark them. */

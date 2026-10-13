@@ -64,8 +64,8 @@ const CalendarHead = type({
   timeZone: CalendarTimeZone,
 });
 
-/** One memory a worker receives as context; group search adds whose tenant and chat it is from. */
-export const ContextMemory = type({
+/** One memory a worker receives as extraction context. */
+const ContextMemory = type({
   "+": "reject",
   id: OpaqueId,
   /**

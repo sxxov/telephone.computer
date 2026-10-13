@@ -22,6 +22,7 @@ import {
   OWNER_SEARCH_POLICY,
   SOURCE_CHANGE_PRIORITY,
   SOURCE_DELETE_PRIORITY,
+  SUGGESTION_CONTEXT_BYTES,
 } from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
 import { createHistoryRoutes } from "./history";
@@ -60,7 +61,7 @@ function replyabilityMetrics(
   };
 }
 
-/** The group-search route's eligibility queries and limits (target §6.2). */
+/** The group-search route's eligibility queries and limits (target §6.2, §12). */
 function groupSearch(
   db: ControlDb,
   requiredSchemaVersion: number,
@@ -74,6 +75,7 @@ function groupSearch(
     },
     deadlineMs: GROUP_SEARCH_POLICY.deadlineMs,
     k: GROUP_SEARCH_POLICY.k,
+    contextBytes: SUGGESTION_CONTEXT_BYTES,
   };
 }
 
