@@ -117,6 +117,12 @@ function controlDbReadiness(db: ControlDb) {
   };
 }
 
+/** Group routes' tenant readiness rule and the capacity answer's retry hint. */
+type GroupPolicy = {
+  requiredSchemaVersion: number;
+  capacityRetryAfterSeconds: number;
+};
+
 function createAuthenticatedApp(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -124,10 +130,7 @@ function createAuthenticatedApp(
   db: ControlDb,
   clock: Clock,
   jobs: r<AppJobs>,
-  groupPolicy: r<{
-    requiredSchemaVersion: number;
-    capacityRetryAfterSeconds: number;
-  }>,
+  groupPolicy: r<GroupPolicy>,
   uploadLockTtlMs: number,
   tenants: TenantPool,
   worker: r<WorkerSide> | undefined,
