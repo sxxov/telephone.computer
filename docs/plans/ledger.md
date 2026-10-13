@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P2-08 done — 2026-10-13
+
+- **Change:** `3a5b562`: `POST /v2/chats/{chatKey}/history-runs` (idempotent by plan digest) stores `history_run_windows` (migration 0008) and enqueues `history` jobs of at most 64 windows and 4,000 messages; assignment order `window` < `refine` < `suggest` < `source_change` < `history` with per-tenant round-robin in SQL (cap 2 running per tenant) and one next job per chat; per-window checkpoints, resume after `lastWindowRef`, `yield` route (no retry spent), `next_window`/`window_unavailable` frames, status and pause/resume/cancel routes.
+- **Evidence:** 2,000-message e2e resumes after 3 worker kills (102 extractions for 100 windows, one receipt each); 20,000-message scenario (8 chats, 4 tenants, worker and API kills) 11.9–19.0 s on a quiet host. Gate (C116) on the rebased tree: static checks pass; 107 covering files one by one, 666 pass, 0 failing.
+- **Risk for P2-09 (card updated):** all of a run's jobs are enqueued at start, so huge imports could fill `MAX_QUEUED_JOBS` and refuse live windows; P2-09 measures it and reserves room for live work if needed.
+
 ## P1-18 done, with a card correction — 2026-10-13
 
 - **Change:** `dd8330f`: `PUT /v2/chats` registers up to 100 chat identities (and the source accounts they name, as the caller's own, in one batch while the session's device is registered) and returns chat keys matching all 8 shared fixture vectors; `GET /v2/groups/{id}/members` pages members (name, role, tenant readiness, joined time; no email) with an `access_epoch`-bound cursor; the app registers the chats it assigns and shows members with re-role and remove.

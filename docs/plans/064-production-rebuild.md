@@ -61,7 +61,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-05  | Windowed extraction                                          | P2-04, P3-02, P1-10               | orch       | todo    |         |
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | todo    |         |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | todo    |         |
-| P2-08  | History import scheduling                                    | P2-04                             | orch       | doing |         |
+| P2-08  | History import scheduling                                    | P2-04                             | orch       | done | 3a5b562 |
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
@@ -1601,6 +1601,8 @@ Commit: `Schedule history imports fairly with checkpoints`
 ### P2-09 Load test and cost model
 
 Files: `tests/support/synthetic-history.ts`, `tests/ingest/history-import.scenario.test.ts`, `scripts/scenario-ingest.ts`, `docs/research/<timestamp>.ingest-cost-model.md`.
+
+P2-08 enqueues all of a run's history jobs at start, all or nothing against `MAX_QUEUED_JOBS`. Measure whether large imports can fill the queue so that live windows answer `capacity_exhausted`; if they can, reserve queue room for live work (live windows must not be refused because of history).
 
 Steps:
 
