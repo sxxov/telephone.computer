@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M2b merged, simulator scroll check pending — 2026-10-13
+
+- **Change:** `b705c10` (with `0cc3b52`'s rebased parent): chat list and timeline from M1's `listChats`/`readTimeline` through TanStack infinite queries and FlashList 2.0.2 (no `inverted`; oldest first with `startRenderingFromBottom` and `onStartReached`), change events invalidating `(network, connectionId, generation, chatKey)` keys, sampling code and UI deleted (`recent-chats.ts`, `reply-groups.ts`, `MessengerHome.tsx` 2,247 → 1,789 lines).
+- **Bounded refresh (orchestrator review):** a change event re-reads at most 3 pages and merges with `setQueryData`; older pages go stale and are re-read when on screen. Counted with the fake module: one new message with 1,000 loaded costs 1 `readTimeline`; a new message in chat #400 of 500 costs 1 `listChats`.
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 24 covering files one by one: 176 pass, 0 failing; both sampling greps empty.
+- **Pending:** the 100,000-event simulator scroll. FlashList 2 removed the blank-area metric (`onBlankArea`), so the check records dropped or duplicated `readTimeline` cursors and JS FPS instead (orchestrator decision). Component tests drive `InfiniteQueryObserver` rather than a React Native renderer, which the card did not name as a dependency.
+
 ## M2a done — 2026-10-13
 
 - **Simulator evidence:** on "Telephone iOS 26.5", the Release build under the temporary bundle id `computer.telephone.messenger.m2acheck` signed in through the UI (Connections → Account and paid groups → Sign in) against a local `main.ts` API with a throwaway verified user; the Account screen shows the user, and the API logged the sign-in POST 200 and `/v2/me` 200. The owner's app was untouched. Implementation commit `e3b60a1`; the Release-build fix is `e0b6a32`.
