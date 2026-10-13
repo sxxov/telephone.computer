@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M2c done — 2026-10-13
+
+- **Change:** `5367ebd`: `sendMessage`/`readSendStatus`/`listSends`/`readReplyTarget` moved to the generated bridge (contracts `native/send.ts`, Go `send.go`/`send_dispatch.go`; the hand-written Swift, Kotlin and TS methods deleted); drafts per (owner, chat) in `composer_drafts` with the latest send command; an outbox with U05 send states that never reuses a command id and reports a dispatch from an earlier run as "outcome unknown"; replies render before a reserved `SUGGESTION_OPTIONS` slot (empty until P2-06's listing). Glossary rows: send command, outbox.
+- **Gate (C116):** guard, format, lint, typecheck, typecheck:mobile, knip pass; 53 covering files one by one: 328 pass, 0 failing; `go test ./mobile` and `go vet` pass. Swift and Kotlin were only parse-checked (the edits delete code; the next simulator build compiles them).
+- **Decisions:** `sendMessage` answers `saved | unavailable | refused` (offline stays queued; a dead target is refused), requests name account and conversation, not the chat key; queued sends retry on connection open, foreground, change events or "Try now", never on a timer. Next app build must rerun `build-mobile.sh` (Go exports changed).
+
 ## P2-04 done — 2026-10-13
 
 - **Change:** `2cad98c`: the claim bumps the chat's fence (503 when the tenant is unusable); `POST /internal/v2/jobs/{id}/commit` (4 MiB) applies the pure `memory/commit-plan.ts` batch (guard, receipt, sources, memories, citations, calendar, outbox, guard delete), then the control batch (replyable targets, watermark, usage upserted with max per (job, attempt, task), suggestion cache, complete/checkpoint, `apply_outbox`). A minimal correct `apply_outbox` handler ships; P3-06 adds the reaper re-enqueue.

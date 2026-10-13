@@ -80,7 +80,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M1b    | Device message search                                        | M1, M2b                           | orch       | todo    |         |
 | M2a    | App shell, local DB, API client                              | P1-03                             | orch       | done | e3b60a1 |
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | doing |         |
-| M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | doing |         |
+| M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | doing |         |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | todo    |         |
