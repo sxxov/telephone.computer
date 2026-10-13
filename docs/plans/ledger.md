@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P3-01 done — 2026-10-13
+
+- **Change:** `9c21057`: commits carry base64 little-endian float32 vectors of the API's embedding model and width (validated: finite, non-zero; else `invalid_request`), and `commit-plan.ts` writes `memory_vectors` in the same tenant batch; `embed_backfill` is a control kind, one job per (tenant, model) that checkpoints and yields after each page of 100 active memories. The P1-05 baseline already held the vector table and ANN index, so no migration 0002; the width is a parameter and `EMBEDDING_DIMS` lives only in `llm/tasks.ts`. The API `Env` now requires `OPENAI_API_KEY`.
+- **Metrics:** recall@10 1.000 on 5,000 synthetic 512-dim memories (an uncommitted full-rank isotropic probe gave 0.82, so P3-02 measures its over-fetch); 21,264 bytes per memory (2,048 vector, 19,216 index); `vector_top_k` mean 2.1 ms. Backfill e2e: 10 tenants × 1,000 memories, 2 replicas, 6 seeded SIGKILLs, each memory embedded exactly once, 3.3–3.4 s (8 dims).
+- **Gate (C116):** static checks pass; 69 covering files one by one on the rebased tree: 416 pass, 0 failing. `vectors.live.test.ts` is written, not run (Turso).
+- **Open:** no automatic backfill trigger yet (commits always carry current vectors; a model change needs a fleet sweep, later card). The worker cannot hold the OpenAI key under target §1, so P2-05 needs the owner's choice of LLM credential path (Blockers).
+
 ## M2b done — simulator scroll evidence — 2026-10-13
 
 - **Simulator (iOS 26.5, Release, temporary bundle id `computer.telephone.messenger.m2acheck`, seeded 100,000 events: 1,000 chats plus one 50,000-event chat):** an uncommitted auto-scroll driver scrolled the chat list to "Chat 0999" (20 `listChats` reads, p95 29.7–45.8 ms) and the big chat to `#00001` (500 `readTimeline` reads, p50 4.9 ms, p95 7.2 ms, max 12.2 ms). Every page was read once, in order, none skipped or misaligned; 0 read errors; JS frame rate p50 60, minimum 50.2. Wall time 631 s.
