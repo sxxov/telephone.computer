@@ -11,6 +11,7 @@ import {
 import { chooseGroupView, useGroupView } from "../hooks/useGroupView";
 import type { GroupItem } from "../requests";
 import { errorText } from "../text";
+import { MemberList } from "./MemberList";
 
 type Role = "admin" | "member";
 
@@ -91,7 +92,7 @@ function Invite(props: r<{ account: ReadyAccount; group: GroupItem }>) {
 
 const roleText = { owner: "owner", admin: "admin", member: "member" } as const;
 
-/** Members and roles (owner, admin, member) of one paid group. */
+/** Members, roles (owner, admin, member) and invitations of one paid group. */
 export function Members(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   const router = useRouter();
   const view = useGroupView();
@@ -107,6 +108,7 @@ export function Members(props: r<{ account: ReadyAccount; group: GroupItem }>) {
       <Text style={styles.detail}>
         You are this group's {roleText[group.role]}.
       </Text>
+      <MemberList account={props.account} group={group} />
       {canInvite && <Invite account={props.account} group={group} />}
       {group.role !== "owner" && (
         <Action

@@ -34,7 +34,14 @@ export function errorText(error: unknown): string {
 
 /** The answer to a selection change, in words; "" when it was applied. */
 export function changeText(
-  kind: "changed" | "existing" | "not_authorized" | "unknown_chat" | "conflict",
+  kind:
+    | "changed"
+    | "existing"
+    | "not_authorized"
+    | "unknown_chat"
+    | "conflict"
+    | "device_revoked"
+    | "session_bound_to_other_device",
 ): string {
   switch (kind) {
     case "changed":
@@ -46,7 +53,20 @@ export function changeText(
       return "The group service does not know this chat yet. Try again later.";
     case "conflict":
       return "This group changed on another device. Check it and try again.";
+    case "device_revoked":
+      return "This phone was removed from your account. Sign in again to share its chats.";
+    case "session_bound_to_other_device":
+      return "This sign-in belongs to another installation. Sign in again to share chats from this phone.";
   }
+}
+
+/** The answer to a member change, in words; "" when it was applied. */
+export function memberChangeText(
+  kind: "changed" | "existing" | "not_authorized",
+): string {
+  return kind === "not_authorized"
+    ? "You cannot change this member. The group may have changed; check it and try again."
+    : "";
 }
 
 export function creationText(outcome: r<CreationOutcome>): string {

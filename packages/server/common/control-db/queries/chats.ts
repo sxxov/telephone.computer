@@ -1,0 +1,106 @@
+import type { RegisterChatsResult } from "@common/contracts/http/chats";
+import { CHAT_KEY_DOMAIN } from "@common/contracts/primitives";
+import type { CanonicalChatRef } from "@common/contracts/source";
+import type { Clock } from "@server/common/platform/clock";
+import { digest } from "@server/common/platform/digest";
+import { uuidv7 } from "@server/common/platform/ids";
+import { sql } from "kysely";
+import type { ControlDb } from "../client";
+
+/** A session bound to a registered device of its user. */
+type DeviceActor = { userId: string; sessionId: string; deviceId: string };
+
+/** The chat key of a source chat, as the device derives it (target §3). */
+function chatKeyOf(chat: r<CanonicalChatRef>): string {
+  return digest(CHAT_KEY_DOMAIN, [
+    chat.network,
+    chat.accountId,
+    chat.realmId ?? null,
+    chat.conversationId,
+  ]);
+}
+
+/** The session is live and bound to the actor's unrevoked device. */
+function deviceAuthority(actor: r<DeviceActor>, now: number) {
+  return sql<boolean>`EXISTS (SELECT 1 FROM session JOIN devices ON devices.id = session.device_id
+    WHERE session.id = ${actor.sessionId} AND session."userId" = ${actor.userId}
+      AND session."expiresAt" > ${new Date(now).toISOString()}
+      AND session.device_id = ${actor.deviceId} AND devices.user_id = ${actor.userId}
+      AND devices.revoked_at IS NULL)`;
+}
+
+/**
+ * Registers the source accounts the chats belong to as the caller's own, then
+ * the chats under those accounts. Both inserts are idempotent and run only
+ * while the caller's device is registered. Source accounts are per user: two
+ * users who link the same account each register it (C40).
+ */
+function registrationStatements(
+  actor: r<DeviceActor>,
+  chats: readonly r<CanonicalChatRef>[],
+  keys: readonly string[],
+  now: number,
+) {
+  const accounts = new Map<string, r<CanonicalChatRef>>();
+  for (const chat of chats)
+    accounts.set(JSON.stringify([chat.network, chat.accountId]), chat);
+  const registered = deviceAuthority(actor, now);
+  const accountRows = sql.join(
+    [...accounts.values()].map(
+      (chat: r<CanonicalChatRef>) =>
+        sql`(${uuidv7()}, ${chat.network}, ${chat.accountId})`,
+    ),
+  );
+  const chatRows = sql.join(
+    chats.map(
+      (chat: r<CanonicalChatRef>, index: number) =>
+        sql`(${uuidv7()}, ${keys[index]}, ${chat.network}, ${chat.accountId},
+          ${chat.realmId ?? null}, ${chat.conversationId})`,
+    ),
+  );
+  return [
+    sql`INSERT INTO source_accounts (id, user_id, network, account_id)
+      SELECT input.column1, ${actor.userId}, input.column2, input.column3
+      FROM (VALUES ${accountRows}) AS input
+      WHERE ${registered}
+      ON CONFLICT (user_id, network, account_id) DO NOTHING`,
+    sql`INSERT INTO chats
+      (id, owner_tenant_id, chat_key, network, account_id, realm_id, conversation_id)
+      SELECT input.column1, ${actor.userId}, input.column2, input.column3,
+        input.column4, input.column5, input.column6
+      FROM (VALUES ${chatRows}) AS input
+      WHERE ${registered} AND EXISTS (SELECT 1 FROM source_accounts
+        WHERE user_id = ${actor.userId} AND network = input.column3
+          AND account_id = input.column4)
+      ON CONFLICT (owner_tenant_id, chat_key) DO NOTHING`,
+    sql`SELECT EXISTS (SELECT 1 FROM session WHERE id = ${actor.sessionId}
+        AND "userId" = ${actor.userId}
+        AND "expiresAt" > ${new Date(now).toISOString()}) AS authenticated,
+      ${registered} AS registered`,
+  ];
+}
+
+export function createChatQueries(control: ControlDb, clock: Clock) {
+  return {
+    /** Registers one bounded batch of the caller's chats; a retry is a no-op. */
+    register: (
+      actor: r<DeviceActor>,
+      chats: readonly r<CanonicalChatRef>[],
+      signal: AbortSignal,
+    ): Promise<RegisterChatsResult> => {
+      const keys = chats.map(chatKeyOf);
+      return control.withWriteRetry(async () => {
+        const results = await control.batch(
+          registrationStatements(actor, chats, keys, clock.now()),
+        );
+        const state = results[2]!.rows[0]!;
+        if (!state.authenticated) return { kind: "unauthenticated" };
+        if (!state.registered) return { kind: "device_registration_required" };
+        return {
+          kind: "registered",
+          items: keys.map((chatKey: string) => ({ chatKey })),
+        };
+      }, signal);
+    },
+  };
+}

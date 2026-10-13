@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
   createApiClient,
@@ -17,17 +18,29 @@ import {
   createPaidGroup,
   PendingGroupCreation,
 } from "../../../packages/client/messenger/src/features/groups/creation";
-import { selectionQuery } from "../../../packages/client/messenger/src/features/groups/queries";
+import {
+  readMembers,
+  type MembersPage,
+} from "../../../packages/client/messenger/src/features/groups/members";
+import {
+  membersQuery,
+  selectionQuery,
+} from "../../../packages/client/messenger/src/features/groups/queries";
+import { changeRegisteredSelection } from "../../../packages/client/messenger/src/features/groups/registration";
 import {
   changeSelection,
   inviteMember,
   joinGroup,
   leaveGroup,
   readGroupsPage,
+  readMembersPage,
   readSelectionPage,
+  removeMember,
   revokeInvitation,
+  setMemberRole,
 } from "../../../packages/client/messenger/src/features/groups/requests";
 import {
+  chatsToRegister,
   readSelection,
   selectAll,
   stopFutureChats,
@@ -62,7 +75,7 @@ beforeAll(async () => {
     ),
   ).text();
   http = createAuthHttpClient(ca);
-  users = await seedGroupUsers(api.control, 6);
+  users = await seedGroupUsers(api.control, 8);
 });
 
 afterEach(async () => {
@@ -349,4 +362,126 @@ test("an invited person joins with the code; members leave, owners cannot", asyn
   expect(await leaveGroup(owner.client, owner.groupId)).toBe("not_authorized");
   expect(await leaveGroup(member.client, owner.groupId)).toBe("changed");
   expect((await readGroupsPage(member.client, null)).items).toEqual([]);
+});
+
+// Chats as the phone lists them, keyed by the connector runtime's Go ChatKey
+// (the shared vectors it is checked against).
+const phoneChats = (
+  JSON.parse(
+    await readFile(
+      new URL("../../fixtures/chat-key.json", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    vectors: {
+      network: string;
+      accountId: string;
+      conversationId: string;
+      chatKey: string;
+    }[];
+  }
+).vectors
+  .filter((vector) => vector.network === "whatsapp")
+  .map((vector) => ({
+    chatKey: vector.chatKey,
+    chat: {
+      network: "whatsapp" as const,
+      accountId: vector.accountId,
+      conversationId: vector.conversationId,
+    },
+  }));
+
+test("the group screen registers one chat, assigns it, removes it and lists members", async () => {
+  const owner = await newGroup(6, "One chat");
+  const member = await signIn(7);
+  const invited = await inviteMember(owner.client, owner.groupId, {
+    email: member.user.email,
+    role: "member",
+  });
+  if (invited.kind !== "invited") throw new Error("Expected an invitation");
+  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  let installationReads = 0;
+  const installation = async () => {
+    installationReads += 1;
+    return "groups-e2e-phone";
+  };
+
+  let current = await selection(owner.client, owner.groupId);
+  const target = phoneChats[1]!;
+  const add = toggleChat(current, target.chatKey);
+  expect(add).toEqual({ kind: "assign", chatKey: target.chatKey });
+  const named = chatsToRegister(current, add, phoneChats);
+  expect(named).toEqual([target]);
+  expect(
+    await changeRegisteredSelection(
+      owner.client,
+      owner.groupId,
+      add,
+      named,
+      installation,
+    ),
+  ).toBe("changed");
+  // The first registration asked for this phone's device; later ones reuse it.
+  expect(installationReads).toBe(1);
+  const registered = await api.control.db
+    .selectFrom("chats")
+    .select("chat_key")
+    .where("owner_tenant_id", "=", owner.user.userId)
+    .execute();
+  expect(registered).toEqual([{ chat_key: target.chatKey }]);
+  current = await selection(owner.client, owner.groupId);
+  expect(current.mode).toBe("explicit");
+  expect([...current.keys]).toEqual([target.chatKey]);
+
+  const drop = toggleChat(current, target.chatKey);
+  expect(drop).toEqual({ kind: "unassign", chatKey: target.chatKey });
+  expect(
+    await changeRegisteredSelection(
+      owner.client,
+      owner.groupId,
+      drop,
+      chatsToRegister(current, drop, phoneChats),
+      installation,
+    ),
+  ).toBe("changed");
+  expect(installationReads).toBe(1);
+  current = await selection(owner.client, owner.groupId);
+  expect(current).toMatchObject({ mode: "explicit", complete: true });
+  expect(current.keys.size).toBe(0);
+
+  const listed = harness.mount(
+    membersQuery(member.client, member.user.userId, owner.groupId),
+  );
+  await until(listed, idle);
+  const read = readMembers(
+    listed.getCurrentResult().data?.pages as MembersPage[],
+  );
+  if (read.kind !== "ready") throw new Error(`Members are ${read.kind}`);
+  expect(
+    read.members.map((item) => [item.memberTenantId, item.role, item.status]),
+  ).toEqual([
+    [member.user.userId, "member", "ready"],
+    [owner.user.userId, "owner", "ready"],
+  ]);
+  expect(
+    await setMemberRole(owner.client, owner.groupId, {
+      memberTenantId: member.user.userId,
+      role: "admin",
+    }),
+  ).toBe("changed");
+  expect(
+    await removeMember(member.client, owner.groupId, owner.user.userId),
+  ).toBe("not_authorized");
+  expect(
+    await removeMember(owner.client, owner.groupId, member.user.userId),
+  ).toBe("changed");
+  expect(await readMembersPage(member.client, owner.groupId, null)).toEqual({
+    kind: "not_authorized",
+  });
+  const remaining = await readMembersPage(owner.client, owner.groupId, null);
+  expect(remaining).toMatchObject({
+    kind: "members",
+    items: [{ memberTenantId: owner.user.userId, role: "owner" }],
+    next: null,
+  });
 });

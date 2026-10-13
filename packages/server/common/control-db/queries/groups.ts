@@ -5,6 +5,7 @@ import type {
   InviteMember,
   JoinGroup,
   ListGroupsResult,
+  MembersPage,
   SetMemberRole,
 } from "@common/contracts/http/groups";
 import type { Clock } from "@server/common/platform/clock";
@@ -14,6 +15,7 @@ import type { ControlDb } from "../client";
 import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
 import {
   leaveGroup,
+  listGroupMembers,
   removeGroupMember,
   setGroupMemberRole,
 } from "./group-members";
@@ -88,6 +90,8 @@ export function createGroupQueries(
       signal: AbortSignal,
     ) =>
       revokeInvite(control, actor, groupId, invitationId, clock.now(), signal),
+    listMembers: (actor: string, groupId: string, page: r<MembersPage>) =>
+      listGroupMembers(control, actor, groupId, page, policy),
     leave: (actor: string, groupId: string, signal: AbortSignal) =>
       leaveGroup(control, actor, groupId, signal),
     removeMember: (

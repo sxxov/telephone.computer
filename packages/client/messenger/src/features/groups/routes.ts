@@ -1,5 +1,6 @@
 import {
   AssignmentChangeResult,
+  ChangeMemberRole,
   CreateGroup,
   CreateGroupResult,
   InviteMember,
@@ -7,6 +8,7 @@ import {
   JoinGroup,
   JoinGroupResult,
   ListGroupsResult,
+  ListMembersResult,
   MembershipChangeResult,
   ReadSelectionResult,
   RevokeInviteResult,
@@ -29,6 +31,10 @@ function route<Req, Res extends Type>(
 
 function group(groupId: string): string {
   return `/v2/groups/${encodeURIComponent(OpaqueId.assert(groupId))}`;
+}
+
+function member(groupId: string, memberTenantId: string): string {
+  return `${group(groupId)}/members/${encodeURIComponent(OpaqueId.assert(memberTenantId))}`;
 }
 
 function query(params: r<Record<string, string | undefined>>): string {
@@ -94,4 +100,29 @@ export const groupRoutes = {
     ),
   leave: (groupId: string) =>
     route("POST", `${group(groupId)}/leave`, null, MembershipChangeResult),
+  /** A page of members; the cursor came from the previous page. */
+  members: (groupId: string, cursor: string | null) =>
+    route(
+      "GET",
+      `${group(groupId)}/members${query({
+        limit: String(GROUP_PAGE_MAX),
+        cursor: cursor ?? undefined,
+      })}`,
+      null,
+      ListMembersResult,
+    ),
+  removeMember: (groupId: string, memberTenantId: string) =>
+    route(
+      "DELETE",
+      member(groupId, memberTenantId),
+      null,
+      MembershipChangeResult,
+    ),
+  setRole: (groupId: string, memberTenantId: string) =>
+    route(
+      "PATCH",
+      member(groupId, memberTenantId),
+      ChangeMemberRole,
+      MembershipChangeResult,
+    ),
 };

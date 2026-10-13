@@ -1,4 +1,6 @@
 import type {
+  ListMembersResult,
+  MembersPage,
   MembershipChangeResult,
   SetMemberRole,
 } from "@common/contracts/http/groups";
@@ -150,3 +152,116 @@ export function setGroupMemberRole(
     return commitMembership(control, groupId, scope.access_epoch, mutation);
   }, signal);
 }
+
+function memberRows(
+  control: ControlDb,
+  actor: string,
+  groupId: string,
+  page: r<MembersPage>,
+  requiredSchemaVersion: number,
+) {
+  const { cursor } = page;
+  return control.db
+    .with("scope", (db) =>
+      db
+        .selectFrom("groups")
+        .innerJoin("group_members as actor", (join) =>
+          join
+            .onRef("actor.group_id", "=", "groups.id")
+            .on("actor.tenant_id", "=", actor),
+        )
+        .select("groups.access_epoch")
+        .where("groups.id", "=", groupId)
+        .where("groups.status", "!=", "expired"),
+    )
+    .selectFrom("scope")
+    .leftJoin("group_members as member", (join) =>
+      cursor === undefined
+        ? join.on("member.group_id", "=", groupId)
+        : join
+            .on("member.group_id", "=", groupId)
+            .on("scope.access_epoch", "=", cursor.accessEpoch)
+            .on((eb) =>
+              eb.or([
+                eb("member.joined_at", "<", cursor.joinedAt),
+                eb.and([
+                  eb("member.joined_at", "=", cursor.joinedAt),
+                  eb("member.tenant_id", "<", cursor.memberTenantId),
+                ]),
+              ]),
+            ),
+    )
+    .leftJoin("user", "user.id", "member.tenant_id")
+    .leftJoin("tenants", "tenants.user_id", "member.tenant_id")
+    .select([
+      "scope.access_epoch",
+      "member.tenant_id",
+      "member.role",
+      "member.joined_at",
+      "user.name",
+      sql<MemberStatus>`CASE
+        WHEN tenants.state = 'ready' AND tenants.schema_version >= ${requiredSchemaVersion} THEN 'ready'
+        WHEN tenants.state = 'failed' THEN 'failed'
+        ELSE 'provisioning' END`.as("status"),
+    ])
+    .orderBy("member.joined_at", "desc")
+    .orderBy("member.tenant_id", "desc")
+    .limit(page.limit + 1)
+    .execute();
+}
+
+/**
+ * One page of a group's members, newest first, for any current member of a
+ * group that has not expired. A cursor from another access epoch answers
+ * `access_changed`, so a client never mixes pages of two memberships.
+ */
+export async function listGroupMembers(
+  control: ControlDb,
+  actor: string,
+  groupId: string,
+  page: r<MembersPage>,
+  policy: r<{ requiredSchemaVersion: number }>,
+): Promise<ListMembersResult> {
+  const rows = await memberRows(
+    control,
+    actor,
+    groupId,
+    page,
+    policy.requiredSchemaVersion,
+  );
+  const scope = rows[0];
+  if (scope === undefined) return { kind: "not_authorized" };
+  const accessEpoch = scope.access_epoch;
+  if (page.cursor !== undefined && page.cursor.accessEpoch !== accessEpoch)
+    return { kind: "access_changed" };
+  const items = rows.flatMap((row) =>
+    row.tenant_id === null || row.role === null || row.joined_at === null
+      ? []
+      : [
+          {
+            memberTenantId: row.tenant_id,
+            name: row.name,
+            role: row.role,
+            status: row.status,
+            joinedAt: row.joined_at,
+          },
+        ],
+  );
+  const more = items.length > page.limit;
+  if (more) items.pop();
+  const last = items.at(-1);
+  return {
+    kind: "members",
+    accessEpoch,
+    items,
+    next:
+      more && last !== undefined
+        ? `${accessEpoch}.${last.joinedAt}.${last.memberTenantId}`
+        : null,
+  };
+}
+
+type MemberStatus = Extract<
+  ListMembersResult,
+  { kind: "members" }
+>["items"][number]["status"];

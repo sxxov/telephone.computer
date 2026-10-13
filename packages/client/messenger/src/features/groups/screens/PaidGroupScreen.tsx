@@ -17,7 +17,12 @@ import { ChatToggle } from "../components/ChatToggle";
 import { Members } from "../components/Members";
 import { SelectionHeader } from "../components/SelectionHeader";
 import type { GroupItem } from "../requests";
-import { isSelected, toggleChat, type SelectionChange } from "../selection";
+import {
+  chatsToRegister,
+  isSelected,
+  toggleChat,
+  type SelectionChange,
+} from "../selection";
 import { accountText, changeText, errorText } from "../text";
 
 const statusText: Record<GroupItem["status"], string> = {
@@ -53,7 +58,15 @@ function PaidGroup(props: r<{ account: ReadyAccount; groupId: string }>) {
   const chats = useChatList(linked.accounts);
   const ready =
     selection.read.kind === "ready" ? selection.read.selection : null;
-  const apply = (next: r<SelectionChange>) => change.mutate(next);
+  // The server learns the chats a change names before the change; M3's sync
+  // service registers synced chats as it finds them.
+  const apply = (next: r<SelectionChange>) => {
+    if (ready !== null)
+      change.mutate({
+        change: next,
+        chats: chatsToRegister(ready, next, chats.rows),
+      });
+  };
   const header = (
     <View>
       <Stack.Screen options={{ title: group?.name ?? "Paid group" }} />

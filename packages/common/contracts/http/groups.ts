@@ -1,12 +1,17 @@
 import { type } from "arktype";
 import {
+  AUTH_NAME_MAX_LENGTH,
   GROUP_INVITATION_EMAIL_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
   GROUP_PAGE_DEFAULT,
   GROUP_PAGE_MAX,
 } from "../limits";
 import { ChatKey } from "../primitives";
-import { OpaqueId, SafeNonnegativeRevision } from "../source";
+import {
+  MAX_OPAQUE_ID_LENGTH,
+  OpaqueId,
+  SafeNonnegativeRevision,
+} from "../source";
 
 const PageLimit = type("string.numeric.parse").narrow(
   (value) => Number.isInteger(value) && value >= 1 && value <= GROUP_PAGE_MAX,
@@ -18,6 +23,26 @@ const Role = type("'owner' | 'admin' | 'member'");
 const AssignableRole = type("'admin' | 'member'");
 const GroupStatus = type("'provisioning' | 'active' | 'paused' | 'expired'");
 const InvitationToken = type("string").matching(/^[A-Za-z0-9_-]{43}$/);
+const MemberStatus = type("'ready' | 'provisioning' | 'failed'");
+
+// The server writes `${accessEpoch}.${joinedAt}.${memberTenantId}`; clients
+// pass it back unread. Two safe integers of at most 16 digits and an id.
+const MEMBER_CURSOR = /^(0|[1-9]\d{0,15})\.(0|[1-9]\d{0,15})\.([^]+)$/;
+const MemberCursor = type("string")
+  .atMostLength(34 + MAX_OPAQUE_ID_LENGTH)
+  .matching(MEMBER_CURSOR);
+const ParsedMemberCursor = MemberCursor.pipe((text, context) => {
+  const [, epoch, joined, memberTenantId] = MEMBER_CURSOR.exec(text)!;
+  const accessEpoch = Number(epoch);
+  const joinedAt = Number(joined);
+  if (
+    !Number.isSafeInteger(accessEpoch) ||
+    !Number.isSafeInteger(joinedAt) ||
+    !OpaqueId.allows(memberTenantId)
+  )
+    return context.error("a member cursor");
+  return { accessEpoch, joinedAt, memberTenantId };
+});
 
 export const GroupParams = type({ "+": "reject", groupId: OpaqueId });
 export const MemberParams = GroupParams.merge({ memberTenantId: OpaqueId });
@@ -41,6 +66,14 @@ export const SelectionPage = type({
   (page) => page.after === undefined || page.expectedAccessEpoch !== undefined,
 );
 export type SelectionPage = typeof SelectionPage.infer;
+
+/** A page of members, newest first; the cursor binds the access epoch. */
+export const MembersPage = type({
+  "+": "reject",
+  "cursor?": ParsedMemberCursor,
+  limit: PageLimit.default(String(GROUP_PAGE_DEFAULT)),
+});
+export type MembersPage = typeof MembersPage.infer;
 
 export const CreateGroup = type({
   "+": "reject",
@@ -147,6 +180,28 @@ export const ReadSelectionResult = type({
   next: ChatKey.or("null"),
 }).or({ "+": "reject", kind: "'not_authorized' | 'conflict'" });
 export type ReadSelectionResult = typeof ReadSelectionResult.infer;
+
+/**
+ * Members with their roles and readiness: `provisioning` until the member's
+ * memory database is ready, `failed` when provisioning gave up.
+ */
+export const ListMembersResult = type({
+  "+": "reject",
+  kind: "'members'",
+  accessEpoch: SafeNonnegativeRevision,
+  items: type({
+    "+": "reject",
+    memberTenantId: OpaqueId,
+    name: type("string").atMostLength(AUTH_NAME_MAX_LENGTH).or("null"),
+    role: Role,
+    status: MemberStatus,
+    joinedAt: SafeNonnegativeRevision,
+  })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: MemberCursor.or("null"),
+}).or({ "+": "reject", kind: "'not_authorized' | 'access_changed'" });
+export type ListMembersResult = typeof ListMembersResult.infer;
 
 export const InvalidGroupRequest = type({
   "+": "reject",

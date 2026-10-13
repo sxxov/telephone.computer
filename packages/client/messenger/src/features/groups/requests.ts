@@ -11,6 +11,7 @@ import type {
 } from "@common/contracts/http/groups";
 import type { Type } from "arktype";
 import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
+import type { Member, MembersPage } from "./members";
 import { groupRoutes, type SelectionCursor } from "./routes";
 import type { SelectionChange, SelectionPage } from "./selection";
 
@@ -26,7 +27,7 @@ export class GroupSessionError extends Error {
 }
 
 /** Calls one route and returns its body; an answer the app cannot use throws. */
-async function call<Req, Res extends Type>(
+export async function call<Req, Res extends Type>(
   client: ApiClient,
   route: ApiRoute<Req, Res>,
   body: unknown,
@@ -175,4 +176,58 @@ export async function leaveGroup(
   groupId: string,
 ): Promise<MembershipChangeResult["kind"]> {
   return (await call(client, groupRoutes.leave(groupId), undefined)).kind;
+}
+
+/** One page of a paid group's members, newest first. */
+export async function readMembersPage(
+  client: ApiClient,
+  groupId: string,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<MembersPage> {
+  const body = await call(
+    client,
+    groupRoutes.members(groupId, cursor),
+    undefined,
+    signal,
+  );
+  if (body.kind !== "members") return { kind: body.kind };
+  return {
+    kind: "members",
+    accessEpoch: body.accessEpoch,
+    items: body.items.map((item: r<Member>) => ({
+      memberTenantId: item.memberTenantId,
+      name: item.name,
+      role: item.role,
+      status: item.status,
+      joinedAt: item.joinedAt,
+    })),
+    next: body.next,
+  };
+}
+
+export async function removeMember(
+  client: ApiClient,
+  groupId: string,
+  memberTenantId: string,
+): Promise<MembershipChangeResult["kind"]> {
+  return (
+    await call(
+      client,
+      groupRoutes.removeMember(groupId, memberTenantId),
+      undefined,
+    )
+  ).kind;
+}
+
+export async function setMemberRole(
+  client: ApiClient,
+  groupId: string,
+  change: r<{ memberTenantId: string; role: "admin" | "member" }>,
+): Promise<MembershipChangeResult["kind"]> {
+  return (
+    await call(client, groupRoutes.setRole(groupId, change.memberTenantId), {
+      role: change.role,
+    })
+  ).kind;
 }

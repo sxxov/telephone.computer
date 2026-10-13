@@ -430,6 +430,110 @@
     ],
     "additionalProperties": false
   },
+  "ListMembersResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "accessEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "joinedAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "memberTenantId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "role": {
+                  "enum": [
+                    "admin",
+                    "member",
+                    "owner"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "failed",
+                    "provisioning",
+                    "ready"
+                  ]
+                }
+              },
+              "required": [
+                "joinedAt",
+                "memberTenantId",
+                "name",
+                "role",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "members"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+                "maxLength": 290
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "accessEpoch",
+          "items",
+          "kind",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "access_changed",
+              "not_authorized"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "MemberParams": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -449,6 +553,29 @@
       "groupId",
       "memberTenantId"
     ]
+  },
+  "MembersPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "50"
+      },
+      "cursor": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d{0,15})\\.(0|[1-9]\\d{0,15})\\.([^]+)$",
+        "maxLength": 290,
+        "x-unjsonifiable": [
+          "morph"
+        ]
+      }
+    },
+    "additionalProperties": false
   },
   "MembershipChangeResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

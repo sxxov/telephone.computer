@@ -1,6 +1,12 @@
 import { infiniteQueryOptions } from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
-import { readGroupsPage, readSelectionPage, type GroupsPage } from "./requests";
+import type { MembersPage } from "./members";
+import {
+  readGroupsPage,
+  readMembersPage,
+  readSelectionPage,
+  type GroupsPage,
+} from "./requests";
 import type { SelectionCursor } from "./routes";
 import type { SelectionPage } from "./selection";
 
@@ -11,6 +17,8 @@ export const groupKeys = {
   list: (userId: string) => ["groups", userId, "list"] as const,
   selection: (userId: string, groupId: string) =>
     ["groups", userId, "selection", groupId] as const,
+  members: (userId: string, groupId: string) =>
+    ["groups", userId, "members", groupId] as const,
 };
 
 function signedIn(client: ApiClient | null): ApiClient {
@@ -50,5 +58,24 @@ export function selectionQuery(
       last.kind === "selection" && last.next !== null
         ? { after: last.next, accessEpoch: last.accessEpoch }
         : null,
+  });
+}
+
+/**
+ * A paid group's members, newest first. The cursor binds the access epoch,
+ * so a membership change while paging answers `access_changed`.
+ */
+export function membersQuery(
+  client: ApiClient,
+  userId: string,
+  groupId: string,
+) {
+  return infiniteQueryOptions({
+    queryKey: groupKeys.members(userId, groupId),
+    queryFn: ({ pageParam, signal }) =>
+      readMembersPage(client, groupId, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<MembersPage>) =>
+      last.kind === "members" ? last.next : null,
   });
 }

@@ -1,0 +1,133 @@
+import {
+  RegisterChats,
+  RegisterChatsResult,
+} from "@common/contracts/http/chats";
+import {
+  RegisterDevice,
+  RegisterDeviceResult,
+} from "@common/contracts/http/devices";
+import { CHAT_REGISTRATION_MAX } from "@common/contracts/limits";
+import type { CanonicalChatRef } from "@common/contracts/source";
+import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
+import { call, changeSelection, GroupSessionError } from "./requests";
+import type { SelectionChange } from "./selection";
+
+const registerChatsRoute: ApiRoute<RegisterChats, typeof RegisterChatsResult> =
+  {
+    method: "PUT",
+    path: "/v2/chats",
+    request: RegisterChats,
+    response: RegisterChatsResult,
+  };
+const registerDeviceRoute: ApiRoute<
+  RegisterDevice,
+  typeof RegisterDeviceResult
+> = {
+  method: "POST",
+  path: "/v2/devices",
+  request: RegisterDevice,
+  response: RegisterDeviceResult,
+};
+
+/** A chat on this phone: its identity and the key the device derived. */
+export type ChatIdentity = {
+  readonly chatKey: string;
+  readonly chat: r<CanonicalChatRef>;
+};
+
+/** Why this phone could not register chats; the account must sign in again. */
+type DeviceRefusal = "device_revoked" | "session_bound_to_other_device";
+
+/** This phone's installation id, read when the API first asks for it. */
+export type InstallationId = () => Promise<string>;
+
+async function registerDevice(
+  client: ApiClient,
+  installationId: InstallationId,
+): Promise<DeviceRefusal | null> {
+  const device = await call(client, registerDeviceRoute, {
+    installationId: await installationId(),
+  });
+  switch (device.kind) {
+    case "registered":
+    case "confirmed":
+      return null;
+    case "device_revoked":
+    case "session_bound_to_other_device":
+      return device.kind;
+    case "unauthenticated":
+      throw new GroupSessionError("unauthenticated");
+  }
+}
+
+async function registerPage(
+  client: ApiClient,
+  page: readonly r<ChatIdentity>[],
+  installationId: InstallationId,
+): Promise<DeviceRefusal | null> {
+  // Declared fields only: the request schema refuses anything else.
+  const body = {
+    chats: page.map((item: r<ChatIdentity>) => ({
+      network: item.chat.network,
+      accountId: item.chat.accountId,
+      ...(item.chat.realmId === undefined
+        ? {}
+        : { realmId: item.chat.realmId }),
+      conversationId: item.chat.conversationId,
+    })),
+  };
+  let result = await call(client, registerChatsRoute, body);
+  if (result.kind === "device_registration_required") {
+    const refused = await registerDevice(client, installationId);
+    if (refused !== null) return refused;
+    result = await call(client, registerChatsRoute, body);
+  }
+  if (result.kind === "unauthenticated")
+    throw new GroupSessionError("unauthenticated");
+  if (result.kind !== "registered") throw new ApiError("invalid_response", 409);
+  // The server and the device derive the same key (target §3); a different
+  // key would make the app assign a chat it does not show.
+  if (
+    result.items.length !== page.length ||
+    result.items.some(
+      (item: r<{ chatKey: string }>, index: number) =>
+        item.chatKey !== page[index]!.chatKey,
+    )
+  )
+    throw new ApiError("invalid_response", 200);
+  return null;
+}
+
+/**
+ * Registers chats with the API a page at a time, registering this phone
+ * first when the API asks. Registration is idempotent, so a retry is safe.
+ */
+async function registerChats(
+  client: ApiClient,
+  chats: readonly r<ChatIdentity>[],
+  installationId: InstallationId,
+): Promise<DeviceRefusal | "registered"> {
+  for (let start = 0; start < chats.length; start += CHAT_REGISTRATION_MAX) {
+    const refused = await registerPage(
+      client,
+      chats.slice(start, start + CHAT_REGISTRATION_MAX),
+      installationId,
+    );
+    if (refused !== null) return refused;
+  }
+  return "registered";
+}
+
+/** Registers the chats a change names, then applies the change. */
+export async function changeRegisteredSelection(
+  client: ApiClient,
+  groupId: string,
+  change: r<SelectionChange>,
+  chats: readonly r<ChatIdentity>[],
+  installationId: InstallationId,
+) {
+  const registered = await registerChats(client, chats, installationId);
+  return registered === "registered"
+    ? changeSelection(client, groupId, change)
+    : registered;
+}

@@ -6,8 +6,10 @@ import {
   InviteMember,
   JoinGroup,
   MemberParams,
+  MembersPage,
   type InviteMemberResult,
   type JoinGroupResult,
+  type ListMembersResult,
   type MembershipChangeResult,
   type RevokeInviteResult,
 } from "@common/contracts/http/groups";
@@ -16,12 +18,28 @@ import type { createLogger } from "@server/common/platform/logger";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
-import { groupBody, groupInput, groupResult } from "./groups-validation";
+import {
+  groupBody,
+  groupInput,
+  groupPage,
+  groupResult,
+} from "./groups-validation";
 
 type MemberQueries = Pick<
   ReturnType<typeof createGroupQueries>,
-  "invite" | "join" | "revokeInvite" | "leave" | "removeMember" | "setRole"
+  | "invite"
+  | "join"
+  | "revokeInvite"
+  | "listMembers"
+  | "leave"
+  | "removeMember"
+  | "setRole"
 >;
+const listStatus = {
+  members: 200,
+  not_authorized: 403,
+  access_changed: 409,
+} satisfies Record<ListMembersResult["kind"], ContentfulStatusCode>;
 const inviteStatus = { invited: 201, not_authorized: 403 } satisfies Record<
   InviteMemberResult["kind"],
   ContentfulStatusCode
@@ -126,6 +144,30 @@ class GroupMembers {
     );
   }
 
+  async list(context: Context<ApiEnvironment>): Promise<Response> {
+    const path = groupInput(
+      context,
+      this.#logger,
+      GroupParams,
+      context.req.param(),
+    );
+    if (path instanceof Response) return path;
+    const page = groupPage(context, this.#logger, MembersPage);
+    if (page instanceof Response) return page;
+    const result = await this.#queries.listMembers(
+      context.get("actor").userId,
+      path.groupId,
+      page,
+    );
+    return groupResult(
+      context,
+      this.#logger,
+      result,
+      listStatus[result.kind],
+      path.groupId,
+    );
+  }
+
   async leave(context: Context<ApiEnvironment>): Promise<Response> {
     const path = groupInput(
       context,
@@ -211,6 +253,7 @@ export function createGroupMemberRoutes(
     "/:groupId/invitations/:invitationId",
     members.revoke.bind(members),
   );
+  routes.get("/:groupId/members", members.list.bind(members));
   routes.post("/:groupId/leave", members.leave.bind(members));
   routes.delete(
     "/:groupId/members/:memberTenantId",

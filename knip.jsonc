@@ -34,7 +34,7 @@
     "packages/client/messenger/src/connectors/runtime.ts",
     // frozen v1 upload and context client; no screen has used it since M2d deleted
     // MessengerHome, and legacy integration tests drive it until M3 and P3-08.
-    "packages/client/messenger/src/data/{ingest,context,installation,control}.ts",
+    "packages/client/messenger/src/data/{ingest,context,control}.ts",
   ],
   "ignoreDependencies": [
     // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.

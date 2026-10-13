@@ -9,16 +9,25 @@ import * as Crypto from "expo-crypto";
 import { useEffect, useMemo } from "react";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
+import { getInstallationId } from "../../data/installation";
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { createPaidGroup, PendingGroupCreation } from "./creation";
-import { groupKeys, groupsQuery, selectionQuery } from "./queries";
+import { readMembers } from "./members";
 import {
-  changeSelection,
+  groupKeys,
+  groupsQuery,
+  membersQuery,
+  selectionQuery,
+} from "./queries";
+import { changeRegisteredSelection, type ChatIdentity } from "./registration";
+import {
   inviteMember,
   joinGroup,
   leaveGroup,
+  removeMember,
   revokeInvitation,
+  setMemberRole,
   type GroupItem,
   type GroupsPage,
 } from "./requests";
@@ -131,10 +140,63 @@ function useAccountMutation<In, Out>(
   });
 }
 
-/** Changes a selection; the group's cached reads are then read again. */
+/** A selection change and the loaded chats the server must know first. */
+export type RegisteredChange = {
+  readonly change: SelectionChange;
+  readonly chats: readonly ChatIdentity[];
+};
+
+/**
+ * Registers the chats a change names, then changes the selection; the
+ * group's cached reads are then read again.
+ */
 export function useChangeSelection(account: ReadyAccount, groupId: string) {
-  return useAccountMutation(account, (change: r<SelectionChange>) =>
-    changeSelection(account.api.client, groupId, change),
+  return useAccountMutation(account, (input: r<RegisteredChange>) =>
+    changeRegisteredSelection(
+      account.api.client,
+      groupId,
+      input.change,
+      input.chats,
+      getInstallationId,
+    ),
+  );
+}
+
+/**
+ * A paid group's members, a page at a time. A membership change while paging
+ * starts the list again from the newest member.
+ */
+export function useMembers(account: ReadyAccount, groupId: string) {
+  const queryClient = useQueryClient();
+  const options = membersQuery(account.api.client, account.userId, groupId);
+  const query = useInfiniteQuery(options);
+  const read = readMembers(query.data?.pages);
+  const { isFetching } = query;
+  useEffect(() => {
+    if (read.kind === "changed" && !isFetching)
+      void queryClient.resetQueries({ queryKey: options.queryKey });
+  }, [read.kind, isFetching]);
+  return {
+    read,
+    failed: query.isError,
+    hasMore: query.hasNextPage,
+    loadingMore: query.isFetchingNextPage,
+    loadMore: () => void query.fetchNextPage(),
+    retry: () => void query.refetch(),
+  };
+}
+
+export function useRemoveMember(account: ReadyAccount, groupId: string) {
+  return useAccountMutation(account, (memberTenantId: string) =>
+    removeMember(account.api.client, groupId, memberTenantId),
+  );
+}
+
+export function useSetMemberRole(account: ReadyAccount, groupId: string) {
+  return useAccountMutation(
+    account,
+    (change: r<{ memberTenantId: string; role: "admin" | "member" }>) =>
+      setMemberRole(account.api.client, groupId, change),
   );
 }
 

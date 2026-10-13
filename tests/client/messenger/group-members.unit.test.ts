@@ -1,0 +1,236 @@
+import { expect, test } from "bun:test";
+import { CHAT_REGISTRATION_MAX } from "@common/contracts/limits";
+import {
+  ApiError,
+  createApiClient,
+  type ApiFetch,
+} from "../../../packages/client/messenger/src/api/client";
+import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
+import {
+  canRemove,
+  otherRole,
+  readMembers,
+  type Member,
+  type MembersPage,
+} from "../../../packages/client/messenger/src/features/groups/members";
+import {
+  changeRegisteredSelection,
+  type ChatIdentity,
+} from "../../../packages/client/messenger/src/features/groups/registration";
+import {
+  chatsToRegister,
+  type Selection,
+} from "../../../packages/client/messenger/src/features/groups/selection";
+
+function member(
+  memberTenantId: string,
+  role: Member["role"],
+  joinedAt = 1000,
+): Member {
+  return { memberTenantId, name: null, role, status: "ready", joinedAt };
+}
+
+function page(
+  items: readonly Member[],
+  accessEpoch = 7,
+  next: string | null = null,
+): MembersPage {
+  return { kind: "members", accessEpoch, items, next };
+}
+
+test("member pages combine only at one access epoch", () => {
+  const owner = member("owner", "owner", 1000);
+  const admin = member("admin", "admin", 1002);
+  expect(readMembers(undefined)).toEqual({ kind: "loading" });
+  expect(
+    readMembers([page([admin], 7, "7.1002.admin"), page([owner])]),
+  ).toEqual({ kind: "ready", members: [admin, owner] });
+  expect(
+    readMembers([page([admin], 7, "7.1002.admin"), page([owner], 8)]),
+  ).toEqual({ kind: "changed" });
+  expect(
+    readMembers([page([admin], 7, "7.1002.admin"), { kind: "access_changed" }]),
+  ).toEqual({ kind: "changed" });
+  expect(readMembers([{ kind: "access_changed" }])).toEqual({
+    kind: "changed",
+  });
+  expect(readMembers([{ kind: "not_authorized" }])).toEqual({
+    kind: "not_authorized",
+  });
+});
+
+test("roles allow the P1-04 member actions only", () => {
+  const owner = member("owner", "owner");
+  const admin = member("admin", "admin");
+  const plain = member("plain", "member");
+  expect(canRemove("owner", admin, "owner")).toBe(true);
+  expect(canRemove("owner", plain, "owner")).toBe(true);
+  expect(canRemove("owner", owner, "owner")).toBe(false);
+  expect(canRemove("admin", plain, "admin")).toBe(true);
+  expect(canRemove("admin", member("other-admin", "admin"), "admin")).toBe(
+    false,
+  );
+  expect(canRemove("admin", owner, "admin")).toBe(false);
+  expect(canRemove("admin", admin, "admin")).toBe(false);
+  expect(canRemove("member", plain, "someone")).toBe(false);
+  expect(otherRole("owner", admin)).toBe("member");
+  expect(otherRole("owner", plain)).toBe("admin");
+  expect(otherRole("owner", owner)).toBeNull();
+  expect(otherRole("admin", plain)).toBeNull();
+});
+
+function identity(index: number): ChatIdentity {
+  return {
+    chatKey: index.toString(16).padStart(64, "0"),
+    chat: {
+      network: "whatsapp",
+      accountId: "60123456789",
+      conversationId: `${index}@s.whatsapp.net`,
+    },
+  };
+}
+
+test("one chat is registered for a listed change; Select All registers every loaded chat", () => {
+  const loaded = [identity(1), identity(2), identity(3)];
+  const explicit: Selection = {
+    mode: "explicit",
+    accessEpoch: 3,
+    keys: new Set([loaded[0]!.chatKey]),
+    complete: true,
+  };
+  const all: Selection = { ...explicit, mode: "all" };
+  const chatKey = loaded[1]!.chatKey;
+  expect(
+    chatsToRegister(explicit, { kind: "assign", chatKey }, loaded),
+  ).toEqual([loaded[1]!]);
+  expect(
+    chatsToRegister(explicit, { kind: "unassign", chatKey }, loaded),
+  ).toEqual([loaded[1]!]);
+  // Removing one chat from Select All keeps the others shared (C55).
+  expect(chatsToRegister(all, { kind: "unassign", chatKey }, loaded)).toEqual(
+    loaded,
+  );
+  expect(
+    chatsToRegister(
+      explicit,
+      { kind: "mode", mode: "all", expectedAccessEpoch: 3 },
+      loaded,
+    ),
+  ).toEqual(loaded);
+});
+
+/** The app client over a scripted API that registers what it is sent. */
+function scriptedApi(
+  options: r<{ deviceRequired: boolean; wrongKey?: boolean }>,
+) {
+  const sent: { method: string; path: string; body: unknown }[] = [];
+  let device = !options.deviceRequired;
+  const fetch: ApiFetch = async (url, init) => {
+    const body: unknown =
+      init.body === undefined ? undefined : JSON.parse(init.body);
+    const path = new URL(url).pathname;
+    sent.push({ method: init.method, path, body });
+    if (path === "/v2/devices") {
+      device = true;
+      return Response.json(
+        { kind: "registered", deviceId: "device-1" },
+        {
+          status: 201,
+        },
+      );
+    }
+    if (path.startsWith("/v2/groups/"))
+      return Response.json({ kind: "changed", accessEpoch: 2 });
+    if (!device)
+      return Response.json(
+        { kind: "device_registration_required" },
+        { status: 409 },
+      );
+    const chats = (body as { chats: { conversationId: string }[] }).chats;
+    return Response.json({
+      kind: "registered",
+      items: chats.map((chat) => ({
+        chatKey: options.wrongKey
+          ? "f".repeat(64)
+          : Number.parseInt(chat.conversationId, 10)
+              .toString(16)
+              .padStart(64, "0"),
+      })),
+    });
+  };
+  const client = createApiClient({
+    origin: "https://api.example.test",
+    appVersion: "1.2.3",
+    fetch,
+    cookies: createSessionCookies(
+      {
+        getItemAsync: async () => null,
+        setItemAsync: async () => undefined,
+        deleteItemAsync: async () => undefined,
+      },
+      "https://api.example.test",
+      () => 1_000_000,
+    ),
+    onEvent: () => undefined,
+  });
+  return { client, sent };
+}
+
+test("a change registers its chats a page at a time, registering this phone once when asked", async () => {
+  const chats = Array.from({ length: 2 * CHAT_REGISTRATION_MAX + 1 }, (_, i) =>
+    identity(i + 1),
+  );
+  const change = { kind: "unassign", chatKey: chats[0]!.chatKey } as const;
+  const api = scriptedApi({ deviceRequired: true });
+  let reads = 0;
+  const installation = async () => {
+    reads += 1;
+    return "phone-installation";
+  };
+  expect(
+    await changeRegisteredSelection(
+      api.client,
+      "group-1",
+      change,
+      chats,
+      installation,
+    ),
+  ).toBe("changed");
+  expect(reads).toBe(1);
+  expect(
+    api.sent.map((request) => `${request.method} ${request.path}`),
+  ).toEqual([
+    "PUT /v2/chats",
+    "POST /v2/devices",
+    "PUT /v2/chats",
+    "PUT /v2/chats",
+    "PUT /v2/chats",
+    `DELETE /v2/groups/group-1/assignments/${change.chatKey}`,
+  ]);
+  const pages = api.sent
+    .filter((request) => request.path === "/v2/chats")
+    .map((request) => (request.body as { chats: unknown[] }).chats.length);
+  expect(pages).toEqual([
+    CHAT_REGISTRATION_MAX,
+    CHAT_REGISTRATION_MAX,
+    CHAT_REGISTRATION_MAX,
+    1,
+  ]);
+  expect(api.sent[1]!.body).toEqual({ installationId: "phone-installation" });
+  expect(api.sent[0]!.body).toEqual({
+    chats: chats.slice(0, CHAT_REGISTRATION_MAX).map((chat) => chat.chat),
+  });
+
+  // A key the server derives differently is never assigned.
+  const mismatched = scriptedApi({ deviceRequired: false, wrongKey: true });
+  await expect(
+    changeRegisteredSelection(
+      mismatched.client,
+      "group-1",
+      change,
+      chats.slice(0, 1),
+      installation,
+    ),
+  ).rejects.toBeInstanceOf(ApiError);
+  expect(mismatched.sent.map((request) => request.path)).toEqual(["/v2/chats"]);
+});

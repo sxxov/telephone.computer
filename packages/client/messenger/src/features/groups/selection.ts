@@ -84,6 +84,21 @@ export function toggleChat(
     : { kind: "assign", chatKey };
 }
 
+/**
+ * The loaded chats the server must know before a change. Adding or removing
+ * one listed chat needs only that chat. Select All shares every chat, and
+ * leaving it keeps the chats shared until then (C55), so those changes
+ * register every chat loaded on this phone.
+ */
+export function chatsToRegister<T extends { readonly chatKey: string }>(
+  selection: r<Selection>,
+  change: r<SelectionChange>,
+  loaded: readonly T[],
+): readonly T[] {
+  if (change.kind === "mode" || selection.mode === "all") return loaded;
+  return loaded.filter((chat: T) => chat.chatKey === change.chatKey);
+}
+
 /** Select All, so chats found later join too; null when it is already on. */
 export function selectAll(selection: r<Selection>): SelectionChange | null {
   return selection.mode === "all"
