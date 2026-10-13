@@ -38,6 +38,7 @@ import {
   CAPABILITY_SECRET,
   createFakeMachines,
 } from "./machine-manager-fixture";
+import { migrateFileTenants } from "./tenant-db-fixture";
 import { makeTempDir } from "./tmp";
 import { seedStreamChat, streamAnswer } from "./window-streams";
 import { SYNTHETIC_CHAT } from "./worker-device";
@@ -235,7 +236,7 @@ async function launch(
     TENANT_DB_FILE_ROOT: join(root, "tenants"),
     AUTH_BASE_URL: `https://127.0.0.1:${publicServer.port}`,
   });
-  mkdirSync(join(root, "tenants"));
+  mkdirSync(join(root, "tenants"), { recursive: true });
   const provider = await createFileTenantDbProvider(join(root, "tenants"));
   const runtime = await startApi(
     env,
@@ -306,6 +307,11 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
   try {
     await migrateControlDb(fixture.control.db);
     const context = await seed(fixture.control);
+    // Fencing claims bump the chat's fence in the owner's tenant DB.
+    await migrateFileTenants(
+      join(root, "tenants"),
+      context.users.map((user) => user.userId),
+    );
     const api = await launch(fixture, root, options);
     const ca = await tls("ca-cert.pem").text();
     const http = createAuthHttpClient(ca);

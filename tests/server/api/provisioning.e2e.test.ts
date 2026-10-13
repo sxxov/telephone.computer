@@ -89,12 +89,13 @@ test("a full queue rejects paid creation atomically, then accepts the same opera
   const fixture = await makeProvisioningFixture(1);
   const signal = AbortSignal.timeout(5000);
   try {
+    // A queued job of a kind no API handler claims yet fills the one-job queue.
     await fixture.jobs.enqueue(
       {
-        kind: "apply_outbox",
+        kind: "embed_backfill",
         idempotencyKey: "capacity-blocker",
         priority: 0,
-        payload: { tenantId: fixture.users[0]!.userId },
+        payload: { tenantId: fixture.users[0]!.userId, model: "embed-model" },
       },
       signal,
     );
@@ -113,7 +114,7 @@ test("a full queue rejects paid creation atomically, then accepts the same opera
     await expectNoGroupEffects(fixture.control);
     expect(fixture.platform.fake.createdCount).toBe(0);
     const blocker = await fixture.jobs.claim(
-      { owner: "fixture-capacity", kinds: ["apply_outbox"], leaseMs: 100 },
+      { owner: "fixture-capacity", kinds: ["embed_backfill"], leaseMs: 100 },
       signal,
     );
     if (blocker === null) throw new Error("Expected capacity blocker");

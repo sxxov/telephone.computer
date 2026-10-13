@@ -1,4 +1,8 @@
 import {
+  CommitJobResult,
+  type CommitJob,
+} from "@common/contracts/http/internal/commit";
+import {
   ClaimJobResult,
   HeartbeatJobResult,
   LeaseResult,
@@ -126,6 +130,9 @@ export function createApiClient(options: r<Options>) {
       signal: AbortSignal,
     ) =>
       call("complete", { leaseGeneration, resultSummary }, LeaseResult, signal),
+    /** One window's results; a retry after a lost answer is safe, the receipt makes it a replay. */
+    commit: (body: r<CommitJob>, signal: AbortSignal) =>
+      call("commit", body, CommitJobResult, signal),
     fail: (
       leaseGeneration: number,
       failure: r<{ retryable: boolean; errorCode: JobErrorCode }>,

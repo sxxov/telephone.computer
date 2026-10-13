@@ -9,3 +9,5 @@ export const TENANT_DB_BUSY_TIMEOUT_MS = 5_000;
 export const TENANT_DB_REQUEST_TIMEOUT_MS = 10_000;
 // The selected embedding model uses the same fixed vector width throughout tenant storage.
 export const EMBEDDING_DIMS = 512;
+// Bound host parameters per statement well under SQLite's 32,766, so one multi-row insert stays one small request.
+export const TENANT_STATEMENT_MAX_PARAMETERS = 4_000;

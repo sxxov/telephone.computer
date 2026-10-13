@@ -18,6 +18,7 @@ import {
   EnqueueInput,
   FailInput,
   HeartbeatInput,
+  LeaseInput,
   ReleaseInput,
 } from "./lifecycle-inputs";
 
@@ -268,6 +269,13 @@ class DurableJobLifecycle {
     );
     this.#logLease("release", parsed.jobId, result.kind);
     return result;
+  }
+
+  /** The job while this lease still holds it, or null: one read, no write. */
+  async lease(input: r<LeaseInput>, signal: AbortSignal) {
+    const parsed = LeaseInput.assert(input);
+    signal.throwIfAborted();
+    return this.#queries.readLease({ ...parsed, now: this.#clock.now() });
   }
 
   async reap(now: number, signal: AbortSignal) {

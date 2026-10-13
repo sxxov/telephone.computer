@@ -12,6 +12,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../../app";
+import type { TenantPool } from "../../commit/tenant";
 
 export type WorkerEnvironment = {
   Variables: ApiEnvironment["Variables"] & {
@@ -22,8 +23,17 @@ export type WorkerEnvironment = {
 export type InternalJobDeps = {
   jobs: Pick<
     ReturnType<typeof createJobLifecycle>,
-    "claimById" | "heartbeat" | "checkpoint" | "complete" | "fail"
+    | "claimById"
+    | "heartbeat"
+    | "checkpoint"
+    | "complete"
+    | "fail"
+    | "lease"
+    | "prepare"
   >;
+  /** Owner tenant DBs: claims bump fences there, commits write results there. */
+  pool: TenantPool;
+  applyOutboxPriority: number;
   tickets: ReturnType<typeof createStreamTicketQueries>;
   capability: ReturnType<typeof createCapability>;
   clock: Clock;

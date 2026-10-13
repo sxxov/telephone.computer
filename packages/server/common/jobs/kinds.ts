@@ -130,11 +130,14 @@ export const WindowPayload = type({
   uploadLockGeneration: Count,
 }).narrow((payload) => payload.throughSeq >= payload.fromSeq);
 
+/** An apply_outbox job's payload: the tenant whose outbox rows it applies. */
+export const ApplyOutboxPayload = type({ "+": "reject", tenantId: JobToken });
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
   migrate_tenant: MigrateTenantPayload,
-  apply_outbox: type({ "+": "reject", tenantId: JobToken }),
+  apply_outbox: ApplyOutboxPayload,
   source_delete: type({
     "+": "reject",
     tenantId: JobToken,

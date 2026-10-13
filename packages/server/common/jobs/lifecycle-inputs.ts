@@ -15,6 +15,7 @@ const Lease = type({
   leaseGeneration: NonnegativeInteger,
   "+": "reject",
 });
+export const LeaseInput = Lease;
 
 export const EnqueueInput = type({
   kind: JobKind,
@@ -68,4 +69,5 @@ export type CompleteInput = Omit<typeof CompleteInput.infer, "effects"> & {
   effects?: JobEffects;
 };
 export type FailInput = typeof FailInput.infer;
+export type LeaseInput = typeof LeaseInput.infer;
 export type ReleaseInput = typeof ReleaseInput.infer;

@@ -4,9 +4,7 @@ import {
 } from "@server/common/control-db/client";
 import { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
-import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
-import type { ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
@@ -26,12 +24,8 @@ import { actorContext } from "./auth/actor";
 import { createControlAuth } from "./auth/auth";
 import { createAuthEmailJobs } from "./auth/email-jobs";
 import type { Env } from "./env";
-import { createSendEmailHandler } from "./jobs/send-email";
-import { createMigrateTenantHandler } from "./jobs/migrate-tenant";
-import {
-  createProvisionTenantHandler,
-  type TenantProvisioning,
-} from "./jobs/provision-tenant";
+import type { TenantProvisioning } from "./jobs/provision-tenant";
+import { controlHandlers } from "./jobs/control-handlers";
 import type { MailSender } from "./mail/smtp";
 import type { SentryReporter } from "./sentry";
 import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
@@ -39,12 +33,12 @@ import { createDevicesRoutes } from "./routes/devices";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
+import type { TenantPool } from "./commit/tenant";
 import { createWorkerRoutes, type WorkerPool } from "./routes/worker-routes";
 import {
   createControlRuntime,
   type ControlRuntimePolicy,
 } from "./schedulers/control-runtime";
-import type { ControlHandler } from "./schedulers/control-jobs";
 import type { startJobTicks } from "./schedulers/ticks";
 import {
   startFleetMigrator,
@@ -95,6 +89,7 @@ type AppJobs = Pick<
   | "checkpoint"
   | "complete"
   | "fail"
+  | "lease"
 >;
 
 function createAuthenticatedApp(
@@ -109,7 +104,8 @@ function createAuthenticatedApp(
     capacityRetryAfterSeconds: number;
   }>,
   uploadLockTtlMs: number,
-  worker: r<{ pool: WorkerPool; leaseMs: number }> | undefined,
+  worker:
+    r<{ pool: WorkerPool; leaseMs: number; tenants: TenantPool }> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
   const auth = createControlAuth(
@@ -173,7 +169,7 @@ function createAuthenticatedApp(
   return app;
 }
 
-type ApiJobOptions = {
+export type ApiJobOptions = {
   logger: ReturnType<typeof createLogger>;
   sendMail: MailSender;
   startTicks: typeof startJobTicks;
@@ -191,35 +187,6 @@ const tenantPoolLimits = {
   busyTimeoutMs: TENANT_DB_BUSY_TIMEOUT_MS,
   requestTimeoutMs: TENANT_DB_REQUEST_TIMEOUT_MS,
 };
-
-function controlHandlers(
-  db: ControlDb,
-  clock: Clock,
-  migrate: ReturnType<typeof createTenantPool>["migrate"],
-  jobs: ReturnType<typeof createControlRuntime>["jobs"],
-  fleet: r<ReturnType<typeof createTenantFleetQueries>>,
-  options: r<ApiJobOptions>,
-) {
-  const migrateTenant = createMigrateTenantHandler(
-    migrate,
-    fleet,
-    clock,
-    options.logger,
-  );
-  const provisionTenant = createProvisionTenantHandler(
-    createTenantQueries(db),
-    migrate,
-    jobs.checkpoint.bind(jobs),
-    options.provisioning,
-    options.range.readerVersion,
-    options.logger,
-  );
-  return new Map<ControlKind, ControlHandler>([
-    ["send_email", createSendEmailHandler(options.sendMail)],
-    ["migrate_tenant", migrateTenant],
-    ["provision_tenant", provisionTenant],
-  ]);
-}
 
 async function startApiJobs(
   db: ControlDb,
@@ -264,14 +231,7 @@ async function startApiJobs(
   try {
     const queries = createTenantFleetQueries(db, clock, canaryPercent);
     const running = control.start(
-      controlHandlers(
-        db,
-        clock,
-        pool.migrate.bind(pool),
-        control.jobs,
-        queries,
-        options,
-      ),
+      controlHandlers(db, clock, pool, control.jobs, queries, options),
     );
     fleet = startFleetMigrator(
       queries,
@@ -291,7 +251,7 @@ async function startApiJobs(
         ...running,
         logger: options.logger,
       });
-    return { jobs: control.jobs, stop };
+    return { jobs: control.jobs, pool, stop };
   } catch (error) {
     try {
       await stop();
@@ -356,7 +316,11 @@ export async function startApi(
       uploadLockTtlMs,
       machinePool === undefined
         ? undefined
-        : { pool: machinePool, leaseMs: policy.workerLeaseMs },
+        : {
+            pool: machinePool,
+            leaseMs: policy.workerLeaseMs,
+            tenants: running.pool,
+          },
       sentry,
     );
     const servers = listen(app, env);

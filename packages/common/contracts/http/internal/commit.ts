@@ -1,0 +1,298 @@
+import { type } from "arktype";
+import {
+  MAX_COMMIT_INVALIDATIONS,
+  MAX_COMMIT_MEMORIES,
+  MAX_COMMIT_SOURCE_MESSAGES,
+  MAX_COMMIT_SUGGESTIONS,
+  MAX_COMMIT_USAGE_TASKS,
+  MAX_SUGGESTION_DEPENDENCIES,
+  MAX_SUGGESTION_OPTION_LENGTH,
+  SUGGESTION_OPTIONS,
+} from "../../limits";
+import {
+  CalendarDate,
+  CalendarTimeZone,
+  CanonicalUtcInstant,
+  MAX_CALENDAR_CANDIDATES,
+  MAX_MEMORY_SOURCE_REFS,
+  MAX_MEMORY_SUPERSESSIONS,
+  MemoryContent,
+} from "../../memory";
+import { ChatKey } from "../../primitives";
+import { OpaqueId } from "../../source";
+import { HexSha256 } from "../../upload";
+import { JobProgress, WindowDescriptor } from "./jobs";
+
+// `POST /internal/v2/jobs/{id}/commit`: one window's derived results (target §5.4).
+// Results carry derived text, ids and digests only, never message content.
+
+/**
+ * The result digest is SHA-256 over this domain, a NUL byte and the canonical
+ * JSON of `commitResultValue(body)`: everything the tenant batch writes.
+ */
+export const COMMIT_RESULT_DOMAIN = "commit_result.v1";
+/** A message's first revision; source changes (P2-07) name later ones. */
+export const ORIGINAL_REVISION = "original";
+
+const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
+const Positive = type("number.integer > 0").atMost(Number.MAX_SAFE_INTEGER);
+const Token = type("string > 0")
+  .atMostLength(128)
+  .matching(/^[A-Za-z0-9_.:/-]+$/);
+const MemoryIndex = type("number.integer >= 0").lessThan(MAX_COMMIT_MEMORIES);
+const SourceRef = { sourceMessageId: OpaqueId, revision: OpaqueId } as const;
+const SourceIdentity = type({ "+": "reject", ...SourceRef });
+
+/** One source message: identity, revision and digests only (target §5.2). */
+const SourceMessage = type({
+  "+": "reject",
+  ...SourceRef,
+  sentAt: CanonicalUtcInstant,
+  senderRef: HexSha256,
+  contentDigest: HexSha256,
+});
+
+/** A new memory; its citations and other links name it by its index in `memories`. */
+const Memory = type({
+  "+": "reject",
+  content: MemoryContent,
+  sourceStartAt: CanonicalUtcInstant,
+  sourceEndAt: CanonicalUtcInstant,
+  "subjectRef?": OpaqueId,
+  "speakerRef?": OpaqueId,
+}).narrow((memory) => memory.sourceStartAt < memory.sourceEndAt);
+
+const Citation = type({ "+": "reject", memory: MemoryIndex, ...SourceRef });
+const Supersession = type({
+  "+": "reject",
+  memory: MemoryIndex,
+  supersedesMemoryId: OpaqueId,
+});
+/** Every memory citing this source revision is invalidated, in the commit batch. */
+const Invalidation = type({
+  "+": "reject",
+  ...SourceRef,
+  reason: "'source_edited' | 'source_deleted'",
+});
+
+const CalendarDateEntry = type({
+  "+": "reject",
+  memory: MemoryIndex,
+  kind: "'date'",
+  previousEntryId: OpaqueId.or("null"),
+  fromDate: CalendarDate,
+  toDate: CalendarDate,
+}).narrow((entry) => entry.fromDate < entry.toDate);
+/** A timed entry cites the source that states its timezone (C86, C87). */
+const CalendarTimedEntry = type({
+  "+": "reject",
+  memory: MemoryIndex,
+  kind: "'instant' | 'range'",
+  previousEntryId: OpaqueId.or("null"),
+  fromAt: CanonicalUtcInstant,
+  toAt: CanonicalUtcInstant,
+  timeZone: CalendarTimeZone,
+  timeZoneSource: SourceIdentity,
+}).narrow((entry) =>
+  entry.kind === "instant"
+    ? entry.fromAt === entry.toAt
+    : entry.fromAt < entry.toAt,
+);
+const CalendarCancellation = type({
+  "+": "reject",
+  memory: MemoryIndex,
+  kind: "'cancel'",
+  previousEntryId: OpaqueId,
+});
+const CalendarEntry =
+  CalendarDateEntry.or(CalendarTimedEntry).or(CalendarCancellation);
+
+/** A replyable incoming message of the window; its flag never clears (C47). */
+const Replyable = type({ "+": "reject", sourceMessageId: OpaqueId });
+
+/** Options for one replyable target in one group, with the search they came from (§4.2). */
+const Suggestion = type({
+  "+": "reject",
+  sourceMessageId: OpaqueId,
+  groupId: Token,
+  modelRev: Token,
+  promptRev: Token,
+  accessEpoch: Count,
+  options: type({
+    "+": "reject",
+    text: type("string > 0").atMostLength(MAX_SUGGESTION_OPTION_LENGTH),
+  })
+    .array()
+    .atLeastLength(1)
+    .atMostLength(SUGGESTION_OPTIONS),
+  coverage: {
+    "+": "reject",
+    owners: Count,
+    ownersSearched: Count,
+    timedOut: Count,
+    truncated: "boolean",
+  },
+  dependencies: type({
+    "+": "reject",
+    ownerTenantId: Token,
+    chatKey: ChatKey,
+    memoryId: OpaqueId,
+  })
+    .array()
+    .atMostLength(MAX_SUGGESTION_DEPENDENCIES),
+});
+
+/** The attempt's running total for one task; every commit of the attempt resends it. */
+const Usage = type({
+  "+": "reject",
+  task: Token,
+  model: Token,
+  usageKnown: "boolean",
+  inputTokens: Count,
+  outputTokens: Count,
+  reasoningTokens: Count,
+  cachedTokens: Count,
+  costMicros: Count,
+  reservedCostMicros: Count,
+});
+
+const CommitShape = type({
+  "+": "reject",
+  leaseGeneration: Positive,
+  fenceGeneration: Positive,
+  extractionKey: HexSha256,
+  resultDigest: HexSha256,
+  modelRev: Token,
+  promptRev: Token,
+  windowRef: WindowDescriptor,
+  sourceMessages: SourceMessage.array().atMostLength(
+    MAX_COMMIT_SOURCE_MESSAGES,
+  ),
+  memories: Memory.array().atMostLength(MAX_COMMIT_MEMORIES),
+  citations: Citation.array().atMostLength(
+    MAX_COMMIT_MEMORIES * MAX_MEMORY_SOURCE_REFS,
+  ),
+  supersessions: Supersession.array().atMostLength(
+    MAX_COMMIT_MEMORIES * MAX_MEMORY_SUPERSESSIONS,
+  ),
+  invalidations: Invalidation.array().atMostLength(MAX_COMMIT_INVALIDATIONS),
+  calendar: CalendarEntry.array().atMostLength(
+    MAX_COMMIT_MEMORIES * MAX_CALENDAR_CANDIDATES,
+  ),
+  replyability: Replyable.array().atMostLength(MAX_COMMIT_SOURCE_MESSAGES),
+  suggestions: Suggestion.array().atMostLength(MAX_COMMIT_SUGGESTIONS),
+  usage: Usage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
+  /** A history job checkpoints with its progress; without it the commit completes the job. */
+  "progress?": JobProgress,
+});
+type CommitShape = typeof CommitShape.infer;
+
+function sourceKey(source: r<{ sourceMessageId: string; revision: string }>) {
+  return JSON.stringify([source.sourceMessageId, source.revision]);
+}
+
+function distinct<T>(items: readonly T[], key: (item: T) => string): boolean {
+  return new Set(items.map(key)).size === items.length;
+}
+
+function perMemory(
+  items: readonly { memory: number }[],
+  memories: number,
+  bounds: r<{ min: number; max: number }>,
+): boolean {
+  const counts = new Array<number>(memories).fill(0);
+  for (const item of items) {
+    if (item.memory >= memories) return false;
+    counts[item.memory]! += 1;
+  }
+  return counts.every((count) => count >= bounds.min && count <= bounds.max);
+}
+
+/** Every link names a memory of this commit, within the per-memory bounds of the legacy candidate. */
+function memoriesLinked(body: r<CommitShape>): boolean {
+  const count = body.memories.length;
+  return (
+    perMemory(body.citations, count, { min: 1, max: MAX_MEMORY_SOURCE_REFS }) &&
+    perMemory(body.supersessions, count, {
+      min: 0,
+      max: MAX_MEMORY_SUPERSESSIONS,
+    }) &&
+    perMemory(body.calendar, count, { min: 0, max: MAX_CALENDAR_CANDIDATES })
+  );
+}
+
+/** Citations, timezone evidence and targets name source messages this commit lists. */
+function sourcesListed(body: r<CommitShape>): boolean {
+  const listed = new Set(body.sourceMessages.map(sourceKey));
+  const ids = new Set(body.sourceMessages.map((s) => s.sourceMessageId));
+  const cited = new Set(
+    body.citations.map((c) => `${c.memory}:${sourceKey(c)}`),
+  );
+  return (
+    listed.size === body.sourceMessages.length &&
+    body.citations.every((citation) => listed.has(sourceKey(citation))) &&
+    body.replyability.every((target) => ids.has(target.sourceMessageId)) &&
+    body.calendar.every(
+      (entry) =>
+        (entry.kind !== "instant" && entry.kind !== "range") ||
+        cited.has(`${entry.memory}:${sourceKey(entry.timeZoneSource)}`),
+    )
+  );
+}
+
+/** No row is listed twice, and options go only to targets flagged here. */
+function entriesDistinct(body: r<CommitShape>): boolean {
+  const targets = new Set(body.replyability.map((t) => t.sourceMessageId));
+  const predecessors = body.calendar.flatMap((entry) =>
+    entry.previousEntryId === null ? [] : [entry.previousEntryId],
+  );
+  return (
+    distinct(body.citations, (c) => `${c.memory}:${sourceKey(c)}`) &&
+    distinct(
+      body.supersessions,
+      (s) => `${s.memory}:${s.supersedesMemoryId}`,
+    ) &&
+    distinct(body.invalidations, (i) => `${sourceKey(i)}:${i.reason}`) &&
+    distinct(predecessors, (id) => id) &&
+    distinct(body.replyability, (t) => t.sourceMessageId) &&
+    distinct(body.suggestions, (s) => `${s.groupId}:${s.sourceMessageId}`) &&
+    body.suggestions.every((s) => targets.has(s.sourceMessageId)) &&
+    distinct(body.usage, (u) => u.task)
+  );
+}
+
+export const CommitJob = CommitShape.narrow(
+  (body) =>
+    memoriesLinked(body) && sourcesListed(body) && entriesDistinct(body),
+);
+export type CommitJob = typeof CommitJob.infer;
+
+/** What the result digest covers: the commit without its lease, fence, usage and progress. */
+export function commitResultValue(body: r<CommitJob>) {
+  return {
+    extractionKey: body.extractionKey,
+    modelRev: body.modelRev,
+    promptRev: body.promptRev,
+    windowRef: body.windowRef,
+    sourceMessages: body.sourceMessages,
+    memories: body.memories,
+    citations: body.citations,
+    supersessions: body.supersessions,
+    invalidations: body.invalidations,
+    calendar: body.calendar,
+    replyability: body.replyability,
+    suggestions: body.suggestions,
+  };
+}
+
+/**
+ * `committed`: the results were written. `already_committed`: the extraction
+ * key already has a receipt, so these results were dropped and the job ended
+ * with the committed ones. `stale_fence`: a newer claim took the chat's fence.
+ * `lost`: the job's lease is no longer this worker's.
+ */
+export const CommitJobResult = type({ "+": "reject", kind: "'committed'" })
+  .or({ "+": "reject", kind: "'already_committed'" })
+  .or({ "+": "reject", kind: "'stale_fence'" })
+  .or({ "+": "reject", kind: "'lost'" });
+export type CommitJobResult = typeof CommitJobResult.infer;

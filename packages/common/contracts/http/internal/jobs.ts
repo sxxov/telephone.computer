@@ -43,6 +43,8 @@ export const ClaimJobResult = type({
   leaseMs: Positive,
   deviceConnectTimeoutMs: Positive,
   "window?": WindowDescriptor,
+  /** A fencing job's write fence for its chat, bumped by this claim; its commit carries it back. */
+  "fenceGeneration?": Positive,
 })
   .or({ "+": "reject", kind: "'busy'" })
   .or({ "+": "reject", kind: "'not_claimable'" });
@@ -57,22 +59,21 @@ export const HeartbeatJobResult = type({ "+": "reject", kind: "'ok'" })
 export type HeartbeatJobResult = typeof HeartbeatJobResult.infer;
 
 /** Content-free progress: counts and tokens only, matching the job kinds' schemas. */
-export const CheckpointJob = type({
-  ...Lease,
-  progress: type({
-    "+": "reject",
-    "processedCount?": Count,
-    "committedCount?": Count,
-    "lastId?": Token,
-    "lastRef?": Token,
-  }).or({
-    "+": "reject",
-    windowsTotal: Count,
-    windowsCommitted: Count,
-    messagesProcessed: Count,
-    lastWindowRef: Token,
-  }),
+export const JobProgress = type({
+  "+": "reject",
+  "processedCount?": Count,
+  "committedCount?": Count,
+  "lastId?": Token,
+  "lastRef?": Token,
+}).or({
+  "+": "reject",
+  windowsTotal: Count,
+  windowsCommitted: Count,
+  messagesProcessed: Count,
+  lastWindowRef: Token,
 });
+
+export const CheckpointJob = type({ ...Lease, progress: JobProgress });
 
 export const CompleteJob = type({
   ...Lease,
@@ -109,6 +110,16 @@ export const RedeemStreamTicketResult = type({
   deviceId: Token,
 }).or({ "+": "reject", kind: "'invalid_ticket'" });
 export type RedeemStreamTicketResult = typeof RedeemStreamTicketResult.infer;
+
+/**
+ * 503: the job's tenant DB did not answer (or is not at a supported schema).
+ * A claim's lease then expires and the job is retried; a commit is retried by the worker.
+ */
+export const TenantUnavailable = type({
+  "+": "reject",
+  kind: "'tenant_unavailable'",
+});
+export type TenantUnavailable = typeof TenantUnavailable.infer;
 
 /** Refusals before any job logic runs: a bad capability or a malformed request. */
 export const InternalJobRefusal = type({

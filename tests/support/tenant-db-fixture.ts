@@ -85,3 +85,33 @@ export async function makeTenantDb(
     throw error;
   }
 }
+
+/** Creates and migrates file tenant DBs under `root`, as provisioning would. */
+export async function migrateFileTenants(
+  root: string,
+  tenantIds: readonly string[],
+) {
+  const pool = createTenantPool(
+    await createFileTenantDbProvider(root),
+    createManualClock(0),
+    {
+      capacity: 4,
+      renewBeforeMs: 0,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
+    { oldestSchema: 1, readerVersion: 1 },
+    tenantMigrations,
+    createLogger({ service: "test", strict: true, sink: () => {} }),
+  );
+  try {
+    for (const tenantId of tenantIds)
+      await pool.migrate(
+        tenantId,
+        tenantMigrations.at(-1)!.version,
+        AbortSignal.timeout(15_000),
+      );
+  } finally {
+    await pool.close();
+  }
+}

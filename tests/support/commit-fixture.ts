@@ -1,0 +1,223 @@
+import type { CommitJob } from "@common/contracts/http/internal/commit";
+import { applyCommit, type CommitDeps } from "@server/api/commit/apply";
+import type { ControlDb } from "@server/common/control-db/client";
+import { migrateControlDb } from "@server/common/control-db/migrate";
+import { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import { digest } from "@server/common/platform/digest";
+import type { createLogger } from "@server/common/platform/logger";
+import { bumpFence } from "@server/common/tenant-db/queries/fences";
+import { sql } from "kysely";
+import { createManualClock } from "./clock";
+import { makeControlDb, seedControlDb } from "./control-db-fixture";
+import { createSeededJobRandom, makeJobRegistry } from "./job-fixture";
+import { makeTenantDb } from "./tenant-db-fixture";
+
+export const TENANT = "tenant-1";
+export const CHAT = digest("chat", "commit-fixture");
+// Leases never lapse unless a test moves the clock this far.
+const LEASE_MS = 600_000;
+
+export type Lease = {
+  jobId: string;
+  machineId: string;
+  leaseGeneration: number;
+  fenceGeneration: number;
+};
+
+/** A window of `count` messages from `fromSeq`, as a device would describe it. */
+export function windowOf(fromSeq: number, count = 4) {
+  return {
+    chatKey: CHAT,
+    fromSeq,
+    throughSeq: fromSeq + count - 1,
+    messageCount: count,
+    digest: digest("window", [CHAT, fromSeq, count]),
+  };
+}
+
+const TENANT_TABLES = [
+  "source_messages",
+  "memories",
+  "memory_citations",
+  "memory_supersessions",
+  "memory_invalidations",
+  "memory_active",
+  "calendar_entries",
+  "processing_receipts",
+  "outbox",
+  "commit_guard",
+] as const;
+
+async function seedChat(control: ControlDb) {
+  await control.withWriteRetry(
+    () =>
+      control.batch([
+        control.db.insertInto("chats").values({
+          id: "chat-1",
+          owner_tenant_id: TENANT,
+          chat_key: CHAT,
+          network: "whatsapp",
+          account_id: "account-1",
+          realm_id: null,
+          conversation_id: "conversation-1",
+        }),
+      ]),
+    new AbortController().signal,
+  );
+}
+
+function lifecycle(
+  control: ControlDb,
+  clock: Readonly<ReturnType<typeof createManualClock>>,
+  logger: r<ReturnType<typeof createLogger>>,
+) {
+  return createJobLifecycle(
+    control,
+    makeJobRegistry(5, LEASE_MS),
+    {
+      limits: {
+        maxQueuedJobs: 1000,
+        reapBatchSize: 100,
+        retryBaseMs: 1,
+        retryMaxMs: 1,
+        claimOffsetMax: 0,
+        enqueueBatchSize: 100,
+        migrationConcurrency: 1,
+      },
+      random: createSeededJobRandom(11),
+    },
+    clock,
+    logger,
+  );
+}
+type Tenant = Readonly<
+  Pick<Awaited<ReturnType<typeof makeTenantDb>>, "read" | "write">
+>;
+type Jobs = ReturnType<typeof lifecycle>;
+
+/** Claims a job on a fresh machine, as the claim route does: lease, then fence. */
+function claimer(
+  control: ControlDb,
+  tenant: Tenant,
+  jobs: Jobs,
+  clock: Readonly<ReturnType<typeof createManualClock>>,
+) {
+  let machines = 0;
+  return async (jobId: string): Promise<Lease> => {
+    const machineId = `machine-${++machines}`;
+    await control.run(
+      control.db.insertInto("worker_machines").values({
+        machine_id: machineId,
+        state: "assigned",
+        job_id: jobId,
+        image_digest: "local",
+        recreated_at: null,
+        created_at: clock.now(),
+        destroyed_at: null,
+      }),
+    );
+    const claimed = await jobs.claimById(
+      { jobId, machineId, leaseMs: LEASE_MS },
+      new AbortController().signal,
+    );
+    if (claimed.kind !== "claimed") throw new Error("Job not claimed");
+    const fenceGeneration = await tenant.write((_db, client) =>
+      bumpFence(client, CHAT),
+    );
+    return {
+      jobId,
+      machineId,
+      leaseGeneration: claimed.job.lease_generation,
+      fenceGeneration,
+    };
+  };
+}
+
+/** Every tenant row, table by table, for before/after comparisons. */
+function tenantRows(tenant: Tenant) {
+  return tenant.read(async (db) => {
+    const rows: Record<string, unknown[]> = {};
+    for (const table of TENANT_TABLES)
+      rows[table] = (
+        await sql`SELECT * FROM ${sql.table(table)} ORDER BY rowid`.execute(db)
+      ).rows;
+    return rows;
+  });
+}
+
+/**
+ * A control DB, the owner's migrated tenant DB and the job lifecycle on a
+ * manual clock: everything `applyCommit` reads and writes, in one process.
+ */
+export async function makeCommitFixture() {
+  const control = await makeControlDb();
+  const tenant = await makeTenantDb();
+  try {
+    await migrateControlDb(control.control.db);
+    await seedControlDb(control.control);
+    await seedChat(control.control);
+    const clock = createManualClock(10_000);
+    const jobs = lifecycle(control.control, clock, control.logger);
+    const deps: r<CommitDeps> = {
+      pool: tenant.pool,
+      jobs,
+      clock,
+      logger: control.logger,
+      applyOutboxPriority: 0,
+    };
+    const signal = new AbortController().signal;
+    const claim = claimer(control.control, tenant, jobs, clock);
+    return {
+      control: control.control,
+      tenant: tenant as Tenant,
+      clock: clock as Readonly<typeof clock>,
+      jobs,
+      deps,
+      claim,
+      /** Enqueues the window's job and claims it. */
+      async leasedWindow(window: r<ReturnType<typeof windowOf>>) {
+        const enqueued = await jobs.enqueue(
+          {
+            kind: "window",
+            idempotencyKey: `window-${window.digest}`,
+            priority: 0,
+            payload: { tenantId: TENANT, ...window, uploadLockGeneration: 1 },
+          },
+          signal,
+        );
+        if (enqueued.kind !== "enqueued") throw new Error("Job not enqueued");
+        return claim(enqueued.jobId);
+      },
+      commit: (lease: r<Lease>, body: r<CommitJob>) =>
+        applyCommit(
+          deps,
+          control.control,
+          { jobId: lease.jobId, machineId: lease.machineId },
+          body,
+          signal,
+        ),
+      tenantRows: () => tenantRows(tenant),
+      job: (jobId: string) =>
+        control.control.db
+          .selectFrom("jobs")
+          .select(["state", "attempt", "result_summary", "progress"])
+          .where("id", "=", jobId)
+          .executeTakeFirstOrThrow(),
+      cleanup: async () => {
+        try {
+          await tenant.cleanup();
+        } finally {
+          await control.cleanup();
+        }
+      },
+    } as const;
+  } catch (error) {
+    await tenant.cleanup();
+    await control.cleanup();
+    throw error;
+  }
+}
+/** The fixture as helpers take it: readonly members only. */
+export type CommitFixture = Readonly<
+  Awaited<ReturnType<typeof makeCommitFixture>>
+>;

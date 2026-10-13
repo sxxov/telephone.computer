@@ -7,8 +7,9 @@ import type { WorkerEnv } from "./env";
 import { WINDOW_BUFFER_BYTES } from "./limits";
 import {
   runPipeline,
-  windowSteps,
   type ClaimedJob,
+  type PipelineResult,
+  type StepFactory,
   type WindowState,
 } from "./pipeline";
 import { startHeartbeat } from "./schedulers/heartbeat";
@@ -20,7 +21,7 @@ export const EXIT = { done: 0, failed: 1, lost: 2 } as const;
 type ExitCode = (typeof EXIT)[keyof typeof EXIT];
 
 type Outcome =
-  | { kind: "done"; summary: { processedCount: number } }
+  | Extract<PipelineResult, { kind: "done" }>
   | {
       kind: "failed";
       code: JobErrorCode;
@@ -35,6 +36,8 @@ type JobOptions = {
   logger: ReturnType<typeof createLogger>;
   /** Aborted when the platform stops the worker (SIGTERM). */
   stopped: AbortSignal;
+  /** The job's pipeline; `main.ts` passes the production steps. */
+  steps: StepFactory;
 };
 type Settle = (outcome: r<Outcome>) => void;
 type Handlers = {
@@ -64,11 +67,10 @@ async function finish(
     return EXIT.lost;
   }
   if (outcome.kind === "done") {
-    const result = await api.complete(
-      job.leaseGeneration,
-      outcome.summary,
-      signal,
-    );
+    // A commit already ended the job; only a pipeline without results completes it here.
+    const result = outcome.committed
+      ? { kind: "ok" as const }
+      : await api.complete(job.leaseGeneration, outcome.summary, signal);
     if (result.kind === "lost") {
       stream.send({ kind: "error", code: "lease_lost" });
       return EXIT.lost;
@@ -168,15 +170,20 @@ async function runWindow(
     job,
     context: session.context,
     window: undefined,
+    results: undefined,
+    committed: false,
   };
-  void runPipeline(windowSteps(session.admitted), state, work, (step, count) =>
-    stream.send({ kind: "progress", step, count }),
+  void runPipeline(
+    options.steps(session.admitted, api),
+    state,
+    work,
+    (step, count) => stream.send({ kind: "progress", step, count }),
   ).then(
     (result) =>
       settle(
-        result.kind === "done"
-          ? result
-          : failure(result.code, false, result.code),
+        result.kind === "rejected"
+          ? failure(result.code, false, result.code)
+          : result,
       ),
     (error: unknown) => {
       if (work.aborted) return;

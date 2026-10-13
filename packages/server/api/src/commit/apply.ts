@@ -1,0 +1,224 @@
+import {
+  COMMIT_RESULT_DOMAIN,
+  commitResultValue,
+  type CommitJob,
+} from "@common/contracts/http/internal/commit";
+import type { ControlDb } from "@server/common/control-db/client";
+import type { Job } from "@server/common/control-db/queries/jobs";
+import { chatNetwork } from "@server/common/control-db/queries/replyable-targets";
+import { markOutboxPending } from "@server/common/control-db/queries/tenant-outbox";
+import { WindowPayload } from "@server/common/jobs/kinds";
+import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import { planCommit } from "@server/common/memory/commit-plan";
+import type { Clock } from "@server/common/platform/clock";
+import { digest } from "@server/common/platform/digest";
+import { uuidv7 } from "@server/common/platform/ids";
+import type { createLogger } from "@server/common/platform/logger";
+import { isStaleFence } from "@server/common/tenant-db/queries/fences";
+import {
+  isReceiptConflict,
+  readReceipt,
+} from "@server/common/tenant-db/queries/receipts";
+import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
+import { controlEffects, type CommitScope } from "./control-effects";
+import { onTenant, type TenantPool } from "./tenant";
+
+export type CommitDeps = {
+  pool: TenantPool;
+  jobs: Pick<
+    ReturnType<typeof createJobLifecycle>,
+    "lease" | "complete" | "checkpoint" | "prepare"
+  >;
+  clock: Clock;
+  logger: ReturnType<typeof createLogger>;
+  applyOutboxPriority: number;
+};
+export type CommitOutcome = {
+  kind:
+    | "committed"
+    | "already_committed"
+    | "stale_fence"
+    | "lost"
+    | "tenant_unavailable"
+    | "invalid_request";
+};
+type Lease = { jobId: string; owner: string; leaseGeneration: number };
+
+const FENCING = new Set(["window", "history", "source_change"]);
+
+/** Whether the window a window job commits is the one it was enqueued with. */
+function sameWindow(job: r<Job>, body: r<CommitJob>): boolean {
+  // The payload was validated at enqueue; this re-reads the stored JSON column.
+  const payload = WindowPayload.assert(JSON.parse(job.payload));
+  return (
+    body.progress === undefined &&
+    payload.fromSeq === body.windowRef.fromSeq &&
+    payload.throughSeq === body.windowRef.throughSeq &&
+    payload.messageCount === body.windowRef.messageCount &&
+    payload.digest === body.windowRef.digest
+  );
+}
+
+/** The commit belongs to its fencing job's chat and window, and its digest covers its results. */
+function consistent(job: r<Job>, body: r<CommitJob>): boolean {
+  if (!FENCING.has(job.kind) || job.chat_key !== body.windowRef.chatKey)
+    return false;
+  if (job.kind === "window" && !sameWindow(job, body)) return false;
+  // Only a history job checkpoints, with its run's progress.
+  if (
+    body.progress !== undefined &&
+    (job.kind !== "history" || !("windowsTotal" in body.progress))
+  )
+    return false;
+  return (
+    digest(COMMIT_RESULT_DOMAIN, commitResultValue(body)) === body.resultDigest
+  );
+}
+
+/** The control batch: effects plus `complete` (or a history job's `checkpoint`) under the lease guard. */
+async function settle(
+  deps: r<CommitDeps>,
+  control: ControlDb,
+  scope: r<CommitScope>,
+  body: r<CommitJob>,
+  lease: r<Lease>,
+  outcome: "committed" | "already_committed",
+  signal: AbortSignal,
+): Promise<CommitOutcome> {
+  const applyOutbox = deps.jobs.prepare({
+    kind: "apply_outbox",
+    idempotencyKey: `apply_outbox:${scope.tenantId}:${uuidv7()}`,
+    priority: deps.applyOutboxPriority,
+    payload: { tenantId: scope.tenantId },
+  });
+  const effects = controlEffects(
+    control,
+    scope,
+    body,
+    outcome,
+    applyOutbox.job,
+    deps.clock.now(),
+  );
+  const result =
+    body.progress === undefined
+      ? await deps.jobs.complete(
+          {
+            ...lease,
+            resultSummary: {
+              processedCount: body.sourceMessages.length,
+              ...(outcome === "committed"
+                ? { committedCount: body.memories.length }
+                : {}),
+            },
+            effects,
+          },
+          signal,
+        )
+      : await deps.jobs.checkpoint(
+          { ...lease, progress: body.progress, effects },
+          signal,
+        );
+  // A lost lease after the tenant batch leaves the receipt; the job's retry replays into it.
+  return { kind: result.kind === "ok" ? outcome : "lost" };
+}
+
+/** The tenant batch: guard, receipt, rows, outbox rows, guard removal (target §5.4 step 2). */
+async function writeResults(
+  deps: r<CommitDeps>,
+  control: ControlDb,
+  scope: r<CommitScope>,
+  body: r<CommitJob>,
+  signal: AbortSignal,
+) {
+  const plan = planCommit({
+    chatKey: scope.chatKey,
+    results: body,
+    now: deps.clock.now(),
+    newId: uuidv7,
+  });
+  // Step 1: mark before the outbox rows exist, so a crash after the batch still leaves the mark.
+  if (plan.writesOutbox)
+    await control.withWriteRetry(
+      () =>
+        control.run(
+          markOutboxPending(control, scope.tenantId, deps.clock.now()),
+        ),
+      signal,
+    );
+  return onTenant(
+    () =>
+      deps.pool.write(scope.tenantId, signal, async (_db, client) => {
+        try {
+          await runTenantBatch(client, plan.statements);
+          return "committed" as const;
+        } catch (error) {
+          if (isStaleFence(error)) return "stale_fence" as const;
+          // Another commit of the same extraction key won the race.
+          if (isReceiptConflict(error)) return "already_committed" as const;
+          throw error;
+        }
+      }),
+    deps.logger,
+    { jobId: scope.job.id, tenantId: scope.tenantId },
+  );
+}
+
+async function scopeOf(
+  control: ControlDb,
+  job: r<Job>,
+  body: r<CommitJob>,
+): Promise<CommitScope | null> {
+  if (job.tenant_id === null || job.chat_key === null || !consistent(job, body))
+    return null;
+  const network = await chatNetwork(control, job.tenant_id, job.chat_key);
+  if (network === null) return null;
+  return { job, tenantId: job.tenant_id, chatKey: job.chat_key, network };
+}
+
+/**
+ * Applies one window's results (target §5.4): the receipt decides. A commit
+ * whose extraction key already has a receipt is `already_committed` whatever
+ * its digest; it records the attempt's usage and ends the job, which also
+ * repairs a crash between the tenant and the control batch.
+ */
+export async function applyCommit(
+  deps: r<CommitDeps>,
+  control: ControlDb,
+  worker: r<{ jobId: string; machineId: string }>,
+  body: r<CommitJob>,
+  signal: AbortSignal,
+): Promise<CommitOutcome> {
+  const lease = {
+    jobId: worker.jobId,
+    owner: worker.machineId,
+    leaseGeneration: body.leaseGeneration,
+  };
+  const job = await deps.jobs.lease(lease, signal);
+  if (job === null) return { kind: "lost" };
+  const scope = await scopeOf(control, job, body);
+  if (scope === null) return { kind: "invalid_request" };
+  const fields = { jobId: job.id, tenantId: scope.tenantId };
+  const receipt = await onTenant(
+    () =>
+      deps.pool.read(scope.tenantId, signal, (db) =>
+        readReceipt(db, body.extractionKey),
+      ),
+    deps.logger,
+    fields,
+  );
+  if (receipt.kind === "tenant_unavailable") return receipt;
+  if (receipt.value !== undefined)
+    return settle(
+      deps,
+      control,
+      scope,
+      body,
+      lease,
+      "already_committed",
+      signal,
+    );
+  const written = await writeResults(deps, control, scope, body, signal);
+  if (written.kind === "tenant_unavailable") return written;
+  if (written.value === "stale_fence") return { kind: "stale_fence" };
+  return settle(deps, control, scope, body, lease, written.value, signal);
+}

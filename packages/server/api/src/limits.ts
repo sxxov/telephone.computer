@@ -176,3 +176,10 @@ export const FLY_MACHINES_POLICY = {
   retryBaseMs: FLY_MACHINES_RETRY_BASE_MS,
   retryMaxMs: FLY_MACHINES_RETRY_MAX_MS,
 };
+
+// One worker commit carries a whole window's derived results; 4 MiB holds the contract's memory, citation and calendar bounds.
+export const COMMIT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+// apply_outbox applies this many outbox rows per run and requeues itself while rows remain.
+export const APPLY_OUTBOX_BATCH_SIZE = 500;
+// Stale suggestions are served until apply_outbox runs, so it ranks with the other control jobs; age breaks ties.
+export const APPLY_OUTBOX_PRIORITY = 0;

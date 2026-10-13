@@ -147,6 +147,8 @@ test("internal job routes authenticate the capability, bind it to the machine an
         leaseMs: LEASE_MS,
         deviceConnectTimeoutMs: 60_000,
         window,
+        // The claim moved the chat's fence in the owner's tenant DB.
+        fenceGeneration: 1,
       },
     });
     expect(await call("claim", {})).toEqual({
@@ -306,6 +308,79 @@ test("a stream ticket redeems once, for its own job and machine, before it expir
         .select("expires_at")
         .execute(),
     ).toEqual([{ expires_at: api.clock.now() + 30_000 }]);
+  } finally {
+    await api.cleanup();
+  }
+}, 30_000);
+
+test("a fencing claim whose tenant DB cannot be used answers 503, and the reaper ends its lease", async () => {
+  const api = await startApi();
+  try {
+    const chat = { ...SYNTHETIC_CHAT, conversationId: "routes-no-tenant" };
+    const window = windowDescriptor(syntheticEvents(3, 1, chat), 1, chat);
+    const enqueued = await api.jobs.enqueue(
+      {
+        kind: "window",
+        idempotencyKey: "routes-no-tenant",
+        priority: 0,
+        // No tenant DB was ever provisioned for this owner.
+        payload: {
+          tenantId: "tenant-without-db",
+          ...window,
+          uploadLockGeneration: 1,
+        },
+      },
+      new AbortController().signal,
+    );
+    if (enqueued.kind !== "enqueued") throw new Error("Job not enqueued");
+    const call = worker(
+      api,
+      enqueued.jobId,
+      await assigned(api, enqueued.jobId),
+    );
+    expect(await call("claim", {})).toEqual({
+      status: 503,
+      body: { kind: "tenant_unavailable" },
+    });
+    expect(await jobRow(api, enqueued.jobId)).toMatchObject({
+      state: "leased",
+    });
+    api.clock.advance(LEASE_MS + 1);
+    await api.until(
+      async () => (await jobRow(api, enqueued.jobId)).state !== "leased",
+    );
+    // The reaper ends the lapsed lease; this harness allows one attempt, so it is final here.
+    expect(await jobRow(api, enqueued.jobId)).toMatchObject({
+      state: "failed_final",
+      error_code: "lease_expired",
+    });
+  } finally {
+    await api.cleanup();
+  }
+}, 30_000);
+
+test("a commit may carry a window's results up to 4 MiB; other worker calls keep the standard bound", async () => {
+  const api = await startApi();
+  try {
+    const { jobId } = await enqueue(api, 0, 30);
+    const call = worker(api, jobId, await assigned(api, jobId));
+    const body = (bytes: number) => ({
+      leaseGeneration: 1,
+      padding: "x".repeat(bytes),
+    });
+    // Past the 1 MiB standard bound, the commit reaches its schema (and is refused there).
+    expect(await call("commit", body(2 * 1024 * 1024))).toEqual({
+      status: 400,
+      body: { kind: "invalid_request" },
+    });
+    expect(await call("checkpoint", body(2 * 1024 * 1024))).toEqual({
+      status: 413,
+      body: { kind: "body_too_large" },
+    });
+    expect(await call("commit", body(5 * 1024 * 1024))).toEqual({
+      status: 413,
+      body: { kind: "body_too_large" },
+    });
   } finally {
     await api.cleanup();
   }

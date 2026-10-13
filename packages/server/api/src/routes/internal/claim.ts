@@ -6,8 +6,10 @@ import {
 } from "@common/contracts/http/internal/jobs";
 import type { Job } from "@server/common/control-db/queries/jobs";
 import { WindowPayload } from "@server/common/jobs/kinds";
+import { bumpFence } from "@server/common/tenant-db/queries/fences";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { onTenant } from "../../commit/tenant";
 import {
   workerBody,
   type InternalJobDeps,
@@ -18,7 +20,12 @@ const status = {
   claimed: 200,
   busy: 409,
   not_claimable: 409,
-} satisfies Record<ClaimJobResult["kind"], ContentfulStatusCode>;
+  tenant_unavailable: 503,
+} satisfies Record<
+  ClaimJobResult["kind"] | "tenant_unavailable",
+  ContentfulStatusCode
+>;
+const FENCING = new Set(["window", "history", "source_change"]);
 
 function windowOf(job: r<Job>): WindowDescriptor | undefined {
   if (job.kind !== "window") return undefined;
@@ -33,7 +40,11 @@ function windowOf(job: r<Job>): WindowDescriptor | undefined {
   };
 }
 
-function claimed(job: r<Job>, deps: r<InternalJobDeps>): ClaimJobResult {
+function claimed(
+  job: r<Job>,
+  deps: r<InternalJobDeps>,
+  fenceGeneration: number | undefined,
+): ClaimJobResult {
   // claimById leases worker kinds only; anything else is a broken invariant.
   const kind = WorkerJobKind.assert(job.kind);
   const window = windowOf(job);
@@ -49,7 +60,33 @@ function claimed(job: r<Job>, deps: r<InternalJobDeps>): ClaimJobResult {
     leaseMs: deps.leaseMs,
     deviceConnectTimeoutMs: deps.deviceConnectTimeoutMs,
     ...(window === undefined ? {} : { window }),
+    ...(fenceGeneration === undefined ? {} : { fenceGeneration }),
   };
+}
+
+/**
+ * A fencing job's claim bumps its chat's write fence in the owner's tenant,
+ * after the control-DB lease, so an older claimant's commit is refused.
+ * `suggest` and `refine` write no tenant rows and take no fence.
+ */
+async function fenceOf(
+  job: r<Job>,
+  deps: r<InternalJobDeps>,
+  signal: AbortSignal,
+) {
+  if (!FENCING.has(job.kind))
+    return { kind: "ready" as const, value: undefined };
+  const { tenant_id: tenantId, chat_key: chatKey } = job;
+  if (tenantId === null || chatKey === null)
+    throw new TypeError("A fencing job names its tenant and chat");
+  return onTenant(
+    () =>
+      deps.pool.write(tenantId, signal, (_db, client) =>
+        bumpFence(client, chatKey),
+      ),
+    deps.logger,
+    { jobId: job.id, tenantId },
+  );
 }
 
 /** `POST /internal/v2/jobs/{id}/claim`: the assigned machine leases its own job. */
@@ -66,10 +103,13 @@ export function claimHandler(deps: r<InternalJobDeps>) {
       },
       context.req.raw.signal,
     );
-    const answer: ClaimJobResult =
-      result.kind === "claimed"
-        ? claimed(result.job, deps)
-        : { kind: result.kind };
+    if (result.kind !== "claimed")
+      return context.json({ kind: result.kind }, status[result.kind]);
+    // Unreachable tenant: 503, and the lease lapses, so the job is retried.
+    const fence = await fenceOf(result.job, deps, context.req.raw.signal);
+    if (fence.kind === "tenant_unavailable")
+      return context.json(fence, status[fence.kind]);
+    const answer = claimed(result.job, deps, fence.value);
     return context.json(answer, status[answer.kind]);
   };
 }

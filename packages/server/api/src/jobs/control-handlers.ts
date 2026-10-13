@@ -1,0 +1,59 @@
+import type { ControlDb } from "@server/common/control-db/client";
+import type { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
+import { createTenantQueries } from "@server/common/control-db/queries/tenants";
+import type { ControlKind } from "@server/common/jobs/kinds";
+import type { Clock } from "@server/common/platform/clock";
+import type { createTenantPool } from "@server/common/tenant-db/pool";
+import { APPLY_OUTBOX_BATCH_SIZE, APPLY_OUTBOX_PRIORITY } from "../limits";
+import type { ApiJobOptions } from "../runtime";
+import type { ControlHandler } from "../schedulers/control-jobs";
+import type { createControlRuntime } from "../schedulers/control-runtime";
+import { createApplyOutboxHandler } from "./apply-outbox";
+import { createMigrateTenantHandler } from "./migrate-tenant";
+import { createProvisionTenantHandler } from "./provision-tenant";
+import { createSendEmailHandler } from "./send-email";
+
+/** The control-job handlers the API replicas run, by kind. */
+export function controlHandlers(
+  db: ControlDb,
+  clock: Clock,
+  pool: ReturnType<typeof createTenantPool>,
+  jobs: ReturnType<typeof createControlRuntime>["jobs"],
+  fleet: r<ReturnType<typeof createTenantFleetQueries>>,
+  options: r<
+    Pick<ApiJobOptions, "logger" | "sendMail" | "provisioning" | "range">
+  >,
+) {
+  const migrate = pool.migrate.bind(pool);
+  const migrateTenant = createMigrateTenantHandler(
+    migrate,
+    fleet,
+    clock,
+    options.logger,
+  );
+  const provisionTenant = createProvisionTenantHandler(
+    createTenantQueries(db),
+    migrate,
+    jobs.checkpoint.bind(jobs),
+    options.provisioning,
+    options.range.readerVersion,
+    options.logger,
+  );
+  const applyOutbox = createApplyOutboxHandler(
+    {
+      pool,
+      jobs,
+      clock,
+      logger: options.logger,
+      batchSize: APPLY_OUTBOX_BATCH_SIZE,
+      priority: APPLY_OUTBOX_PRIORITY,
+    },
+    db,
+  );
+  return new Map<ControlKind, ControlHandler>([
+    ["send_email", createSendEmailHandler(options.sendMail)],
+    ["migrate_tenant", migrateTenant],
+    ["provision_tenant", provisionTenant],
+    ["apply_outbox", applyOutbox],
+  ]);
+}

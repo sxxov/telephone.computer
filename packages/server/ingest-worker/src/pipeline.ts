@@ -1,8 +1,11 @@
 import type { ClaimJobResult } from "@common/contracts/http/internal/jobs";
+import type { ApiClient } from "./adapters/api-client";
 import type { ContextCalls } from "./context-calls";
+import { commitStep, type WindowResults } from "./pipeline/commit";
 import type { AdmittedWindow, Rejection } from "./validate-window";
 
 export type ClaimedJob = Extract<ClaimJobResult, { kind: "claimed" }>;
+export type Admitted = { kind: "admitted"; window: AdmittedWindow } | Rejection;
 
 /** What a window job's steps share. Content stays in this object, in memory, for the job's life. */
 export type WindowState = {
@@ -10,21 +13,37 @@ export type WindowState = {
   /** The device context tools; extraction and suggestion steps hand them to the gateway. */
   readonly context: ContextCalls;
   window: AdmittedWindow | undefined;
+  /** Derived results for the commit, set by the steps that produce them. */
+  results: WindowResults | undefined;
+  /** Set once the API committed (or had already committed) the results; that ended the job. */
+  committed: boolean;
 };
 type StepOutcome =
-  { kind: "ok" } | { kind: "rejected"; code: Rejection["code"] };
+  | { kind: "ok" }
+  /** The step had nothing to do (a commit without results); the device gets no progress for it. */
+  | { kind: "skipped" }
+  | { kind: "rejected"; code: Rejection["code"] }
+  | { kind: "lost" };
 export type PipelineStep = {
   readonly name: string;
   run(state: wr<WindowState>, signal: AbortSignal): Promise<StepOutcome>;
 };
+/** The steps one job runs; `main.ts` passes `windowSteps`, a test entrypoint its own. */
+export type StepFactory = (
+  admitted: Promise<Admitted>,
+  api: r<ApiClient>,
+) => readonly PipelineStep[];
 export type PipelineResult =
-  | { kind: "done"; summary: { processedCount: number } }
-  | Extract<StepOutcome, { kind: "rejected" }>;
+  | {
+      kind: "done";
+      summary: { processedCount: number };
+      /** Whether a commit ended the job; otherwise the worker completes it. */
+      committed: boolean;
+    }
+  | Exclude<StepOutcome, { kind: "ok" | "skipped" }>;
 
 /** Validation: waits for the streamed window to be admitted whole (count and digest). */
-function validateStep(
-  admitted: Promise<{ kind: "admitted"; window: AdmittedWindow } | Rejection>,
-): PipelineStep {
+function validateStep(admitted: Promise<Admitted>): PipelineStep {
   return {
     name: "validate",
     async run(state, signal) {
@@ -38,16 +57,20 @@ function validateStep(
 }
 
 /**
- * The ordered steps of a window job. This card ships validation only; later
- * cards append extraction, replyability and suggestions before completion.
+ * The ordered steps of a window job: validation, the steps that produce
+ * results (extraction and replyability arrive in P2-05 and P2-06), then the
+ * commit. A pipeline that produced no results has nothing to commit, and the
+ * job is completed instead.
  */
 export function windowSteps(
-  admitted: Promise<{ kind: "admitted"; window: AdmittedWindow } | Rejection>,
+  admitted: Promise<Admitted>,
+  api: r<ApiClient>,
+  produce: readonly PipelineStep[] = [],
 ): readonly PipelineStep[] {
-  return [validateStep(admitted)];
+  return [validateStep(admitted), ...produce, commitStep(api)];
 }
 
-/** Runs the steps in order; the result is the content-free summary `complete` reports. */
+/** Runs the steps in order; the result is the content-free summary the job ends with. */
 export async function runPipeline(
   steps: readonly PipelineStep[],
   state: wr<WindowState>,
@@ -57,11 +80,13 @@ export async function runPipeline(
   for (const step of steps) {
     signal.throwIfAborted();
     const outcome = await step.run(state, signal);
-    if (outcome.kind === "rejected") return outcome;
+    if (outcome.kind === "skipped") continue;
+    if (outcome.kind !== "ok") return outcome;
     onStep(step.name, state.window?.events.length ?? 0);
   }
   return {
     kind: "done",
     summary: { processedCount: state.window?.events.length ?? 0 },
+    committed: state.committed,
   };
 }

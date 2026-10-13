@@ -8,3 +8,6 @@ export const CONTROL_DB_REQUEST_TIMEOUT_MS = 10_000;
 
 // Durable job descriptors and summaries stay bounded; kind schemas enforce content-free fields.
 export const JOB_JSON_MAX_LENGTH = 4_096;
+
+// Rows per multi-row insert, so a statement binds at most a few thousand values (SQLite allows 32,766).
+export const CONTROL_INSERT_MAX_ROWS = 500;

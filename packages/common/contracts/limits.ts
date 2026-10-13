@@ -41,3 +41,19 @@ export const AUTH_PASSWORD_MAX_LENGTH = 128;
 export const AUTH_NAME_MAX_LENGTH = 120;
 // Callback and reset links name an app route, far below this bound.
 export const AUTH_LINK_MAX_LENGTH = 2048;
+
+// Worker commits (P2-04, target §5.4): one window's derived results, sent once to the API.
+// A window's extraction returns at most 128 memories; 128 × 8 KiB of content stays well inside the 4 MiB commit body.
+export const MAX_COMMIT_MEMORIES = 128;
+// A window is bounded by the extraction model's context (a few thousand messages); 10,000 identities of about 300 bytes fit the body.
+export const MAX_COMMIT_SOURCE_MESSAGES = 10_000;
+// Source revisions one commit invalidates: a source change names one revision, with room for a burst of edits.
+export const MAX_COMMIT_INVALIDATIONS = 100;
+// Targets a window job generates options for; the chat's other targets get theirs on a read miss.
+export const MAX_COMMIT_SUGGESTIONS = 100;
+// Memories one target's options were generated from: the group search's top-k with headroom.
+export const MAX_SUGGESTION_DEPENDENCIES = 100;
+// One option is at most the legacy per-reply cap; longer text is malformed, not a reply.
+export const MAX_SUGGESTION_OPTION_LENGTH = 4_000;
+// One usage entry per LLM task a job calls (target §6.1 lists eight).
+export const MAX_COMMIT_USAGE_TASKS = 16;

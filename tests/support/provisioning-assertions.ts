@@ -99,7 +99,8 @@ export async function expectNoGroupEffects(control: ControlDb) {
       .select("consumed_group_id")
       .execute(),
   ).toEqual([{ consumed_group_id: null }]);
+  // Only the queue's blocker job.
   expect(await control.db.selectFrom("jobs").select("kind").execute()).toEqual([
-    { kind: "apply_outbox" },
+    { kind: "embed_backfill" },
   ]);
 }

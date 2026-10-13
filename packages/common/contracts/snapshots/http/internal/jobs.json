@@ -154,6 +154,11 @@
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
           },
+          "fenceGeneration": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
           "window": {
             "type": "object",
             "properties": {
@@ -415,6 +420,72 @@
       "worker_stopped"
     ]
   },
+  "JobProgress": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "committedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "lastId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "lastRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "processedCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "lastWindowRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "messagesProcessed": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "windowsCommitted": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "windowsTotal": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "lastWindowRef",
+          "messagesProcessed",
+          "windowsCommitted",
+          "windowsTotal"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "LeaseResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
@@ -493,6 +564,19 @@
         "additionalProperties": false
       }
     ]
+  },
+  "TenantUnavailable": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "tenant_unavailable"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
   },
   "WindowDescriptor": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -4,9 +4,11 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
 import type { StreamUpgrade } from "./adapters/fly-replay";
 import type { ActorContext, ActorUser } from "./auth/actor";
 import type { Env } from "./env";
+import { COMMIT_BODY_LIMIT_BYTES } from "./limits";
 import { accessLog } from "./middleware/access-log";
 import { appVersion } from "./middleware/app-version";
 import { requestId } from "./middleware/request-id";
@@ -36,6 +38,27 @@ export type AppOptions = {
   sentry?: SentryReporter;
 };
 
+// A worker's commit carries a whole window's results; every other request keeps the standard bound.
+const COMMIT_PATH = /^\/internal\/v2\/jobs\/[^/]+\/commit$/;
+
+function bodyLimits(options: r<AppOptions>, listener: "public" | "private") {
+  const limit = (maxSize: number) =>
+    bodyLimit({
+      maxSize,
+      onError: (context) => context.json({ kind: "body_too_large" }, 413),
+    });
+  const standard = limit(options.env.BODY_LIMIT_BYTES);
+  if (listener === "public") return standard;
+  const commit = limit(
+    Math.max(COMMIT_BODY_LIMIT_BYTES, options.env.BODY_LIMIT_BYTES),
+  );
+  return createMiddleware<ApiEnvironment>((context, next) =>
+    COMMIT_PATH.test(context.req.path)
+      ? commit(context, next)
+      : standard(context, next),
+  );
+}
+
 export function createApp(options: r<AppOptions>) {
   const publicApp = new Hono<ApiEnvironment>();
   const privateApp = new Hono<ApiEnvironment>();
@@ -44,17 +67,14 @@ export function createApp(options: r<AppOptions>) {
   if (report !== undefined)
     options.logger.info("api.error_reporting", { kind: "sentry" });
   const access = accessLog(options);
-  for (const app of [publicApp, privateApp]) {
+  for (const [listener, app] of [
+    ["public", publicApp],
+    ["private", privateApp],
+  ] as const) {
     if (report !== undefined) app.use(report);
     app.use("*", requestId());
     app.use("*", access);
-    app.use(
-      "*",
-      bodyLimit({
-        maxSize: options.env.BODY_LIMIT_BYTES,
-        onError: (context) => context.json({ kind: "body_too_large" }, 413),
-      }),
-    );
+    app.use("*", bodyLimits(options, listener));
     app.use("/v2/*", appVersion(options.env.MIN_APP_VERSION));
     app.onError((error, context) => {
       const requestId = context.get("requestId");

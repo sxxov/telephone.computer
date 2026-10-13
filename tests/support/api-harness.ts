@@ -8,6 +8,7 @@ import { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
 import { sql } from "kysely";
 import { runClusterReplica } from "./api-cluster-replica";
+import { runCommitApi } from "./commit-api-harness";
 import { readLines } from "./api-process";
 import { runFleetApi } from "./fleet-api-harness";
 import { runMachineApi } from "./machine-api-harness";
@@ -18,6 +19,8 @@ if (process.argv[2] === "fleet") {
   await runMachineApi();
 } else if (process.argv[2] === "cluster") {
   await runClusterReplica();
+} else if (process.argv[2] === "commits") {
+  await runCommitApi();
 } else {
   const logger = createLogger({ service: "api", strict: true });
   const release = Promise.withResolvers<void>();

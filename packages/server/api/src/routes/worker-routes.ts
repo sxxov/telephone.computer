@@ -6,7 +6,8 @@ import { createCapability } from "@server/common/jobs/capability";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
 import type { JobRouter } from "../adapters/fly-replay";
-import { LIVE_WINDOW_PRIORITY } from "../limits";
+import type { TenantPool } from "../commit/tenant";
+import { APPLY_OUTBOX_PRIORITY, LIVE_WINDOW_PRIORITY } from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
 import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
@@ -37,6 +38,8 @@ export function createWorkerRoutes(
     pool: WorkerPool;
     leaseMs: number;
     capacityRetryAfterSeconds: number;
+    /** Owner tenant DBs: claims bump fences there, commits write results there. */
+    tenants: TenantPool;
   }>,
 ) {
   const tickets = createStreamTicketQueries(db);
@@ -59,14 +62,19 @@ export function createWorkerRoutes(
       purgeLimit: policy.streamTicketPurgeBatch,
       retry,
     }),
-    private: createInternalJobRoutes({
-      jobs,
-      tickets,
-      capability: createCapability(worker.pool.capabilitySecret, clock),
-      clock,
-      logger,
-      leaseMs: worker.leaseMs,
-      deviceConnectTimeoutMs: policy.deviceConnectTimeoutMs,
-    }),
+    private: createInternalJobRoutes(
+      {
+        jobs,
+        pool: worker.tenants,
+        applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+        tickets,
+        capability: createCapability(worker.pool.capabilitySecret, clock),
+        clock,
+        logger,
+        leaseMs: worker.leaseMs,
+        deviceConnectTimeoutMs: policy.deviceConnectTimeoutMs,
+      },
+      db,
+    ),
   };
 }
