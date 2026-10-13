@@ -65,7 +65,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | doing |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | done | 743e44c |
-| P2-12 | Usage on failed model calls | P2-05 | haiku | doing | |
+| P2-12 | Usage on failed model calls | P2-05 | haiku | done | fe66673 |
 | P2-13 | Immediate edit invalidation | P2-07 | orch | done | 5587a37 |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |

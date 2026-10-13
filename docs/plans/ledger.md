@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-12 done — 2026-10-13
+
+- **Change:** `fe66673`: `fail` requires the attempt's per-task usage and writes it in the lease-guarded fail batch (max upsert per (job, attempt, task); a lost lease writes nothing); every model call (media, extract, classify, embed) adds its usage to the job's running total as it returns, and a failure from outside the steps aborts them and waits up to `FAIL_DRAIN_MS` (2 s) so an in-flight call records its reserved cost.
+- **Defect fixed:** Bun runs a WebSocket's `open` inside `server.upgrade()` and the worker then overwrote `connected` with `redeeming`, so a device leaving mid-job was never noticed and the job kept heartbeating; the state is now set before the upgrade.
+- **Gate (C116):** fail-usage db 3/0 (recorded once, retry no double count, attempt 2 adds rows, history status cost includes failed attempts), worker e2e 3/0; on the rebased tree 157 covering files one by one, 927 pass, 0 failing; static checks pass.
+- **Follow-ups:** `embed_backfill` still drops usage on embed or tenant-write failure; history status `costMicros` excludes reserved cost of unknown-usage rows; a `kill -9`'d worker cannot report usage.
+
 ## P2-13 done, with a card deviation — 2026-10-13
 
 - **Change:** `5587a37`: an edit report (now carrying `revisionOrder`) makes the revision current and invalidates every memory citing an older revision (`source_edited`, outbox rows, `apply_outbox`) inside the report request, funded or not; it answers `recorded` when nothing funds re-extraction, and the funded `source_change` job regenerates afterwards. Older edits are refused as `stale_revision` at report and at commit, and queued older edit jobs are cancelled at enqueue. Tenant migration 0003 adds `revision_order` and a stricter citation trigger. Glossary row: revision order.
