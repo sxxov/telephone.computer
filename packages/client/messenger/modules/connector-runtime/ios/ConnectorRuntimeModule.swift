@@ -165,42 +165,6 @@ public class ConnectorRuntimeModule: Module {
       return response
     }
 
-    AsyncFunction("sendLocalMessage") {
-      (connectionId: String, generation: String, command: String) async throws -> String in
-      let runtime = try self.activeRuntime("whatsapp")
-      var nativeError: NSError?
-      let result = runtime.sendLocalMessage(connectionId, generation: generation, encodedCommand: command, error: &nativeError)
-      if let nativeError { throw nativeError }
-      return result
-    }
-
-    AsyncFunction("readLocalSendStatus") {
-      (connectionId: String, generation: String, chat: String, commandId: String) async throws -> String in
-      let runtime = try self.activeRuntime("whatsapp")
-      var nativeError: NSError?
-      let result = runtime.readLocalSendStatus(connectionId, generation: generation, encodedChat: chat, commandID: commandId, error: &nativeError)
-      if let nativeError { throw nativeError }
-      return result
-    }
-
-    AsyncFunction("readLocalSendStatuses") {
-      (connectionId: String, generation: String, chat: String, cursor: String, limit: Int) async throws -> String in
-      let runtime = try self.activeRuntime("whatsapp")
-      var nativeError: NSError?
-      let result = runtime.readLocalSendStatuses(connectionId, generation: generation, encodedChat: chat, encodedCursor: cursor, limit: limit, error: &nativeError)
-      if let nativeError { throw nativeError }
-      return result
-    }
-
-    AsyncFunction("readLocalReplyTarget") {
-      (connectionId: String, generation: String, source: String) async throws -> String in
-      let runtime = try self.activeRuntime("whatsapp")
-      var nativeError: NSError?
-      let result = runtime.readLocalReplyTarget(connectionId, generation: generation, encodedSource: source, error: &nativeError)
-      if let nativeError { throw nativeError }
-      return result
-    }
-
     AsyncFunction("readLocalContext") {
       (network: String, connectionId: String, generation: String, accountId: String, query: String) async throws -> String in
       let runtime = try self.activeRuntime(network)

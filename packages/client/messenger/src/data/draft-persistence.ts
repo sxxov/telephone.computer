@@ -4,16 +4,36 @@ import {
   SafeNonnegativeRevision,
   SourceMessageRef,
   SourceNetwork,
+  type CanonicalChatRef,
 } from "@common/contracts/source";
 import { type } from "arktype";
 import type { SqliteConnection } from "../db/sqlite";
-import type { ComposerDraft } from "./drafts";
+import type { ComposerDraft, DraftEntry } from "./drafts";
 
 export interface DraftPersistence {
   load(): Promise<readonly { key: unknown; body: unknown }[]>;
   save(key: string, draft: r<ComposerDraft>): Promise<void>;
   remove(key: string): Promise<void>;
 }
+
+const StoredOutcome = type({
+  "+": "reject",
+  kind: "'saved'",
+  status:
+    "'source_confirmed' | 'retryable_failure' | 'permanent_failure' | 'outcome_unknown'",
+  dispatchStarted: "boolean",
+}).or({ "+": "reject", kind: "'refused'" });
+
+const StoredSend = type({
+  "+": "reject",
+  commandId: OpaqueId,
+  text: "string",
+  "replyTo?": SourceMessageRef,
+  draftRevision: SafeNonnegativeRevision,
+  viewRevision: SafeNonnegativeRevision,
+  activeGroupId: "string | null",
+  "outcome?": StoredOutcome,
+});
 
 const StoredDraft = type({
   "+": "reject",
@@ -22,6 +42,7 @@ const StoredDraft = type({
   activeGroupId: "string | null",
   viewRevision: SafeNonnegativeRevision,
   "replyTo?": SourceMessageRef,
+  "send?": StoredSend,
 });
 const StoredKey = type(["string > 0", "string"]);
 const StoredChatKey = type([
@@ -31,30 +52,43 @@ const StoredChatKey = type([
   OpaqueId,
 ]);
 
+function parseChat(stored: string): CanonicalChatRef | null {
+  const chat: unknown = JSON.parse(stored);
+  if (!StoredChatKey.allows(chat)) return null;
+  return {
+    network: chat[0],
+    accountId: chat[1],
+    ...(chat[2] === null ? {} : { realmId: chat[2] }),
+    conversationId: chat[3],
+  };
+}
+
+/** Both of a draft's reply references name its own chat. */
+function repliesInChat(draft: r<ComposerDraft>, chatKey: string): boolean {
+  return [draft.replyTo, draft.send?.replyTo].every(
+    (reply: r<SourceMessageRef> | undefined) =>
+      reply === undefined || canonicalChatKey(reply.chat) === chatKey,
+  );
+}
+
+/** One stored row as a draft, or null when the row is not one. */
 export function parseStoredDraft(
   row: r<{ key: unknown; body: unknown }>,
-): { key: string; draft: ComposerDraft } | null {
+): { key: string; entry: DraftEntry } | null {
   if (typeof row.key !== "string" || typeof row.body !== "string") return null;
   try {
     const key: unknown = JSON.parse(row.key);
     const draft: unknown = JSON.parse(row.body);
     if (!StoredKey.allows(key) || !StoredDraft.allows(draft)) return null;
-    const chat: unknown = JSON.parse(key[1]);
-    if (!StoredChatKey.allows(chat)) return null;
-    const chatKey = canonicalChatKey({
-      network: chat[0],
-      accountId: chat[1],
-      ...(chat[2] === null ? {} : { realmId: chat[2] }),
-      conversationId: chat[3],
-    });
+    const chat = parseChat(key[1]);
     if (
-      key[1] !== chatKey ||
+      chat === null ||
+      key[1] !== canonicalChatKey(chat) ||
       row.key !== JSON.stringify(key) ||
-      (draft.replyTo !== undefined &&
-        canonicalChatKey(draft.replyTo.chat) !== chatKey)
+      !repliesInChat(draft, key[1])
     )
       return null;
-    return { key: row.key, draft };
+    return { key: row.key, entry: { owner: key[0], chat, draft } };
   } catch (error) {
     if (error instanceof SyntaxError) return null;
     throw error;

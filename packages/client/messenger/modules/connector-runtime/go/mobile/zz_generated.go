@@ -13,6 +13,7 @@ import (
 const (
 	nativeChangeChatKeysMax = 256
 	nativeRequestMaxBytes   = 262144
+	nativeSendPageMax       = 16
 	nativeUnreadCountMax    = 100
 )
 
@@ -219,6 +220,102 @@ func validateListChatsResponse(value listChatsResponse) bool {
 	return true
 }
 
+type listSendsRequest struct {
+	AccountID      string  `json:"accountId"`
+	ConnectionID   string  `json:"connectionId"`
+	ConversationID string  `json:"conversationId"`
+	Generation     string  `json:"generation"`
+	Limit          int64   `json:"limit"`
+	Network        string  `json:"network"`
+	BeforeSeq      *string `json:"beforeSeq,omitempty"`
+}
+
+func validateListSendsRequest(value listSendsRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.Limit < 1 {
+		return false
+	}
+	if value.Limit > 16 {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.BeforeSeq != nil {
+		if !nativePattern2.MatchString(*value.BeforeSeq) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeListSendsRequest(raw json.RawMessage) (listSendsRequest, bool) {
+	var value listSendsRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "limit", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "limit":
+			value.Limit, ok = nativeInteger(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "beforeSeq":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.BeforeSeq = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateListSendsRequest(value)
+}
+
+type listSendsResponse struct {
+	NextBeforeSeq *string      `json:"nextBeforeSeq"`
+	Records       []sendRecord `json:"records"`
+}
+
+func validateListSendsResponse(value listSendsResponse) bool {
+	if value.NextBeforeSeq != nil {
+		if !nativePattern2.MatchString(*value.NextBeforeSeq) {
+			return false
+		}
+	}
+	if value.Records == nil || len(value.Records) > 16 {
+		return false
+	}
+	for _, item1 := range value.Records {
+		if !validateSendRecord(item1) {
+			return false
+		}
+	}
+	return true
+}
+
 type localChange struct {
 	ChatKeys     []string `json:"chatKeys"`
 	ConnectionID string   `json:"connectionId"`
@@ -256,6 +353,21 @@ func validateLocalChange(value localChange) bool {
 	return true
 }
 
+type messageRef struct {
+	MessageID string `json:"messageId"`
+	PartID    string `json:"partId"`
+}
+
+func validateMessageRef(value messageRef) bool {
+	if !nativeLength(value.MessageID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.PartID, 0, 256) {
+		return false
+	}
+	return true
+}
+
 type profile struct {
 	Avatar      *string `json:"avatar"`
 	DisplayName *string `json:"displayName"`
@@ -265,6 +377,201 @@ type profile struct {
 func validateProfile(value profile) bool {
 	if !nativeLength(value.UserID, 1, 256) {
 		return false
+	}
+	return true
+}
+
+type readReplyTargetRequest struct {
+	AccountID      string  `json:"accountId"`
+	ConnectionID   string  `json:"connectionId"`
+	ConversationID string  `json:"conversationId"`
+	Generation     string  `json:"generation"`
+	MessageID      string  `json:"messageId"`
+	Network        string  `json:"network"`
+	PartID         *string `json:"partId,omitempty"`
+	RevisionID     *string `json:"revisionId,omitempty"`
+}
+
+func validateReadReplyTargetRequest(value readReplyTargetRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.MessageID, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.PartID != nil {
+		if !nativeLength(*value.PartID, 0, 256) {
+			return false
+		}
+	}
+	if value.RevisionID != nil {
+		if !nativeLength(*value.RevisionID, 1, 256) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReadReplyTargetRequest(raw json.RawMessage) (readReplyTargetRequest, bool) {
+	var value readReplyTargetRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "messageId", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "messageId":
+			value.MessageID, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "partId":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.PartID = &decoded
+		case "revisionId":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.RevisionID = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadReplyTargetRequest(value)
+}
+
+type readReplyTargetResponse struct {
+	CanReply   bool    `json:"canReply"`
+	CommandID  *string `json:"commandId"`
+	Kind       string  `json:"kind"`
+	PartID     *string `json:"partId"`
+	RevisionID *string `json:"revisionId"`
+	Text       *string `json:"text"`
+}
+
+func validateReadReplyTargetResponse(value readReplyTargetResponse) bool {
+	if value.CommandID != nil {
+		if !nativeLength(*value.CommandID, 1, 256) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Kind, "accepted_local_send", "observed", "unavailable") {
+		return false
+	}
+	if value.PartID != nil {
+		if !nativeLength(*value.PartID, 0, 256) {
+			return false
+		}
+	}
+	if value.RevisionID != nil {
+		if !nativeLength(*value.RevisionID, 1, 256) {
+			return false
+		}
+	}
+	if value.Text != nil {
+		if !nativeLength(*value.Text, 0, 32000) {
+			return false
+		}
+	}
+	return true
+}
+
+type readSendStatusRequest struct {
+	AccountID      string `json:"accountId"`
+	CommandID      string `json:"commandId"`
+	ConnectionID   string `json:"connectionId"`
+	ConversationID string `json:"conversationId"`
+	Generation     string `json:"generation"`
+	Network        string `json:"network"`
+}
+
+func validateReadSendStatusRequest(value readSendStatusRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.CommandID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadSendStatusRequest(raw json.RawMessage) (readSendStatusRequest, bool) {
+	var value readSendStatusRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "commandId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "commandId":
+			value.CommandID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadSendStatusRequest(value)
+}
+
+type readSendStatusResponse struct {
+	CommandID string      `json:"commandId"`
+	Record    *sendRecord `json:"record"`
+}
+
+func validateReadSendStatusResponse(value readSendStatusResponse) bool {
+	if !nativeLength(value.CommandID, 1, 256) {
+		return false
+	}
+	if value.Record != nil {
+		if !validateSendRecord(*value.Record) {
+			return false
+		}
 	}
 	return true
 }
@@ -386,6 +693,194 @@ func validateReplyReference(value replyReference) bool {
 	return true
 }
 
+type sendMessageRequest struct {
+	AccountID      string     `json:"accountId"`
+	CommandID      string     `json:"commandId"`
+	ConnectionID   string     `json:"connectionId"`
+	ConversationID string     `json:"conversationId"`
+	Generation     string     `json:"generation"`
+	Network        string     `json:"network"`
+	Text           string     `json:"text"`
+	ReplyTo        *sendReply `json:"replyTo,omitempty"`
+}
+
+func validateSendMessageRequest(value sendMessageRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.CommandID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeLength(value.Text, 1, 32000) {
+		return false
+	}
+	if value.ReplyTo != nil {
+		if !validateSendReply(*value.ReplyTo) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeSendMessageRequest(raw json.RawMessage) (sendMessageRequest, bool) {
+	var value sendMessageRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "commandId", "connectionId", "conversationId", "generation", "network", "text") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "commandId":
+			value.CommandID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "text":
+			value.Text, ok = nativeString(item)
+		case "replyTo":
+			var decoded sendReply
+			decoded, ok = decodeSendReply(item)
+			value.ReplyTo = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSendMessageRequest(value)
+}
+
+type sendMessageResponse struct {
+	Outcome string      `json:"outcome"`
+	Record  *sendRecord `json:"record"`
+}
+
+func validateSendMessageResponse(value sendMessageResponse) bool {
+	if !nativeOneOf(value.Outcome, "refused", "saved", "unavailable") {
+		return false
+	}
+	if value.Record != nil {
+		if !validateSendRecord(*value.Record) {
+			return false
+		}
+	}
+	return true
+}
+
+type sendRecord struct {
+	CommandID       string          `json:"commandId"`
+	DispatchStarted bool            `json:"dispatchStarted"`
+	Echo            *messageRef     `json:"echo"`
+	Removed         bool            `json:"removed"`
+	ReplyTo         *replyReference `json:"replyTo"`
+	Sequence        string          `json:"sequence"`
+	Status          string          `json:"status"`
+	SubmittedAt     string          `json:"submittedAt"`
+	Text            *string         `json:"text"`
+}
+
+func validateSendRecord(value sendRecord) bool {
+	if !nativeLength(value.CommandID, 1, 256) {
+		return false
+	}
+	if value.Echo != nil {
+		if !validateMessageRef(*value.Echo) {
+			return false
+		}
+	}
+	if value.ReplyTo != nil {
+		if !validateReplyReference(*value.ReplyTo) {
+			return false
+		}
+	}
+	if !nativePattern2.MatchString(value.Sequence) {
+		return false
+	}
+	if !nativeOneOf(value.Status, "outcome_unknown", "permanent_failure", "queued", "retryable_failure", "source_confirmed") {
+		return false
+	}
+	if !nativeLength(value.SubmittedAt, 1, 64) {
+		return false
+	}
+	if value.Text != nil {
+		if !nativeLength(*value.Text, 0, 32000) {
+			return false
+		}
+	}
+	return true
+}
+
+type sendReply struct {
+	MessageID  string  `json:"messageId"`
+	PartID     *string `json:"partId,omitempty"`
+	RevisionID *string `json:"revisionId,omitempty"`
+}
+
+func validateSendReply(value sendReply) bool {
+	if !nativeLength(value.MessageID, 1, 256) {
+		return false
+	}
+	if value.PartID != nil {
+		if !nativeLength(*value.PartID, 0, 256) {
+			return false
+		}
+	}
+	if value.RevisionID != nil {
+		if !nativeLength(*value.RevisionID, 1, 256) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeSendReply(raw json.RawMessage) (sendReply, bool) {
+	var value sendReply
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("messageId") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "messageId":
+			value.MessageID, ok = nativeString(item)
+		case "partId":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.PartID = &decoded
+		case "revisionId":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.RevisionID = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSendReply(value)
+}
+
 type timelineEvent struct {
 	Edited    bool            `json:"edited"`
 	Media     *string         `json:"media"`
@@ -443,6 +938,10 @@ type nativeHandlers interface {
 	nativeListChats(listChatsRequest) (listChatsResponse, error)
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
+	nativeSendMessage(sendMessageRequest) (sendMessageResponse, error)
+	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
+	nativeListSends(listSendsRequest) (listSendsResponse, error)
+	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
 }
 
 var _ nativeHandlers = (*Runtime)(nil)
@@ -487,6 +986,46 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateGetProfilesResponse)
+	case "sendMessage":
+		decoded, ok := decodeSendMessageRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeSendMessage(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSendMessageResponse)
+	case "readSendStatus":
+		decoded, ok := decodeReadSendStatusRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadSendStatus(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadSendStatusResponse)
+	case "listSends":
+		decoded, ok := decodeListSendsRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeListSends(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateListSendsResponse)
+	case "readReplyTarget":
+		decoded, ok := decodeReadReplyTargetRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadReplyTarget(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadReplyTargetResponse)
 	default:
 		return "", errNativeMethod
 	}

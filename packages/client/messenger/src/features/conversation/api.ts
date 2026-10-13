@@ -167,15 +167,16 @@ export function useConversationTarget(
   };
 }
 
+const NO_TARGETS: ReadonlySet<string> = new Set();
+
 /**
- * Orders suggestion views across remounts: a new view starts only after the
- * previous one has closed.
+ * The chat's replyable messages by source message id, from the group's
+ * replyable listing (P2-06). The listing route is not on the API yet, so
+ * there are none; M2e reads the listing and fills each target's slot.
  */
-export function useSuggestionClosing() {
-  const closing = useRef<Promise<void> | null>(null);
-  const read = useCallback(() => closing.current, []);
-  const record = useCallback((task: r<Promise<void>>): void => {
-    closing.current = task;
-  }, []);
-  return { read, record };
+export function useReplyableTargets(
+  _groupId: string | null,
+  _chatKey: string,
+): ReadonlySet<string> {
+  return NO_TARGETS;
 }

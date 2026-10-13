@@ -9,6 +9,16 @@ import {
   ReadTimelineRequest,
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
+import {
+  ListSendsRequest,
+  ListSendsResponse,
+  ReadReplyTargetRequest,
+  ReadReplyTargetResponse,
+  ReadSendStatusRequest,
+  ReadSendStatusResponse,
+  SendMessageRequest,
+  SendMessageResponse,
+} from "@common/contracts/native/send";
 import { parseResponse } from "@common/contracts/parse-response";
 
 /** The Expo module surface the generated bridge needs. */
@@ -20,15 +30,22 @@ export interface NativeBridgeModule {
   ): { remove(): void };
 }
 
-function encodeRequest<T>(
+function encodeRequest(
   method: string,
-  schema: Type<T>,
+  schema: Type,
   request: unknown,
-): string {
-  const checked = schema(request);
+): { network: string; body: string } {
+  const checked: unknown = schema(request);
   if (checked instanceof ArkErrors)
     throw new Error(`Invalid native ${method} request`, { cause: checked });
-  return JSON.stringify(checked);
+  if (
+    typeof checked !== "object" ||
+    checked === null ||
+    !("network" in checked) ||
+    typeof checked.network !== "string"
+  )
+    throw new Error(`Native ${method} requests name their network`);
+  return { network: checked.network, body: JSON.stringify(checked) };
 }
 
 function isUnsupported(value: unknown): value is { kind: "unsupported" } {
@@ -61,45 +78,68 @@ function decodeResponse<S extends Type>(
   return result;
 }
 
-/** Typed native read calls; every response goes through parseResponse. */
+/** One typed native call: its request is checked and sent, its response parsed. */
+function nativeMethod<Q extends Type, S extends Type>(
+  native: NativeBridgeModule,
+  method: string,
+  request: Q,
+  response: S,
+): (value: r<Q["infer"]>) => Promise<S["infer"]> {
+  return async (value: r<Q["infer"]>): Promise<S["infer"]> => {
+    const encoded = encodeRequest(method, request, value);
+    return decodeResponse(
+      method,
+      response,
+      await native.call(encoded.network, method, encoded.body),
+    );
+  };
+}
+
+/** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
   return {
-    listChats: async (
-      request: r<ListChatsRequest>,
-    ): Promise<ListChatsResponse> =>
-      decodeResponse(
-        "listChats",
-        ListChatsResponse,
-        await native.call(
-          request.network,
-          "listChats",
-          encodeRequest("listChats", ListChatsRequest, request),
-        ),
-      ),
-    readTimeline: async (
-      request: r<ReadTimelineRequest>,
-    ): Promise<ReadTimelineResponse> =>
-      decodeResponse(
-        "readTimeline",
-        ReadTimelineResponse,
-        await native.call(
-          request.network,
-          "readTimeline",
-          encodeRequest("readTimeline", ReadTimelineRequest, request),
-        ),
-      ),
-    getProfiles: async (
-      request: r<GetProfilesRequest>,
-    ): Promise<GetProfilesResponse> =>
-      decodeResponse(
-        "getProfiles",
-        GetProfilesResponse,
-        await native.call(
-          request.network,
-          "getProfiles",
-          encodeRequest("getProfiles", GetProfilesRequest, request),
-        ),
-      ),
+    listChats: nativeMethod(
+      native,
+      "listChats",
+      ListChatsRequest,
+      ListChatsResponse,
+    ),
+    readTimeline: nativeMethod(
+      native,
+      "readTimeline",
+      ReadTimelineRequest,
+      ReadTimelineResponse,
+    ),
+    getProfiles: nativeMethod(
+      native,
+      "getProfiles",
+      GetProfilesRequest,
+      GetProfilesResponse,
+    ),
+    sendMessage: nativeMethod(
+      native,
+      "sendMessage",
+      SendMessageRequest,
+      SendMessageResponse,
+    ),
+    readSendStatus: nativeMethod(
+      native,
+      "readSendStatus",
+      ReadSendStatusRequest,
+      ReadSendStatusResponse,
+    ),
+    listSends: nativeMethod(
+      native,
+      "listSends",
+      ListSendsRequest,
+      ListSendsResponse,
+    ),
+    readReplyTarget: nativeMethod(
+      native,
+      "readReplyTarget",
+      ReadReplyTargetRequest,
+      ReadReplyTargetResponse,
+    ),
   };
 }
 

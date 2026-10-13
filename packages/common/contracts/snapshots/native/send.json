@@ -1,0 +1,879 @@
+{
+  "ListSendsRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "maximum": 16,
+        "minimum": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "beforeSeq": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "limit",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ListSendsResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "nextBeforeSeq": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "records": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "type": "object",
+          "properties": {
+            "commandId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "dispatchStarted": {
+              "type": "boolean"
+            },
+            "echo": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "partId": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  },
+                  "required": [
+                    "messageId",
+                    "partId"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "removed": {
+              "type": "boolean"
+            },
+            "replyTo": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "messageId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "partId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 256
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "messageId",
+                    "partId"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sequence": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "status": {
+              "enum": [
+                "outcome_unknown",
+                "permanent_failure",
+                "queued",
+                "retryable_failure",
+                "source_confirmed"
+              ]
+            },
+            "submittedAt": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "commandId",
+            "dispatchStarted",
+            "echo",
+            "removed",
+            "replyTo",
+            "sequence",
+            "status",
+            "submittedAt",
+            "text"
+          ]
+        }
+      }
+    },
+    "required": [
+      "nextBeforeSeq",
+      "records"
+    ]
+  },
+  "MessageRef": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "partId": {
+        "type": "string",
+        "maxLength": 256
+      }
+    },
+    "required": [
+      "messageId",
+      "partId"
+    ]
+  },
+  "ReadReplyTargetRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "partId": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "revisionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "messageId",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadReplyTargetResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "canReply": {
+        "type": "boolean"
+      },
+      "commandId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "kind": {
+        "enum": [
+          "accepted_local_send",
+          "observed",
+          "unavailable"
+        ]
+      },
+      "partId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "revisionId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "text": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 32000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "canReply",
+      "commandId",
+      "kind",
+      "partId",
+      "revisionId",
+      "text"
+    ]
+  },
+  "ReadSendStatusRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "commandId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "commandId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadSendStatusResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "commandId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "record": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "commandId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "dispatchStarted": {
+                "type": "boolean"
+              },
+              "echo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "partId": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "partId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "removed": {
+                "type": "boolean"
+              },
+              "replyTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "partId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "partId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sequence": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "status": {
+                "enum": [
+                  "outcome_unknown",
+                  "permanent_failure",
+                  "queued",
+                  "retryable_failure",
+                  "source_confirmed"
+                ]
+              },
+              "submittedAt": {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 32000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "commandId",
+              "dispatchStarted",
+              "echo",
+              "removed",
+              "replyTo",
+              "sequence",
+              "status",
+              "submittedAt",
+              "text"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "commandId",
+      "record"
+    ]
+  },
+  "SendMessageRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "commandId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 32000,
+        "minLength": 1
+      },
+      "replyTo": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "partId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "messageId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "accountId",
+      "commandId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network",
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "SendMessageResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "enum": [
+          "refused",
+          "saved",
+          "unavailable"
+        ]
+      },
+      "record": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "commandId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "dispatchStarted": {
+                "type": "boolean"
+              },
+              "echo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "partId": {
+                        "type": "string",
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "partId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "removed": {
+                "type": "boolean"
+              },
+              "replyTo": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "partId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 256
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "partId"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sequence": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "status": {
+                "enum": [
+                  "outcome_unknown",
+                  "permanent_failure",
+                  "queued",
+                  "retryable_failure",
+                  "source_confirmed"
+                ]
+              },
+              "submittedAt": {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 32000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "commandId",
+              "dispatchStarted",
+              "echo",
+              "removed",
+              "replyTo",
+              "sequence",
+              "status",
+              "submittedAt",
+              "text"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "outcome",
+      "record"
+    ]
+  },
+  "SendRecord": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "commandId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "dispatchStarted": {
+        "type": "boolean"
+      },
+      "echo": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "partId": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "messageId",
+              "partId"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "removed": {
+        "type": "boolean"
+      },
+      "replyTo": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "partId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "messageId",
+              "partId"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "sequence": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      },
+      "status": {
+        "enum": [
+          "outcome_unknown",
+          "permanent_failure",
+          "queued",
+          "retryable_failure",
+          "source_confirmed"
+        ]
+      },
+      "submittedAt": {
+        "type": "string",
+        "maxLength": 64,
+        "minLength": 1
+      },
+      "text": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 32000
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "commandId",
+      "dispatchStarted",
+      "echo",
+      "removed",
+      "replyTo",
+      "sequence",
+      "status",
+      "submittedAt",
+      "text"
+    ]
+  },
+  "SendReply": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "partId": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "revisionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "messageId"
+    ],
+    "additionalProperties": false
+  },
+  "SendStatus": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "outcome_unknown",
+      "permanent_failure",
+      "queued",
+      "retryable_failure",
+      "source_confirmed"
+    ]
+  }
+}

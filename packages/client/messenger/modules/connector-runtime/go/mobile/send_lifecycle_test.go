@@ -65,16 +65,15 @@ func TestCloseKeepsRuntimeOwnedUntilAcceptedSendLifetimeCompletes(t *testing.T) 
 	if err := json.Unmarshal([]byte(runtime.Identity()), &identity); err != nil {
 		t.Fatal(err)
 	}
-	encodedCommand, err := json.Marshal(sendCommand{
-		Version: 1, ConnectionID: identity.ConnectionID, Generation: identity.Generation,
-		CommandID: "closed-send-command",
-		Chat:      chatRef{Network: "whatsapp", AccountID: string(login.ID), ConversationID: "conversation"},
-		Text:      "must not dispatch after close",
+	encodedCommand, err := json.Marshal(map[string]any{
+		"network": "whatsapp", "connectionId": identity.ConnectionID, "generation": identity.Generation,
+		"accountId": string(login.ID), "conversationId": "conversation",
+		"commandId": "closed-send-command", "text": "must not dispatch after close",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runtime.SendLocalMessage(identity.ConnectionID, identity.Generation, string(encodedCommand)); err == nil {
+	if _, err := runtime.Call("sendMessage", string(encodedCommand)); err == nil {
 		t.Fatal("closed runtime admitted a send")
 	}
 

@@ -8,8 +8,11 @@ import { apiEvents, appApi } from "../src/api/app";
 import type { ApiEvent } from "../src/api/client";
 import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
+import { useLocalStores } from "../src/db/stores";
 import { accountKeys } from "../src/features/account/api";
 import { useReadModelChanges } from "../src/features/chats/api";
+import { useOutboxDelivery } from "../src/features/composer/api";
+import { useLinkedAccounts } from "../src/features/connections/api";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
@@ -49,6 +52,14 @@ function ReadModelChanges() {
   return null;
 }
 
+// Sends waiting for a connection go out whichever screen is open.
+function OutboxDelivery() {
+  const stores = useLocalStores();
+  const linked = useLinkedAccounts();
+  useOutboxDelivery(stores.data?.drafts, linked.accounts);
+  return null;
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
@@ -58,6 +69,7 @@ function RootLayout() {
             <StatusBar barStyle="dark-content" />
             <ApiNavigation />
             <ReadModelChanges />
+            <OutboxDelivery />
             <Stack
               screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
             >

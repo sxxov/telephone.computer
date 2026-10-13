@@ -28,6 +28,23 @@ const event = {
   media: null,
 };
 
+const sendChat = {
+  ...connection,
+  accountId: "60123456789",
+  conversationId: "120363000000000000@g.us",
+};
+const sendRecord = {
+  commandId: "command-1",
+  sequence: "7",
+  submittedAt: "2026-10-13T08:00:00Z",
+  dispatchStarted: true,
+  status: "source_confirmed",
+  text: "on my way 我来了",
+  replyTo: { messageId: "message-1", partId: null },
+  echo: null,
+  removed: false,
+};
+
 // One valid request and response per generated method. The record type makes
 // a new bridge method fail to compile here until it has a round trip.
 const samples: Record<Method, { request: unknown; response: unknown }> = {
@@ -57,6 +74,44 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     request: { ...connection, refs: ["peer"] },
     response: {
       profiles: [{ userId: "peer", displayName: "Peer", avatar: null }],
+    },
+  },
+  sendMessage: {
+    request: {
+      ...sendChat,
+      commandId: "command-1",
+      text: "on my way 我来了",
+      replyTo: { messageId: "message-1", revisionId: "2" },
+    },
+    response: { outcome: "saved", record: sendRecord },
+  },
+  readSendStatus: {
+    request: { ...sendChat, commandId: "command-1" },
+    response: { commandId: "command-1", record: null },
+  },
+  listSends: {
+    request: { ...sendChat, beforeSeq: "8", limit: 16 },
+    response: {
+      records: [
+        {
+          ...sendRecord,
+          text: null,
+          replyTo: null,
+          echo: { messageId: "message-9", partId: "" },
+        },
+      ],
+      nextBeforeSeq: "7",
+    },
+  },
+  readReplyTarget: {
+    request: { ...sendChat, messageId: "message-1", partId: "" },
+    response: {
+      kind: "observed",
+      canReply: true,
+      partId: "",
+      revisionId: null,
+      commandId: null,
+      text: "hello",
     },
   },
 };
@@ -109,6 +164,14 @@ function invoke(
       return bridge.readTimeline(request as never);
     case "getProfiles":
       return bridge.getProfiles(request as never);
+    case "sendMessage":
+      return bridge.sendMessage(request as never);
+    case "readSendStatus":
+      return bridge.readSendStatus(request as never);
+    case "listSends":
+      return bridge.listSends(request as never);
+    case "readReplyTarget":
+      return bridge.readReplyTarget(request as never);
   }
 }
 
@@ -176,6 +239,24 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, refs: [] },
       { ...connection, refs: ["x".repeat(257)] },
     ],
+    sendMessage: [
+      { ...sendChat, commandId: "command-1", text: "" },
+      { ...sendChat, commandId: "", text: "hi" },
+      { ...sendChat, commandId: "command-1", text: "x".repeat(32_001) },
+      { ...connection, commandId: "command-1", text: "hi" },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        text: "hi",
+        replyTo: { messageId: "message-1", chat: sendChat },
+      },
+    ],
+    readSendStatus: [{ ...sendChat }],
+    listSends: [
+      { ...sendChat, limit: 17 },
+      { ...sendChat, limit: 1, beforeSeq: "0" },
+    ],
+    readReplyTarget: [{ ...sendChat, messageId: "" }],
   };
   for (const [method, requests] of Object.entries(invalid) as [
     Method,

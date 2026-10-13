@@ -1,0 +1,165 @@
+import type { LocalConnection } from "@common/contracts/connector";
+import { NATIVE_SEND_PAGE_MAX } from "@common/contracts/limits";
+import type { LocalChange } from "@common/contracts/native/read-model";
+import type {
+  ListSendsResponse,
+  ReadReplyTargetResponse,
+} from "@common/contracts/native/send";
+import type {
+  CanonicalChatRef,
+  SourceMessageRef,
+} from "@common/contracts/source";
+import * as Sentry from "@sentry/react-native";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
+import * as Crypto from "expo-crypto";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { AppState, type AppStateStatus } from "react-native";
+import type { LinkedLocalAccount } from "../../connectors/runtime";
+import type { ComposerDraft, DraftStore } from "../../data/drafts";
+import { useReadModel } from "../../native/context";
+import {
+  readModelKeys,
+  unopenedConnection,
+  type ReadConnection,
+  type ReadModel,
+} from "../../native/read-model";
+import { Outbox, type DeliveryNote, type SendBridge } from "./outbox";
+
+const outboxes = new WeakMap<r<DraftStore>, Outbox>();
+
+/**
+ * The process's one outbox for the phone's drafts: sends outlive the screen
+ * that started them (connector lifetime stays outside React mounts).
+ */
+function outboxFor(drafts: r<DraftStore>, bridge: r<SendBridge>): Outbox {
+  const existing = outboxes.get(drafts);
+  if (existing !== undefined) return existing;
+  const outbox = new Outbox(
+    drafts,
+    bridge,
+    () => Crypto.randomUUID(),
+    (error: unknown) => Sentry.captureException(error),
+  );
+  outboxes.set(drafts, outbox);
+  return outbox;
+}
+
+export function useOutbox(drafts: r<DraftStore>): Outbox {
+  return outboxFor(drafts, useReadModel().bridge);
+}
+
+/** One owner's draft for one chat, kept current with the draft store. */
+export function useDraft(
+  drafts: r<DraftStore>,
+  owner: string,
+  chat: r<CanonicalChatRef>,
+): r<ComposerDraft> {
+  return useSyncExternalStore(
+    (listener: () => void) => drafts.subscribe(listener),
+    () => drafts.read(owner, chat),
+  );
+}
+
+export function useDeliveryNote(
+  outbox: Outbox,
+  owner: string,
+  chat: r<CanonicalChatRef>,
+): DeliveryNote | null {
+  return useSyncExternalStore(
+    (listener: () => void) => outbox.subscribe(listener),
+    () => outbox.note(owner, chat),
+  );
+}
+
+/**
+ * Delivers the phone's waiting sends when a connection opens, when the app
+ * returns to the foreground and when the connector reports a change, which
+ * includes the source coming back. Nothing polls.
+ */
+export function useOutboxDelivery(
+  drafts: r<DraftStore> | undefined,
+  accounts: readonly r<LinkedLocalAccount>[],
+): void {
+  const readModel = useReadModel();
+  const outbox =
+    drafts === undefined ? null : outboxFor(drafts, readModel.bridge);
+  const connections = useMemo(
+    () => accounts.map((account: r<LinkedLocalAccount>) => account.connection),
+    [accounts],
+  );
+  useEffect(() => {
+    if (outbox === null) return;
+    const flush = (): void => void outbox.flush(connections);
+    flush();
+    const changes = readModel.subscribe((_change: r<LocalChange>) => flush());
+    const foreground = AppState.addEventListener(
+      "change",
+      (state: AppStateStatus) => {
+        if (state === "active") flush();
+      },
+    );
+    return () => {
+      changes.remove();
+      foreground.remove();
+    };
+  }, [outbox, connections, readModel]);
+}
+
+/** One chat's saved sends, newest first, older pages on request. */
+function sendsQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  chat: r<CanonicalChatRef>,
+) {
+  return infiniteQueryOptions({
+    queryKey: readModelKeys.sends(connection, chatKey),
+    queryFn: ({ pageParam }: r<{ pageParam: string | null }>) =>
+      readModel.bridge.listSends({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        accountId: chat.accountId,
+        conversationId: chat.conversationId,
+        limit: NATIVE_SEND_PAGE_MAX,
+        ...(pageParam === null ? {} : { beforeSeq: pageParam }),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<ListSendsResponse>) => last.nextBeforeSeq,
+    // Change events naming the chat read them again.
+    staleTime: Infinity,
+  });
+}
+
+export function useSends(
+  connection: r<LocalConnection> | null,
+  chatKey: string,
+  chat: r<CanonicalChatRef>,
+) {
+  const readModel = useReadModel();
+  return useInfiniteQuery({
+    ...sendsQuery(
+      readModel,
+      connection ?? unopenedConnection(chat.network),
+      chatKey,
+      chat,
+    ),
+    // Only WhatsApp sends from this app (U04 capability gating).
+    enabled: connection !== null && chat.network === "whatsapp",
+  });
+}
+
+/** The draft reply a reply target names, or null when it cannot be one. */
+export function replySource(
+  chat: r<CanonicalChatRef>,
+  messageId: string,
+  target: r<ReadReplyTargetResponse>,
+): SourceMessageRef | null {
+  if (target.kind !== "observed" || !target.canReply) return null;
+  return {
+    chat,
+    messageId,
+    ...(target.partId === null ? {} : { partId: target.partId }),
+    ...(target.revisionId === null ? {} : { revisionId: target.revisionId }),
+  };
+}

@@ -12,17 +12,20 @@ import { MAX_OPAQUE_ID_LENGTH, OpaqueId, SourceNetwork } from "../source";
 // The connector runtime bounds stored message text to 32,000 UTF-8 bytes.
 const NATIVE_TEXT_MAX_LENGTH = 32_000;
 
+/** Message text as the connector runtime stores it. */
+export const NativeText = type("string").atMostLength(NATIVE_TEXT_MAX_LENGTH);
+
 /** A device-local observation sequence, as a decimal string. */
-const LocalSequence = type("string").matching(/^[1-9][0-9]{0,18}$/);
+export const LocalSequence = type("string").matching(/^[1-9][0-9]{0,18}$/);
 
 /** An opaque native page cursor. */
 const NativeCursor = type("string > 0").atMostLength(NATIVE_CURSOR_MAX_LENGTH);
 
 const PageLimit = type("number.integer").atLeast(1).atMost(NATIVE_PAGE_MAX);
-const PartId = type("string").atMostLength(MAX_OPAQUE_ID_LENGTH);
+export const PartId = type("string").atMostLength(MAX_OPAQUE_ID_LENGTH);
 
 // Every request names the open connection it reads; a stale handle is refused.
-const Connection = {
+export const NativeConnection = {
   network: SourceNetwork,
   connectionId: OpaqueId,
   generation: OpaqueId,
@@ -41,7 +44,7 @@ export const TimelineEvent = type({
   partId: PartId,
   senderId: OpaqueId,
   sentAt: type("string > 0").atMostLength(64),
-  text: type("string").atMostLength(NATIVE_TEXT_MAX_LENGTH),
+  text: NativeText,
   edited: "boolean",
   removed: "boolean",
   replyTo: ReplyReference.or("null"),
@@ -72,7 +75,7 @@ export type Profile = typeof Profile.infer;
 
 export const ListChatsRequest = type({
   "+": "reject",
-  ...Connection,
+  ...NativeConnection,
   "cursor?": NativeCursor,
   limit: PageLimit,
 });
@@ -87,7 +90,7 @@ export type ListChatsResponse = typeof ListChatsResponse.infer;
 
 export const ReadTimelineRequest = type({
   "+": "reject",
-  ...Connection,
+  ...NativeConnection,
   chatKey: ChatKey,
   "beforeSeq?": LocalSequence,
   limit: PageLimit,
@@ -104,7 +107,7 @@ export type ReadTimelineResponse = typeof ReadTimelineResponse.infer;
 
 export const GetProfilesRequest = type({
   "+": "reject",
-  ...Connection,
+  ...NativeConnection,
   refs: OpaqueId.array().atLeastLength(1).atMostLength(NATIVE_PROFILE_REFS_MAX),
 });
 export type GetProfilesRequest = typeof GetProfilesRequest.infer;
@@ -120,7 +123,7 @@ export type GetProfilesResponse = typeof GetProfilesResponse.infer;
  * database stays authoritative: a listener refetches the named chats.
  */
 export const LocalChange = type({
-  ...Connection,
+  ...NativeConnection,
   chatKeys: ChatKey.array().atMostLength(NATIVE_CHANGE_CHAT_KEYS_MAX),
   maxSequence: LocalSequence.or("null"),
 });

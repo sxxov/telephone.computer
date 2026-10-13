@@ -55,4 +55,14 @@ export const readModelKeys = {
       "timeline",
       chatKey,
     ] as const,
+  /** One chat's saved sends, which change events also name. */
+  sends: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "sends",
+      chatKey,
+    ] as const,
 };

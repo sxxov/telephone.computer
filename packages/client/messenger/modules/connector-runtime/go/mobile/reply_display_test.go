@@ -24,14 +24,6 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
-type replyDisplayResponse struct {
-	Kind      string     `json:"kind"`
-	CommandID string     `json:"commandId"`
-	Text      *string    `json:"text"`
-	Event     *pageEvent `json:"event"`
-	CanReply  *bool      `json:"canReply"`
-}
-
 type replyDisplayPulse struct {
 	network, connectionID, generation string
 }
@@ -147,10 +139,12 @@ func createAcceptedReplyDisplayCommand(t *testing.T, runtime *Runtime, accountID
 	return rawID, command.Text
 }
 
-func readReplyDisplay(t *testing.T, runtime *Runtime, chat chatRef, messageID string, part *string, revision string) replyDisplayResponse {
+// readReplyDisplay reads a reply target through the generated bridge.
+func readReplyDisplay(t *testing.T, runtime *Runtime, chat chatRef, messageID string, part *string, revision string) readReplyTargetResponse {
 	t.Helper()
 	request := map[string]any{
-		"chat": chat, "messageId": messageID,
+		"network": chat.Network, "connectionId": runtime.connectionID, "generation": runtime.generation,
+		"accountId": chat.AccountID, "conversationId": chat.ConversationID, "messageId": messageID,
 	}
 	if part != nil {
 		request["partId"] = *part
@@ -162,18 +156,18 @@ func readReplyDisplay(t *testing.T, runtime *Runtime, chat chatRef, messageID st
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := runtime.ReadLocalReplyTarget(runtime.connectionID, runtime.generation, string(encoded))
+	result, err := runtime.Call("readReplyTarget", string(encoded))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var response replyDisplayResponse
+	var response readReplyTargetResponse
 	if err := json.Unmarshal([]byte(result), &response); err != nil {
 		t.Fatalf("decode reply display %s: %v", result, err)
 	}
 	return response
 }
 
-func TestReadLocalReplyTargetAcceptsCapturedOwnPNAndLIDWithoutConnection(t *testing.T) {
+func TestReadReplyTargetAcceptsCapturedOwnPNAndLIDWithoutConnection(t *testing.T) {
 	runtime := openWhatsAppSourceRuntime(t)
 	accountID := "60123456821"
 	ownLID := types.NewJID("6012345682199", types.HiddenUserServer)
@@ -193,7 +187,7 @@ func TestReadLocalReplyTargetAcceptsCapturedOwnPNAndLIDWithoutConnection(t *test
 		t.Run(name, func(t *testing.T) {
 			messageID := string(waid.MakeMessageID(chatJID, sender, types.MessageID(rawID)))
 			response := readReplyDisplay(t, runtime, chat, messageID, nil, "")
-			if response.Kind != "accepted_local_send" || response.CommandID != "reply-display-command" || response.Text == nil || *response.Text != text || response.Event != nil || response.CanReply != nil {
+			if response.Kind != "accepted_local_send" || response.CommandID == nil || *response.CommandID != "reply-display-command" || response.Text == nil || *response.Text != text || response.PartID != nil || response.CanReply {
 				t.Fatalf("offline own-sender quote result: %+v", response)
 			}
 		})
@@ -203,7 +197,7 @@ func TestReadLocalReplyTargetAcceptsCapturedOwnPNAndLIDWithoutConnection(t *test
 	}
 }
 
-func TestReadLocalReplyTargetRejectsForeignAndInventedQuoteIdentity(t *testing.T) {
+func TestReadReplyTargetRejectsForeignAndInventedQuoteIdentity(t *testing.T) {
 	runtime := openWhatsAppSourceRuntime(t)
 	accountID := "60123456822"
 	ownLID := types.NewJID("6012345682299", types.HiddenUserServer)
@@ -236,7 +230,7 @@ func TestReadLocalReplyTargetRejectsForeignAndInventedQuoteIdentity(t *testing.T
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			response := readReplyDisplay(t, runtime, chat, test.message, test.part, test.revision)
-			if response.Kind != "unavailable" || response.CommandID != "" || response.Text != nil || response.Event != nil || response.CanReply != nil {
+			if response.Kind != "unavailable" || response.CommandID != nil || response.Text != nil || response.PartID != nil || response.CanReply {
 				t.Fatalf("invalid quote identity was displayed: %+v", response)
 			}
 		})
@@ -351,7 +345,7 @@ func TestWhatsAppProducerPulsesBracketBridgeMapping(t *testing.T) {
 				t.Fatalf("source completion pulse has wrong scope: %+v", completionPulse)
 			}
 			response := readReplyDisplay(t, runtime, chat, sourceMessageID, nil, "")
-			if response.Kind != "observed" || response.Event == nil || response.Event.Text == nil || *response.Event.Text != "producer fixture replyable text" || response.CanReply == nil || !*response.CanReply {
+			if response.Kind != "observed" || response.Text == nil || *response.Text != "producer fixture replyable text" || response.PartID == nil || response.RevisionID != nil || !response.CanReply {
 				t.Fatalf("post-mapping producer reply display: %+v", response)
 			}
 		})
@@ -361,7 +355,7 @@ func TestWhatsAppProducerPulsesBracketBridgeMapping(t *testing.T) {
 func assertUnmappedReplyDisplay(t *testing.T, runtime *Runtime, chat chatRef, sourceMessageID string) {
 	t.Helper()
 	response := readReplyDisplay(t, runtime, chat, sourceMessageID, nil, "")
-	if response.Kind != "observed" || response.Event == nil || response.Event.Text == nil || *response.Event.Text != "producer fixture replyable text" || response.CanReply == nil || *response.CanReply {
+	if response.Kind != "observed" || response.Text == nil || *response.Text != "producer fixture replyable text" || response.CanReply {
 		t.Fatalf("unmapped producer reply display: %+v", response)
 	}
 }

@@ -3,12 +3,8 @@ import { StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
-import {
-  useConversationTarget,
-  useSuggestionClosing,
-  type ConversationTarget,
-} from "../api";
-import { RecentConversation } from "../RecentConversation";
+import { useConversationTarget, type ConversationTarget } from "../api";
+import { Conversation } from "../components/Conversation";
 
 function status(
   target: r<ConversationTarget> | null,
@@ -29,7 +25,6 @@ export function ConversationScreen() {
   const linked = useLinkedAccounts();
   const stores = useLocalStores();
   const target = useConversationTarget(params, linked.accounts);
-  const closing = useSuggestionClosing();
   const chat = target?.chat ?? null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.root}>
@@ -43,15 +38,12 @@ export function ConversationScreen() {
           )}
         </Text>
       ) : (
-        <RecentConversation
+        <Conversation
           account={chat.account}
           chat={chat.ref}
           chatKey={target.chatKey}
-          title={target.title}
           drafts={stores.data.drafts}
-          activeGroupId={null}
-          suggestionClosing={closing.read}
-          onSuggestionClosing={closing.record}
+          groupId={null}
         />
       )}
     </SafeAreaView>

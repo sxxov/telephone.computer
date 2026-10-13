@@ -8,7 +8,16 @@ import type {
 } from "../../../packages/client/messenger/src/db/sqlite";
 import { SQLiteDraftPersistence } from "../../../packages/client/messenger/src/data/draft-persistence";
 import { DraftStore } from "../../../packages/client/messenger/src/data/drafts";
+import { Outbox } from "../../../packages/client/messenger/src/features/composer/outbox";
+import { createNativeBridge } from "../../../packages/client/messenger/src/native/bridge";
 import { makeTempDir } from "../../support/tmp";
+import {
+  chat as sendChat,
+  commandIds,
+  connection as sendConnection,
+  FakeSendRuntime,
+  owner,
+} from "./send.support";
 import { fileSqliteDriver } from "./sqlite-driver";
 
 type SqlValue = string | number | null;
@@ -54,12 +63,6 @@ const chat = {
   accountId: "account-a",
   conversationId: "chat-a",
 };
-const connection = {
-  version: 1 as const,
-  network: "whatsapp" as const,
-  connectionId: "connection-a",
-  generation: "generation-a",
-};
 
 beforeEach(async () => {
   directory = await makeTempDir("draft-persistence-");
@@ -102,47 +105,65 @@ test("SQLite-backed drafts reopen from device rows and preserve one owner-chat d
   expect(closes).toBe(2);
 });
 
-test("SQLite-backed sends persist the cleared composer while submissions stay memory-only", async () => {
+test("a draft and its waiting send survive an app restart and the send resumes under its command id", async () => {
   const errors: unknown[] = [];
-  const { db, persistence } = await openPersistence();
-  const store = await DraftStore.open(persistence, (error: unknown) =>
+  const runtime = new FakeSendRuntime();
+  runtime.online = false;
+  const first = await openPersistence();
+  const store = await DraftStore.open(first.persistence, (error: unknown) =>
     errors.push(error),
   );
-  store.selectGroup("owner-a", chat, "group-a");
-  store.setText("owner-a", chat, "Draft to send");
-  store.setReply("owner-a", chat, { chat, messageId: "message-a" });
-  const ticket = store.beginSend("owner-a", connection, chat, "command-a");
-  if (ticket === null) throw new Error("Send ticket missing");
-  store.finishSend(ticket, {
-    version: 1,
-    connectionId: connection.connectionId,
-    generation: connection.generation,
-    chat,
-    kind: "saved",
-    record: {
-      commandId: "command-a",
-      sourceTransactionId: "transaction-a",
-      eventId: "event-a",
-      sequence: "1",
-      submittedAt: "2026-10-11T00:00:00.000Z",
-      dispatchStarted: true,
-      status: "source_confirmed",
-      display: { kind: "provisional", text: "Draft to send" },
-    },
-  });
+  const ids = commandIds();
+  const outbox = new Outbox(
+    store,
+    createNativeBridge(runtime.native),
+    ids.next,
+    (error: unknown) => errors.push(error),
+  );
+  store.selectGroup(owner, sendChat, "group-a");
+  store.setText(owner, sendChat, "Draft to send");
+  store.setText(owner, chat, "Another chat's draft");
+  await outbox.send(owner, sendChat, sendConnection);
+  expect(outbox.note(owner, sendChat)).toBe("unavailable");
   await store.drain();
-  const restored = await DraftStore.open(persistence, (error: unknown) =>
+  await first.db.closeAsync();
+
+  // The app restarts: the database reopens and a new outbox starts.
+  runtime.online = true;
+  const second = await openPersistence();
+  const restored = await DraftStore.open(second.persistence, (error: unknown) =>
     errors.push(error),
   );
-  expect(restored.read("owner-a", chat)).toEqual({
-    text: "",
-    revision: 3,
+  expect(restored.read(owner, chat).text).toBe("Another chat's draft");
+  expect(restored.read(owner, sendChat)).toMatchObject({
+    text: "Draft to send",
     activeGroupId: "group-a",
-    viewRevision: 1,
+    send: { commandId: "command-1", text: "Draft to send" },
   });
-  expect(restored.readSubmission("owner-a", chat)).toBeNull();
+  const resumed = new Outbox(
+    restored,
+    createNativeBridge(runtime.native),
+    () => "never-drawn",
+    (error: unknown) => errors.push(error),
+  );
+  await resumed.flush([sendConnection]);
+  expect(runtime.sentIds()).toEqual(["command-1", "command-1"]);
+  expect(restored.read(owner, sendChat)).toMatchObject({
+    text: "",
+    revision: 2,
+    send: { commandId: "command-1", outcome: { status: "source_confirmed" } },
+  });
+  await restored.drain();
+  await second.db.closeAsync();
+
+  const third = await openPersistence();
+  const settled = await DraftStore.open(third.persistence, (error: unknown) =>
+    errors.push(error),
+  );
+  expect(settled.read(owner, sendChat)).toEqual(restored.read(owner, sendChat));
+  expect(settled.waiting()).toEqual([]);
   expect(errors).toEqual([]);
-  await db.closeAsync();
+  await third.db.closeAsync();
 });
 
 test("SQLite storage failures notify the caller and later writes still persist", async () => {

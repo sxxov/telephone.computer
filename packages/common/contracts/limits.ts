@@ -17,8 +17,11 @@ export const NATIVE_UNREAD_COUNT_MAX = 100;
 export const NATIVE_CHANGE_CHAT_KEYS_MAX = 256;
 // Native cursors are opaque and short enough to keep in a query key.
 export const NATIVE_CURSOR_MAX_LENGTH = 512;
-// A native request carries at most one page of refs, far below this bound.
+// A native request carries at most one page of refs or one message of at most 32,000 UTF-16
+// units, which JSON escaping grows to at most 192,000 bytes; both stay below this bound.
 export const NATIVE_REQUEST_MAX_BYTES = 262_144;
+// One read of a chat's saved sends; the connector runtime pages its outbox 16 records at a time.
+export const NATIVE_SEND_PAGE_MAX = 16;
 
 // Job stream frames and device context calls (P2-02, target §12).
 // One device frame carries at most 1 MiB, the legacy upload batch bound, so no single frame holds a window open long.

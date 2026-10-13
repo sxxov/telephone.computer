@@ -64,10 +64,8 @@ test("suggestion acceptance rejects typing and an A-to-B-to-A view switch", () =
   expect(drafts.read("owner-a", chat).revision).toBe(2);
 });
 
-test("persisted owner-chat drafts restore text, reply and group revisions without send submissions", async () => {
+test("persisted owner-chat drafts restore text, reply, group revisions and the waiting send", async () => {
   const rows = new Map<string, string>();
-  const saved = Promise.withResolvers<void>();
-  let writes = 0;
   const persistence = {
     async load() {
       return [...rows].map(([key, body]: readonly [string, string]) => ({
@@ -77,8 +75,6 @@ test("persisted owner-chat drafts restore text, reply and group revisions withou
     },
     async save(key: string, draft: r<ComposerDraft>) {
       rows.set(key, JSON.stringify(draft));
-      writes += 1;
-      if (writes === 3) saved.resolve();
     },
     async remove(key: string) {
       rows.delete(key);
@@ -91,27 +87,18 @@ test("persisted owner-chat drafts restore text, reply and group revisions withou
   store.selectGroup("owner-a", chat, "group-a");
   store.setText("owner-a", chat, "Private draft");
   store.setReply("owner-a", chat, { chat, messageId: "message-a" });
+  expect(store.read("owner-a", chat).text).toBe("Private draft");
+  // The command is written before the send may reach the runtime.
+  const command = await store.beginSend("owner-a", chat, "command-a");
+  if (command === null) throw new Error("Send command missing");
+  expect(command.commandId).toBe("command-a");
   const snapshot = store.read("owner-a", chat);
-  expect(snapshot.text).toBe("Private draft");
-  await saved.promise;
-  expect(
-    store.beginSend(
-      "owner-a",
-      {
-        version: 1,
-        network: "whatsapp",
-        connectionId: "connection-a",
-        generation: "generation-a",
-      },
-      chat,
-      "command-a",
-    ),
-  ).not.toBeNull();
   const restored = await DraftStore.open(persistence, (error: unknown) =>
     errors.push(error),
   );
   expect(restored.read("owner-a", chat)).toEqual(snapshot);
-  expect(restored.readSubmission("owner-a", chat)).toBeNull();
+  expect(restored.read("owner-a", chat).send).toEqual(command);
+  expect(restored.canSend("owner-a", chat)).toBe(false);
   expect(restored.read("owner-b", chat).text).toBe("");
   expect(
     restored.read("owner-a", { ...chat, conversationId: "chat-b" }).text,
@@ -187,6 +174,36 @@ test("draft hydration skips invalid rows and reports unexpected load failures wi
             replyTo: {
               chat: { ...chat, conversationId: "other" },
               messageId: "message-a",
+            },
+          }),
+        },
+        {
+          key,
+          body: JSON.stringify({
+            ...body,
+            send: {
+              commandId: "command-a",
+              text: "Restored",
+              replyTo: {
+                chat: { ...chat, conversationId: "other" },
+                messageId: "message-a",
+              },
+              draftRevision: 3,
+              viewRevision: 2,
+              activeGroupId: "group-a",
+            },
+          }),
+        },
+        {
+          key,
+          body: JSON.stringify({
+            ...body,
+            send: {
+              commandId: "",
+              text: "Restored",
+              draftRevision: 3,
+              viewRevision: 2,
+              activeGroupId: "group-a",
             },
           }),
         },

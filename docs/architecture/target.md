@@ -122,6 +122,8 @@ Use these names in code. A new domain term needs a row here first.
 | result | what a job produced, committed atomically | terminal, terminal binding |
 | coverage | how much of a requested retrieval was actually searched | budget refusal |
 | suggestion options | the distinct alternative replies generated together for one target in one group; the user taps one into the composer (C104) | suggestion, base suggestion |
+| send command | one explicit send of a composer draft, named by a command id the device chooses. The connector runtime saves an id once; sending the same id again returns the saved outcome, so a message is never sent twice, and a new send always gets a new id (U05) | send ticket, submission |
+| outbox | the device's send commands still waiting for the connector runtime, kept with their drafts and delivered one at a time under their own ids when a connection opens, the app returns to the foreground or the connector reports a change | — |
 
 ## 4. Core flows
 

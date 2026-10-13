@@ -1,14 +1,36 @@
+import type { SendStatus } from "@common/contracts/native/send";
 import {
   canonicalChatKey,
-  SourceMessageRef,
   type CanonicalChatRef,
+  type SourceMessageRef,
 } from "@common/contracts/source";
-import {
-  LocalConnection,
-  LocalSendCommand,
-  LocalSendStatus,
-} from "@common/contracts/connector";
 import { parseStoredDraft, type DraftPersistence } from "./draft-persistence";
+
+/**
+ * A send's final outcome: the connector runtime's saved status, or its
+ * refusal of a command it did not save (the chat or reply can no longer be
+ * sent to). A refused command was never sent.
+ */
+export type SendOutcome =
+  | {
+      kind: "saved";
+      status: Exclude<SendStatus, "queued">;
+      dispatchStarted: boolean;
+    }
+  | { kind: "refused" };
+
+/** One explicit send of a draft, kept with it until the next send. */
+export interface SendCommand {
+  /** Names this send to the connector runtime and never another one. */
+  commandId: string;
+  text: string;
+  replyTo?: SourceMessageRef;
+  draftRevision: number;
+  viewRevision: number;
+  activeGroupId: string | null;
+  /** Absent while the send waits for, or is with, the connector runtime. */
+  outcome?: SendOutcome;
+}
 
 export interface ComposerDraft {
   text: string;
@@ -16,6 +38,7 @@ export interface ComposerDraft {
   activeGroupId: string | null;
   viewRevision: number;
   replyTo?: SourceMessageRef;
+  send?: SendCommand;
 }
 
 export interface DraftTicket {
@@ -25,27 +48,58 @@ export interface DraftTicket {
   viewRevision: number;
 }
 
-export interface SendTicket {
-  draftKey: string;
-  command: LocalSendCommand;
-  draftRevision: number;
-  viewRevision: number;
-  activeGroupId: string | null;
+/** A draft with its owner and chat, which its key encodes. */
+export interface DraftEntry {
+  owner: string;
+  chat: CanonicalChatRef;
+  draft: ComposerDraft;
 }
 
-export interface SendSubmission {
-  ticket: SendTicket;
-  active: boolean;
-  generation: string;
-  result: LocalSendStatus | null;
+const EMPTY: r<ComposerDraft> = {
+  text: "",
+  revision: 0,
+  activeGroupId: null,
+  viewRevision: 0,
+};
+
+/** The key of one owner's draft for one chat, shared by every group view. */
+export function draftKey(owner: string, chat: r<CanonicalChatRef>): string {
+  return JSON.stringify([owner, canonicalChatKey(chat)]);
 }
 
+/** True when the draft has not changed since the send captured it. */
+function unchangedSince(
+  draft: r<ComposerDraft>,
+  send: r<SendCommand>,
+): boolean {
+  return (
+    draft.revision === send.draftRevision &&
+    draft.viewRevision === send.viewRevision &&
+    draft.activeGroupId === send.activeGroupId
+  );
+}
+
+/** The source may have delivered the message, so it is never sent again. */
+function dispatched(outcome: r<SendOutcome>): boolean {
+  return (
+    outcome.kind === "saved" &&
+    outcome.dispatchStarted &&
+    (outcome.status === "source_confirmed" ||
+      outcome.status === "outcome_unknown")
+  );
+}
+
+/**
+ * One composer draft per owner and chat across group views (C56), kept in
+ * the local database. A draft also keeps its latest send command, so a send
+ * that was waiting when the app stopped resumes under the same command id.
+ */
 export class DraftStore {
-  #drafts = new Map<string, ComposerDraft>();
-  #submissions = new Map<string, SendSubmission>();
+  readonly #entries = new Map<string, r<DraftEntry>>();
+  readonly #listeners = new Set<() => void>();
+  readonly #writes = new Map<string, Promise<void>>();
   #persistence: r<DraftPersistence> | null = null;
   #onPersistError: r<(error: unknown) => void> | null = null;
-  #pending = new Map<string, Promise<void>>();
 
   static async open(
     persistence: r<DraftPersistence>,
@@ -55,7 +109,7 @@ export class DraftStore {
       const store = new DraftStore();
       for (const row of await persistence.load()) {
         const saved = parseStoredDraft(row);
-        if (saved !== null) store.#drafts.set(saved.key, saved.draft);
+        if (saved !== null) store.#entries.set(saved.key, saved.entry);
       }
       store.#persistence = persistence;
       store.#onPersistError = onPersistError;
@@ -66,306 +120,240 @@ export class DraftStore {
     }
   }
 
-  #write(key: string, draft: r<ComposerDraft>): void {
-    this.#drafts.set(key, draft);
+  /** Calls the listener after every draft change; returns its removal. */
+  subscribe(listener: r<() => void>): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /**
+   * Replaces a draft and queues its row write behind the key's earlier
+   * writes. The promise rejects when the row was not written; the failure is
+   * also reported once to the store's error listener.
+   */
+  #store(key: string, entry: r<DraftEntry>): Promise<void> {
+    this.#entries.set(key, entry);
+    for (const listener of this.#listeners) listener();
     const persistence = this.#persistence;
-    if (persistence === null) return;
-    const pending = this.#pending.get(key) ?? Promise.resolve();
-    const write = pending
-      .then(() => persistence.save(key, draft))
-      .catch((error: unknown) => this.#onPersistError?.(error))
+    if (persistence === null) return Promise.resolve();
+    const write = (this.#writes.get(key) ?? Promise.resolve()).then(() =>
+      persistence.save(key, entry.draft),
+    );
+    const queued = write
+      .then(
+        () => undefined,
+        (error: unknown) => this.#onPersistError?.(error),
+      )
       .finally(() => {
-        if (this.#pending.get(key) === write) this.#pending.delete(key);
+        if (this.#writes.get(key) === queued) this.#writes.delete(key);
       });
-    this.#pending.set(key, write);
+    this.#writes.set(key, queued);
+    return write;
   }
 
+  #update(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    draft: r<ComposerDraft>,
+  ): Promise<void> {
+    return this.#store(draftKey(owner, chat), { owner, chat, draft });
+  }
+
+  /** Waits for every queued row write. */
   async drain(): Promise<void> {
-    await Promise.all(this.#pending.values());
+    await Promise.all(this.#writes.values());
   }
 
-  #key(localOwnerKey: string, chat: r<CanonicalChatRef>): string {
-    return JSON.stringify([localOwnerKey, canonicalChatKey(chat)]);
+  read(owner: string, chat: r<CanonicalChatRef>): r<ComposerDraft> {
+    return this.#entries.get(draftKey(owner, chat))?.draft ?? EMPTY;
   }
 
-  read(localOwnerKey: string, chat: r<CanonicalChatRef>): ComposerDraft {
-    const draft = this.#drafts.get(this.#key(localOwnerKey, chat));
-    return draft === undefined
-      ? {
-          text: "",
-          revision: 0,
-          activeGroupId: null,
-          viewRevision: 0,
-        }
-      : {
-          ...draft,
-          ...(draft.replyTo === undefined
-            ? {}
-            : {
-                replyTo: SourceMessageRef.assert(
-                  JSON.parse(JSON.stringify(draft.replyTo)),
-                ),
-              }),
-        };
+  /** Every draft whose send still waits for the connector runtime. */
+  waiting(): readonly r<DraftEntry>[] {
+    return [...this.#entries.values()].filter(
+      (entry: r<DraftEntry>) =>
+        entry.draft.send !== undefined &&
+        entry.draft.send.outcome === undefined,
+    );
+  }
+
+  setText(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    text: string,
+  ): r<ComposerDraft> {
+    const current = this.read(owner, chat);
+    const next = { ...current, text, revision: current.revision + 1 };
+    void this.#update(owner, chat, next);
+    return next;
   }
 
   setReply(
-    localOwnerKey: string,
+    owner: string,
     chat: r<CanonicalChatRef>,
     source: r<SourceMessageRef> | null,
-  ): ComposerDraft {
-    const current = this.read(localOwnerKey, chat);
-    const next = { ...current, revision: current.revision + 1 };
-    if (source === null) delete next.replyTo;
-    else {
-      const saved = SourceMessageRef.assert(JSON.parse(JSON.stringify(source)));
-      if (canonicalChatKey(saved.chat) !== canonicalChatKey(chat))
-        throw new Error("Reply belongs to another chat");
-      next.replyTo = saved;
-    }
-    this.#write(this.#key(localOwnerKey, chat), next);
-    return this.read(localOwnerKey, chat);
-  }
-
-  readSubmission(
-    localOwnerKey: string,
-    chat: r<CanonicalChatRef>,
-  ): SendSubmission | null {
-    const saved = this.#submissions.get(this.#key(localOwnerKey, chat));
-    return saved === undefined
-      ? null
-      : {
-          ...saved,
-          ticket: {
-            ...saved.ticket,
-            command: LocalSendCommand.assert(
-              JSON.parse(JSON.stringify(saved.ticket.command)),
-            ),
-          },
-          result:
-            saved.result === null
-              ? null
-              : LocalSendStatus.assert(
-                  JSON.parse(JSON.stringify(saved.result)),
-                ),
-        };
-  }
-
-  canSend(localOwnerKey: string, chat: r<CanonicalChatRef>): boolean {
-    const submission = this.#submissions.get(this.#key(localOwnerKey, chat));
-    if (submission === undefined) return true;
-    if (submission.active) return false;
-    const result = submission.result;
+  ): r<ComposerDraft> {
     if (
-      result?.kind === "absent" ||
-      (result?.kind === "saved" &&
-        result.record.status === "retryable_failure" &&
-        !result.record.dispatchStarted)
+      source !== null &&
+      canonicalChatKey(source.chat) !== canonicalChatKey(chat)
     )
-      return true;
-    if (
-      result === null ||
-      result.kind !== "saved" ||
-      result.record.status === "queued" ||
-      !result.record.dispatchStarted
-    )
-      return false;
-    return (
-      this.read(localOwnerKey, chat).revision !==
-      submission.ticket.draftRevision
-    );
-  }
-
-  beginSend(
-    localOwnerKey: string,
-    connection: r<LocalConnection>,
-    chat: r<CanonicalChatRef>,
-    commandId: string,
-  ): SendTicket | null {
-    const draft = this.read(localOwnerKey, chat);
-    if (!this.canSend(localOwnerKey, chat) || draft.text.trim() === "")
-      return null;
-    const command = LocalSendCommand.assert(
-      JSON.parse(
-        JSON.stringify({
-          version: 1,
-          connectionId: connection.connectionId,
-          generation: connection.generation,
-          commandId,
-          chat,
-          text: draft.text,
-          ...(draft.replyTo === undefined ? {} : { replyTo: draft.replyTo }),
-        }),
-      ),
-    );
-    const ticket = {
-      draftKey: this.#key(localOwnerKey, chat),
-      command,
-      draftRevision: draft.revision,
-      viewRevision: draft.viewRevision,
-      activeGroupId: draft.activeGroupId,
+      throw new Error("Reply belongs to another chat");
+    const { replyTo: _replaced, ...current } = this.read(owner, chat);
+    const next = {
+      ...current,
+      ...(source === null ? {} : { replyTo: source }),
+      revision: current.revision + 1,
     };
-    this.#submissions.set(ticket.draftKey, {
-      ticket,
-      active: true,
-      generation: connection.generation,
-      result: null,
-    });
-    return {
-      ...ticket,
-      command: LocalSendCommand.assert(JSON.parse(JSON.stringify(command))),
-    };
-  }
-
-  finishSend(ticket: r<SendTicket>, result: r<LocalSendStatus> | null): void {
-    const saved = this.#submissions.get(ticket.draftKey);
-    if (
-      saved === undefined ||
-      saved.ticket.command.commandId !== ticket.command.commandId ||
-      saved.generation !== ticket.command.generation
-    )
-      return;
-    const connection = LocalConnection.assert({
-      version: 1,
-      network: saved.ticket.command.chat.network,
-      connectionId: saved.ticket.command.connectionId,
-      generation: saved.generation,
-    });
-    if (result !== null) this.recoverSend(ticket, result, connection);
-    saved.active = false;
-    this.#clearSentDraft(saved);
-  }
-
-  recoverSend(
-    ticket: r<SendTicket>,
-    result: r<LocalSendStatus>,
-    connection: r<LocalConnection>,
-  ): void {
-    const saved = this.#submissions.get(ticket.draftKey);
-    if (
-      saved === undefined ||
-      saved.ticket.command.commandId !== ticket.command.commandId
-    )
-      return;
-    const handle = LocalConnection.assert(connection);
-    const snapshot = LocalSendStatus.assert(JSON.parse(JSON.stringify(result)));
-    if (
-      snapshot.connectionId !== saved.ticket.command.connectionId ||
-      snapshot.connectionId !== handle.connectionId ||
-      snapshot.generation !== handle.generation ||
-      snapshot.chat.network !== handle.network ||
-      canonicalChatKey(snapshot.chat) !==
-        canonicalChatKey(saved.ticket.command.chat) ||
-      (snapshot.kind === "saved"
-        ? snapshot.record.commandId
-        : snapshot.commandId) !== saved.ticket.command.commandId
-    )
-      throw new Error("Send recovery belongs to another submission");
-    if (snapshot.generation !== saved.generation) {
-      // A current replacement handle exists only after the exact native predecessor drains.
-      if (snapshot.generation === saved.ticket.command.generation) return;
-      saved.active = false;
-      saved.generation = snapshot.generation;
-    }
-    saved.result = snapshot;
-    this.#clearSentDraft(saved);
-  }
-
-  #clearSentDraft(saved: r<SendSubmission>): void {
-    const result = saved.result;
-    if (
-      saved.active ||
-      result === null ||
-      result.kind !== "saved" ||
-      (result.record.status !== "source_confirmed" &&
-        !(
-          result.record.status === "outcome_unknown" &&
-          result.record.dispatchStarted
-        ))
-    )
-      return;
-    const current = this.#drafts.get(saved.ticket.draftKey);
-    const captured = saved.ticket;
-    if (
-      current === undefined ||
-      current.revision !== captured.draftRevision ||
-      current.viewRevision !== captured.viewRevision ||
-      current.activeGroupId !== captured.activeGroupId ||
-      current.text !== captured.command.text ||
-      JSON.stringify(current.replyTo ?? null) !==
-        JSON.stringify(captured.command.replyTo ?? null)
-    )
-      return;
-    const next = { ...current, text: "", revision: current.revision + 1 };
-    delete next.replyTo;
-    this.#write(saved.ticket.draftKey, next);
+    void this.#update(owner, chat, next);
+    return next;
   }
 
   selectGroup(
-    localOwnerKey: string,
+    owner: string,
     chat: r<CanonicalChatRef>,
     groupId: string | null,
-  ): ComposerDraft {
-    const key = this.#key(localOwnerKey, chat);
-    const current = this.read(localOwnerKey, chat);
+  ): r<ComposerDraft> {
+    const current = this.read(owner, chat);
     if (current.activeGroupId === groupId) return current;
     const next = {
       ...current,
       activeGroupId: groupId,
       viewRevision: current.viewRevision + 1,
     };
-    this.#write(key, next);
+    void this.#update(owner, chat, next);
     return next;
   }
 
-  setText(
-    localOwnerKey: string,
+  /**
+   * Whether an explicit send may start: the draft has text, no earlier send
+   * still waits, and a sent draft has changed since it was sent.
+   */
+  canSend(owner: string, chat: r<CanonicalChatRef>): boolean {
+    const draft = this.read(owner, chat);
+    const send = draft.send;
+    if (draft.text.trim() === "") return false;
+    if (send === undefined) return true;
+    if (send.outcome === undefined) return false;
+    return !dispatched(send.outcome) || draft.revision !== send.draftRevision;
+  }
+
+  /**
+   * Records an explicit send of the draft under a new command id and resolves
+   * once the command is written, so a send the runtime may receive is never
+   * lost on restart. Resolves null when no send may start.
+   */
+  async beginSend(
+    owner: string,
     chat: r<CanonicalChatRef>,
-    text: string,
-  ): ComposerDraft {
-    const key = this.#key(localOwnerKey, chat);
-    const current = this.read(localOwnerKey, chat);
-    const next = { ...current, text, revision: current.revision + 1 };
-    this.#write(key, next);
-    return next;
+    commandId: string,
+  ): Promise<r<SendCommand> | null> {
+    const current = this.read(owner, chat);
+    if (!this.canSend(owner, chat)) return null;
+    if (commandId === "" || commandId === current.send?.commandId)
+      throw new Error("A send command id is never reused");
+    const send: r<SendCommand> = {
+      commandId,
+      text: current.text,
+      ...(current.replyTo === undefined ? {} : { replyTo: current.replyTo }),
+      draftRevision: current.revision,
+      viewRevision: current.viewRevision,
+      activeGroupId: current.activeGroupId,
+    };
+    try {
+      await this.#update(owner, chat, { ...current, send });
+    } catch (error) {
+      this.#restoreSend(owner, chat, current.send);
+      throw error;
+    }
+    return send;
+  }
+
+  // Typing may have continued since; only the unwritten command is undone.
+  #restoreSend(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    send: r<SendCommand> | undefined,
+  ): void {
+    const { send: _unwritten, ...latest } = this.read(owner, chat);
+    this.#entries.set(draftKey(owner, chat), {
+      owner,
+      chat,
+      draft: send === undefined ? latest : { ...latest, send },
+    });
+    for (const listener of this.#listeners) listener();
+  }
+
+  /**
+   * Records the final outcome of the draft's waiting send. A send the source
+   * may have delivered clears the draft, unless the user changed it since.
+   */
+  settleSend(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    commandId: string,
+    outcome: r<SendOutcome>,
+  ): void {
+    const current = this.read(owner, chat);
+    const send = current.send;
+    if (send?.commandId !== commandId || send.outcome !== undefined) return;
+    const settled = { ...current, send: { ...send, outcome } };
+    if (!dispatched(outcome) || !unchangedSince(current, send)) {
+      void this.#update(owner, chat, settled);
+      return;
+    }
+    const { replyTo: _sent, ...cleared } = settled;
+    void this.#update(owner, chat, {
+      ...cleared,
+      text: "",
+      revision: current.revision + 1,
+    });
   }
 
   beginSuggestion(
-    localOwnerKey: string,
+    owner: string,
     chat: r<CanonicalChatRef>,
   ): DraftTicket | null {
-    const current = this.read(localOwnerKey, chat);
+    const current = this.read(owner, chat);
     if (current.activeGroupId === null) return null;
     return {
-      draftKey: this.#key(localOwnerKey, chat),
+      draftKey: draftKey(owner, chat),
       groupId: current.activeGroupId,
       draftRevision: current.revision,
       viewRevision: current.viewRevision,
     };
   }
 
-  applySuggestion(ticket: r<DraftTicket>, text: string): ComposerDraft | null {
-    const current = this.#drafts.get(ticket.draftKey);
+  /** Fills the draft only if it has not changed since the ticket (U06). */
+  applySuggestion(
+    ticket: r<DraftTicket>,
+    text: string,
+  ): r<ComposerDraft> | null {
+    const entry = this.#entries.get(ticket.draftKey);
     if (
-      current === undefined ||
-      current.activeGroupId !== ticket.groupId ||
-      current.revision !== ticket.draftRevision ||
-      current.viewRevision !== ticket.viewRevision
+      entry === undefined ||
+      entry.draft.activeGroupId !== ticket.groupId ||
+      entry.draft.revision !== ticket.draftRevision ||
+      entry.draft.viewRevision !== ticket.viewRevision
     )
       return null;
-    const next = { ...current, text, revision: current.revision + 1 };
-    this.#write(ticket.draftKey, next);
+    const next = { ...entry.draft, text, revision: entry.draft.revision + 1 };
+    void this.#store(ticket.draftKey, { ...entry, draft: next });
     return next;
   }
 
   beginRefinement(
-    localOwnerKey: string,
+    owner: string,
     chat: r<CanonicalChatRef>,
   ): DraftTicket | null {
-    return this.beginSuggestion(localOwnerKey, chat);
+    return this.beginSuggestion(owner, chat);
   }
 
-  applyRefinement(ticket: r<DraftTicket>, text: string): ComposerDraft | null {
+  applyRefinement(
+    ticket: r<DraftTicket>,
+    text: string,
+  ): r<ComposerDraft> | null {
     return this.applySuggestion(ticket, text);
   }
 }

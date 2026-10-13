@@ -369,19 +369,11 @@ test("draft edit, reply change, group switch, send, and a stale rendered token r
   );
   await staleUse(
     (drafts: wr<DraftStore>, selectedScope: r<CommonSuggestionScope>) => {
-      const connection = {
-        version: 1,
-        network: "whatsapp",
-        connectionId: selectedScope.connectionId,
-        generation: selectedScope.generation,
-      } as const;
-      const ticket = drafts.beginSend(
-        selectedScope.connectionId,
-        connection,
-        chat,
-        "send-a",
-      );
-      if (ticket === null) throw new Error("Send ticket missing");
+      // The command is recorded at once; its row write is not awaited here.
+      void drafts.beginSend(selectedScope.connectionId, chat, "send-a");
+      expect(
+        drafts.read(selectedScope.connectionId, chat).send?.commandId,
+      ).toBe("send-a");
     },
   );
 

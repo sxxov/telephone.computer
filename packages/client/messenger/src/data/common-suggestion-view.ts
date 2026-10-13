@@ -46,12 +46,7 @@ export interface CommonSuggestionSnapshot {
 }
 
 export class CommonSuggestionView {
-  #drafts: wr<
-    Pick<
-      DraftStore,
-      "beginSuggestion" | "applySuggestion" | "read" | "readSubmission"
-    >
-  >;
+  #drafts: wr<Pick<DraftStore, "beginSuggestion" | "applySuggestion" | "read">>;
   #read: r<typeof readCommonSuggestion>;
   #publish: wr<(snapshot: r<CommonSuggestionSnapshot> | null) => void> | null;
   #scope: r<CommonSuggestionScope> | null = null;
@@ -71,10 +66,7 @@ export class CommonSuggestionView {
 
   constructor(
     drafts: wr<
-      Pick<
-        DraftStore,
-        "beginSuggestion" | "applySuggestion" | "read" | "readSubmission"
-      >
+      Pick<DraftStore, "beginSuggestion" | "applySuggestion" | "read">
     >,
     read: r<typeof readCommonSuggestion>,
     publish: wr<(snapshot: r<CommonSuggestionSnapshot> | null) => void>,
@@ -273,8 +265,8 @@ export class CommonSuggestionView {
           return;
         }
         const sendCommandId =
-          this.#drafts.readSubmission(scope.connectionId, scope.chat)?.ticket
-            .command.commandId ?? null;
+          this.#drafts.read(scope.connectionId, scope.chat).send?.commandId ??
+          null;
         try {
           const result: ReadCommonSuggestionResult = await this.#read(
             scope.client,
@@ -347,16 +339,12 @@ export class CommonSuggestionView {
     )
       return this.#snapshot;
     const draft = this.#drafts.read(scope.connectionId, scope.chat);
-    const submission = this.#drafts.readSubmission(
-      scope.connectionId,
-      scope.chat,
-    );
     const stale =
       draft.activeGroupId !== ticket.groupId ||
       draft.revision !== ticket.draftRevision ||
       draft.viewRevision !== ticket.viewRevision ||
-      submission?.active === true ||
-      (submission?.ticket.command.commandId ?? null) !== this.#sendCommandId;
+      (draft.send !== undefined && draft.send.outcome === undefined) ||
+      (draft.send?.commandId ?? null) !== this.#sendCommandId;
     return stale && !this.#snapshot.stale
       ? { ...this.#snapshot, stale: true }
       : this.#snapshot;

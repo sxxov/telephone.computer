@@ -134,22 +134,6 @@ class ConnectorRuntimeModule : Module() {
                 activeRuntime(network).call(method, request)
             }
 
-            AsyncFunction("sendLocalMessage") { connectionId: String, generation: String, command: String ->
-                activeRuntime("whatsapp").sendLocalMessage(connectionId, generation, command)
-            }
-
-            AsyncFunction("readLocalSendStatus") { connectionId: String, generation: String, chat: String, commandId: String ->
-                activeRuntime("whatsapp").readLocalSendStatus(connectionId, generation, chat, commandId)
-            }
-
-            AsyncFunction("readLocalSendStatuses") { connectionId: String, generation: String, chat: String, cursor: String, limit: Int ->
-                activeRuntime("whatsapp").readLocalSendStatuses(connectionId, generation, chat, cursor, limit.toLong())
-            }
-
-            AsyncFunction("readLocalReplyTarget") { connectionId: String, generation: String, source: String ->
-                activeRuntime("whatsapp").readLocalReplyTarget(connectionId, generation, source)
-            }
-
             AsyncFunction("readLocalContext") { network: String, connectionId: String, generation: String, accountId: String, query: String ->
                 val runtime = activeRuntime(network)
                 runtime.readLocalContext(connectionId, generation, accountId, query)
