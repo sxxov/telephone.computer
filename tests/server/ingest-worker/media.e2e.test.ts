@@ -54,6 +54,8 @@ function rememberMedia(input: r<ExtractWindowInput>) {
       .map((message) => ({
         content: `Remembered: ${message.text}`,
         sourceRefIds: [message.id],
+        speakerRef: message.sender,
+        subjectRef: null,
         supersedesIds: [],
         calendar: [],
       })),
