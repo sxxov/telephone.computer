@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-03 done — 2026-10-13
+
+- **Change:** `aa79f5e`: one eligibility query (group active and entitled, actor and owners active members, ready tenants at the required schema, chat assigned or `select_all` over registered chats; C35), `searchGroupMemories` (16 owners at once, 300 ms each, 2 s overall; merge by score; coverage `owners/ownersSearched/timedOut/truncated`; failed owners logged and counted, never a refusal; epoch re-check → `access_changed`), `POST /internal/v2/jobs/{id}/group-search` with `ownerTenantId` and `chatKey` per memory for P3-06. The pool keeps a cached tenant client when the caller's own deadline ended the call, and a caller stops waiting for a slow open.
+- **Evidence:** scenario, 50 tenants × 200 memories with 10 slow (500 ms): 405–409 ms, `timedOut = 10`, hits equal the exact top 20 of the other 40, at most 16 concurrent; an unassignment mid-search → `access_changed`, and the retry excludes the chat. Gate (C116): static checks pass; 45 covering files on the rebased tree, 241 pass, 0 failing.
+- **Notes:** `GROUP_SEARCH_DEADLINE_MS` and `GROUP_SEARCH_K` added to target §12; P3-06's card now asks for an actor on `suggest`/`refine` jobs (they have no `tenant_id`, so group search answers 403).
+
 ## Worker LLM credential decided (C118) — 2026-10-13
 
 - **Owner:** option A. The machine manager injects a restricted OpenAI project key (model allowlist, budget cap) into each worker machine's environment beside its capability; target §1 is amended and the Blockers line removed. Workers read `LLM_BASE_URL`/`LLM_API_KEY`, so a later egress proxy (option B) changes configuration only.

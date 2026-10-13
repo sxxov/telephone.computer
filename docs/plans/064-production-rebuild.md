@@ -67,7 +67,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | todo    |         |
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
-| P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | doing |         |
+| P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | todo    |         |
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | todo    |         |
 | P3-05b | Memory text search                                           | P3-05                             | haiku      | todo    |         |
@@ -1804,6 +1804,8 @@ Commit: `Search memories by text`
 ### P3-06 Suggestion cache and outbox invalidation
 
 Files: `packages/server/common/control-db/queries/suggestion-cache.ts`, `packages/server/common/suggest/{generate,target-key}.ts`, `packages/server/api/src/{routes/suggestions.ts,jobs/apply-outbox.ts}`, `packages/server/ingest-worker/src/pipeline/suggest.ts`.
+
+`suggest` and `refine` jobs carry `group_id` but no `tenant_id`, so P3-03's group search answers them 403: give them an actor (the requesting device's user) when they are enqueued.
 
 Steps:
 
