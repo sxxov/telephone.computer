@@ -1,20 +1,26 @@
 import { afterEach, expect, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type {
   ListChatsResponse,
+  LocalChange,
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
 import { timelineEvents } from "../../../packages/client/messenger/src/features/conversation/timeline";
+import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import {
   chatListQuery,
   timelineQuery,
 } from "../../../packages/client/messenger/src/native/queries";
 import {
-  bindReadModelChanges,
   createReadModel,
-  readModelKeys,
+  type ReadModel,
 } from "../../../packages/client/messenger/src/native/read-model";
+import {
+  idle,
+  queryHarness,
+  readAll,
+  until,
+  type Result,
+} from "./query.support";
 import {
   FakeDevice,
   chat,
@@ -23,90 +29,20 @@ import {
   message,
 } from "./read-model.support";
 
-// The TanStack Query the screens' hooks run on. The package is the app's
-// dependency, not the test's, so its types are declared here.
-type Result = {
-  status: "pending" | "success" | "error";
-  data?: { pages: unknown[] };
-  isFetching: boolean;
-  hasNextPage: boolean;
-};
-type Observer = {
-  subscribe(listener: (result: r<Result>) => void): () => void;
-  getCurrentResult(): Result;
-  fetchNextPage(): Promise<Result>;
-};
-type QueryClientLike = {
-  getQueryState(
-    key: readonly unknown[],
-  ): { isInvalidated: boolean } | undefined;
-  invalidateQueries(
-    filters: r<{ queryKey: readonly unknown[]; exact: boolean }>,
-  ): Promise<void>;
-  clear(): void;
-};
-type ReactQuery = {
-  QueryClient: new (config: unknown) => QueryClientLike;
-  InfiniteQueryObserver: new (
-    client: QueryClientLike,
-    options: unknown,
-  ) => Observer;
-};
-const tanstack = (await import(
-  realpathSync(
-    Bun.resolveSync(
-      "@tanstack/react-query",
-      fileURLToPath(
-        new URL(
-          "../../../packages/client/messenger/src/api/query.ts",
-          import.meta.url,
-        ),
-      ),
-    ),
-  )
-)) as ReactQuery;
-
 const whatsapp = connection("whatsapp");
 const instagram = connection("instagram");
-const mounted: (() => void)[] = [];
-let client = newClient();
+const harness = queryHarness();
+const mount = (options: unknown) => harness.mount(options);
 
-function newClient(): QueryClientLike {
-  return new tanstack.QueryClient({
-    defaultOptions: { queries: { retry: false } },
+afterEach(() => harness.reset());
+
+/** Applies native change events as the app's root layout does. */
+function bindChanges(readModel: ReadModel): () => void {
+  const subscription = readModel.subscribe((change: r<LocalChange>) => {
+    void applyChange(harness.client(), readModel, change);
   });
+  return () => subscription.remove();
 }
-
-afterEach(() => {
-  for (const unmount of mounted.splice(0)) unmount();
-  client.clear();
-  client = newClient();
-});
-
-/** Mounts an observer the way a screen's hook does. */
-function mount(options: unknown): Observer {
-  const observer = new tanstack.InfiniteQueryObserver(client, options);
-  mounted.push(observer.subscribe(() => undefined));
-  return observer;
-}
-
-function until(
-  observer: Observer,
-  done: (result: r<Result>) => boolean,
-): Promise<r<Result>> {
-  return new Promise((resolve) => {
-    const current = observer.getCurrentResult();
-    if (done(current)) return resolve(current);
-    const stop = observer.subscribe((result: r<Result>) => {
-      if (!done(result)) return;
-      stop();
-      resolve(result);
-    });
-  });
-}
-
-const idle = (result: r<Result>) =>
-  result.status === "success" && !result.isFetching;
 
 function chatKeys(result: r<Result>): string[] {
   return ((result.data?.pages ?? []) as ListChatsResponse[]).flatMap(
@@ -137,11 +73,10 @@ test("the chat list reads page after page by native cursor until the last", asyn
     ),
   );
   const list = mount(chatListQuery(createReadModel(fake.native), whatsapp));
-  await until(list, idle);
-  while (list.getCurrentResult().hasNextPage) await list.fetchNextPage();
+  await readAll(list);
 
   const result = list.getCurrentResult();
-  expect(result.data?.pages).toHaveLength(3);
+  expect(result.data?.pages).toHaveLength(5);
   expect(chatKeys(result)).toEqual(
     Array.from({ length: 250 }, (_unused: unknown, index: number) =>
       chatKeyOf(index),
@@ -150,9 +85,15 @@ test("the chat list reads page after page by native cursor until the last", asyn
   const requests = fake
     .callsFor("listChats")
     .map((call: r<{ request: Record<string, unknown> }>) => call.request);
+  // Each page is read after the cursor the previous page returned.
   expect(
     requests.map((request: r<Record<string, unknown>>) => request.cursor),
-  ).toEqual([undefined, "100", "200"]);
+  ).toEqual([
+    undefined,
+    ...((result.data?.pages ?? []) as ListChatsResponse[])
+      .slice(0, -1)
+      .map((page: r<ListChatsResponse>) => page.nextCursor),
+  ]);
   // The handle is sent field by field: the native request schema is strict.
   expect(Object.keys(requests[0] ?? {}).sort()).toEqual([
     "connectionId",
@@ -180,8 +121,7 @@ test("a timeline reads older pages by sequence and lists them oldest first", asy
       String(131 + index),
     ),
   );
-  while (timeline.getCurrentResult().hasNextPage)
-    await timeline.fetchNextPage();
+  await readAll(timeline);
 
   expect(sequences(timeline.getCurrentResult())).toEqual(
     Array.from({ length: 230 }, (_unused: unknown, index: number) =>
@@ -209,7 +149,7 @@ test("a change event refetches the named connection's mounted list and chat only
   fake.timelines.set(quiet, [message(50)]);
   fake.timelines.set(busy, [message(40)]);
   const readModel = createReadModel(fake.native);
-  const stop = bindReadModelChanges(client, readModel);
+  const stop = bindChanges(readModel);
   const list = mount(chatListQuery(readModel, whatsapp));
   const other = mount(chatListQuery(readModel, instagram));
   const busyTimeline = mount(timelineQuery(readModel, whatsapp, busy));
@@ -253,45 +193,31 @@ test("a change event refetches the named connection's mounted list and chat only
   expect(fake.listening()).toBe(false);
 });
 
-test("a change names only its own generation's queries, and nothing after unbinding", () => {
+test("a change for another generation or connection reads nothing for these queries, nor does one after unbinding", async () => {
   const fake = device();
-  const readModel = createReadModel(fake.native);
   const key = chatKeyOf(4);
-  const keys = [
-    readModelKeys.chats(whatsapp),
-    readModelKeys.timeline(whatsapp, key),
-  ];
-  const invalidated: unknown[] = [];
-  const recorder = {
-    invalidateQueries: async (
-      filters: r<{ queryKey: readonly unknown[]; exact: boolean }>,
-    ) => {
-      invalidated.push(filters);
-    },
-  };
-  const stop = bindReadModelChanges(recorder, readModel);
-  fake.emit({ ...whatsapp, chatKeys: [key], maxSequence: null });
-  expect(invalidated).toEqual(
-    keys.map((queryKey: readonly unknown[]) => ({ queryKey, exact: true })),
-  );
+  fake.chats.set("whatsapp", [chat("whatsapp", 4, 10)]);
+  fake.timelines.set(key, [message(10)]);
+  const readModel = createReadModel(fake.native);
+  const stop = bindChanges(readModel);
+  for (const observer of [
+    mount(chatListQuery(readModel, whatsapp)),
+    mount(timelineQuery(readModel, whatsapp, key)),
+  ])
+    await until(observer, idle);
+  const before = fake.calls.length;
 
-  invalidated.length = 0;
-  const reopened = connection("whatsapp", "h".repeat(48));
-  fake.emit({ ...reopened, chatKeys: [key], maxSequence: null });
+  // Nothing is cached under these keys, so nothing is read.
+  fake.emit({
+    ...connection("whatsapp", "h".repeat(48)),
+    chatKeys: [key],
+    maxSequence: null,
+  });
   fake.emit({ ...instagram, chatKeys: [key], maxSequence: "3" });
   fake.emit({ ...whatsapp, chatKeys: ["not a chat key"], maxSequence: null });
-  // Each names its own queries; the invalid hint is dropped.
-  expect(invalidated).toEqual(
-    [
-      readModelKeys.chats(reopened),
-      readModelKeys.timeline(reopened, key),
-      readModelKeys.chats(instagram),
-      readModelKeys.timeline(instagram, key),
-    ].map((queryKey: readonly unknown[]) => ({ queryKey, exact: true })),
-  );
-
-  invalidated.length = 0;
   stop();
+  expect(fake.listening()).toBe(false);
   fake.emit({ ...whatsapp, chatKeys: [key], maxSequence: null });
-  expect(invalidated).toEqual([]);
+  await Promise.resolve();
+  expect(fake.calls.length).toBe(before);
 });

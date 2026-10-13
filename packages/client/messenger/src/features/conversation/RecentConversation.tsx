@@ -598,6 +598,7 @@ export function RecentConversation(props: r<RecentConversationProps>) {
           loadingOlder={timeline.loadingOlder}
           onLoadOlder={timeline.loadOlder}
           onRetry={timeline.retry}
+          onVisible={timeline.onVisible}
           actions={messageActions}
           footer={sendList}
         />

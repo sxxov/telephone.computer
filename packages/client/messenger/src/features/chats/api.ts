@@ -2,37 +2,37 @@ import type { LocalConnection } from "@common/contracts/connector";
 import type {
   ChatSummary,
   ListChatsResponse,
+  LocalChange,
 } from "@common/contracts/native/read-model";
 import type { SourceNetwork } from "@common/contracts/source";
-import {
-  useInfiniteQuery,
-  useQueryClient,
-  type InfiniteData,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
 import { chatListQuery } from "../../native/queries";
-import {
-  bindReadModelChanges,
-  unopenedConnection,
-  type ReadModel,
-} from "../../native/read-model";
+import { applyChange } from "../../native/changes";
+import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
-
-type ChatPages = InfiniteData<ListChatsResponse>;
 
 /** Keeps every read-model query current from native change events. */
 export function useReadModelChanges(): void {
   const client = useQueryClient();
   const readModel = useReadModel();
-  useEffect(() => bindReadModelChanges(client, readModel), [client, readModel]);
+  useEffect(() => {
+    const subscription = readModel.subscribe((change: r<LocalChange>) => {
+      void applyChange(client, readModel, change);
+    });
+    return () => subscription.remove();
+  }, [client, readModel]);
 }
+
+// TanStack types the page params of a spread options object as unknown.
+type LoadedPages = { pages: readonly ListChatsResponse[] };
 
 type Feed = {
   network: SourceNetwork;
   connection: r<LocalConnection>;
-  data: r<ChatPages> | undefined;
+  data: r<LoadedPages> | undefined;
   isError: boolean;
   isPending: boolean;
   isFetching: boolean;
@@ -170,7 +170,7 @@ export function useChatSummary(
   const query = useInfiniteQuery({
     ...chatListQuery(readModel, connection ?? unopenedConnection("whatsapp")),
     enabled: connection !== null,
-    select: (data: r<ChatPages>) =>
+    select: (data: r<LoadedPages>) =>
       data.pages
         .flatMap((page: r<ListChatsResponse>) => page.chats)
         .find((chat: r<ChatSummary>) => chat.chatKey === chatKey) ?? null,

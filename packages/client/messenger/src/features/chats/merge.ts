@@ -80,6 +80,8 @@ export function mergeChats(
   const labelled = severalAccounts(streams);
   const next = streams.map(() => 0);
   const rows: r<ChatListRow>[] = [];
+  // A page read again after a change can repeat a chat already placed.
+  const placed = new Set<string>();
   for (;;) {
     const waiting: number[] = [];
     let best = -1;
@@ -97,7 +99,10 @@ export function mergeChats(
     const head = stream?.chats[next[best] ?? 0];
     if (waiting.length > 0 || stream === undefined || head === undefined)
       return { rows, waiting };
-    rows.push(row(stream, head, labelled.has(head.network)));
+    const key = `${head.network}:${head.chatKey}`;
+    if (!placed.has(key))
+      rows.push(row(stream, head, labelled.has(head.network)));
+    placed.add(key);
     next[best] = (next[best] ?? 0) + 1;
   }
 }

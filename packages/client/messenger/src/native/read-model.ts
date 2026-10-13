@@ -5,7 +5,7 @@ import {
   type NativeBridgeModule,
 } from "./bridge";
 
-type NativeBridge = Readonly<ReturnType<typeof createNativeBridge>>;
+export type NativeBridge = Readonly<ReturnType<typeof createNativeBridge>>;
 
 /** The device read model: typed native reads and the hints that they changed. */
 export interface ReadModel {
@@ -56,44 +56,3 @@ export const readModelKeys = {
       chatKey,
     ] as const,
 };
-
-/** The part of the query client a change needs (TanStack's QueryClient). */
-export interface QueryInvalidator {
-  invalidateQueries(
-    filters: r<{ queryKey: readonly unknown[]; exact: boolean }>,
-  ): Promise<void>;
-}
-
-/**
- * A change refetches the connection's chat list (order, previews and unread
- * counts move) and each named chat's timeline. Mounted queries refetch at
- * once; the others refetch when next shown.
- */
-async function invalidateChange(
-  client: QueryInvalidator,
-  change: r<LocalChange>,
-): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({
-      queryKey: readModelKeys.chats(change),
-      exact: true,
-    }),
-    ...change.chatKeys.map((chatKey: string) =>
-      client.invalidateQueries({
-        queryKey: readModelKeys.timeline(change, chatKey),
-        exact: true,
-      }),
-    ),
-  ]);
-}
-
-/** Invalidates queries on every native change event until the returned stop. */
-export function bindReadModelChanges(
-  client: QueryInvalidator,
-  readModel: ReadModel,
-): () => void {
-  const subscription = readModel.subscribe((change: r<LocalChange>) => {
-    void invalidateChange(client, change);
-  });
-  return () => subscription.remove();
-}

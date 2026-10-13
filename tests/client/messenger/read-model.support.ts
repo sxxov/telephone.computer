@@ -65,6 +65,11 @@ export function chat(
   };
 }
 
+// Fixed-width ISO times order as text; a chat without a message sorts last.
+function position(summary: r<ChatSummary>): string {
+  return `${summary.lastEvent?.sentAt ?? ""}|${summary.chatKey}`;
+}
+
 export type NativeCall = {
   network: string;
   method: string;
@@ -130,13 +135,33 @@ export class FakeDevice {
     );
   }
 
+  /**
+   * A network's chats as the runtime orders them: newest message time first,
+   * then chat key; chats without a message last.
+   */
+  order(network: SourceNetwork): ChatSummary[] {
+    return [...(this.chats.get(network) ?? [])].sort(
+      (left: r<ChatSummary>, right: r<ChatSummary>) =>
+        position(right).localeCompare(position(left)),
+    );
+  }
+
+  // Like the runtime's, a cursor is the position of the last chat returned,
+  // so a read after it is exact however chats moved since.
   #listChats(network: SourceNetwork, request: r<Record<string, unknown>>) {
-    const all = this.chats.get(network) ?? [];
-    const offset = Number(request.cursor ?? 0);
-    const end = offset + Number(request.limit);
+    const cursor = typeof request.cursor === "string" ? request.cursor : null;
+    const after = this.order(network).filter(
+      (summary: r<ChatSummary>) =>
+        cursor === null || position(summary) < cursor,
+    );
+    const chats = after.slice(0, Number(request.limit));
+    const last = chats.at(-1);
     return {
-      chats: all.slice(offset, end),
-      nextCursor: end < all.length ? String(end) : null,
+      chats,
+      nextCursor:
+        after.length > chats.length && last !== undefined
+          ? position(last)
+          : null,
     };
   }
 

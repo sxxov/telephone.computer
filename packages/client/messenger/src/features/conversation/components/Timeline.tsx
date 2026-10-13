@@ -18,6 +18,8 @@ export type TimelineProps = {
   loadingOlder: boolean;
   onLoadOlder: () => void;
   onRetry: () => void;
+  /** The newest and oldest sequences on screen. */
+  onVisible: (newest: string, oldest: string) => void;
   actions?: (event: r<TimelineEvent>) => ReactNode;
   footer: ReactElement | null;
 };
@@ -61,6 +63,19 @@ function Start(props: r<StartProps>) {
   );
 }
 
+// A row counts as on screen once any of it shows; fixed for the list's life.
+const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
+
+/** Reports the on-screen range; the list is oldest first. */
+function visibleRange(
+  viewable: readonly r<{ item: TimelineEvent | null }>[],
+  onVisible: TimelineProps["onVisible"],
+): void {
+  const oldest = viewable[0]?.item?.sequence;
+  const newest = viewable.at(-1)?.item?.sequence;
+  if (oldest !== undefined && newest !== undefined) onVisible(newest, oldest);
+}
+
 /**
  * A chat's messages, newest at the bottom. FlashList 2 has no `inverted`;
  * the list starts rendering from the bottom, keeps its position when older
@@ -88,6 +103,10 @@ export function Timeline(props: r<TimelineProps>) {
         props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
       }
       onStartReachedThreshold={0.5}
+      viewabilityConfig={VIEWABILITY}
+      onViewableItemsChanged={({ viewableItems }) =>
+        visibleRange(viewableItems, props.onVisible)
+      }
       ListHeaderComponent={
         <Start
           empty={props.events.length === 0}

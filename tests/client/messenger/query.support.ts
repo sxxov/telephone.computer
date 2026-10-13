@@ -1,0 +1,84 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { ReadModelCache } from "../../../packages/client/messenger/src/native/cache";
+
+// The TanStack Query the screens' hooks run on. The package is the app's
+// dependency, not the test's, so its types are declared here.
+export type Result = {
+  status: "pending" | "success" | "error";
+  data?: { pages: unknown[]; pageParams: unknown[] };
+  isFetching: boolean;
+  hasNextPage: boolean;
+};
+export type Observer = {
+  subscribe(listener: (result: r<Result>) => void): () => void;
+  getCurrentResult(): Result;
+  fetchNextPage(): Promise<Result>;
+};
+export type TestQueryClient = ReadModelCache & { clear(): void };
+type ReactQuery = {
+  QueryClient: new (config: unknown) => TestQueryClient;
+  InfiniteQueryObserver: new (
+    client: TestQueryClient,
+    options: unknown,
+  ) => Observer;
+};
+const tanstack = (await import(
+  realpathSync(
+    Bun.resolveSync(
+      "@tanstack/react-query",
+      fileURLToPath(
+        new URL(
+          "../../../packages/client/messenger/src/api/query.ts",
+          import.meta.url,
+        ),
+      ),
+    ),
+  )
+)) as ReactQuery;
+
+/** A query client per test, with observers mounted the way screens mount them. */
+export function queryHarness() {
+  const mounted: (() => void)[] = [];
+  const create = () =>
+    new tanstack.QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let client = create();
+  return {
+    client: () => client,
+    mount(options: unknown): Observer {
+      const observer = new tanstack.InfiniteQueryObserver(client, options);
+      mounted.push(observer.subscribe(() => undefined));
+      return observer;
+    },
+    reset(): void {
+      for (const unmount of mounted.splice(0)) unmount();
+      client.clear();
+      client = create();
+    },
+  };
+}
+
+export function until(
+  observer: Observer,
+  done: (result: r<Result>) => boolean,
+): Promise<r<Result>> {
+  return new Promise((resolve) => {
+    const current = observer.getCurrentResult();
+    if (done(current)) return resolve(current);
+    const stop = observer.subscribe((result: r<Result>) => {
+      if (!done(result)) return;
+      stop();
+      resolve(result);
+    });
+  });
+}
+
+export const idle = (result: r<Result>) =>
+  result.status === "success" && !result.isFetching;
+
+/** Reads every remaining page, as scrolling to the end would. */
+export async function readAll(observer: Observer): Promise<void> {
+  await until(observer, idle);
+  while (observer.getCurrentResult().hasNextPage)
+    await observer.fetchNextPage();
+}

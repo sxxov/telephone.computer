@@ -177,6 +177,7 @@ function timeline(
         loads += 1;
       },
       onRetry: () => undefined,
+      onVisible: () => undefined,
       footer: null,
       ...overrides,
     }),
@@ -207,6 +208,21 @@ test("the timeline opens at the newest message and reads older pages from the to
   expect(row(1)).not.toContain("peer");
   expect(row(2)).toContain("Reply to: text 1");
   expect(row(3)).toContain("Reply to an earlier message");
+});
+
+test("the timeline reports the newest and oldest rows on screen", () => {
+  const events = [message(1), message(2), message(3)];
+  const reported: string[][] = [];
+  const { element } = timeline(events, {
+    onVisible: (newest: string, oldest: string) =>
+      reported.push([newest, oldest]),
+  });
+  const changed = element.props.onViewableItemsChanged as (
+    info: unknown,
+  ) => void;
+  changed({ viewableItems: [{ item: events[1] }, { item: events[2] }] });
+  changed({ viewableItems: [] });
+  expect(reported).toEqual([["3", "2"]]);
 });
 
 test("the timeline stops reading at the start of the chat and offers a retry on failure", () => {
