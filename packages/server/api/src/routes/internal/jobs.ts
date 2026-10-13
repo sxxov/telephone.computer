@@ -13,6 +13,7 @@ import {
 } from "./common";
 import { completeHandler } from "./complete";
 import { failHandler } from "./fail";
+import { groupSearchHandler } from "./group-search";
 import { heartbeatHandler } from "./heartbeat";
 import { memoryContextHandler } from "./memory-context";
 import { redeemStreamTicketHandler } from "./redeem-stream-ticket";
@@ -46,5 +47,6 @@ export function createInternalJobRoutes(
   routes.post("/:jobId/yield", yieldHandler(deps));
   routes.post("/:jobId/redeem-stream-ticket", redeemStreamTicketHandler(deps));
   routes.post("/:jobId/memory-context", memoryContextHandler(deps));
+  routes.post("/:jobId/group-search", groupSearchHandler(deps));
   return routes;
 }

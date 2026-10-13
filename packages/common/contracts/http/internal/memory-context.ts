@@ -19,7 +19,7 @@ const Token = type("string > 0")
   .matching(/^[A-Za-z0-9_.:/-]+$/);
 
 /** A query embedding as commits carry vectors: base64 of `dims` little-endian float32 values. */
-const QueryVector = type({
+export const QueryVector = type({
   "+": "reject",
   model: Token,
   dims: type("number.integer > 0").atMost(MAX_EMBEDDING_DIMS),
@@ -41,7 +41,8 @@ const Citation = type({
   sentAt: CanonicalUtcInstant,
 });
 
-const ContextMemory = type({
+/** One memory a worker receives as context; group search adds whose tenant and chat it is from. */
+export const ContextMemory = type({
   "+": "reject",
   id: OpaqueId,
   /**

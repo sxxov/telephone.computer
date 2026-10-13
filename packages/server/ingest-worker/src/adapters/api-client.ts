@@ -2,6 +2,7 @@ import {
   CommitJobResult,
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
+import { GroupSearchResult } from "@common/contracts/http/internal/group-search";
 import {
   ClaimJobResult,
   HeartbeatJobResult,
@@ -172,6 +173,23 @@ export function createApiClient(options: r<Options>) {
         "memory-context",
         { leaseGeneration, vector },
         MemoryContextResult,
+        signal,
+      ),
+    /**
+     * The job's funding group's memories nearest the embedding, across its
+     * members' assigned chats, with coverage and the access epoch they were
+     * authorized under (target §4.2). The request carries the vector only;
+     * a read, so a retry is safe, and `access_changed` asks for another.
+     */
+    groupSearch: (
+      leaseGeneration: number,
+      vector: r<MemoryContextRequest["vector"]>,
+      signal: AbortSignal,
+    ) =>
+      call(
+        "group-search",
+        { leaseGeneration, vector },
+        GroupSearchResult,
         signal,
       ),
     redeemStreamTicket: (ticket: string, signal: AbortSignal) =>

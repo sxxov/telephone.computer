@@ -22,7 +22,10 @@ import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
-import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
+import {
+  createFileTenantDbProvider,
+  type TenantDbProvider,
+} from "@server/common/tenant-db/provider";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -54,6 +57,8 @@ type WorkerApiOptions = {
   /** Pool size; the queue position's Retry-After grows per full pool ahead. */
   maxMachines?: number;
   maxQueuedJobs?: number;
+  /** Wraps the API's file tenant provider, for example to make some tenants slow to open. */
+  tenantProvider?: (files: r<TenantDbProvider>) => r<TenantDbProvider>;
 };
 /** The Fly worker app the fake pool's router replays to. */
 export const REPLAY_APP = "telephone-computer-workers";
@@ -240,7 +245,8 @@ async function launch(
     AUTH_BASE_URL: `https://127.0.0.1:${publicServer.port}`,
   });
   mkdirSync(join(root, "tenants"), { recursive: true });
-  const provider = await createFileTenantDbProvider(join(root, "tenants"));
+  const files = await createFileTenantDbProvider(join(root, "tenants"));
+  const provider = options.tenantProvider?.(files) ?? files;
   const runtime = await startApi(
     env,
     logger,

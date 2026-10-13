@@ -316,3 +316,109 @@ test("read clients enforce read-only access and closed pools cannot reacquire mi
     await fixture.cleanup();
   }
 });
+
+test("a caller that stops waiting for an open leaves it to finish and cache its client for the next call", async () => {
+  const fixture = await makeTenantDb();
+  const release = Promise.withResolvers<void>();
+  let resolutions = 0;
+  const pool = createTenantPool(
+    {
+      resolve: async (tenantId: string, access: "read" | "write") => {
+        resolutions += 1;
+        await release.promise;
+        return fixture.provider.resolve(tenantId, access);
+      },
+    },
+    fixture.clock,
+    {
+      capacity: 2,
+      renewBeforeMs: 60_000,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
+    { oldestSchema: 1, readerVersion: 1 },
+    tenantMigrations(EMBEDDING_DIMS),
+    fixture.logger,
+  );
+  const clients: Client[] = [];
+  const capture = async (_db: Kysely<TenantSchema>, client: Client) => {
+    clients.push(client);
+    return client.closed;
+  };
+  try {
+    const caller = new AbortController();
+    const waiting = pool.read("tenant-1", caller.signal, capture).then(
+      () => "answered",
+      (error: unknown) => (error instanceof Error ? error.message : "failed"),
+    );
+    caller.abort(new Error("caller deadline"));
+    // The caller is answered while its open still waits on the provider (a second bounds a regression).
+    const unanswered = Bun.sleep(1000).then(() => "still waiting");
+    expect(await Promise.race([waiting, unanswered])).toBe("caller deadline");
+    expect(resolutions).toBe(1);
+    release.resolve();
+    expect(await pool.read("tenant-1", fixture.signal, capture)).toEqual({
+      kind: "ready",
+      value: false,
+    });
+    expect(resolutions).toBe(1);
+  } finally {
+    release.resolve();
+    await pool.close();
+    await fixture.cleanup();
+  }
+});
+
+test("work its caller's signal ends keeps the client; any other failure retires it", async () => {
+  const fixture = await makeTenantDb();
+  let resolutions = 0;
+  const pool = createTenantPool(
+    {
+      resolve: (tenantId: string, access: "read" | "write") => {
+        resolutions += 1;
+        return fixture.provider.resolve(tenantId, access);
+      },
+    },
+    fixture.clock,
+    {
+      capacity: 2,
+      renewBeforeMs: 60_000,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
+    { oldestSchema: 1, readerVersion: 1 },
+    tenantMigrations(EMBEDDING_DIMS),
+    fixture.logger,
+  );
+  const clients: Client[] = [];
+  try {
+    const caller = new AbortController();
+    // A remote request the caller's deadline ends rejects with the signal's reason, possibly wrapped.
+    await expect(
+      pool.read("tenant-1", caller.signal, async (_db, client) => {
+        clients.push(client);
+        caller.abort(new Error("owner timeout"));
+        throw new Error("request ended", { cause: caller.signal.reason });
+      }),
+    ).rejects.toThrow("request ended");
+    await pool.read("tenant-1", fixture.signal, async (_db, client) => {
+      clients.push(client);
+    });
+    expect(clients[1]).toBe(clients[0]);
+    expect(clients[0]?.closed).toBe(false);
+    expect(resolutions).toBe(1);
+    await expect(
+      pool.read("tenant-1", fixture.signal, async () => {
+        throw new Error("statement failed");
+      }),
+    ).rejects.toThrow("statement failed");
+    await pool.read("tenant-1", fixture.signal, async (_db, client) => {
+      clients.push(client);
+    });
+    expect(clients[2]).not.toBe(clients[0]);
+    expect(resolutions).toBe(2);
+  } finally {
+    await pool.close();
+    await fixture.cleanup();
+  }
+});

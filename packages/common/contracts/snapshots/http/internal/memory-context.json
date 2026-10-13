@@ -1,4 +1,103 @@
 {
+  "ContextMemory": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "citations": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "sentAt": {
+              "type": "string",
+              "x-unjsonifiable": [
+                "predicate"
+              ]
+            },
+            "sourceMessageId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "revision",
+            "sentAt",
+            "sourceMessageId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "id": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "score": {
+        "type": "number"
+      },
+      "sourceEndAt": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "sourceStartAt": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "speakerRef": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "subjectRef": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 8192,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      }
+    },
+    "required": [
+      "citations",
+      "id",
+      "score",
+      "sourceEndAt",
+      "sourceStartAt",
+      "speakerRef",
+      "subjectRef",
+      "text"
+    ],
+    "additionalProperties": false
+  },
   "MemoryContextRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -208,6 +307,37 @@
         ],
         "additionalProperties": false
       }
+    ]
+  },
+  "QueryVector": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "dims": {
+        "type": "integer",
+        "maximum": 1536,
+        "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "values": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+        "maxLength": 8192
+      }
+    },
+    "required": [
+      "dims",
+      "model",
+      "values"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
     ]
   }
 }

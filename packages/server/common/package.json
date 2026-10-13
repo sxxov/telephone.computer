@@ -38,6 +38,7 @@
     "./control-db/queries/usage": "./control-db/queries/usage.ts",
     "./control-db/queries/suggestion-cache": "./control-db/queries/suggestion-cache.ts",
     "./control-db/queries/tenant-outbox": "./control-db/queries/tenant-outbox.ts",
+    "./control-db/queries/eligibility": "./control-db/queries/eligibility.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",
     "./tenant-db/pool": "./tenant-db/pool.ts",
@@ -66,6 +67,7 @@
     "./memory/commit-plan": "./memory/commit-plan.ts",
     "./memory/vectors": "./memory/vectors.ts",
     "./memory/search-owner": "./memory/search-owner.ts",
+    "./memory/search-group": "./memory/search-group.ts",
     "./suggest/target-key": "./suggest/target-key.ts"
   },
   "dependencies": {

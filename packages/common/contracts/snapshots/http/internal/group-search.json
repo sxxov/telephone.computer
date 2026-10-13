@@ -1,0 +1,252 @@
+{
+  "GroupSearchRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
+      "vector": {
+        "type": "object",
+        "properties": {
+          "dims": {
+            "type": "integer",
+            "maximum": 1536,
+            "exclusiveMinimum": 0
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "values": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "dims",
+          "model",
+          "values"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      }
+    },
+    "required": [
+      "leaseGeneration",
+      "vector"
+    ],
+    "additionalProperties": false
+  },
+  "GroupSearchResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "accessEpoch": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "owners": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "ownersSearched": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "timedOut": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "owners",
+              "ownersSearched",
+              "timedOut",
+              "truncated"
+            ],
+            "additionalProperties": false
+          },
+          "kind": {
+            "const": "found"
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chatKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                "citations": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "sentAt": {
+                        "type": "string",
+                        "x-unjsonifiable": [
+                          "predicate"
+                        ]
+                      },
+                      "sourceMessageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "revision",
+                      "sentAt",
+                      "sourceMessageId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "ownerTenantId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "score": {
+                  "type": "number"
+                },
+                "sourceEndAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "sourceStartAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "speakerRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "subjectRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 8192,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "chatKey",
+                "citations",
+                "id",
+                "ownerTenantId",
+                "score",
+                "sourceEndAt",
+                "sourceStartAt",
+                "speakerRef",
+                "subjectRef",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "accessEpoch",
+          "coverage",
+          "kind",
+          "memories"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "access_changed"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "lost"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_authorized"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

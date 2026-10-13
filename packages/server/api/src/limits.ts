@@ -213,3 +213,22 @@ export const OWNER_SEARCH_POLICY = {
   exactMaxRows: EXACT_SEARCH_MAX_ROWS,
   overfetch: OWNER_SEARCH_OVERFETCH,
 };
+
+// Group search (target §6.2) searches at most 16 owner tenants at once, so one search holds a bounded share of the
+// tenant pool and of tenant connections however large the group is; there is no group size cap (C19).
+const GROUP_SEARCH_CONCURRENCY = 16;
+// Each owner's search ends after 300 ms (target §6.2) and is then reported as timed out, so one slow tenant never
+// holds the group's search; the live tier measures hosted latency once P1-06 can create tenants.
+const GROUP_SEARCH_TENANT_TIMEOUT_MS = 300;
+// The whole fan-out ends after 2 s, the Phase 3 fan-out budget. With 16 at once and 300 ms each, even a group whose
+// every owner is slow gets six rounds (96 owners) searched; owners not reached by then are reported as timed out.
+const GROUP_SEARCH_DEADLINE_MS = 2_000;
+// The 20 nearest shared memories. A suggestion request carries at most 16 KiB (llm `generate_suggestion`), which
+// P3-05 fills with the top hits by score, so more hits would mostly be dropped.
+const GROUP_SEARCH_K = 20;
+export const GROUP_SEARCH_POLICY = {
+  concurrency: GROUP_SEARCH_CONCURRENCY,
+  tenantTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,
+  deadlineMs: GROUP_SEARCH_DEADLINE_MS,
+  k: GROUP_SEARCH_K,
+};

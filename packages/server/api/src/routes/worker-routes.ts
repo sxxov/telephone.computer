@@ -1,4 +1,5 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { createEligibilityQueries } from "@server/common/control-db/queries/eligibility";
 import { createHistoryRunQueries } from "@server/common/control-db/queries/history-runs";
 import { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import { createJobStreamQueries } from "@server/common/control-db/queries/job-streams";
@@ -12,6 +13,7 @@ import type { JobRouter } from "../adapters/fly-replay";
 import type { TenantPool } from "../commit/tenant";
 import {
   APPLY_OUTBOX_PRIORITY,
+  GROUP_SEARCH_POLICY,
   HISTORY_POLICY,
   LIVE_WINDOW_PRIORITY,
   MEMORY_CONTEXT_K,
@@ -53,6 +55,8 @@ export function createWorkerRoutes(
     tenants: TenantPool;
     /** The embedding model and width commits must carry vectors for. */
     embedding: { model: string; dims: number };
+    /** The tenant schema a member's tenant must reach to be searched, as group readiness counts it. */
+    requiredSchemaVersion: number;
   }>,
 ) {
   const { policy } = worker.pool;
@@ -96,6 +100,18 @@ export function createWorkerRoutes(
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
+        groupSearch: {
+          eligibility: createEligibilityQueries(db, {
+            requiredSchemaVersion: worker.requiredSchemaVersion,
+          }),
+          policy: {
+            concurrency: GROUP_SEARCH_POLICY.concurrency,
+            tenantTimeoutMs: GROUP_SEARCH_POLICY.tenantTimeoutMs,
+            owner: OWNER_SEARCH_POLICY,
+          },
+          deadlineMs: GROUP_SEARCH_POLICY.deadlineMs,
+          k: GROUP_SEARCH_POLICY.k,
+        },
         tickets,
         history,
         capability: createCapability(worker.pool.capabilitySecret, clock),

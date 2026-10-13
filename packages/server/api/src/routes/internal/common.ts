@@ -7,6 +7,10 @@ import type { createMachineQueries } from "@server/common/control-db/queries/mac
 import type { createStreamTicketQueries } from "@server/common/control-db/queries/stream-tickets";
 import type { createCapability } from "@server/common/jobs/capability";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type {
+  GroupSearchContext,
+  GroupSearchPolicy,
+} from "@server/common/memory/search-group";
 import type { OwnerSearchPolicy } from "@server/common/memory/search-owner";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
@@ -42,6 +46,13 @@ export type InternalJobDeps = {
   embedding: { model: string; dims: number };
   /** Memory context: how many memories a call returns and how the owner search ranks them. */
   memoryContext: { k: number; search: OwnerSearchPolicy };
+  /** Group search: who may read which owners' chats, the fan-out's limits, its deadline and how many memories it returns. */
+  groupSearch: {
+    eligibility: GroupSearchContext["eligibility"];
+    policy: GroupSearchPolicy;
+    deadlineMs: number;
+    k: number;
+  };
   tickets: ReturnType<typeof createStreamTicketQueries>;
   /** History runs' windows: a history job's claim names them, its commits and checkpoints mark them. */
   history: ReturnType<typeof createHistoryStatusQueries>;

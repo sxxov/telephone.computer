@@ -25,6 +25,37 @@ type WriteRetryOptions = Omit<
   "recover" | "signal"
 >;
 
+/** Waits for `promise` until `signal` aborts; the work behind it carries on. */
+async function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  signal.throwIfAborted();
+  const aborted = Promise.withResolvers<never>();
+  const abort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([promise, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+// How deep a wrapped error is searched for the caller's abort reason.
+const CAUSE_DEPTH = 4;
+
+/** Whether `error` is, or wraps, the reason `signal` aborted with: the caller ended the call. */
+function endedBy(signal: AbortSignal, error: unknown): boolean {
+  if (!signal.aborted) return false;
+  let cause = error;
+  for (let depth = 0; depth < CAUSE_DEPTH; depth++) {
+    if (cause === signal.reason) return true;
+    if (!(cause instanceof Error)) return false;
+    cause = cause.cause;
+  }
+  return false;
+}
+
 class TenantPool {
   readonly #provider: r<TenantDbProvider>;
   readonly #clock: r<Clock>;
@@ -151,6 +182,28 @@ class TenantPool {
     }
   }
 
+  /**
+   * The open in flight for `key`, started when there is none. It caches its
+   * client when it succeeds, whether or not a caller still waits for it, so a
+   * caller that stops waiting never costs the next call another token.
+   */
+  #opened(tenantId: string, access: TenantAccess, key: string) {
+    const current = this.#pending.get(key);
+    if (current !== undefined) return current;
+    const pending = this.#startOpen(tenantId, access).then((id) => {
+      this.#cache.delete(key);
+      this.#cache.set(key, id);
+      this.#trim();
+      return id;
+    });
+    this.#pending.set(key, pending);
+    const settled = () => {
+      if (this.#pending.get(key) === pending) this.#pending.delete(key);
+    };
+    void pending.then(settled, settled);
+    return pending;
+  }
+
   async #acquire(
     tenantId: string,
     access: TenantAccess,
@@ -159,41 +212,25 @@ class TenantPool {
     signal.throwIfAborted();
     if (this.#closed) throw new AppError("tenant_pool_closed", {});
     const key = `${access}:${tenantId}`;
-    let id = this.#cache.get(key);
-    if (id !== undefined) {
-      const tenant = this.#clients.get(id);
+    const cached = this.#cache.get(key);
+    if (cached !== undefined) {
+      const tenant = this.#clients.get(cached);
       if (
         tenant !== undefined &&
         this.#clock.now() < tenant.expiresAt - this.#limits.renewBeforeMs
       ) {
         this.#cache.delete(key);
-        this.#cache.set(key, id);
-        if (tenant.pin()) return id;
+        this.#cache.set(key, cached);
+        if (tenant.pin()) return cached;
       }
-      this.#retire(id);
-      id = undefined;
+      this.#retire(cached);
     }
-    let pending = this.#pending.get(key);
-    if (pending === undefined) {
-      pending = this.#startOpen(tenantId, access);
-      this.#pending.set(key, pending);
-    }
-    try {
-      id = await pending;
-    } finally {
-      if (this.#pending.get(key) === pending) this.#pending.delete(key);
-    }
+    const id = await untilAborted(this.#opened(tenantId, access, key), signal);
+    if (this.#closed) throw new AppError("tenant_pool_closed", {});
+    signal.throwIfAborted();
     const tenant = this.#clients.get(id);
-    if (this.#closed || signal.aborted) {
-      this.#retire(id);
-      signal.throwIfAborted();
-      throw new AppError("tenant_pool_closed", {});
-    }
     if (tenant === undefined || !tenant.pin())
       return this.#acquire(tenantId, access, signal);
-    this.#cache.delete(key);
-    this.#cache.set(key, id);
-    this.#trim();
     return id;
   }
 
@@ -220,7 +257,8 @@ class TenantPool {
         scoped.close();
       }
     } catch (error) {
-      this.#retire(id);
+      // A call its caller ended says nothing about the client: its connection and token stay usable.
+      if (!endedBy(signal, error)) this.#retire(id);
       throw error;
     } finally {
       tenant.release();
