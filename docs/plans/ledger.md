@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P3-04 done — 2026-10-13
+
+- **Change:** `2d5b08f`–`d799558`: `extract_window` returns `speakerRef` (required) and `subjectRef`; validation requires the speaker to have sent one of the cited messages (blocks "A reports what B said" stored as B's words) and counts `attribution_not_admitted`; refs are the per-chat sender digest (no cross-tenant linking); `memory/render.ts` renders `<memory speaker subject time>` with markup escaped, and prompts treat memory text as evidence, never instructions. Glossary row added.
+- **Evals (paid, C92):** 2 runs, US$0.034773 (usage.md). `extract_window` (108 cases): schema 0.991, candidate 0.981, citations 0.991, calendar 0.972; `generate_suggestion` (99 cases): injection 1 in all languages, best 0.982, mean 0.907, distinctness 0.591. Both baselines rewritten; all 21 injection/attribution extract cases pass.
+- **Gate (C116):** static checks pass; 57 covering files one by one on the rebased tree, 316 pass after fixing P2-11's media e2e fake model to return speaker refs (a merge interaction, 2/2 after the fix).
+- **For P3-05 (card updated):** memories from other members' chats render as speaker `unknown`; P3-05 decides cross-member speaker labels.
+
 ## P2-11 done — 2026-10-13
 
 - **Change:** `743e44c`: `attachment_begin`/binary chunks/`attachment_end` device frames after a window's events (and a worker `attachment_skipped`), bytes only in `SCRATCH_DIR` with size and SHA-256 checks, audio → `transcribe` (duration read from WAV/Ogg/MP4/MP3/WebM headers, ≤ 1 h; Ogg accepted) and images → `describe_media`, the derived text joined to its message's text as `[audio transcript] "…"`/`[text in image] "…"`; other types and failures are skipped and counted. Glossary rows: attachment, media text.

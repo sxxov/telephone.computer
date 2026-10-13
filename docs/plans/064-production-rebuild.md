@@ -69,7 +69,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-01  | Memory vectors in tenant-db                                  | P2-04, P1-09                      | haiku      | done | 9c21057 |
 | P3-02  | Owner search and memory context                              | P3-01                             | haiku      | done | 3ce499e |
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
-| P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | doing |         |
+| P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | done | d799558 |
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | todo    |         |
 | P3-05b | Memory text search                                           | P3-05                             | haiku      | todo    |         |
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | todo    |         |
@@ -1779,6 +1779,8 @@ Commit: `Attribute memories to speakers and render them as data`
 ### P3-05 Cross-member sharing and memory browsing
 
 Files: `packages/server/common/suggest/context.ts`, `packages/server/api/src/routes/{memories,group-memories}.ts`, `packages/common/contracts/http/memories.ts`.
+
+P3-04 stores speaker and subject refs as per-chat sender digests, so a memory from another member's chat renders with speaker `unknown` unless a label travels with it. Decide how suggestion context labels speakers across members (for example a display label committed with the memory as derived text, or role labels such as "the other person") without linking people across tenants.
 
 Steps:
 
