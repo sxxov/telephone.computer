@@ -62,7 +62,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P2-06  | Batched replyability                                         | P2-05                             | haiku      | done | b471846 |
 | P2-07  | Source edits and deletes                                     | P2-05                             | orch       | done | 38fd254 |
 | P2-08  | History import scheduling                                    | P2-04                             | orch       | done | 3a5b562 |
-| P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | todo    |         |
+| P2-09  | Load test and cost model                                     | P2-05…P2-08                       | orch       | doing |         |
 | P2-10  | Worker container image                                       | P2-02, P1-12                      | orch       | done | 299d7d7 |
 | P2-11  | Media normalization                                          | P2-05, P1-09                      | orch       | done | 743e44c |
 | P2-12 | Usage on failed model calls | P2-05 | haiku | doing | |
@@ -86,7 +86,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
-| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | todo    |         |
+| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | doing |         |
 | M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
