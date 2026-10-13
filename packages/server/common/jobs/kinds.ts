@@ -1,8 +1,8 @@
+import { MAX_HISTORY_JOB_WINDOWS } from "@common/contracts/limits";
 import { ChatKey } from "@common/contracts/primitives";
 import { OpaqueId } from "@common/contracts/source";
 import { type } from "arktype";
 import {
-  HISTORY_JOB_MAX_WINDOWS,
   JOB_EMAIL_MAX_LENGTH,
   JOB_TOKEN_MAX_LENGTH,
   JOB_URL_MAX_LENGTH,
@@ -141,6 +141,20 @@ export const EmbedBackfillPayload = type({
   tenantId: JobToken,
   model: JobToken,
 });
+/** A history job's payload: its run and the window index range it covers (at most 64 windows). */
+export const HistoryPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  historyRunId: JobToken,
+  fromWindow: Count,
+  throughWindow: Count,
+  uploadLockGeneration: Count,
+}).narrow(
+  (payload) =>
+    payload.throughWindow >= payload.fromWindow &&
+    payload.throughWindow - payload.fromWindow < MAX_HISTORY_JOB_WINDOWS,
+);
 
 /** An apply_outbox job's payload: the tenant whose outbox rows it applies. */
 export const ApplyOutboxPayload = type({ "+": "reject", tenantId: JobToken });
@@ -160,19 +174,7 @@ const Payloads = {
   }),
   embed_backfill: EmbedBackfillPayload,
   window: WindowPayload,
-  history: type({
-    "+": "reject",
-    tenantId: JobToken,
-    chatKey: ChatKey,
-    historyRunId: JobToken,
-    fromWindow: Count,
-    throughWindow: Count,
-    uploadLockGeneration: Count,
-  }).narrow(
-    (payload) =>
-      payload.throughWindow >= payload.fromWindow &&
-      payload.throughWindow - payload.fromWindow < HISTORY_JOB_MAX_WINDOWS,
-  ),
+  history: HistoryPayload,
   source_change: type({
     "+": "reject",
     tenantId: JobToken,

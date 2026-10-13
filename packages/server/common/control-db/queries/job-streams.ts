@@ -1,6 +1,7 @@
 import { digest } from "@server/common/platform/digest";
 import { sql, type RawBuilder } from "kysely";
 import type { ControlDb } from "../client";
+import { kindRank, runActive, type AssignmentOrder } from "./assignment-sql";
 
 const WORKER_KINDS = [
   "window",
@@ -60,20 +61,30 @@ export function mayStream(
 
 /**
  * A queued job's place among queued worker jobs without a machine, in the
- * machine manager's assignment order (priority, then age); 1 is next.
+ * machine manager's assignment order (kind, priority, then age); 1 is next.
+ * History jobs of runs that are not active are not ahead of anyone. Among
+ * history jobs the count is by age, an upper bound: the per-tenant
+ * round-robin can move a job up.
  */
-export function queuePosition(job: string): RawBuilder<number> {
+export function queuePosition(
+  job: string,
+  order: r<AssignmentOrder>,
+): RawBuilder<number> {
   const row = sql.ref(job);
+  const ahead = kindRank("ahead", order);
+  const own = kindRank(job, order);
   return sql<number>`(SELECT COUNT(*) + 1 FROM jobs AS ahead
     WHERE ahead.state = 'queued' AND ahead.kind IN (${workerKinds})
-      AND (ahead.priority < ${row}.priority OR (ahead.priority = ${row}.priority
+      AND ${runActive("ahead")}
+      AND (${ahead} < ${own} OR (${ahead} = ${own}
+        AND (ahead.priority < ${row}.priority OR (ahead.priority = ${row}.priority
         AND (ahead.created_at < ${row}.created_at
-          OR (ahead.created_at = ${row}.created_at AND ahead.id < ${row}.id))))
+          OR (ahead.created_at = ${row}.created_at AND ahead.id < ${row}.id))))))
       AND NOT EXISTS (SELECT 1 FROM worker_machines AS held
         WHERE held.job_id = ahead.id AND held.state IN ('assigned', 'running')))`;
 }
 
-function routeStatement(input: r<RouteInput>) {
+function routeStatement(input: r<RouteInput>, order: r<AssignmentOrder>) {
   return sql<
     Record<string, unknown>
   >`SELECT ticket.device_id, ticket.machine_id AS ticket_machine,
@@ -82,7 +93,7 @@ function routeStatement(input: r<RouteInput>) {
         AND devices.revoked_at IS NULL) AS device_valid,
       ${mayStream("job", sql.ref("ticket.device_id"), input.now)} AS authorized,
       machine.machine_id, machine.state AS machine_state,
-      CASE WHEN machine.machine_id IS NULL THEN ${queuePosition("job")} END AS position
+      CASE WHEN machine.machine_id IS NULL THEN ${queuePosition("job", order)} END AS position
     FROM stream_tickets AS ticket
     JOIN jobs AS job ON job.id = ticket.job_id
     LEFT JOIN worker_machines AS machine ON machine.job_id = job.id
@@ -131,14 +142,17 @@ function placement(
   };
 }
 
-export function createJobStreamQueries(control: ControlDb) {
+export function createJobStreamQueries(
+  control: ControlDb,
+  order: r<AssignmentOrder>,
+) {
   return {
     /**
      * Reads where an unspent ticket's stream goes: one read, no write. The
      * worker spends the ticket when it takes the device.
      */
     async route(input: r<RouteInput>): Promise<StreamPlacement> {
-      const result = await control.run(routeStatement(input));
+      const result = await control.run(routeStatement(input, order));
       return placement(result.rows[0]);
     },
   };

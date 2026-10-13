@@ -12,6 +12,7 @@ import { completeHandler } from "./complete";
 import { failHandler } from "./fail";
 import { heartbeatHandler } from "./heartbeat";
 import { redeemStreamTicketHandler } from "./redeem-stream-ticket";
+import { yieldHandler } from "./yield";
 
 export type { InternalJobDeps } from "./common";
 
@@ -24,10 +25,11 @@ export function createInternalJobRoutes(
   routes.use("/:jobId/*", workerCapability(deps));
   routes.post("/:jobId/claim", claimHandler(deps));
   routes.post("/:jobId/heartbeat", heartbeatHandler(deps));
-  routes.post("/:jobId/checkpoint", checkpointHandler(deps));
+  routes.post("/:jobId/checkpoint", checkpointHandler(deps, control));
   routes.post("/:jobId/commit", commitHandler(deps, control));
   routes.post("/:jobId/complete", completeHandler(deps));
   routes.post("/:jobId/fail", failHandler(deps));
+  routes.post("/:jobId/yield", yieldHandler(deps));
   routes.post("/:jobId/redeem-stream-ticket", redeemStreamTicketHandler(deps));
   return routes;
 }

@@ -9,16 +9,20 @@ import {
   API_RETRY_ATTEMPTS,
   API_RETRY_BASE_MS,
   API_RETRY_MAX_MS,
+  HISTORY_JOB_TIME_BUDGET_MS,
 } from "./limits";
 import type { StepFactory } from "./pipeline";
 import { clearScratch } from "./scratch";
 
 /**
- * One process runs one job with `steps` and exits: 0 done, 1 failed, 2 lease
- * lost. Every exit path empties SCRATCH_DIR first (C103); nothing is written
- * outside it.
+ * One process runs one job with `steps` and exits: 0 done (or a history job
+ * requeued from its checkpoint), 1 failed, 2 lease lost. Every exit path
+ * empties SCRATCH_DIR first (C103); nothing is written outside it.
  */
-export async function runWorkerProcess(steps: StepFactory): Promise<never> {
+export async function runWorkerProcess(
+  steps: StepFactory,
+  historyTimeBudgetMs: number = HISTORY_JOB_TIME_BUDGET_MS,
+): Promise<never> {
   const logger = createLogger({ service: "ingest-worker" });
   const stop = new AbortController();
   process.once("SIGTERM", () => stop.abort(new AppError("worker_stopped", {})));
@@ -43,6 +47,7 @@ export async function runWorkerProcess(steps: StepFactory): Promise<never> {
       logger,
       stopped: stop.signal,
       steps,
+      historyTimeBudgetMs,
     });
   } catch (error) {
     logger.error("worker.failed", errorFields(error));

@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { historyRunIn, requeuedState } from "./assignment-sql";
 import { liveLease, runLeaseBatch } from "./jobs-lease";
 import type {
   CheckpointInput,
@@ -7,6 +8,7 @@ import type {
   FailInput,
   HeartbeatInput,
   Job,
+  LeaseRef,
   LeaseResult,
   ReleaseInput,
 } from "./jobs-types";
@@ -22,11 +24,13 @@ export async function heartbeatJob(
       updated_at: input.now,
     })
     .where(liveLease(input))
+    // A history job yields when a live window of its chat waits, or its run was paused or cancelled.
     .returning(
-      sql<number>`CASE WHEN kind = 'history'
-    AND EXISTS (SELECT 1 FROM jobs AS waiting WHERE waiting.state = 'queued'
-      AND waiting.kind = 'window' AND waiting.tenant_id = jobs.tenant_id
-      AND waiting.chat_key = jobs.chat_key) THEN 1 ELSE 0 END`.as(
+      sql<number>`CASE WHEN kind = 'history' AND (
+      EXISTS (SELECT 1 FROM jobs AS waiting WHERE waiting.state = 'queued'
+        AND waiting.kind = 'window' AND waiting.tenant_id = jobs.tenant_id
+        AND waiting.chat_key = jobs.chat_key)
+      OR ${historyRunIn("jobs", ["paused", "cancelled"])}) THEN 1 ELSE 0 END`.as(
         "should_yield",
       ),
     );
@@ -79,7 +83,7 @@ export async function failJob(
     .set({
       state: sql<
         Job["state"]
-      >`CASE WHEN ${final} THEN 'failed_final' ELSE 'queued' END`,
+      >`CASE WHEN ${final} THEN 'failed_final' ELSE ${requeuedState("jobs")} END`,
       error_code: input.errorCode,
       run_after: input.runAfter,
       lease_owner: null,
@@ -107,6 +111,32 @@ export async function releaseJob(
       updated_at: input.now,
     })
     .where(liveLease(input));
+  const result = await runLeaseBatch(control, input, [], update);
+  return { kind: result.kind };
+}
+
+/**
+ * A history job that stopped after a checkpoint goes back to the queue to
+ * resume from it (or is cancelled with its run). The claim's attempt stays
+ * counted, so each lease keeps its own usage rows, and the failure budget
+ * grows by one: a yield is not a failure.
+ */
+export async function yieldJob(
+  control: ControlDb,
+  input: r<LeaseRef>,
+): Promise<LeaseResult> {
+  const update = control.db
+    .updateTable("jobs")
+    .set({
+      state: sql<Job["state"]>`${requeuedState("jobs")}`,
+      max_attempts: sql<number>`max_attempts + 1`,
+      run_after: input.now,
+      lease_owner: null,
+      lease_expires_at: null,
+      updated_at: input.now,
+    })
+    .where(liveLease(input))
+    .where("kind", "=", "history");
   const result = await runLeaseBatch(control, input, [], update);
   return { kind: result.kind };
 }

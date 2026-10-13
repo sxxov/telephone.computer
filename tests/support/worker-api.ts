@@ -154,6 +154,7 @@ function machinePool(
       deviceConnectTimeoutMs: options.deviceConnectTimeoutMs,
       streamTicketTtlMs: 30_000,
       streamTicketPurgeBatch: 100,
+      maxRunningHistoryJobsPerTenant: 2,
     },
   };
 }

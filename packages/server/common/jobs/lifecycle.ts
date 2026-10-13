@@ -271,6 +271,16 @@ class DurableJobLifecycle {
     return result;
   }
 
+  /** Requeues a history job from its checkpoint (or cancels it with its run); see `yieldJob`. */
+  async yield(input: r<LeaseInput>, signal: AbortSignal) {
+    const parsed = LeaseInput.assert(input);
+    const result = await this.#write("yield", signal, () =>
+      this.#queries.yield({ ...parsed, now: this.#clock.now() }),
+    );
+    this.#logLease("yield", parsed.jobId, result.kind);
+    return result;
+  }
+
   /** The job while this lease still holds it, or null: one read, no write. */
   async lease(input: r<LeaseInput>, signal: AbortSignal) {
     const parsed = LeaseInput.assert(input);

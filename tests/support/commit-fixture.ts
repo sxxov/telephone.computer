@@ -1,6 +1,7 @@
 import { EMBED_TASK, EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { CommitJob } from "@common/contracts/http/internal/commit";
 import { applyCommit, type CommitDeps } from "@server/api/commit/apply";
+import { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createJobLifecycle } from "@server/common/jobs/lifecycle";
@@ -11,6 +12,7 @@ import { sql } from "kysely";
 import { createManualClock } from "./clock";
 import { makeControlDb, seedControlDb } from "./control-db-fixture";
 import { createSeededJobRandom, makeJobRegistry } from "./job-fixture";
+import { TEST_ORDER } from "./machine-manager-fixture";
 import { makeTenantDb } from "./tenant-db-fixture";
 
 export const TENANT = "tenant-1";
@@ -51,6 +53,41 @@ const TENANT_TABLES = [
   "outbox",
   "commit_guard",
 ] as const;
+
+/** A history run of `windows` for the fixture's chat, stored as the start route stores it. */
+async function seedHistoryRun(
+  control: ControlDb,
+  runId: string,
+  windows: readonly r<ReturnType<typeof windowOf>>[],
+) {
+  await control.batch([
+    control.db.insertInto("history_runs").values({
+      id: runId,
+      tenant_id: TENANT,
+      chat_key: CHAT,
+      state: "active",
+      windows_total: windows.length,
+      windows_committed: 0,
+      created_at: 0,
+      updated_at: 0,
+      plan_digest: digest("plan", runId),
+      discovered_messages: 0,
+      fetched_messages: 0,
+      processed_messages: 0,
+      unavailable_messages: 0,
+    }),
+    control.db.insertInto("history_run_windows").values(
+      windows.map((window, index) => ({
+        history_run_id: runId,
+        window_index: index,
+        from_seq: window.fromSeq,
+        through_seq: window.throughSeq,
+        message_count: window.messageCount,
+        digest: window.digest,
+      })),
+    ),
+  ]);
+}
 
 async function seedChat(control: ControlDb) {
   await control.withWriteRetry(
@@ -169,6 +206,7 @@ export async function makeCommitFixture() {
       logger: control.logger,
       applyOutboxPriority: 0,
       embedding: { model: EMBED_TASK.model, dims: EMBEDDING_DIMS },
+      history: createHistoryStatusQueries(control.control, TEST_ORDER),
     };
     const signal = new AbortController().signal;
     const claim = claimer(control.control, tenant, jobs, clock);
@@ -201,6 +239,10 @@ export async function makeCommitFixture() {
           body,
           signal,
         ),
+      historyRun: (
+        runId: string,
+        windows: readonly r<ReturnType<typeof windowOf>>[],
+      ) => seedHistoryRun(control.control, runId, windows),
       tenantRows: () => tenantRows(tenant),
       job: (jobId: string) =>
         control.control.db

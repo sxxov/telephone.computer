@@ -43,6 +43,8 @@ function stateOf(
       fenceGeneration: 1,
     },
     context: undefined as never,
+    ref: window,
+    usage: [],
     window: undefined,
     results: produced,
     committed: false,

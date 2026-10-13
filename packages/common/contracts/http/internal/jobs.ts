@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { MAX_HISTORY_JOB_WINDOWS } from "../../limits";
 import { ChatKey } from "../../primitives";
 import { HexSha256 } from "../../upload";
 import { JobId, StreamTicket } from "../stream";
@@ -28,6 +29,30 @@ export const WindowDescriptor = type({
 }).narrow((window) => window.throughSeq >= window.fromSeq);
 export type WindowDescriptor = typeof WindowDescriptor.infer;
 
+/**
+ * A history job's checkpoint (target §3): its window count, how many it
+ * committed, the messages they held, and the index of its last finished window.
+ */
+export const HistoryProgress = type({
+  "+": "reject",
+  windowsTotal: Count,
+  windowsCommitted: Count,
+  messagesProcessed: Count,
+  lastWindowRef: Token,
+});
+export type HistoryProgress = typeof HistoryProgress.infer;
+
+/** One window of a history job, by its index in the run; the device streams it when the worker asks. */
+export const HistoryWindowRef = type({
+  "+": "reject",
+  index: Count,
+  fromSeq: Count,
+  throughSeq: Count,
+  messageCount: Count,
+  digest: HexSha256,
+}).narrow((window) => window.throughSeq >= window.fromSeq);
+export type HistoryWindowRef = typeof HistoryWindowRef.infer;
+
 export const ClaimJob = type({ "+": "reject" });
 export const ClaimJobResult = type({
   "+": "reject",
@@ -43,6 +68,16 @@ export const ClaimJobResult = type({
   leaseMs: Positive,
   deviceConnectTimeoutMs: Positive,
   "window?": WindowDescriptor,
+  /** A history job's run, its windows in order and, on a retry, the checkpoint to resume after. */
+  "history?": {
+    "+": "reject",
+    runId: Token,
+    chatKey: ChatKey,
+    windows: HistoryWindowRef.array()
+      .atLeastLength(1)
+      .atMostLength(MAX_HISTORY_JOB_WINDOWS),
+    "progress?": HistoryProgress,
+  },
   /** A fencing job's write fence for its chat, bumped by this claim; its commit carries it back. */
   "fenceGeneration?": Positive,
 })
@@ -65,15 +100,21 @@ export const JobProgress = type({
   "committedCount?": Count,
   "lastId?": Token,
   "lastRef?": Token,
-}).or({
-  "+": "reject",
-  windowsTotal: Count,
-  windowsCommitted: Count,
-  messagesProcessed: Count,
-  lastWindowRef: Token,
+}).or(HistoryProgress);
+
+/** A history job's checkpoint may record that the device could not supply the window it names. */
+export const CheckpointJob = type({
+  ...Lease,
+  progress: JobProgress,
+  "unavailableWindow?": Count,
 });
 
-export const CheckpointJob = type({ ...Lease, progress: JobProgress });
+/**
+ * `POST /internal/v2/jobs/{id}/yield`: a history job that stopped after a
+ * checkpoint (a live window waits, its run was paused or cancelled, or its
+ * time budget ran out) goes back to the queue to resume from it.
+ */
+export const YieldJob = type(Lease);
 
 export const CompleteJob = type({
   ...Lease,

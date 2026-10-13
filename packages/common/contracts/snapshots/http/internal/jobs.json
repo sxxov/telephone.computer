@@ -72,6 +72,11 @@
             "additionalProperties": false
           }
         ]
+      },
+      "unavailableWindow": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
       }
     },
     "required": [
@@ -158,6 +163,108 @@
             "type": "integer",
             "maximum": 9007199254740991,
             "exclusiveMinimum": 0
+          },
+          "history": {
+            "type": "object",
+            "properties": {
+              "chatKey": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              "runId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "windows": {
+                "type": "array",
+                "maxItems": 64,
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "digest": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "minLength": 64,
+                      "maxLength": 64
+                    },
+                    "fromSeq": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    },
+                    "index": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    },
+                    "messageCount": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    },
+                    "throughSeq": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "digest",
+                    "fromSeq",
+                    "index",
+                    "messageCount",
+                    "throughSeq"
+                  ],
+                  "additionalProperties": false,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "progress": {
+                "type": "object",
+                "properties": {
+                  "lastWindowRef": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:/-]+$",
+                    "maxLength": 128,
+                    "minLength": 1
+                  },
+                  "messagesProcessed": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  },
+                  "windowsCommitted": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  },
+                  "windowsTotal": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "lastWindowRef",
+                  "messagesProcessed",
+                  "windowsCommitted",
+                  "windowsTotal"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "chatKey",
+              "runId",
+              "windows"
+            ],
+            "additionalProperties": false
           },
           "window": {
             "type": "object",
@@ -360,6 +467,83 @@
         ],
         "additionalProperties": false
       }
+    ]
+  },
+  "HistoryProgress": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "lastWindowRef": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "messagesProcessed": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "windowsCommitted": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "windowsTotal": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "lastWindowRef",
+      "messagesProcessed",
+      "windowsCommitted",
+      "windowsTotal"
+    ],
+    "additionalProperties": false
+  },
+  "HistoryWindowRef": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      },
+      "fromSeq": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "index": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "messageCount": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "throughSeq": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "digest",
+      "fromSeq",
+      "index",
+      "messageCount",
+      "throughSeq"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
     ]
   },
   "InternalJobParams": {
@@ -630,5 +814,20 @@
       "suggest",
       "window"
     ]
+  },
+  "YieldJob": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "leaseGeneration"
+    ],
+    "additionalProperties": false
   }
 }

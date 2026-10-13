@@ -20,7 +20,7 @@ export type WindowEnqueueResult =
   | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" };
 
 /** The generation of the chat's upload lock while this device holds it. */
-function heldGeneration(
+export function heldGeneration(
   tenantId: string,
   chatKey: string,
   deviceId: string,
@@ -36,7 +36,7 @@ function heldGeneration(
  * and has assigned the chat to (directly or by Select All), the one with the
  * oldest assignment.
  */
-function fundingGroup(tenantId: string, chatKey: string) {
+export function fundingGroup(tenantId: string, chatKey: string) {
   return sql<string | null>`(SELECT assignment.group_id
     FROM group_assignments AS assignment
     JOIN groups ON groups.id = assignment.group_id AND groups.status = 'active'

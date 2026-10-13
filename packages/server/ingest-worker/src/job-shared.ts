@@ -1,0 +1,126 @@
+import type { JobErrorCode } from "@common/contracts/http/internal/jobs";
+import type {
+  WorkerErrorCode,
+  WorkerFrame,
+} from "@common/contracts/ws/job-stream";
+import { errorFields } from "@server/common/platform/errors";
+import type { createLogger } from "@server/common/platform/logger";
+import type { ApiClient } from "./adapters/api-client";
+import type { WorkerEnv } from "./env";
+import type { ClaimedJob, StepFactory } from "./pipeline";
+import type { JobSession } from "./session";
+import type { JobStream } from "./stream";
+
+/** How a claimed job ended: done, failed, lease lost, or (history) requeued from its checkpoint. */
+export type Outcome =
+  | {
+      kind: "done";
+      summary: { processedCount: number };
+      /** Whether a commit already ended the job; otherwise the worker completes it. */
+      committed: boolean;
+    }
+  | {
+      kind: "failed";
+      code: JobErrorCode;
+      retryable: boolean;
+      /** The error frame the device gets, when it caused or can see the failure. */
+      frame?: WorkerErrorCode;
+    }
+  | { kind: "lost" }
+  | { kind: "yielded" };
+export type JobOptions = {
+  env: Pick<WorkerEnv, "JOB_ID" | "HOST" | "PORT">;
+  api: ApiClient;
+  logger: ReturnType<typeof createLogger>;
+  /** Aborted when the platform stops the worker (SIGTERM). */
+  stopped: AbortSignal;
+  /** One window's pipeline; `main.ts` passes the production steps. */
+  steps: StepFactory;
+  /** A history job stops after the window that reaches this much run time. */
+  historyTimeBudgetMs: number;
+};
+export type Settle = (outcome: r<Outcome>) => void;
+export type Handlers = {
+  onConnect?: (deviceId: string) => void;
+  onMessage?: (message: string | r<Uint8Array>) => void;
+  onDisconnect?: () => void;
+};
+
+export function failure(
+  code: JobErrorCode,
+  retryable: boolean,
+  frame?: WorkerErrorCode,
+): Outcome {
+  return { kind: "failed", code, retryable, ...(frame ? { frame } : {}) };
+}
+
+/**
+ * Routes the device's socket events into the session. `request` sends a
+ * frame now, or right after `ready` once the device connects.
+ */
+export function wireDevice(
+  handlers: wr<Handlers>,
+  session: JobSession,
+  stream: JobStream,
+  jobId: string,
+  logger: r<ReturnType<typeof createLogger>>,
+  settle: Settle,
+) {
+  const device: { connected: boolean; pending: r<WorkerFrame> | undefined } = {
+    connected: false,
+    pending: undefined,
+  };
+  handlers.onMessage = (message) => {
+    try {
+      session.receive(message);
+    } catch (error) {
+      // Admission threw on a frame it should only accept or reject: fail the job, keep the cause.
+      logger.error("worker.frame_failed", errorFields(error));
+      settle(failure("worker_error", true, "worker_error"));
+    }
+  };
+  // A device that leaves before the job ends may stream again on a retry.
+  handlers.onDisconnect = () => settle(failure("device_disconnected", true));
+  handlers.onConnect = (deviceId) => {
+    device.connected = true;
+    logger.info("worker.device_connected", { jobId, deviceId });
+    stream.send({ kind: "ready" });
+    if (device.pending !== undefined) stream.send(device.pending);
+    device.pending = undefined;
+  };
+  return {
+    get connected() {
+      return device.connected;
+    },
+    request(frame: r<WorkerFrame>): void {
+      if (device.connected) stream.send(frame);
+      else device.pending = frame;
+    },
+  };
+}
+
+/**
+ * Ends the job when no device connects in time, or when the platform stops
+ * the worker. A history job's absent device is retryable: the run keeps its
+ * checkpoint and the device streams the job again when it is back.
+ */
+export function watchJob(
+  options: r<JobOptions>,
+  job: r<ClaimedJob>,
+  device: r<{ connected: boolean }>,
+  settle: Settle,
+): void {
+  AbortSignal.timeout(job.deviceConnectTimeoutMs).addEventListener(
+    "abort",
+    () => {
+      if (!device.connected)
+        settle(failure("device_absent", job.job.kind === "history"));
+    },
+    { once: true },
+  );
+  options.stopped.addEventListener(
+    "abort",
+    () => settle(failure("worker_stopped", true, "worker_error")),
+    { once: true },
+  );
+}

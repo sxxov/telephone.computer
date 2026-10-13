@@ -5831,6 +5831,18 @@
           "kind"
         ],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "window_unavailable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
       }
     ]
   },
@@ -7531,6 +7543,49 @@
           "count",
           "kind",
           "step"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          },
+          "fromSeq": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "kind": {
+            "const": "next_window"
+          },
+          "messageCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "throughSeq": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "windowIndex": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "digest",
+          "fromSeq",
+          "kind",
+          "messageCount",
+          "throughSeq",
+          "windowIndex"
         ],
         "additionalProperties": false
       },

@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import type { AssignmentOrder } from "./assignment-sql";
 import {
   isFencingKind,
   mayStream,
@@ -39,7 +40,7 @@ type RedeemInput = {
 type RedeemResult =
   { kind: "redeemed"; deviceId: string } | { kind: "invalid_ticket" };
 
-function issueStatements(input: r<IssueInput>) {
+function issueStatements(input: r<IssueInput>, order: r<AssignmentOrder>) {
   const device = sql`${input.deviceId}`;
   const purge = sql`DELETE FROM stream_tickets WHERE ticket_digest IN (
     SELECT ticket_digest FROM stream_tickets WHERE expires_at <= ${input.now}
@@ -69,7 +70,7 @@ function issueStatements(input: r<IssueInput>) {
     device_valid: number;
   }>`SELECT job.state AS job_state, job.kind AS job_kind,
       ${mayStream("job", device, input.now)} AS authorized,
-      CASE WHEN job.id IS NOT NULL THEN ${queuePosition("job")} END AS position,
+      CASE WHEN job.id IS NOT NULL THEN ${queuePosition("job", order)} END AS position,
       EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
         AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid
     FROM (SELECT 1) AS one
@@ -96,7 +97,10 @@ function refusal(
   return { kind: "queued", position: Number(scope.position) };
 }
 
-export function createStreamTicketQueries(control: ControlDb) {
+export function createStreamTicketQueries(
+  control: ControlDb,
+  order: r<AssignmentOrder>,
+) {
   return {
     /**
      * Issues a ticket bound to (job, device, machine) to a device that may
@@ -106,7 +110,9 @@ export function createStreamTicketQueries(control: ControlDb) {
       if (!Number.isSafeInteger(input.ttlMs) || input.ttlMs < 1)
         throw new RangeError("Stream ticket TTL must be a positive integer");
       return control.withWriteRetry(async () => {
-        const [, inserted, scope] = await control.batch(issueStatements(input));
+        const [, inserted, scope] = await control.batch(
+          issueStatements(input, order),
+        );
         const row = inserted?.rows[0];
         if (row === undefined) return refusal(scope?.rows[0]);
         if (typeof row.machine_id !== "string")

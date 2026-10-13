@@ -191,6 +191,20 @@ export interface ControlSchema {
     windows_committed: number;
     created_at: number;
     updated_at: number;
+    plan_digest: string;
+    discovered_messages: number;
+    fetched_messages: number;
+    processed_messages: number;
+    unavailable_messages: number;
+  };
+  history_run_windows: {
+    history_run_id: string;
+    window_index: number;
+    from_seq: number;
+    through_seq: number;
+    message_count: number;
+    digest: string;
+    state: Generated<"pending" | "committed" | "unavailable">;
   };
   replyable_targets: {
     target_key: string;

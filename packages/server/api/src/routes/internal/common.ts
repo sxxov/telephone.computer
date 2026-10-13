@@ -2,6 +2,7 @@ import {
   InternalJobParams,
   type InternalJobRefusal,
 } from "@common/contracts/http/internal/jobs";
+import type { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import type { createStreamTicketQueries } from "@server/common/control-db/queries/stream-tickets";
 import type { createCapability } from "@server/common/jobs/capability";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
@@ -30,6 +31,7 @@ export type InternalJobDeps = {
     | "fail"
     | "lease"
     | "prepare"
+    | "yield"
   >;
   /** Owner tenant DBs: claims bump fences there, commits write results there. */
   pool: TenantPool;
@@ -37,6 +39,8 @@ export type InternalJobDeps = {
   /** The embedding model and width commits must carry vectors for. */
   embedding: { model: string; dims: number };
   tickets: ReturnType<typeof createStreamTicketQueries>;
+  /** History runs' windows: a history job's claim names them, its commits and checkpoints mark them. */
+  history: ReturnType<typeof createHistoryStatusQueries>;
   capability: ReturnType<typeof createCapability>;
   clock: Clock;
   logger: ReturnType<typeof createLogger>;

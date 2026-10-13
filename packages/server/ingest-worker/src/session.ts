@@ -4,7 +4,7 @@ import {
   MAX_CONTEXT_RESULT_BYTES,
 } from "@common/contracts/limits";
 import type { WindowDescriptor } from "@common/contracts/http/internal/jobs";
-import type { WorkerFrame } from "@common/contracts/ws/job-stream";
+import type { DeviceFrame, WorkerFrame } from "@common/contracts/ws/job-stream";
 import type { createLogger } from "@server/common/platform/logger";
 import { createContextCalls } from "./context-calls";
 import { CONTEXT_CALLS_PER_JOB } from "./limits";
@@ -15,27 +15,41 @@ import {
   type Rejection,
 } from "./validate-window";
 
-type Admitted = { kind: "admitted"; window: AdmittedWindow } | Rejection;
+/** A window's admission: the whole window, a rejection, or (history only) the device no longer has it. */
+export type Admitted =
+  | { kind: "admitted"; window: AdmittedWindow }
+  | Rejection
+  | { kind: "unavailable" };
+type Expected = {
+  admission: ReturnType<typeof createWindowAdmission>;
+  result: ReturnType<typeof Promise.withResolvers<Admitted>>;
+  allowUnavailable: boolean;
+};
+
+const invalidFrame: Rejection = { kind: "rejected", code: "invalid_frame" };
 
 /**
- * One window job's device conversation: frames go through admission, acks
- * and context results come back, and the admitted window (or the first
- * rejection) resolves `admitted` for the pipeline.
+ * One job's device conversation. The job expects one window at a time (a
+ * window job one, a history job each of its windows in turn): its frames go
+ * through that window's admission, acks and context results come back, and
+ * the admitted window (or the first rejection) resolves the expectation.
+ * Context calls share one budget across the job's windows.
  */
-class WindowSession {
+class JobSession {
   readonly context;
-  readonly #admission;
-  readonly #admitted = Promise.withResolvers<Admitted>();
+  readonly #bufferBytes: number;
   readonly #send: (frame: r<WorkerFrame>) => void;
   readonly #logger: r<ReturnType<typeof createLogger>>;
+  #expected: Expected | undefined;
+  /** A bad frame that arrived when no window was expected; the next expectation fails with it. */
+  #stray: Rejection | undefined;
 
   constructor(
-    window: r<WindowDescriptor>,
     bufferBytes: number,
     send: (frame: r<WorkerFrame>) => void,
     logger: r<ReturnType<typeof createLogger>>,
   ) {
-    this.#admission = createWindowAdmission(window, bufferBytes);
+    this.#bufferBytes = bufferBytes;
     this.#send = send;
     this.#logger = logger;
     this.context = createContextCalls(send, {
@@ -46,65 +60,107 @@ class WindowSession {
     });
   }
 
-  get admitted(): Promise<Admitted> {
-    return this.#admitted.promise;
+  /** Starts admitting `window`; the previous window's buffer is dropped. */
+  expect(
+    window: r<WindowDescriptor>,
+    allowUnavailable: boolean,
+  ): Promise<Admitted> {
+    this.#expected?.admission.clear();
+    const result = Promise.withResolvers<Admitted>();
+    this.#expected = {
+      admission: createWindowAdmission(window, this.#bufferBytes),
+      result,
+      allowUnavailable,
+    };
+    if (this.#stray !== undefined) result.resolve(this.#stray);
+    return result.promise;
+  }
+
+  #settle(result: r<Admitted>): void {
+    const expected = this.#expected;
+    if (expected === undefined) {
+      if (result.kind === "rejected") this.#stray ??= result;
+      return;
+    }
+    if (result.kind !== "admitted") expected.admission.clear();
+    expected.result.resolve(result);
   }
 
   receive(message: string | r<Uint8Array>): void {
     const decoded = decodeDeviceFrame(message);
     if (decoded.kind === "rejected") {
-      this.#admitted.resolve(decoded);
+      this.#settle(decoded);
       return;
     }
-    const { frame } = decoded;
+    const expected = this.#expected;
+    if (expected === undefined && decoded.frame.kind !== "context_result") {
+      this.#settle(invalidFrame);
+      return;
+    }
+    this.#frame(expected, decoded.frame, decoded.bytes);
+  }
+
+  #frame(
+    expected: r<Expected> | undefined,
+    frame: r<DeviceFrame>,
+    bytes: number,
+  ): void {
     switch (frame.kind) {
-      case "window_begin": {
-        const result = this.#admission.begin(frame);
-        if (result.kind === "rejected") this.#admitted.resolve(result);
-        return;
-      }
-      case "events": {
-        const result = this.#admission.events(
-          frame.sourceMessageEvents,
-          decoded.bytes,
-        );
-        if (result.kind === "rejected") this.#admitted.resolve(result);
-        else this.#send({ kind: "ack", throughSeq: result.throughSeq });
-        return;
-      }
-      case "window_end": {
-        const result = this.#admission.end();
-        if (result.kind === "admitted")
-          this.#logger.info("worker.window_admitted", {
-            count: result.window.events.length,
-            bytes: result.window.bytes,
-          });
-        this.#admitted.resolve(result);
-        return;
-      }
       case "context_result":
         if (!this.context.resolve(frame.callId, frame.result))
           this.#logger.warn("worker.context_result_unmatched", {});
         return;
       case "draft":
-        // Drafts belong to refine jobs (P3-07); a window job never takes one.
-        this.#admitted.resolve({ kind: "rejected", code: "invalid_frame" });
+        // Drafts belong to refine jobs (P3-07); window and history jobs never take one.
+        this.#settle(invalidFrame);
+        return;
+      case "window_begin": {
+        const result = expected!.admission.begin(frame);
+        if (result.kind === "rejected") this.#settle(result);
+        return;
+      }
+      case "events": {
+        const result = expected!.admission.events(
+          frame.sourceMessageEvents,
+          bytes,
+        );
+        if (result.kind === "rejected") this.#settle(result);
+        else this.#send({ kind: "ack", throughSeq: result.throughSeq });
+        return;
+      }
+      case "window_end":
+        this.#end(expected!);
+        return;
+      case "window_unavailable":
+        this.#settle(
+          expected!.allowUnavailable ? { kind: "unavailable" } : invalidFrame,
+        );
         return;
     }
+  }
+
+  #end(expected: r<Expected>): void {
+    const result = expected.admission.end();
+    if (result.kind === "admitted")
+      this.#logger.info("worker.window_admitted", {
+        count: result.window.events.length,
+        bytes: result.window.bytes,
+      });
+    this.#settle(result);
   }
 
   /** Drops every buffered event and ends waiting context calls. */
   clear(): void {
     this.context.close();
-    this.#admission.clear();
+    this.#expected?.admission.clear();
   }
 }
 
-export function createWindowSession(
-  window: r<WindowDescriptor>,
+export function createJobSession(
   bufferBytes: number,
   send: (frame: r<WorkerFrame>) => void,
   logger: r<ReturnType<typeof createLogger>>,
 ) {
-  return new WindowSession(window, bufferBytes, send, logger);
+  return new JobSession(bufferBytes, send, logger);
 }
+export type { JobSession };

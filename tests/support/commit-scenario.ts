@@ -102,7 +102,7 @@ async function enqueueWindows(
 }
 
 /** The private origin every worker calls, routed to a live replica as the Fly proxy would. */
-function startProxy(ports: () => readonly number[]) {
+export function startProxy(ports: () => readonly number[]) {
   let turn = 0;
   return Bun.serve({
     hostname: "127.0.0.1",
@@ -147,7 +147,9 @@ function startReports() {
   return { url: `http://127.0.0.1:${server.port}/`, kills, server };
 }
 
-function killPlans(input: r<CommitScenarioInput>): ReplicaPlan[] {
+export function killPlans(
+  input: r<Pick<CommitScenarioInput, "windows" | "apiKills" | "seed">>,
+): ReplicaPlan[] {
   const random = createSeededJobRandom(input.seed);
   // Each incarnation dies after a seeded number of its own commits, spread over the run.
   const spacing = Math.max(
@@ -171,7 +173,7 @@ async function succeeded(control: ControlDb): Promise<number> {
   return Number(row.count);
 }
 
-function killWorkers(machinesRoot: string): void {
+export function killWorkers(machinesRoot: string): void {
   const path = join(machinesRoot, "registry", "registry.sqlite");
   if (!existsSync(path)) return;
   const registry = new Database(path, { readonly: true });
@@ -252,7 +254,7 @@ async function collect(
  * batches) and of workers (before, during and after their commit), and a fake
  * model that answers differently on every call. Returns what was committed.
  */
-async function openTenantPool(tenantRoot: string) {
+export async function openTenantPool(tenantRoot: string) {
   mkdirSync(tenantRoot);
   return createTenantPool(
     await createFileTenantDbProvider(tenantRoot),
@@ -270,7 +272,7 @@ async function openTenantPool(tenantRoot: string) {
 }
 
 /** The jobs not done yet, with their machines: what a stalled run is waiting on. */
-async function pendingJobs(control: ControlDb) {
+export async function pendingJobs(control: ControlDb) {
   return JSON.stringify(
     await control.db
       .selectFrom("jobs")

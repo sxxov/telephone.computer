@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { requeuedState } from "./assignment-sql";
 import type { Job, JobStatistics, ReapInput, ReapResult } from "./jobs-types";
 
 export async function reapJobs(
@@ -25,7 +26,7 @@ export async function reapJobs(
     .set({
       state: sql<
         Job["state"]
-      >`CASE WHEN attempt >= max_attempts THEN 'failed_final' ELSE 'queued' END`,
+      >`CASE WHEN attempt >= max_attempts THEN 'failed_final' ELSE ${requeuedState("jobs")} END`,
       error_code: "lease_expired",
       lease_owner: null,
       lease_expires_at: null,

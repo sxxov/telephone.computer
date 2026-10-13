@@ -192,6 +192,7 @@ test("options are cached only under the group's current epoch, with their depend
 test("a history job checkpoints per window and keeps one usage row per attempt and task", async () => {
   const fixture = await makeCommitFixture();
   try {
+    await fixture.historyRun("run-1", [first, second]);
     const enqueued = await fixture.jobs.enqueue(
       {
         kind: "history",
@@ -214,7 +215,7 @@ test("a history job checkpoints per window and keeps one usage row per attempt a
       windowsTotal: 2,
       windowsCommitted: 1,
       messagesProcessed: 4,
-      lastWindowRef: "window-0",
+      lastWindowRef: "0",
     };
     const one = resultsFor(first, "one");
     expect(
@@ -241,6 +242,13 @@ test("a history job checkpoints per window and keeps one usage row per attempt a
     expect(await fixture.job(lease.jobId)).toMatchObject({
       state: "succeeded",
     });
+    // Both windows count once for the run, which is then done.
+    expect(
+      await fixture.control.db
+        .selectFrom("history_runs")
+        .select(["state", "windows_committed", "processed_messages"])
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ state: "done", windows_committed: 2, processed_messages: 8 });
     expect(
       await fixture.control.db
         .selectFrom("usage_ledger")

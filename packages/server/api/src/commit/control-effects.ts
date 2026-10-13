@@ -6,6 +6,7 @@ import {
   advanceChatProgress,
   flagReplyableTargets,
 } from "@server/common/control-db/queries/replyable-targets";
+import { historyWindowDone } from "@server/common/control-db/queries/history-status";
 import { cacheSuggestion } from "@server/common/control-db/queries/suggestion-cache";
 import { enqueueApplyOutbox } from "@server/common/control-db/queries/tenant-outbox";
 import { recordUsage } from "@server/common/control-db/queries/usage";
@@ -19,6 +20,8 @@ export type CommitScope = {
   chatKey: string;
   /** The chat's network; target keys need it. */
   network: SourceNetwork;
+  /** A history job's run and the index of the window this commit holds. */
+  history?: { runId: string; windowIndex: number };
 };
 
 function replyableTargets(
@@ -117,5 +120,13 @@ export function controlEffects(
       body.usage,
     ),
     enqueueApplyOutbox(control, applyOutbox),
+    // Idempotent, so a replay that repairs a lost control batch counts the window once.
+    ...(scope.history === undefined
+      ? []
+      : historyWindowDone(control, {
+          ...scope.history,
+          outcome: "committed",
+          now,
+        })),
   ];
 }

@@ -109,6 +109,8 @@ const MACHINE_RECONCILE_MS = 60_000;
 const MACHINE_ASSIGN_BATCH_SIZE = 64;
 // A capability outlives start-up plus the longest worker job (history jobs stop near ten minutes, target §4.4).
 const JOB_CAPABILITY_TTL_MS = 60 * 60_000;
+// One tenant's history import holds at most two machines at once, so a large import cannot take the pool (target §4.4).
+const MAX_RUNNING_HISTORY_JOBS_PER_TENANT = 2;
 // The worker's job port, behind the http service the Fly proxy replays to.
 const WORKER_JOB_PORT = 8080;
 // One window buffer (16 MiB) plus the Bun runtime and model calls fit a shared CPU and 1 GiB; P2-09 revisits it.
@@ -133,10 +135,19 @@ export const MACHINE_POOL_POLICY = {
   deviceConnectTimeoutMs: DEVICE_CONNECT_TIMEOUT_MS,
   streamTicketTtlMs: STREAM_TICKET_TTL_MS,
   streamTicketPurgeBatch: STREAM_TICKET_PURGE_BATCH,
+  maxRunningHistoryJobsPerTenant: MAX_RUNNING_HISTORY_JOBS_PER_TENANT,
 };
 
-// Live windows sort first in assignment order; history jobs (P2-08) take a larger number (target §4.1).
+// Worker jobs order by kind first (`@server/common/jobs/assignment-order`); within a kind, equal priority keeps age order.
 export const LIVE_WINDOW_PRIORITY = 0;
+const HISTORY_JOB_PRIORITY = 0;
+// A history job also ends its window range at about 4,000 messages: at about 30 input tokens a message, the token
+// budget that 64 windows extract in roughly ten minutes (one 20 s call per window); P2-09 measures it.
+const HISTORY_JOB_MAX_MESSAGES = 4_000;
+export const HISTORY_POLICY = {
+  jobMaxMessages: HISTORY_JOB_MAX_MESSAGES,
+  priority: HISTORY_JOB_PRIORITY,
+};
 
 // A recreated machine claims its job within seconds of booting, so a device waiting on it asks again after a second.
 const STREAM_STARTING_RETRY_SECONDS = 1;

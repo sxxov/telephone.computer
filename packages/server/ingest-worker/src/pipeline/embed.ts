@@ -58,7 +58,8 @@ export function embedStep(embedder: r<Embedder>): PipelineStep {
         results.memories.map((memory) => memory.content),
         {
           tenantId,
-          idempotencyKey: `embed.${state.job.job.id}.${state.job.leaseGeneration}`,
+          // Per window: a history job embeds each of its windows under one lease.
+          idempotencyKey: `embed.${state.job.job.id}.${state.job.leaseGeneration}.${state.ref.fromSeq}`,
           signal,
         },
       );

@@ -4,6 +4,7 @@ import {
 } from "@server/common/control-db/client";
 import { createTenantFleetQueries } from "@server/common/control-db/queries/tenant-fleet";
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
+import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
@@ -92,6 +93,7 @@ type AppJobs = Pick<
   | "complete"
   | "fail"
   | "lease"
+  | "yield"
 >;
 
 /** The worker routes' needs: the machine pool, the lease, owner tenant DBs and the embedding commits carry. */
@@ -173,6 +175,8 @@ function createAuthenticatedApp(
   );
   if (workerRoutes !== undefined) {
     app.public.route("/v2/chats", workerRoutes.windows);
+    app.public.route("/v2/chats", workerRoutes.history);
+    app.public.route("/v2/history-runs", workerRoutes.historyRuns);
     app.public.route("/v2/jobs", workerRoutes.tickets);
     app.private.route("/internal/v2/jobs", workerRoutes.private);
   }
@@ -256,7 +260,12 @@ async function startApiJobs(
     );
     if (options.machinePool !== undefined)
       machines = startMachineManager({
-        queries: createMachineQueries(db),
+        queries: createMachineQueries(
+          db,
+          assignmentOrder(
+            options.machinePool.policy.maxRunningHistoryJobsPerTenant,
+          ),
+        ),
         pool: options.machinePool,
         clock,
         registry,

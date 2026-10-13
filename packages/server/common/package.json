@@ -32,6 +32,8 @@
     "./control-db/queries/stream-tickets": "./control-db/queries/stream-tickets.ts",
     "./control-db/queries/job-streams": "./control-db/queries/job-streams.ts",
     "./control-db/queries/windows": "./control-db/queries/windows.ts",
+    "./control-db/queries/history-runs": "./control-db/queries/history-runs.ts",
+    "./control-db/queries/history-status": "./control-db/queries/history-status.ts",
     "./control-db/queries/replyable-targets": "./control-db/queries/replyable-targets.ts",
     "./control-db/queries/usage": "./control-db/queries/usage.ts",
     "./control-db/queries/suggestion-cache": "./control-db/queries/suggestion-cache.ts",
@@ -60,6 +62,7 @@
     "./jobs/kinds": "./jobs/kinds.ts",
     "./jobs/limits": "./jobs/limits.ts",
     "./jobs/capability": "./jobs/capability.ts",
+    "./jobs/assignment-order": "./jobs/assignment-order.ts",
     "./memory/commit-plan": "./memory/commit-plan.ts",
     "./memory/vectors": "./memory/vectors.ts",
     "./suggest/target-key": "./suggest/target-key.ts"

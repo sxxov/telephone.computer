@@ -5,6 +5,7 @@ import {
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
 import { expect, test } from "bun:test";
 import { makeJobFixture } from "../../../support/job-fixture";
+import { TEST_ORDER } from "../../../support/machine-manager-fixture";
 
 type Jobs = Awaited<ReturnType<typeof makeJobFixture>>["jobs"];
 
@@ -50,7 +51,7 @@ async function idleMachines(
   },
   names: readonly string[],
 ) {
-  const queries = createMachineQueries(control);
+  const queries = createMachineQueries(control, TEST_ORDER);
   for (const [index, name] of names.entries()) {
     expect(
       await queries.reserve(
@@ -89,7 +90,10 @@ test("concurrent reservers on separate connections never exceed the pool cap", a
   try {
     const results = await Promise.all(
       Array.from({ length: 30 }, (_, index) =>
-        createMachineQueries(clients[index % clients.length]!).reserve(
+        createMachineQueries(
+          clients[index % clients.length]!,
+          TEST_ORDER,
+        ).reserve(
           {
             name: `creating-${index}`,
             imageDigest: "local",
@@ -103,9 +107,9 @@ test("concurrent reservers on separate connections never exceed the pool cap", a
     );
     expect(results.filter((result) => result === "reserved")).toHaveLength(8);
     expect(results.filter((result) => result === "pool_full")).toHaveLength(22);
-    expect(await createMachineQueries(fixture.control).counts()).toEqual(
-      new Map([["creating", 8]]),
-    );
+    expect(
+      await createMachineQueries(fixture.control, TEST_ORDER).counts(),
+    ).toEqual(new Map([["creating", 8]]));
   } finally {
     await Promise.all(clients.map((client) => client.close()));
     await fixture.cleanup();
@@ -115,7 +119,7 @@ test("concurrent reservers on separate connections never exceed the pool cap", a
 test("pending creates cover waiting jobs before another machine is reserved", async () => {
   const fixture = await makeJobFixture();
   try {
-    const queries = createMachineQueries(fixture.control);
+    const queries = createMachineQueries(fixture.control, TEST_ORDER);
     const input = {
       imageDigest: "local",
       now: fixture.clock.now(),

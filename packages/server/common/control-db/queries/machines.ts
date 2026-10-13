@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import type { ControlSchema } from "../schema";
+import type { AssignmentOrder } from "./assignment-sql";
 import {
   assignableJobs,
   assignStatement,
@@ -68,9 +69,11 @@ function ids(rows: readonly Record<string, unknown>[]): string[] {
 
 class MachineQueries {
   readonly #control: ControlDb;
+  readonly #order: r<AssignmentOrder>;
 
-  constructor(control: ControlDb) {
+  constructor(control: ControlDb, order: r<AssignmentOrder>) {
     this.#control = control;
+    this.#order = order;
   }
 
   #write<T>(signal: AbortSignal, work: r<() => Promise<T>>): Promise<T> {
@@ -78,7 +81,9 @@ class MachineQueries {
   }
 
   async assignable(now: number, limit: number): Promise<AssignableJob[]> {
-    return (await assignableJobs(now, limit).execute(this.#control.db)).rows;
+    return (
+      await assignableJobs(now, limit, this.#order).execute(this.#control.db)
+    ).rows;
   }
 
   /** CAS one free machine to the job; the batch also says why nothing moved. */
@@ -86,8 +91,8 @@ class MachineQueries {
     return this.#write(signal, async (): Promise<AssignResult> => {
       try {
         const [moved, check] = await this.#control.batch([
-          assignStatement(jobId, now).compile(this.#control.db),
-          stillAssignable(jobId, now).compile(this.#control.db),
+          assignStatement(jobId, now, this.#order).compile(this.#control.db),
+          stillAssignable(jobId, now, this.#order).compile(this.#control.db),
         ]);
         const machineId = moved?.rows[0]?.machine_id;
         if (typeof machineId === "string")
@@ -267,6 +272,11 @@ class MachineQueries {
   }
 }
 
-export function createMachineQueries(control: ControlDb) {
-  return new MachineQueries(control);
+/** Machine rows and assignment; `order` is the machine manager's assignment order. */
+export function createMachineQueries(
+  control: ControlDb,
+  order: r<AssignmentOrder>,
+) {
+  return new MachineQueries(control, order);
 }
+export type { AssignmentOrder } from "./assignment-sql";

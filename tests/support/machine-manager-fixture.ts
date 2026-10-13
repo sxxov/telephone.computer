@@ -5,11 +5,15 @@ import type {
 } from "@server/api/adapters/fly-machines";
 import { startMachineManager } from "@server/api/schedulers/machine-manager";
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
+import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { AppError } from "@server/common/platform/errors";
 import { createRegistry } from "@server/common/platform/metrics";
 import { makeJobFixture } from "./job-fixture";
 
 export const CAPABILITY_SECRET = "capability-secret-for-local-tests-only";
+const DEFAULT_HISTORY_CAP = 2;
+/** The production kind order with a per-tenant history cap of two. */
+export const TEST_ORDER = assignmentOrder(DEFAULT_HISTORY_CAP);
 
 type FakeCall = {
   operation: string;
@@ -127,7 +131,12 @@ export async function makeMachineManagerFixture(
   let manager: ReturnType<typeof startMachineManager> | undefined;
   const launch = () => {
     manager = startMachineManager({
-      queries: createMachineQueries(fixture.control),
+      queries: createMachineQueries(
+        fixture.control,
+        assignmentOrder(
+          policy.maxRunningHistoryJobsPerTenant ?? DEFAULT_HISTORY_CAP,
+        ),
+      ),
       pool: {
         machines: fake.api,
         image: "registry.example/worker@sha256:0",
@@ -145,6 +154,7 @@ export async function makeMachineManagerFixture(
           deviceConnectTimeoutMs: 60_000,
           streamTicketTtlMs: 30_000,
           streamTicketPurgeBatch: 100,
+          maxRunningHistoryJobsPerTenant: 2,
           ...policy,
         },
       },

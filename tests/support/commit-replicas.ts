@@ -12,11 +12,12 @@ type Base = Omit<CommitApiOptions, "seed" | "kill"> & {
   tenantRoot: string;
 };
 
-/** Lines after which the driver re-checks progress: a commit, or a reaped lease. */
+/** Lines after which the driver re-checks progress: a commit, a completed job, or a reaped lease. */
 function progressed(line: r<ReplicaLine> | undefined): boolean {
   return (
     line?.service === "api" &&
     (line.event === "commit.applied" ||
+      line.event === "job.complete" ||
       (line.event === "job.reap" && (line.count ?? 0) > 0))
   );
 }

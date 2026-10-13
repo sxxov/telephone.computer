@@ -127,6 +127,8 @@ export const DeviceFrame = WindowBegin.or({
     .atMostLength(MAX_FRAME_EVENTS),
 })
   .or({ "+": "reject", kind: "'window_end'" })
+  // A history job's device answers `next_window` with this when it can no longer supply that window.
+  .or({ "+": "reject", kind: "'window_unavailable'" })
   .or({
     "+": "reject",
     kind: "'context_result'",
@@ -147,9 +149,24 @@ export const WorkerErrorCode = type(
 );
 export type WorkerErrorCode = typeof WorkerErrorCode.infer;
 
-/** Frames a worker sends to the device; devices read them with parseResponse. */
+/**
+ * Frames a worker sends to the device; devices read them with parseResponse.
+ * A history job asks for its windows one at a time with `next_window`; the
+ * device streams that window (or answers `window_unavailable`). A history job
+ * that ends without `done` was requeued from its checkpoint and closes with
+ * 1013: the device asks for a new ticket for the same job.
+ */
 export const WorkerFrame = type({ "+": "reject", kind: "'ready'" })
   .or({ "+": "reject", kind: "'ack'", throughSeq: Count })
+  .or({
+    "+": "reject",
+    kind: "'next_window'",
+    windowIndex: Count,
+    fromSeq: Count,
+    throughSeq: Count,
+    messageCount: Count,
+    digest: HexSha256,
+  })
   .or({
     "+": "reject",
     kind: "'context_call'",

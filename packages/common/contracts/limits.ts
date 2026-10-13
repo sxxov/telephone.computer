@@ -65,3 +65,11 @@ export const MAX_COMMIT_USAGE_TASKS = 16;
 // One memory vector is at most text-embedding-3-small's full 1,536 floats (8 KiB as base64), so 128 add at
 // most 1 MiB to a commit; at the 512 the API indexes (EMBEDDING_DIMS) they add 350 KiB.
 export const MAX_EMBEDDING_DIMS = 1536;
+
+// History runs (P2-08, target §4.4): a device-planned sequence of one chat's history windows.
+// One run fits a 1 MiB request (about 120 bytes per window); a longer history is planned as several runs.
+export const MAX_HISTORY_RUN_WINDOWS = 4096;
+// One history job covers at most 64 consecutive windows (target §5.1); its claim names them all.
+export const MAX_HISTORY_JOB_WINDOWS = 64;
+// A history status page lists at most this many of a chat's runs, newest first; `next` pages on.
+export const HISTORY_STATUS_PAGE_MAX = 20;

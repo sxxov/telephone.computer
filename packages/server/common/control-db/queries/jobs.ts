@@ -9,6 +9,7 @@ import {
   failJob,
   heartbeatJob,
   releaseJob,
+  yieldJob,
 } from "./jobs-transitions";
 import type {
   CheckpointInput,
@@ -46,6 +47,7 @@ export function createJobQueries(control: ControlDb) {
     complete: (input: r<CompleteInput>) => completeJob(control, input),
     fail: (input: r<FailInput>) => failJob(control, input),
     release: (input: r<ReleaseInput>) => releaseJob(control, input),
+    yield: (input: r<LeaseRef>) => yieldJob(control, input),
     reap: (input: r<ReapInput>) => reapJobs(control, input),
     statistics: (now: number) => jobStatistics(control, now),
   };

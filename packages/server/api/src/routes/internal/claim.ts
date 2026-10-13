@@ -1,12 +1,14 @@
 import {
   ClaimJob,
+  HistoryProgress,
   WorkerJobKind,
   type ClaimJobResult,
   type WindowDescriptor,
 } from "@common/contracts/http/internal/jobs";
 import type { Job } from "@server/common/control-db/queries/jobs";
-import { WindowPayload } from "@server/common/jobs/kinds";
+import { HistoryPayload, WindowPayload } from "@server/common/jobs/kinds";
 import { bumpFence } from "@server/common/tenant-db/queries/fences";
+import { ArkErrors } from "arktype";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { onTenant } from "../../commit/tenant";
@@ -37,6 +39,41 @@ function windowOf(job: r<Job>): WindowDescriptor | undefined {
     throughSeq: payload.throughSeq,
     messageCount: payload.messageCount,
     digest: payload.digest,
+  };
+}
+
+type ClaimedHistory = NonNullable<
+  Extract<ClaimJobResult, { kind: "claimed" }>["history"]
+>;
+
+/** A history job's windows and, on a retry, the checkpoint its worker resumes after. */
+async function historyOf(
+  job: r<Job>,
+  deps: r<InternalJobDeps>,
+): Promise<ClaimedHistory | undefined> {
+  if (job.kind !== "history") return undefined;
+  // The payload and progress were validated when written; this re-reads the stored JSON columns.
+  const payload = HistoryPayload.assert(JSON.parse(job.payload));
+  // A job without a checkpoint has the empty object; a history checkpoint has all four fields.
+  const progress = HistoryProgress(JSON.parse(job.progress));
+  const windows = await deps.history.windows(
+    payload.historyRunId,
+    payload.fromWindow,
+    payload.throughWindow,
+  );
+  if (windows.length !== payload.throughWindow - payload.fromWindow + 1)
+    throw new TypeError("A history job's windows belong to its run");
+  return {
+    runId: payload.historyRunId,
+    chatKey: payload.chatKey,
+    windows: windows.map((window) => ({
+      index: window.window_index,
+      fromSeq: window.from_seq,
+      throughSeq: window.through_seq,
+      messageCount: window.message_count,
+      digest: window.digest,
+    })),
+    ...(progress instanceof ArkErrors ? {} : { progress }),
   };
 }
 
@@ -110,6 +147,9 @@ export function claimHandler(deps: r<InternalJobDeps>) {
     if (fence.kind === "tenant_unavailable")
       return context.json(fence, status[fence.kind]);
     const answer = claimed(result.job, deps, fence.value);
+    const history = await historyOf(result.job, deps);
+    if (history !== undefined && answer.kind === "claimed")
+      answer.history = history;
     return context.json(answer, status[answer.kind]);
   };
 }

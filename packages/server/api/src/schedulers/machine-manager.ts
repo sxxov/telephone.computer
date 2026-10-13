@@ -158,7 +158,12 @@ class MachineManager {
       logger.warn("machine.retired", { machineId, code: "create_timeout" });
   }
 
-  /** Assignment order is priority then age; a chat's fencing jobs run one at a time. */
+  /**
+   * Candidates come in assignment order (`@server/common/jobs/assignment-order`):
+   * by kind, then history round-robin across tenants. A chat's fencing jobs run
+   * one at a time, and a job that must wait for a machine keeps every later
+   * job from taking one in this pass.
+   */
   async #assign(now: number): Promise<void> {
     const { pool, queries } = this.#options;
     const candidates = await queries.assignable(

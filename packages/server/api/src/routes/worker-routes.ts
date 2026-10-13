@@ -1,14 +1,22 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { createHistoryRunQueries } from "@server/common/control-db/queries/history-runs";
+import { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import { createJobStreamQueries } from "@server/common/control-db/queries/job-streams";
 import { createStreamTicketQueries } from "@server/common/control-db/queries/stream-tickets";
 import { createWindowQueries } from "@server/common/control-db/queries/windows";
+import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { createCapability } from "@server/common/jobs/capability";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
 import type { JobRouter } from "../adapters/fly-replay";
 import type { TenantPool } from "../commit/tenant";
-import { APPLY_OUTBOX_PRIORITY, LIVE_WINDOW_PRIORITY } from "../limits";
+import {
+  APPLY_OUTBOX_PRIORITY,
+  HISTORY_POLICY,
+  LIVE_WINDOW_PRIORITY,
+} from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
+import { createHistoryRoutes } from "./history";
 import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
 import { createStreamTicketRoutes } from "./stream-ticket";
@@ -25,9 +33,10 @@ type WorkerJobs = InternalJobDeps["jobs"] &
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
- * `windows` (`/v2/chats`) and `tickets` (`/v2/jobs`) are session routes;
- * `private` holds the capability-authenticated worker calls
- * (`/internal/v2/jobs`). They exist only with a machine pool.
+ * `windows` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`)
+ * and `tickets` (`/v2/jobs`) are session routes; `private` holds the
+ * capability-authenticated worker calls (`/internal/v2/jobs`). They exist
+ * only with a machine pool.
  */
 export function createWorkerRoutes(
   db: ControlDb,
@@ -44,12 +53,26 @@ export function createWorkerRoutes(
     embedding: { model: string; dims: number };
   }>,
 ) {
-  const tickets = createStreamTicketQueries(db);
   const { policy } = worker.pool;
+  const order = assignmentOrder(policy.maxRunningHistoryJobsPerTenant);
+  const tickets = createStreamTicketQueries(db, order);
+  const history = createHistoryStatusQueries(db, order);
   const retry = { ...worker.pool.streamRetry, maxMachines: policy.maxMachines };
+  const historyRoutes = createHistoryRoutes(
+    { runs: createHistoryRunQueries(db), status: history },
+    jobs,
+    clock,
+    logger,
+    {
+      ...HISTORY_POLICY,
+      capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
+    },
+  );
   return {
+    history: historyRoutes.chats,
+    historyRuns: historyRoutes.runs,
     stream: createJobStreamRoutes(
-      createJobStreamQueries(db),
+      createJobStreamQueries(db, order),
       worker.pool.router,
       clock,
       logger,
@@ -71,6 +94,7 @@ export function createWorkerRoutes(
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
         tickets,
+        history,
         capability: createCapability(worker.pool.capabilitySecret, clock),
         clock,
         logger,

@@ -27,6 +27,8 @@ type MachinePolicy = {
   deviceConnectTimeoutMs: number;
   streamTicketTtlMs: number;
   streamTicketPurgeBatch: number;
+  /** The most machines one tenant's history jobs hold at once (assignment order). */
+  maxRunningHistoryJobsPerTenant: number;
 };
 export type MachinePool = {
   machines: FlyMachines;

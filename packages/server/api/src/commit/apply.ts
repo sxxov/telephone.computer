@@ -4,10 +4,11 @@ import {
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
 import type { ControlDb } from "@server/common/control-db/client";
+import type { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import type { Job } from "@server/common/control-db/queries/jobs";
 import { chatNetwork } from "@server/common/control-db/queries/replyable-targets";
 import { markOutboxPending } from "@server/common/control-db/queries/tenant-outbox";
-import { WindowPayload } from "@server/common/jobs/kinds";
+import { HistoryPayload, WindowPayload } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { planCommit } from "@server/common/memory/commit-plan";
 import { decodeVector, usableVector } from "@server/common/memory/vectors";
@@ -35,6 +36,7 @@ export type CommitDeps = {
   applyOutboxPriority: number;
   /** The embedding model and width the API indexes memories with. */
   embedding: { model: string; dims: number };
+  history: Pick<ReturnType<typeof createHistoryStatusQueries>, "windowIndex">;
 };
 export type CommitOutcome = {
   kind:
@@ -191,21 +193,56 @@ async function writeResults(
   );
 }
 
+/**
+ * A history job's commit names one of the job's windows, and its checkpoint
+ * names the same window; null otherwise. Undefined for other kinds.
+ */
+async function historyWindow(
+  deps: r<CommitDeps>,
+  job: r<Job>,
+  body: r<CommitJob>,
+): Promise<CommitScope["history"] | null> {
+  if (job.kind !== "history") return undefined;
+  // The payload was validated at enqueue; this re-reads the stored JSON column.
+  const payload = HistoryPayload.assert(JSON.parse(job.payload));
+  const index = await deps.history.windowIndex(
+    payload.historyRunId,
+    payload,
+    body.windowRef,
+  );
+  if (
+    index === null ||
+    (body.progress !== undefined &&
+      "lastWindowRef" in body.progress &&
+      body.progress.lastWindowRef !== String(index))
+  )
+    return null;
+  return { runId: payload.historyRunId, windowIndex: index };
+}
+
 async function scopeOf(
+  deps: r<CommitDeps>,
   control: ControlDb,
   job: r<Job>,
   body: r<CommitJob>,
-  embedding: r<CommitDeps["embedding"]>,
 ): Promise<CommitScope | null> {
   if (
     job.tenant_id === null ||
     job.chat_key === null ||
-    !consistent(job, body, embedding)
+    !consistent(job, body, deps.embedding)
   )
     return null;
+  const history = await historyWindow(deps, job, body);
+  if (history === null) return null;
   const network = await chatNetwork(control, job.tenant_id, job.chat_key);
   if (network === null) return null;
-  return { job, tenantId: job.tenant_id, chatKey: job.chat_key, network };
+  return {
+    job,
+    tenantId: job.tenant_id,
+    chatKey: job.chat_key,
+    network,
+    ...(history === undefined ? {} : { history }),
+  };
 }
 
 /**
@@ -228,7 +265,7 @@ export async function applyCommit(
   };
   const job = await deps.jobs.lease(lease, signal);
   if (job === null) return { kind: "lost" };
-  const scope = await scopeOf(control, job, body, deps.embedding);
+  const scope = await scopeOf(deps, control, job, body);
   if (scope === null) return { kind: "invalid_request" };
   const fields = { jobId: job.id, tenantId: scope.tenantId };
   const receipt = await onTenant(

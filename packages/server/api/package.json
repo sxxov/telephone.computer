@@ -18,6 +18,7 @@
     "./server": "./src/server.ts",
     "./schedulers/*": "./src/schedulers/*.ts",
     "./routes/job-stream": "./src/routes/job-stream.ts",
+    "./routes/history-plan": "./src/routes/history-plan.ts",
     "./commit/apply": "./src/commit/apply.ts",
     "./jobs/apply-outbox": "./src/jobs/apply-outbox.ts",
     "./jobs/embed-backfill": "./src/jobs/embed-backfill.ts"

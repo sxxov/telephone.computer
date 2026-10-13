@@ -7,6 +7,7 @@ import {
   HeartbeatJobResult,
   LeaseResult,
   RedeemStreamTicketResult,
+  type HistoryProgress,
   type JobErrorCode,
 } from "@common/contracts/http/internal/jobs";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -29,7 +30,6 @@ type Options = {
   logger: ReturnType<typeof createLogger>;
 };
 type Summary = { processedCount?: number; committedCount?: number };
-type Progress = { processedCount?: number; committedCount?: number };
 
 /** Answers that carry a result body; anything else is a failure of the call. */
 const ANSWERED = new Set([200, 403, 409]);
@@ -66,28 +66,12 @@ async function post(
   return response.json();
 }
 
-/**
- * The worker's only network client: job calls on the API's private listener,
- * authenticated by the job capability. Calls carry ids, counts and codes only,
- * never message content.
- */
-export function createApiClient(options: r<Options>) {
-  const request = withFetchDeadline((input: Request) => fetch(input), {
-    timeoutMs: options.policy.timeoutMs,
-    code: "api_timeout",
-    event: "worker.api_timeout",
-    logger: options.logger,
-    fields: { jobId: options.jobId },
-  });
-  const base = new URL(
-    `internal/v2/jobs/${encodeURIComponent(options.jobId)}/`,
-    options.baseUrl.endsWith("/") ? options.baseUrl : `${options.baseUrl}/`,
-  );
-
-  const send = (path: string, body: unknown, signal: AbortSignal) =>
-    post(request, new URL(path, base), options.capability, body, signal);
-
-  async function call<S extends Type<{ kind: string }>>(
+/** One job call: retried while the API is unreachable, its answer read with the route's schema. */
+function caller(
+  options: r<Options>,
+  send: (path: string, body: unknown, signal: AbortSignal) => Promise<unknown>,
+) {
+  return async function call<S extends Type<{ kind: string }>>(
     path: string,
     body: unknown,
     schema: S,
@@ -113,17 +97,49 @@ export function createApiClient(options: r<Options>) {
       });
       throw error;
     }
-  }
+  };
+}
 
+/**
+ * The worker's only network client: job calls on the API's private listener,
+ * authenticated by the job capability. Calls carry ids, counts and codes only,
+ * never message content.
+ */
+export function createApiClient(options: r<Options>) {
+  const request = withFetchDeadline((input: Request) => fetch(input), {
+    timeoutMs: options.policy.timeoutMs,
+    code: "api_timeout",
+    event: "worker.api_timeout",
+    logger: options.logger,
+    fields: { jobId: options.jobId },
+  });
+  const base = new URL(
+    `internal/v2/jobs/${encodeURIComponent(options.jobId)}/`,
+    options.baseUrl.endsWith("/") ? options.baseUrl : `${options.baseUrl}/`,
+  );
+  const call = caller(options, (path, body, signal) =>
+    post(request, new URL(path, base), options.capability, body, signal),
+  );
   return {
     claim: (signal: AbortSignal) => call("claim", {}, ClaimJobResult, signal),
     heartbeat: (leaseGeneration: number, signal: AbortSignal) =>
       call("heartbeat", { leaseGeneration }, HeartbeatJobResult, signal),
+    /** A history job's checkpoint past a window; `unavailableWindow` (omitted when undefined) if the device lacked it. */
     checkpoint: (
       leaseGeneration: number,
-      progress: r<Progress>,
+      progress: r<HistoryProgress>,
       signal: AbortSignal,
-    ) => call("checkpoint", { leaseGeneration, progress }, LeaseResult, signal),
+      unavailableWindow?: number,
+    ) =>
+      call(
+        "checkpoint",
+        { leaseGeneration, progress, unavailableWindow },
+        LeaseResult,
+        signal,
+      ),
+    /** Requeues a history job from its checkpoint. */
+    yield: (leaseGeneration: number, signal: AbortSignal) =>
+      call("yield", { leaseGeneration }, LeaseResult, signal),
     complete: (
       leaseGeneration: number,
       resultSummary: r<Summary>,

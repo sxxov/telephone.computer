@@ -3,6 +3,7 @@ import { createCapability } from "@server/common/jobs/capability";
 import { expect, test } from "bun:test";
 import {
   CAPABILITY_SECRET,
+  TEST_ORDER,
   makeMachineManagerFixture,
 } from "../../support/machine-manager-fixture";
 
@@ -255,7 +256,7 @@ test("idle machines past their TTL are destroyed after their job finishes", asyn
 
 test("reconcile destroys orphans and pending destroys, keeps machines being created and closes vanished rows", async () => {
   const fixture = await makeMachineManagerFixture({}, false);
-  const queries = createMachineQueries(fixture.control);
+  const queries = createMachineQueries(fixture.control, TEST_ORDER);
   const now = fixture.clock.now();
   const reserve = (name: string) =>
     queries.reserve(

@@ -76,6 +76,7 @@ function machinePool(
       deviceConnectTimeoutMs: 60_000,
       streamTicketTtlMs: 30_000,
       streamTicketPurgeBatch: 100,
+      maxRunningHistoryJobsPerTenant: 2,
     },
   };
 }

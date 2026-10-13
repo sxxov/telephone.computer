@@ -1,23 +1,38 @@
-import type { ClaimJobResult } from "@common/contracts/http/internal/jobs";
+import type {
+  ClaimJobResult,
+  HistoryProgress,
+  WindowDescriptor,
+} from "@common/contracts/http/internal/jobs";
 import type { Embedder } from "@server/common/llm/gateway";
 import type { ApiClient } from "./adapters/api-client";
 import type { ContextCalls } from "./context-calls";
-import { commitStep, type WindowResults } from "./pipeline/commit";
+import {
+  commitStep,
+  type UsageTotal,
+  type WindowResults,
+} from "./pipeline/commit";
 import { embedStep } from "./pipeline/embed";
+import type { Admitted } from "./session";
 import type { AdmittedWindow, Rejection } from "./validate-window";
 
 export type ClaimedJob = Extract<ClaimJobResult, { kind: "claimed" }>;
-export type Admitted = { kind: "admitted"; window: AdmittedWindow } | Rejection;
+export type { Admitted } from "./session";
 
-/** What a window job's steps share. Content stays in this object, in memory, for the job's life. */
+/** What one window's steps share. Content stays in this object, in memory, for the window's life. */
 export type WindowState = {
-  readonly job: ClaimedJob;
+  readonly job: r<ClaimedJob>;
   /** The device context tools; extraction and suggestion steps hand them to the gateway. */
   readonly context: ContextCalls;
+  /** The window being processed: the job's window, or the history job's current one. */
+  readonly ref: WindowDescriptor;
+  /** A history job's checkpoint once this window is committed; the commit carries it. */
+  readonly progress?: HistoryProgress;
+  /** The attempt's usage so far; the commit sends running totals and stores them back here. */
+  usage: readonly UsageTotal[];
   window: AdmittedWindow | undefined;
   /** Derived results for the commit, set by the steps that produce them. */
   results: WindowResults | undefined;
-  /** Set once the API committed (or had already committed) the results; that ended the job. */
+  /** Set once the API committed (or had already committed) the results. */
   committed: boolean;
 };
 type StepOutcome =
@@ -25,12 +40,14 @@ type StepOutcome =
   /** The step had nothing to do (a commit without results); the device gets no progress for it. */
   | { kind: "skipped" }
   | { kind: "rejected"; code: Rejection["code"] }
+  /** The device could not supply a history window; the job records it and goes on. */
+  | { kind: "unavailable" }
   | { kind: "lost" };
 export type PipelineStep = {
   readonly name: string;
   run(state: wr<WindowState>, signal: AbortSignal): Promise<StepOutcome>;
 };
-/** The steps one job runs; `main.ts` passes `windowSteps`, a test entrypoint its own. */
+/** The steps one window runs; `main.ts` passes `windowSteps`, a test entrypoint its own. */
 export type StepFactory = (
   admitted: Promise<Admitted>,
   api: r<ApiClient>,
@@ -39,7 +56,7 @@ export type PipelineResult =
   | {
       kind: "done";
       summary: { processedCount: number };
-      /** Whether a commit ended the job; otherwise the worker completes it. */
+      /** Whether a commit settled the window; a window job it also ended. */
       committed: boolean;
     }
   | Exclude<StepOutcome, { kind: "ok" | "skipped" }>;
@@ -51,7 +68,7 @@ function validateStep(admitted: Promise<Admitted>): PipelineStep {
     async run(state, signal) {
       signal.throwIfAborted();
       const result = await admitted;
-      if (result.kind === "rejected") return result;
+      if (result.kind !== "admitted") return result;
       state.window = result.window;
       return { kind: "ok" };
     },
@@ -59,10 +76,11 @@ function validateStep(admitted: Promise<Admitted>): PipelineStep {
 }
 
 /**
- * The ordered steps of a window job: validation, the steps that produce
+ * The ordered steps of one window: validation, the steps that produce
  * results (extraction and replyability arrive in P2-05 and P2-06), embedding
  * the new memories, then the commit. A pipeline that produced no results has
- * nothing to commit, and the job is completed instead.
+ * nothing to commit; a window job is then completed instead, and a history
+ * job checkpoints past it.
  */
 export function windowSteps(
   admitted: Promise<Admitted>,
@@ -78,7 +96,7 @@ export function windowSteps(
   ];
 }
 
-/** Runs the steps in order; the result is the content-free summary the job ends with. */
+/** Runs the steps in order; the result is the content-free summary the window ends with. */
 export async function runPipeline(
   steps: readonly PipelineStep[],
   state: wr<WindowState>,

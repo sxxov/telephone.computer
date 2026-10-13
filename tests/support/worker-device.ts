@@ -177,6 +177,7 @@ type MachineEvent = {
   machine_id: string;
   kind: string;
   boot_id: string | null;
+  pid: number | null;
   port: number | null;
   exit_code: number | null;
 };
@@ -190,7 +191,7 @@ export function machineEvents(root: string): MachineEvent[] {
   try {
     return registry
       .query(
-        "SELECT machine_id, kind, boot_id, port, exit_code FROM machine_events ORDER BY seq",
+        "SELECT machine_id, kind, boot_id, pid, port, exit_code FROM machine_events ORDER BY seq",
       )
       .all() as MachineEvent[];
   } finally {
