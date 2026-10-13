@@ -31,8 +31,9 @@ export type WindowState = {
   /** A history job's checkpoint once this window is committed; the commit carries it. */
   readonly progress?: HistoryProgress;
   /**
-   * The attempt's usage so far; the media step adds its calls here, and the
-   * commit sends running totals and stores them back here.
+   * The attempt's usage so far: every step adds each model call's usage here
+   * as the call returns, so a failure reports it; the commit sends the running
+   * totals (with any usage still in `results`) and stores them back here.
    */
   usage: readonly UsageTotal[];
   window: AdmittedWindow | undefined;
@@ -76,13 +77,31 @@ export type PipelineResult =
     }
   | Exclude<StepOutcome, { kind: "ok" | "skipped" }>;
 
-/** Validation: waits for the streamed window to be admitted whole (count and digest). */
+/** `promise`, or the abort's reason once `signal` aborts first. */
+async function unlessAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  signal.throwIfAborted();
+  const aborted = Promise.withResolvers<never>();
+  const abort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await Promise.race([promise, aborted.promise]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+/**
+ * Validation: waits for the streamed window to be admitted whole (count and
+ * digest), or for the job to stop waiting.
+ */
 function validateStep(admitted: Promise<Admitted>): PipelineStep {
   return {
     name: "validate",
     async run(state, signal) {
-      signal.throwIfAborted();
-      const result = await admitted;
+      const result = await unlessAborted(admitted, signal);
       if (result.kind !== "admitted") return result;
       state.window = result.window;
       return { kind: "ok" };

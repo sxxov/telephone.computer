@@ -4,6 +4,7 @@ import {
   failure,
   watchJob,
   wireDevice,
+  withAttemptUsage,
   type Handlers,
   type JobOptions,
   type Outcome,
@@ -16,6 +17,7 @@ import {
   type PipelineResult,
   type WindowState,
 } from "./pipeline";
+import { attemptUsage } from "./pipeline/usage";
 import { startHeartbeat } from "./schedulers/heartbeat";
 import { createJobSession } from "./session";
 import type { JobStream } from "./stream";
@@ -81,6 +83,9 @@ export async function runWindow(
     logger,
   });
   watchJob(options, job, device, settle);
+  // Aborted when the job fails from outside its steps, so a model call in flight returns with its usage.
+  const steps = new AbortController();
+  const signal = AbortSignal.any([work, steps.signal]);
   const state: wr<WindowState> = {
     job,
     context: session.context,
@@ -90,22 +95,30 @@ export async function runWindow(
     results: undefined,
     committed: false,
   };
-  void runPipeline(
+  const done = runPipeline(
     options.steps(admitted, api, options.llm),
     state,
-    work,
+    signal,
     (step, count) => stream.send({ kind: "progress", step, count }),
   ).then(
     (result) => settle(windowOutcome(result)),
     (error: unknown) => {
-      if (work.aborted) return;
+      if (signal.aborted) return;
       logger.error("worker.pipeline_failed", errorFields(error));
       settle(failure("worker_error", true, "worker_error"));
     },
   );
   stream.accept();
   try {
-    return await settled.promise;
+    return await withAttemptUsage(
+      options,
+      await settled.promise,
+      () => {
+        steps.abort();
+        return done;
+      },
+      () => attemptUsage(state),
+    );
   } finally {
     await heartbeat.stop();
     session.clear();

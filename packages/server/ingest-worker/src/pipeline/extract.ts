@@ -1,4 +1,3 @@
-import type { CommitJob } from "@common/contracts/http/internal/commit";
 import type { RejectedMemories } from "@common/contracts/memory";
 import type { ExtractedMemory } from "@server/common/llm/extract-window";
 import {
@@ -34,20 +33,19 @@ import {
 } from "./extract-input";
 import { addTaskUsage } from "./usage";
 
-type UsageTotal = CommitJob["usage"][number];
 type Failed = {
   kind: "failed";
   code: "llm_unavailable" | "invalid_output";
   retryable: boolean;
 };
 type Call = ExtractionPlan["calls"][number];
+/** One window's extraction; each call's usage joins the attempt's in `state` as it returns, so a failure reports it. */
 type Run = {
   llm: Llm;
-  state: r<WindowState>;
+  state: wr<WindowState>;
   tenantId: string;
   model: string;
   signal: AbortSignal;
-  usage: readonly UsageTotal[];
 };
 
 const LIMITS = {
@@ -70,7 +68,7 @@ function callKey(state: r<WindowState>, ...parts: readonly string[]): string {
  * through the job's socket under the job's call budget.
  */
 async function callSegment(
-  run: wr<Run>,
+  run: re<Run>,
   refs: ExtractionPlan["refs"]["messages"],
   call: r<Call>,
   segment: number,
@@ -97,8 +95,8 @@ async function callSegment(
           ),
       },
     });
-    run.usage = addTaskUsage(
-      run.usage,
+    run.state.usage = addTaskUsage(
+      run.state.usage,
       "extract_window",
       run.model,
       result.usage,
@@ -118,7 +116,7 @@ async function callSegment(
 
 /** Every segment's memories validated in window order, under one set of claimed calendar entries. */
 async function extractSegments(
-  run: wr<Run>,
+  run: re<Run>,
   plan: r<ExtractionPlan>,
 ): Promise<
   | { kind: "ok"; accepted: AcceptedMemory[]; rejected: RejectedMemories }
@@ -139,7 +137,7 @@ async function extractSegments(
 
 /** The chat's prior memories nearest the window, or why there are none to read. */
 async function priorMemories(
-  run: wr<Run>,
+  run: re<Run>,
   api: r<ApiClient>,
   window: r<ExtractionWindow>,
 ): Promise<
@@ -153,7 +151,7 @@ async function priorMemories(
     signal: run.signal,
   });
   const { model, dims } = run.llm.embedding;
-  run.usage = addTaskUsage(run.usage, "embed", model, query.usage);
+  run.state.usage = addTaskUsage(run.state.usage, "embed", model, query.usage);
   if (query.kind === "failed")
     return {
       kind: "failed",
@@ -192,7 +190,6 @@ export function extractStep(llm: Llm, api: r<ApiClient>): PipelineStep {
         tenantId,
         model: revision.model,
         signal,
-        usage: [],
       };
       const window = extractionWindow(state.window, state.mediaText);
       const prior = window.messages.some((item) => item.text.trim() !== "")
@@ -215,7 +212,8 @@ export function extractStep(llm: Llm, api: r<ApiClient>): PipelineStep {
         invalidations: [],
         replyability: [],
         suggestions: [],
-        usage: [...run.usage],
+        // The calls' usage is already in the attempt's running totals.
+        usage: [],
         extraction: {
           mediaSkipped: plan.mediaSkipped,
           textTruncated: plan.textTruncated,

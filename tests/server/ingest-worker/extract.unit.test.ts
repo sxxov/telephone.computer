@@ -135,12 +135,12 @@ test("an unusable output is asked for again once; the second answer is used and 
   expect(state.results?.citations).toEqual([
     { memory: 0, sourceMessageId: "message-1", revision: "original" },
   ]);
-  expect(
-    state.results?.usage.map((usage) => [usage.task, usage.inputTokens]),
-  ).toEqual([
+  // Each call's usage joins the attempt's as it returns; the commit sends the running totals.
+  expect(state.usage.map((usage) => [usage.task, usage.inputTokens])).toEqual([
     ["embed", 8],
     ["extract_window", 200],
   ]);
+  expect(state.results?.usage).toEqual([]);
   expect(state.results?.extraction).toEqual({
     mediaSkipped: 0,
     textTruncated: 0,
@@ -148,7 +148,7 @@ test("an unusable output is asked for again once; the second answer is used and 
   });
 });
 
-test("a second unusable output fails the window as invalid_output, retryable unless the model refused", async () => {
+test("a second unusable output fails the window as invalid_output, retryable unless the model refused, and keeps the calls' usage", async () => {
   for (const [replies, retryable] of [
     [[malformed, malformed], true],
     [[malformed, refused], false],
@@ -162,6 +162,12 @@ test("a second unusable output fails the window as invalid_output, retryable unl
     });
     expect(seen.extractions).toBe(2);
     expect(state.results).toBeUndefined();
+    // Both calls were paid for: the job's fail reports them.
+    expect(state.usage.map((usage) => [usage.task, usage.usageKnown])).toEqual([
+      ["embed", true],
+      ["extract_window", true],
+    ]);
+    expect(state.usage[1]!.inputTokens).toBeGreaterThan(0);
   }
 });
 

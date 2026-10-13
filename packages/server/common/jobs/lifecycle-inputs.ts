@@ -55,6 +55,7 @@ export const CompleteInput = Lease.merge({
 export const FailInput = Lease.merge({
   retryable: "boolean",
   errorCode: JobToken,
+  "effects?": "unknown[]",
 });
 export const ReleaseInput = Lease.merge({ retryAfterMs: NonnegativeInteger });
 
@@ -68,6 +69,8 @@ export type CheckpointInput = Omit<typeof CheckpointInput.infer, "effects"> & {
 export type CompleteInput = Omit<typeof CompleteInput.infer, "effects"> & {
   effects?: JobEffects;
 };
-export type FailInput = typeof FailInput.infer;
+export type FailInput = Omit<typeof FailInput.infer, "effects"> & {
+  effects?: JobEffects;
+};
 export type LeaseInput = typeof LeaseInput.infer;
 export type ReleaseInput = typeof ReleaseInput.infer;

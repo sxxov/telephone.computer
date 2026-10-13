@@ -256,6 +256,7 @@ class DurableJobLifecycle {
         ...lease,
         now,
         runAfter: now + Math.floor(this.#options.random() * cap),
+        effects: input.effects ?? [],
       });
     });
     this.#logLease("fail", parsed.jobId, result.kind);

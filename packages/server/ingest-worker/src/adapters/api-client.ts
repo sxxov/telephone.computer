@@ -8,8 +8,8 @@ import {
   HeartbeatJobResult,
   LeaseResult,
   RedeemStreamTicketResult,
+  type FailJob,
   type HistoryProgress,
-  type JobErrorCode,
 } from "@common/contracts/http/internal/jobs";
 import {
   MemoryContextResult,
@@ -161,9 +161,10 @@ export function createApiClient(options: r<Options>) {
     /** One window's results; a retry after a lost answer is safe, the receipt makes it a replay. */
     commit: (body: r<CommitJob>, signal: AbortSignal) =>
       call("commit", body, CommitJobResult, signal),
+    /** Fails the job with the attempt's usage so far; a retry after a lost answer finds the lease gone. */
     fail: (
       leaseGeneration: number,
-      failure: r<{ retryable: boolean; errorCode: JobErrorCode }>,
+      failure: r<Omit<FailJob, "leaseGeneration">>,
       signal: AbortSignal,
     ) => call("fail", { leaseGeneration, ...failure }, LeaseResult, signal),
     /**

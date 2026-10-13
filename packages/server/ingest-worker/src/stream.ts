@@ -86,11 +86,14 @@ class JobStream {
     }
     if (redeemed.kind !== "redeemed" || this.#state !== "accepting")
       return new Response(null, { status: 403 });
+    // Set before the upgrade: Bun may run `open` inside it, and `open` marks the device connected.
+    this.#state = "redeeming";
     if (
       !this.#server.upgrade(request, { data: { deviceId: redeemed.deviceId } })
-    )
+    ) {
+      this.#state = "accepting";
       return new Response(null, { status: 400 });
-    this.#state = "redeeming";
+    }
     return undefined;
   }
 

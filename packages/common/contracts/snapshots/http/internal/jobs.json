@@ -462,14 +462,84 @@
       },
       "retryable": {
         "type": "boolean"
+      },
+      "usage": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "type": "object",
+          "properties": {
+            "cachedTokens": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "costMicros": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "inputTokens": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/-]+$",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "outputTokens": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "reasoningTokens": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "reservedCostMicros": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "task": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/-]+$",
+              "maxLength": 128,
+              "minLength": 1
+            },
+            "usageKnown": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cachedTokens",
+            "costMicros",
+            "inputTokens",
+            "model",
+            "outputTokens",
+            "reasoningTokens",
+            "reservedCostMicros",
+            "task",
+            "usageKnown"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
       "errorCode",
       "leaseGeneration",
-      "retryable"
+      "retryable",
+      "usage"
     ],
-    "additionalProperties": false
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
   },
   "HeartbeatJob": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -825,6 +895,69 @@
         "additionalProperties": false
       }
     ]
+  },
+  "TaskUsage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "cachedTokens": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "costMicros": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "inputTokens": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "model": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "outputTokens": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "reasoningTokens": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "reservedCostMicros": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "task": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "usageKnown": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "cachedTokens",
+      "costMicros",
+      "inputTokens",
+      "model",
+      "outputTokens",
+      "reasoningTokens",
+      "reservedCostMicros",
+      "task",
+      "usageKnown"
+    ],
+    "additionalProperties": false
   },
   "TenantUnavailable": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

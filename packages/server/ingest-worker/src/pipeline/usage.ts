@@ -1,5 +1,6 @@
 import type { CommitJob } from "@common/contracts/http/internal/commit";
 import type { Usage } from "@server/common/llm/result";
+import type { WindowState } from "../pipeline";
 
 type UsageTotal = CommitJob["usage"][number];
 
@@ -41,4 +42,43 @@ export function addTaskUsage(
         reservedCostMicros: base.reservedCostMicros + usage.reservedCostMicros,
       };
   return [...totals.filter((entry) => entry.task !== task), total];
+}
+
+/** The attempt's running usage totals: the earlier ones plus `window`'s, per task. */
+export function runningTotals(
+  prior: readonly r<UsageTotal>[],
+  window: readonly r<UsageTotal>[],
+): UsageTotal[] {
+  const totals = new Map(prior.map((usage) => [usage.task, { ...usage }]));
+  for (const usage of window) {
+    const before = totals.get(usage.task);
+    totals.set(
+      usage.task,
+      before === undefined
+        ? { ...usage }
+        : {
+            ...usage,
+            usageKnown: before.usageKnown && usage.usageKnown,
+            inputTokens: before.inputTokens + usage.inputTokens,
+            outputTokens: before.outputTokens + usage.outputTokens,
+            reasoningTokens: before.reasoningTokens + usage.reasoningTokens,
+            cachedTokens: before.cachedTokens + usage.cachedTokens,
+            costMicros: before.costMicros + usage.costMicros,
+            reservedCostMicros:
+              before.reservedCostMicros + usage.reservedCostMicros,
+          },
+    );
+  }
+  return [...totals.values()];
+}
+
+/**
+ * Everything the attempt has paid for so far, for its `fail`: the running
+ * totals, plus the usage a window's results still hold when no commit sent
+ * it. A commit stores its totals back, so a committed window adds nothing.
+ */
+export function attemptUsage(state: r<WindowState>): UsageTotal[] {
+  return state.committed || state.results === undefined
+    ? [...state.usage]
+    : runningTotals(state.usage, state.results.usage);
 }

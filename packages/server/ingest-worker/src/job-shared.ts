@@ -1,14 +1,19 @@
-import type { JobErrorCode } from "@common/contracts/http/internal/jobs";
+import type {
+  JobErrorCode,
+  TaskUsage,
+} from "@common/contracts/http/internal/jobs";
 import type { RejectedMemories } from "@common/contracts/memory";
 import type {
   WorkerErrorCode,
   WorkerFrame,
 } from "@common/contracts/ws/job-stream";
-import { errorFields } from "@server/common/platform/errors";
+import { runWithDeadline } from "@server/common/platform/deadline";
+import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { ApiClient } from "./adapters/api-client";
 import type { AttachmentPolicy } from "./attachments";
 import type { WorkerEnv } from "./env";
+import { FAIL_DRAIN_MS } from "./limits";
 import type { ClaimedJob, Llm, StepFactory } from "./pipeline";
 import { attachmentMaxBytes } from "./pipeline/media";
 import type { JobSession } from "./session";
@@ -35,6 +40,8 @@ export type Outcome =
       retryable: boolean;
       /** The error frame the device gets, when it caused or can see the failure. */
       frame?: WorkerErrorCode;
+      /** The attempt's usage so far, which the `fail` records (target §6.1). */
+      usage?: readonly r<typeof TaskUsage.infer>[];
     }
   | { kind: "lost" }
   | { kind: "yielded" };
@@ -72,6 +79,34 @@ export function failure(
   frame?: WorkerErrorCode,
 ): Outcome {
   return { kind: "failed", code, retryable, ...(frame ? { frame } : {}) };
+}
+
+/**
+ * A failed job reports what its attempt paid for. When the failure came from
+ * outside the steps (the device left, the platform stopped the worker), the
+ * steps still running are aborted and given `FAIL_DRAIN_MS` to return, so a
+ * model call in flight records its reserved cost before the `fail` is sent.
+ */
+export async function withAttemptUsage(
+  options: r<JobOptions>,
+  outcome: r<Outcome>,
+  /** Aborts the steps still running; resolves once they have returned. */
+  stopSteps: () => Promise<void>,
+  usage: () => readonly r<typeof TaskUsage.infer>[],
+): Promise<Outcome> {
+  if (outcome.kind !== "failed") return outcome;
+  try {
+    await runWithDeadline(stopSteps, FAIL_DRAIN_MS);
+  } catch (error) {
+    if (!(error instanceof AppError && error.code === "deadline_exceeded"))
+      throw error;
+    // The steps' calls so far are counted; one still running past the bound is not.
+    options.logger.warn("worker.fail_drain_timeout", {
+      jobId: options.env.JOB_ID,
+      durationMs: FAIL_DRAIN_MS,
+    });
+  }
+  return { ...outcome, usage: usage() };
 }
 
 /**

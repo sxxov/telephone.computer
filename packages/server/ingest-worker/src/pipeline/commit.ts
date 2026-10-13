@@ -11,6 +11,7 @@ import type { ApiClient } from "../adapters/api-client";
 import type { PipelineStep, WindowState } from "../pipeline";
 import type { AdmittedWindow } from "../validate-window";
 import { currentMessages } from "./source-edit";
+import { runningTotals } from "./usage";
 
 /**
  * What the producing steps fill in, with the window's own usage; the commit
@@ -65,34 +66,6 @@ function sourceMessagesOf(
       ),
     };
   });
-}
-
-/** The attempt's running usage totals: the earlier windows' plus this one's, per task. */
-function runningTotals(
-  prior: readonly r<UsageTotal>[],
-  window: readonly r<UsageTotal>[],
-): UsageTotal[] {
-  const totals = new Map(prior.map((usage) => [usage.task, { ...usage }]));
-  for (const usage of window) {
-    const before = totals.get(usage.task);
-    totals.set(
-      usage.task,
-      before === undefined
-        ? { ...usage }
-        : {
-            ...usage,
-            usageKnown: before.usageKnown && usage.usageKnown,
-            inputTokens: before.inputTokens + usage.inputTokens,
-            outputTokens: before.outputTokens + usage.outputTokens,
-            reasoningTokens: before.reasoningTokens + usage.reasoningTokens,
-            cachedTokens: before.cachedTokens + usage.cachedTokens,
-            costMicros: before.costMicros + usage.costMicros,
-            reservedCostMicros:
-              before.reservedCostMicros + usage.reservedCostMicros,
-          },
-    );
-  }
-  return [...totals.values()];
 }
 
 /** The commit request for one window: results, lease, fence, window, checkpoint and digest. */

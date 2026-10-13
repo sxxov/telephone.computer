@@ -203,6 +203,7 @@ test("internal job routes authenticate the capability, bind it to the machine an
         leaseGeneration: 1,
         retryable: true,
         errorCode: "worker_error",
+        usage: [],
       }),
     ).toEqual({ status: 409, body: { kind: "lost" } });
     const session = await api.session();
@@ -223,6 +224,7 @@ test("internal job routes authenticate the capability, bind it to the machine an
         leaseGeneration: 1,
         retryable: false,
         errorCode: "device_absent",
+        usage: [],
       }),
     ).toEqual({ status: 200, body: { kind: "ok" } });
     expect(await jobRow(api, failing.jobId)).toMatchObject({

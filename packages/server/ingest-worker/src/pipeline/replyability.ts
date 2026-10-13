@@ -20,19 +20,18 @@ import type { Llm, PipelineStep, WindowState } from "../pipeline";
 import { extractionWindow } from "./extract-input";
 import { addTaskUsage } from "./usage";
 
-type UsageTotal = CommitJob["usage"][number];
 type Failed = {
   kind: "failed";
   code: "llm_unavailable" | "invalid_output";
   retryable: boolean;
 };
+/** One window's classification; each call's usage joins the attempt's in `state` as it returns, so a failure reports it. */
 type Run = {
   llm: Llm;
-  state: r<WindowState>;
+  state: wr<WindowState>;
   tenantId: string;
   model: string;
   signal: AbortSignal;
-  usage: readonly UsageTotal[];
 };
 
 const TASK = "classify_replyability";
@@ -57,7 +56,7 @@ function callKey(state: r<WindowState>, call: number, attempt: number) {
 
 /** One call, asked again once when its output is unusable (invalid, refused or incomplete). */
 async function classify(
-  run: wr<Run>,
+  run: re<Run>,
   call: r<ReplyabilityCall>,
   index: number,
 ): Promise<{ kind: "ok"; check: ReplyabilityCheck } | Failed> {
@@ -68,7 +67,12 @@ async function classify(
       idempotencyKey: callKey(run.state, index, attempt),
       signal: run.signal,
     });
-    run.usage = addTaskUsage(run.usage, TASK, run.model, result.usage);
+    run.state.usage = addTaskUsage(
+      run.state.usage,
+      TASK,
+      run.model,
+      result.usage,
+    );
     if (result.kind === "ok")
       return { kind: "ok", check: checkReplyability(result.value, call) };
     if (result.kind !== "invalid_output" && result.kind !== "refused")
@@ -113,7 +117,6 @@ export function replyabilityStep(llm: Llm): PipelineStep {
         tenantId,
         model: llm.revision(TASK).model,
         signal,
-        usage: results.usage,
       };
       const counts: ReplyabilityCounts = {
         targets: 0,
@@ -141,7 +144,6 @@ export function replyabilityStep(llm: Llm): PipelineStep {
         ...results,
         replyability: flagged,
         replyabilityCounts: counts,
-        usage: [...run.usage],
       };
       return { kind: "ok" };
     },

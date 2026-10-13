@@ -26,7 +26,11 @@ async function finish(
       stream.send({ kind: "error", code: outcome.frame });
     const result = await api.fail(
       job.leaseGeneration,
-      { retryable: outcome.retryable, errorCode: outcome.code },
+      {
+        retryable: outcome.retryable,
+        errorCode: outcome.code,
+        usage: outcome.usage ?? [],
+      },
       signal,
     );
     return result.kind === "lost" ? EXIT.lost : EXIT.failed;

@@ -3,8 +3,10 @@ import { createLlmGateway } from "@server/common/llm/gateway";
 import { createLogger } from "@server/common/platform/logger";
 import type { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { createContextCalls } from "@server/ingest-worker/context-calls";
-import type { WindowState } from "@server/ingest-worker/pipeline";
+import { runPipeline, type WindowState } from "@server/ingest-worker/pipeline";
+import { embedStep } from "@server/ingest-worker/pipeline/embed";
 import { replyabilityStep } from "@server/ingest-worker/pipeline/replyability";
+import { attemptUsage } from "@server/ingest-worker/pipeline/usage";
 import { expect, test } from "bun:test";
 import { createManualClock } from "../../support/clock";
 import {
@@ -22,10 +24,15 @@ import {
 
 type Answer = (input: r<ClassifyReplyabilityInput>) => Response;
 
-/** The real gateway on a fake provider; each classify call takes the next answer. */
-function gateway(answers: readonly Answer[]) {
+/** The real gateway on a fake provider; each classify call takes the next answer, embeddings `embeddings`. */
+function gateway(answers: readonly Answer[], embeddings?: () => Response) {
   const inputs: ClassifyReplyabilityInput[] = [];
   const transport = async (request: Request) => {
+    if (
+      embeddings !== undefined &&
+      new URL(request.url).pathname.endsWith("/embeddings")
+    )
+      return embeddings();
     const body = (await request.json()) as {
       input: { content: string }[];
       text: { format: { name: string } };
@@ -137,19 +144,21 @@ test("one call classifies the window's incoming messages; flagged ones join the 
     foreignIds: 1,
     duplicateIds: 0,
   });
-  expect(
-    state.results?.usage.map((usage) => [usage.task, usage.inputTokens]),
-  ).toEqual([["classify_replyability", 100]]);
+  // The call's usage joins the attempt's as it returns; the commit sends the running totals.
+  expect(state.usage.map((usage) => [usage.task, usage.inputTokens])).toEqual([
+    ["classify_replyability", 100],
+  ]);
+  expect(state.results?.usage).toEqual([]);
 });
 
-test("an unusable output is asked for again once; a second one fails the window, retryable unless refused", async () => {
+test("an unusable output is asked for again once; a second one fails the window, retryable unless refused, keeping both calls' usage", async () => {
   const again = gateway([malformed, byQuestion]);
   const state = stateOf(asked(3));
   expect(await replyabilityStep(again.llm).run(state, signal)).toEqual({
     kind: "ok",
   });
   expect(again.inputs).toHaveLength(2);
-  expect(state.results?.usage[0]?.inputTokens).toBe(200);
+  expect(state.usage[0]?.inputTokens).toBe(200);
   for (const [answers, retryable] of [
     [[malformed, malformed], true],
     [[malformed, refused], false],
@@ -162,11 +171,50 @@ test("an unusable output is asked for again once; a second one fails the window,
       retryable,
     });
     expect(window.results?.replyability).toEqual([]);
+    // Both calls were paid for: the job's fail reports them.
+    expect(
+      window.usage.map((usage) => [usage.task, usage.inputTokens]),
+    ).toEqual([["classify_replyability", 200]]);
   }
   const unavailable = gateway([() => status(400)]);
   expect(
     await replyabilityStep(unavailable.llm).run(stateOf(asked(3)), signal),
   ).toEqual({ kind: "failed", code: "llm_unavailable", retryable: false });
+});
+
+test("a step failing after classification still reports its cost: the attempt's usage keeps the classify call", async () => {
+  const { llm } = gateway(
+    [byQuestion],
+    () => new Response("{}", { status: 503 }),
+  );
+  const state = stateOf(asked(3));
+  state.results = {
+    ...state.results!,
+    memories: [
+      {
+        content: "Me said synthetic text 1.",
+        sourceStartAt: "2026-10-12T00:00:00.000Z",
+        sourceEndAt: "2026-10-12T00:00:00.001Z",
+      },
+    ],
+  };
+  // Classification, then embedding the window's memory, which the provider refuses.
+  expect(
+    await runPipeline(
+      [replyabilityStep(llm), embedStep(llm)],
+      state,
+      signal,
+      () => undefined,
+    ),
+  ).toEqual({ kind: "failed", code: "llm_unavailable", retryable: true });
+  expect(state.committed).toBe(false);
+  // What the job's fail sends: the classify call's tokens, and the embedding attempt.
+  expect(
+    attemptUsage(state).map((usage) => [usage.task, usage.inputTokens]),
+  ).toEqual([
+    ["classify_replyability", 100],
+    ["embed", 0],
+  ]);
 });
 
 test("a window with only the owner's messages and captionless media calls no model", async () => {
@@ -189,7 +237,7 @@ test("a window with only the owner's messages and captionless media calls no mod
     foreignIds: 0,
     duplicateIds: 0,
   });
-  expect(state.results?.usage).toEqual([]);
+  expect(state.usage).toEqual([]);
 });
 
 test("the window is read as extraction reads it: latest edit, deleted messages left out, media as text", async () => {

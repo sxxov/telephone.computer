@@ -68,6 +68,7 @@ export type FailInput = LeaseRef & {
   retryable: boolean;
   errorCode: string;
   runAfter: number;
+  effects: JobEffects;
 };
 export type ReleaseInput = LeaseRef & { retryAfterMs: number };
 export type ReapInput = { now: number; limit: number };

@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { MAX_HISTORY_JOB_WINDOWS } from "../../limits";
+import { MAX_COMMIT_USAGE_TASKS, MAX_HISTORY_JOB_WINDOWS } from "../../limits";
 import { RejectedMemories } from "../../memory";
 import { ChatKey } from "../../primitives";
 import { HexSha256 } from "../../upload";
@@ -144,11 +144,35 @@ export const JobErrorCode = type(
 );
 export type JobErrorCode = typeof JobErrorCode.infer;
 
+/**
+ * The attempt's running usage total for one task, known or reserved (target
+ * §6.1). Every commit of an attempt resends it, and so does its `fail`: a
+ * model call the job paid for counts whether or not the job succeeds.
+ */
+export const TaskUsage = type({
+  "+": "reject",
+  task: Token,
+  model: Token,
+  usageKnown: "boolean",
+  inputTokens: Count,
+  outputTokens: Count,
+  reasoningTokens: Count,
+  cachedTokens: Count,
+  costMicros: Count,
+  reservedCostMicros: Count,
+});
+
+/** A failure carries the attempt's usage so far (one total per task), recorded in the batch that fails the job. */
 export const FailJob = type({
   ...Lease,
   retryable: "boolean",
   errorCode: JobErrorCode,
-});
+  usage: TaskUsage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
+}).narrow(
+  (body) =>
+    new Set(body.usage.map((entry) => entry.task)).size === body.usage.length,
+);
+export type FailJob = typeof FailJob.infer;
 
 /** Checkpoint, complete and fail answer whether the lease was still held. */
 export const LeaseResult = type({ "+": "reject", kind: "'ok'" }).or({

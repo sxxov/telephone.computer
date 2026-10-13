@@ -7,7 +7,9 @@ import { addTaskUsage } from "./usage";
 /**
  * Embeds every new memory through the gateway (one call; a window has at most
  * `MAX_COMMIT_MEMORIES`), so the commit indexes each memory in its own batch.
- * A failed call fails the job as retryable; the receipt makes its retry safe.
+ * The call's usage joins the attempt's as it returns. A failed call fails the
+ * job as `llm_unavailable`, as extraction does, and its `fail` carries that
+ * usage; the receipt makes a retry safe.
  */
 export function embedStep(embedder: r<Embedder>): PipelineStep {
   return {
@@ -28,7 +30,13 @@ export function embedStep(embedder: r<Embedder>): PipelineStep {
           signal,
         },
       );
-      if (embedded.kind !== "ok") throw new AppError("embed_failed", {});
+      state.usage = addTaskUsage(state.usage, "embed", model, embedded.usage);
+      if (embedded.kind !== "ok")
+        return {
+          kind: "failed",
+          code: "llm_unavailable",
+          retryable: embedded.retryable,
+        };
       state.results = {
         ...results,
         embeddings: {
@@ -36,7 +44,6 @@ export function embedStep(embedder: r<Embedder>): PipelineStep {
           dims,
           vectors: embedded.value.map((vector) => encodeVector(vector)),
         },
-        usage: addTaskUsage(results.usage, "embed", model, embedded.usage),
       };
       return { kind: "ok" };
     },

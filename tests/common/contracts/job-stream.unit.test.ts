@@ -274,20 +274,52 @@ describe("worker and ticket HTTP contracts", () => {
       leaseGeneration: 1,
       resultSummary: { text: "hello" },
     });
+    // A failure carries the attempt's usage: one running total per task, ids and counts only.
+    const usage = {
+      task: "extract_window",
+      model: "gpt-6-luna",
+      usageKnown: false,
+      inputTokens: 0,
+      outputTokens: 0,
+      reasoningTokens: 0,
+      cachedTokens: 0,
+      costMicros: 0,
+      reservedCostMicros: 9841,
+    };
     accepts(FailJob, {
       leaseGeneration: 1,
       retryable: true,
       errorCode: "invalid_output",
+      usage: [usage, { ...usage, task: "embed", usageKnown: true }],
     });
     accepts(FailJob, {
+      leaseGeneration: 1,
+      retryable: false,
+      errorCode: "device_absent",
+      usage: [],
+    });
+    rejects(FailJob, {
       leaseGeneration: 1,
       retryable: false,
       errorCode: "device_absent",
     });
     rejects(FailJob, {
       leaseGeneration: 1,
+      retryable: true,
+      errorCode: "invalid_output",
+      usage: [usage, usage],
+    });
+    rejects(FailJob, {
+      leaseGeneration: 1,
+      retryable: true,
+      errorCode: "invalid_output",
+      usage: [{ ...usage, model: "free text with spaces" }],
+    });
+    rejects(FailJob, {
+      leaseGeneration: 1,
       retryable: false,
       errorCode: "anything",
+      usage: [],
     });
     accepts(RedeemStreamTicket, { ticket: "a".repeat(43) });
     rejects(RedeemStreamTicket, { ticket: "a".repeat(44) });

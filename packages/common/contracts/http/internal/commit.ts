@@ -23,7 +23,7 @@ import {
 import { ChatKey } from "../../primitives";
 import { OpaqueId } from "../../source";
 import { HexSha256 } from "../../upload";
-import { JobProgress, WindowDescriptor } from "./jobs";
+import { JobProgress, TaskUsage, WindowDescriptor } from "./jobs";
 
 // `POST /internal/v2/jobs/{id}/commit`: one window's derived results (target §5.4).
 // Results carry derived text, ids and digests only, never message content.
@@ -186,20 +186,6 @@ const Suggestion = type({
     .atMostLength(MAX_SUGGESTION_DEPENDENCIES),
 });
 
-/** The attempt's running total for one task; every commit of the attempt resends it. */
-const Usage = type({
-  "+": "reject",
-  task: Token,
-  model: Token,
-  usageKnown: "boolean",
-  inputTokens: Count,
-  outputTokens: Count,
-  reasoningTokens: Count,
-  cachedTokens: Count,
-  costMicros: Count,
-  reservedCostMicros: Count,
-});
-
 const CommitShape = type({
   "+": "reject",
   leaseGeneration: Positive,
@@ -227,7 +213,7 @@ const CommitShape = type({
   ),
   replyability: Replyable.array().atMostLength(MAX_COMMIT_SOURCE_MESSAGES),
   suggestions: Suggestion.array().atMostLength(MAX_COMMIT_SUGGESTIONS),
-  usage: Usage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
+  usage: TaskUsage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
   /** What the window's extraction left out, counted for the job's summary and metrics (P2-05). */
   "extraction?": ExtractionCounts,
   /** What the window's replyability classification flagged and dropped, counted for metrics (P2-06). */

@@ -10,6 +10,7 @@ import {
   failure,
   watchJob,
   wireDevice,
+  withAttemptUsage,
   type Handlers,
   type JobOptions,
   type Outcome,
@@ -18,6 +19,7 @@ import {
 import { WINDOW_BUFFER_BYTES } from "./limits";
 import { runPipeline, type ClaimedJob, type WindowState } from "./pipeline";
 import type { UsageTotal } from "./pipeline/commit";
+import { attemptUsage } from "./pipeline/usage";
 import { startHeartbeat } from "./schedulers/heartbeat";
 import { createJobSession, type JobSession } from "./session";
 import type { JobStream } from "./stream";
@@ -38,6 +40,8 @@ type Loop = {
   device: { request: ReturnType<typeof wireDevice>["request"] };
   /** Whether a heartbeat answered `yield` (a live window waits, or the run was paused or cancelled). */
   yieldRequested: () => boolean;
+  /** Called with each window's state as it starts, so a failure can report the attempt's usage. */
+  onWindow: (state: r<WindowState>) => void;
   work: AbortSignal;
 };
 type Step = { kind: "next"; done: Done } | { kind: "end"; outcome: Outcome };
@@ -125,6 +129,7 @@ async function historyWindow(
     results: undefined,
     committed: false,
   };
+  loop.onWindow(state);
   const result = await runPipeline(
     options.steps(admitted, options.api, options.llm),
     state,
@@ -230,25 +235,41 @@ export async function runHistory(
     logger,
   });
   watchJob(options, job, device, settle);
-  void historyLoop(
+  // Aborted when the job fails from outside its steps, so a model call in flight returns with its usage.
+  const steps = new AbortController();
+  const signal = AbortSignal.any([work, steps.signal]);
+  let current: r<WindowState> | undefined;
+  const done = historyLoop(
     {
       options,
       job,
       history: job.history,
       device,
       yieldRequested: () => asked.yield,
-      work,
+      onWindow: (state) => {
+        current = state;
+      },
+      work: signal,
     },
     session,
     stream,
   ).then(settle, (error: unknown) => {
-    if (work.aborted) return;
+    if (signal.aborted) return;
     logger.error("worker.pipeline_failed", errorFields(error));
     settle(failure("worker_error", true, "worker_error"));
   });
   stream.accept();
   try {
-    return await settled.promise;
+    return await withAttemptUsage(
+      options,
+      await settled.promise,
+      () => {
+        steps.abort();
+        return done;
+      },
+      // Each window starts from the committed windows' totals, so the latest holds the attempt's.
+      () => (current === undefined ? [] : attemptUsage(current)),
+    );
   } finally {
     await heartbeat.stop();
     session.clear();

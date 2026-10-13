@@ -92,7 +92,7 @@ export async function failJob(
       payload: sql<string>`CASE WHEN kind = 'send_email' AND (${final}) THEN '{}' ELSE payload END`,
     })
     .where(liveLease(input));
-  const result = await runLeaseBatch(control, input, [], update);
+  const result = await runLeaseBatch(control, input, input.effects, update);
   return { kind: result.kind };
 }
 
