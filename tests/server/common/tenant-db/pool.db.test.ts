@@ -262,7 +262,12 @@ test("file write recovery retries the callback with fresh live handles", async (
         sleep: () => Promise.resolve(),
       },
     );
-    expect(result).toEqual({ kind: "ready", value: [{ version: 1 }] });
+    expect(result).toEqual({
+      kind: "ready",
+      value: tenantMigrations(EMBEDDING_DIMS).map(({ version }) => ({
+        version,
+      })),
+    });
     expect(clients).toHaveLength(2);
     expect(clients[0]).not.toBe(clients[1]);
     expect(clients[0]?.closed).toBe(true);

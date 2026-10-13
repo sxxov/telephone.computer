@@ -1,4 +1,3 @@
-import { ORIGINAL_REVISION } from "@common/contracts/http/internal/commit";
 import type { SourceMessageEvent } from "@common/contracts/ws/job-stream";
 import type { Usage } from "@server/common/llm/result";
 import { EMBED_TASK } from "@server/common/llm/tasks";
@@ -10,6 +9,7 @@ import type {
 import type { Llm } from "../pipeline";
 import type { AdmittedWindow } from "../validate-window";
 import type { MediaText } from "./media";
+import { currentMessages } from "./source-edit";
 
 type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
 type Folding = WindowMessage & { texts: string[] };
@@ -34,17 +34,17 @@ function partTexts(
  * The window's messages as extraction reads them: one per source message,
  * its parts' text joined in stream order with each part's media text after
  * it, sent at its first part's time (as the commit lists its sources), with
- * media parts that have no text counted. Edits and deletes are source
- * changes (P2-07), not evidence.
+ * media parts that have no text counted. The window's edits and deletes
+ * apply first (`currentMessages`): an edited message reads as its latest
+ * revision with its media text, a deleted one is left out.
  */
 export function extractionWindow(
   window: r<AdmittedWindow>,
   mediaText?: ReadonlyMap<string, r<MediaText>>,
 ): ExtractionWindow {
+  const current = currentMessages(window);
   const messages = new Map<string, Folding>();
-  for (const event of window.events) {
-    if (event.kind !== "message") continue;
-    const part: r<MessageEvent> = event;
+  for (const part of current.parts) {
     const { texts, media } = partTexts(part, mediaText);
     const known = messages.get(part.source.messageId);
     if (known !== undefined) {
@@ -54,7 +54,7 @@ export function extractionWindow(
     }
     messages.set(part.source.messageId, {
       sourceMessageId: part.source.messageId,
-      revision: ORIGINAL_REVISION,
+      revision: current.revision(part.source.messageId),
       sentAt: new Date(part.sourceTimestamp).toISOString(),
       senderId: part.senderId,
       text: "",

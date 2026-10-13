@@ -164,31 +164,50 @@ export const HistoryPayload = type({
 /** An apply_outbox job's payload: the tenant whose outbox rows it applies. */
 export const ApplyOutboxPayload = type({ "+": "reject", tenantId: JobToken });
 
+/**
+ * A source_delete job's payload (target §4.3): the deleted message, the kind
+ * of delete, the revision the device last knew, and the digest of the delete
+ * event. Content-free; it runs inside the API.
+ */
+export const SourceDeletePayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  sourceMessageId: OpaqueId,
+  change: "'delete_part' | 'delete_message'",
+  revision: OpaqueId,
+  digest: ChatKey,
+});
+export type SourceDeletePayload = typeof SourceDeletePayload.infer;
+
+/**
+ * A source_change job's payload: the edited message and its new revision,
+ * and the window the device streams for it (its range, count and digest).
+ */
+export const SourceChangePayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  sourceMessageId: OpaqueId,
+  revision: OpaqueId,
+  fromSeq: Count,
+  throughSeq: Count,
+  messageCount: Count,
+  digest: ChatKey,
+  uploadLockGeneration: Count,
+}).narrow((payload) => payload.throughSeq >= payload.fromSeq);
+export type SourceChangePayload = typeof SourceChangePayload.infer;
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
   migrate_tenant: MigrateTenantPayload,
   apply_outbox: ApplyOutboxPayload,
-  source_delete: type({
-    "+": "reject",
-    tenantId: JobToken,
-    chatKey: ChatKey,
-    sourceMessageId: OpaqueId,
-    change: "'delete_part' | 'delete_message'",
-    revision: OpaqueId,
-  }),
+  source_delete: SourceDeletePayload,
   embed_backfill: EmbedBackfillPayload,
   window: WindowPayload,
   history: HistoryPayload,
-  source_change: type({
-    "+": "reject",
-    tenantId: JobToken,
-    chatKey: ChatKey,
-    sourceMessageId: OpaqueId,
-    revision: OpaqueId,
-    digest: ChatKey,
-    uploadLockGeneration: Count,
-  }),
+  source_change: SourceChangePayload,
   suggest: type({
     "+": "reject",
     groupId: JobToken,

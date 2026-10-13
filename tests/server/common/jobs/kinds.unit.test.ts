@@ -25,6 +25,7 @@ const payloads = {
     sourceMessageId: "source opaque id",
     change: "delete_part",
     revision: "revision opaque id",
+    digest,
   },
   embed_backfill: {
     tenantId: "tenant-1",
@@ -52,6 +53,9 @@ const payloads = {
     chatKey: digest,
     sourceMessageId: "source opaque id",
     revision: "revision opaque id",
+    fromSeq: 1,
+    throughSeq: 501,
+    messageCount: 101,
     digest,
     uploadLockGeneration: 1,
   },

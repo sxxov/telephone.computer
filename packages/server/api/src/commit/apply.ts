@@ -2,6 +2,7 @@ import {
   COMMIT_RESULT_DOMAIN,
   commitResultValue,
   type CommitJob,
+  type SourceChangeRejection,
 } from "@common/contracts/http/internal/commit";
 import type { ControlDb } from "@server/common/control-db/client";
 import type { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
@@ -21,8 +22,10 @@ import {
   isReceiptConflict,
   readReceipt,
 } from "@server/common/tenant-db/queries/receipts";
+import { isSourceChanged } from "@server/common/tenant-db/queries/source-changes";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
 import { controlEffects, type CommitScope } from "./control-effects";
+import { refusedEdit, sameEdit } from "./source-change";
 import { onTenant, type TenantPool } from "./tenant";
 
 export type CommitDeps = {
@@ -38,15 +41,18 @@ export type CommitDeps = {
   embedding: { model: string; dims: number };
   history: Pick<ReturnType<typeof createHistoryStatusQueries>, "windowIndex">;
 };
-export type CommitOutcome = {
-  kind:
-    | "committed"
-    | "already_committed"
-    | "stale_fence"
-    | "lost"
-    | "tenant_unavailable"
-    | "invalid_request";
-};
+export type CommitOutcome =
+  | {
+      kind:
+        | "committed"
+        | "already_committed"
+        | "stale_fence"
+        | "lost"
+        | "tenant_unavailable"
+        | "invalid_request"
+        | "source_changed";
+    }
+  | { kind: "source_rejected"; code: SourceChangeRejection };
 type Lease = { jobId: string; owner: string; leaseGeneration: number };
 
 const FENCING = new Set(["window", "history", "source_change"]);
@@ -94,6 +100,7 @@ function consistent(
     return false;
   if (!embedded(body, embedding)) return false;
   if (job.kind === "window" && !sameWindow(job, body)) return false;
+  if (!sameEdit(job, body)) return false;
   // Only a history job checkpoints, with its run's progress.
   if (
     body.progress !== undefined &&
@@ -184,6 +191,8 @@ async function writeResults(
           return "committed" as const;
         } catch (error) {
           if (isStaleFence(error)) return "stale_fence" as const;
+          // A cited message was deleted or edited after the window was read (migration 0002).
+          if (isSourceChanged(error)) return "source_changed" as const;
           // Another commit of the same extraction key won the race.
           if (isReceiptConflict(error)) return "already_committed" as const;
           throw error;
@@ -269,16 +278,24 @@ export async function applyCommit(
   const scope = await scopeOf(deps, control, job, body);
   if (scope === null) return { kind: "invalid_request" };
   const fields = { jobId: job.id, tenantId: scope.tenantId };
-  const receipt = await onTenant(
+  const read = await onTenant(
     () =>
-      deps.pool.read(scope.tenantId, signal, (db) =>
-        readReceipt(db, body.extractionKey),
-      ),
+      deps.pool.read(scope.tenantId, signal, async (db) => {
+        const receipt = await readReceipt(db, body.extractionKey);
+        return {
+          receipt,
+          // A replay settles whatever the edit rules say now.
+          refused:
+            receipt === undefined ? await refusedEdit(db, job, body) : null,
+        };
+      }),
     deps.logger,
     fields,
   );
-  if (receipt.kind === "tenant_unavailable") return receipt;
-  if (receipt.value !== undefined)
+  if (read.kind === "tenant_unavailable") return read;
+  if (read.value.refused !== null)
+    return { kind: "source_rejected", code: read.value.refused };
+  if (read.value.receipt !== undefined)
     return settle(
       deps,
       control,
@@ -290,6 +307,7 @@ export async function applyCommit(
     );
   const written = await writeResults(deps, control, scope, body, signal);
   if (written.kind === "tenant_unavailable") return written;
-  if (written.value === "stale_fence") return { kind: "stale_fence" };
+  if (written.value === "stale_fence" || written.value === "source_changed")
+    return { kind: written.value };
   return settle(deps, control, scope, body, lease, written.value, signal);
 }

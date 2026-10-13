@@ -1,6 +1,5 @@
 import {
   COMMIT_RESULT_DOMAIN,
-  ORIGINAL_REVISION,
   commitResultValue,
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
@@ -11,6 +10,7 @@ import { AppError } from "@server/common/platform/errors";
 import type { ApiClient } from "../adapters/api-client";
 import type { PipelineStep, WindowState } from "../pipeline";
 import type { AdmittedWindow } from "../validate-window";
+import { currentMessages } from "./source-edit";
 
 /**
  * What the producing steps fill in, with the window's own usage; the commit
@@ -32,13 +32,17 @@ type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
 // One digest over a message's parts in stream order; the content itself never leaves the worker.
 const SOURCE_CONTENT_DOMAIN = "source_content.v1";
 
-/** The window's messages as source identities: one per message, its parts folded into one digest. */
+/**
+ * The window's messages as source identities: one per message at its
+ * current revision (edits applied, deleted messages left out), its parts
+ * folded into one digest.
+ */
 function sourceMessagesOf(
   window: r<AdmittedWindow>,
 ): CommitJob["sourceMessages"] {
+  const current = currentMessages(window);
   const messages = new Map<string, r<MessageEvent>[]>();
-  for (const event of window.events) {
-    if (event.kind !== "message") continue;
+  for (const event of current.parts) {
     const parts = messages.get(event.source.messageId);
     if (parts === undefined) messages.set(event.source.messageId, [event]);
     else parts.push(event);
@@ -47,7 +51,7 @@ function sourceMessagesOf(
     const first = parts[0]!;
     return {
       sourceMessageId: messageId,
-      revision: ORIGINAL_REVISION,
+      revision: current.revision(messageId),
       sentAt: new Date(first.sourceTimestamp).toISOString(),
       // The digest memories name their speaker and subject by (participants.ts).
       senderRef: senderRef(window.begin.chatKey, first.senderId),
@@ -122,6 +126,10 @@ function commitBody(
  * a window job, or checkpoints a history job past the window.
  * `already_committed` is success: the receipt holds the first results. A
  * stale fence or a lost lease means a newer claim owns the chat.
+ * `source_changed`: a message of the window was deleted or edited since it
+ * was read; a history job retries from its checkpoint, any other job ends
+ * and the device enqueues the window as it is now. `source_rejected`: the
+ * edit is refused for good.
  */
 export function commitStep(api: r<ApiClient>): PipelineStep {
   return {
@@ -137,6 +145,14 @@ export function commitStep(api: r<ApiClient>): PipelineStep {
       );
       if (answer.kind === "stale_fence" || answer.kind === "lost")
         return { kind: "lost" };
+      if (answer.kind === "source_changed")
+        return {
+          kind: "failed",
+          code: "source_changed",
+          retryable: state.job.job.kind === "history",
+        };
+      if (answer.kind === "source_rejected")
+        return { kind: "failed", code: answer.code, retryable: false };
       state.committed = true;
       state.usage = usage;
       return { kind: "ok" };

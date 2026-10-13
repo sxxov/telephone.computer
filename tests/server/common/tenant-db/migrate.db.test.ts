@@ -58,7 +58,7 @@ test("committed tenant migration receipts make repeated attempts no-ops", async 
 });
 
 test("a failed migration rolls back its DDL and receipt together", async () => {
-  const fixture = await makeTenantDb();
+  const fixture = await makeTenantDb(previousTenantMigrations);
   try {
     const target = await fixture.provider.resolve("tenant-1", "write");
     const client = createClient({ url: target.url });

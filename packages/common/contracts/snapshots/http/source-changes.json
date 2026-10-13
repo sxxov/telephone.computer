@@ -1,0 +1,201 @@
+{
+  "InvalidSourceChange": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "invalid_request"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "RequestSourceChange": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "digest": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      },
+      "kind": {
+        "enum": [
+          "delete_message",
+          "delete_part",
+          "edit"
+        ]
+      },
+      "revision": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "sourceMessageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "window": {
+        "type": "object",
+        "properties": {
+          "fromSeq": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "messageCount": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "throughSeq": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "fromSeq",
+          "messageCount",
+          "throughSeq"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      }
+    },
+    "required": [
+      "digest",
+      "kind",
+      "revision",
+      "sourceMessageId"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "RequestSourceChangeResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "enqueued"
+          }
+        },
+        "required": [
+          "jobId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "existing"
+          }
+        },
+        "required": [
+          "jobId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "capacity_exhausted"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "device_registration_required"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_entitled"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "upload_lock_required"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SourceChangeParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      }
+    },
+    "required": [
+      "chatKey"
+    ],
+    "additionalProperties": false
+  }
+}

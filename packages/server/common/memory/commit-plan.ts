@@ -1,4 +1,7 @@
-import type { CommitJob } from "@common/contracts/http/internal/commit";
+import {
+  ORIGINAL_REVISION,
+  type CommitJob,
+} from "@common/contracts/http/internal/commit";
 import {
   insertCalendarEntries,
   type CalendarRow,
@@ -19,6 +22,7 @@ import {
   outboxSuperseded,
 } from "@server/common/tenant-db/queries/outbox";
 import { insertReceipt } from "@server/common/tenant-db/queries/receipts";
+import { replaceRevisions } from "@server/common/tenant-db/queries/source-changes";
 import {
   insertSourceMessages,
   sourceRefId,
@@ -87,31 +91,16 @@ function calendarFields(
  * the outbox rows, and last the guard's removal. libSQL runs it as one
  * transaction, so a stale fence or any failing row rolls all of it back.
  */
-export function planCommit(input: r<CommitPlanInput>): CommitPlan {
+/** Each new memory with its vector, citations, supersession links and calendar entries. */
+function memoryRows(
+  input: r<CommitPlanInput>,
+  memoryIds: readonly string[],
+  calendar: readonly r<CalendarRow>[],
+  ref: (source: r<{ sourceMessageId: string; revision: string }>) => string,
+): TenantStatement[] {
   const { chatKey, results, now } = input;
-  const ref = (source: r<{ sourceMessageId: string; revision: string }>) =>
-    sourceRefId(chatKey, source.sourceMessageId, source.revision);
-  const memoryIds = results.memories.map(() => input.newId());
   const memoryId = (index: number) => memoryIds[index]!;
-  const invalidations = results.invalidations.map((invalidation) => ({
-    sourceRefId: ref(invalidation),
-    reason: invalidation.reason,
-  }));
-  const calendar: CalendarRow[] = results.calendar.map((entry) => ({
-    id: input.newId(),
-    memoryId: memoryId(entry.memory),
-    previousEntryId: entry.previousEntryId,
-    chatKey,
-    recordedAt: now,
-    kind: entry.kind,
-    ...calendarFields(entry, ref),
-  }));
-  const rows = [
-    ...insertSourceMessages(chatKey, results.sourceMessages),
-    // Before the new memories, so only memories committed earlier are invalidated.
-    ...invalidations.flatMap((invalidation) =>
-      invalidateCiting(invalidation.sourceRefId, invalidation.reason, now),
-    ),
+  return [
     ...insertMemories(
       results.memories.map((memory, index) => ({
         id: memoryId(index),
@@ -142,7 +131,40 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
     ),
     ...insertCalendarEntries(calendar),
   ];
+}
+
+/**
+ * Turns one window's validated results into the tenant batch (target §5.4):
+ * the commit guard at the claimed fence, the processing receipt, the rows
+ * (each new memory with its vector),
+ * the outbox rows, and last the guard's removal. libSQL runs it as one
+ * transaction, so a stale fence or any failing row rolls all of it back.
+ * A listed revision other than the original is an edit: it replaces the
+ * message's current revision, invalidating the memories citing that one in
+ * SQL (target §4.3, C51).
+ */
+export function planCommit(input: r<CommitPlanInput>): CommitPlan {
+  const { chatKey, results, now } = input;
+  const ref = (source: r<{ sourceMessageId: string; revision: string }>) =>
+    sourceRefId(chatKey, source.sourceMessageId, source.revision);
+  const memoryIds = results.memories.map(() => input.newId());
+  const invalidations = results.invalidations.map((invalidation) => ({
+    sourceRefId: ref(invalidation),
+    reason: invalidation.reason,
+  }));
+  const calendar: CalendarRow[] = results.calendar.map((entry) => ({
+    id: input.newId(),
+    memoryId: memoryIds[entry.memory]!,
+    previousEntryId: entry.previousEntryId,
+    chatKey,
+    recordedAt: now,
+    kind: entry.kind,
+    ...calendarFields(entry, ref),
+  }));
   const prefix = input.newId();
+  const edited = results.sourceMessages.filter(
+    (source) => source.revision !== ORIGINAL_REVISION,
+  );
   const outbox = [
     ...outboxSuperseded(
       prefix,
@@ -157,11 +179,19 @@ export function planCommit(input: r<CommitPlanInput>): CommitPlan {
     statements: [
       guardCommit(chatKey, results.fenceGeneration),
       insertReceipt(results.extractionKey, results.resultDigest, now),
-      ...rows,
+      ...insertSourceMessages(chatKey, results.sourceMessages),
+      // Before the new memories, so only memories committed earlier are invalidated.
+      ...edited.flatMap((source) =>
+        replaceRevisions(prefix, { chatKey, ...source }, now),
+      ),
+      ...invalidations.flatMap((invalidation) =>
+        invalidateCiting(invalidation.sourceRefId, invalidation.reason, now),
+      ),
+      ...memoryRows(input, memoryIds, calendar, ref),
       ...outbox,
       releaseCommitGuard(chatKey),
     ],
     memoryIds,
-    writesOutbox: outbox.length > 0,
+    writesOutbox: outbox.length > 0 || edited.length > 0,
   };
 }

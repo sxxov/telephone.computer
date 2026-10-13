@@ -166,8 +166,13 @@ export const DeviceFrame = WindowBegin.or({
   });
 export type DeviceFrame = typeof DeviceFrame.infer;
 
+/**
+ * `source_changed`: a message of the window was deleted or edited while the
+ * job ran, so nothing was committed; the device enqueues the window again
+ * as it is now (without a deleted message, with an edited one's revision).
+ */
 export const WorkerErrorCode = type(
-  "'invalid_frame' | 'invalid_window' | 'window_too_large' | 'lease_lost' | 'worker_error'",
+  "'invalid_frame' | 'invalid_window' | 'window_too_large' | 'lease_lost' | 'worker_error' | 'source_changed'",
 );
 export type WorkerErrorCode = typeof WorkerErrorCode.infer;
 

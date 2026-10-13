@@ -6385,6 +6385,7 @@
       "invalid_frame",
       "invalid_window",
       "lease_lost",
+      "source_changed",
       "window_too_large",
       "worker_error"
     ]
@@ -7557,6 +7558,7 @@
               "invalid_frame",
               "invalid_window",
               "lease_lost",
+              "source_changed",
               "window_too_large",
               "worker_error"
             ]

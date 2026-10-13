@@ -262,10 +262,12 @@ test("a history job checkpoints per window and keeps one usage row per attempt a
   }
 });
 
-test("a source change invalidates only the memories citing that revision", async () => {
+test("a source edit invalidates only the memories citing the revision it replaces", async () => {
   const fixture = await makeCommitFixture();
   try {
     const memories = await committedMemories(fixture);
+    // The edit's window: the first window streamed again with message m-1 at revision r-2.
+    const edited = { ...first, digest: "e".repeat(64) };
     const enqueued = await fixture.jobs.enqueue(
       {
         kind: "source_change",
@@ -273,10 +275,9 @@ test("a source change invalidates only the memories citing that revision", async
         priority: 1,
         payload: {
           tenantId: TENANT,
-          chatKey: CHAT,
           sourceMessageId: "m-1",
           revision: "r-2",
-          digest: "e".repeat(64),
+          ...edited,
           uploadLockGeneration: 1,
         },
       },
@@ -284,23 +285,25 @@ test("a source change invalidates only the memories citing that revision", async
     );
     if (enqueued.kind !== "enqueued") throw new Error("Edit not enqueued");
     const lease = await fixture.claim(enqueued.jobId);
-    const body = commitRequest(first, lease, {
-      ...resultsFor(first, "edit"),
-      // The re-extraction of the edited window: another extraction key.
-      extractionKey: "f".repeat(64),
-      memories: [],
-      citations: [],
-      calendar: [],
-      invalidations: [
-        {
-          sourceMessageId: "m-1",
-          revision: "original",
-          reason: "source_edited",
-        },
-      ],
-    });
+    const sources = windowSources(first).map((source) =>
+      source.sourceMessageId === "m-1"
+        ? { ...source, revision: "r-2" }
+        : source,
+    );
+    const body = commitRequest(
+      edited,
+      lease,
+      {
+        ...resultsFor(edited, "edit"),
+        memories: [],
+        citations: [],
+        calendar: [],
+      },
+      sources,
+    );
     expect(await fixture.commit(lease, body)).toEqual({ kind: "committed" });
     const rows = await fixture.tenantRows();
+    // Computed in SQL from memory_citations: the worker sent no invalidations.
     expect(rows.memory_invalidations).toMatchObject([
       { memory_id: memories[0], reason: "source_edited" },
     ]);
@@ -309,6 +312,15 @@ test("a source change invalidates only the memories citing that revision", async
     );
     expect(rows.outbox).toMatchObject([
       { kind: "memory_invalidated", memory_id: memories[0] },
+    ]);
+    expect(
+      rows.source_messages!.flatMap((row) => {
+        const source = row as { source_message_id: string };
+        return source.source_message_id === "m-1" ? [row] : [];
+      }),
+    ).toMatchObject([
+      { revision: "original", status: "edited" },
+      { revision: "r-2", status: "present" },
     ]);
   } finally {
     await fixture.cleanup();

@@ -119,6 +119,8 @@ Use these names in code. A new domain term needs a row here first.
 | chat key | `digest("chat_key.v1", [network, accountId, realmId, conversationId])`, 64 lowercase hex; the same on the device and the server; the identity tuple itself lives in control-DB `chats` | canonical chat key (JSON) |
 | window | a contiguous range of one chat's messages processed together | batch, chunk, day job |
 | source message | identity, revision and digest of one message; never its content | source ref, observation, original |
+| source change | an edit or delete of one source message as the device reports it to `POST /v2/chats/{chat}/source-changes`: message id, kind, revision and digest, never content. An edit runs as a `source_change` job that re-extracts the message's window; a delete as a `source_delete` job that only invalidates | source change intent, operation |
+| tombstone | a `source_messages` row with status `deleted`. A delete writes one even for a revision never committed, and no commit may cite a message that has one | deleted parent head |
 | processing receipt | the tenant-DB row, keyed by extraction key, recording that a window's results were committed; it makes replays no-ops | received manifest, terminal |
 | extraction key | digest of a window's inputs plus model and prompt version, used for idempotency | seal, work key |
 | segment | the part of a window one `extract_window` call carries; a window past the call's input bound is split into segments, whose memories commit together under the window's extraction key | — |

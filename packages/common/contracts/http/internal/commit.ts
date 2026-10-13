@@ -327,14 +327,31 @@ export function commitResultValue(body: r<CommitJob>) {
   };
 }
 
+/** Why a `source_change` job's edit was refused (the legacy source-change rules, P2-07). */
+export const SourceChangeRejection = type(
+  "'head_conflict' | 'parent_deleted' | 'source_time_conflict'",
+);
+export type SourceChangeRejection = typeof SourceChangeRejection.infer;
+
 /**
  * `committed`: the results were written. `already_committed`: the extraction
  * key already has a receipt, so these results were dropped and the job ended
  * with the committed ones. `stale_fence`: a newer claim took the chat's fence.
- * `lost`: the job's lease is no longer this worker's.
+ * `lost`: the job's lease is no longer this worker's. `source_changed`: a
+ * cited source message was deleted or edited after the window was read, so
+ * nothing was written; the device streams the window again as it is now.
+ * `source_rejected`: a `source_change` job's edit is stale (`head_conflict`),
+ * names a deleted message (`parent_deleted`) or moves its sent time
+ * (`source_time_conflict`); nothing was written.
  */
 export const CommitJobResult = type({ "+": "reject", kind: "'committed'" })
   .or({ "+": "reject", kind: "'already_committed'" })
   .or({ "+": "reject", kind: "'stale_fence'" })
-  .or({ "+": "reject", kind: "'lost'" });
+  .or({ "+": "reject", kind: "'lost'" })
+  .or({ "+": "reject", kind: "'source_changed'" })
+  .or({
+    "+": "reject",
+    kind: "'source_rejected'",
+    code: SourceChangeRejection,
+  });
 export type CommitJobResult = typeof CommitJobResult.infer;

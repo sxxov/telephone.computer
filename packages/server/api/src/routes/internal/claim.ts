@@ -6,7 +6,11 @@ import {
   type WindowDescriptor,
 } from "@common/contracts/http/internal/jobs";
 import type { Job } from "@server/common/control-db/queries/jobs";
-import { HistoryPayload, WindowPayload } from "@server/common/jobs/kinds";
+import {
+  HistoryPayload,
+  SourceChangePayload,
+  WindowPayload,
+} from "@server/common/jobs/kinds";
 import { bumpFence } from "@server/common/tenant-db/queries/fences";
 import { ArkErrors } from "arktype";
 import type { Context } from "hono";
@@ -29,10 +33,15 @@ const status = {
 >;
 const FENCING = new Set(["window", "history", "source_change"]);
 
+/** The window a window job, or an edit's `source_change` job, streams. */
 function windowOf(job: r<Job>): WindowDescriptor | undefined {
-  if (job.kind !== "window") return undefined;
+  if (job.kind !== "window" && job.kind !== "source_change") return undefined;
   // The payload was validated at enqueue; this re-reads the stored JSON column.
-  const payload = WindowPayload.assert(JSON.parse(job.payload));
+  const stored: unknown = JSON.parse(job.payload);
+  const payload =
+    job.kind === "window"
+      ? WindowPayload.assert(stored)
+      : SourceChangePayload.assert(stored);
   return {
     chatKey: payload.chatKey,
     fromSeq: payload.fromSeq,

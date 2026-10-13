@@ -22,7 +22,8 @@
     "./routes/history-plan": "./src/routes/history-plan.ts",
     "./commit/apply": "./src/commit/apply.ts",
     "./jobs/apply-outbox": "./src/jobs/apply-outbox.ts",
-    "./jobs/embed-backfill": "./src/jobs/embed-backfill.ts"
+    "./jobs/embed-backfill": "./src/jobs/embed-backfill.ts",
+    "./jobs/source-delete": "./src/jobs/source-delete.ts"
   },
   "dependencies": {
     "@better-auth/core": "1.7.6",

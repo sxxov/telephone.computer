@@ -100,13 +100,18 @@ export function controlEffects(
       control,
       replyableTargets(scope, body, sentAt, now),
     ),
-    advanceChatProgress(control, {
-      tenantId: scope.tenantId,
-      chatKey: scope.chatKey,
-      throughSeq: body.windowRef.throughSeq,
-      throughAt,
-      now,
-    }),
+    // An edit's window reaches back past the watermark's gaps, so it never moves the watermark.
+    ...(scope.job.kind === "source_change"
+      ? []
+      : [
+          advanceChatProgress(control, {
+            tenantId: scope.tenantId,
+            chatKey: scope.chatKey,
+            throughSeq: body.windowRef.throughSeq,
+            throughAt,
+            now,
+          }),
+        ]),
     ...(outcome === "committed" ? suggestions(control, scope, body, now) : []),
     ...recordUsage(
       control,

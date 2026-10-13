@@ -19,6 +19,8 @@ const status = {
   lost: 409,
   tenant_unavailable: 503,
   invalid_request: 400,
+  source_changed: 409,
+  source_rejected: 409,
 } satisfies Record<
   CommitJobResult["kind"] | CommitOutcome["kind"],
   ContentfulStatusCode

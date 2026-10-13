@@ -4,6 +4,7 @@ import { createHistoryRunQueries } from "@server/common/control-db/queries/histo
 import { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import { createJobStreamQueries } from "@server/common/control-db/queries/job-streams";
 import { createStreamTicketQueries } from "@server/common/control-db/queries/stream-tickets";
+import { createSourceChangeQueries } from "@server/common/control-db/queries/source-changes";
 import { createWindowQueries } from "@server/common/control-db/queries/windows";
 import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { createCapability } from "@server/common/jobs/capability";
@@ -19,11 +20,14 @@ import {
   LIVE_WINDOW_PRIORITY,
   MEMORY_CONTEXT_K,
   OWNER_SEARCH_POLICY,
+  SOURCE_CHANGE_PRIORITY,
+  SOURCE_DELETE_PRIORITY,
 } from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
 import { createHistoryRoutes } from "./history";
 import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
+import { createSourceChangeRoutes } from "./source-changes";
 import { createStreamTicketRoutes } from "./stream-ticket";
 import { createWindowRoutes } from "./windows";
 
@@ -63,10 +67,19 @@ function groupSearch(
   };
 }
 
+/** Edits queue among source changes by age; deletes rank with the other control jobs. */
+function sourceChangePolicy(capacityRetryAfterSeconds: number) {
+  return {
+    editPriority: SOURCE_CHANGE_PRIORITY,
+    deletePriority: SOURCE_DELETE_PRIORITY,
+    capacityRetryAfterSeconds,
+  };
+}
+
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
- * `windows` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`)
+ * `windows`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`)
  * and `tickets` (`/v2/jobs`) are session routes; `private` holds the
  * capability-authenticated worker calls (`/internal/v2/jobs`). They exist
  * only with a machine pool.
@@ -119,6 +132,13 @@ export function createWorkerRoutes(
       priority: LIVE_WINDOW_PRIORITY,
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
+    sourceChanges: createSourceChangeRoutes(
+      createSourceChangeQueries(db),
+      jobs,
+      clock,
+      logger,
+      sourceChangePolicy(worker.capacityRetryAfterSeconds),
+    ),
     tickets: createStreamTicketRoutes(tickets, clock, logger, {
       ttlMs: policy.streamTicketTtlMs,
       purgeLimit: policy.streamTicketPurgeBatch,

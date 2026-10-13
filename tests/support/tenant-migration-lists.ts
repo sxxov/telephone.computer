@@ -2,7 +2,15 @@ import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import type { TenantMigration } from "@server/common/tenant-db/migrate";
 
-export const previousTenantMigrations = tenantMigrations(EMBEDDING_DIMS);
+/**
+ * The baseline alone, and the baseline with a test-only version 2: the
+ * migrator tests upgrade an N−1 tenant to N with them, whatever the
+ * production list holds by now.
+ */
+export const previousTenantMigrations = tenantMigrations(EMBEDDING_DIMS).slice(
+  0,
+  1,
+);
 
 export const nextTenantMigrations: r<readonly TenantMigration[]> = [
   ...previousTenantMigrations,

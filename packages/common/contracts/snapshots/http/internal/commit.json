@@ -820,6 +820,26 @@
       {
         "type": "object",
         "properties": {
+          "code": {
+            "enum": [
+              "head_conflict",
+              "parent_deleted",
+              "source_time_conflict"
+            ]
+          },
+          "kind": {
+            "const": "source_rejected"
+          }
+        },
+        "required": [
+          "code",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
           "kind": {
             "const": "already_committed"
           }
@@ -857,6 +877,18 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "source_changed"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "stale_fence"
           }
         },
@@ -865,6 +897,14 @@
         ],
         "additionalProperties": false
       }
+    ]
+  },
+  "SourceChangeRejection": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "head_conflict",
+      "parent_deleted",
+      "source_time_conflict"
     ]
   },
   "VectorBase64": {

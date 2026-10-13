@@ -140,6 +140,11 @@ export const MACHINE_POOL_POLICY = {
 
 // Worker jobs order by kind first (`@server/common/jobs/assignment-order`); within a kind, equal priority keeps age order.
 export const LIVE_WINDOW_PRIORITY = 0;
+// Source edits keep age order among themselves, so an older edit of a message is applied before a newer one.
+export const SOURCE_CHANGE_PRIORITY = 0;
+// A delete's invalidations hide memories of a message the user removed, so it ranks with the other control
+// jobs; age breaks ties.
+export const SOURCE_DELETE_PRIORITY = 0;
 const HISTORY_JOB_PRIORITY = 0;
 // A history job also ends its window range at about 4,000 messages: at about 30 input tokens a message, the token
 // budget that 64 windows extract in roughly ten minutes (one 20 s call per window); P2-09 measures it.

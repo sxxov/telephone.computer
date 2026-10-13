@@ -28,7 +28,10 @@ function windowOutcome(result: r<PipelineResult>): Outcome {
     case "unavailable":
       return failure("invalid_frame", false, "invalid_frame");
     case "failed":
-      return failure(result.code, result.retryable);
+      // The device enqueues the window again as it is now.
+      return result.code === "source_changed"
+        ? failure(result.code, result.retryable, "source_changed")
+        : failure(result.code, result.retryable);
     case "lost":
       return result;
     case "done":

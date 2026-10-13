@@ -17,6 +17,7 @@ import { createEmbedBackfillHandler } from "./embed-backfill";
 import { createMigrateTenantHandler } from "./migrate-tenant";
 import { createProvisionTenantHandler } from "./provision-tenant";
 import { createSendEmailHandler } from "./send-email";
+import { createSourceDeleteHandler } from "./source-delete";
 
 /** The control-job handlers the API replicas run, by kind. */
 export function controlHandlers(
@@ -68,11 +69,22 @@ export function controlHandlers(
     },
     db,
   );
+  const sourceDelete = createSourceDeleteHandler(
+    {
+      pool,
+      jobs,
+      clock,
+      logger: options.logger,
+      applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+    },
+    db,
+  );
   return new Map<ControlKind, ControlHandler>([
     ["send_email", createSendEmailHandler(options.sendMail)],
     ["migrate_tenant", migrateTenant],
     ["provision_tenant", provisionTenant],
     ["apply_outbox", applyOutbox],
+    ["source_delete", sourceDelete],
     ["embed_backfill", embedBackfill],
   ]);
 }

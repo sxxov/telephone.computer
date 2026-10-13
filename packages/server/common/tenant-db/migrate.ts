@@ -1,6 +1,7 @@
 import { AppError } from "@server/common/platform/errors";
 import { LibsqlError, type Client } from "@libsql/client";
 import { baselineStatements } from "./migrations/0001-baseline";
+import { sourceChangeStatements } from "./migrations/0002-source-changes";
 
 export interface TenantMigration {
   version: number;
@@ -21,6 +22,8 @@ export function tenantMigrations(
       minSupported: 1,
       statements: baselineStatements(embeddingDims),
     },
+    // Expand-only: version 1 readers ignore the trigger, so they still open it.
+    { version: 2, minSupported: 1, statements: sourceChangeStatements },
   ];
 }
 

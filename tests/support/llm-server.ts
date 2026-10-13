@@ -21,7 +21,10 @@ const ResponsesRequest = type({
 });
 const ImageContent = type([{ image_url: /^data:image\/[a-z]+;base64,/ }]);
 
-/** What the fake answers one extraction call with: the model's `{ memories }` object. */
+/**
+ * What the fake answers one extraction call with: the model's `{ memories }`
+ * object, or a promise of it (a test can act while the call is open).
+ */
 export type ExtractAnswer = (input: r<ExtractWindowInput>) => unknown;
 /** The text a transcription or image call returns for the media's bytes. */
 type MediaAnswer = (bytes: r<Uint8Array>) => string;
@@ -72,11 +75,11 @@ async function transcription(request: Request, answer: MediaAnswer) {
 }
 
 /** One structured call: extraction answers memories, describe_media the image's text. */
-function structured(
+async function structured(
   body: r<typeof ResponsesRequest.infer>,
   state: r<{ answer: ExtractAnswer; describe: MediaAnswer }>,
   calls: wr<Recorded[]>,
-): Response {
+): Promise<Response> {
   const content = body.input[1]!.content;
   if (body.text.format.name === "media_text_v1") {
     const [image] = ImageContent.assert(content);
@@ -91,7 +94,7 @@ function structured(
     return new Response(null, { status: 400 });
   const input = JSON.parse(content) as ExtractWindowInput;
   calls.push({ task: "extract_window", input });
-  return Response.json(textOutput(state.answer(input)));
+  return Response.json(textOutput(await state.answer(input)));
 }
 
 /** Starts the fake on 127.0.0.1; `answer` decides each extraction call's output. */
