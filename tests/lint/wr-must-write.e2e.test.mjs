@@ -113,7 +113,7 @@ describe("written parameter intent", () => {
     );
   }, 30_000);
 
-  test("nonlegacy typed paths include frozen messenger while legacy stays excluded", async () => {
+  test("typed paths include frozen messenger files", async () => {
     const eslint = new ESLint({ cwd: root });
     for (const path of [
       "packages/server/common/platform/retry.ts",
@@ -123,9 +123,5 @@ describe("written parameter intent", () => {
       const resolved = await eslint.calculateConfigForFile(path);
       expect(resolved.rules[ruleId][0]).toBe(2);
     }
-    const legacy = await eslint.calculateConfigForFile(
-      "legacy/tests/toolchain/toolchain.e2e.test.ts",
-    );
-    expect(legacy.rules[ruleId]).toBeUndefined();
   });
 });

@@ -12,9 +12,8 @@ This file is named `agents.md` at the owner's request. If your tool does not loa
 | Product requirements and decision status | [Decisions](docs/requirements/decisions.md), [requirements index](docs/requirements/index.md) |
 | Progress | [Ledger](docs/plans/ledger.md) (newest first) |
 
-The repository is mid-rebuild (C94).
-- `legacy/` is the frozen v1 implementation. Never add code there; only plan064-listed fixes and deletions are allowed.
-- New code goes in `packages/{common,server,client}/*` under the full rules.
+The rebuild (C94) has cut over: plan064 P3-08 deleted the v1 implementation (`legacy/`), and the v1 routes and contracts went with it.
+- All code goes in `packages/{common,server,client}/*` under the full rules.
 - `packages/client/messenger/` is rebuilt in place. Its files listed in `tooling/legacy-files.json` (created by P0-07) are frozen until their M-task replaces them, except for edits a plan064 card explicitly requires (for example lint fixes in P0-07 and P0-09, and drafts in P0-13).
 
 ## 2. Task loop
@@ -24,13 +23,13 @@ The repository is mid-rebuild (C94).
 3. **Check scope.** The card is your approved scope. For engineering questions delegated in §10, make the best supported decision, record it and queue the question for the orchestrator. Proceed without waiting, then reconcile or revert if its reply requires it. Anything reserved to the owner still needs the owner's approval. Silence or elapsed time is not approval for an owner action.
 4. **Record before you block or stop.** If the card contradicts the code, a decision, this file, or a requirement's product intent, or you hit any other reason to block or stop, send the orchestrator the issue and lettered options (§10). For delegated engineering decisions, do first, record the decision and reconcile or revert later; do not stop merely because Claude has not answered. Owner steps, product changes, spending and the other owner-reserved actions still require the owner's decision. If an owner action or a gate that cannot pass without loosening a check prevents progress, set the task to `blocked`, write one line under **Blockers** (the fact, options and any reply), commit that, and stop. Then do not start another task in the same run. Mechanism text in requirement files (reservations, scratch volumes, `/v1` routes, table names) is superseded by target.md and is not a contradiction. Never deliver a narrower behaviour silently (AP-23).
 5. **Implement.** Make the smallest change that meets the card. Wire the capability to a real entrypoint (AP-02).
-6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.slow`, `.scenario`, `.live`). `.slow` is only for legacy tests that wait on real time; new tests never need it. Use an injected clock, short leases and seeded fault injection instead of wall-clock waits and unseeded randomness. Record latency numbers; do not gate CI on them.
+6. **Test.** Test behaviour through public interfaces, in the right tier (`.unit`, `.db`, `.e2e`, `.scenario`, `.live`). Use an injected clock, short leases and seeded fault injection instead of wall-clock waits and unseeded randomness. Record latency numbers; do not gate CI on them.
 7. **Run the gate.** Owner instruction, 2026-10-13 (C116): "stop running the entire suite of tests, especially tests which are unrelated." The gate is:
    - the card's acceptance commands;
    - the existing test files that cover the changed files: the mirrored `tests/<path>` directory of each package you touched, plus any test that imports a module you changed (find them with `grep`). Run them with `bun --no-env-file test <files…>`; for Go, `go test` on the packages you changed;
    - the static checks: `bun --no-env-file scripts/guard.ts`, `format:check`, `lint`, `typecheck`, `knip`, and `typecheck:mobile` when the app or contracts change.
 
-   Do not run `bun run ci`, `bun run test` or a whole tier (`test:unit`, `test:db`, `test:e2e`, `test:go`); the full suite runs only when the owner asks. Do not run `bun run test:slow` either.
+   Do not run `bun run ci`, `bun run test` or a whole tier (`test:unit`, `test:db`, `test:e2e`, `test:go`); the full suite runs only when the owner asks.
 
    The gate must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass. List the test files you ran, with counts, in the ledger entry. After an edit, rerun the checks that cover the changed files. After committing, show `git status --porcelain` is empty instead of rerunning an unchanged tree.
 8. **Record.** Commit the change with the card's commit subject. Then set the task to `done` with that commit's hash, add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario), and commit that as `Record <task id> done`.
@@ -56,7 +55,7 @@ Each rule references the banned pattern it prevents.
 4. **Work shape.** Use claim → work → one atomic commit. Never await a network call while a database transaction is open. Write in batches, not with an `await` per row (AP-05).
 5. **Validation.** Validate once at the boundary, then pass `r<T>`. Authorize once per request or job. No defensive deep copies (AP-06).
 6. **Size.** Source files at most 400 lines, functions at most 80, complexity at most 15, nesting depth at most 4, test files at most 800 lines. Lint enforces these, and the ratchet list only shrinks (AP-07).
-7. **Packages.** Import other packages by name, declare them as dependencies, and follow the layering in target §2. Never import from `legacy/` (AP-08).
+7. **Packages.** Import other packages by name, declare them as dependencies, and follow the layering in target §2 (AP-08).
 8. **Test code.** No test-only code, tables or exports in production packages. Inject fakes through parameters (AP-09, AP-10).
 9. **Contracts.** Requests are strict. Clients read responses with `parseResponse` (AP-11).
 10. **Policy and naming.** Limits live in `limits.ts` with a rationale for each. The source network is the `Network` enum. Use the names in target §3; add a glossary row before adding a term (AP-12, AP-17).
@@ -130,7 +129,7 @@ Write plainly. If a sentence needs a decision id to make sense, link the decisio
 
 ## 9. Skills
 
-Skills are plain Markdown at `.agents/skills/<name>/SKILL.md`; read the one the task needs. Where a skill describes reservations, pool-exhaustion errors, scratch volumes, continuations or sagas, it describes `legacy/`; target.md wins.
+Skills are plain Markdown at `.agents/skills/<name>/SKILL.md`; read the one the task needs. Where a skill conflicts with target.md, target.md wins.
 
 | Skill | Use for |
 | --- | --- |

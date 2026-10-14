@@ -2,13 +2,13 @@ import { expect, mock, test } from "bun:test";
 
 import type {
   LocalConnection,
-  LocalConnectorEvent,
   LocalEventPage,
   LocalRecentEventPage,
 } from "@common/contracts/connector";
 import { LocalEventPage as LocalEventPageSchema } from "@common/contracts/connector";
 import { LocalRecentEventPage as LocalRecentEventPageSchema } from "@common/contracts/connector";
 
+type LocalConnectorEvent = LocalEventPage["events"][number];
 type RecentEvent = Extract<LocalConnectorEvent, { kind: "message" }>;
 
 type NativeCall = {

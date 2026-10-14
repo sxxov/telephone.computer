@@ -7,7 +7,6 @@ import { environmentKeys } from "../../scripts/guard-ast.js";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const MESSENGER = "packages/client/messenger";
-const LEGACY = "legacy (deleted at P3-08)";
 const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 type AppKeys = { section: string; source: string; keys: string[] };
@@ -20,8 +19,7 @@ function exampleSections(text: string): Map<string, string[]> {
   const sections = new Map<string, string[]>();
   let current = "";
   for (const line of text.split(/\r?\n/)) {
-    const heading =
-      /^# (@[a-z-]+\/[a-z-]+|legacy \(deleted at P3-08\))(?:\s|$)/.exec(line);
+    const heading = /^# (@[a-z-]+\/[a-z-]+)(?:\s|$)/.exec(line);
     if (heading?.[1] !== undefined) current = heading[1];
     const key = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line)?.[1];
     if (key !== undefined)
@@ -106,14 +104,13 @@ describe(".env.example", () => {
     }
   });
 
-  test("declares each key once per section and keeps app keys out of the legacy section", () => {
+  test("declares each key once per section and only under an app section", () => {
     const sections = exampleSections(example);
     for (const keys of sections.values())
       expect(keys.length).toBe(new Set(keys).size);
-    const appKeys = new Set(apps.flatMap((app) => app.keys));
+    const sectionNames = new Set(apps.map((app) => app.section));
     expect(
-      (sections.get(LEGACY) ?? []).filter((key) => appKeys.has(key)),
+      [...sections.keys()].filter((name) => !sectionNames.has(name)),
     ).toEqual([]);
-    expect(sections.get("") ?? []).toEqual([]);
   });
 });

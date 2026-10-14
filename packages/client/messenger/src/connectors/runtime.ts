@@ -1,5 +1,4 @@
 import {
-  LocalConnectorChange,
   LocalConnection,
   LocalEventPage,
   LocalRecentEventPage,
@@ -21,7 +20,7 @@ export function subscribeConnectorChanges(
   const handle = { ...LocalConnection.assert(connection) };
   return ConnectorRuntime.addListener("onLocalChange", (change) => {
     try {
-      const event = LocalConnectorChange.assert(change);
+      const event = LocalConnection.assert(change);
       if (
         event.network === handle.network &&
         event.connectionId === handle.connectionId &&

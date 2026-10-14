@@ -2,7 +2,6 @@
 node_modules/
 .build/
 packages/*/*/dist/
-legacy/packages/*/dist/
 packages/client/messenger/.expo/
 packages/client/messenger/ios/
 packages/client/messenger/android/

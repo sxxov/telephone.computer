@@ -220,7 +220,7 @@ test("package and legacy imports fail while only the messenger source exception 
       "tests/client/messenger/example.unit.test.mjs",
       fixture,
       "no-restricted-imports",
-      'import "../../../packages/client/messenger/src/data/control";',
+      'import "../../../packages/client/messenger/src/data/drafts";',
     ),
   ).toEqual([]);
   expect(
@@ -229,7 +229,7 @@ test("package and legacy imports fail while only the messenger source exception 
         "tests/common/contracts/example.unit.test.mjs",
         fixture,
         "no-restricted-imports",
-        'import "../../../packages/client/messenger/src/data/control";',
+        'import "../../../packages/client/messenger/src/data/drafts";',
       )
     ).map((message) => message.ruleId),
   ).toEqual(["no-restricted-imports"]);
@@ -290,7 +290,7 @@ test("test line and function limits differ from source limits", async () => {
   ).toEqual([]);
 });
 
-test("shape ratchets leave safety active and legacy disables only the new layers", async () => {
+test("shape ratchets leave safety active and disable only the shape rules", async () => {
   const ratchet = JSON.parse(
     readFileSync(resolve(root, "tooling/legacy-files.json"), "utf8"),
   );
@@ -319,17 +319,6 @@ test("shape ratchets leave safety active and legacy disables only the new layers
       ).toBe(true);
     }
   }
-  const legacy = await configured.calculateConfigForFile(
-    resolve(root, "legacy/tests/example.unit.test.ts"),
-  );
-  expect(legacy.rules["no-restricted-syntax"]).toBeUndefined();
-  expect(
-    legacy.rules["@typescript-eslint/no-floating-promises"],
-  ).toBeUndefined();
-  expect(legacy.rules["max-lines"]).toBeUndefined();
-  expect(
-    legacy.rules["@typescript-eslint/prefer-readonly-parameter-types"][0],
-  ).toBe(2);
 });
 
 test("all typed safety rules and inline-config prevention are active on ordinary TypeScript", async () => {
@@ -346,7 +335,7 @@ test("all typed safety rules and inline-config prevention are active on ordinary
     expect(resolved.rules[`@typescript-eslint/${name}`][0]).toBe(2);
 });
 
-test("allowlisted declaration names are banned only in nonlegacy TypeScript outside the canonical declarations", async () => {
+test("allowlisted declaration names are banned only in TypeScript outside the canonical declarations", async () => {
   for (const [path, expected] of [
     ["packages/server/common/platform/retry.ts", true],
     ["packages/server/api/src/routes/example.ts", true],
@@ -354,7 +343,6 @@ test("allowlisted declaration names are banned only in nonlegacy TypeScript outs
     ["packages/server/api/src/schedulers/example.ts", true],
     ["types/mutability.d.ts", false],
     ["tooling/example.mjs", false],
-    ["legacy/tests/example.unit.test.ts", false],
   ]) {
     const resolved = await configured.calculateConfigForFile(
       resolve(root, path),

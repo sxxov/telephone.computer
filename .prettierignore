@@ -2,7 +2,6 @@ node_modules/
 docs/scratch/
 .build/
 packages/*/*/dist/
-legacy/packages/*/dist/
 packages/client/messenger/.expo/
 packages/client/messenger/ios/
 packages/client/messenger/android/
@@ -10,11 +9,9 @@ packages/client/messenger/modules/connector-runtime/android/build/
 packages/client/messenger/modules/connector-runtime/go/.build/
 bun.lock
 docs/
-legacy/
 **/*.md
 packages/common/contracts/snapshots/**
 dist/
-tests/fixtures/terminal-binding.json
 # Diagnostic marker positions are part of these test inputs.
 tests/lint/fixtures/invalid/handle-collision.ts
 tests/lint/fixtures/invalid/imported-shadow.ts

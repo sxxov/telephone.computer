@@ -24,7 +24,7 @@ export type GuardSnapshot = {
 };
 export type GuardIssue = { check: number; path: string; reason: string };
 const sourcePattern = /\.(?:[cm]?[jt]s|tsx)$/;
-const tiers = /\.(?:unit|db|e2e|slow|scenario|live)\.test\.(?:[cm]?[jt]s|tsx)$/;
+const tiers = /\.(?:unit|db|e2e|scenario|live)\.test\.(?:[cm]?[jt]s|tsx)$/;
 
 function issue(check: number, path: string, reason: string): GuardIssue {
   return { check, path, reason };
@@ -131,9 +131,8 @@ export function checkBannedPatterns(input: r<GuardSnapshot>): GuardIssue[] {
     )
       continue;
     if (
-      path !== "packages/common/contracts/terminal-binding.ts" &&
-      (text.includes(budget.token) ||
-        text.toLowerCase().includes(budget.phrase))
+      text.includes(budget.token) ||
+      text.toLowerCase().includes(budget.phrase)
     )
       issues.push(issue(6, path, "terminal budget refusal text is forbidden"));
     if (

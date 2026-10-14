@@ -1,5 +1,5 @@
 # Allowlist: the build context holds only what an image target copies.
-# Everything else, including legacy/, docs/, tests/, the messenger app and
+# Everything else, including docs/, tests/, the messenger app and
 # secrets, never reaches the Docker daemon.
 *
 !package.json

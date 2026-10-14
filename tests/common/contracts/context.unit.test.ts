@@ -1,19 +1,31 @@
 import { expect, test } from "bun:test";
 
 import {
-  LocalContextFound,
-  LocalContextSequence,
-  LocalContextSource,
   LocalOwnerContextQuery,
   LocalOwnerContextResult,
-  MAX_LOCAL_CONTEXT_ITEMS,
-  MAX_LOCAL_CONTEXT_REQUEST_BYTES,
-  MAX_LOCAL_CONTEXT_RESULT_BYTES,
-  type LocalContextFound as LocalContextFoundValue,
-  type LocalContextSource as LocalContextSourceValue,
   type LocalOwnerContextQuery as LocalOwnerContextQueryValue,
   type LocalOwnerContextResult as LocalOwnerContextResultValue,
 } from "@common/contracts/context";
+import {
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_RESULT_BYTES,
+} from "@common/contracts/limits";
+
+type IdsResult = Extract<
+  LocalOwnerContextResultValue,
+  { kind: "ids"; status: "ok" }
+>;
+type LocalContextSourceValue = Extract<
+  LocalOwnerContextQueryValue,
+  { kind: "ids" }
+>["sources"][number];
+type LocalContextFoundValue = Extract<
+  IdsResult["items"][number],
+  { status: "found" }
+>["row"];
+
+// A query names at most sixteen sources and asks for at most sixteen rows.
+const MAX_ITEMS = 16;
 
 const chat = {
   network: "whatsapp",
@@ -57,12 +69,7 @@ function idsQuery(
 }
 
 function foundResult(
-  items: r<
-    Extract<
-      LocalOwnerContextResultValue,
-      { kind: "ids"; status: "ok" }
-    >["items"]
-  >,
+  items: r<IdsResult["items"]>,
 ): LocalOwnerContextResultValue {
   return {
     ...scope,
@@ -73,6 +80,28 @@ function foundResult(
     coverage: "local_partial",
     items: [...items],
   };
+}
+
+/** Rows and sources are validated where they occur: in results and queries. */
+function allowsFound(row: unknown): boolean {
+  return LocalOwnerContextResult.allows({
+    ...scope,
+    requestedThroughSequence: null,
+    kind: "ids",
+    status: "ok",
+    throughSequence: "1",
+    coverage: "local_partial",
+    items: [{ requested: source, status: "found", row }],
+  });
+}
+
+function allowsSource(value: unknown): boolean {
+  return LocalOwnerContextQuery.allows({
+    ...scope,
+    throughSequence: null,
+    kind: "ids",
+    sources: [value],
+  });
 }
 
 test("context query variants are concrete, reject excess fields, and require realm-free chat", () => {
@@ -142,9 +171,9 @@ test("neighbor limits are strict integers from one through sixteen", () => {
     cursorSequence: null,
   };
   expect(LocalOwnerContextQuery.allows(query)).toBe(true);
-  expect(
-    LocalOwnerContextQuery.allows({ ...query, limit: MAX_LOCAL_CONTEXT_ITEMS }),
-  ).toBe(true);
+  expect(LocalOwnerContextQuery.allows({ ...query, limit: MAX_ITEMS })).toBe(
+    true,
+  );
   for (const limit of [0, -1, 1.5, 17, Number.MAX_SAFE_INTEGER, "1"]) {
     expect(LocalOwnerContextQuery.allows({ ...query, limit })).toBe(false);
   }
@@ -152,7 +181,7 @@ test("neighbor limits are strict integers from one through sixteen", () => {
 
 test("sequence strings are canonical positive signed int64 decimals", () => {
   for (const value of ["1", "9", "10", "9223372036854775807"]) {
-    expect(LocalContextSequence.allows(value)).toBe(true);
+    expect(allowsFound({ ...found, sequence: value })).toBe(true);
   }
   for (const value of [
     "0",
@@ -165,10 +194,10 @@ test("sequence strings are canonical positive signed int64 decimals", () => {
     "9223372036854775808",
     "99999999999999999999",
   ]) {
-    expect(LocalContextSequence.allows(value)).toBe(false);
+    expect(allowsFound({ ...found, sequence: value })).toBe(false);
   }
   expect(LocalOwnerContextQuery.allows(idsQuery([source], "0"))).toBe(true);
-  expect(LocalContextFound.allows({ ...found, sequence: "0" })).toBe(false);
+  expect(allowsFound({ ...found, sequence: "0" })).toBe(false);
 });
 
 test("source IDs preserve absent and empty parts while only query IDs may name revision zero", () => {
@@ -183,20 +212,20 @@ test("source IDs preserve absent and empty parts while only query IDs may name r
     messageId: "message-1",
     revisionId: "0",
   };
-  expect(LocalContextSource.allows(withoutPart)).toBe(true);
-  expect(LocalContextSource.allows(emptyPart)).toBe(true);
-  expect(LocalContextSource.allows(revisionZero)).toBe(true);
+  expect(allowsSource(withoutPart)).toBe(true);
+  expect(allowsSource(emptyPart)).toBe(true);
+  expect(allowsSource(revisionZero)).toBe(true);
   expect(LocalOwnerContextQuery.allows(idsQuery([withoutPart]))).toBe(true);
   expect(LocalOwnerContextQuery.allows(idsQuery([emptyPart]))).toBe(true);
   expect(LocalOwnerContextQuery.allows(idsQuery([revisionZero]))).toBe(true);
   expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       source: { ...source, partId: "", revisionId: "0" },
     }),
   ).toBe(false);
   expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       source: { ...source, partId: "", revisionId: "" },
     }),
@@ -204,13 +233,10 @@ test("source IDs preserve absent and empty parts while only query IDs may name r
 });
 
 test("ID queries contain one through sixteen source references", () => {
-  const sources = Array.from(
-    { length: MAX_LOCAL_CONTEXT_ITEMS },
-    (_, index) => ({
-      chat,
-      messageId: `message-${index + 1}`,
-    }),
-  );
+  const sources = Array.from({ length: MAX_ITEMS }, (_, index) => ({
+    chat,
+    messageId: `message-${index + 1}`,
+  }));
   expect(LocalOwnerContextQuery.allows(idsQuery([source]))).toBe(true);
   expect(LocalOwnerContextQuery.allows(idsQuery([]))).toBe(false);
   expect(LocalOwnerContextQuery.allows(idsQuery(sources))).toBe(true);
@@ -247,32 +273,32 @@ test("ID results accept repeated IDs in supplied order and require the per-ID st
 });
 
 test("found rows keep separate instants, expose only media presence, and reject bad text", () => {
-  expect(LocalContextFound.allows(found)).toBe(true);
+  expect(allowsFound(found)).toBe(true);
+  expect(allowsFound({ ...found, mediaHandle: "opaque-local-media" })).toBe(
+    false,
+  );
+  expect(allowsFound({ ...found, text: "bad\0text" })).toBe(false);
   expect(
-    LocalContextFound.allows({ ...found, mediaHandle: "opaque-local-media" }),
-  ).toBe(false);
-  expect(LocalContextFound.allows({ ...found, text: "bad\0text" })).toBe(false);
-  expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       eventSourceTime: "2026-10-02T05:00:00+00:00",
     }),
   ).toBe(false);
   expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       originalMessageAt: "2026-10-02T05:00:00Z",
       observedAt: "2026-10-02T05:01:00Z",
     }),
   ).toBe(true);
   expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       text: "😀".repeat(8000),
     }),
   ).toBe(true);
   expect(
-    LocalContextFound.allows({
+    allowsFound({
       ...found,
       text: "😀".repeat(8001),
     }),
@@ -327,42 +353,28 @@ test("deleted event and removal rows are strict tombstones without content or me
 
 test("UTF-8 byte bounds apply to identity fields separately from character count", () => {
   const fourByteId = "💡".repeat(64);
-  expect(LocalContextSource.allows({ ...source, messageId: fourByteId })).toBe(
-    true,
-  );
-  expect(
-    LocalContextSource.allows({ ...source, messageId: `${fourByteId}💡` }),
-  ).toBe(false);
-  expect(
-    LocalContextSource.allows({ ...source, messageId: "a".repeat(256) }),
-  ).toBe(true);
-  expect(
-    LocalContextSource.allows({ ...source, messageId: "a".repeat(257) }),
-  ).toBe(false);
+  expect(allowsSource({ ...source, messageId: fourByteId })).toBe(true);
+  expect(allowsSource({ ...source, messageId: `${fourByteId}💡` })).toBe(false);
+  expect(allowsSource({ ...source, messageId: "a".repeat(256) })).toBe(true);
+  expect(allowsSource({ ...source, messageId: "a".repeat(257) })).toBe(false);
 });
 
 test("schemas bound fields and counts while complete serialized byte caps remain consumer checks", () => {
-  expect(MAX_LOCAL_CONTEXT_REQUEST_BYTES).toBe(8192);
-  expect(MAX_LOCAL_CONTEXT_RESULT_BYTES).toBe(65536);
-
-  const longIdentitySources = Array.from(
-    { length: MAX_LOCAL_CONTEXT_ITEMS },
-    (_, index) => ({
-      chat: {
-        network: "whatsapp" as const,
-        accountId: "a".repeat(256),
-        conversationId: `c${index}`.padEnd(256, "c"),
-      },
-      messageId: "m".repeat(256),
-      partId: "p".repeat(256),
-      revisionId: "r".repeat(256),
-    }),
-  );
+  const longIdentitySources = Array.from({ length: MAX_ITEMS }, (_, index) => ({
+    chat: {
+      network: "whatsapp" as const,
+      accountId: "a".repeat(256),
+      conversationId: `c${index}`.padEnd(256, "c"),
+    },
+    messageId: "m".repeat(256),
+    partId: "p".repeat(256),
+    revisionId: "r".repeat(256),
+  }));
   const largeQuery = idsQuery(longIdentitySources);
   expect(LocalOwnerContextQuery.allows(largeQuery)).toBe(true);
   expect(
     new TextEncoder().encode(JSON.stringify(largeQuery)).byteLength,
-  ).toBeGreaterThan(MAX_LOCAL_CONTEXT_REQUEST_BYTES);
+  ).toBeGreaterThan(MAX_CONTEXT_CALL_BYTES);
 
   const oversizedResults = foundResult(
     Array.from({ length: 3 }, (_, index) => ({
@@ -374,8 +386,6 @@ test("schemas bound fields and counts while complete serialized byte caps remain
   expect(LocalOwnerContextResult.allows(oversizedResults)).toBe(true);
   expect(
     new TextEncoder().encode(JSON.stringify(oversizedResults)).byteLength,
-  ).toBeGreaterThan(MAX_LOCAL_CONTEXT_RESULT_BYTES);
-  expect(LocalContextFound.allows({ ...found, text: "x".repeat(32001) })).toBe(
-    false,
-  );
+  ).toBeGreaterThan(MAX_CONTEXT_RESULT_BYTES);
+  expect(allowsFound({ ...found, text: "x".repeat(32001) })).toBe(false);
 });

@@ -1,23 +1,12 @@
 import { expect, test } from "bun:test";
 
 import {
-  LocalConnectorEvent,
   LocalEventPage,
-  LocalPaidPreparationResult,
-  LocalPaidPreparationScope,
-  LocalPreparationCursor,
   LocalRecentEventPage,
   LocalRecentSequence,
-  LocalPaidChatTerminalLookup,
-  LocalSavedPaidUploadReady,
-  LocalSavedPaidUploadResult,
   LinkedAccountPage,
   MetaLoginStatus,
   MetaLoginSubmission,
-  LocalHistoryCancel,
-  LocalHistoryPageRequest,
-  LocalHistoryState,
-  LocalSendCommand,
   MAX_LOCAL_PAGE_EVENTS,
   MAX_LOCAL_TEXT_LENGTH,
   MAX_META_LOGIN_FIELDS,
@@ -25,7 +14,6 @@ import {
   MAX_META_LOGIN_OPTIONS,
   MAX_META_LOGIN_VALUE_LENGTH,
   WhatsAppLoginStatus,
-  WhatsAppPreparationLink,
   WhatsAppPhoneNumber,
 } from "@common/contracts/connector";
 import {
@@ -53,209 +41,25 @@ const message = {
   text: "hello",
 };
 
-function fillJsonToByteLength(
-  value: r<Record<string, unknown>>,
-  keys: r<readonly string[]>,
-  targetBytes: number,
-): Record<string, unknown> {
-  const base: Record<string, unknown> = structuredClone(value);
-  for (const key of keys) setString(base, key, "a");
-  const remaining =
-    targetBytes - new TextEncoder().encode(JSON.stringify(base)).byteLength;
-  if (remaining < 0)
-    throw new Error("Fixture exceeds requested JSON byte length");
-
-  const nullCount = Math.floor(remaining / 6);
-  let nullsLeft = nullCount;
-  for (const key of keys) {
-    const count = Math.min(255, nullsLeft);
-    const current = getString(base, key);
-    setString(base, key, `${current}${"\u0000".repeat(count)}`);
-    nullsLeft -= count;
-  }
-  if (nullsLeft !== 0)
-    throw new Error("Fixture has insufficient opaque ID capacity");
-
-  let asciiLeft = remaining % 6;
-  for (const key of keys) {
-    const current = getString(base, key);
-    const count = Math.min(256 - current.length, asciiLeft);
-    setString(base, key, `${current}${"a".repeat(count)}`);
-    asciiLeft -= count;
-  }
-  if (asciiLeft !== 0)
-    throw new Error("Fixture has insufficient byte adjustment capacity");
-  return base;
-}
-
-function getString(value: r<Record<string, unknown>>, path: string): string {
-  const [parentPath, property] = path.includes(".")
-    ? [
-        path.slice(0, path.lastIndexOf(".")),
-        path.slice(path.lastIndexOf(".") + 1),
-      ]
-    : ["", path];
-  const parent = parentPath === "" ? value : value[parentPath];
-  if (typeof parent !== "object" || parent === null || Array.isArray(parent))
-    throw new Error("Opaque ID fixture parent is not an object");
-  const result = (parent as Record<string, unknown>)[property];
-  if (typeof result !== "string")
-    throw new Error("Opaque ID fixture is not a string");
-  return result;
-}
-
-function setString(
-  value: wr<Record<string, unknown>>,
-  path: string,
-  next: string,
-): void {
-  const [parentPath, property] = path.includes(".")
-    ? [
-        path.slice(0, path.lastIndexOf(".")),
-        path.slice(path.lastIndexOf(".") + 1),
-      ]
-    : ["", path];
-  const parent = parentPath === "" ? value : value[parentPath];
-  if (typeof parent !== "object" || parent === null || Array.isArray(parent))
-    throw new Error("Opaque ID fixture parent is not an object");
-  if (parentPath === "") {
-    (value as Record<string, unknown>)[property] = next;
-  } else {
-    (value[parentPath] as Record<string, unknown>)[property] = next;
-  }
-}
-
-test("saved upload terminal lookup keeps its 4096-byte boundary", () => {
-  const lookup = {
-    registrationId: "registration-1",
-    sourceLinkId: "source-link-1",
-    ownerConnectionId: "owner-connection-1",
-    localConnectionId: "a".repeat(48),
-    connectionGeneration: "b".repeat(48),
-    linkEpoch: "c".repeat(48),
-    batchId: "batch-1",
-    windowId: "1",
-    windowIdentityDigest: "1".repeat(64),
-    bodySha256: "2".repeat(64),
-  };
-  const exact = fillJsonToByteLength(
-    lookup,
-    ["registrationId", "sourceLinkId", "ownerConnectionId", "batchId"],
-    4096,
-  );
-  expect(new TextEncoder().encode(JSON.stringify(exact)).byteLength).toBe(4096);
-  expect(LocalPaidChatTerminalLookup.allows(exact)).toBe(true);
-
-  const oversized = fillJsonToByteLength(
-    lookup,
-    ["registrationId", "sourceLinkId", "ownerConnectionId", "batchId"],
-    4097,
-  );
-  expect(new TextEncoder().encode(JSON.stringify(oversized)).byteLength).toBe(
-    4097,
-  );
-  expect(LocalPaidChatTerminalLookup.allows(oversized)).toBe(false);
-});
-
-test("saved upload result preserves original batch generation and transport identity", () => {
-  const originalGeneration = "1".repeat(48);
-  const currentGeneration = "2".repeat(48);
-  const scope = {
+/** Connector events are validated as members of an event page. */
+function allowsEvent(event: unknown): boolean {
+  return LocalEventPage.allows({
     version: 1,
-    controlOrigin: "https://control.example",
-    actorId: "actor-1",
-    installationId: "installation-1",
-    registrationId: "registration-1",
-    sourceLinkId: "source-link-1",
-    ownerConnectionId: "owner-connection-1",
-    connectionId: "a".repeat(48),
-    network: "whatsapp",
-    accountId: "account-1",
-    linkEpoch: "b".repeat(48),
-    groupId: "group-1",
-    portalId: "portal-1",
-    accessRevision: 4,
-    ruleRevision: 5,
-    selectionMode: "all",
-    assignmentId: "assignment-1",
-    assignmentEpoch: 6,
-  } as const;
-  const lookup = {
-    registrationId: scope.registrationId,
-    sourceLinkId: scope.sourceLinkId,
-    ownerConnectionId: scope.ownerConnectionId,
-    localConnectionId: scope.connectionId,
-    connectionGeneration: originalGeneration,
-    linkEpoch: scope.linkEpoch,
-    batchId: "batch-1",
-    windowId: "2",
-    windowIdentityDigest: "1".repeat(64),
-    bodySha256: "2".repeat(64),
-  };
-  const ready = {
-    version: 1,
-    kind: "saved_ready",
-    connectionId: scope.connectionId,
-    generation: currentGeneration,
-    scope,
-    scopeId: "1",
-    windowId: "2",
-    windowAfter: "0",
-    windowThrough: "2",
-    windowIdentityDigest: "1".repeat(64),
-    subsetAfter: "0",
-    originalGeneration,
-    originalTransport: {
-      sessionId: "original-session",
-      reservationId: "original-reservation",
-      workerFence: 7,
-      leaseId: "original-lease",
-      leaseGeneration: 8,
-    },
-    subsetThrough: "2",
-    encoderVersion: 1,
-    batchId: "3".repeat(64),
-    bodyJson: "{}",
-    bodySha256: "2".repeat(64),
-    bodyBytes: 2,
-    observationCount: 1,
-    lookup,
-    lookupDigest: "4".repeat(64),
-    bindingDigest: "5".repeat(64),
-    memberDigest: "6".repeat(64),
-  } as const;
-
-  expect(LocalSavedPaidUploadReady.allows(ready)).toBe(true);
-  const parsed = LocalSavedPaidUploadReady.assert(ready);
-  expect(parsed.generation).toBe(currentGeneration);
-  expect(parsed.originalGeneration).toBe(originalGeneration);
-  expect(parsed.lookup.connectionGeneration).toBe(originalGeneration);
-  expect(LocalSavedPaidUploadResult.assert(ready)).toEqual(ready);
-  expect(
-    LocalSavedPaidUploadReady.allows({
-      ...ready,
-      originalTransport: {
-        ...ready.originalTransport,
-        grantId: "fresh-grant-must-not-be-saved-here",
-      },
-    }),
-  ).toBe(false);
-  expect(
-    LocalSavedPaidUploadReady.allows({ ...ready, socketId: "fresh-socket" }),
-  ).toBe(false);
-});
+    connectionId: "local-connection",
+    generation: "opening-1",
+    events: [event],
+  });
+}
 
 test("local event pages accept bounded source identity without Matrix IDs", () => {
-  expect(LocalConnectorEvent.allows(message)).toBe(true);
+  expect(allowsEvent(message)).toBe(true);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       observedAt: "2026-09-28T08:00:01Z",
     }),
   ).toBe(true);
-  expect(
-    LocalConnectorEvent.allows({ ...message, observedAt: "unknown" }),
-  ).toBe(false);
+  expect(allowsEvent({ ...message, observedAt: "unknown" })).toBe(false);
   expect(
     LocalEventPage.allows({
       version: 1,
@@ -265,22 +69,18 @@ test("local event pages accept bounded source identity without Matrix IDs", () =
       next: "1",
     }),
   ).toBe(true);
+  expect(allowsEvent({ ...message, matrixRoomId: "!room" })).toBe(false);
   expect(
-    LocalConnectorEvent.allows({ ...message, matrixRoomId: "!room" }),
-  ).toBe(false);
-  expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       source: { ...message.source, chat: { ...chat, accountId: "" } },
     }),
   ).toBe(false);
-  expect(LocalConnectorEvent.allows({ ...message, sequence: "01" })).toBe(
-    false,
-  );
-  expect(LocalConnectorEvent.allows({ ...message, version: 2 })).toBe(false);
-  expect(LocalConnectorEvent.allows({ ...message, eventId: "" })).toBe(false);
+  expect(allowsEvent({ ...message, sequence: "01" })).toBe(false);
+  expect(allowsEvent({ ...message, version: 2 })).toBe(false);
+  expect(allowsEvent({ ...message, eventId: "" })).toBe(false);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       version: 1,
       kind: "message_changed",
       sequence: "2",
@@ -293,7 +93,7 @@ test("local event pages accept bounded source identity without Matrix IDs", () =
     }),
   ).toBe(true);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       text: "x".repeat(MAX_LOCAL_TEXT_LENGTH + 1),
     }),
@@ -309,16 +109,16 @@ test("local event pages accept bounded source identity without Matrix IDs", () =
 });
 
 test("original message time is an exact UTC WhatsApp message timestamp", () => {
-  expect(LocalConnectorEvent.allows(message)).toBe(true);
+  expect(allowsEvent(message)).toBe(true);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       sourceTimestamp: "2026-09-28T08:00:00.123456789Z",
       originalMessageAt: "2026-09-28T08:00:00.123456789Z",
     }),
   ).toBe(true);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       sourceTimestamp: "2026-09-28T08:00:00.12Z",
       originalMessageAt: "2026-09-28T08:00:00.12Z",
@@ -326,25 +126,23 @@ test("original message time is an exact UTC WhatsApp message timestamp", () => {
   ).toBe(true);
 
   for (const originalMessageAt of ["", null]) {
-    expect(LocalConnectorEvent.allows({ ...message, originalMessageAt })).toBe(
-      false,
-    );
+    expect(allowsEvent({ ...message, originalMessageAt })).toBe(false);
   }
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       originalMessageAt: "2026-09-28T08:00:00+00:00",
     }),
   ).toBe(false);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       sourceTimestamp: "2026-09-28T08:00:00.123456789Z",
       originalMessageAt: "2026-09-28T08:00:00.123456788Z",
     }),
   ).toBe(false);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       source: {
         ...message.source,
@@ -354,7 +152,7 @@ test("original message time is an exact UTC WhatsApp message timestamp", () => {
     }),
   ).toBe(false);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       kind: "message_changed",
       change: "edit",
@@ -418,16 +216,14 @@ test("message changes may omit observed time but validate it when present", () =
     change: "edit",
     text: "corrected",
   };
-  expect(LocalConnectorEvent.allows(change)).toBe(true);
+  expect(allowsEvent(change)).toBe(true);
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...change,
       observedAt: "2026-09-28T08:00:01Z",
     }),
   ).toBe(true);
-  expect(LocalConnectorEvent.allows({ ...change, observedAt: "unknown" })).toBe(
-    false,
-  );
+  expect(allowsEvent({ ...change, observedAt: "unknown" })).toBe(false);
 });
 
 test("whole-message delete observations need only source identity and observation time", () => {
@@ -443,7 +239,7 @@ test("whole-message delete observations need only source identity and observatio
     observedAt: "2026-09-28T08:00:01Z",
   };
 
-  expect(LocalConnectorEvent.allows(deletion)).toBe(true);
+  expect(allowsEvent(deletion)).toBe(true);
   expect(
     LocalEventPage.allows({
       version: 1,
@@ -488,93 +284,6 @@ test("linked account pages contain bounded local identity only", () => {
   ).toBe(false);
 });
 
-test("history requests keep checkpoint and availability separate from local event sequence", () => {
-  const request = {
-    version: 1,
-    connectionId: "local-connection",
-    generation: "opening-1",
-    chat,
-    requestId: "history-1",
-    expectedCheckpoint: null,
-    maxMessages: 100,
-  };
-  expect(LocalHistoryPageRequest.allows(request)).toBe(true);
-  expect(LocalHistoryPageRequest.allows({ ...request, maxMessages: 101 })).toBe(
-    false,
-  );
-  expect(
-    LocalHistoryPageRequest.allows({ ...request, sourceCursor: "opaque" }),
-  ).toBe(false);
-  expect(
-    LocalHistoryCancel.allows({
-      version: 1,
-      connectionId: request.connectionId,
-      generation: request.generation,
-      chat,
-      requestId: request.requestId,
-    }),
-  ).toBe(true);
-  const state = {
-    version: 1,
-    connectionId: request.connectionId,
-    generation: request.generation,
-    chat,
-    checkpointId: null,
-    availability: { kind: "unknown" },
-    request: { requestId: request.requestId, status: "waiting_for_source" },
-  };
-  expect(LocalHistoryState.allows(state)).toBe(true);
-  expect(
-    LocalHistoryState.allows({
-      ...state,
-      availability: { kind: "source_limited", reasonCode: "source_capability" },
-      request: {
-        requestId: request.requestId,
-        status: "accepted",
-        resultingCheckpointId: "checkpoint-1",
-        acceptedMessages: 3,
-        duplicateMessages: 1,
-      },
-    }),
-  ).toBe(true);
-  expect(
-    LocalHistoryState.allows({
-      ...state,
-      availability: { kind: "source_limited" },
-    }),
-  ).toBe(false);
-  expect(
-    LocalHistoryState.allows({
-      ...state,
-      request: { requestId: request.requestId, status: "accepted" },
-    }),
-  ).toBe(false);
-  expect(LocalHistoryState.allows({ ...state, next: "1" })).toBe(false);
-});
-
-test("send commands require an explicit verified local routing handle", () => {
-  const command = {
-    version: 1,
-    connectionId: "local-connection",
-    generation: "opening-1",
-    commandId: "send-1",
-    chat,
-    text: "hello",
-  };
-
-  expect(LocalSendCommand.allows(command)).toBe(true);
-  expect(LocalSendCommand.allows({ ...command, connectionId: "" })).toBe(false);
-  expect(LocalSendCommand.allows({ ...command, groupId: "paid-group" })).toBe(
-    false,
-  );
-  expect(
-    LocalSendCommand.allows({
-      ...command,
-      replyTo: { chat: { ...chat, accountId: "other" }, messageId: "m" },
-    }),
-  ).toBe(true);
-});
-
 test("source part identity distinguishes omitted, empty, and named parts", () => {
   const source = { chat, messageId: "multipart-1" };
   expect(SourceMessageRef.allows(source)).toBe(true);
@@ -586,7 +295,7 @@ test("source part identity distinguishes omitted, empty, and named parts", () =>
     false,
   );
   expect(
-    LocalConnectorEvent.allows({
+    allowsEvent({
       ...message,
       source: { ...source, partId: "" },
       replyTo: { ...source, partId: "image-1" },
@@ -811,7 +520,7 @@ test("Meta login submissions are attempt and current-step bound and bounded", ()
   ).toBe(false);
 });
 
-test("local source preparation IDs stay exactly lowercase 48-hex strings", () => {
+test("local source instance IDs stay exactly lowercase 48-hex strings", () => {
   const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
   expect(LocalSourceInstanceId.assert(localId)).toBe(localId);
   expect(LocalSourceInstanceId.allows(localId.toUpperCase())).toBe(false);
@@ -819,221 +528,4 @@ test("local source preparation IDs stay exactly lowercase 48-hex strings", () =>
   expect(LocalSourceInstanceId.allows(`${localId.slice(0, 47)}\0`)).toBe(false);
   expect(OpaqueId.assert("o".repeat(256))).toBe("o".repeat(256));
   expect(OpaqueId.allows("o".repeat(257))).toBe(false);
-
-  const link = {
-    version: 1,
-    network: "whatsapp",
-    connectionId: localId,
-    generation: localId,
-    accountId: "account-a",
-    linkEpoch: localId,
-  } as const;
-  expect(WhatsAppPreparationLink.assert(link)).toEqual(link);
-  expect(WhatsAppPreparationLink.allows({ ...link, sessionId: "stale" })).toBe(
-    false,
-  );
-  expect(
-    WhatsAppPreparationLink.allows({ ...link, network: "instagram" }),
-  ).toBe(false);
-});
-
-test("local preparation scopes are strict and preserve the assignment snapshot", () => {
-  const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
-  const scope = {
-    version: 1,
-    controlOrigin: "https://control.example.test",
-    actorId: "actor-a",
-    installationId: "installation-a",
-    registrationId: "registration-a",
-    sourceLinkId: "source-link-a",
-    ownerConnectionId: "owner-connection-a",
-    connectionId: localId,
-    network: "whatsapp",
-    accountId: "account-a",
-    linkEpoch: localId,
-    groupId: "group-a",
-    portalId: "portal-a",
-    accessRevision: 0,
-    ruleRevision: Number.MAX_SAFE_INTEGER,
-    selectionMode: "all",
-    assignmentId: "assignment-a",
-    assignmentEpoch: 3,
-  } as const;
-  expect(LocalPaidPreparationScope.assert(scope)).toEqual(scope);
-  expect(
-    LocalPaidPreparationScope.allows({ ...scope, untrusted: "extra" }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationScope.allows({
-      ...scope,
-      assignmentEpoch: Number.MAX_SAFE_INTEGER + 1,
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationScope.allows({
-      ...scope,
-      accessRevision: Number.MAX_SAFE_INTEGER + 1,
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationScope.allows({
-      ...scope,
-      ruleRevision: Number.MAX_SAFE_INTEGER + 1,
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationScope.allows({
-      ...scope,
-      connectionId: `${localId}\n`,
-    }),
-  ).toBe(false);
-});
-
-test("preparation result variants require bounded windows and lossless sequences", () => {
-  const localId = "0123456789abcdef0123456789abcdef0123456789abcdef";
-  const scope = {
-    version: 1,
-    controlOrigin: "https://control.example.test",
-    actorId: "actor-a",
-    installationId: "installation-a",
-    registrationId: "registration-a",
-    sourceLinkId: "source-link-a",
-    ownerConnectionId: "owner-connection-a",
-    connectionId: localId,
-    network: "whatsapp",
-    accountId: "account-a",
-    linkEpoch: localId,
-    groupId: "group-a",
-    portalId: "portal-a",
-    accessRevision: 4,
-    ruleRevision: 8,
-    selectionMode: "explicit",
-    assignmentId: "assignment-a",
-    assignmentEpoch: 2,
-  } as const;
-  const envelope = {
-    version: 1,
-    connectionId: localId,
-    generation: localId,
-    scope,
-    scopeId: "9223372036854775807",
-    cursorSequence: "0",
-  } as const;
-  const window = {
-    windowId: "9223372036854775807",
-    afterSequence: "0",
-    throughSequence: "9223372036854775807",
-    count: 2,
-    identityDigest: "a".repeat(64),
-    selected: 1,
-    deferred: 1,
-  } as const;
-  for (const kind of ["prepared", "replayed"] as const) {
-    const result = {
-      ...envelope,
-      kind,
-      window,
-      continuation: {
-        kind: "ready",
-        subsetAfter: "0",
-        unresolvedReceipts: false,
-      },
-    } as const;
-    expect(LocalPaidPreparationResult.assert(result)).toEqual(result);
-    expect(
-      LocalPaidPreparationResult.allows({ ...result, window: undefined }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, selected: 0 },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, count: "2" },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, selected: "1" },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, deferred: "1" },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, count: 1.5, selected: 1, deferred: 0.5 },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, count: 101, selected: 100, deferred: 1 },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, identityDigest: `${"a".repeat(64)}a` },
-      }),
-    ).toBe(false);
-    expect(
-      LocalPaidPreparationResult.allows({
-        ...result,
-        window: { ...window, identityDigest: `${"a".repeat(63)}\n` },
-      }),
-    ).toBe(false);
-  }
-
-  const empty = { ...envelope, kind: "empty" } as const;
-  expect(LocalPaidPreparationResult.assert(empty)).toEqual(empty);
-  expect(LocalPaidPreparationResult.allows({ ...empty, window })).toBe(false);
-  expect(
-    LocalPaidPreparationResult.allows({
-      ...envelope,
-      kind: "prepared",
-      window: { ...window, windowId: `${window.windowId}\n` },
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationResult.allows({
-      ...envelope,
-      kind: "prepared",
-      window: { ...window, throughSequence: `${window.throughSequence}\n` },
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationResult.allows({
-      ...envelope,
-      kind: "prepared",
-      window: { ...window, afterSequence: "0\n" },
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationResult.allows({
-      ...envelope,
-      kind: "prepared",
-      scopeId: `${envelope.scopeId}\n`,
-      window,
-    }),
-  ).toBe(false);
-  expect(
-    LocalPaidPreparationResult.allows({
-      ...envelope,
-      kind: "prepared",
-      cursorSequence: "9223372036854775808",
-      window,
-    }),
-  ).toBe(false);
-  expect(LocalPreparationCursor.allows("9223372036854775807")).toBe(true);
-  expect(LocalPreparationCursor.allows("9223372036854775808")).toBe(false);
-  expect(LocalPreparationCursor.allows("9223372036854775807\n")).toBe(false);
 });

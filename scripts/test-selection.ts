@@ -5,7 +5,7 @@ import { availableParallelism } from "node:os";
 import { type } from "arktype";
 import { AppError } from "@server/common/platform/errors";
 
-const tiers = ["unit", "db", "e2e", "slow", "scenario", "live"] as const;
+const tiers = ["unit", "db", "e2e", "scenario", "live"] as const;
 const defaultTiers = ["unit", "db", "e2e"];
 const Quarantine = type({
   file: "string",
@@ -22,10 +22,9 @@ export interface TestFile {
 
 function selectedTiers(selection: string): string[] {
   if (selection === "default") return defaultTiers;
-  if (selection === "all") return [...defaultTiers, "slow"];
   if (tiers.some((tier) => tier === selection)) return [selection];
   throw new Error(
-    "Usage: bun scripts/test.ts <default|all|unit|db|e2e|slow|scenario|live|go>",
+    "Usage: bun scripts/test.ts <default|unit|db|e2e|scenario|live|go>",
   );
 }
 
@@ -73,7 +72,6 @@ function repositoryFiles(directory: string): string[] {
         "--exclude-standard",
         "--",
         "tests/",
-        "legacy/tests/",
         "packages/",
       ],
       { cwd: directory, encoding: "utf8" },
@@ -92,9 +90,7 @@ export async function selectFiles(
   const { quarantine, exclusive } = await metadata(directory);
   const files = repositoryFiles(directory);
   const testFiles = files.filter((path) =>
-    /\.(?:unit|db|e2e|slow|scenario|live)\.test\.(?:[cm]?[jt]s|tsx)$/.test(
-      path,
-    ),
+    /\.(?:unit|db|e2e|scenario|live)\.test\.(?:[cm]?[jt]s|tsx)$/.test(path),
   );
   for (const path of Object.keys(exclusive)) {
     if (!testFiles.includes(path))

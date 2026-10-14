@@ -2,8 +2,6 @@
   "$schema": "https://unpkg.com/knip@6.41.0/schema-jsonc.json",
   "includeEntryExports": true,
   "ignore": [
-    // Frozen v1 is outside the production rebuild graph.
-    "legacy/**",
     // pure checks exported for unit tests and dispatched by the CLI (P0-10); permanent interface.
     "scripts/guard-checks.ts",
     // pure checks exported for unit tests and dispatched by the CLI (P0-10); permanent interface.
@@ -12,35 +10,13 @@
     "scripts/contract-snapshots.ts",
     // native bridge generator (M1); its exports serve the staleness test; permanent interface.
     "scripts/gen-native.ts",
-    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
-    "packages/common/contracts/ingest.ts",
-    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
-    "packages/common/contracts/connector.ts",
-    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
-    "packages/common/contracts/observed-work.ts",
-    // frozen; legacy and test consumers until replaced in P2-02/P3-08.
-    "packages/common/contracts/context.ts",
-    // legacy consumers until P3-08.
-    "packages/common/contracts/terminal-binding.ts",
-    // frozen v1 control contract; the app's groups use /v2 since M2d; legacy consumers until P3-08.
-    "packages/common/contracts/control.ts",
-    // legacy consumers until P3-08.
-    "packages/common/contracts/memory.ts",
-    // legacy consumers until P3-08.
-    "packages/common/contracts/ingest-lifecycle.ts",
-    // legacy consumers until P3-08.
-    "packages/common/contracts/suggestions.ts",
     // frozen; its remaining reads and the WhatsApp login move to the generated bridge later.
     "packages/client/messenger/src/connectors/runtime.ts",
-    // frozen v1 control client; no screen has used it since M2d, and legacy and
-    // unit tests drive it until P3-08 (M3 deleted the upload and context clients).
-    "packages/client/messenger/src/data/control.ts",
   ],
   "ignoreDependencies": [
     // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.
     "expo-updates",
   ],
-  "ignoreWorkspaces": ["legacy/**"],
   "workspaces": {
     ".": {
       "entry": [

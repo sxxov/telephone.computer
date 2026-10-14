@@ -1,17 +1,18 @@
 import { expect, test } from "bun:test";
 import {
-  assertLocalContextResult,
   LocalContextDateCursor,
   LocalContextTimeCursor,
-  LocalContextTimeOrder,
-  LocalContextUtcInstant,
   LocalOwnerContextQuery,
   LocalOwnerContextResult,
   localContextTimeOrder,
-  type LocalContextFound as Found,
   type LocalOwnerContextQuery as Query,
   type LocalOwnerContextResult as Result,
 } from "@common/contracts/context";
+
+type Found = Extract<
+  Extract<Result, { kind: "ids"; status: "ok" }>["items"][number],
+  { status: "found" }
+>["row"];
 
 const chat = {
   network: "whatsapp",
@@ -34,22 +35,35 @@ test("UTC instants and fixed-nine-digit ordering have distinct canonical forms",
     "2026-10-02T12:34:56.1Z",
     "2026-10-02T12:34:56.123456789Z",
   ])
-    expect(LocalContextUtcInstant.allows(value)).toBe(true);
+    expect(() => localContextTimeOrder(value)).not.toThrow();
   for (const value of [
     "2026-10-02T12:34:56.0Z",
     "2026-10-02T12:34:56.120Z",
     "2026-10-02T12:34:56+00:00",
     "2026-02-30T12:34:56Z",
   ])
-    expect(LocalContextUtcInstant.allows(value)).toBe(false);
+    expect(() => localContextTimeOrder(value)).toThrow();
 
   expect(localContextTimeOrder("2026-10-02T12:34:56.1Z")).toBe(
     "2026-10-02T12:34:56.100000000Z",
   );
-  expect(LocalContextTimeOrder.allows("2026-10-02T12:34:56.100000000Z")).toBe(
-    true,
-  );
-  expect(LocalContextTimeOrder.allows("2026-10-02T12:34:56Z")).toBe(false);
+  const cursor = {
+    sequence: "9",
+    fromInclusive: "2026-10-02T00:00:00.000000000Z",
+    toExclusive: "2026-10-03T00:00:00.000000000Z",
+  };
+  expect(
+    LocalContextTimeCursor.allows({
+      ...cursor,
+      sourceTimeOrder: "2026-10-02T12:34:56.100000000Z",
+    }),
+  ).toBe(true);
+  expect(
+    LocalContextTimeCursor.allows({
+      ...cursor,
+      sourceTimeOrder: "2026-10-02T12:34:56Z",
+    }),
+  ).toBe(false);
 });
 
 test("time cursors bind the requested bounds and date cursors bind date and zone", () => {
@@ -175,7 +189,7 @@ test("offset, local date, and date-range queries have strict cursor and bound sh
   ).toBe(false);
 });
 
-test("temporal result pages require timestamp order and exact request echoes", () => {
+test("temporal result pages require nine-digit time keys and strict envelopes", () => {
   const row: Found & { sourceTimeOrder: string } = {
     status: "found",
     rowKind: "event",
@@ -247,51 +261,4 @@ test("temporal result pages require timestamp order and exact request echoes", (
   expect(LocalOwnerContextResult.allows({ ...rangeResult, extra: true })).toBe(
     false,
   );
-
-  const rangeQuery: Extract<Query, { kind: "local_date_range" }> = {
-    ...scope,
-    throughSequence: null,
-    kind: "local_date_range",
-    fromInclusive: start,
-    toExclusive: end,
-    limit: 8,
-    cursor: null,
-  };
-  const repeatedSequence: Found & { sourceTimeOrder: string } = {
-    ...row,
-    source: { ...row.source, messageId: "message-b" },
-    eventSourceTime: "2026-10-02T12:00:00.2Z",
-    sourceTimeOrder: "2026-10-02T12:00:00.200000000Z",
-  };
-  expect(() =>
-    assertLocalContextResult("whatsapp", rangeQuery, {
-      ...rangeResult,
-      rows: [row, repeatedSequence],
-    }),
-  ).toThrow("Native local context row mismatch");
-
-  const cursor = {
-    sourceTimeOrder: row.sourceTimeOrder,
-    sequence: row.sequence,
-    fromInclusive: "2026-10-02T00:00:00.000000000Z",
-    toExclusive: "2026-10-03T00:00:00.000000000Z",
-  };
-  const continuedQuery: Extract<Query, { kind: "local_date_range" }> = {
-    ...scope,
-    throughSequence: "10",
-    kind: "local_date_range",
-    fromInclusive: start,
-    toExclusive: end,
-    limit: 8,
-    cursor,
-  };
-  expect(() =>
-    assertLocalContextResult("whatsapp", continuedQuery, {
-      ...rangeResult,
-      requestedThroughSequence: "10",
-      throughSequence: "10",
-      requestedCursor: cursor,
-      rows: [repeatedSequence],
-    }),
-  ).toThrow("Native local context row mismatch");
 });

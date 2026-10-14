@@ -1,14 +1,12 @@
 import { expect, test } from "bun:test";
 
 import {
-  assertLocalContextResult,
-  LocalContextFound,
   LocalContextSearchCursor,
   LocalOwnerContextQuery,
   LocalOwnerContextResult,
-  type LocalContextFound as LocalContextFoundValue,
   type LocalContextSearchCursor as LocalContextSearchCursorValue,
   type LocalOwnerContextQuery as LocalOwnerContextQueryValue,
+  type LocalOwnerContextResult as LocalOwnerContextResultValue,
 } from "@common/contracts/context";
 
 const chat = {
@@ -28,6 +26,13 @@ type SearchQuery = Extract<
   LocalOwnerContextQueryValue,
   { kind: "local_search" }
 >;
+type LocalContextFoundValue = Extract<
+  Extract<
+    LocalOwnerContextResultValue,
+    { kind: "ids"; status: "ok" }
+  >["items"][number],
+  { status: "found" }
+>["row"];
 
 function searchQuery(fields: r<Partial<SearchQuery>> = {}): SearchQuery {
   return {
@@ -109,11 +114,6 @@ function sequenceResult(
   };
 }
 
-function assertSearchResult(query: r<SearchQuery>, result: unknown): void {
-  const parsed = LocalOwnerContextResult.assert(result);
-  assertLocalContextResult("whatsapp", query, parsed);
-}
-
 test("local search accepts literal UTF-8 terms and rejects invalid term shapes", () => {
   for (const term of [
     "明",
@@ -136,26 +136,6 @@ test("local search accepts literal UTF-8 terms and rejects invalid term shapes",
     "\udfff",
   ]) {
     expect(LocalOwnerContextQuery.allows(searchQuery({ term }))).toBe(false);
-  }
-});
-
-test("literal match validation preserves case, marks, whitespace, and syntax characters", () => {
-  const cases = [
-    { term: "明", text: "明天", matches: true },
-    { term: "%", text: "100%_明", matches: true },
-    { term: "_", text: "100%_明", matches: true },
-    { term: "  ", text: "before  after", matches: true },
-    { term: "é", text: "e\u0301", matches: false },
-    { term: "e\u0301", text: "é", matches: false },
-    { term: "Case", text: "case", matches: false },
-  ];
-  for (const item of cases) {
-    const query = searchQuery({ term: item.term });
-    const result = sequenceResult(query, {
-      hits: [found("2", item.text)],
-    });
-    if (item.matches) assertSearchResult(query, result);
-    else expect(() => assertSearchResult(query, result)).toThrow();
   }
 });
 
@@ -255,50 +235,19 @@ test("search range and continuation cursor are paired and bind every query dimen
   ).toBe(false);
 });
 
-test("unbounded success checks literal hits, exact echoes, ordering, and completion", () => {
+test("unbounded success pages parse and bound the scanned candidate count", () => {
   const query = searchQuery();
-  const result = sequenceResult(query);
-  assertSearchResult(query, result);
-  expect(LocalContextFound.allows(found("3", "%_ 明天"))).toBe(true);
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, { hits: [found("2", "unrelated")] }),
+  expect(LocalOwnerContextResult.allows(sequenceResult(query))).toBe(true);
+  expect(
+    LocalOwnerContextResult.allows(
+      sequenceResult(query, { hits: [found("3", "%_ 明天")] }),
     ),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(query, sequenceResult(query, { echoedTerm: "other" })),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, { scannedCandidateCount: 0 }),
+  ).toBe(true);
+  expect(
+    LocalOwnerContextResult.allows(
+      sequenceResult(query, { scannedCandidateCount: 256 }),
     ),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, { scanComplete: false, nextCursor: null }),
-    ),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, {
-        scanComplete: true,
-        nextCursor: cursor({ lastSequence: "2" }),
-      }),
-    ),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, {
-        hits: [found("4", "明"), found("3", "明")],
-        scannedCandidateCount: 2,
-      }),
-    ),
-  ).toThrow();
+  ).toBe(true);
   expect(() =>
     LocalOwnerContextResult.assert(
       sequenceResult(query, { scannedCandidateCount: 257 }),
@@ -306,51 +255,7 @@ test("unbounded success checks literal hits, exact echoes, ordering, and complet
   ).toThrow();
 });
 
-test("an empty append watermark has no examined candidates", () => {
-  const query = searchQuery();
-  const empty = sequenceResult(query, {
-    throughSequence: "0",
-    hits: [],
-    scannedCandidateCount: 0,
-  });
-  assertSearchResult(query, empty);
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, {
-        throughSequence: "0",
-        hits: [],
-        scannedCandidateCount: 1,
-      }),
-    ),
-  ).toThrow();
-});
-
-test("zero-hit partial pages advance strictly after the requested cursor", () => {
-  const requested = cursor({ lastSequence: "2" });
-  const query = searchQuery({ throughSequence: "10", cursor: requested });
-  const next = cursor({ lastSequence: "6" });
-  const result = sequenceResult(query, {
-    hits: [],
-    scannedCandidateCount: 4,
-    scanComplete: false,
-    nextCursor: next,
-  });
-  assertSearchResult(query, result);
-  expect(() =>
-    assertSearchResult(
-      query,
-      sequenceResult(query, {
-        hits: [],
-        scannedCandidateCount: 4,
-        scanComplete: false,
-        nextCursor: requested,
-      }),
-    ),
-  ).toThrow();
-});
-
-test("date-bounded success requires indexed time keys and advances after the last hit", () => {
+test("date-bounded success requires indexed time keys on every hit", () => {
   const range = {
     fromInclusive: "2026-10-01T00:00:00Z",
     toExclusive: "2026-10-03T00:00:00Z",
@@ -385,19 +290,13 @@ test("date-bounded success requires indexed time keys and advances after the las
     nextCursor: next,
     hits: [timeHit],
   };
-  assertSearchResult(query, result);
-  expect(() =>
-    assertSearchResult(query, {
+  expect(LocalOwnerContextResult.allows(result)).toBe(true);
+  expect(
+    LocalOwnerContextResult.allows({
       ...result,
-      hits: [{ ...timeHit, sourceTimeOrder: "2026-10-02T05:00:00.000000000Z" }],
+      hits: [found("3", "明天", "2026-10-02T05:00:00.123456789Z")],
     }),
-  ).toThrow();
-  expect(() =>
-    assertSearchResult(query, {
-      ...result,
-      nextCursor: cursor({ lastSequence: "1" }),
-    }),
-  ).toThrow();
+  ).toBe(false);
 });
 
 test("content-free search failures reject search terms, cursors, and hit payloads", () => {
@@ -413,7 +312,6 @@ test("content-free search failures reject search terms, cursors, and hit payload
     throughSequence: null,
   };
   expect(LocalOwnerContextResult.allows(failure)).toBe(true);
-  expect(() => assertSearchResult(query, failure)).not.toThrow();
   expect(LocalOwnerContextResult.allows({ ...failure, term: query.term })).toBe(
     false,
   );

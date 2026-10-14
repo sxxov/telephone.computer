@@ -1,9 +1,6 @@
 import { expect, mock, test } from "bun:test";
 
-import type {
-  LocalConnection,
-  LocalConnectorChange,
-} from "@common/contracts/connector";
+import type { LocalConnection } from "@common/contracts/connector";
 
 let localChangeListener: ((change: unknown) => void) | null = null;
 
@@ -45,7 +42,7 @@ test("connector change subscription emits only validated exact-handle content-fr
   });
   const listener = localChangeListener;
   if (listener === null) throw new Error("Native listener was not registered");
-  const current: LocalConnectorChange = { ...connection };
+  const current: LocalConnection = { ...connection };
 
   listener(current);
   expect(changes).toBe(1);

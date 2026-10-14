@@ -1,6 +1,6 @@
 # Target architecture
 
-Status: approved direction (C94–C105), 2026-10-09; consistency fixes from the handover review on the same day. Where an older plan, skill or the code in `legacy/` conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
+Status: approved direction (C94–C105), 2026-10-09; consistency fixes from the handover review on the same day. Where an older plan or a skill conflicts with this document, this document wins. Product requirements stay in [requirements](../requirements/index.md); this file says how the system is built. Execution order is in [plan 064](../plans/064-production-rebuild.md). Banned patterns are in [anti-patterns](anti-patterns.md).
 
 ## 1. Components and sources of truth
 
@@ -45,7 +45,7 @@ The apps keep `src/`.
 
 `tests/` mirrors this tree: `tests/common/contracts/`, `tests/server/common/<module>/`, `tests/server/<app>/` and `tests/client/messenger/`. Repository-wide tests stay at the top of `tests/`: `scripts/`, `lint/`, `support/` and shared `fixtures/`. Go tests stay next to their Go code.
 
-Outside `packages/` and `tests/`, the repository holds only tooling and records: `evals/`, `scripts/`, `tooling/`, `types/`, `patches/` and `docs/`. `legacy/` also stays outside `packages/` until P3-08 deletes it.
+Outside `packages/` and `tests/`, the repository holds only tooling and records: `evals/`, `scripts/`, `tooling/`, `types/`, `patches/` and `docs/`. The v1 code stayed outside `packages/`, in `legacy/`, until P3-08 deleted it.
 
 Modules are layered:
 
@@ -60,7 +60,7 @@ contracts → platform → control-db, tenant-db → llm → jobs → memory →
 - `@server/notification-relay` imports only `@common/contracts` and `@server/common/platform`.
 - `@client/messenger` imports only `@common/*` packages, so the app bundle never reaches server code.
 - No package imports an app.
-- `legacy/` is outside the graph: new code never imports it.
+- Nothing imports `legacy/`, the v1 code P3-08 deleted; the guard and lint still reject such imports.
 
 | Package | Directory | Contents |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ contracts → platform → control-db, tenant-db → llm → jobs → memory →
 | `tenant-db` | libSQL Kysely schema, squashed migrations, `TenantPool` (with an injected `TenantDbProvider`), and query modules (`fences`, `sources`, `memories`, `calendar`, `receipts`, `memory-index`, `outbox`). The fleet migrator is a job handler in `@server/api`. |
 | `llm` | The gateway, task and prompt registries, OpenAI adapter, embeddings, transcription and vision. |
 | `jobs` | The job lifecycle on `control-db` (enqueue, claim, heartbeat, complete, fail, reap) and job capability tokens. |
-| `memory` | Windowed extraction, output validation (port of `legacy/packages/memory/src/validate.ts`), commit planning (pure: results → statement list), owner and group search. |
+| `memory` | Windowed extraction, output validation (port of v1 `legacy/packages/memory/src/validate.ts`, deleted at P3-08), commit planning (pure: results → statement list), owner and group search. |
 | `suggest` | Replyability, context assembly, generation, refinement, cache policy. |
 
 **Naming (C113).** The product is always telephone.computer, never just "telephone". The form depends on the syntax:
@@ -275,7 +275,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Retries and limits.** Jittered retries on 429 and 5xx honour `Retry-After`. There are global and per-tenant token buckets and a circuit breaker.
 - **Cost and usage.** A cost table covers reasoning and cached tokens. When usage is unknown, the gateway keeps the reserved cost in the ledger and still returns a valid output (the provider-failure row in [ai-provider.md](../requirements/ai-provider.md)). It never automatically repeats a funded request.
 - **Telemetry.** Content-free fields only: task, model, latency, token counts and failure reason. A rejected payload may go to the job's in-memory evaluation sink only; it is never logged.
-- **Embeddings, transcription and vision.** These move here from `legacy/tests/integration/openai-*-synthetic.ts`.
+- **Embeddings, transcription and vision.** These moved here from the v1 probes `legacy/tests/integration/openai-*-synthetic.ts`, deleted at P3-08.
 
 ### 6.2 Retrieval
 

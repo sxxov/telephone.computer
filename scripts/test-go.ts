@@ -9,7 +9,7 @@ const connectorRuntimeGo =
 const GO_BUILD_TAGS = "sqlite_fts5";
 
 // Runs the connector runtime's Go suite offline against the local toolchain
-// and module cache, as the observed-work fixture does. GO_BIN overrides `go`.
+// and module cache. GO_BIN overrides `go`.
 export async function runGoTests(
   directory: string,
   inherited: r<NodeJS.ProcessEnv>,

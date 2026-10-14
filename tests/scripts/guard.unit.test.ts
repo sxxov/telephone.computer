@@ -152,9 +152,11 @@ test("guard test tiers require real value imports for live tests", async () => {
       expect(checkTestTiers(input)).toHaveLength(1),
     );
   }
-  await repository({ "tests/bad.test.ts": "export {};" }, (_root, input) =>
-    expect(checkTestTiers(input)).toHaveLength(1),
-  );
+  for (const path of ["tests/bad.test.ts", "tests/removed.slow.test.ts"]) {
+    await repository({ [path]: "export {};" }, (_root, input) =>
+      expect(checkTestTiers(input)).toHaveLength(1),
+    );
+  }
   await repository(
     { "packages/server/example/src/bad.test.ts": "export {};" },
     (_root, input) => expect(checkTestTiers(input)).toHaveLength(1),
@@ -307,7 +309,7 @@ test.each([
   },
 );
 
-test("guard banned raw text respects exact case, scopes and named budget exception", async () => {
+test("guard banned raw text respects exact case and scopes", async () => {
   // split so the guard does not match itself
   const exact = ["over", "budget"].join("_");
   // split so the guard does not match itself
@@ -326,15 +328,12 @@ test("guard banned raw text respects exact case, scopes and named budget excepti
     "tooling/check.cjs",
     "scripts/dist/check.ts",
     "scripts/.build/check.mts",
+    "packages/common/contracts/terminal-binding.ts",
   ]) {
     await repository({ [path]: `// ${exact}` }, (_root, input) =>
       expect(checkBannedPatterns(input)).toHaveLength(1),
     );
   }
-  await repository(
-    { "packages/common/contracts/terminal-binding.ts": `// ${exact}` },
-    (_root, input) => expect(checkBannedPatterns(input)).toEqual([]),
-  );
   for (const path of [
     "legacy/tests/old.unit.test.ts",
     "packages/client/messenger/src/frozen.ts",

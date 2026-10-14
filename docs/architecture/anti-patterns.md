@@ -1,8 +1,8 @@
 # Banned patterns
 
-Each entry below happened in this repository (now in `legacy/`) and made it unshippable. Before committing, check your change against this list. "Enforced by" names the mechanical check; when it says "review", the orchestrator rejects the change by hand.
+Each entry below happened in this repository (in the v1 code under `legacy/`, deleted at P3-08) and made it unshippable. Before committing, check your change against this list. "Enforced by" names the mechanical check; when it says "review", the orchestrator rejects the change by hand.
 
-New code means everything outside `legacy/` and outside the files listed in `tooling/legacy-files.json`.
+New code means everything outside the files listed in `tooling/legacy-files.json`.
 
 ---
 
@@ -33,7 +33,7 @@ New code means everything outside `legacy/` and outside the files listed in `too
   - Work was silently dropped when 4 tasks were in flight.
   - One suggestion read was refused above 33 tenants.
 - **Rule:** a limit bounds one unit of work. It does not cap the product. Paginate, split into more jobs, take the top-k, or return a partial result with `coverage`. A hard refusal needs a decision id in a comment next to it and a test that asserts the refusal is user-visible.
-- **Enforced by:** review. `guard` rejects the identifiers `over_budget` and `exceeds budget` outside `legacy/`.
+- **Enforced by:** review. `guard` rejects the identifiers `over_budget` and `exceeds budget` outside the files listed in `tooling/legacy-files.json`.
 
 ### AP-04 Swallowed errors and silent drops
 

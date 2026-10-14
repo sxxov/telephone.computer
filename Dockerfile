@@ -10,7 +10,7 @@ FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1
 WORKDIR /app
 
 # Install production dependencies for the server workspaces only. Workspaces
-# that are not copied here (the Expo messenger and legacy/) are skipped, and
+# that are not copied here (the Expo messenger) are skipped, and
 # the frozen lockfile is still checked. --omit=peer drops the optional Expo
 # and React Native peers that @better-auth/expo declares for its client half.
 FROM base AS api-deps

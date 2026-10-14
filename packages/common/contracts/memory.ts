@@ -3,7 +3,7 @@ import { type } from "arktype";
 import { OpaqueId } from "./source";
 
 export const MAX_MEMORY_CONTENT_BYTES = 8 * 1024;
-export const MAX_MEMORY_CANDIDATE_BYTES = 64 * 1024;
+const MAX_MEMORY_CANDIDATE_BYTES = 64 * 1024;
 export const MAX_MEMORY_SOURCE_REFS = 100;
 export const MAX_MEMORY_SUPERSESSIONS = 100;
 export const MAX_CALENDAR_CANDIDATES = 32;
@@ -181,7 +181,7 @@ const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
  * given context, or more memories than the call allowed. Each drop is
  * counted, never silent (AP-04).
  */
-export const MEMORY_REJECT_REASONS = [
+const MEMORY_REJECT_REASONS = [
   "invalid_shape",
   "citation_not_admitted",
   "no_primary_citation",

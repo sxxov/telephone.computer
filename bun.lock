@@ -31,47 +31,6 @@
         "typescript-eslint": "8.70.1",
       },
     },
-    "legacy/packages/control": {
-      "name": "legacy-control",
-      "dependencies": {
-        "@better-auth/expo": "1.7.6",
-        "@better-auth/kysely-adapter": "1.7.6",
-        "@common/contracts": "workspace:*",
-        "@server/common": "workspace:*",
-        "arktype": "2.2.5",
-        "better-auth": "1.7.6",
-        "nodemailer": "10.0.12",
-      },
-    },
-    "legacy/packages/ingest": {
-      "name": "legacy-ingest",
-      "dependencies": {
-        "@common/contracts": "workspace:*",
-        "@server/common": "workspace:*",
-        "arktype": "2.2.5",
-      },
-    },
-    "legacy/packages/memory": {
-      "name": "legacy-memory",
-      "dependencies": {
-        "arktype": "2.2.5",
-      },
-    },
-    "legacy/packages/storage": {
-      "name": "legacy-storage",
-      "dependencies": {
-        "@common/contracts": "workspace:*",
-        "@libsql/client": "0.15.14",
-        "kysely": "0.28.17",
-        "kysely-libsql": "0.7.1",
-      },
-    },
-    "legacy/packages/suggest": {
-      "name": "legacy-suggest",
-      "dependencies": {
-        "arktype": "2.2.5",
-      },
-    },
     "packages/client/messenger": {
       "name": "@client/messenger",
       "dependencies": {
@@ -1184,16 +1143,6 @@
     "kysely-libsql": ["kysely-libsql@0.7.1", "", { "dependencies": { "@libsql/client": "^0.15.0" }, "peerDependencies": { "kysely": "*" } }, "sha512-65zt+cBklFuTJLirWep3ZC+K2mDSwyR/af1cW6xUFy9PUYJBp/MNaswX7iaiP9bybRsTxe/b3VM8IDbqK4jY9Q=="],
 
     "lan-network": ["lan-network@0.2.1", "", { "bin": { "lan-network": "dist/lan-network-cli.js" } }, "sha512-ONPnazC96VKDntab9j9JKwIWhZ4ZUceB4A9Epu4Ssg0hYFmtHZSeQ+n15nIwTFmcBUKtExOer8WTJ4GF9MO64A=="],
-
-    "legacy-control": ["legacy-control@workspace:legacy/packages/control"],
-
-    "legacy-ingest": ["legacy-ingest@workspace:legacy/packages/ingest"],
-
-    "legacy-memory": ["legacy-memory@workspace:legacy/packages/memory"],
-
-    "legacy-storage": ["legacy-storage@workspace:legacy/packages/storage"],
-
-    "legacy-suggest": ["legacy-suggest@workspace:legacy/packages/suggest"],
 
     "leven": ["leven@3.1.0", "", {}, "sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A=="],
 

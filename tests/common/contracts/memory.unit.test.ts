@@ -6,7 +6,6 @@ import {
   CALENDAR_TIME_ZONE_PATTERN,
   CanonicalUtcInstant,
   MAX_CALENDAR_CANDIDATES,
-  MAX_MEMORY_CANDIDATE_BYTES,
   MAX_MEMORY_CONTENT_BYTES,
   MemoryExtractionCandidate,
 } from "@common/contracts/memory";
@@ -290,7 +289,6 @@ test("memory extraction candidates enforce bounds, uniqueness, and timezone cita
 });
 
 test("candidate UTF-8 serialization stays within its cap after bounded field validation", () => {
-  expect(MAX_MEMORY_CANDIDATE_BYTES).toBe(65_536);
   const largeIds: string[] = [];
   for (let index = 0; index < 100; index++) {
     const prefix = `i${String(index).padStart(2, "0")}`;

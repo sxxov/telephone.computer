@@ -110,7 +110,7 @@ const importGroups = [
 function safety(ruleId, options, files = codeFiles, ignores = []) {
   return {
     files,
-    ignores: ["legacy/**", ...(ratchet.safety[ruleId] ?? []), ...ignores],
+    ignores: [...(ratchet.safety[ruleId] ?? []), ...ignores],
     rules: { [ruleId]: options },
   };
 }
@@ -196,7 +196,6 @@ export default [
       "**/node_modules/**",
       "docs/scratch/**",
       "packages/**/dist/**",
-      "legacy/packages/**/dist/**",
       ".build/**",
       "tests/lint/fixtures/invalid/**",
       "tests/lint/fixtures/**/invalid/**",
@@ -243,7 +242,6 @@ export default [
   },
   {
     files: typedFiles,
-    ignores: ["legacy/**"],
     rules: { "telephone.computer/wr-must-write": "error" },
   },
   ...[
@@ -254,7 +252,7 @@ export default [
   ].map((name) => safety(`@typescript-eslint/${name}`, "error", typedFiles)),
   ...handleCollisionLayers({
     files: typedFiles,
-    ignores: ["legacy/**", "types/mutability.d.ts"],
+    ignores: ["types/mutability.d.ts"],
     rules: { "no-restricted-syntax": ["error"] },
   }),
   ...syntaxLayers.flatMap((layer) => [
@@ -358,7 +356,7 @@ export default [
   },
   {
     files: codeFiles,
-    ignores: ["legacy/**", ...ratchet.shape],
+    ignores: ratchet.shape,
     rules: {
       "max-lines": [
         "error",
@@ -374,7 +372,7 @@ export default [
   },
   {
     files: testFiles,
-    ignores: ["legacy/**", ...ratchet.shape],
+    ignores: ratchet.shape,
     rules: {
       "max-lines": [
         "error",

@@ -1,22 +1,12 @@
 {
   "shape": [
     "packages/client/messenger/src/connectors/runtime.ts",
-    "packages/client/messenger/src/data/control.ts",
-    "packages/common/contracts/connector.ts",
-    "packages/common/contracts/context.ts",
-    "packages/common/contracts/ingest.ts",
-    "packages/common/contracts/observed-work.ts",
-    "tests/common/contracts/connector.unit.test.ts",
-    "tests/common/contracts/observed-work.unit.test.ts",
-    "tests/client/messenger/observed-work.unit.test.ts"
+    "packages/common/contracts/context.ts"
   ],
   "safety": {
     "no-restricted-syntax": [
       "packages/client/messenger/src/connectors/runtime.ts",
-      "packages/client/messenger/src/data/control.ts",
-      "packages/client/messenger/src/data/drafts.ts",
-      "tests/common/contracts/connector.unit.test.ts",
-      "tests/common/contracts/ingest.unit.test.ts"
+      "packages/client/messenger/src/data/drafts.ts"
     ]
   }
 }

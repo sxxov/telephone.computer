@@ -80,32 +80,27 @@ async function caseFile(
 }
 
 // spawns the test runner; Bun's 5 s default is not part of the behaviour under test
-test("runner selection keeps default, slow and all distinct without live or scenario", async () => {
+test("runner default selection is unit, db and e2e without live or scenario", async () => {
   await repository(async (directory: string) => {
-    for (const tier of ["unit", "db", "e2e", "slow", "scenario", "live"]) {
+    for (const tier of ["unit", "db", "e2e", "scenario", "live"]) {
       await caseFile(directory, `selection.${tier}.test.ts`);
     }
     await appendFile(
       join(directory, "tests/selection.unit.test.ts"),
       'test.skip("selection skipped case", () => {});\n',
     );
-    for (const [selection, count] of [
-      ["default", 3],
-      ["slow", 1],
-      ["all", 4],
-    ] as const) {
-      const result = await run(directory, selection);
-      expect(result.exit).toBe(0);
-      expect(total(result.stdout)).toMatchObject({
-        files: count,
-        pass: count,
-        fail: 0,
-        exit: 0,
-        skip: selection === "slow" ? 0 : 1,
-      });
-      expect(result.stderr).not.toContain("selection.live.test.ts:");
-      expect(result.stderr).not.toContain("selection.scenario.test.ts:");
-    }
+    const result = await run(directory, "default");
+    expect(result.exit).toBe(0);
+    expect(total(result.stdout)).toMatchObject({
+      files: 3,
+      pass: 3,
+      fail: 0,
+      exit: 0,
+      skip: 1,
+    });
+    expect(result.stderr).not.toContain("selection.live.test.ts:");
+    expect(result.stderr).not.toContain("selection.scenario.test.ts:");
+    expect((await run(directory, "slow")).exit).not.toBe(0);
   });
 }, 30_000);
 
@@ -251,7 +246,6 @@ test("runner discovers mirrored tests and package-local tests under the new layo
       "tests/server/api/layout.unit.test.ts",
       "tests/client/messenger/layout.unit.test.ts",
       "packages/server/api/src/layout.unit.test.ts",
-      "legacy/tests/layout.unit.test.ts",
     ];
     for (const path of paths) {
       await mkdir(join(directory, path, ".."), { recursive: true });
