@@ -85,6 +85,7 @@ func (runtime *Runtime) recordLocalChange(change localmatrix.LocalChange) {
 		return
 	}
 	runtime.notifySync(change.ChatKey)
+	runtime.pushWatch.signal()
 	if change.ChatKey != "" {
 		runtime.changes.mu.Lock()
 		if !runtime.changes.closed && change.Sequence >= runtime.changes.chats[change.ChatKey] {

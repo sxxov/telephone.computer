@@ -3,6 +3,8 @@
 package mobile
 
 import (
+	"context"
+
 	"maunium.net/go/mautrix/bridgev2"
 
 	"telephone.computer/connector-runtime/localmatrix"
@@ -18,4 +20,10 @@ func endToEndSource() bridgev2.NetworkConnector {
 
 func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (localmatrix.SendView, error) {
 	return runtime.sendLocal(connectionID, generation, chat, commandID, text, replyTo)
+}
+
+// wakeSource lets a push pass wait for the real source: connecting already
+// fetches what it queued, so the pass waits for its offline sync.
+func (runtime *Runtime) wakeSource(ctx context.Context) <-chan struct{} {
+	return runtime.sourceCaughtUp(ctx)
 }

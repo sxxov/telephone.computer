@@ -35,6 +35,15 @@ const config = {
     "./plugins/android-no-backup.cjs",
     // Android: an end-to-end build may reach a local API over HTTP on loopback (M5).
     "./plugins/android-loopback-http.cjs",
+    // Android: FCM push (M0). The google-services.json path is read at build time
+    // and the file is copied into the generated project, never into a tracked file.
+    [
+      "./plugins/android-push.cjs",
+      {
+        googleServicesFile: process.env.TELEPHONE_GOOGLE_SERVICES_JSON,
+        work: process.env.TELEPHONE_PUSH_WORK,
+      },
+    ],
   ],
 } satisfies ExpoConfig;
 

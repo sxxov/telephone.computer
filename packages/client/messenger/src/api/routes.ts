@@ -9,6 +9,7 @@ import {
   SignUpEmail,
 } from "@common/contracts/http/auth";
 import { Me } from "@common/contracts/http/me";
+import { PushCapabilityResult } from "@common/contracts/http/push";
 import {
   RefineSuggestion,
   RefineSuggestionResult,
@@ -51,6 +52,13 @@ export const routes = {
     AuthResult,
   ),
   signOut: route("POST", "/api/auth/sign-out", SignOut, AuthResult),
+  /** A short-lived capability for this device to register with the notification relay (M4a). */
+  pushCapability: route(
+    "POST",
+    "/v2/devices/push-capability",
+    null,
+    PushCapabilityResult,
+  ),
   /**
    * The magic wand's `refine` job (P3-07): content-free; the draft and the
    * instruction go only to the job's worker, in its `draft` frame.

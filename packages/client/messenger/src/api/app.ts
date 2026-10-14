@@ -26,7 +26,7 @@ function parseControlOrigin(configured: string | undefined) {
 
 // Background work (M3) reads the session too, so it stays readable while the
 // device is locked after the first unlock.
-const secureStore = keychainStore(SecureStore);
+export const secureStore = keychainStore(SecureStore);
 
 // React Native's fetch takes a mutable RequestInit and does not write it.
 const nativeFetch: ApiFetch = (url, init) =>

@@ -33,6 +33,24 @@ func endToEndSource() bridgev2.NetworkConnector {
 	return fakeconnector.New(fakePairingDelay, time.Now)
 }
 
+// wakeSource stands in for a source push in end-to-end builds: the fake
+// source delivers one new message to each paired login, as WhatsApp delivers
+// what it queued when the woken device connects. A failed arrival leaves the
+// pass to its deadline.
+func (runtime *Runtime) wakeSource(ctx context.Context) <-chan struct{} {
+	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
+	if !ok {
+		return runtime.sourceCaughtUp(ctx)
+	}
+	done := make(chan struct{})
+	go func() {
+		if fake.Arrive(ctx) == nil {
+			close(done)
+		}
+	}()
+	return done
+}
+
 func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (localmatrix.SendView, error) {
 	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
 	if !ok {

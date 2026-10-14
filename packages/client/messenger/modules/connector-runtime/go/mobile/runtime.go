@@ -61,6 +61,10 @@ type Runtime struct {
 	syncConfig     string
 	// attachments is this connector's attachment cache directory (C59).
 	attachments string
+	// openedSequence is the newest local event when Open started the
+	// source; a first push pass shows only what arrived after it.
+	openedSequence int64
+	pushWatch      pushWatch
 }
 
 const maxPageBytes = 1_000_000
@@ -274,6 +278,10 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		db.Close()
 		return nil, err
 	}
+	var openedSequence int64
+	if err := db.QueryRowContext(context.Background(), `SELECT COALESCE(MAX(sequence), 0) FROM local_event`).Scan(&openedSequence); err != nil {
+		return nil, errors.Join(fmt.Errorf("read newest local event: %w", err), readers.Close(), db.Close())
+	}
 	bridge := bridgev2.NewBridge(
 		localmatrix.BridgeID(network), dbutilDB, zerolog.New(io.Discard),
 		&bridgeconfig.BridgeConfig{
@@ -290,7 +298,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		bridge: bridge, db: db, readers: readers, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
-		whatsAppSource: whatsAppSource, attachments: attachments,
+		whatsAppSource: whatsAppSource, attachments: attachments, openedSequence: openedSequence,
 	}
 	result.startLocalChanges()
 	store.SetChangeNotifier(result.recordLocalChange)

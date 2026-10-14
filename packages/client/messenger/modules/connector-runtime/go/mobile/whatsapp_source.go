@@ -37,6 +37,7 @@ type nativeWhatsAppConnector struct {
 	historyClosed bool
 	observers     map[string]*whatsAppHistoryObserver
 	changed       func()
+	offline       sourceOffline
 }
 
 func newNativeWhatsAppConnector() *nativeWhatsAppConnector {
@@ -123,6 +124,12 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 	if source.changed != nil {
 		capture.changeHandlerID = capture.inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
 			switch raw.(type) {
+			case *events.OfflineSyncCompleted:
+				source.offline.set(accountID, true)
+				return true
+			case *events.Disconnected:
+				source.offline.set(accountID, false)
+				return true
 			case *events.Message, *events.DeleteForMe:
 			default:
 				return true

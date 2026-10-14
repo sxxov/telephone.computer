@@ -1,0 +1,33 @@
+package computer.telephone.connectors.push
+
+import android.os.SystemClock
+import android.util.Log
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+
+/**
+ * Receives the relay's FCM data messages (plan064 M0). A message names its
+ * relay registration and may carry the source's web push ciphertext; either
+ * way it is a wake-up: the connector fetches from the source itself, and the
+ * ciphertext is not read. Only booleans, priorities and durations are logged.
+ */
+class PushMessagingService : FirebaseMessagingService() {
+    override fun onMessageReceived(message: RemoteMessage) {
+        val receivedAt = SystemClock.elapsedRealtime()
+        val registration = message.data["registration"]
+        val network = registration?.let { PushState.network(applicationContext, it) }
+        Log.i(
+            PushWork.TAG,
+            "push.received known=${network != null} ciphertext=${message.data.containsKey("body")} " +
+                "priority=${message.priority} originalPriority=${message.originalPriority} " +
+                "sentAgoMs=${System.currentTimeMillis() - message.sentTime}",
+        )
+        if (network == null) return
+        PushWork.start(applicationContext, network, message.priority == RemoteMessage.PRIORITY_HIGH, receivedAt)
+    }
+
+    // The app registers the new token with the relay at its next start (src/features/push).
+    override fun onNewToken(token: String) {
+        Log.i(PushWork.TAG, "push.token_changed")
+    }
+}

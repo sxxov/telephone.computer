@@ -1,4 +1,6 @@
 import { type } from "arktype";
+import { FCM_TOKEN_MAX_LENGTH } from "../limits";
+import { OpaqueId, SourceNetwork } from "../source";
 
 // Platform calls (target §10): Swift and Kotlin answer them without the Go
 // runtime, so they name no connection.
@@ -27,3 +29,34 @@ export const PrepareLocalDatabaseDirectoryResponse = type({
 });
 export type PrepareLocalDatabaseDirectoryResponse =
   typeof PrepareLocalDatabaseDirectoryResponse.infer;
+
+/**
+ * This installation's FCM registration token, or null where the build has no
+ * Firebase configuration (iOS, and Android builds without
+ * `google-services.json`) or Google Play services gave none.
+ */
+export const ReadPushTokenResponse = type({
+  token: type("string > 0")
+    .atMostLength(FCM_TOKEN_MAX_LENGTH)
+    .matching(/^[A-Za-z0-9_:-]+$/)
+    .or("null"),
+});
+export type ReadPushTokenResponse = typeof ReadPushTokenResponse.infer;
+
+/**
+ * Tells the native push receiver which source network a relay registration
+ * serves, so a push naming it wakes that network's connector (plan064 M0).
+ * The first registration of a connection also arms its notification cursor.
+ */
+export const SetPushRegistrationRequest = type({
+  "+": "reject",
+  network: SourceNetwork,
+  registrationId: OpaqueId,
+});
+export type SetPushRegistrationRequest =
+  typeof SetPushRegistrationRequest.infer;
+
+/** Whether a push notification pass can run: false while the connector is closed. */
+export const SetPushRegistrationResponse = type({ armed: "boolean" });
+export type SetPushRegistrationResponse =
+  typeof SetPushRegistrationResponse.infer;

@@ -35,5 +35,62 @@
     "required": [
       "passcodeSet"
     ]
+  },
+  "ReadPushTokenResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "token": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "maxLength": 1024,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "token"
+    ]
+  },
+  "SetPushRegistrationRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "registrationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "network",
+      "registrationId"
+    ],
+    "additionalProperties": false
+  },
+  "SetPushRegistrationResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "armed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "armed"
+    ]
   }
 }

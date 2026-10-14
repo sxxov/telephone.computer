@@ -2,29 +2,22 @@ package computer.telephone.connectors
 
 import android.app.KeyguardManager
 import android.content.Context
-import android.os.UserManager
 import android.os.Handler
 import android.os.Looper
+import computer.telephone.connectors.push.PushState
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import mobile.LocalChangeSink
 import mobile.Mobile
 import mobile.Runtime
-import mobile.LocalChangeSink
 import org.json.JSONObject
-import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 class ConnectorRuntimeModule : Module() {
-    private enum class RuntimeState { OPENING, ACTIVE, CLOSING }
-    private class RuntimeSlot {
-        var state = RuntimeState.OPENING
-        var runtime: Runtime? = null
-        var identity: JSONObject? = null
-        var sink: LocalChangeSink? = null
-        var changeScheduled = false
-    }
-    private val runtimes = mutableMapOf<String, RuntimeSlot>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val nativeEvents = setOf("onSyncStatusChange", "onMetaLoginStep")
+    // Networks whose local change is already posted to the main thread.
+    private val changeScheduled = ConcurrentHashMap.newKeySet<String>()
 
     override fun definition() =
         ModuleDefinition {
@@ -33,107 +26,20 @@ class ConnectorRuntimeModule : Module() {
 
             Function("version") { Mobile.version() }
 
+            // Opens the network's connector for the UI, or joins the one push work opened.
             AsyncFunction("open") { network: String ->
                 require(network in setOf("whatsapp", "facebook_messenger", "instagram")) {
                     "Unsupported source network"
                 }
                 val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
-                val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-                check(userManager.isUserUnlocked && !context.isDeviceProtectedStorage) {
-                    "Credential-encrypted storage is unavailable"
-                }
-                val reservation = synchronized(runtimes) {
-                    val existing = runtimes[network]
-                    if (existing?.state == RuntimeState.ACTIVE) {
-                        Pair(existing, requireNotNull(existing.runtime).identity())
-                    } else {
-                        check(existing == null || (existing.state == RuntimeState.CLOSING && existing.runtime?.closeComplete() == true)) {
-                            "Local connector is opening or closing"
-                        }
-                        val slot = RuntimeSlot()
-                        runtimes[network] = slot
-                        Pair(slot, null)
-                    }
-                }
-                val identity = reservation.second
-                if (identity != null) identity else {
-                    val slot = reservation.first
-                    try {
-                        val directory = File(context.noBackupFilesDir, "connector")
-                        check(directory.isDirectory || directory.mkdirs()) { "Cannot create connector directory" }
-                        val database = File(directory, "$network.sqlite3")
-                        if (!database.exists()) {
-                            check(database.createNewFile()) { "Cannot create connector database" }
-                        }
-                        check(database.isFile && database.setReadable(false, false) && database.setWritable(false, false)) {
-                            "Connector database is not private"
-                        }
-                        check(database.setReadable(true, true) && database.setWritable(true, true)) {
-                            "Cannot restrict connector database"
-                        }
-                        val runtime = Mobile.open(network, database.absolutePath)
-                        val closing = synchronized(runtimes) {
-                            slot.runtime = runtime
-                            if (slot.state == RuntimeState.CLOSING) true else {
-                                slot.state = RuntimeState.ACTIVE
-                                false
-                            }
-                        }
-                        if (closing) {
-                            try { runtime.close() } finally { retireClosedRuntime(network, slot, runtime) }
-                            error("Local connector was closed while opening")
-                        }
-                        val identity = JSONObject(runtime.identity())
-                        val sink = object : LocalChangeSink {
-                            // A generated bridge event from Go: its name and encoded payload.
-                            override fun onNativeEvent(name: String, payload: String) {
-                                if (name in nativeEvents) mainHandler.post { sendEvent(name, mapOf("change" to payload)) }
-                            }
-
-                            override fun onLocalChange(source: String, connectionId: String, generation: String) {
-                                val schedule = synchronized(runtimes) {
-                                    if (runtimes[source] !== slot || slot.state != RuntimeState.ACTIVE || slot.runtime !== runtime || slot.identity?.optString("connectionId") != connectionId || slot.identity?.optString("generation") != generation || slot.changeScheduled) false else {
-                                        slot.changeScheduled = true
-                                        true
-                                    }
-                                }
-                                if (schedule) mainHandler.post {
-                                    val deliver = synchronized(runtimes) {
-                                        slot.changeScheduled = false
-                                        runtimes[source] === slot && slot.state == RuntimeState.ACTIVE && slot.runtime === runtime && slot.identity?.optString("generation") == generation && slot.identity?.optString("connectionId") == connectionId
-                                    }
-                                    if (deliver) {
-                                        sendEvent("onLocalChange", mapOf("version" to 1, "network" to source, "connectionId" to connectionId, "generation" to generation))
-                                        // Go coalesces changed chats until this take; chats left over wake the sink again.
-                                        val change = try { runtime.takeLocalChange(connectionId, generation) } catch (failure: Exception) { "" }
-                                        if (change.isNotEmpty()) sendEvent("onReadModelChange", mapOf("change" to change))
-                                    }
-                                }
-                            }
-                        }
-                        synchronized(runtimes) { slot.identity = identity; slot.sink = sink }
-                        runtime.setLocalChangeSink(sink)
-                        runtime.identity()
-                    } catch (failure: Throwable) {
-                        synchronized(runtimes) {
-                            if (runtimes[network] === slot && slot.runtime == null) runtimes.remove(network)
-                        }
-                        throw failure
-                    }
-                }
+                val handle = ConnectorRuntimes.acquire(context, network, ConnectorRuntimes.Holder.UI)
+                handle.runtime.setLocalChangeSink(changeSink(network, handle))
+                handle.runtime.identity()
             }
 
+            // Ends the UI's hold; the runtime closes once no push pass holds it either.
             AsyncFunction("close") { network: String ->
-                val closing = synchronized(runtimes) {
-                    runtimes[network]?.let { slot ->
-                        slot.state = RuntimeState.CLOSING
-                        Pair(slot, slot.runtime)
-                    }
-                }
-                if (closing != null) {
-                    val runtime = checkNotNull(closing.second) { "Local connector close is pending opening" }
-                    try { runtime.close() } finally { retireClosedRuntime(network, closing.first, runtime) }
-                }
+                ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.UI)
             }
 
             // The generated bridge: the Go runtime decodes, dispatches and encodes.
@@ -143,7 +49,7 @@ class ConnectorRuntimeModule : Module() {
 
             // Generated platform calls (src/native/bridge.ts): answered here, with
             // no connector open, so they take no network.
-            AsyncFunction("callPlatform") { method: String, _: String ->
+            AsyncFunction("callPlatform") { method: String, request: String ->
                 when (method) {
                     "readDeviceSecurity" -> {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
@@ -156,6 +62,18 @@ class ConnectorRuntimeModule : Module() {
                     // rules (plugins/android-no-backup.cjs) already keep it out of cloud
                     // backup and device transfer (C102), so there is nothing to prepare.
                     "prepareLocalDatabaseDirectory" -> JSONObject().put("directory", JSONObject.NULL).toString()
+                    "readPushToken" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        JSONObject().put("token", PushState.readToken(context) ?: JSONObject.NULL).toString()
+                    }
+                    "setPushRegistration" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        val registration = JSONObject(request)
+                        JSONObject().put(
+                            "armed",
+                            PushState.register(context, registration.getString("network"), registration.getString("registrationId")),
+                        ).toString()
+                    }
                     else -> throw IllegalArgumentException("Unsupported platform call")
                 }
             }
@@ -220,16 +138,33 @@ class ConnectorRuntimeModule : Module() {
             }
         }
 
-    private fun activeRuntime(network: String): Runtime = synchronized(runtimes) {
-        val slot = checkNotNull(runtimes[network]) { "Local connector is closed" }
-        check(slot.state == RuntimeState.ACTIVE) { "Local connector is opening or closing" }
-        requireNotNull(slot.runtime)
-    }
+    private fun activeRuntime(network: String): Runtime =
+        checkNotNull(ConnectorRuntimes.active(network)) { "Local connector is closed" }.runtime
 
-    private fun retireClosedRuntime(network: String, slot: RuntimeSlot, runtime: Runtime) {
-        if (!runtime.closeComplete()) return
-        synchronized(runtimes) {
-            if (runtimes[network] === slot && slot.state == RuntimeState.CLOSING) runtimes.remove(network)
+    // Delivers the runtime's content-free change hints to JavaScript while it
+    // is still the network's open runtime; Go coalesces until the take.
+    private fun changeSink(network: String, handle: ConnectorRuntimes.Handle) = object : LocalChangeSink {
+        private fun current(connectionId: String, generation: String) =
+            ConnectorRuntimes.active(network) === handle &&
+                handle.identity.optString("connectionId") == connectionId &&
+                handle.identity.optString("generation") == generation
+
+        // A generated bridge event from Go: its name and encoded payload.
+        override fun onNativeEvent(name: String, payload: String) {
+            if (name in nativeEvents) mainHandler.post { sendEvent(name, mapOf("change" to payload)) }
+        }
+
+        override fun onLocalChange(source: String, connectionId: String, generation: String) {
+            if (source != network || !current(connectionId, generation) || !changeScheduled.add(network)) return
+            mainHandler.post {
+                changeScheduled.remove(network)
+                if (current(connectionId, generation)) {
+                    sendEvent("onLocalChange", mapOf("version" to 1, "network" to source, "connectionId" to connectionId, "generation" to generation))
+                    // Go coalesces changed chats until this take; chats left over wake the sink again.
+                    val change = try { handle.runtime.takeLocalChange(connectionId, generation) } catch (failure: Exception) { "" }
+                    if (change.isNotEmpty()) sendEvent("onReadModelChange", mapOf("change" to change))
+                }
+            }
         }
     }
 }

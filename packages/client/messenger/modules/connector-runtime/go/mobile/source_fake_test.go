@@ -171,3 +171,44 @@ func TestFakeConnectorSendsOncePerCommandAndRestoresWithoutDuplicates(t *testing
 		t.Fatalf("reconnect changed the timeline: %d events, was %d", after, before)
 	}
 }
+
+func TestFakeConnectorPushPassShowsEachArrivalOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, _ := openFakeRuntime(t, path)
+	pairFake(t, runtime)
+	armed, err := runtime.NotificationCursor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	first := runPushPass(t, runtime, armed, 20_000)
+	elapsed := time.Since(started)
+	if !first.CaughtUp || first.More || len(first.Chats) != 1 || first.Chats[0].Title != "Aisha Rahman" || first.Chats[0].Group ||
+		len(first.Chats[0].Lines) != 1 || first.Chats[0].Lines[0].Text != fakeconnector.ArrivalText || first.Chats[0].Lines[0].Sender != "Aisha Rahman" {
+		t.Fatalf("first pass = %+v", first)
+	}
+	t.Logf("push pass with one arrival took %v", elapsed)
+	second := runPushPass(t, runtime, first.Cursor, 20_000)
+	if len(second.Chats) != 1 || len(second.Chats[0].Lines) != 1 || second.Cursor == first.Cursor {
+		t.Fatalf("second pass shows only the second arrival: %+v", second)
+	}
+	for _, request := range [][2]any{{"x", 1000}, {"01", 1000}, {first.Cursor, 0}, {first.Cursor, 60_000}} {
+		if _, err := runtime.TakePushNotifications(request[0].(string), request[1].(int)); err != errNativeRequest {
+			t.Fatalf("pass %v: %v", request, err)
+		}
+	}
+	register, _ := json.Marshal(registerSourcePushRequest{Network: "whatsapp", ConnectionID: runtime.connectionID,
+		Generation: runtime.generation, Endpoint: "https://relay.example.test/push/token"})
+	if got := callSend[registerSourcePushResponse](t, runtime, "registerSourcePush", string(register)); got.Registered != 0 || got.Unsupported != 1 {
+		t.Fatalf("the fake source takes no web push: %+v", got)
+	}
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.TakePushNotifications("", 1000); err == nil {
+		t.Fatal("a closed runtime ran a pass")
+	}
+}

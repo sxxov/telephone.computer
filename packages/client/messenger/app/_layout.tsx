@@ -13,6 +13,7 @@ import { accountKeys, useAccount } from "../src/features/account/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
+import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
@@ -62,7 +63,8 @@ function OutboxDelivery() {
 }
 
 // The Go sync service runs for every linked connection while signed in;
-// its status hints refresh the status the screens show.
+// its status hints refresh the status the screens show. On Android the phone
+// also registers for background notifications.
 function DeviceSync() {
   const linked = useLinkedAccounts();
   const account = useAccount();
@@ -70,6 +72,7 @@ function DeviceSync() {
     account.data?.kind === "signed_in" ? account.data.userId : null;
   useDeviceSync(linked.accounts, signedIn);
   useSyncStatusChanges();
+  usePushRegistration(linked.accounts, signedIn);
   return null;
 }
 

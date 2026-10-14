@@ -16,4 +16,9 @@ android {
 
 dependencies {
   implementation 'computer.telephone:connector-runtime-go:0.1.0'
+  // Push notifications (plan064 M0): FCM data messages, and expedited work as the fallback host.
+  // play-services-tasks is the version firebase-messaging resolves; it is named for Tasks.await.
+  implementation 'com.google.firebase:firebase-messaging:26.0.0'
+  implementation 'com.google.android.gms:play-services-tasks:18.4.0'
+  implementation 'androidx.work:work-runtime:2.12.0'
 }

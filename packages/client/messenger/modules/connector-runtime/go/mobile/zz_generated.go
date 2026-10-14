@@ -36,6 +36,7 @@ var (
 	nativePattern2    = regexp.MustCompile(`^[a-z_]{1,64}$`)
 	nativePattern3    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 	nativePattern4    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+	nativePattern5    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
 )
 
 type chatSummary struct {
@@ -1047,6 +1048,79 @@ func validateRefinedDraft(value refinedDraft) bool {
 	return true
 }
 
+type registerSourcePushRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Endpoint     string `json:"endpoint"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateRegisterSourcePushRequest(value registerSourcePushRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Endpoint, 0, 2048) {
+		return false
+	}
+	if !nativePattern5.MatchString(value.Endpoint) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeRegisterSourcePushRequest(raw json.RawMessage) (registerSourcePushRequest, bool) {
+	var value registerSourcePushRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "endpoint", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "endpoint":
+			value.Endpoint, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateRegisterSourcePushRequest(value)
+}
+
+type registerSourcePushResponse struct {
+	Registered  int64 `json:"registered"`
+	Unsupported int64 `json:"unsupported"`
+}
+
+func validateRegisterSourcePushResponse(value registerSourcePushResponse) bool {
+	if value.Registered < 0 {
+		return false
+	}
+	if value.Registered > 9007199254740991 {
+		return false
+	}
+	if value.Unsupported < 0 {
+		return false
+	}
+	if value.Unsupported > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
 type replyReference struct {
 	MessageID string  `json:"messageId"`
 	PartID    *string `json:"partId"`
@@ -1827,6 +1901,7 @@ type nativeHandlers interface {
 	nativeReadMetaLoginStep(metaLoginAttempt) (metaLoginStep, error)
 	nativeSubmitMetaLoginStep(submitMetaLoginStepRequest) (metaLoginStep, error)
 	nativeCancelMetaLogin(metaLoginAttempt) (metaLoginStep, error)
+	nativeRegisterSourcePush(registerSourcePushRequest) (registerSourcePushResponse, error)
 }
 
 var _ nativeHandlers = (*Runtime)(nil)
@@ -2001,6 +2076,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateMetaLoginStep)
+	case "registerSourcePush":
+		decoded, ok := decodeRegisterSourcePushRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeRegisterSourcePush(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateRegisterSourcePushResponse)
 	default:
 		return "", errNativeMethod
 	}

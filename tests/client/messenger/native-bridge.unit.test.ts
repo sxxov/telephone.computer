@@ -216,6 +216,13 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     request: { ...connection, attemptId: "attempt-1" },
     response: metaStep("cancelling"),
   },
+  registerSourcePush: {
+    request: {
+      ...connection,
+      endpoint: `https://relay.example.test/push/${"T".repeat(43)}`,
+    },
+    response: { registered: 1, unsupported: 0 },
+  },
 };
 
 function metaStep(status: string) {
@@ -393,6 +400,14 @@ test("invalid requests never reach the native module", async () => {
       },
     ],
     cancelMetaLogin: [{ ...connection, attemptId: "attempt-1", extra: 1 }],
+    registerSourcePush: [
+      { ...connection, endpoint: "http://relay.example.test/push/token" },
+      { ...connection, endpoint: "https://relay.example.test/push/t?x=1" },
+      {
+        ...connection,
+        endpoint: `https://relay.example.test/${"a".repeat(2048)}`,
+      },
+    ],
   };
   for (const [method, requests] of Object.entries(invalid) as [
     Method,
@@ -451,6 +466,8 @@ test("platform calls round-trip through the native module without naming a netwo
   expect(Object.keys(nativeBridge.platform)).toEqual([
     "readDeviceSecurity",
     "prepareLocalDatabaseDirectory",
+    "readPushToken",
+    "setPushRegistration",
   ]);
   const calls: { method: string; request: unknown }[] = [];
   let reply = JSON.stringify({ passcodeSet: false });
@@ -480,4 +497,44 @@ test("platform calls round-trip through the native module without naming a netwo
     platform.readDeviceSecurity({ network: "whatsapp" } as never),
   ).rejects.toThrow("Invalid native readDeviceSecurity request");
   expect(calls).toHaveLength(5);
+});
+
+test("push platform calls carry the FCM token and a registration's network, and nothing else", async () => {
+  const calls: { method: string; request: unknown }[] = [];
+  let reply = JSON.stringify({ token: null });
+  const platform = createPlatformBridge({
+    callPlatform: async (method: string, request: string) => {
+      calls.push({ method, request: JSON.parse(request) });
+      return reply;
+    },
+  });
+  expect(await platform.readPushToken({})).toEqual({ token: null });
+  reply = JSON.stringify({ token: "fcm:APA91b-token_1" });
+  expect(await platform.readPushToken({})).toEqual({
+    token: "fcm:APA91b-token_1",
+  });
+  reply = JSON.stringify({ token: "has spaces" });
+  await expect(platform.readPushToken({})).rejects.toThrow(
+    "Invalid native readPushToken response",
+  );
+  reply = JSON.stringify({ armed: true });
+  expect(
+    await platform.setPushRegistration({
+      network: "whatsapp",
+      registrationId: "registration-1",
+    }),
+  ).toEqual({ armed: true });
+  await expect(
+    platform.setPushRegistration({
+      network: "whatsapp",
+      registrationId: "registration-1",
+      manageToken: "secret",
+    } as never),
+  ).rejects.toThrow("Invalid native setPushRegistration request");
+  expect(calls.map((call: r<{ method: string }>) => call.method)).toEqual([
+    "readPushToken",
+    "readPushToken",
+    "readPushToken",
+    "setPushRegistration",
+  ]);
 });

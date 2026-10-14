@@ -4,6 +4,9 @@ import {
   EmptyPlatformRequest,
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
+  ReadPushTokenResponse,
+  SetPushRegistrationRequest,
+  SetPushRegistrationResponse,
 } from "@common/contracts/native/device";
 import {
   JobStreamState,
@@ -17,6 +20,10 @@ import {
   StartMetaLoginRequest,
   SubmitMetaLoginStepRequest,
 } from "@common/contracts/native/meta-login";
+import {
+  RegisterSourcePushRequest,
+  RegisterSourcePushResponse,
+} from "@common/contracts/native/push";
 import {
   GetProfilesRequest,
   GetProfilesResponse,
@@ -229,6 +236,13 @@ const cancelMetaLoginMethod = (native: NativeBridgeModule) =>
     MetaLoginAttemptRequest,
     MetaLoginStep,
   );
+const registerSourcePushMethod = (native: NativeBridgeModule) =>
+  nativeMethod(
+    native,
+    "registerSourcePush",
+    RegisterSourcePushRequest,
+    RegisterSourcePushResponse,
+  );
 const readDeviceSecurityMethod = (native: PlatformBridgeModule) =>
   platformMethod(
     native,
@@ -242,6 +256,20 @@ const prepareLocalDatabaseDirectoryMethod = (native: PlatformBridgeModule) =>
     "prepareLocalDatabaseDirectory",
     EmptyPlatformRequest,
     PrepareLocalDatabaseDirectoryResponse,
+  );
+const readPushTokenMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "readPushToken",
+    EmptyPlatformRequest,
+    ReadPushTokenResponse,
+  );
+const setPushRegistrationMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "setPushRegistration",
+    SetPushRegistrationRequest,
+    SetPushRegistrationResponse,
   );
 
 /** Typed native calls; every response goes through parseResponse. */
@@ -263,6 +291,7 @@ export function createNativeBridge(native: NativeBridgeModule) {
     readMetaLoginStep: readMetaLoginStepMethod(native),
     submitMetaLoginStep: submitMetaLoginStepMethod(native),
     cancelMetaLogin: cancelMetaLoginMethod(native),
+    registerSourcePush: registerSourcePushMethod(native),
   };
 }
 
@@ -271,6 +300,8 @@ export function createPlatformBridge(native: PlatformBridgeModule) {
   return {
     readDeviceSecurity: readDeviceSecurityMethod(native),
     prepareLocalDatabaseDirectory: prepareLocalDatabaseDirectoryMethod(native),
+    readPushToken: readPushTokenMethod(native),
+    setPushRegistration: setPushRegistrationMethod(native),
   };
 }
 

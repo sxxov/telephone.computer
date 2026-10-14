@@ -19,6 +19,9 @@ import {
   EmptyPlatformRequest,
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
+  ReadPushTokenResponse,
+  SetPushRegistrationRequest,
+  SetPushRegistrationResponse,
 } from "./device";
 import {
   JobDraft,
@@ -49,6 +52,7 @@ import {
   ReplyReference,
   TimelineEvent,
 } from "./read-model";
+import { RegisterSourcePushRequest, RegisterSourcePushResponse } from "./push";
 import {
   SearchMatch,
   SearchMessagesRequest,
@@ -125,6 +129,10 @@ export const nativeBridge = {
       request: MetaLoginAttemptRequest,
       response: MetaLoginStep,
     },
+    registerSourcePush: {
+      request: RegisterSourcePushRequest,
+      response: RegisterSourcePushResponse,
+    },
   },
   platform: {
     readDeviceSecurity: {
@@ -134,6 +142,14 @@ export const nativeBridge = {
     prepareLocalDatabaseDirectory: {
       request: EmptyPlatformRequest,
       response: PrepareLocalDatabaseDirectoryResponse,
+    },
+    readPushToken: {
+      request: EmptyPlatformRequest,
+      response: ReadPushTokenResponse,
+    },
+    setPushRegistration: {
+      request: SetPushRegistrationRequest,
+      response: SetPushRegistrationResponse,
     },
   },
   events: {
