@@ -35,6 +35,13 @@ export type AdmittedWindow = {
   readonly attachments?: ReadonlyMap<string, StoredAttachment>;
 };
 type Decoded = { kind: "frame"; frame: DeviceFrame; bytes: number };
+/**
+ * The window a job expects: the descriptor it was enqueued with, or (a
+ * `suggest` job) any window of its chat the device declares, of at most
+ * `maxMessages` events; its digest is still checked against what arrives.
+ */
+export type WindowExpectation =
+  WindowDescriptor | { chatKey: string; maxMessages: number };
 
 const invalidFrame: Rejection = { kind: "rejected", code: "invalid_frame" };
 const invalidWindow: Rejection = { kind: "rejected", code: "invalid_window" };
@@ -71,7 +78,13 @@ export function decodeDeviceFrame(
     : { kind: "frame", frame, bytes };
 }
 
-function sameDescriptor(begin: r<WindowBegin>, expected: r<WindowDescriptor>) {
+function sameDescriptor(begin: r<WindowBegin>, expected: r<WindowExpectation>) {
+  if ("maxMessages" in expected)
+    return (
+      begin.chatKey === expected.chatKey &&
+      begin.messageCount >= 1 &&
+      begin.messageCount <= expected.maxMessages
+    );
   return (
     begin.chatKey === expected.chatKey &&
     begin.fromSeq === expected.fromSeq &&
@@ -95,7 +108,7 @@ function eventChats(event: r<SourceMessageEvent>): r<CanonicalChatRef>[] {
  * After the last events frame come the attachments of its media events.
  */
 class WindowAdmission {
-  readonly #expected: r<WindowDescriptor>;
+  readonly #expected: r<WindowExpectation>;
   readonly #bufferBytes: number;
   readonly #eventIds = new Set<string>();
   readonly #partRevisions = new Set<string>();
@@ -111,7 +124,7 @@ class WindowAdmission {
   #ended = false;
 
   constructor(
-    expected: r<WindowDescriptor>,
+    expected: r<WindowExpectation>,
     bufferBytes: number,
     attachments: r<AttachmentPolicy> | undefined,
   ) {
@@ -272,7 +285,7 @@ class WindowAdmission {
 
 /** One window's admission; without `attachments` every attachment is skipped. */
 export function createWindowAdmission(
-  expected: r<WindowDescriptor>,
+  expected: r<WindowExpectation>,
   bufferBytes: number,
   attachments?: r<AttachmentPolicy>,
 ) {

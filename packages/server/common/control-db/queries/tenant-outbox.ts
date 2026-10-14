@@ -112,3 +112,24 @@ export function invalidateCachedMemories(
   }
   return statements;
 }
+
+/**
+ * Tenants marked since before `before` with no `apply_outbox` queued or
+ * running: a commit's control batch that would have enqueued it was lost
+ * (`kill -9` between the tenant and the control batch), so the reaper
+ * enqueues it (target §5.4). Oldest marks first, at most `limit`.
+ */
+export async function strandedOutboxTenants(
+  control: ControlDb,
+  before: number,
+  limit: number,
+): Promise<string[]> {
+  const rows = await sql<{
+    tenant_id: string;
+  }>`SELECT tenant_id FROM tenant_outbox_pending AS pending
+    WHERE since < ${before} AND NOT EXISTS (SELECT 1 FROM jobs
+      WHERE jobs.kind = 'apply_outbox' AND jobs.tenant_id = pending.tenant_id
+        AND jobs.state IN ('queued', 'leased'))
+    ORDER BY since, tenant_id LIMIT ${limit}`.execute(control.db);
+  return rows.rows.map((row) => row.tenant_id);
+}

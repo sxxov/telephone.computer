@@ -103,6 +103,9 @@ const ResultSummary = type({
   "mediaSkipped?": Count,
   "textTruncated?": Count,
   "rejected?": RejectedMemories,
+  // Options generated and the valid options short of SUGGESTION_OPTIONS (P3-06).
+  "suggestedCount?": Count,
+  "suggestionShortfall?": Count,
 });
 export const SendEmailPayload = type({
   "+": "reject",
@@ -200,6 +203,24 @@ export const SourceChangePayload = type({
 }).narrow((payload) => payload.throughSeq >= payload.fromSeq);
 export type SourceChangePayload = typeof SourceChangePayload.infer;
 
+/**
+ * A suggest job's payload (P3-06): the group whose options it regenerates for
+ * one target, the access epoch the read found, and its actor: the requesting
+ * user (`tenantId`), whose chat (`chatKey`) the requesting device streams and
+ * as whom the group search authorizes (P3-03).
+ */
+export const SuggestPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  groupId: JobToken,
+  targetKey: ChatKey,
+  sourceMessageId: OpaqueId,
+  accessEpoch: Count,
+  requestingDeviceId: JobToken,
+});
+export type SuggestPayload = typeof SuggestPayload.infer;
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
@@ -210,14 +231,11 @@ const Payloads = {
   window: WindowPayload,
   history: HistoryPayload,
   source_change: SourceChangePayload,
-  suggest: type({
-    "+": "reject",
-    groupId: JobToken,
-    targetKey: ChatKey,
-    requestingDeviceId: JobToken,
-  }),
+  suggest: SuggestPayload,
   refine: type({
     "+": "reject",
+    tenantId: JobToken,
+    chatKey: ChatKey,
     groupId: JobToken,
     targetKey: ChatKey,
     draftRevision: Count,

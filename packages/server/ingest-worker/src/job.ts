@@ -1,4 +1,5 @@
 import { runHistory } from "./job-history";
+import { runSuggest } from "./job-suggest";
 import type { Handlers, JobOptions, Outcome } from "./job-shared";
 import { runWindow } from "./job-window";
 import type { ClaimedJob } from "./pipeline";
@@ -82,7 +83,12 @@ export async function runJob(options: r<JobOptions>): Promise<ExitCode> {
     const claim = await api.claim(work.signal);
     logger.info("worker.claimed", { jobId: env.JOB_ID, state: claim.kind });
     if (claim.kind !== "claimed") return EXIT.failed;
-    const run = claim.job.kind === "history" ? runHistory : runWindow;
+    const run =
+      claim.job.kind === "history"
+        ? runHistory
+        : claim.job.kind === "suggest"
+          ? runSuggest
+          : runWindow;
     const outcome = await run(options, claim, stream, handlers, work.signal);
     logger.info("worker.finished", {
       jobId: env.JOB_ID,

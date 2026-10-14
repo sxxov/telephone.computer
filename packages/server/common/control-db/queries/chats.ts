@@ -1,6 +1,6 @@
 import type { RegisterChatsResult } from "@common/contracts/http/chats";
 import { CHAT_KEY_DOMAIN } from "@common/contracts/primitives";
-import type { CanonicalChatRef } from "@common/contracts/source";
+import type { CanonicalChatRef, SourceNetwork } from "@common/contracts/source";
 import type { Clock } from "@server/common/platform/clock";
 import { digest } from "@server/common/platform/digest";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -16,6 +16,37 @@ function chatKeyOf(chat: r<CanonicalChatRef>): string {
     chat.network,
     chat.accountId,
     chat.realmId ?? null,
+    chat.conversationId,
+  ]);
+}
+
+// A WhatsApp group's JID names the group itself, the same for every
+// participant's account; a direct chat's conversation id is the other party,
+// different on each side. Other networks' thread ids are not assumed global
+// (suggest.md: canonical source identity), so their chats stay per account.
+const WHATSAPP_GROUP = /@g\.us$/u;
+
+/**
+ * A chat's canonical id (target §3): the conversation every participant
+ * shares, so members on different accounts of one WhatsApp group chat share
+ * its suggestion targets (C40, Q32). A WhatsApp group is named by its
+ * network, realm and group JID; any other chat is its own chat key, account
+ * included. `chats.canonical_chat_id` stores it; a row without one (an older
+ * replica's registration) reads as its chat key.
+ */
+export function canonicalChatId(
+  chat: r<{
+    chatKey: string;
+    network: SourceNetwork;
+    realmId: string | null;
+    conversationId: string;
+  }>,
+): string {
+  if (chat.network !== "whatsapp" || !WHATSAPP_GROUP.test(chat.conversationId))
+    return chat.chatKey;
+  return digest("canonical_chat.v1", [
+    chat.network,
+    chat.realmId,
     chat.conversationId,
   ]);
 }
@@ -55,7 +86,8 @@ function registrationStatements(
     chats.map(
       (chat: r<CanonicalChatRef>, index: number) =>
         sql`(${uuidv7()}, ${keys[index]}, ${chat.network}, ${chat.accountId},
-          ${chat.realmId ?? null}, ${chat.conversationId})`,
+          ${chat.realmId ?? null}, ${chat.conversationId},
+          ${canonicalChatId({ chatKey: keys[index]!, network: chat.network, realmId: chat.realmId ?? null, conversationId: chat.conversationId })})`,
     ),
   );
   return [
@@ -64,15 +96,17 @@ function registrationStatements(
       FROM (VALUES ${accountRows}) AS input
       WHERE ${registered}
       ON CONFLICT (user_id, network, account_id) DO NOTHING`,
-    sql`INSERT INTO chats
-      (id, owner_tenant_id, chat_key, network, account_id, realm_id, conversation_id)
+    sql`INSERT INTO chats (id, owner_tenant_id, chat_key, network, account_id,
+        realm_id, conversation_id, canonical_chat_id)
       SELECT input.column1, ${actor.userId}, input.column2, input.column3,
-        input.column4, input.column5, input.column6
+        input.column4, input.column5, input.column6, input.column7
       FROM (VALUES ${chatRows}) AS input
       WHERE ${registered} AND EXISTS (SELECT 1 FROM source_accounts
         WHERE user_id = ${actor.userId} AND network = input.column3
           AND account_id = input.column4)
-      ON CONFLICT (owner_tenant_id, chat_key) DO NOTHING`,
+      ON CONFLICT (owner_tenant_id, chat_key) DO UPDATE
+        SET canonical_chat_id = excluded.canonical_chat_id
+        WHERE chats.canonical_chat_id IS NULL`,
     sql`SELECT EXISTS (SELECT 1 FROM session WHERE id = ${actor.sessionId}
         AND "userId" = ${actor.userId}
         AND "expiresAt" > ${new Date(now).toISOString()}) AS authenticated,

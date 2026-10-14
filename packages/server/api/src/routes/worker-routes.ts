@@ -8,7 +8,10 @@ import { createSourceChangeQueries } from "@server/common/control-db/queries/sou
 import { createWindowQueries } from "@server/common/control-db/queries/windows";
 import { assignmentOrder } from "@server/common/jobs/assignment-order";
 import { createCapability } from "@server/common/jobs/capability";
+import { loadPrompts } from "@server/common/llm/prompts";
+import { STRUCTURED_TASKS } from "@server/common/llm/tasks";
 import type { Clock } from "@server/common/platform/clock";
+import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import type { JobRouter } from "../adapters/fly-replay";
@@ -22,6 +25,7 @@ import {
   OWNER_SEARCH_POLICY,
   SOURCE_CHANGE_PRIORITY,
   SOURCE_DELETE_PRIORITY,
+  SUGGEST_PRIORITY,
   SUGGESTION_CONTEXT_BYTES,
 } from "../limits";
 import type { MachinePool } from "../schedulers/machine-actions";
@@ -30,6 +34,7 @@ import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
 import { createSourceChangeRoutes } from "./source-changes";
 import { createStreamTicketRoutes } from "./stream-ticket";
+import { createSuggestionRoutes } from "./suggestions";
 import { createWindowRoutes } from "./windows";
 
 /** The machine pool plus how device streams reach its machines. */
@@ -38,7 +43,8 @@ export type WorkerPool = MachinePool & {
   streamRetry: Omit<StreamRetryPolicy, "maxMachines">;
 };
 type WorkerJobs = InternalJobDeps["jobs"] &
-  Parameters<typeof createWindowRoutes>[1];
+  Parameters<typeof createWindowRoutes>[1] &
+  Parameters<typeof createSuggestionRoutes>[1];
 
 /** What committed windows' extraction left out, counted by the commit route (P2-05). */
 function extractionMetrics(
@@ -58,6 +64,29 @@ function replyabilityMetrics(
   return {
     targets: registry.counter("replyability_targets_total", ["state"]),
     rejectedIds: registry.counter("replyability_ids_rejected_total", ["code"]),
+  };
+}
+
+/**
+ * The `generate_suggestion` model and prompt revision this build reads cache
+ * entries for: a revision change is a miss (target §5.5).
+ */
+function suggestionRevision() {
+  const prompt = loadPrompts().get("generate_suggestion");
+  if (prompt === undefined) throw new AppError("llm_prompt_missing", {});
+  return {
+    modelRev: STRUCTURED_TASKS.generate_suggestion.model,
+    promptRev: prompt.revision,
+  };
+}
+
+/** Generated options by outcome and options short of SUGGESTION_OPTIONS (P3-06). */
+function suggestionMetrics(
+  registry: r<ReturnType<typeof createRegistry>>,
+): InternalJobDeps["suggestionMetrics"] {
+  return {
+    targets: registry.counter("suggestion_targets_total", ["state"]),
+    shortfall: registry.counter("suggestion_options_shortfall_total"),
   };
 }
 
@@ -114,8 +143,8 @@ function sourceChangeRoutes(
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
- * `windows`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`)
- * and `tickets` (`/v2/jobs`) are session routes; `private` holds the
+ * `windows`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`),
+ * `suggestions` (`/v2/groups`) and `tickets` (`/v2/jobs`) are session routes; `private` holds the
  * capability-authenticated worker calls (`/internal/v2/jobs`). They exist
  * only with a machine pool.
  */
@@ -168,6 +197,11 @@ export function createWorkerRoutes(
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
     sourceChanges: sourceChangeRoutes(db, clock, logger, jobs, worker),
+    suggestions: createSuggestionRoutes(db, jobs, logger, {
+      ...suggestionRevision(),
+      priority: SUGGEST_PRIORITY,
+      capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
+    }),
     tickets: createStreamTicketRoutes(tickets, clock, logger, {
       ttlMs: policy.streamTicketTtlMs,
       purgeLimit: policy.streamTicketPurgeBatch,
@@ -181,6 +215,7 @@ export function createWorkerRoutes(
         embedding: worker.embedding,
         extractionMetrics: extractionMetrics(worker.registry),
         replyabilityMetrics: replyabilityMetrics(worker.registry),
+        suggestionMetrics: suggestionMetrics(worker.registry),
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
         groupSearch: groupSearch(db, worker.requiredSchemaVersion),
         tickets,

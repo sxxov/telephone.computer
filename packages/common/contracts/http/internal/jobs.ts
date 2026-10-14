@@ -2,6 +2,7 @@ import { type } from "arktype";
 import { MAX_COMMIT_USAGE_TASKS, MAX_HISTORY_JOB_WINDOWS } from "../../limits";
 import { RejectedMemories } from "../../memory";
 import { ChatKey } from "../../primitives";
+import { OpaqueId } from "../../source";
 import { HexSha256 } from "../../upload";
 import { JobId, StreamTicket } from "../stream";
 
@@ -64,6 +65,8 @@ export const ClaimJobResult = type({
     kind: WorkerJobKind,
     tenantId: Token.or("null"),
     attempt: Positive,
+    /** The funding group: a window job generates options for it, a `suggest` job for its target. */
+    "groupId?": Token,
   },
   leaseGeneration: Positive,
   leaseMs: Positive,
@@ -78,6 +81,17 @@ export const ClaimJobResult = type({
       .atLeastLength(1)
       .atMostLength(MAX_HISTORY_JOB_WINDOWS),
     "progress?": HistoryProgress,
+  },
+  /**
+   * A `suggest` job's target: the requesting device streams the chat named
+   * here, ending with the target message, after at most the worker's
+   * `SUGGEST_CONTEXT_MESSAGES` before it.
+   */
+  "suggest?": {
+    "+": "reject",
+    chatKey: ChatKey,
+    targetKey: HexSha256,
+    sourceMessageId: OpaqueId,
   },
   /** A fencing job's write fence for its chat, bumped by this claim; its commit carries it back. */
   "fenceGeneration?": Positive,
@@ -138,9 +152,11 @@ export const CompleteJob = type({
  * source message deleted or edited since the window was read;
  * `head_conflict`, `parent_deleted`, `source_time_conflict`,
  * `stale_revision`: a source edit was refused (P2-07, P2-13).
+ * `access_changed`: a `suggest` job's group access kept changing during its
+ * search (P3-06).
  */
 export const JobErrorCode = type(
-  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision'",
+  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision' | 'access_changed'",
 );
 export type JobErrorCode = typeof JobErrorCode.infer;
 

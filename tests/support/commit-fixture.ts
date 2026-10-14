@@ -107,7 +107,7 @@ async function seedChat(control: ControlDb) {
   );
 }
 
-function lifecycle(
+export function lifecycle(
   control: ControlDb,
   clock: Readonly<ReturnType<typeof createManualClock>>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -131,6 +131,24 @@ function lifecycle(
     logger,
   );
 }
+/** What `applyCommit` needs beside the control DB: the fixture's lifecycle, pool and clock. */
+export function commitDeps(
+  control: ControlDb,
+  pool: CommitDeps["pool"],
+  clock: Readonly<ReturnType<typeof createManualClock>>,
+  logger: r<ReturnType<typeof createLogger>>,
+): r<CommitDeps> {
+  return {
+    pool,
+    jobs: lifecycle(control, clock, logger),
+    clock,
+    logger,
+    applyOutboxPriority: 0,
+    embedding: { model: EMBED_TASK.model, dims: EMBEDDING_DIMS },
+    history: createHistoryStatusQueries(control, TEST_ORDER),
+  };
+}
+
 type Tenant = Readonly<
   Pick<Awaited<ReturnType<typeof makeTenantDb>>, "read" | "write">
 >;
@@ -200,18 +218,15 @@ export async function makeCommitFixture() {
     const clock = createManualClock(10_000);
     const jobs = lifecycle(control.control, clock, control.logger);
     const deps: r<CommitDeps> = {
-      pool: tenant.pool,
+      ...commitDeps(control.control, tenant.pool, clock, control.logger),
       jobs,
-      clock,
-      logger: control.logger,
-      applyOutboxPriority: 0,
-      embedding: { model: EMBED_TASK.model, dims: EMBEDDING_DIMS },
-      history: createHistoryStatusQueries(control.control, TEST_ORDER),
     };
     const signal = new AbortController().signal;
     const claim = claimer(control.control, tenant, jobs, clock);
     return {
       control: control.control,
+      /** The files a second process opens: the control DB and the owner's tenant directory. */
+      files: { controlUrl: control.url, tenantRoot: tenant.directory },
       tenant: tenant as Tenant,
       clock: clock as Readonly<typeof clock>,
       jobs,

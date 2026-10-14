@@ -82,7 +82,7 @@ export function extractionWindow(
 }
 
 /** `text` cut to at most `maxBytes` of UTF-8, at a code point. */
-function cutBytes(text: string, maxBytes: number): string {
+export function cutBytes(text: string, maxBytes: number): string {
   if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
   let bytes = 0;
   let end = 0;

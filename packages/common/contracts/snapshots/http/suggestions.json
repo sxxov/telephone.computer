@@ -1,0 +1,165 @@
+{
+  "ReadSuggestionResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "coverage": {
+            "type": "object",
+            "properties": {
+              "owners": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "ownersSearched": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "timedOut": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "owners",
+              "ownersSearched",
+              "timedOut",
+              "truncated"
+            ],
+            "additionalProperties": false
+          },
+          "generatedAt": {
+            "type": "string",
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          "kind": {
+            "const": "ready"
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 4000,
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "coverage",
+          "generatedAt",
+          "kind",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "maxLength": 128,
+            "minLength": 1
+          },
+          "kind": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "jobId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "capacity_exhausted",
+              "device_registration_required",
+              "not_authorized",
+              "not_processed",
+              "not_replyable",
+              "unknown_chat"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SuggestionParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "groupId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "targetKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "minLength": 64,
+        "maxLength": 64
+      }
+    },
+    "required": [
+      "groupId",
+      "targetKey"
+    ],
+    "additionalProperties": false
+  },
+  "SuggestionQuery": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "sentAt": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "sequence": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,15}$",
+        "x-unjsonifiable": [
+          "morph"
+        ]
+      }
+    },
+    "required": [
+      "chatKey"
+    ],
+    "additionalProperties": false
+  }
+}

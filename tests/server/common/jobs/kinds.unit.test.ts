@@ -61,11 +61,17 @@ const payloads = {
     uploadLockGeneration: 1,
   },
   suggest: {
+    tenantId: "tenant-1",
+    chatKey: digest,
     groupId: "group-1",
     targetKey: digest,
+    sourceMessageId: "message-1",
+    accessEpoch: 3,
     requestingDeviceId: "device-1",
   },
   refine: {
+    tenantId: "tenant-1",
+    chatKey: digest,
     groupId: "group-1",
     targetKey: digest,
     draftRevision: 0,

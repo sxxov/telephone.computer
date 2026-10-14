@@ -1,5 +1,11 @@
 import { sql, type CompiledQuery } from "kysely";
 import type { ControlDb } from "../client";
+import { scope as memberScope } from "./eligibility";
+import {
+  assignedChats,
+  canonicalOf,
+  latestWatermark,
+} from "./replyable-targets";
 
 type SuggestionDependency = {
   ownerTenantId: string;
@@ -87,4 +93,189 @@ export function cacheSuggestion(
       AND cache.generation = ${suggestion.generation}
     ON CONFLICT DO NOTHING`;
   return [...statements, insert.compile(control.db)];
+}
+
+/**
+ * Releases a finished `suggest` job's idempotency key in the batch that
+ * completes it: the key makes concurrent misses share one job (S10), and once
+ * its options are cached a later miss (the row was invalidated) needs a new
+ * job for the same (group, target, epoch, revisions).
+ */
+export function releaseSuggestKey(
+  control: ControlDb,
+  jobId: string,
+): CompiledQuery {
+  return sql`UPDATE jobs SET idempotency_key = idempotency_key || ':' || id
+    WHERE id = ${jobId} AND kind = 'suggest'`.compile(control.db);
+}
+
+/** The `suggest` job holding `idempotencyKey` while it is queued or running, if any. */
+export async function inflightSuggestJob(
+  control: ControlDb,
+  idempotencyKey: string,
+): Promise<string | null> {
+  const row = await control.db
+    .selectFrom("jobs")
+    .select("id")
+    .where("idempotency_key", "=", idempotencyKey)
+    .where("kind", "=", "suggest")
+    .where("state", "in", ["queued", "leased"])
+    .executeTakeFirst();
+  return row?.id ?? null;
+}
+
+/**
+ * Deletes up to `limit` invalidation markers written before `before`: a job
+ * that searched before a marker was written has lost its lease by then
+ * (twice the longest lease), so the marker can no longer stop a stale write.
+ */
+export async function sweepInvalidatedMemories(
+  control: ControlDb,
+  sweep: r<{ before: number; limit: number }>,
+  signal: AbortSignal,
+): Promise<number> {
+  const result = await control.withWriteRetry(
+    () =>
+      control.run(
+        sql`DELETE FROM invalidated_memories WHERE rowid IN (
+          SELECT rowid FROM invalidated_memories WHERE invalidated_at < ${sweep.before}
+          ORDER BY invalidated_at LIMIT ${sweep.limit})`,
+      ),
+    signal,
+  );
+  return result.rowsAffected;
+}
+
+type ReadInput = {
+  groupId: string;
+  actor: string;
+  targetKey: string;
+  /** The caller's chat where the target shows (its display location, C45). */
+  chatKey: string;
+  modelRev: string;
+  promptRev: string;
+  /** The message's time and local sequence, for a target without a replyable flag. */
+  sentAt?: number;
+  sequence?: number;
+};
+type ReadRow = {
+  access_epoch: number;
+  display_canonical: string | null;
+  target_canonical: string | null;
+  source_message_id: string | null;
+  assigned: number;
+  processed_through_at: number | null;
+  history_pending: number;
+  registered: number;
+  options: string | null;
+  coverage: string | null;
+  created_at: number | null;
+  cached_epoch: number | null;
+};
+/** What one read found; `miss` is a flagged target without a current entry. */
+export type SuggestionRead =
+  | { kind: "ready"; options: string; coverage: string; createdAt: number }
+  | {
+      kind: "miss";
+      accessEpoch: number;
+      sourceMessageId: string;
+      /** Whether the caller registered the chat it reads from, so its device can stream it. */
+      registered: boolean;
+    }
+  | { kind: "not_replyable" | "not_processed" | "not_authorized" };
+
+/**
+ * Whether a history run of the canonical chat's assigned registrations, or of
+ * the caller's own chat, still has a window waiting: the time watermark can
+ * pass history not yet classified (P2-06), since live windows go first. The
+ * caller's local sequence narrows its own runs to the window holding it.
+ */
+function historyPending(input: r<ReadInput>) {
+  const sequence = input.sequence ?? null;
+  return sql<number>`EXISTS (SELECT 1 FROM (
+      SELECT owner, chat_key FROM owners
+      UNION SELECT ${input.actor}, ${input.chatKey}) AS chat
+    JOIN history_runs AS run ON run.tenant_id = chat.owner
+      AND run.chat_key = chat.chat_key AND run.state IN ('active', 'paused')
+    JOIN history_run_windows AS pending ON pending.history_run_id = run.id
+      AND pending.state = 'pending'
+    WHERE ${sequence} IS NULL OR chat.owner <> ${input.actor}
+      OR chat.chat_key <> ${input.chatKey}
+      OR ${sequence} BETWEEN pending.from_seq AND pending.through_seq)`;
+}
+
+function decide(
+  row: r<ReadRow> | undefined,
+  input: r<ReadInput>,
+): SuggestionRead {
+  if (
+    row === undefined ||
+    row.display_canonical === null ||
+    row.assigned !== 1 ||
+    // The target belongs to another chat than the one it is shown in.
+    (row.target_canonical !== null &&
+      row.target_canonical !== row.display_canonical)
+  )
+    return { kind: "not_authorized" };
+  if (
+    row.options !== null &&
+    row.coverage !== null &&
+    row.created_at !== null &&
+    row.cached_epoch === row.access_epoch
+  )
+    return {
+      kind: "ready",
+      options: row.options,
+      coverage: row.coverage,
+      createdAt: row.created_at,
+    };
+  if (row.source_message_id !== null)
+    return {
+      kind: "miss",
+      accessEpoch: row.access_epoch,
+      sourceMessageId: row.source_message_id,
+      registered: row.registered === 1,
+    };
+  const covered =
+    input.sentAt !== undefined &&
+    row.processed_through_at !== null &&
+    input.sentAt <= row.processed_through_at &&
+    row.history_pending !== 1;
+  return { kind: covered ? "not_replyable" : "not_processed" };
+}
+
+/**
+ * Reads a group's options for one target in one statement (target §4.2, C45):
+ * the caller is a member of the active, entitled group and the target's
+ * canonical chat is assigned to it by a member; the entry counts only under
+ * the group's current access epoch and the caller's revisions. Without one, a
+ * flagged target is a miss; an unflagged one is not replyable once the
+ * watermark passed its time and no history window of its chat waits, and not
+ * processed otherwise. No tenant DB is opened.
+ */
+export async function readSuggestion(
+  control: ControlDb,
+  input: r<ReadInput>,
+): Promise<SuggestionRead> {
+  const display = sql<string | null>`(SELECT canonical FROM display)`;
+  const result = await sql<ReadRow>`WITH
+    scope AS (${memberScope(input.groupId, input.actor)}),
+    display AS (SELECT ${canonicalOf(input.chatKey)} AS canonical),
+    owners AS (${assignedChats(input.groupId, display)})
+    SELECT scope.access_epoch, display.canonical AS display_canonical,
+      target.canonical_chat_id AS target_canonical, target.source_message_id,
+      EXISTS (SELECT 1 FROM owners) AS assigned,
+      ${latestWatermark("owners")} AS processed_through_at,
+      ${historyPending(input)} AS history_pending,
+      EXISTS (SELECT 1 FROM chats WHERE owner_tenant_id = ${input.actor}
+        AND chat_key = ${input.chatKey}) AS registered,
+      cache.options, cache.coverage, cache.created_at,
+      cache.access_epoch AS cached_epoch
+    FROM scope CROSS JOIN display
+    LEFT JOIN replyable_targets AS target ON target.target_key = ${input.targetKey}
+    LEFT JOIN suggestion_cache AS cache ON cache.group_id = ${input.groupId}
+      AND cache.target_key = ${input.targetKey}
+      AND cache.model_rev = ${input.modelRev}
+      AND cache.prompt_rev = ${input.promptRev}`.execute(control.db);
+  return decide(result.rows[0], input);
 }

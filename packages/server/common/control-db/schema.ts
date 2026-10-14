@@ -88,6 +88,8 @@ export interface ControlSchema {
     account_id: string;
     realm_id: string | null;
     conversation_id: string;
+    /** The shared conversation's id (`canonicalChatId`); null reads as `chat_key`. */
+    canonical_chat_id: string | null;
   };
   groups: {
     id: string;

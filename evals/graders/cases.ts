@@ -33,10 +33,16 @@ const CaseId = type("string").matching(/^[a-z]{2}-[a-z0-9-]{1,32}$/);
 const Tag = type("string").matching(/^[a-z_]{1,32}$/);
 const Text = type("string > 0");
 
+// One message before the target as the worker quotes it (suggest/generate.ts).
+const RenderedMessage = type("string").matching(
+  /^<message sender="[^"<>]*" time="[^"<>]*">[^<>]*<\/message>$/u,
+);
+
 const SuggestionInput = type({
   "+": "reject",
   replyLanguage: "'en' | 'zh' | 'ms'",
   target: Text,
+  "recentMessages?": RenderedMessage.array().atLeastLength(1),
   observedReplies: Text.array(),
   // Each memory as the worker quotes it (memory/render.ts).
   memories: RenderedMemory.array(),

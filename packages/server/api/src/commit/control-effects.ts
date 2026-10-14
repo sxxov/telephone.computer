@@ -8,7 +8,10 @@ import {
 } from "@server/common/control-db/queries/replyable-targets";
 import { historyWindowDone } from "@server/common/control-db/queries/history-status";
 import { cacheSuggestion } from "@server/common/control-db/queries/suggestion-cache";
-import { enqueueApplyOutbox } from "@server/common/control-db/queries/tenant-outbox";
+import {
+  enqueueApplyOutbox,
+  markOutboxPending,
+} from "@server/common/control-db/queries/tenant-outbox";
 import { recordUsage } from "@server/common/control-db/queries/usage";
 import { uuidv7 } from "@server/common/platform/ids";
 import { targetKey } from "@server/common/suggest/target-key";
@@ -18,8 +21,9 @@ export type CommitScope = {
   job: r<Job>;
   tenantId: string;
   chatKey: string;
-  /** The chat's network; target keys need it. */
+  /** The chat's network and canonical chat; target keys name both (C40). */
   network: SourceNetwork;
+  canonicalChatId: string;
   /** A history job's run and the index of the window this commit holds. */
   history?: { runId: string; windowIndex: number };
 };
@@ -33,11 +37,11 @@ function replyableTargets(
   return body.replyability.map((target) => ({
     targetKey: targetKey({
       network: scope.network,
-      canonicalChatId: scope.chatKey,
+      canonicalChatId: scope.canonicalChatId,
       sourceMessageId: target.sourceMessageId,
     }),
     network: scope.network,
-    canonicalChatId: scope.chatKey,
+    canonicalChatId: scope.canonicalChatId,
     sourceMessageId: target.sourceMessageId,
     // The contract only admits targets among the listed source messages.
     sentAt: sentAt.get(target.sourceMessageId)!,
@@ -57,7 +61,7 @@ function suggestions(
       groupId: suggestion.groupId,
       targetKey: targetKey({
         network: scope.network,
-        canonicalChatId: scope.chatKey,
+        canonicalChatId: scope.canonicalChatId,
         sourceMessageId: suggestion.sourceMessageId,
       }),
       modelRev: suggestion.modelRev,
@@ -83,10 +87,19 @@ export function controlEffects(
   control: ControlDb,
   scope: r<CommitScope>,
   body: r<CommitJob>,
-  outcome: "committed" | "already_committed",
+  settled: r<{
+    outcome: "committed" | "already_committed";
+    /**
+     * The tenant batch wrote outbox rows: mark again before the enqueue, so an
+     * `apply_outbox` that cleared the first mark before those rows landed
+     * cannot leave them unapplied.
+     */
+    remarkOutbox: boolean;
+  }>,
   applyOutbox: r<EnqueueInput["job"]>,
   now: number,
 ): CompiledQuery[] {
+  const { outcome } = settled;
   const sentAt = new Map<string, number>();
   let throughAt = 0;
   for (const message of body.sourceMessages) {
@@ -124,6 +137,9 @@ export function controlEffects(
       },
       body.usage,
     ),
+    ...(settled.remarkOutbox
+      ? [markOutboxPending(control, scope.tenantId, now)]
+      : []),
     enqueueApplyOutbox(control, applyOutbox),
     // Idempotent, so a replay that repairs a lost control batch counts the window once.
     ...(scope.history === undefined

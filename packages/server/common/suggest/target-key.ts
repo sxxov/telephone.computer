@@ -2,8 +2,9 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { digest } from "@server/common/platform/digest";
 
 /**
- * A target's key: one replyable message, with no actor or device in it, so
- * every member of a group shares one suggestion entry (C40, C42).
+ * A target's key: one replyable message of a canonical chat (`canonicalChatId`
+ * in control-db/queries/chats), with no actor or device in it, so every
+ * member of a group shares one suggestion entry (C40, C42).
  */
 export function targetKey(
   target: r<{

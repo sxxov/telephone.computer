@@ -52,6 +52,16 @@ function countReplyability(deps: r<InternalJobDeps>, body: r<CommitJob>): void {
   rejectedIds.inc(counts.duplicateIds, { code: "duplicate" });
 }
 
+/** Counts a committed window's generated options and what it left to read misses (AP-04). */
+function countSuggestions(deps: r<InternalJobDeps>, body: r<CommitJob>): void {
+  const counts = body.suggestionCounts;
+  if (counts === undefined) return;
+  const { targets, shortfall } = deps.suggestionMetrics;
+  targets.inc(counts.generated, { state: "generated" });
+  targets.inc(counts.skipped, { state: "skipped" });
+  shortfall.inc(counts.shortfall);
+}
+
 /**
  * `POST /internal/v2/jobs/{id}/commit`: one window's derived results, written
  * under the chat's fence and the job's lease, idempotent on the extraction key.
@@ -72,6 +82,7 @@ export function commitHandler(deps: r<InternalJobDeps>, control: ControlDb) {
     if (outcome.kind === "committed") {
       countExtraction(deps, body);
       countReplyability(deps, body);
+      countSuggestions(deps, body);
     }
     deps.logger.info("commit.applied", {
       requestId: context.get("requestId"),

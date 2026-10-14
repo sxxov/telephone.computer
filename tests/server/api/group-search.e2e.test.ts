@@ -255,27 +255,34 @@ test("an assignment removed while the group search runs answers access_changed; 
     expect(retried.memories.some((memory) => memory.chatKey === removed)).toBe(
       false,
     );
-    // A job with no member to search for (a suggest job carries only its group) may not search.
-    const suggest = await api.jobs.enqueue(
-      {
-        kind: "suggest",
-        idempotencyKey: "group-search-suggest",
-        priority: 0,
-        payload: {
-          groupId: api.groupId,
-          targetKey: "e".repeat(64),
-          requestingDeviceId: "device-1",
+    // A suggest job searches as its actor, the member whose device asked (P3-06); a job whose
+    // actor is no member of the group may not search it.
+    for (const [index, tenantId] of [api.tenantId, "no-member"].entries()) {
+      const suggest = await api.jobs.enqueue(
+        {
+          kind: "suggest",
+          idempotencyKey: `group-search-suggest-${index}`,
+          priority: 0,
+          payload: {
+            tenantId,
+            chatKey: group.target,
+            groupId: api.groupId,
+            targetKey: "e".repeat(64),
+            sourceMessageId: "message-1",
+            accessEpoch: 1,
+            requestingDeviceId: "device-1",
+          },
         },
-      },
-      signal,
-    );
-    if (suggest.kind !== "enqueued") throw new Error("Job not enqueued");
-    const job = await assigned(api, suggest.jobId);
-    const suggestWorker = workerClient(api, job.jobId, capability(api, job));
-    expect((await suggestWorker.claim(signal)).kind).toBe("claimed");
-    expect(await suggestWorker.groupSearch(1, query(vector), signal)).toEqual({
-      kind: "not_authorized",
-    });
+        signal,
+      );
+      if (suggest.kind !== "enqueued") throw new Error("Job not enqueued");
+      const job = await assigned(api, suggest.jobId);
+      const suggestWorker = workerClient(api, job.jobId, capability(api, job));
+      expect((await suggestWorker.claim(signal)).kind).toBe("claimed");
+      expect(
+        (await suggestWorker.groupSearch(1, query(vector), signal)).kind,
+      ).toBe(index === 0 ? "found" : "not_authorized");
+    }
   } finally {
     await api.cleanup();
   }

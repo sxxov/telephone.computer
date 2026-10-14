@@ -17,6 +17,7 @@ import { groupSearchHandler } from "./group-search";
 import { heartbeatHandler } from "./heartbeat";
 import { memoryContextHandler } from "./memory-context";
 import { redeemStreamTicketHandler } from "./redeem-stream-ticket";
+import { suggestionHandler } from "./suggestion";
 import { yieldHandler } from "./yield";
 
 export type { InternalJobDeps } from "./common";
@@ -48,5 +49,6 @@ export function createInternalJobRoutes(
   routes.post("/:jobId/redeem-stream-ticket", redeemStreamTicketHandler(deps));
   routes.post("/:jobId/memory-context", memoryContextHandler(deps));
   routes.post("/:jobId/group-search", groupSearchHandler(deps));
+  routes.post("/:jobId/suggestion", suggestionHandler(deps, control));
   return routes;
 }

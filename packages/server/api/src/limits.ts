@@ -199,6 +199,16 @@ export const COMMIT_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 export const APPLY_OUTBOX_BATCH_SIZE = 500;
 // Stale suggestions are served until apply_outbox runs, so it ranks with the other control jobs; age breaks ties.
 export const APPLY_OUTBOX_PRIORITY = 0;
+// A commit's control batch follows its outbox mark within seconds; a mark this old with no apply_outbox queued or
+// running lost its batch (kill -9 between the tenant and the control batch), so the reaper enqueues one (target §5.4).
+export const OUTBOX_STRANDED_AFTER_MS = 30_000;
+// Invalidation markers outlive twice the longest lease (target §5.1): a job that searched before a memory was
+// invalidated has committed or lost its lease by then, so the marker can no longer stop a stale cache write.
+export const INVALIDATION_MARKER_LEASES = 2;
+// Tenants re-enqueued and markers swept per reaper sweep; later sweeps continue.
+export const OUTBOX_REPAIR_BATCH_SIZE = 100;
+// A suggest job regenerates options a member is waiting to see, so it goes before history (target §4.1 order).
+export const SUGGEST_PRIORITY = 0;
 // embed_backfill embeds this many memories per claim: one gateway call (at most 128 inputs) and one tenant
 // batch of about 200 KiB of vectors at 512 dims, so a claim ends in seconds and the job yields to other work.
 export const EMBED_BACKFILL_PAGE_SIZE = 100;

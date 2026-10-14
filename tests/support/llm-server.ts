@@ -1,3 +1,4 @@
+import type { TaskInputs } from "@server/common/llm/tasks";
 import type { ExtractWindowInput } from "@server/common/memory/extract";
 import type { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
@@ -31,6 +32,10 @@ export type ExtractAnswer = (input: r<ExtractWindowInput>) => unknown;
 export type ReplyabilityAnswer = (
   input: r<ClassifyReplyabilityInput>,
 ) => unknown;
+/** What the fake answers one generate_suggestion call with: the model's `{ options }` object. */
+export type SuggestionAnswer = (
+  input: r<TaskInputs["generate_suggestion"]>,
+) => unknown;
 /** The text a transcription or image call returns for the media's bytes. */
 type MediaAnswer = (bytes: r<Uint8Array>) => string;
 type Recorded =
@@ -43,10 +48,15 @@ type Recorded =
       task: "classify_replyability";
       input: ClassifyReplyabilityInput;
     }
+  | {
+      task: "generate_suggestion";
+      input: TaskInputs["generate_suggestion"];
+    }
   | { task: "transcribe" | "describe_media"; bytes: number };
 type State = {
   answer: ExtractAnswer;
   replyability: ReplyabilityAnswer;
+  suggestion: SuggestionAnswer;
   transcribe: MediaAnswer;
   describe: MediaAnswer;
 };
@@ -56,6 +66,15 @@ export const NO_MEMORIES: ExtractAnswer = () => ({ memories: [] });
 /** Every target answered, none replyable. */
 export const NONE_REPLYABLE: ReplyabilityAnswer = (input) => ({
   targets: input.targets.map((id) => ({ id, replyable: false })),
+});
+
+/** Three distinct options naming the target, as a well-behaved model would answer. */
+export const THREE_OPTIONS: SuggestionAnswer = (input) => ({
+  options: [
+    { text: `Yes: ${input.target}` },
+    { text: "Let me check and get back to you" },
+    { text: "Which one do you mean?" },
+  ],
 });
 
 function embeddings(body: r<typeof EmbeddingsRequest.infer>): Response {
@@ -118,6 +137,14 @@ async function structured(
     return Response.json(textOutput(state.replyability(input)));
   }
   if (
+    body.text.format.name === "reply_suggestion_options_v1" &&
+    typeof content === "string"
+  ) {
+    const input = JSON.parse(content) as TaskInputs["generate_suggestion"];
+    calls.push({ task: "generate_suggestion", input });
+    return Response.json(textOutput(state.suggestion(input)));
+  }
+  if (
     body.text.format.name !== "window_memories_v1" ||
     typeof content !== "string"
   )
@@ -136,6 +163,7 @@ export function startFakeLlm(
   const state: State = {
     answer,
     replyability,
+    suggestion: THREE_OPTIONS,
     transcribe: () => "Synthetic transcript.",
     describe: () => "SYNTHETIC TEXT",
   };
@@ -171,6 +199,10 @@ export function startFakeLlm(
     /** Changes how later replyability calls are answered. */
     answerReplyability(next: ReplyabilityAnswer): void {
       state.replyability = next;
+    },
+    /** Changes how later generate_suggestion calls are answered. */
+    answerSuggestion(next: SuggestionAnswer): void {
+      state.suggestion = next;
     },
     /** Changes the text later transcription and image calls return. */
     media(next: r<{ transcribe?: MediaAnswer; describe?: MediaAnswer }>): void {

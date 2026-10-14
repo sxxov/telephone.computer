@@ -81,11 +81,17 @@ async function requestedJob(
       payload:
         kind === "suggest"
           ? {
+              tenantId: api.tenantId,
+              chatKey: chatKeyOf(SYNTHETIC_CHAT),
               groupId: "device-group-owner",
               targetKey,
+              sourceMessageId: "message-1",
+              accessEpoch: 0,
               requestingDeviceId: deviceId,
             }
           : {
+              tenantId: api.tenantId,
+              chatKey: chatKeyOf(SYNTHETIC_CHAT),
               groupId: "device-group-owner",
               targetKey,
               draftRevision: 1,

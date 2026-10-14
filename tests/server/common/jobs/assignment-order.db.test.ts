@@ -151,8 +151,12 @@ test("worker kinds are assigned live windows first, then refinements, suggestion
       idempotencyKey: "suggest",
       priority: 0,
       payload: {
+        tenantId: "tenant-s",
+        chatKey: chat("s"),
         groupId: "group-1",
         targetKey: chat("s"),
+        sourceMessageId: "m-1",
+        accessEpoch: 0,
         requestingDeviceId: "device-1",
       },
     });
@@ -161,6 +165,8 @@ test("worker kinds are assigned live windows first, then refinements, suggestion
       idempotencyKey: "refine",
       priority: 0,
       payload: {
+        tenantId: "tenant-r",
+        chatKey: chat("r"),
         groupId: "group-1",
         targetKey: chat("r"),
         draftRevision: 1,

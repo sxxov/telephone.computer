@@ -836,6 +836,32 @@
         "x-unjsonifiable": [
           "predicate"
         ]
+      },
+      "suggestionCounts": {
+        "type": "object",
+        "properties": {
+          "generated": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "shortfall": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "generated",
+          "shortfall",
+          "skipped"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [
@@ -947,6 +973,118 @@
       }
     ]
   },
+  "GeneratedOptions": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accessEpoch": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "coverage": {
+        "type": "object",
+        "properties": {
+          "owners": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "ownersSearched": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "timedOut": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "owners",
+          "ownersSearched",
+          "timedOut",
+          "truncated"
+        ],
+        "additionalProperties": false
+      },
+      "dependencies": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "chatKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "maxLength": 64
+            },
+            "memoryId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "ownerTenantId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:/-]+$",
+              "maxLength": 128,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "chatKey",
+            "memoryId",
+            "ownerTenantId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "modelRev": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "options": {
+        "type": "array",
+        "maxItems": 3,
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 4000,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "promptRev": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "accessEpoch",
+      "coverage",
+      "dependencies",
+      "modelRev",
+      "options",
+      "promptRev"
+    ],
+    "additionalProperties": false
+  },
   "ReplyabilityCounts": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -1003,6 +1141,33 @@
       "source_time_conflict",
       "stale_revision"
     ]
+  },
+  "SuggestionCounts": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "generated": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "shortfall": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "skipped": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "generated",
+      "shortfall",
+      "skipped"
+    ],
+    "additionalProperties": false
   },
   "VectorBase64": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

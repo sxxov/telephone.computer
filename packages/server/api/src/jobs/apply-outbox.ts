@@ -1,9 +1,11 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { sweepInvalidatedMemories } from "@server/common/control-db/queries/suggestion-cache";
 import {
   clearOutboxPending,
   enqueueApplyOutbox,
   invalidateCachedMemories,
   readOutboxPending,
+  strandedOutboxTenants,
 } from "@server/common/control-db/queries/tenant-outbox";
 import { ApplyOutboxPayload } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
@@ -33,8 +35,22 @@ type ApplyOutboxDeps = {
  * outbox rows to the control DB's caches, deletes them from the tenant, then
  * clears the tenant's mark at the `pending_seq` it read, or requeues itself
  * while rows remain. Each step is idempotent, so a crash between them only
- * repeats work. P3-06 adds the reaper's re-enqueue for marked tenants.
+ * repeats work; the reaper re-enqueues it for a tenant left marked
+ * (`createOutboxRepair`).
  */
+function applyOutboxJob(
+  jobs: r<Pick<ReturnType<typeof createJobLifecycle>, "prepare">>,
+  tenantId: string,
+  priority: number,
+) {
+  return jobs.prepare({
+    kind: "apply_outbox",
+    idempotencyKey: `apply_outbox:${tenantId}:${uuidv7()}`,
+    priority,
+    payload: { tenantId },
+  }).job;
+}
+
 export function createApplyOutboxHandler(
   deps: r<ApplyOutboxDeps>,
   control: ControlDb,
@@ -72,12 +88,7 @@ export function createApplyOutboxHandler(
         : [
             enqueueApplyOutbox(
               control,
-              deps.jobs.prepare({
-                kind: "apply_outbox",
-                idempotencyKey: `apply_outbox:${tenantId}:${uuidv7()}`,
-                priority: deps.priority,
-                payload: { tenantId },
-              }).job,
+              applyOutboxJob(deps.jobs, tenantId, deps.priority),
             ),
           ];
     return {
@@ -85,5 +96,54 @@ export function createApplyOutboxHandler(
       resultSummary: { tenantId, processedCount: rows.length },
       effects: next,
     };
+  };
+}
+
+type RepairPolicy = {
+  /** A mark older than this has outlived its commit; its control batch was lost. */
+  strandedAfterMs: number;
+  /** Invalidation markers are kept this long (twice the longest lease, target §5.1). */
+  markerRetentionMs: number;
+  /** Tenants re-enqueued and markers swept per reaper sweep. */
+  batchSize: number;
+  priority: number;
+};
+
+/**
+ * The reaper's outbox upkeep (target §5.4, §5.5): enqueues `apply_outbox`
+ * for each tenant still marked with none queued or running, and sweeps
+ * invalidation markers past their retention. Both are bounded per sweep;
+ * later sweeps continue.
+ */
+export function createOutboxRepair(
+  control: ControlDb,
+  jobs: r<Pick<ReturnType<typeof createJobLifecycle>, "prepare">>,
+  policy: r<RepairPolicy>,
+) {
+  return async (now: number, signal: AbortSignal) => {
+    const tenants = await strandedOutboxTenants(
+      control,
+      now - policy.strandedAfterMs,
+      policy.batchSize,
+    );
+    if (tenants.length > 0)
+      await control.withWriteRetry(
+        () =>
+          control.batch(
+            tenants.map((tenantId) =>
+              enqueueApplyOutbox(
+                control,
+                applyOutboxJob(jobs, tenantId, policy.priority),
+              ),
+            ),
+          ),
+        signal,
+      );
+    const swept = await sweepInvalidatedMemories(
+      control,
+      { before: now - policy.markerRetentionMs, limit: policy.batchSize },
+      signal,
+    );
+    return { requeued: tenants.length, swept };
   };
 }

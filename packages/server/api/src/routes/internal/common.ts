@@ -55,6 +55,8 @@ export type InternalJobDeps = {
   };
   /** Committed windows' replyability: targets by outcome, and answered ids that were dropped (P2-06). */
   replyabilityMetrics: { targets: Counter; rejectedIds: Counter };
+  /** Generated options: targets by outcome, and valid options short of SUGGESTION_OPTIONS (P3-06). */
+  suggestionMetrics: { targets: Counter; shortfall: Counter };
   /** Memory context: how many memories a call returns and how the owner search ranks them. */
   memoryContext: { k: number; search: OwnerSearchPolicy };
   /**

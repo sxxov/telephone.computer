@@ -86,10 +86,10 @@ test(
       expect(report).toMatchObject({
         task: "generate_suggestion",
         dryRun: true,
-        dataset: { cases: { en: 33, zh: 33, ms: 33 } },
-        calls: { "generate_suggestion.ok": 99, "judge_suggestions.ok": 99 },
+        dataset: { cases: { en: 37, zh: 37, ms: 37 } },
+        calls: { "generate_suggestion.ok": 111, "judge_suggestions.ok": 111 },
       });
-      expect(report.cases).toHaveLength(99);
+      expect(report.cases).toHaveLength(111);
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.generate_suggestion).sort(),
       );

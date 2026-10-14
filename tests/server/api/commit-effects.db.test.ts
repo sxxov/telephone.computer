@@ -124,7 +124,8 @@ test("a supersession leaves an outbox row that apply_outbox applies to the cache
         .selectFrom("tenant_outbox_pending")
         .select(["tenant_id", "pending_seq"])
         .execute(),
-    ).toEqual([{ tenant_id: TENANT, pending_seq: 1 }]);
+      // Marked before the tenant batch and again in the control batch that enqueues apply_outbox.
+    ).toEqual([{ tenant_id: TENANT, pending_seq: 2 }]);
     expect((await cachedSuggestions(fixture)).rows).toHaveLength(1);
     const applied = await runApplyOutbox(fixture);
     expect((await fixture.tenantRows()).outbox).toEqual([]);

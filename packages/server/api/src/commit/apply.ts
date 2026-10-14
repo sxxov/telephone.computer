@@ -7,7 +7,7 @@ import {
 import type { ControlDb } from "@server/common/control-db/client";
 import type { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
 import type { Job } from "@server/common/control-db/queries/jobs";
-import { chatNetwork } from "@server/common/control-db/queries/replyable-targets";
+import { chatIdentity } from "@server/common/control-db/queries/replyable-targets";
 import { markOutboxPending } from "@server/common/control-db/queries/tenant-outbox";
 import { HistoryPayload, WindowPayload } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
@@ -121,6 +121,7 @@ async function settle(
   lease: r<Lease>,
   outcome: "committed" | "already_committed",
   signal: AbortSignal,
+  outbox: r<{ remark: boolean }> = { remark: false },
 ): Promise<CommitOutcome> {
   const applyOutbox = deps.jobs.prepare({
     kind: "apply_outbox",
@@ -132,7 +133,7 @@ async function settle(
     control,
     scope,
     body,
-    outcome,
+    { outcome, remarkOutbox: outbox.remark },
     applyOutbox.job,
     deps.clock.now(),
   );
@@ -185,7 +186,7 @@ async function writeResults(
         ),
       signal,
     );
-  return onTenant(
+  const written = await onTenant(
     () =>
       deps.pool.write(scope.tenantId, signal, async (_db, client) => {
         try {
@@ -203,6 +204,7 @@ async function writeResults(
     deps.logger,
     { jobId: scope.job.id, tenantId: scope.tenantId },
   );
+  return { written, writesOutbox: plan.writesOutbox };
 }
 
 /**
@@ -246,13 +248,13 @@ async function scopeOf(
     return null;
   const history = await historyWindow(deps, job, body);
   if (history === null) return null;
-  const network = await chatNetwork(control, job.tenant_id, job.chat_key);
-  if (network === null) return null;
+  const identity = await chatIdentity(control, job.tenant_id, job.chat_key);
+  if (identity === null) return null;
   return {
     job,
     tenantId: job.tenant_id,
     chatKey: job.chat_key,
-    network,
+    ...identity,
     ...(history === undefined ? {} : { history }),
   };
 }
@@ -307,9 +309,17 @@ export async function applyCommit(
       "already_committed",
       signal,
     );
-  const written = await writeResults(deps, control, scope, body, signal);
+  const { written, writesOutbox } = await writeResults(
+    deps,
+    control,
+    scope,
+    body,
+    signal,
+  );
   if (written.kind === "tenant_unavailable") return written;
   if (written.value === "stale_fence" || written.value === "source_changed")
     return { kind: written.value };
-  return settle(deps, control, scope, body, lease, written.value, signal);
+  return settle(deps, control, scope, body, lease, written.value, signal, {
+    remark: written.value === "committed" && writesOutbox,
+  });
 }

@@ -4,7 +4,7 @@ import type {
 } from "@common/contracts/http/groups";
 import type { SourceNetwork } from "@common/contracts/source";
 import { digest } from "@server/common/platform/digest";
-import { sql, type CompiledQuery } from "kysely";
+import { sql, type CompiledQuery, type RawBuilder } from "kysely";
 import type { ControlDb } from "../client";
 import { CONTROL_INSERT_MAX_ROWS } from "../limits";
 import { scope as memberScope } from "./eligibility";
@@ -79,19 +79,28 @@ export function advanceChatProgress(
     .compile();
 }
 
-/** The chat's network, which target keys include; null when the chat is unknown. */
-export async function chatNetwork(
+/**
+ * The chat's network and canonical chat, which target keys include; null when
+ * the owner never registered the chat.
+ */
+export async function chatIdentity(
   control: ControlDb,
   tenantId: string,
   chatKey: string,
-): Promise<SourceNetwork | null> {
+): Promise<{ network: SourceNetwork; canonicalChatId: string } | null> {
   const row = await control.db
     .selectFrom("chats")
-    .select("network")
+    .select(["network", "canonical_chat_id"])
     .where("owner_tenant_id", "=", tenantId)
     .where("chat_key", "=", chatKey)
     .executeTakeFirst();
-  return row?.network ?? null;
+  return row === undefined
+    ? null
+    : {
+        network: row.network,
+        // A registration without one (an older replica's) is its own canonical chat.
+        canonicalChatId: row.canonical_chat_id ?? chatKey,
+      };
 }
 
 /** What binds a listing cursor to its query: the group, the chat and the range (S12). */
@@ -104,34 +113,56 @@ function cursorScope(groupId: string, page: r<ReplyablePage>): string {
   }).slice(0, 16);
 }
 
+/** The canonical chat a chat key names, read from any member's registration of it. */
+export function canonicalOf(chatKey: string) {
+  return sql<
+    string | null
+  >`(SELECT coalesce(canonical_chat_id, chat_key) FROM chats
+    WHERE chat_key = ${chatKey} LIMIT 1)`;
+}
+
 /**
- * The members who assigned the chat to the group, directly or by Select All
- * over the chats they registered; an assignment by someone who left counts
- * no more (C17, C35).
+ * The registrations of canonical chat `canonical` that members assigned to
+ * the group, directly or by Select All over the chats they registered; an
+ * assignment by someone who left counts no more (C17, C35). Any of them
+ * assigns the canonical chat: members on other accounts of a WhatsApp group
+ * read its targets through it (C40, C45).
  */
-function assigningOwners(groupId: string, chatKey: string) {
-  return sql`SELECT assignment.owner_tenant_id AS owner
-    FROM group_assignments AS assignment
-    JOIN group_members AS member ON member.group_id = assignment.group_id
-      AND member.tenant_id = assignment.owner_tenant_id
-    WHERE assignment.group_id = ${groupId}
-      AND ((assignment.mode = 'chat' AND assignment.chat_key = ${chatKey})
-        OR (assignment.mode = 'select_all' AND EXISTS (SELECT 1 FROM chats
-          WHERE chats.owner_tenant_id = assignment.owner_tenant_id
-            AND chats.chat_key = ${chatKey})))`;
+export function assignedChats(
+  groupId: string,
+  canonical: r<RawBuilder<string | null>>,
+) {
+  return sql`SELECT chats.owner_tenant_id AS owner, chats.chat_key
+    FROM chats
+    JOIN group_assignments AS assignment ON assignment.group_id = ${groupId}
+      AND assignment.owner_tenant_id = chats.owner_tenant_id
+      AND (assignment.mode = 'select_all' OR assignment.chat_key = chats.chat_key)
+    JOIN group_members AS member ON member.group_id = ${groupId}
+      AND member.tenant_id = chats.owner_tenant_id
+    WHERE coalesce(chats.canonical_chat_id, chats.chat_key) = ${canonical}`;
+}
+
+/** The latest processing watermark among `chats` (owner, chat_key) rows. */
+export function latestWatermark(chats: string) {
+  return sql<number | null>`(SELECT MAX(progress.processed_through_at)
+    FROM chat_progress AS progress JOIN ${sql.table(chats)} AS assigned
+      ON progress.tenant_id = assigned.owner AND progress.chat_key = assigned.chat_key)`;
 }
 
 type Access = {
   access_epoch: number;
+  canonical_chat_id: string | null;
   assigned: number;
   processed_through_at: number | null;
 };
 
 /**
  * Lists a chat's replyable targets for a group member (S01, S11, S12):
- * membership of an active, entitled group plus the chat's assignment
- * authorize it, in one statement that also reads the chat's processing
- * watermark (the latest of its assigning owners'). Targets come a page at a
+ * membership of an active, entitled group plus the assignment of the chat's
+ * canonical chat authorize it, in one statement that also reads its
+ * processing watermark (the latest of the assigned registrations'). Targets
+ * are those of the canonical chat, so a member on another account of a
+ * WhatsApp group lists the same ones (C40). Targets come a page at a
  * time in (sent_at, target_key) order; the cursor binds the access epoch, so
  * a membership or assignment change while paging answers `access_changed`.
  */
@@ -143,17 +174,20 @@ export async function listReplyableTargets(
   const bound = cursorScope(groupId, page);
   if (page.cursor !== undefined && page.cursor.scope !== bound)
     return { kind: "invalid_request" };
+  const canonical = canonicalOf(page.chatKey);
   const access = await sql<Access>`WITH
     scope AS (${memberScope(groupId, actor)}),
-    owners AS (${assigningOwners(groupId, page.chatKey)})
-    SELECT scope.access_epoch,
+    owners AS (${assignedChats(groupId, canonical)})
+    SELECT scope.access_epoch, ${canonical} AS canonical_chat_id,
       EXISTS (SELECT 1 FROM owners) AS assigned,
-      (SELECT MAX(progress.processed_through_at) FROM chat_progress AS progress
-        WHERE progress.chat_key = ${page.chatKey}
-          AND progress.tenant_id IN (SELECT owner FROM owners)) AS processed_through_at
+      ${latestWatermark("owners")} AS processed_through_at
     FROM scope`.execute(control.db);
   const granted = access.rows[0];
-  if (granted === undefined || granted.assigned !== 1)
+  if (
+    granted === undefined ||
+    granted.assigned !== 1 ||
+    granted.canonical_chat_id === null
+  )
     return { kind: "not_authorized" };
   const cursor = page.cursor;
   if (cursor !== undefined && cursor.accessEpoch !== granted.access_epoch)
@@ -162,7 +196,7 @@ export async function listReplyableTargets(
   const rows = await control.db
     .selectFrom("replyable_targets")
     .select(["target_key", "source_message_id", "sent_at"])
-    .where("canonical_chat_id", "=", page.chatKey)
+    .where("canonical_chat_id", "=", granted.canonical_chat_id)
     // A later page seeks the index from the cursor's time.
     .where("sent_at", ">=", Math.max(from, cursor?.sentAt ?? from))
     .where("sent_at", "<", Date.parse(page.to))

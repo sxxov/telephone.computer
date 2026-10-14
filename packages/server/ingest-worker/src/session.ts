@@ -3,7 +3,6 @@ import {
   MAX_CONTEXT_CALL_MS,
   MAX_CONTEXT_RESULT_BYTES,
 } from "@common/contracts/limits";
-import type { WindowDescriptor } from "@common/contracts/http/internal/jobs";
 import type {
   AttachmentBegin,
   DeviceFrame,
@@ -18,6 +17,7 @@ import {
   decodeDeviceFrame,
   type AdmittedWindow,
   type Rejection,
+  type WindowExpectation,
 } from "./validate-window";
 
 /** A window's admission: the whole window, a rejection, or (history only) the device no longer has it. */
@@ -73,7 +73,7 @@ class JobSession {
 
   /** Starts admitting `window`; the previous window's buffer is dropped. */
   expect(
-    window: r<WindowDescriptor>,
+    window: r<WindowExpectation>,
     allowUnavailable: boolean,
   ): Promise<Admitted> {
     this.#expected?.admission.clear();

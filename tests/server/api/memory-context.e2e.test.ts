@@ -134,8 +134,12 @@ test("a job that processes none of its owner's chats may not search one", async 
         idempotencyKey: "memory-context-suggest",
         priority: 0,
         payload: {
+          tenantId: api.tenantId,
+          chatKey: "f".repeat(64),
           groupId: api.groupId,
           targetKey: "e".repeat(64),
+          sourceMessageId: "message-1",
+          accessEpoch: 0,
           requestingDeviceId: "device-1",
         },
       },

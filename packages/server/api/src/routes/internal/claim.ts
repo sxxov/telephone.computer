@@ -9,6 +9,7 @@ import type { Job } from "@server/common/control-db/queries/jobs";
 import {
   HistoryPayload,
   SourceChangePayload,
+  SuggestPayload,
   WindowPayload,
 } from "@server/common/jobs/kinds";
 import { bumpFence } from "@server/common/tenant-db/queries/fences";
@@ -48,6 +49,18 @@ function windowOf(job: r<Job>): WindowDescriptor | undefined {
     throughSeq: payload.throughSeq,
     messageCount: payload.messageCount,
     digest: payload.digest,
+  };
+}
+
+/** A `suggest` job's target and the chat its requesting device streams. */
+function suggestOf(job: r<Job>) {
+  if (job.kind !== "suggest") return undefined;
+  // The payload was validated at enqueue; this re-reads the stored JSON column.
+  const payload = SuggestPayload.assert(JSON.parse(job.payload));
+  return {
+    chatKey: payload.chatKey,
+    targetKey: payload.targetKey,
+    sourceMessageId: payload.sourceMessageId,
   };
 }
 
@@ -94,6 +107,7 @@ function claimed(
   // claimById leases worker kinds only; anything else is a broken invariant.
   const kind = WorkerJobKind.assert(job.kind);
   const window = windowOf(job);
+  const suggest = suggestOf(job);
   return {
     kind: "claimed",
     job: {
@@ -101,11 +115,13 @@ function claimed(
       kind,
       tenantId: job.tenant_id,
       attempt: job.attempt,
+      ...(job.group_id === null ? {} : { groupId: job.group_id }),
     },
     leaseGeneration: job.lease_generation,
     leaseMs: deps.leaseMs,
     deviceConnectTimeoutMs: deps.deviceConnectTimeoutMs,
     ...(window === undefined ? {} : { window }),
+    ...(suggest === undefined ? {} : { suggest }),
     ...(fenceGeneration === undefined ? {} : { fenceGeneration }),
   };
 }

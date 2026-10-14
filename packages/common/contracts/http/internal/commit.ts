@@ -154,11 +154,27 @@ export const ReplyabilityCounts = type({
 }).narrow((counts) => counts.flagged + counts.unanswered <= counts.targets);
 export type ReplyabilityCounts = typeof ReplyabilityCounts.infer;
 
-/** Options for one replyable target in one group, with the search they came from (§4.2). */
-const Suggestion = type({
+/**
+ * Coverage of a group search: `owners` eligible, `ownersSearched` ranked,
+ * `timedOut` ended by a deadline, `truncated` when an owner held more
+ * memories than its search ranks exactly (target §6.2).
+ */
+const SearchCoverage = type({
   "+": "reject",
-  sourceMessageId: OpaqueId,
-  groupId: Token,
+  owners: Count,
+  ownersSearched: Count,
+  timedOut: Count,
+  truncated: "boolean",
+});
+
+/**
+ * One target's options for one group (C104), in the model's order, with the
+ * revisions that made them, the access epoch the group search authorized
+ * them under, its coverage, and the memories they depend on (§4.2, §5.5).
+ * Fewer than `SUGGESTION_OPTIONS` valid options are stored as they are.
+ */
+export const GeneratedOptions = type({
+  "+": "reject",
   modelRev: Token,
   promptRev: Token,
   accessEpoch: Count,
@@ -169,13 +185,7 @@ const Suggestion = type({
     .array()
     .atLeastLength(1)
     .atMostLength(SUGGESTION_OPTIONS),
-  coverage: {
-    "+": "reject",
-    owners: Count,
-    ownersSearched: Count,
-    timedOut: Count,
-    truncated: "boolean",
-  },
+  coverage: SearchCoverage,
   dependencies: type({
     "+": "reject",
     ownerTenantId: Token,
@@ -184,6 +194,28 @@ const Suggestion = type({
   })
     .array()
     .atMostLength(MAX_SUGGESTION_DEPENDENCIES),
+});
+export type GeneratedOptions = typeof GeneratedOptions.infer;
+
+/**
+ * Content-free counts of a window's generation (P3-06): the flagged targets
+ * it generated options for, the valid options short of `SUGGESTION_OPTIONS`
+ * across them, and the targets left to a read miss (no usable output, an
+ * access change during the search, or past the window's bound).
+ */
+export const SuggestionCounts = type({
+  "+": "reject",
+  generated: Count,
+  shortfall: Count,
+  skipped: Count,
+});
+export type SuggestionCounts = typeof SuggestionCounts.infer;
+
+/** Options for one replyable target of the window in the job's funding group. */
+const Suggestion = GeneratedOptions.merge({
+  "+": "reject",
+  sourceMessageId: OpaqueId,
+  groupId: Token,
 });
 
 const CommitShape = type({
@@ -218,6 +250,8 @@ const CommitShape = type({
   "extraction?": ExtractionCounts,
   /** What the window's replyability classification flagged and dropped, counted for metrics (P2-06). */
   "replyabilityCounts?": ReplyabilityCounts,
+  /** What the window's suggestion generation produced and left out, counted for metrics (P3-06). */
+  "suggestionCounts?": SuggestionCounts,
   /** A history job checkpoints with its progress; without it the commit completes the job. */
   "progress?": JobProgress,
 });

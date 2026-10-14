@@ -3,6 +3,7 @@ import {
   type CommitJob,
 } from "@common/contracts/http/internal/commit";
 import { GroupSearchResult } from "@common/contracts/http/internal/group-search";
+import type { CompleteSuggestion } from "@common/contracts/http/internal/suggestion";
 import {
   ClaimJobResult,
   HeartbeatJobResult,
@@ -202,6 +203,13 @@ export function createApiClient(options: r<Options>) {
         GroupSearchResult,
         signal,
       ),
+    /**
+     * A `suggest` job's options for its target, with the attempt's usage; the
+     * API caches them and completes the job in one batch. A retry after a lost
+     * answer finds the lease gone.
+     */
+    suggestion: (body: r<CompleteSuggestion>, signal: AbortSignal) =>
+      call("suggestion", body, LeaseResult, signal),
     redeemStreamTicket: (ticket: string, signal: AbortSignal) =>
       call(
         "redeem-stream-ticket",

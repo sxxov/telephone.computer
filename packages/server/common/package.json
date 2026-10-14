@@ -86,7 +86,8 @@
     "./memory/browse-group": "./memory/browse-group.ts",
     "./suggest/target-key": "./suggest/target-key.ts",
     "./suggest/replyability": "./suggest/replyability.ts",
-    "./suggest/context": "./suggest/context.ts"
+    "./suggest/context": "./suggest/context.ts",
+    "./suggest/generate": "./suggest/generate.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",

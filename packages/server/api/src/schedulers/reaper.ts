@@ -14,6 +14,11 @@ type ReaperOptions = {
   readonly ticks: EventTarget;
   readonly signal: AbortSignal;
   readonly logger: Readonly<ReturnType<typeof createLogger>>;
+  /** Outbox upkeep each sweep: re-enqueues `apply_outbox` for marked tenants, sweeps old markers. */
+  readonly repair?: (
+    now: number,
+    signal: AbortSignal,
+  ) => Promise<{ requeued: number; swept: number }>;
 };
 
 class JobReaper {
@@ -22,6 +27,7 @@ class JobReaper {
   readonly #leased;
   readonly #age;
   readonly #expired;
+  readonly #repaired;
   #running: Promise<void> | undefined;
   #stopped = false;
   readonly #tick = () => {
@@ -44,6 +50,10 @@ class JobReaper {
     this.#expired = options.registry.counter("job_lease_expired_total", [
       "kind",
     ]);
+    this.#repaired = options.registry.counter("outbox_repaired_total", [
+      "kind",
+    ]);
+    for (const kind of ["requeued", "swept"]) this.#repaired.inc(0, { kind });
     for (const kind of Object.keys(JOB_CLASSES)) {
       this.#queued.set(0, { kind });
       this.#leased.set(0, { kind });
@@ -74,6 +84,13 @@ class JobReaper {
     const result = await this.#options.jobs.reap(now, this.#options.signal);
     for (const entry of result.expired)
       this.#expired.inc(entry.count, { kind: entry.kind });
+    const repaired = await this.#options.repair?.(now, this.#options.signal);
+    for (const kind of ["requeued", "swept"] as const) {
+      const count = repaired?.[kind] ?? 0;
+      if (count === 0) continue;
+      this.#repaired.inc(count, { kind });
+      this.#options.logger.info("outbox.repaired", { kind, count });
+    }
     const rows = await this.#options.statistics(now);
     for (const kind of Object.keys(JOB_CLASSES)) {
       const row = rows.find((entry) => entry.kind === kind);

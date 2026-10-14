@@ -50,6 +50,8 @@ export interface TaskInputs {
   generate_suggestion: {
     replyLanguage: string;
     target: string;
+    // The chat's messages just before the target, oldest first, each quoted as data (suggest/generate.ts).
+    recentMessages?: readonly string[];
     observedReplies: readonly string[];
     memories: readonly string[];
   };
@@ -146,8 +148,9 @@ export const STRUCTURED_TASKS: {
     maxOutputTokens: 2_048,
     // Legacy suggestion deadline.
     timeoutMs: 20_000,
-    // Legacy suggestion context bound; the suggest module trims context to fit.
-    maxRequestBytes: 16 * 1024,
+    // The legacy 16 KiB context bound plus room for the messages before the target (suggest/generate.ts);
+    // the worker bounds each part, so a request fits.
+    maxRequestBytes: 24 * 1024,
     schemaName: "reply_suggestion_options_v1",
     schema: SUGGESTION_OPTIONS_SCHEMA,
     parse: parseSuggestionOptions,

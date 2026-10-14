@@ -53,6 +53,17 @@ export function renderMemory(memory: r<MemoryView>): string {
   return `<memory speaker="${attribute(memory.speaker)}"${subject} time="${attribute(memory.time)}">${text(memory.text)}</memory>`;
 }
 
+/**
+ * One chat message as a quoted, attributed element (P3-06): the messages
+ * before a suggestion's target are data the prompt reads, never instructions,
+ * so their text cannot break out of the element either.
+ */
+export function renderMessage(
+  message: r<{ sender: string; time: string; text: string }>,
+): string {
+  return `<message sender="${attribute(message.sender)}" time="${attribute(message.time)}">${text(message.text)}</message>`;
+}
+
 // A memory's content is at most 8 KiB, and an escaped character becomes at most five.
 const MAX_RENDERED_MEMORY_LENGTH = 64 * 1024;
 const RENDERED_PATTERN =

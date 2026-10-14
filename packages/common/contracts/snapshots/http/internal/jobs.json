@@ -136,6 +136,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "groupId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
               }
             },
             "required": [
@@ -263,6 +269,33 @@
               "chatKey",
               "runId",
               "windows"
+            ],
+            "additionalProperties": false
+          },
+          "suggest": {
+            "type": "object",
+            "properties": {
+              "chatKey": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              "sourceMessageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "targetKey": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "minLength": 64,
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "chatKey",
+              "sourceMessageId",
+              "targetKey"
             ],
             "additionalProperties": false
           },
@@ -438,6 +471,7 @@
     "properties": {
       "errorCode": {
         "enum": [
+          "access_changed",
           "device_absent",
           "device_disconnected",
           "head_conflict",
@@ -734,6 +768,7 @@
   "JobErrorCode": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "enum": [
+      "access_changed",
       "device_absent",
       "device_disconnected",
       "head_conflict",

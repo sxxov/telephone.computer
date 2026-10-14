@@ -12,6 +12,13 @@ import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { startControlJobs, type ControlHandler } from "./control-jobs";
+import { createOutboxRepair } from "../jobs/apply-outbox";
+import {
+  APPLY_OUTBOX_PRIORITY,
+  INVALIDATION_MARKER_LEASES,
+  OUTBOX_REPAIR_BATCH_SIZE,
+  OUTBOX_STRANDED_AFTER_MS,
+} from "../limits";
 import { startReaper } from "./reaper";
 import type { FleetMigrationPolicy } from "./fleet-migrator";
 import type { startJobTicks } from "./ticks";
@@ -116,6 +123,14 @@ class ControlRuntime {
       ticks: this.#ticks.events,
       signal: this.#signal.signal,
       logger: this.#logger,
+      repair: createOutboxRepair(this.#db, this.jobs, {
+        strandedAfterMs: OUTBOX_STRANDED_AFTER_MS,
+        markerRetentionMs:
+          INVALIDATION_MARKER_LEASES *
+          Math.max(this.#policy.workerLeaseMs, this.#policy.controlLeaseMs),
+        batchSize: OUTBOX_REPAIR_BATCH_SIZE,
+        priority: APPLY_OUTBOX_PRIORITY,
+      }),
     });
     return {
       ticks: this.#ticks.events,
