@@ -1,5 +1,10 @@
 # Planning ledger
 
+## M7 done — 2026-10-15
+
+- **Change:** `2c782d9`: the app reads `GET /v2/changes` from a cursor kept in the local DB (migration 2) at start and whenever AppState becomes active. It reads every page, applies a page before storing its cursor, runs one read at a time, and stops a page after 15 s. Chats or entitlement changes send the M3c hint and refresh that group's queries; member changes refresh group queries; `device_revoked` checks `GET /v2/me`, whose 401 signs out; `reset` or an unknown kind refreshes everything. TanStack `focusManager` follows AppState. The Go `notEntitledRecheck` is now a 1-hour safety net (C120).
+- **Evidence:** Go integration e2e (real API, local workers, the Go sync service as phone A, the app's reader under Bun): after phone B assigns a parked chat, it syncs 1.06 s after the return to the foreground; it fails with the wake disabled. Emulator (Android 16, Release arm64 build, Maestro 2.11.0): 7/7 flows in 3 m 8 s at load ~4; the parked chat moved about 4.5 s after it was added. The memories search did not submit in 2 runs at load ~9.5 but passed alone and at low load (watching in M2g). Gate (C116) on the rebased tree: 64 covering files one by one, 300 pass, 0 failing; Go `sync` passes; static checks pass.
+
 ## M0 code landed; measurements blocked on the FCM send permission — 2026-10-14
 
 - **Change:** `b2a47f3`–`609c34f`: an FCM receiver starts a `shortService` (per-build `TELEPHONE_PUSH_WORK`, expedited WorkManager fallback) that opens the network's shared Go runtime, waits for the source's offline sync (≤45 s) and posts the newest unread messages (≤24 messages, 8 chats, 6 lines); the app registers its FCM token with the relay (`EXPO_PUBLIC_RELAY_URL`, tunnel-ready) and gives the source its endpoint; the relay logs Google's allowlisted refusal reason. Research note `2026-10-14T22-49-42.android-background-notification-feasibility.md`; glossary rows push pass, notification cursor.

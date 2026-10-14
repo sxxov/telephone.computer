@@ -99,7 +99,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 | M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
 | M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
-| M7 | Change feed on the device (C120) | P3-13, M3c | orch | todo | |
+| M7 | Change feed on the device (C120) | P3-13, M3c | orch | done | 2c782d9 |
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
 | M2g | App defects the Android flows found | M5b | orch | todo | |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | todo | |
