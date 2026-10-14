@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M0 done — go for Android background notifications — 2026-10-15
+
+- **Evidence (emulator, real FCM):** 81 runs on `telephone-android-36` (Android 16, Google Play, arm64), with the relay on this Mac and a fake source push at high urgency, timed from the push request to the posted notification. Median seconds for short-service / remote-messaging / expedited-work: foreground 0.73 / 0.87 / 0.80; background 0.78 / 0.80 / 0.79; Doze 0.77 / not run / 0.87; swipe-away 1.30 / 1.28 / 1.35. After a reboot: 10.0 / 10.8 / 9.2, every push delivered with a 600 s TTL, 2 of 3 dropped with 60 s. Force-stop: 0 delivered, as Android intends.
+- **Result:** delivered and original priority were HIGH in all 66 delivered runs, and no foreground-service start was refused. Go: `shortService` by default with expedited work as the fallback; no Play declaration is needed. M4d doorbells go at normal priority. Note `2026-10-14T22-49-42.android-background-notification-feasibility.md`, commit `6fda0d6`.
+- **Gotcha recorded in the agent briefing:** Metro's shared transform cache can drop `EXPO_PUBLIC_*` values; build APKs with a private `TMPDIR`.
+- **Open for M4b:** physical devices and OEM policies; real WhatsApp connect and sync time, and its push TTL.
+
 ## M2g done — 2026-10-15
 
 - **Change:** `9e752bf`–`0332a3e`: timeline senders are labelled from `getProfiles` (name, then phone, then a short id; the bridge gained `phone`). Pairing explains empty and malformed numbers and reports unexpected errors to Sentry, scrubbed. The WhatsApp ghost-name template drops " (WA)" and "Unknown user". Search and pairing now submit the typed text (`nativeEvent.text`, and the stored phone number), not a stale React copy; that is the likely cause of the memories-search and empty-phone flakes.

@@ -82,7 +82,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | done | 726cce2 |
 | P3-14 | Device revocation and group deletion | P3-13 | orch | done | 674fc8b |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
-| M0     | Android background notification feasibility (FCM)                    | —                                 | orch | doing |         |
+| M0     | Android background notification feasibility (FCM)                    | —                                 | orch | done | 6fda0d6 |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
