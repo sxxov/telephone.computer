@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M3 done — 2026-10-14
+
+- **Change:** `121044d`: Go `sync` package (durable `sync_queue` and `sync_chat`, upgrade 019; per-chat upload locks renewed across restarts; live windows after 10 s quiet, backlogs over 100 messages as history runs by day and timezone with bounded same-conversation overlap; chat registration; ticket-only job sockets honouring `queued`/`worker_starting` `Retry-After`; `next_window`/`window_unavailable`; attachments honouring `attachment_skipped`; context calls within budgets; edit (`revisionOrder`) and delete reports; history coverage; one status call and event); Meta login moved to the generated bridge with a step event (the 500 ms re-read is gone); the legacy upload path (`src/data/{ingest,context}.ts`, `paid_chat_*`, paid-upload bridge methods) and the tests of only that path deleted.
+- **Evidence:** Go integration test against `bun main.ts` with local machines, the real worker and a fake model: 5,000 messages (50 history windows) sync exactly once across a SIGKILL and restart in 14.2 s, 51 receipts for 51 windows, device B takes the lock 16–19 s after A releases it. Gate (C116) on the rebased tree: `go test -tags sqlite_fts5` sync, localmatrix, mobile, readmodel, searchtext pass; 73 TS files one by one, 403 pass, 0 failing; static checks pass. Swift/Kotlin parse-checked only.
+- **Notes:** attachments are not sent until direct media download is proven on a device; a stray broad `pkill` during M3's runs killed another worktree's tests once (rerun clean). **New card M3b:** a device taking over a chat re-extracts messages the previous holder committed.
+
 ## P2-09 done — Phase 2 exit evidence — 2026-10-14
 
 - **Scenario (Phase 2 exit):** `history-import.scenario` `ingest-50000`: 50,000 synthetic messages, 3,441 windows, 87 jobs, 110 seeded worker kills and 4 API kills, 94.4 s; every window committed exactly once, no cap hit, no job failed; 226 boots each on a recreated machine (fresh boot id, scratch marker gone); no message text in any log or database file.

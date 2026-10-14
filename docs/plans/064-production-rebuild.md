@@ -88,7 +88,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
-| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | doing |         |
+| M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
+| M3b | Multi-device upload de-duplication | M3 | orch | todo | |
 | M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
@@ -2240,6 +2241,22 @@ Acceptance:
   - a second device's sync waits for the lock
 
 Commit: `Move uploads into the Go sync service`
+
+### M3b Multi-device upload de-duplication
+
+M3 found that two devices of one user plan different windows for the same messages: sequences and observed times are device-local, so window digests differ, and a device that takes over a chat's upload lock re-extracts messages the previous holder already committed (duplicate memories and cost).
+
+Files: `packages/server/api/src/routes/{windows,history}.ts`, `packages/server/common/tenant-db/queries/sources.ts`, `packages/common/contracts/http/{windows,history}.ts`, `CR/go/sync/*.go`.
+
+Steps:
+
+1. A content-free server answer tells the lock holder which of its candidate source message ids (with revision) are already committed for the chat, bounded per request, for example a `POST /v2/chats/{chatKey}/source-status` with ids only, read from the owner's tenant `source_messages`.
+2. The sync service drops committed messages from planning (keeping the window boundaries content-free) and plans only the rest; history coverage counts them as processed.
+3. The server keeps refusing duplicate extraction defensively: a window whose messages are all committed completes without a model call.
+
+Acceptance: a Go integration test where device A uploads 5,000 messages, then device B takes the lock with the same history and makes no extraction call for A's messages; db/route tests for the status answer; the step 7 gate.
+
+Commit: `Skip messages another device already uploaded`
 
 ### M4 Notifications
 
