@@ -1,3 +1,4 @@
+import type { ChangeKind } from "@common/contracts/http/changes";
 import type { SourceNetwork as Network } from "@common/contracts/source";
 import type { Generated } from "kysely";
 
@@ -287,6 +288,19 @@ export interface ControlSchema {
   job_lease_guards: {
     job_id: string;
     valid: 1;
+  };
+  change_feeds: {
+    user_id: string;
+    head_seq: number;
+    swept_through: Generated<number>;
+  };
+  change_entries: {
+    user_id: string;
+    kind: ChangeKind;
+    /** The group or device the entry names. */
+    subject_id: string;
+    seq: number;
+    created_at: number;
   };
   stream_tickets: {
     ticket_digest: string;

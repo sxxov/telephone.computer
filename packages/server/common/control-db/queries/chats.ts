@@ -6,6 +6,7 @@ import { digest } from "@server/common/platform/digest";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements } from "./changes";
 
 /** A session bound to a registered device of its user. */
 type DeviceActor = { userId: string; sessionId: string; deviceId: string };
@@ -107,6 +108,16 @@ function registrationStatements(
       ON CONFLICT (owner_tenant_id, chat_key) DO UPDATE
         SET canonical_chat_id = excluded.canonical_chat_id
         WHERE chats.canonical_chat_id IS NULL`,
+    // A chat registered under Select All enters each such group: its members learn of it (C120).
+    ...changeStatements({
+      kind: "group_chats",
+      recipients: sql`SELECT member.tenant_id AS user_id, member.group_id AS subject_id
+        FROM group_assignments AS assignment
+        JOIN group_members AS member ON member.group_id = assignment.group_id
+        WHERE assignment.owner_tenant_id = ${actor.userId} AND assignment.mode = 'select_all'`,
+      when: CHANGED,
+      now,
+    }),
     sql`SELECT EXISTS (SELECT 1 FROM session WHERE id = ${actor.sessionId}
         AND "userId" = ${actor.userId}
         AND "expiresAt" > ${new Date(now).toISOString()}) AS authenticated,
@@ -127,7 +138,7 @@ export function createChatQueries(control: ControlDb, clock: Clock) {
         const results = await control.batch(
           registrationStatements(actor, chats, keys, clock.now()),
         );
-        const state = results[2]!.rows[0]!;
+        const state = results.at(-1)!.rows[0]!;
         if (!state.authenticated) return { kind: "unauthenticated" };
         if (!state.registered) return { kind: "device_registration_required" };
         return {

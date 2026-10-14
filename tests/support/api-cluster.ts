@@ -128,7 +128,12 @@ export class ApiCluster {
     }
   }
 
-  #pick(): ClusterReplica {
+  #pick(slot?: number): ClusterReplica {
+    if (slot !== undefined) {
+      const replica = this.#replicas[slot];
+      if (replica?.alive !== true) throw new Error(`Replica ${slot} is down`);
+      return replica;
+    }
     for (let attempt = 0; attempt < this.#replicas.length; attempt++) {
       const replica = this.#replicas[this.#turn++ % this.#replicas.length]!;
       if (replica.alive) return replica;
@@ -136,10 +141,10 @@ export class ApiCluster {
     throw new Error("No live API replica");
   }
 
-  // The client alternates replicas on every request; a transport failure counts as lost only
-  // when the driver killed that replica while the request was in flight.
-  async send(path: string, init: r<RequestInit>): Promise<Sent> {
-    const replica = this.#pick();
+  // The client alternates replicas on every request, unless it names one; a transport failure
+  // counts as lost only when the driver killed that replica while the request was in flight.
+  async send(path: string, init: r<RequestInit>, slot?: number): Promise<Sent> {
+    const replica = this.#pick(slot);
     let response: Response;
     try {
       // Bun's fetch reads the init without writing it.
@@ -162,7 +167,12 @@ export class ApiCluster {
     const cookies = new Map<string, string>();
     return async (
       path: string,
-      options: r<{ body?: Body; method?: Method; killAt?: number }> = {},
+      options: r<{
+        body?: Body;
+        method?: Method;
+        killAt?: number;
+        slot?: number;
+      }> = {},
     ): Promise<Sent> => {
       const headers: Record<string, string> = {
         [APP_VERSION_HEADER]: "1.2.3",
@@ -175,16 +185,21 @@ export class ApiCluster {
         headers["Content-Type"] = "application/json";
       if (options.killAt !== undefined)
         headers[KILL_POINT_HEADER] = String(options.killAt);
-      const sent = await this.send(path, {
-        method: options.method ?? (options.body === undefined ? "GET" : "POST"),
-        headers,
-        redirect: "manual",
-        // A pooled socket can outlive a killed replica whose port a restarted one reuses.
-        keepalive: false,
-        ...(options.body === undefined
-          ? {}
-          : { body: JSON.stringify(options.body) }),
-      });
+      const sent = await this.send(
+        path,
+        {
+          method:
+            options.method ?? (options.body === undefined ? "GET" : "POST"),
+          headers,
+          redirect: "manual",
+          // A pooled socket can outlive a killed replica whose port a restarted one reuses.
+          keepalive: false,
+          ...(options.body === undefined
+            ? {}
+            : { body: JSON.stringify(options.body) }),
+        },
+        options.slot,
+      );
       if (sent.kind === "response")
         for (const header of sent.response.headers.getSetCookie()) {
           const pair = header.split(";", 1)[0]!;

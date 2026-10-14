@@ -6,19 +6,14 @@ import type {
   JoinGroup,
   ListGroupsResult,
   MembersPage,
-  SetMemberRole,
 } from "@common/contracts/http/groups";
 import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements, groupRecipients } from "./changes";
 import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
-import {
-  leaveGroup,
-  listGroupMembers,
-  removeGroupMember,
-  setGroupMemberRole,
-} from "./group-members";
+import { createMembershipQueries, listGroupMembers } from "./group-members";
 import {
   activateReadyGroup,
   provisioningAvailable,
@@ -92,20 +87,7 @@ export function createGroupQueries(
       revokeInvite(control, actor, groupId, invitationId, clock.now(), signal),
     listMembers: (actor: string, groupId: string, page: r<MembersPage>) =>
       listGroupMembers(control, actor, groupId, page, policy),
-    leave: (actor: string, groupId: string, signal: AbortSignal) =>
-      leaveGroup(control, actor, groupId, signal),
-    removeMember: (
-      actor: string,
-      groupId: string,
-      memberTenantId: string,
-      signal: AbortSignal,
-    ) => removeGroupMember(control, actor, groupId, memberTenantId, signal),
-    setRole: (
-      actor: string,
-      groupId: string,
-      input: r<SetMemberRole>,
-      signal: AbortSignal,
-    ) => setGroupMemberRole(control, actor, groupId, input, signal),
+    ...createMembershipQueries(control, clock),
   };
 }
 
@@ -242,11 +224,25 @@ function createGroupStatements(
         SELECT ${groupId}, ${actor}, 'owner', ${now} WHERE EXISTS (SELECT 1 FROM entitlements WHERE group_id = ${groupId})
         ON CONFLICT (group_id, tenant_id) DO NOTHING`,
       sql`UPDATE groups SET access_epoch = access_epoch + 1 WHERE id = ${groupId} AND changes() > 0`,
+      // The owner's other devices learn of the new group (C120).
+      ...changeStatements({
+        kind: "group_members",
+        recipients: groupRecipients(groupId),
+        when: CHANGED,
+        now,
+      }),
       sql`INSERT INTO group_creation_operations (actor_tenant_id, operation_id, name, group_id)
         SELECT ${actor}, ${input.operationId}, ${input.name}, ${groupId} WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId})
         ON CONFLICT (actor_tenant_id, operation_id) DO NOTHING`,
       reserveGroupTenant(actor, operationGroup, prepared, accepted),
       activateReadyGroup(operationGroup, requiredSchemaVersion, accepted),
+      // A group whose owner's tenant was already ready becomes active now (C120).
+      ...changeStatements({
+        kind: "group_entitlement",
+        recipients: groupRecipients(operationGroup),
+        when: CHANGED,
+        now,
+      }),
       sql`SELECT operation.name, groups.id, groups.status, groups.access_epoch, ${available} AS available,
           EXISTS (SELECT 1 FROM entitlements JOIN group_members ON group_members.group_id = entitlements.group_id
             WHERE entitlements.group_id = groups.id AND entitlements.active = 1

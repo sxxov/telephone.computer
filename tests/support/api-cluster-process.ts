@@ -53,6 +53,7 @@ export class ClusterReplica {
     number,
     ReturnType<typeof Promise.withResolvers<void>>
   >();
+  readonly #logged = new EventTarget();
 
   constructor(options: r<ReplicaOptions>, hooks: r<ReplicaHooks>) {
     this.slot = options.slot;
@@ -123,6 +124,7 @@ export class ClusterReplica {
   #log(line: string) {
     this.lines.push(line);
     const record = LogLine.assert(JSON.parse(line));
+    this.#logged.dispatchEvent(new Event(record.event));
     if (record.event === "cluster.tick") this.#marker = record.count;
     if (record.event !== "job.claim") return;
     if (record.state === "leased" && record.jobId !== undefined)
@@ -157,6 +159,13 @@ export class ClusterReplica {
     else claimed.resolve();
     this.#child.send({ ...command, id });
     await Promise.all([done.promise, claimed.promise]);
+  }
+
+  // Resolves when the replica next logs `event`; scheduler sweeps run after the tick that starts them.
+  logged(event: string): Promise<void> {
+    const seen = Promise.withResolvers<void>();
+    this.#logged.addEventListener(event, () => seen.resolve(), { once: true });
+    return seen.promise;
   }
 
   kill() {

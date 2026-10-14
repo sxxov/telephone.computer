@@ -6,6 +6,10 @@ export const MEMORY_PAGE_DEFAULT = 50;
 export const MEMORY_PAGE_MAX = 100;
 // A memory search is the words a person types into one line, as in message search (C105).
 export const MEMORY_SEARCH_QUERY_MAX_LENGTH = 256;
+// One page of the change feed (C120). Coalescing keeps one entry per group aspect or device, so a user in
+// about 150 paid groups fits one default page; entries carry ids only, so the largest page is a few tens of KiB.
+export const CHANGE_PAGE_DEFAULT = 500;
+export const CHANGE_PAGE_MAX = 1000;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
 // Keep invitation recipients within the existing durable authentication-email bound.

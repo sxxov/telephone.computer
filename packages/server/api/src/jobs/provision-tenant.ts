@@ -5,6 +5,7 @@ import {
   ProvisionTenantProgress,
 } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createTenantPool } from "@server/common/tenant-db/pool";
@@ -24,6 +25,7 @@ class ProvisionTenant {
   readonly #provisioning: r<TenantProvisioning>;
   readonly #targetVersion: number;
   readonly #logger;
+  readonly #clock: Clock;
 
   constructor(
     tenants: r<ReturnType<typeof createTenantQueries>>,
@@ -32,6 +34,7 @@ class ProvisionTenant {
     provisioning: r<TenantProvisioning>,
     targetVersion: number,
     logger: r<ReturnType<typeof createLogger>>,
+    clock: Clock,
   ) {
     this.#tenants = tenants;
     this.#migrate = migrate;
@@ -39,6 +42,7 @@ class ProvisionTenant {
     this.#provisioning = provisioning;
     this.#targetVersion = targetVersion;
     this.#logger = logger;
+    this.#clock = clock;
   }
 
   async #record(
@@ -228,6 +232,7 @@ class ProvisionTenant {
         tenantId,
         tenant.db_name,
         schemaVersion,
+        this.#clock.now(),
       ),
     };
   };
@@ -240,6 +245,7 @@ export function createProvisionTenantHandler(
   provisioning: r<TenantProvisioning>,
   targetVersion: number,
   logger: r<ReturnType<typeof createLogger>>,
+  clock: Clock,
 ): ControlHandler {
   return new ProvisionTenant(
     tenants,
@@ -248,5 +254,6 @@ export function createProvisionTenantHandler(
     provisioning,
     targetVersion,
     logger,
+    clock,
   ).run;
 }

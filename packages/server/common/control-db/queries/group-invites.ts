@@ -11,6 +11,7 @@ import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import { createHash, randomBytes } from "node:crypto";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements, groupRecipients } from "./changes";
 import { readGroupScope } from "./group-members";
 import {
   provisioningAvailable,
@@ -139,16 +140,15 @@ async function commitGroupJoin(
       ),
       ...statements.effects.map((statement) => statement.compile(control.db)),
     ]);
+    // Two enqueue statements, then the effects: consume, insert, epoch, two feed statements, state.
     const changed = results[3]!.rowsAffected > 0;
-    const accessEpoch = Number(results[5]?.rows[0]?.access_epoch);
+    const state = results[7]!.rows[0];
+    const accessEpoch = Number(state?.access_epoch);
     if (accessEpoch !== epoch + (changed ? 1 : 0))
       throw new AppError("conflict", {});
     const enqueue = readEnqueueResult(prepared, results);
     if (results[2]!.rowsAffected === 0) {
-      if (
-        results[5]!.rows[0]?.admitted === 1 &&
-        results[5]!.rows[0]?.available !== 1
-      )
+      if (state?.admitted === 1 && state.available !== 1)
         return { outcome: { kind: "capacity_exhausted" as const }, enqueue };
       return { outcome: { kind: "invalid_invitation" as const } };
     }
@@ -196,6 +196,13 @@ function groupJoinStatements(
         ON CONFLICT (group_id, tenant_id) DO NOTHING`,
       sql`UPDATE groups SET access_epoch = access_epoch + 1 WHERE id = ${groupId}
         AND access_epoch = ${epoch} AND changes() > 0 RETURNING access_epoch`,
+      // Every member, the new one included, learns the membership changed (C120).
+      ...changeStatements({
+        kind: "group_members",
+        recipients: groupRecipients(groupId),
+        when: CHANGED,
+        now,
+      }),
       sql`SELECT access_epoch, ${available} AS available, ${admitted} AS admitted FROM groups WHERE id = ${groupId}`,
       reserveGroupTenant(
         actor,

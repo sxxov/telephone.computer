@@ -4,9 +4,11 @@ import type {
   MembershipChangeResult,
   SetMemberRole,
 } from "@common/contracts/http/groups";
+import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import { sql, type Compilable } from "kysely";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements, groupRecipients } from "./changes";
 
 export function readGroupScope(
   control: ControlDb,
@@ -38,25 +40,40 @@ export function readGroupScope(
     .executeTakeFirst();
 }
 
+type MembershipChange = {
+  groupId: string;
+  epoch: number;
+  now: number;
+  /** The member the change removed, who learns of it with the remaining members. */
+  departed?: string;
+};
+
 async function commitMembership(
   control: ControlDb,
-  groupId: string,
-  epoch: number,
+  change: r<MembershipChange>,
   mutation: r<Compilable>,
 ) {
+  const { groupId, epoch } = change;
   const results = await control.batch([
     mutation,
     sql`UPDATE groups SET access_epoch = access_epoch + 1 WHERE id = ${groupId}
       AND access_epoch = ${epoch} AND changes() > 0 RETURNING access_epoch`.compile(
       control.db,
     ),
+    // Every member, and the one who left, learns the membership changed (C120).
+    ...changeStatements({
+      kind: "group_members",
+      recipients: groupRecipients(groupId, change.departed),
+      when: CHANGED,
+      now: change.now,
+    }),
     control.db
       .selectFrom("groups")
       .select("access_epoch")
       .where("id", "=", groupId),
   ]);
   const changed = results[0]!.rowsAffected > 0;
-  const accessEpoch = Number(results[2]?.rows[0]?.access_epoch);
+  const accessEpoch = Number(results.at(-1)?.rows[0]?.access_epoch);
   if (accessEpoch !== epoch + (changed ? 1 : 0))
     throw new AppError("conflict", {});
   return {
@@ -65,10 +82,11 @@ async function commitMembership(
   } satisfies MembershipChangeResult;
 }
 
-export function leaveGroup(
+function leaveGroup(
   control: ControlDb,
   actor: string,
   groupId: string,
+  now: number,
   signal: AbortSignal,
 ): Promise<MembershipChangeResult> {
   return control.withWriteRetry(async () => {
@@ -86,15 +104,20 @@ export function leaveGroup(
       .where(
         sql<boolean>`EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})`,
       );
-    return commitMembership(control, groupId, scope.access_epoch, mutation);
+    return commitMembership(
+      control,
+      { groupId, epoch: scope.access_epoch, now, departed: actor },
+      mutation,
+    );
   }, signal);
 }
 
-export function removeGroupMember(
+function removeGroupMember(
   control: ControlDb,
   actor: string,
   groupId: string,
   target: string,
+  now: number,
   signal: AbortSignal,
 ): Promise<MembershipChangeResult> {
   return control.withWriteRetry(async () => {
@@ -114,15 +137,20 @@ export function removeGroupMember(
       .where(
         sql<boolean>`EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})`,
       );
-    return commitMembership(control, groupId, scope.access_epoch, mutation);
+    return commitMembership(
+      control,
+      { groupId, epoch: scope.access_epoch, now, departed: target },
+      mutation,
+    );
   }, signal);
 }
 
-export function setGroupMemberRole(
+function setGroupMemberRole(
   control: ControlDb,
   actor: string,
   groupId: string,
   input: r<SetMemberRole>,
+  now: number,
   signal: AbortSignal,
 ): Promise<MembershipChangeResult> {
   return control.withWriteRetry(async () => {
@@ -149,8 +177,41 @@ export function setGroupMemberRole(
       .where(
         sql<boolean>`EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})`,
       );
-    return commitMembership(control, groupId, scope.access_epoch, mutation);
+    return commitMembership(
+      control,
+      { groupId, epoch: scope.access_epoch, now },
+      mutation,
+    );
   }, signal);
+}
+
+/** Leaving, removing a member and changing a role, each stamped with the clock's time. */
+export function createMembershipQueries(control: ControlDb, clock: Clock) {
+  return {
+    leave: (actor: string, groupId: string, signal: AbortSignal) =>
+      leaveGroup(control, actor, groupId, clock.now(), signal),
+    removeMember: (
+      actor: string,
+      groupId: string,
+      memberTenantId: string,
+      signal: AbortSignal,
+    ) =>
+      removeGroupMember(
+        control,
+        actor,
+        groupId,
+        memberTenantId,
+        clock.now(),
+        signal,
+      ),
+    setRole: (
+      actor: string,
+      groupId: string,
+      input: r<SetMemberRole>,
+      signal: AbortSignal,
+    ) =>
+      setGroupMemberRole(control, actor, groupId, input, clock.now(), signal),
+  };
 }
 
 function memberRows(

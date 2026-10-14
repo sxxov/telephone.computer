@@ -9,6 +9,7 @@ import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements, groupRecipients } from "./changes";
 
 function assignmentScope(
   control: ControlDb,
@@ -68,6 +69,16 @@ function advanceEpoch(groupId: string, epoch: number) {
   return sql`UPDATE groups SET access_epoch = access_epoch + 1
     WHERE id = ${groupId} AND access_epoch = ${epoch} AND changes() > 0
     RETURNING access_epoch`;
+}
+
+/** The group's members learn its chats changed, when the epoch advance just before this ran (C120). */
+function chatsChanged(groupId: string, now: number) {
+  return changeStatements({
+    kind: "group_chats",
+    recipients: groupRecipients(groupId),
+    when: CHANGED,
+    now,
+  });
 }
 
 function explicitChats(
@@ -178,16 +189,18 @@ class AssignmentQueries {
       if (!scope.known) return { kind: "unknown_chat" };
       if (scope.all || scope.selected)
         return { kind: "existing", accessEpoch: scope.access_epoch };
+      const now = this.#clock.now();
       const results = await this.#control.batch([
         sql`INSERT INTO group_assignments
           (id, group_id, owner_tenant_id, mode, chat_key, created_at)
-          SELECT ${uuidv7()}, ${groupId}, ${actor}, 'chat', ${chatKey}, ${this.#clock.now()}
+          SELECT ${uuidv7()}, ${groupId}, ${actor}, 'chat', ${chatKey}, ${now}
           WHERE ${currentEpoch(groupId, scope.access_epoch)}
           ON CONFLICT (group_id, owner_tenant_id, chat_key) WHERE mode = 'chat'
           DO NOTHING`,
         advanceEpoch(groupId, scope.access_epoch),
+        ...chatsChanged(groupId, now),
       ]);
-      if (results.at(-1)?.rows.length === 0) throw new AppError("conflict", {});
+      if (results[1]?.rows.length === 0) throw new AppError("conflict", {});
       return { kind: "changed", accessEpoch: scope.access_epoch + 1 };
     }, signal);
   }
@@ -209,29 +222,27 @@ class AssignmentQueries {
       if (!scope.known) return { kind: "unknown_chat" };
       if (!scope.all && !scope.selected)
         return { kind: "existing", accessEpoch: scope.access_epoch };
-      const results = await this.#control.batch([
+      const now = this.#clock.now();
+      const statements = [
         sql`DELETE FROM suggestion_cache WHERE group_id = ${groupId}
           AND id IN (SELECT suggestion_id FROM suggestion_dependencies
             WHERE owner_tenant_id = ${actor} AND chat_key = ${chatKey})
           AND ${currentEpoch(groupId, scope.access_epoch)}`,
         ...(scope.all
-          ? [
-              explicitChats(
-                actor,
-                groupId,
-                scope.access_epoch,
-                this.#clock.now(),
-                chatKey,
-              ),
-            ]
+          ? [explicitChats(actor, groupId, scope.access_epoch, now, chatKey)]
           : []),
         sql`DELETE FROM group_assignments WHERE group_id = ${groupId}
           AND owner_tenant_id = ${actor}
           AND (mode = 'select_all' OR chat_key = ${chatKey})
           AND ${currentEpoch(groupId, scope.access_epoch)}`,
         advanceEpoch(groupId, scope.access_epoch),
+      ];
+      const results = await this.#control.batch([
+        ...statements,
+        ...chatsChanged(groupId, now),
       ]);
-      if (results.at(-1)?.rows.length === 0) throw new AppError("conflict", {});
+      if (results[statements.length - 1]?.rows.length === 0)
+        throw new AppError("conflict", {});
       return { kind: "changed", accessEpoch: scope.access_epoch + 1 };
     }, signal);
   }
@@ -254,22 +265,17 @@ class AssignmentQueries {
         return { kind: "conflict" };
       if (Boolean(scope.all) === (input.mode === "all"))
         return { kind: "existing", accessEpoch: scope.access_epoch };
+      const now = this.#clock.now();
       const queries =
         input.mode === "all"
           ? [
               sql`INSERT INTO group_assignments
             (id, group_id, owner_tenant_id, mode, chat_key, created_at)
-            SELECT ${uuidv7()}, ${groupId}, ${actor}, 'select_all', NULL, ${this.#clock.now()}
+            SELECT ${uuidv7()}, ${groupId}, ${actor}, 'select_all', NULL, ${now}
             WHERE ${currentEpoch(groupId, scope.access_epoch)}`,
             ]
           : [
-              explicitChats(
-                actor,
-                groupId,
-                scope.access_epoch,
-                this.#clock.now(),
-                null,
-              ),
+              explicitChats(actor, groupId, scope.access_epoch, now, null),
               sql`DELETE FROM group_assignments WHERE group_id = ${groupId}
             AND owner_tenant_id = ${actor} AND mode = 'select_all'
             AND ${currentEpoch(groupId, scope.access_epoch)}`,
@@ -277,8 +283,10 @@ class AssignmentQueries {
       const results = await this.#control.batch([
         ...queries,
         advanceEpoch(groupId, scope.access_epoch),
+        ...chatsChanged(groupId, now),
       ]);
-      if (results.at(-1)?.rows.length === 0) return { kind: "conflict" };
+      if (results[queries.length]?.rows.length === 0)
+        return { kind: "conflict" };
       return { kind: "changed", accessEpoch: scope.access_epoch + 1 };
     }, signal);
   }

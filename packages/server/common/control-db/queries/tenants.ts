@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { changeStatements } from "./changes";
 
 export function createTenantQueries(control: ControlDb) {
   return {
@@ -45,23 +46,39 @@ export function createTenantQueries(control: ControlDb) {
         .where("state", "=", "pending")
         .compile(),
     ],
-    readyEffects: (tenantId: string, name: string, schemaVersion: number) => [
-      control.db
-        .updateTable("tenants")
-        .set({ state: "ready", schema_version: schemaVersion })
-        .where("user_id", "=", tenantId)
-        .where("db_name", "=", name)
-        .where("state", "in", ["pending", "ready"])
-        .compile(),
-      sql`UPDATE groups SET status = 'active'
-        WHERE owner_tenant_id = ${tenantId} AND status = 'provisioning'
-          AND EXISTS (SELECT 1 FROM tenants WHERE user_id = ${tenantId}
-            AND db_name = ${name} AND state = 'ready' AND schema_version >= ${schemaVersion})
-          AND EXISTS (SELECT 1 FROM entitlements WHERE group_id = groups.id AND active = 1)
-          AND EXISTS (SELECT 1 FROM group_members WHERE group_id = groups.id
-            AND tenant_id = ${tenantId} AND role = 'owner')`.compile(
-        control.db,
-      ),
-    ],
+    readyEffects: (
+      tenantId: string,
+      name: string,
+      schemaVersion: number,
+      now: number,
+    ) => {
+      const activated = sql<boolean>`owner_tenant_id = ${tenantId} AND status = 'provisioning'
+        AND EXISTS (SELECT 1 FROM tenants WHERE user_id = ${tenantId}
+          AND db_name = ${name} AND state = 'ready' AND schema_version >= ${schemaVersion})
+        AND EXISTS (SELECT 1 FROM entitlements WHERE group_id = groups.id AND active = 1)
+        AND EXISTS (SELECT 1 FROM group_members WHERE group_id = groups.id
+          AND tenant_id = ${tenantId} AND role = 'owner')`;
+      return [
+        control.db
+          .updateTable("tenants")
+          .set({ state: "ready", schema_version: schemaVersion })
+          .where("user_id", "=", tenantId)
+          .where("db_name", "=", name)
+          .where("state", "in", ["pending", "ready"])
+          .compile(),
+        // Before the update, the members of every group it activates learn its status changed (C120).
+        ...changeStatements({
+          kind: "group_entitlement",
+          recipients: sql`SELECT member.tenant_id AS user_id, member.group_id AS subject_id
+            FROM groups JOIN group_members AS member ON member.group_id = groups.id
+            WHERE ${activated}`,
+          when: sql<boolean>`1`,
+          now,
+        }).map((statement) => statement.compile(control.db)),
+        sql`UPDATE groups SET status = 'active' WHERE ${activated}`.compile(
+          control.db,
+        ),
+      ];
+    },
   };
 }

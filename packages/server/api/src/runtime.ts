@@ -35,6 +35,7 @@ import {
   TENANT_MIGRATION_WAIT_MS,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
+import { createChangesRoutes } from "./routes/changes";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
 import { createPushRoutes } from "./routes/push-capability";
@@ -143,6 +144,21 @@ type GroupPolicy = {
   capacityRetryAfterSeconds: number;
 };
 
+/** Better Auth on the control DB, sending its mail through control jobs. */
+function controlAuth(
+  env: r<Env>,
+  db: ControlDb,
+  jobs: r<AppJobs>,
+  logger: r<ReturnType<typeof createLogger>>,
+) {
+  return createControlAuth(
+    db,
+    { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
+    createAuthEmailJobs(db, jobs),
+    logger,
+  );
+}
+
 function createAuthenticatedApp(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -157,12 +173,7 @@ function createAuthenticatedApp(
   worker: r<WorkerSide> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
-  const auth = createControlAuth(
-    db,
-    { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
-    createAuthEmailJobs(db, jobs),
-    logger,
-  );
+  const auth = controlAuth(env, db, jobs, logger);
   const app = createApp({
     env,
     logger,
@@ -187,6 +198,7 @@ function createAuthenticatedApp(
     app.public.route("/v2/jobs", workerRoutes.stream);
   app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
   app.public.route("/v2", createMeRoutes());
+  app.public.route("/v2", createChangesRoutes(db, logger, registry));
   app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
   app.public.route("/v2/devices", createPushRoutes(env, clock, logger));
   app.public.route("/v2/chats", createChatsRoutes(db, clock, logger));

@@ -10,6 +10,7 @@ import { streamTicketsMigration } from "./migrations/0007-stream-tickets";
 import { historyRunsMigration } from "./migrations/0008-history-runs";
 import { replyableListingMigration } from "./migrations/0009-replyable-listing";
 import { canonicalChatsMigration } from "./migrations/0010-canonical-chats";
+import { changeFeedMigration } from "./migrations/0011-change-feed";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -31,6 +32,7 @@ export async function migrateControlDb(
         "0008-history-runs": historyRunsMigration,
         "0009-replyable-listing": replyableListingMigration,
         "0010-canonical-chats": canonicalChatsMigration,
+        "0011-change-feed": changeFeedMigration,
       }),
     },
   });

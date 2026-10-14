@@ -68,6 +68,12 @@ export const AUTH_TRANSACTION_RETRY = { attempts: 100, baseMs: 5, maxMs: 100 };
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
 export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+// The change feed keeps an entry thirty days (C120). Coalescing leaves at most one entry per group aspect or device, so
+// the feed stays small; a device unopened for longer gets `reset` and refreshes everything once.
+export const CHANGE_FEED_RETENTION_MS = 30 * 24 * 60 * 60_000;
+// Entries past retention the reaper deletes per sweep; later sweeps continue.
+export const CHANGE_FEED_SWEEP_BATCH_SIZE = 500;
+
 // Renew active uploads within thirty seconds while expired holders can be replaced.
 export const UPLOAD_LOCK_TTL_MS = 30000;
 

@@ -42,6 +42,7 @@
     "./control-db/queries/eligibility": "./control-db/queries/eligibility.ts",
     "./control-db/queries/memory-access": "./control-db/queries/memory-access.ts",
     "./control-db/queries/refine": "./control-db/queries/refine.ts",
+    "./control-db/queries/changes": "./control-db/queries/changes.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",
     "./tenant-db/pool": "./tenant-db/pool.ts",

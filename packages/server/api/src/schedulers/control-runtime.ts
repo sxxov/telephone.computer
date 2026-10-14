@@ -1,4 +1,5 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { sweepChanges } from "@server/common/control-db/queries/changes";
 import { createJobQueries } from "@server/common/control-db/queries/jobs";
 import {
   createKindRegistry,
@@ -15,6 +16,8 @@ import { startControlJobs, type ControlHandler } from "./control-jobs";
 import { createOutboxRepair } from "../jobs/apply-outbox";
 import {
   APPLY_OUTBOX_PRIORITY,
+  CHANGE_FEED_RETENTION_MS,
+  CHANGE_FEED_SWEEP_BATCH_SIZE,
   INVALIDATION_MARKER_LEASES,
   OUTBOX_REPAIR_BATCH_SIZE,
   OUTBOX_STRANDED_AFTER_MS,
@@ -131,6 +134,15 @@ class ControlRuntime {
         batchSize: OUTBOX_REPAIR_BATCH_SIZE,
         priority: APPLY_OUTBOX_PRIORITY,
       }),
+      sweepChanges: (now, signal) =>
+        sweepChanges(
+          this.#db,
+          {
+            before: now - CHANGE_FEED_RETENTION_MS,
+            limit: CHANGE_FEED_SWEEP_BATCH_SIZE,
+          },
+          signal,
+        ),
     });
     return {
       ticks: this.#ticks.events,

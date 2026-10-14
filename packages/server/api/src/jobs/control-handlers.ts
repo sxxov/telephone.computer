@@ -60,6 +60,7 @@ export function controlHandlers(
     options.provisioning,
     options.range.readerVersion,
     options.logger,
+    clock,
   );
   const applyOutbox = createApplyOutboxHandler(
     {
