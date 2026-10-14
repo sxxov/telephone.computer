@@ -82,8 +82,31 @@ export async function readDevicesPage(
   }
 }
 
-/** Revokes one of the account's devices, which may be this phone. */
+/** What this phone forgets once it revoked itself. */
+export type LocalIdentity = {
+  /** Its session, as signing out forgets it. */
+  readonly forgetSession: () => Promise<void>;
+  /** Its installation id, so signing in again registers a new device (P3-14). */
+  readonly forgetInstallation: () => Promise<void>;
+};
+
+/**
+ * Revokes one of the account's devices. When that was this phone, it also
+ * forgets its session and its installation id: the revoked device stays
+ * revoked, and the next sign-in registers a new one.
+ */
 export async function revokeDevice(
+  client: ApiClient,
+  device: r<Device>,
+  local: r<LocalIdentity>,
+): Promise<RevokeOutcome> {
+  const outcome = await revokeOnServer(client, device.deviceId);
+  if (device.current && outcome === "revoked")
+    await Promise.all([local.forgetSession(), local.forgetInstallation()]);
+  return outcome;
+}
+
+async function revokeOnServer(
   client: ApiClient,
   deviceId: string,
 ): Promise<RevokeOutcome> {

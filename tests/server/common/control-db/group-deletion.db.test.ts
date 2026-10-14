@@ -188,6 +188,12 @@ async function disposeAll(control: ControlDb, groupId: string) {
       expect(before[key] - after[key]).toBeLessThanOrEqual(LIMIT);
     expect(batch.groupId).toBe(groupId);
     expect(batch.disposed).toBe(Object.values(after).every((n) => n === 0));
+    const { name } = await control.db
+      .selectFrom("groups")
+      .select("name")
+      .where("id", "=", groupId)
+      .executeTakeFirstOrThrow();
+    expect(name).toBe(batch.disposed ? "(deleted)" : "Synthetic paid group");
   }
 }
 
@@ -286,7 +292,8 @@ test("the owner deletes a 50-member group for every member in one batch, and dis
       dependencies: 0,
     });
     expect(await rowsOf(control, other.groupId)).toEqual(otherRows);
-    // The content-free receipts stay: the group row, its consumed grant and its inactive entitlement.
+    // Only content-free receipts stay: the group row with its ids and times but not its typed name,
+    // its consumed grant, its inactive entitlement, and its creation receipt without the name.
     expect(
       await control.db
         .selectFrom("groups")
@@ -295,10 +302,39 @@ test("the owner deletes a 50-member group for every member in one batch, and dis
           "pilot_grants.consumed_group_id",
           "groups.id",
         )
-        .select(["deleted_at", "disposed_at"])
+        .innerJoin(
+          "group_creation_operations as operation",
+          "operation.group_id",
+          "groups.id",
+        )
+        .select([
+          "groups.name",
+          "groups.owner_tenant_id",
+          "groups.created_at",
+          "deleted_at",
+          "disposed_at",
+          "operation.operation_id",
+          "operation.name as receipt_name",
+        ])
         .where("groups.id", "=", groupId)
         .executeTakeFirstOrThrow(),
-    ).toEqual({ deleted_at: 1000, disposed_at: 5000 });
+    ).toEqual({
+      name: "(deleted)",
+      owner_tenant_id: owner!,
+      created_at: 1000,
+      deleted_at: 1000,
+      disposed_at: 5000,
+      operation_id: "create-group",
+      receipt_name: "(deleted)",
+    });
+    // The other group keeps its name.
+    expect(
+      await control.db
+        .selectFrom("group_creation_operations")
+        .select("name")
+        .where("group_id", "=", other.groupId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ name: "Synthetic paid group" });
     expect(await groups.delete(owner!, groupId, signal)).toEqual({
       kind: "existing",
     });

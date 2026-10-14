@@ -124,7 +124,8 @@ function scriptedApi(
   options: r<{
     deviceRequired: boolean;
     wrongKey?: boolean;
-    revoked?: boolean;
+    /** Installation ids the account revoked; registering one answers `device_revoked`. */
+    revoked?: readonly string[];
     /** How the group answers a change; it applies it by default. */
     group?: "conflict" | "unavailable";
   }>,
@@ -136,7 +137,12 @@ function scriptedApi(
       init.body === undefined ? undefined : JSON.parse(init.body);
     const path = new URL(url).pathname;
     sent.push({ method: init.method, path, body });
-    if (path === "/v2/devices" && options.revoked === true)
+    if (
+      path === "/v2/devices" &&
+      options.revoked?.includes(
+        (body as { installationId: string }).installationId,
+      ) === true
+    )
       return Response.json({ kind: "device_revoked" }, { status: 403 });
     if (path === "/v2/devices") {
       device = true;
@@ -195,9 +201,12 @@ test("a change registers its chats a page at a time, registering this phone once
   const change = { kind: "unassign", chatKey: chats[0]!.chatKey } as const;
   const api = scriptedApi({ deviceRequired: true });
   let reads = 0;
-  const installation = async () => {
-    reads += 1;
-    return "phone-installation";
+  const installation = {
+    read: async () => {
+      reads += 1;
+      return "phone-installation";
+    },
+    forget: async () => undefined,
   };
   // The sync hint: how many requests were sent when it ran.
   const hints: number[] = [];
@@ -255,8 +264,11 @@ test("a change registers its chats a page at a time, registering this phone once
   ).rejects.toBeInstanceOf(ApiError);
   expect(mismatched.sent.map((request) => request.path)).toEqual(["/v2/chats"]);
 
-  // A phone the account revoked stays unregistered: nothing to tell the sync.
-  const revoked = scriptedApi({ deviceRequired: true, revoked: true });
+  // An id the account revoked is forgotten once; if the next is refused too, nothing reaches the sync.
+  const revoked = scriptedApi({
+    deviceRequired: true,
+    revoked: ["phone-installation"],
+  });
   expect(
     await changeRegisteredSelection(
       revoked.client,
@@ -267,11 +279,59 @@ test("a change registers its chats a page at a time, registering this phone once
       hint,
     ),
   ).toBe("device_revoked");
+  expect(revoked.sent.map((request) => request.path)).toEqual([
+    "/v2/chats",
+    "/v2/devices",
+    "/v2/devices",
+  ]);
   expect(hints).toEqual([6]);
 });
 
+test("a phone the account revoked forgets its installation id and registers as a new device", async () => {
+  let current = "revoked-installation";
+  let forgotten = 0;
+  const installation = {
+    read: async () => current,
+    forget: async () => {
+      forgotten += 1;
+      current = "fresh-installation";
+    },
+  };
+  const api = scriptedApi({
+    deviceRequired: true,
+    revoked: ["revoked-installation"],
+  });
+  const change = { kind: "assign", chatKey: identity(1).chatKey } as const;
+  expect(
+    await changeRegisteredSelection(
+      api.client,
+      "group-1",
+      change,
+      [identity(1)],
+      installation,
+      () => undefined,
+    ),
+  ).toBe("changed");
+  expect(forgotten).toBe(1);
+  expect(
+    api.sent
+      .filter((request) => request.path === "/v2/devices")
+      .map((request) => request.body),
+  ).toEqual([
+    { installationId: "revoked-installation" },
+    { installationId: "fresh-installation" },
+  ]);
+  expect(api.sent.at(-1)).toMatchObject({
+    method: "PUT",
+    path: `/v2/groups/group-1/assignments/${identity(1).chatKey}`,
+  });
+});
+
 test("every change that passes registration tells the sync once it settles, whatever the answer", async () => {
-  const installation = async () => "phone-installation";
+  const installation = {
+    read: async () => "phone-installation",
+    forget: async () => undefined,
+  };
   const selectAll = {
     kind: "mode",
     mode: "all",

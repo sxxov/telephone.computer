@@ -32,6 +32,7 @@ const scenarios = [
   "set-error-retry",
   "readback-mismatch-retry",
   "readback-null-retry",
+  "forget-after-revocation",
 ] as const;
 
 function childProgram(scenario: (typeof scenarios)[number]): string {
@@ -48,7 +49,7 @@ const secondUUID = "987fcdeb-51a2-4abc-8def-0123456789ab";
 type Options = { keychainAccessible?: number; requireAuthentication?: boolean };
 const state = {
   available: true,
-  value: scenario === "existing" ? firstUUID : scenario === "malformed" ? "not-an-id" : scenario === "malformed-newline" ? firstUUID + "\\n" : null as string | null,
+  value: scenario === "existing" ? firstUUID : scenario === "forget-after-revocation" ? secondUUID : scenario === "malformed" ? "not-an-id" : scenario === "malformed-newline" ? firstUUID + "\\n" : null as string | null,
   availabilityCalls: 0,
   getCalls: 0,
   setCalls: 0,
@@ -57,6 +58,8 @@ const state = {
   writeKeys: [] as string[],
   readOptions: [] as Options[],
   writeOptions: [] as Options[],
+  deleteKeys: [] as string[],
+  deleteOptions: [] as Options[],
   getFailure: scenario === "get-error-retry",
   setFailure: scenario === "set-error-retry",
   readbackFailure: scenario === "readback-mismatch-retry" || scenario === "readback-null-retry",
@@ -118,6 +121,11 @@ const secureStore = {
     }
     state.value = value;
   },
+  async deleteItemAsync(key: r<string>, options: r<Options>): Promise<void> {
+    state.deleteKeys.push(key);
+    state.deleteOptions.push({ ...options });
+    state.value = null;
+  },
 };
 const crypto = {
   randomUUID(): string {
@@ -127,7 +135,7 @@ const crypto = {
 };
 mock.module(secureStoreSpecifier, () => secureStore);
 mock.module(cryptoSpecifier, () => crypto);
-const { getInstallationId } = await import(helperSpecifier);
+const { getInstallationId, forgetInstallationId } = await import(helperSpecifier);
 
 test("installation helper scenario", async () => {
   if (scenario === "existing") {
@@ -191,12 +199,22 @@ test("installation helper scenario", async () => {
     expect(state.uuidCalls).toBe(1);
     expect(state.setCalls).toBe(1);
     expect(state.getCalls).toBe(3);
+  } else if (scenario === "forget-after-revocation") {
+    // A revoked phone forgets its id; the next read creates a fresh one, so it registers as a new device.
+    expect(await getInstallationId()).toBe(secondUUID);
+    await forgetInstallationId();
+    expect(state.deleteKeys).toEqual([installationKey]);
+    expect(state.value).toBeNull();
+    expect(await getInstallationId()).toBe(firstUUID);
+    expect(await getInstallationId()).toBe(firstUUID);
+    expect(state.uuidCalls).toBe(1);
+    expect(state.setCalls).toBe(1);
   }
 
-  for (const key of state.readKeys.concat(state.writeKeys)) {
+  for (const key of state.readKeys.concat(state.writeKeys, state.deleteKeys)) {
     expect(key).toBe(installationKey);
   }
-  for (const options of state.readOptions.concat(state.writeOptions)) {
+  for (const options of state.readOptions.concat(state.writeOptions, state.deleteOptions)) {
     expect(options.keychainAccessible).toBe(73);
     expect(options.requireAuthentication ?? false).toBe(false);
   }

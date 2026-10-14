@@ -3,7 +3,7 @@ import { sql, type Kysely, type Migration } from "kysely";
 export const groupDeletionMigration: Migration = {
   async up(db: Kysely<Record<string, unknown>>): Promise<void> {
     // When the owner deleted the group (P3-14). From then on no read treats it as a group; the row
-    // stays, content-free apart from its name, so its consumed grant and access epoch stay recorded.
+    // stays, so its consumed grant and access epoch stay recorded, and disposal clears its name.
     await sql`ALTER TABLE groups ADD COLUMN deleted_at INTEGER`.execute(db);
     // When disposal removed the deleted group's last membership, assignment, invitation and cache row.
     await sql`ALTER TABLE groups ADD COLUMN disposed_at INTEGER

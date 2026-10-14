@@ -47,6 +47,12 @@ export async function deleteGroup(
   }, signal);
 }
 
+/**
+ * What a disposed group's name becomes, here and in its creation receipt:
+ * only content-free receipts outlive a group (identity-and-billing.md).
+ */
+const DISPOSED_GROUP_NAME = "(deleted)";
+
 /** One disposal batch: the group it worked on, rows removed, and whether none are left. */
 export type DisposalBatch = {
   groupId: string;
@@ -58,8 +64,10 @@ export type DisposalBatch = {
  * Removes one bounded batch of the oldest deleted group's server state: at
  * most `limit` rows from each of its suggestion dependencies, suggestion
  * cache rows, chat and Select All assignments, invitations and memberships.
- * The batch that finds none left marks the group disposed. Its consumed
- * grant, inactive entitlement and creation receipt stay, content-free.
+ * The batch that finds none left marks the group disposed and replaces its
+ * user-typed name, and the copy in its creation receipt, with
+ * `DISPOSED_GROUP_NAME`. Its ids, timestamps, consumed grant and inactive
+ * entitlement stay.
  * Readers already treat the group as gone, so the order does not matter. A
  * read that finds no group to dispose of takes no write lock.
  */
@@ -100,21 +108,24 @@ export async function disposeDeletedGroups(
           SELECT id FROM group_invitations WHERE group_id = ${id} LIMIT ${limit})`,
         sql`DELETE FROM group_members WHERE rowid IN (
           SELECT rowid FROM group_members WHERE group_id = ${id} LIMIT ${limit})`,
-        sql`UPDATE groups SET disposed_at = ${sweep.now}
+        sql`UPDATE groups SET disposed_at = ${sweep.now}, name = ${DISPOSED_GROUP_NAME}
           WHERE id = ${id} AND deleted_at IS NOT NULL AND disposed_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM suggestion_cache WHERE group_id = ${id})
             AND NOT EXISTS (${assignments("chat")})
             AND NOT EXISTS (${assignments("select_all")})
             AND NOT EXISTS (SELECT 1 FROM group_invitations WHERE group_id = ${id})
             AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ${id})`,
+        sql`UPDATE group_creation_operations SET name = ${DISPOSED_GROUP_NAME}
+          WHERE group_id = ${id} AND changes() > 0`,
       ]),
     signal,
   );
+  const stamped = results.length - 2;
   return {
     groupId: id,
     removed: results
-      .slice(0, -1)
+      .slice(0, stamped)
       .reduce((sum, result) => sum + result.rowsAffected, 0),
-    disposed: results.at(-1)!.rowsAffected > 0,
+    disposed: results[stamped]!.rowsAffected > 0,
   };
 }

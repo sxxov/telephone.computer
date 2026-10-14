@@ -9,7 +9,10 @@ import * as Crypto from "expo-crypto";
 import { useEffect, useMemo } from "react";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
-import { getInstallationId } from "../../data/installation";
+import {
+  forgetInstallationId,
+  getInstallationId,
+} from "../../data/installation";
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
@@ -161,7 +164,7 @@ export function useChangeSelection(account: ReadyAccount, groupId: string) {
       groupId,
       input.change,
       input.chats,
-      getInstallationId,
+      { read: getInstallationId, forget: forgetInstallationId },
       selectionHints.emit,
     ),
   );

@@ -137,9 +137,20 @@ test("revoking answers each kind, and a session that already ended reads as sign
     json({ kind: "unauthenticated" }, 401),
   ];
   const { client, sent } = scriptedClient(() => answers.shift()!);
+  const forgotten: string[] = [];
+  const local = {
+    forgetSession: async () => {
+      forgotten.push("session");
+    },
+    forgetInstallation: async () => {
+      forgotten.push("installation");
+    },
+  };
   const outcomes: RevokeOutcome[] = [];
   for (let index = 0; index < 4; index++)
-    outcomes.push(await revokeDevice(client, tablet.deviceId));
+    outcomes.push(await revokeDevice(client, tablet, local));
+  // Revoking another device forgets nothing on this phone.
+  expect(forgotten).toEqual([]);
   expect(outcomes).toEqual([
     "revoked",
     "existing",
@@ -159,10 +170,14 @@ test("revoking answers each kind, and a session that already ended reads as sign
   ]);
   const newer = scriptedClient(() => json({ kind: "device_moved" }));
   expect(
-    await revokeDevice(newer.client, tablet.deviceId).catch(
+    await revokeDevice(newer.client, tablet, local).catch(
       (error: unknown) => error,
     ),
   ).toBeInstanceOf(ApiError);
+  // Revoking this phone forgets its session and its installation id, so signing in again registers anew.
+  const self = scriptedClient(() => json({ kind: "revoked" }));
+  expect(await revokeDevice(self.client, phone, local)).toBe("revoked");
+  expect(forgotten.sort()).toEqual(["installation", "session"]);
 });
 
 test("revoking asks first: the action shows the question with confirm and cancel", () => {

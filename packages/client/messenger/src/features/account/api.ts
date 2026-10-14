@@ -18,6 +18,7 @@ import type { AppApi } from "../../api/app";
 import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
+import { forgetInstallationId } from "../../data/installation";
 import {
   readDevicesPage,
   revokeDevice,
@@ -154,17 +155,17 @@ export function useDevices(account: r<SignedInAccount>) {
 
 /**
  * Revokes one of the account's devices. Revoking this phone ends its session
- * on the server, so it forgets the session here as signing out does.
+ * on the server, so it forgets the session here as signing out does, and its
+ * installation id, so signing in again registers a new device (P3-14).
  */
 export function useRevokeDevice(account: r<SignedInAccount>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (device: r<Device>) => {
-      const outcome = await revokeDevice(account.api.client, device.deviceId);
-      if (device.current && outcome === "revoked")
-        await account.api.cookies.clear();
-      return outcome;
-    },
+    mutationFn: (device: r<Device>) =>
+      revokeDevice(account.api.client, device, {
+        forgetSession: () => account.api.cookies.clear(),
+        forgetInstallation: forgetInstallationId,
+      }),
     onSettled: () => refreshAccount(queryClient),
   });
 }

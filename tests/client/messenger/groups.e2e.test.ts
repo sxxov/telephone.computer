@@ -412,9 +412,12 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
   if (invited.kind !== "invited") throw new Error("Expected an invitation");
   expect(await joinGroup(member.client, invited.token)).toBe("joined");
   let installationReads = 0;
-  const installation = async () => {
-    installationReads += 1;
-    return "groups-e2e-phone";
+  const installation = {
+    read: async () => {
+      installationReads += 1;
+      return "groups-e2e-phone";
+    },
+    forget: async () => undefined,
   };
   // The sync hint: the selection the server holds when it runs.
   const hinted: Promise<Selection>[] = [];

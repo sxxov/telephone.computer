@@ -38,15 +38,21 @@ export type ChatIdentity = {
 /** Why this phone could not register chats; the account must sign in again. */
 type DeviceRefusal = "device_revoked" | "session_bound_to_other_device";
 
-/** This phone's installation id, read when the API first asks for it. */
-export type InstallationId = () => Promise<string>;
+/**
+ * This phone's installation id: read when the API first asks for it, and
+ * forgotten once the account revoked it, so the next read is a fresh one.
+ */
+export type Installation = {
+  readonly read: () => Promise<string>;
+  readonly forget: () => Promise<void>;
+};
 
-async function registerDevice(
+async function registerOnce(
   client: ApiClient,
-  installationId: InstallationId,
+  installation: r<Installation>,
 ): Promise<DeviceRefusal | null> {
   const device = await call(client, registerDeviceRoute, {
-    installationId: await installationId(),
+    installationId: await installation.read(),
   });
   switch (device.kind) {
     case "registered":
@@ -60,10 +66,25 @@ async function registerDevice(
   }
 }
 
+/**
+ * Registers this phone. An installation the account revoked stays revoked
+ * (P3-14): this phone, signed in again, forgets its id and registers once
+ * more as a new device under a fresh one.
+ */
+async function registerDevice(
+  client: ApiClient,
+  installation: r<Installation>,
+): Promise<DeviceRefusal | null> {
+  const refused = await registerOnce(client, installation);
+  if (refused !== "device_revoked") return refused;
+  await installation.forget();
+  return registerOnce(client, installation);
+}
+
 async function registerPage(
   client: ApiClient,
   page: readonly r<ChatIdentity>[],
-  installationId: InstallationId,
+  installation: r<Installation>,
 ): Promise<DeviceRefusal | null> {
   // Declared fields only: the request schema refuses anything else.
   const body = {
@@ -78,7 +99,7 @@ async function registerPage(
   };
   let result = await call(client, registerChatsRoute, body);
   if (result.kind === "device_registration_required") {
-    const refused = await registerDevice(client, installationId);
+    const refused = await registerDevice(client, installation);
     if (refused !== null) return refused;
     result = await call(client, registerChatsRoute, body);
   }
@@ -105,13 +126,13 @@ async function registerPage(
 async function registerChats(
   client: ApiClient,
   chats: readonly r<ChatIdentity>[],
-  installationId: InstallationId,
+  installation: r<Installation>,
 ): Promise<DeviceRefusal | "registered"> {
   for (let start = 0; start < chats.length; start += CHAT_REGISTRATION_MAX) {
     const refused = await registerPage(
       client,
       chats.slice(start, start + CHAT_REGISTRATION_MAX),
-      installationId,
+      installation,
     );
     if (refused !== null) return refused;
   }
@@ -130,10 +151,10 @@ export async function changeRegisteredSelection(
   groupId: string,
   change: r<SelectionChange>,
   chats: readonly r<ChatIdentity>[],
-  installationId: InstallationId,
+  installation: r<Installation>,
   settled: () => void,
 ) {
-  const outcome = await registerChats(client, chats, installationId);
+  const outcome = await registerChats(client, chats, installation);
   if (outcome !== "registered") return outcome;
   try {
     return await changeSelection(client, groupId, change);

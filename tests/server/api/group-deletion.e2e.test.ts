@@ -204,6 +204,14 @@ test("the owner deletes a 50-member group: members' feeds and reads reflect it, 
       async () => (await remaining(api.control, api.groupId)).disposed !== null,
     );
     expect((await remaining(api.control, api.groupId)).rows).toBe(0);
+    // Only content-free receipts stay: the typed name is gone, the ids and times are kept.
+    expect(
+      await api.control.db
+        .selectFrom("groups")
+        .select(["id", "name", "created_at"])
+        .where("id", "=", api.groupId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ id: api.groupId, name: "(deleted)", created_at: 1000 });
     const disposed = api.lines
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .filter((line) => line.event === "group.disposed");

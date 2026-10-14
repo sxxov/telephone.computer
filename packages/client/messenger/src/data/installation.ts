@@ -35,3 +35,13 @@ export function getInstallationId(): Promise<string> {
   });
   return installation;
 }
+
+/**
+ * Forgets this phone's installation id once the account revoked it (P3-14):
+ * the next read creates a fresh one, which registers as a new device. The
+ * revoked device stays revoked on the server and its id is never reused.
+ */
+export async function forgetInstallationId(): Promise<void> {
+  installation = undefined;
+  await SecureStore.deleteItemAsync(key, options);
+}
