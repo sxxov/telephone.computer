@@ -15,7 +15,7 @@ Every piece of state has exactly one owner. Anything held in process memory is a
 | Tenant DB (`packages/server/common/tenant-db`, libSQL on Turso, one per user) | Turso | memories, citations, supersessions, invalidations, calendar, vectors, full-text index, source identity, replyability, processing receipts, outbox | group state, caches, job state |
 | Ingest worker (`packages/server/ingest-worker`, Bun) | one Fly Machine per job, recreated by the platform before every job (C103) | the in-flight job's raw content, in memory only | any credential except its job capability and the restricted LLM provider key the machine manager injects (C118); anything after exit |
 | LLM gateway (`packages/server/common/llm`) | library inside worker and API | nothing; callers write usage to the ledger | — |
-| Notification relay (`packages/server/notification-relay`, later) | Fly app | push registrations | message content |
+| Notification relay (`packages/server/notification-relay`) | Fly app | push registrations | message content |
 
 Authority rule: a decision that must be correct after a restart, or consistent across replicas, reads the DB row that owns it inside the transaction that acts on it. Timers, `Map`s and promise chains never decide correctness.
 
@@ -355,7 +355,7 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 
 ## 11. Deployment
 
-- One Dockerfile with two targets (`api`, `ingest-worker`) on `oven/bun:<packageManager version>`, pinned by digest.
+- One Dockerfile with three targets (`api`, `ingest-worker`, `notification-relay`) on `oven/bun:<packageManager version>`, pinned by digest.
 - The Fly app `api` runs at least 2 machines with no autostop. Its `release_command` migrates the control DB.
 - Worker machines are created, recreated and destroyed only by the machine manager through the Machines API.
 - Secrets come from Fly secrets per environment. Each service validates its environment with one ArkType `Env` schema, which also generates `.env.example`.

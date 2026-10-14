@@ -98,6 +98,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
+- M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73); the Dockerfile's new `notification-relay` target and the updated install stages were not build-checked because the Docker daemon is not running.
 - M0: punted by the owner (C117, 2026-10-13). Mobile work uses the iOS Simulator first; Android feasibility comes back later.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
@@ -2264,7 +2265,7 @@ Files: `packages/server/notification-relay/**`, `packages/client/messenger/ios/N
 
 Until the Apple Developer Program exists (C112), build and test the APNs sender against a fake APNs server, and record Android physical-device evidence only. The iOS evidence step stays open and is recorded as a blocker.
 
-**Split (orchestrator, 2026-10-14):** M0 is punted (C117) and M0b waits for the Apple Developer Program (C112), but the relay service depends on neither. **M4a** is step 1 (the relay app with fake APNs and FCM servers, its unit tests and an e2e from a fake source push to a fake device token) and may land now. **M4b** is steps 2–4 and the physical-device evidence; it waits for M0/M0b. M4 is `done` only when both are.
+**Split (orchestrator, 2026-10-14):** M0 is punted (C117) and M0b waits for the Apple Developer Program (C112), but the relay service depends on neither. **M4a** is step 1 (the relay app with fake APNs and FCM servers, its unit tests and an e2e from a fake source push to a fake device token) and may land now. **M4b** is steps 2–4 and the physical-device evidence; it waits for M0/M0b. M4 is `done` only when both are. M4a landed at `cc28c91`; M4b also revokes a device's relay registrations when the API revokes the device, and needs the relay's public HTTPS endpoint and remote registration store (owner input, C73).
 
 Steps:
 

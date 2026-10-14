@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M4a done (relay service) — 2026-10-14
+
+- **Change:** `cc28c91`: `@server/notification-relay` (Hono, its own libSQL registration store): registrations created with a 10-minute Ed25519 capability the API signs (`POST /v2/devices/push-capability`; the relay holds only the public key) and rotated or revoked with a manage token stored as a digest; source web push at `POST /push/:token` (aes128gcm and aesgcm); de-duplication by ciphertext digest (claim, sent, release, stale takeover); APNs (ES256 token, `node:http2`) and FCM HTTP v1 (service-account OAuth) senders forwarding ciphertext only, or a payload-free wake-up when too large; rejected tokens revoke the registration. Target §1/§11 updated; glossary rows added.
+- **whatsmeow inventory:** only web push works with a third-party relay; mautrix keeps the P-256 private key and auth secret on the device, so the relay holds no session, decryption key or API secret (C21).
+- **Evidence:** relay tests 38/0 (fake APNs over h2c, fake FCM and OAuth, a fake source push reaching a fake device token on both platforms; no payload persisted or logged). Gate (C116) on the rebased tree: 13 covering files one by one, 137 pass, 0 failing; static checks pass. Docker build of the new target not run (daemon down).
+
 ## P3-10 done — 2026-10-14
 
 - **Change:** `ca24696`: `suggest` jobs give `generate_suggestion` the device context tools through the gateway's bounded loop (`SUGGEST_CONTEXT_CALLS` = 4 per target; window jobs offer none); the target is addressable as `target` and fetched rows are never credited to a person. Evals gained 12 device-context cases with a simulated device and a `context_used` grader; control migration 0010's canonical-chat backfill has a db test. Target §4.2/§12 updated.
