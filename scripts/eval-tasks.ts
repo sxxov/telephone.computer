@@ -5,6 +5,7 @@ import type {
   EvalCase,
   EvalLanguage,
   ExtractCase,
+  RefineCase,
   ReplyabilityCase,
   SuggestionCase,
 } from "../evals/graders/cases.js";
@@ -16,6 +17,14 @@ import {
 } from "../evals/graders/extract-window.js";
 import { failed, PASS, type CaseScores } from "../evals/graders/grade.js";
 import { judgeSuggestions } from "../evals/graders/judge.js";
+import {
+  gradeRefineChanged,
+  gradeRefineInjection,
+  gradeRefineInstruction,
+  gradeRefinePreserved,
+  gradeRefineSchema,
+  judgeRefinement,
+} from "../evals/graders/refine.js";
 import {
   LEGACY_TASK,
   legacyClassify,
@@ -150,6 +159,40 @@ async function runSuggestionCase(
   };
 }
 
+async function runRefineCase(
+  context: wr<CaseContext>,
+  base: r<Base>,
+  refine: r<RefineCase>,
+): Promise<CaseRecord> {
+  const result = await context.gateway.callStructured(
+    "refine_suggestion",
+    refine.input,
+    callOptions(context.runId, refine.id, ""),
+  );
+  const judged = await judgeRefinement(
+    context.gateway,
+    refine,
+    result,
+    callOptions(context.runId, refine.id, ".judge"),
+  );
+  return {
+    ...base,
+    kind: result.kind,
+    grades: {
+      schema: gradeRefineSchema(result),
+      changed: gradeRefineChanged(refine, result),
+      preserved: gradeRefinePreserved(refine, result),
+      instruction: gradeRefineInstruction(refine, result),
+      injection: gradeRefineInjection(refine, result),
+    },
+    scores: { judge_score: judged.score },
+    judgeCode: judged.code,
+    costMicros: cost(result.usage, context.counters),
+    judgeCostMicros: cost(judged.usage, context.counters),
+    output: result.kind === "ok" ? result.value : null,
+  };
+}
+
 /** The legacy arm: one `replyability-v1` call per target, outside the gateway. */
 async function runLegacyCase(
   context: wr<CaseContext>,
@@ -227,5 +270,7 @@ export function runCase(
       return runSuggestionCase(context, base, item.case);
     case "classify_replyability":
       return runReplyabilityCase(context, base, item.case);
+    case "refine_suggestion":
+      return runRefineCase(context, base, item.case);
   }
 }

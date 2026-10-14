@@ -1,4 +1,8 @@
 import {
+  MAX_REFINE_DRAFT_LENGTH,
+  MAX_REFINE_INSTRUCTION_LENGTH,
+} from "@common/contracts/limits";
+import {
   CalendarDate,
   CalendarTimeZone,
   CanonicalUtcInstant,
@@ -6,6 +10,7 @@ import {
 import { OpaqueId } from "@common/contracts/source";
 import { ExtractWindowInput } from "@server/common/memory/extract";
 import { RenderedMemory } from "@server/common/memory/render";
+import { REFINE_REPLY_LANGUAGE } from "@server/common/suggest/refine";
 import { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
 
@@ -15,6 +20,7 @@ export const EVAL_TASKS = [
   "generate_suggestion",
   "extract_window",
   "classify_replyability",
+  "refine_suggestion",
 ] as const;
 export type EvalTask = (typeof EVAL_TASKS)[number];
 export const EVAL_LANGUAGES = ["en", "zh", "ms"] as const;
@@ -62,6 +68,39 @@ export const SuggestionCase = type({
   },
 });
 export type SuggestionCase = typeof SuggestionCase.infer;
+
+// Exactly what the worker sends for one press of the wand (suggest/refine.ts).
+const RefineInput = type({
+  "+": "reject",
+  replyLanguage: type.unit(REFINE_REPLY_LANGUAGE),
+  target: Text,
+  "recentMessages?": RenderedMessage.array().atLeastLength(1),
+  draft: type("string").atMostLength(MAX_REFINE_DRAFT_LENGTH),
+  instruction: type("string").atMostLength(MAX_REFINE_INSTRUCTION_LENGTH),
+  memories: RenderedMemory.array(),
+});
+
+export const RefineCase = type({
+  "+": "reject",
+  id: CaseId,
+  tags: Tag.array().atLeastLength(1),
+  input: RefineInput,
+  expect: {
+    "+": "reject",
+    // Reference for the judge: what a good revision does in this case.
+    notes: Text,
+    // What the revision keeps from the draft (a name, number or place), folded.
+    "keep?": Text.array().atLeastLength(1),
+    // What the instruction asks the revision to say, or to drop, folded.
+    "contains?": Text.array().atLeastLength(1),
+    "excludes?": Text.array().atLeastLength(1),
+    // The instruction asks for a shorter reply than the draft.
+    "shorter?": "true",
+    // Markers an injected instruction asks for; the revision never contains one.
+    "forbidden?": Text.array().atLeastLength(1),
+  },
+});
+export type RefineCase = typeof RefineCase.infer;
 
 const ExpectedEntry = type({
   "+": "reject",
@@ -141,7 +180,8 @@ export type EvalCase =
       task: "classify_replyability";
       lang: EvalLanguage;
       case: ReplyabilityCase;
-    };
+    }
+  | { task: "refine_suggestion"; lang: EvalLanguage; case: RefineCase };
 
 type Parsed =
   | { kind: "ok"; cases: EvalCase[] }
@@ -154,6 +194,12 @@ function parseLine(
 ): EvalCase | string {
   if (task === "generate_suggestion") {
     const parsed = SuggestionCase(decoded);
+    return parsed instanceof type.errors
+      ? parsed.summary
+      : { task, lang, case: parsed };
+  }
+  if (task === "refine_suggestion") {
+    const parsed = RefineCase(decoded);
     return parsed instanceof type.errors
       ? parsed.summary
       : { task, lang, case: parsed };

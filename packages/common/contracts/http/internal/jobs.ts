@@ -93,6 +93,18 @@ export const ClaimJobResult = type({
     targetKey: HexSha256,
     sourceMessageId: OpaqueId,
   },
+  /**
+   * A `refine` job's target and draft revision (P3-07): the requesting device
+   * streams the target as a `suggest` job's device does, then one `draft`
+   * frame for this revision.
+   */
+  "refine?": {
+    "+": "reject",
+    chatKey: ChatKey,
+    targetKey: HexSha256,
+    sourceMessageId: OpaqueId,
+    draftRevision: Count,
+  },
   /** A fencing job's write fence for its chat, bumped by this claim; its commit carries it back. */
   "fenceGeneration?": Positive,
 })
@@ -131,20 +143,6 @@ export const CheckpointJob = type({
  */
 export const YieldJob = type(Lease);
 
-export const CompleteJob = type({
-  ...Lease,
-  resultSummary: {
-    "+": "reject",
-    "processedCount?": Count,
-    "committedCount?": Count,
-    "invalidatedCount?": Count,
-    /** A history job's extraction counts over the windows of this lease (P2-05). */
-    "mediaSkipped?": Count,
-    "textTruncated?": Count,
-    "rejected?": RejectedMemories,
-  },
-});
-
 /**
  * Why a worker job failed. `llm_unavailable`: the model provider timed out,
  * rate limited or failed; `invalid_output`: extraction returned no usable
@@ -177,6 +175,31 @@ export const TaskUsage = type({
   costMicros: Count,
   reservedCostMicros: Count,
 });
+
+/**
+ * Ends a job that has nothing to commit with a content-free summary. A job
+ * whose model calls produced no commit (a `refine`) sends the attempt's usage
+ * (one total per task), recorded in the batch that completes it.
+ */
+export const CompleteJob = type({
+  ...Lease,
+  resultSummary: {
+    "+": "reject",
+    "processedCount?": Count,
+    "committedCount?": Count,
+    "invalidatedCount?": Count,
+    /** A history job's extraction counts over the windows of this lease (P2-05). */
+    "mediaSkipped?": Count,
+    "textTruncated?": Count,
+    "rejected?": RejectedMemories,
+  },
+  "usage?": TaskUsage.array().atMostLength(MAX_COMMIT_USAGE_TASKS),
+}).narrow(
+  (body) =>
+    body.usage === undefined ||
+    new Set(body.usage.map((entry) => entry.task)).size === body.usage.length,
+);
+export type CompleteJob = typeof CompleteJob.infer;
 
 /** A failure carries the attempt's usage so far (one total per task), recorded in the batch that fails the job. */
 export const FailJob = type({

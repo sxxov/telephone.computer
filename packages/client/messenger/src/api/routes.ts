@@ -9,6 +9,10 @@ import {
   SignUpEmail,
 } from "@common/contracts/http/auth";
 import { Me } from "@common/contracts/http/me";
+import {
+  RefineSuggestion,
+  RefineSuggestionResult,
+} from "@common/contracts/http/refine";
 import type { ApiRoute } from "./client";
 import type { Type } from "arktype";
 
@@ -46,4 +50,14 @@ export const routes = {
     AuthResult,
   ),
   signOut: route("POST", "/api/auth/sign-out", SignOut, AuthResult),
+  /**
+   * The magic wand's `refine` job (P3-07): content-free; the draft and the
+   * instruction go only to the job's worker, in its `draft` frame.
+   */
+  refine: route(
+    "POST",
+    "/v2/suggestions/refine",
+    RefineSuggestion,
+    RefineSuggestionResult,
+  ),
 };

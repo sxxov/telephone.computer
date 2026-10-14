@@ -221,6 +221,25 @@ export const SuggestPayload = type({
 });
 export type SuggestPayload = typeof SuggestPayload.infer;
 
+/**
+ * A refine job's payload (P3-07): the group whose context it reads for one
+ * target, and its actor: the requesting user (`tenantId`), whose chat
+ * (`chatKey`) the requesting device streams the target from and as whom the
+ * group search authorizes. `draftRevision` binds the device's `draft` frame
+ * and the `refined` answer to the draft the wand was pressed on. The draft
+ * and the instruction are never in it.
+ */
+export const RefinePayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+  groupId: JobToken,
+  targetKey: ChatKey,
+  sourceMessageId: OpaqueId,
+  draftRevision: Count,
+  requestingDeviceId: JobToken,
+});
+
 const Payloads = {
   send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
@@ -232,15 +251,7 @@ const Payloads = {
   history: HistoryPayload,
   source_change: SourceChangePayload,
   suggest: SuggestPayload,
-  refine: type({
-    "+": "reject",
-    tenantId: JobToken,
-    chatKey: ChatKey,
-    groupId: JobToken,
-    targetKey: ChatKey,
-    draftRevision: Count,
-    requestingDeviceId: JobToken,
-  }),
+  refine: RefinePayload,
 };
 
 export type JobKindSpec<K extends JobKind = JobKind> = {

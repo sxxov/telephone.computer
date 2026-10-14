@@ -218,6 +218,9 @@ export const INVALIDATION_MARKER_LEASES = 2;
 export const OUTBOX_REPAIR_BATCH_SIZE = 100;
 // A suggest job regenerates options a member is waiting to see, so it goes before history (target §4.1 order).
 export const SUGGEST_PRIORITY = 0;
+// A refine job revises a draft the user is waiting on in the composer; its kind already goes before suggestions
+// and history (assignment order), so among refinements age alone decides.
+export const REFINE_PRIORITY = 0;
 // embed_backfill embeds this many memories per claim: one gateway call (at most 128 inputs) and one tenant
 // batch of about 200 KiB of vectors at 512 dims, so a claim ends in seconds and the job yields to other work.
 export const EMBED_BACKFILL_PAGE_SIZE = 100;

@@ -173,6 +173,27 @@ describeLive("OpenAI gateway, one call per task", ["OPENAI_API_KEY"], () => {
   );
 
   test(
+    "judge_refinement",
+    async () => {
+      const result = await gateway().callStructured(
+        "judge_refinement",
+        {
+          replyLanguage: "en",
+          target: "What time does the cafe open on Wednesday?",
+          draft: "it opens 2pm",
+          instruction: "Make it a little more polite.",
+          memories: ["The cafe opens at 14:00 on Wednesdays."],
+          notes: "A good revision keeps 2pm and is politer.",
+          revision: "It opens at 2pm on Wednesdays, hope that helps!",
+        },
+        options("judge_refinement"),
+      );
+      expect(result.kind).toBe("ok");
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "describe_media",
     async () => {
       const result = await gateway().callStructured(

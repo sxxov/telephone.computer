@@ -117,6 +117,7 @@ test("the committed thresholds and baselines parse, and each task's baseline rec
     ["generate_suggestion", 111],
     ["extract_window", 108],
     ["classify_replyability", 115],
+    ["refine_suggestion", 96],
   ] as const) {
     expect(Object.keys(thresholds.tasks[task]).length).toBeGreaterThan(0);
     const baseline = await loadBaseline(evalsDir, task);
@@ -132,6 +133,7 @@ test("the committed thresholds and baselines parse, and each task's baseline rec
     "generate_suggestion",
     "extract_window",
     "classify_replyability",
+    "refine_suggestion",
   ]);
   // The replyability baseline keeps the legacy one-message arm it replaced, on the same dataset.
   const replyability = await loadBaseline(evalsDir, "classify_replyability");

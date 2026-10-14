@@ -11,6 +11,7 @@ import {
   RedeemStreamTicketResult,
   type FailJob,
   type HistoryProgress,
+  type TaskUsage,
 } from "@common/contracts/http/internal/jobs";
 import {
   MemoryContextResult,
@@ -113,12 +114,8 @@ function caller(
   };
 }
 
-/**
- * The worker's only network client: job calls on the API's private listener,
- * authenticated by the job capability. Calls carry ids, counts, codes and
- * vectors only, never message content.
- */
-export function createApiClient(options: r<Options>) {
+/** This job's calls on the API's private listener, each under the call deadline. */
+function jobCaller(options: r<Options>) {
   const request = withFetchDeadline((input: Request) => fetch(input), {
     timeoutMs: options.policy.timeoutMs,
     code: "api_timeout",
@@ -130,9 +127,18 @@ export function createApiClient(options: r<Options>) {
     `internal/v2/jobs/${encodeURIComponent(options.jobId)}/`,
     options.baseUrl.endsWith("/") ? options.baseUrl : `${options.baseUrl}/`,
   );
-  const call = caller(options, (path, body, signal) =>
+  return caller(options, (path, body, signal) =>
     post(request, new URL(path, base), options.capability, body, signal),
   );
+}
+
+/**
+ * The worker's only network client: job calls on the API's private listener,
+ * authenticated by the job capability. Calls carry ids, counts, codes and
+ * vectors only, never message content.
+ */
+export function createApiClient(options: r<Options>) {
+  const call = jobCaller(options);
   return {
     claim: (signal: AbortSignal) => call("claim", {}, ClaimJobResult, signal),
     heartbeat: (leaseGeneration: number, signal: AbortSignal) =>
@@ -153,12 +159,23 @@ export function createApiClient(options: r<Options>) {
     /** Requeues a history job from its checkpoint. */
     yield: (leaseGeneration: number, signal: AbortSignal) =>
       call("yield", { leaseGeneration }, LeaseResult, signal),
+    /** Ends a job with nothing to commit; a refine sends the attempt's usage, recorded in the same batch. */
     complete: (
       leaseGeneration: number,
       resultSummary: r<Summary>,
       signal: AbortSignal,
+      usage: readonly r<typeof TaskUsage.infer>[] = [],
     ) =>
-      call("complete", { leaseGeneration, resultSummary }, LeaseResult, signal),
+      call(
+        "complete",
+        {
+          leaseGeneration,
+          resultSummary,
+          ...(usage.length === 0 ? {} : { usage }),
+        },
+        LeaseResult,
+        signal,
+      ),
     /** One window's results; a retry after a lost answer is safe, the receipt makes it a replay. */
     commit: (body: r<CommitJob>, signal: AbortSignal) =>
       call("commit", body, CommitJobResult, signal),

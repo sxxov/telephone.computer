@@ -14,6 +14,7 @@ import {
   OpaqueId,
   SourceMessageRef,
 } from "../source";
+import { DraftFrame, RefinedFrame } from "./refine";
 
 /**
  * The window digest is SHA-256 over this domain, a NUL byte and the canonical
@@ -157,13 +158,8 @@ export const DeviceFrame = WindowBegin.or({
     callId: CallId,
     result: LocalOwnerContextResult,
   })
-  .or({
-    "+": "reject",
-    kind: "'draft'",
-    draftRevision: Count,
-    text: MessageText,
-    instruction: MessageText,
-  });
+  // A refine job's draft and instruction (P3-07); window and history jobs never take one.
+  .or(DraftFrame);
 export type DeviceFrame = typeof DeviceFrame.infer;
 
 /**
@@ -212,11 +208,7 @@ export const WorkerFrame = type({ "+": "reject", kind: "'ready'" })
     kind: "'done'",
     summary: { "+": "reject", processedCount: Count },
   })
-  .or({
-    "+": "reject",
-    kind: "'refined'",
-    draftRevision: Count,
-    text: MessageText,
-  })
+  // A refine job's revised draft, to the requesting device only (P3-07).
+  .or(RefinedFrame)
   .or({ "+": "reject", kind: "'error'", code: WorkerErrorCode });
 export type WorkerFrame = typeof WorkerFrame.infer;

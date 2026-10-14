@@ -41,6 +41,7 @@
     "./control-db/queries/tenant-outbox": "./control-db/queries/tenant-outbox.ts",
     "./control-db/queries/eligibility": "./control-db/queries/eligibility.ts",
     "./control-db/queries/memory-access": "./control-db/queries/memory-access.ts",
+    "./control-db/queries/refine": "./control-db/queries/refine.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",
     "./tenant-db/pool": "./tenant-db/pool.ts",
@@ -87,7 +88,8 @@
     "./suggest/target-key": "./suggest/target-key.ts",
     "./suggest/replyability": "./suggest/replyability.ts",
     "./suggest/context": "./suggest/context.ts",
-    "./suggest/generate": "./suggest/generate.ts"
+    "./suggest/generate": "./suggest/generate.ts",
+    "./suggest/refine": "./suggest/refine.ts"
   },
   "dependencies": {
     "@common/contracts": "workspace:*",

@@ -46,6 +46,10 @@ function outputFor(schemaName: string, userContent: string): unknown {
     // The legacy one-message classifier the replyability eval compares against.
     case "replyability_v1":
       return { replyable: false };
+    case "refined_draft_v1":
+      return { text: "Dry run revision." };
+    case "refinement_score_v1":
+      return { score: 5 };
     case "suggestion_scores_v1":
       return {
         scores: Array.from({ length: judgedOptions(userContent) }, () => 5),

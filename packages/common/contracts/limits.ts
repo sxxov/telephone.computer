@@ -69,6 +69,10 @@ export const MAX_COMMIT_SUGGESTIONS = 100;
 export const MAX_SUGGESTION_DEPENDENCIES = 100;
 // One option is at most the legacy per-reply cap; longer text is malformed, not a reply.
 export const MAX_SUGGESTION_OPTION_LENGTH = 4_000;
+// The magic wand revises one reply (P3-07), so a draft and its revision are each at most one option's length (4,000).
+export const MAX_REFINE_DRAFT_LENGTH = 4_000;
+// A wand instruction is what a person types in a line or two ("warmer, and say I'll be late").
+export const MAX_REFINE_INSTRUCTION_LENGTH = 500;
 // One usage entry per LLM task a job calls (target §6.1 lists eight).
 export const MAX_COMMIT_USAGE_TASKS = 16;
 // One memory vector is at most text-embedding-3-small's full 1,536 floats (8 KiB as base64), so 128 add at

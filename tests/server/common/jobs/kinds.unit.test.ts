@@ -74,6 +74,7 @@ const payloads = {
     chatKey: digest,
     groupId: "group-1",
     targetKey: digest,
+    sourceMessageId: "message-1",
     draftRevision: 0,
     requestingDeviceId: "device-1",
   },

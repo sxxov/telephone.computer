@@ -1,0 +1,59 @@
+{
+  "DraftFrame": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draftRevision": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "instruction": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "kind": {
+        "const": "draft"
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "draftRevision",
+      "instruction",
+      "kind",
+      "text"
+    ],
+    "additionalProperties": false,
+    "x-unjsonifiable": [
+      "predicate"
+    ]
+  },
+  "RefinedFrame": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draftRevision": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "kind": {
+        "const": "refined"
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4000,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "draftRevision",
+      "kind",
+      "text"
+    ],
+    "additionalProperties": false
+  }
+}

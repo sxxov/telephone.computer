@@ -43,7 +43,7 @@ export function createInternalJobRoutes(
   routes.post("/:jobId/heartbeat", heartbeatHandler(deps));
   routes.post("/:jobId/checkpoint", checkpointHandler(deps, control));
   routes.post("/:jobId/commit", commitHandler(deps, control));
-  routes.post("/:jobId/complete", completeHandler(deps));
+  routes.post("/:jobId/complete", completeHandler(deps, control));
   routes.post("/:jobId/fail", failHandler(deps, control));
   routes.post("/:jobId/yield", yieldHandler(deps));
   routes.post("/:jobId/redeem-stream-ticket", redeemStreamTicketHandler(deps));

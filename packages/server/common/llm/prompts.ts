@@ -8,6 +8,7 @@ const PROMPT_IDS = [
   "refine_suggestion",
   "describe_media",
   "judge_suggestions",
+  "judge_refinement",
 ] as const;
 
 export type PromptId = (typeof PROMPT_IDS)[number];

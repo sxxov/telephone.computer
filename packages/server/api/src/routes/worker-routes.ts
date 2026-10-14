@@ -24,6 +24,7 @@ import {
   LIVE_WINDOW_PRIORITY,
   MEMORY_CONTEXT_K,
   OWNER_SEARCH_POLICY,
+  REFINE_PRIORITY,
   SOURCE_CHANGE_PRIORITY,
   SOURCE_DELETE_PRIORITY,
   SUGGEST_PRIORITY,
@@ -33,6 +34,7 @@ import type { MachinePool } from "../schedulers/machine-actions";
 import { createHistoryRoutes } from "./history";
 import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
+import { createRefineRoutes } from "./refine";
 import { createSourceChangeRoutes } from "./source-changes";
 import { createStreamTicketRoutes } from "./stream-ticket";
 import { createSuggestionRoutes } from "./suggestions";
@@ -153,10 +155,33 @@ function schemaWait(jobs: r<WorkerJobs>, targetVersion: number): SchemaWait {
 }
 
 /**
+ * The suggestion read (`suggestions`) and the magic wand (`refine`): both
+ * enqueue jobs a member is waiting on, which go before history.
+ */
+function suggestionRoutes(
+  db: ControlDb,
+  logger: r<ReturnType<typeof createLogger>>,
+  jobs: r<WorkerJobs>,
+  capacityRetryAfterSeconds: number,
+) {
+  return {
+    suggestions: createSuggestionRoutes(db, jobs, logger, {
+      ...suggestionRevision(),
+      priority: SUGGEST_PRIORITY,
+      capacityRetryAfterSeconds,
+    }),
+    refine: createRefineRoutes(db, jobs, logger, {
+      priority: REFINE_PRIORITY,
+      capacityRetryAfterSeconds,
+    }),
+  };
+}
+
+/**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
  * `windows`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`),
- * `suggestions` (`/v2/groups`) and `tickets` (`/v2/jobs`) are session routes; `private` holds the
+ * `suggestions` (`/v2/groups`), `refine` (`/v2/suggestions`) and `tickets` (`/v2/jobs`) are session routes; `private` holds the
  * capability-authenticated worker calls (`/internal/v2/jobs`). They exist
  * only with a machine pool.
  */
@@ -209,11 +234,7 @@ export function createWorkerRoutes(
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
     sourceChanges: sourceChangeRoutes(db, clock, logger, jobs, worker),
-    suggestions: createSuggestionRoutes(db, jobs, logger, {
-      ...suggestionRevision(),
-      priority: SUGGEST_PRIORITY,
-      capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
-    }),
+    ...suggestionRoutes(db, logger, jobs, worker.capacityRetryAfterSeconds),
     tickets: createStreamTicketRoutes(tickets, clock, logger, {
       ttlMs: policy.streamTicketTtlMs,
       purgeLimit: policy.streamTicketPurgeBatch,

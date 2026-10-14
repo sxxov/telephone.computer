@@ -8,6 +8,7 @@ import type {
   DeviceFrame,
   WorkerFrame,
 } from "@common/contracts/ws/job-stream";
+import type { DraftFrame } from "@common/contracts/ws/refine";
 import type { createLogger } from "@server/common/platform/logger";
 import type { AttachmentPolicy } from "./attachments";
 import { createContextCalls } from "./context-calls";
@@ -25,6 +26,13 @@ export type Admitted =
   | { kind: "admitted"; window: AdmittedWindow }
   | Rejection
   | { kind: "unavailable" };
+/** A refine job's draft for the revision it was asked for, or why the job cannot take it. */
+export type Drafted = { kind: "draft"; draft: r<DraftFrame> } | Rejection;
+type ExpectedDraft = {
+  draftRevision: number;
+  result: ReturnType<typeof Promise.withResolvers<Drafted>>;
+  settled: boolean;
+};
 type Expected = {
   admission: ReturnType<typeof createWindowAdmission>;
   result: ReturnType<typeof Promise.withResolvers<Admitted>>;
@@ -50,6 +58,8 @@ class JobSession {
   readonly #logger: r<ReturnType<typeof createLogger>>;
   readonly #attachments: r<AttachmentPolicy> | undefined;
   #expected: Expected | undefined;
+  /** A refine job's one draft (P3-07); other jobs never take one. */
+  #draft: ExpectedDraft | undefined;
   /** A bad frame that arrived when no window was expected; the next expectation fails with it. */
   #stray: Rejection | undefined;
 
@@ -92,6 +102,37 @@ class JobSession {
     return result.promise;
   }
 
+  /**
+   * Starts waiting for a refine job's one `draft` frame, which may come
+   * before, between or after its window's frames. A draft for another
+   * revision than `draftRevision` is rejected.
+   */
+  expectDraft(draftRevision: number): Promise<Drafted> {
+    const result = Promise.withResolvers<Drafted>();
+    this.#draft = { draftRevision, result, settled: false };
+    return result.promise;
+  }
+
+  #takeDraft(frame: r<DraftFrame>): void {
+    const draft = this.#draft;
+    // Drafts belong to refine jobs; window and history jobs never take one.
+    if (draft === undefined) {
+      this.#settle(invalidFrame);
+      return;
+    }
+    if (draft.settled) {
+      // The job revises one draft; the device asks for a new job for another.
+      this.#logger.warn("worker.draft_ignored", {});
+      return;
+    }
+    draft.settled = true;
+    draft.result.resolve(
+      frame.draftRevision === draft.draftRevision
+        ? { kind: "draft", draft: frame }
+        : invalidFrame,
+    );
+  }
+
   #settle(result: r<Admitted>): void {
     const expected = this.#expected;
     if (expected === undefined) {
@@ -119,7 +160,11 @@ class JobSession {
       return;
     }
     const expected = this.#expected;
-    if (expected === undefined && decoded.frame.kind !== "context_result") {
+    if (
+      expected === undefined &&
+      decoded.frame.kind !== "context_result" &&
+      decoded.frame.kind !== "draft"
+    ) {
       this.#settle(invalidFrame);
       return;
     }
@@ -137,8 +182,7 @@ class JobSession {
           this.#logger.warn("worker.context_result_unmatched", {});
         return;
       case "draft":
-        // Drafts belong to refine jobs (P3-07); window and history jobs never take one.
-        this.#settle(invalidFrame);
+        this.#takeDraft(frame);
         return;
       case "window_begin": {
         const result = expected!.admission.begin(frame);
@@ -193,10 +237,11 @@ class JobSession {
     this.#settle(result);
   }
 
-  /** Drops every buffered event and ends waiting context calls. */
+  /** Drops every buffered event and the draft, and ends waiting context calls. */
   clear(): void {
     this.context.close();
     this.#expected?.admission.clear();
+    this.#draft = undefined;
   }
 }
 

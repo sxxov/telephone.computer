@@ -5336,14 +5336,14 @@
           },
           "instruction": {
             "type": "string",
-            "maxLength": 32000
+            "maxLength": 500
           },
           "kind": {
             "const": "draft"
           },
           "text": {
             "type": "string",
-            "maxLength": 32000
+            "maxLength": 4000
           }
         },
         "required": [
@@ -5352,7 +5352,10 @@
           "kind",
           "text"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
       },
       {
         "type": "object",
@@ -7652,7 +7655,8 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 32000
+            "maxLength": 4000,
+            "minLength": 1
           }
         },
         "required": [

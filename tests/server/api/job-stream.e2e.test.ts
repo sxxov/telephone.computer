@@ -94,6 +94,7 @@ async function requestedJob(
               chatKey: chatKeyOf(SYNTHETIC_CHAT),
               groupId: "device-group-owner",
               targetKey,
+              sourceMessageId: "message-1",
               draftRevision: 1,
               requestingDeviceId: deviceId,
             },

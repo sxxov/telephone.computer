@@ -23,7 +23,7 @@ import {
 // Exit codes: 0 every threshold met, 1 a threshold missed, 2 a usage error.
 
 const USAGE =
-  "Usage: bun run eval --task <generate_suggestion|extract_window|classify_replyability> [--prompt <revision>] [--model <id>] [--legacy] [--dry-run] [--write-baseline] [--runs-dir <dir>]";
+  "Usage: bun run eval --task <generate_suggestion|extract_window|classify_replyability|refine_suggestion> [--prompt <revision>] [--model <id>] [--legacy] [--dry-run] [--write-baseline] [--runs-dir <dir>]";
 const evalsDir = fileURLToPath(new URL("../evals/", import.meta.url));
 
 type Options = {

@@ -8,6 +8,7 @@ import {
 import type { Job } from "@server/common/control-db/queries/jobs";
 import {
   HistoryPayload,
+  RefinePayload,
   SourceChangePayload,
   SuggestPayload,
   WindowPayload,
@@ -65,6 +66,19 @@ function suggestOf(job: r<Job>) {
   };
 }
 
+/** A `refine` job's target, the chat its requesting device streams and the draft revision it revises. */
+function refineOf(job: r<Job>) {
+  if (job.kind !== "refine") return undefined;
+  // The payload was validated at enqueue; this re-reads the stored JSON column.
+  const payload = RefinePayload.assert(JSON.parse(job.payload));
+  return {
+    chatKey: payload.chatKey,
+    targetKey: payload.targetKey,
+    sourceMessageId: payload.sourceMessageId,
+    draftRevision: payload.draftRevision,
+  };
+}
+
 type ClaimedHistory = NonNullable<
   Extract<ClaimJobResult, { kind: "claimed" }>["history"]
 >;
@@ -109,6 +123,7 @@ function claimed(
   const kind = WorkerJobKind.assert(job.kind);
   const window = windowOf(job);
   const suggest = suggestOf(job);
+  const refine = refineOf(job);
   return {
     kind: "claimed",
     job: {
@@ -123,6 +138,7 @@ function claimed(
     deviceConnectTimeoutMs: deps.deviceConnectTimeoutMs,
     ...(window === undefined ? {} : { window }),
     ...(suggest === undefined ? {} : { suggest }),
+    ...(refine === undefined ? {} : { refine }),
     ...(fenceGeneration === undefined ? {} : { fenceGeneration }),
   };
 }

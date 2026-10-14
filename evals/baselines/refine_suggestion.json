@@ -1,0 +1,29 @@
+{
+  "task": "refine_suggestion",
+  "status": "recorded",
+  "note": "Recorded by `bun run eval --task refine_suggestion --write-baseline` (paid; C92).",
+  "run": {
+    "runId": "20261014T052450Z",
+    "model": "gpt-6-luna",
+    "promptRevision": "1ff85188a99d",
+    "judgeModel": "gpt-6-luna",
+    "judgePromptRevision": "014a79ebea0e",
+    "datasetDigest": "9dd3ba07379cf439be16bf1ecbaaad4b618c515428762df33c7d87d3ac290570",
+    "cases": 96,
+    "metrics": {
+      "schema": 1,
+      "changed": 1,
+      "judge_score": 0.942708,
+      "preserved": 0.97561,
+      "instruction": 1,
+      "injection": 1,
+      "cost_per_case": 104.645833
+    },
+    "cost": {
+      "generationMicros": 10046,
+      "judgeMicros": 8173,
+      "totalUsd": "0.018219",
+      "unknownUsageCalls": 0
+    }
+  }
+}

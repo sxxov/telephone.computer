@@ -195,6 +195,7 @@ function createAuthenticatedApp(
     app.public.route("/v2/chats", workerRoutes.history);
     app.public.route("/v2/history-runs", workerRoutes.historyRuns);
     app.public.route("/v2/groups", workerRoutes.suggestions);
+    app.public.route("/v2/suggestions", workerRoutes.refine);
     app.public.route("/v2/jobs", workerRoutes.tickets);
     app.private.route("/internal/v2/jobs", workerRoutes.private);
   }

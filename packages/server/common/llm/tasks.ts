@@ -7,6 +7,11 @@ import {
 } from "./extract-window";
 import type { PromptId } from "./prompts";
 import {
+  parseRefinementScore,
+  REFINEMENT_SCORE_SCHEMA,
+  type RefinementScore,
+} from "./refinement";
+import {
   parseReplyability,
   REPLYABILITY_SCHEMA,
   type ReplyabilityOutput,
@@ -55,9 +60,11 @@ export interface TaskInputs {
     observedReplies: readonly string[];
     memories: readonly string[];
   };
+  // One composer draft, the user's instruction and the target's context (suggest/refine.ts, P3-07).
   refine_suggestion: {
     replyLanguage: string;
     target: string;
+    recentMessages?: readonly string[];
     draft: string;
     instruction: string;
     memories: readonly string[];
@@ -68,6 +75,11 @@ export interface TaskInputs {
     notes: string;
     options: readonly string[];
   };
+  // The eval judge (evals/graders) scores a refinement against reference notes.
+  judge_refinement: TaskInputs["refine_suggestion"] & {
+    notes: string;
+    revision: string;
+  };
 }
 
 export interface TaskOutputs {
@@ -77,6 +89,7 @@ export interface TaskOutputs {
   refine_suggestion: { text: string };
   describe_media: { text: string };
   judge_suggestions: SuggestionScores;
+  judge_refinement: RefinementScore;
 }
 
 export type StructuredTask<K extends StructuredTaskId> = {
@@ -162,8 +175,11 @@ export const STRUCTURED_TASKS: {
     maxOutputTokens: 1_024,
     // Same interactive deadline as a suggestion.
     timeoutMs: 20_000,
-    // Same context bound as a suggestion, plus the draft and instruction.
-    maxRequestBytes: 16 * 1024,
+    // The worker bounds the target, the messages before it and the memories as for a suggestion; the draft frame
+    // bounds the draft (4,000 characters) and the instruction (500), at most 7 bytes a character after both JSON
+    // escapings. A request with every part at its bound measures about 47 KiB (tests/server/ingest-worker/refine),
+    // so the gateway never refuses one.
+    maxRequestBytes: 64 * 1024,
     schemaName: "refined_draft_v1",
     schema: TEXT_SCHEMA,
     parse: parseText,
@@ -193,6 +209,19 @@ export const STRUCTURED_TASKS: {
     schemaName: "suggestion_scores_v1",
     schema: SUGGESTION_SCORES_SCHEMA,
     parse: parseSuggestionScores,
+  },
+  judge_refinement: {
+    model: REASONING_MODEL,
+    effort: "low",
+    // One integer score plus low-effort reasoning.
+    maxOutputTokens: 1_024,
+    // Evals run offline, so the judge waits longer than an interactive call.
+    timeoutMs: 60_000,
+    // A refinement request (64 KiB) plus the revision at the 4,000-character cap and the case's notes.
+    maxRequestBytes: 96 * 1024,
+    schemaName: "refinement_score_v1",
+    schema: REFINEMENT_SCORE_SCHEMA,
+    parse: parseRefinementScore,
   },
 };
 

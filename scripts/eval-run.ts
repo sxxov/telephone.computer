@@ -23,6 +23,13 @@ import {
 // Four calls in flight keep a 90-case run to minutes and well inside the gateway's
 // per-tenant cost bucket.
 const EVAL_CONCURRENCY = 4;
+// The tasks an LLM judge scores, and the judge task that scores each.
+const JUDGES: Partial<
+  Record<EvalTask, "judge_suggestions" | "judge_refinement">
+> = {
+  generate_suggestion: "judge_suggestions",
+  refine_suggestion: "judge_refinement",
+};
 
 export type EvalReport = {
   task: EvalTask;
@@ -161,7 +168,9 @@ export async function runEval(
   };
   const records = await runCases(context, dataset.cases);
   const prompts = loadPrompts();
-  const judgePrompt = prompts.get("judge_suggestions");
+  const judgeTask = JUDGES[options.task];
+  const judgePrompt =
+    judgeTask === undefined ? undefined : prompts.get(judgeTask);
   const generationMicros = sum(records, "costMicros");
   const judgeMicros = sum(records, "judgeCostMicros");
   return {
@@ -174,9 +183,9 @@ export async function runEval(
       ? LEGACY_PROMPT_REVISION
       : (prompts.get(options.task)?.revision ?? ""),
     judge:
-      options.task === "generate_suggestion" && judgePrompt !== undefined
+      judgeTask !== undefined && judgePrompt !== undefined
         ? {
-            model: STRUCTURED_TASKS.judge_suggestions.model,
+            model: STRUCTURED_TASKS[judgeTask].model,
             promptRevision: judgePrompt.revision,
           }
         : null,

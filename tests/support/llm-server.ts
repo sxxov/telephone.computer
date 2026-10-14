@@ -36,6 +36,10 @@ export type ReplyabilityAnswer = (
 export type SuggestionAnswer = (
   input: r<TaskInputs["generate_suggestion"]>,
 ) => unknown;
+/** What the fake answers one refine_suggestion call with: the model's `{ text }` object. */
+export type RefineAnswer = (
+  input: r<TaskInputs["refine_suggestion"]>,
+) => unknown;
 /** The text a transcription or image call returns for the media's bytes. */
 type MediaAnswer = (bytes: r<Uint8Array>) => string;
 type Recorded =
@@ -52,11 +56,13 @@ type Recorded =
       task: "generate_suggestion";
       input: TaskInputs["generate_suggestion"];
     }
+  | { task: "refine_suggestion"; input: TaskInputs["refine_suggestion"] }
   | { task: "transcribe" | "describe_media"; bytes: number };
 type State = {
   answer: ExtractAnswer;
   replyability: ReplyabilityAnswer;
   suggestion: SuggestionAnswer;
+  refine: RefineAnswer;
   transcribe: MediaAnswer;
   describe: MediaAnswer;
 };
@@ -112,9 +118,15 @@ async function transcription(request: Request, answer: MediaAnswer) {
   };
 }
 
+/** A revision that shows what it revised, as a well-behaved model's would. */
+export const REVISED: RefineAnswer = (input) => ({
+  text: `Revised (${input.instruction}): ${input.draft}`,
+});
+
 /**
  * One structured call: extraction answers memories, replyability its
- * targets, describe_media the image's text.
+ * targets, suggestions their options, refinement its text, describe_media
+ * the image's text.
  */
 async function structured(
   body: r<typeof ResponsesRequest.infer>,
@@ -145,6 +157,14 @@ async function structured(
     return Response.json(textOutput(state.suggestion(input)));
   }
   if (
+    body.text.format.name === "refined_draft_v1" &&
+    typeof content === "string"
+  ) {
+    const input = JSON.parse(content) as TaskInputs["refine_suggestion"];
+    calls.push({ task: "refine_suggestion", input });
+    return Response.json(textOutput(state.refine(input)));
+  }
+  if (
     body.text.format.name !== "window_memories_v1" ||
     typeof content !== "string"
   )
@@ -164,6 +184,7 @@ export function startFakeLlm(
     answer,
     replyability,
     suggestion: THREE_OPTIONS,
+    refine: REVISED,
     transcribe: () => "Synthetic transcript.",
     describe: () => "SYNTHETIC TEXT",
   };
@@ -203,6 +224,10 @@ export function startFakeLlm(
     /** Changes how later generate_suggestion calls are answered. */
     answerSuggestion(next: SuggestionAnswer): void {
       state.suggestion = next;
+    },
+    /** Changes how later refine_suggestion calls are answered. */
+    answerRefine(next: RefineAnswer): void {
+      state.refine = next;
     },
     /** Changes the text later transcription and image calls return. */
     media(next: r<{ transcribe?: MediaAnswer; describe?: MediaAnswer }>): void {

@@ -1,4 +1,5 @@
 import { runHistory } from "./job-history";
+import { runRefine } from "./job-refine";
 import { runSuggest } from "./job-suggest";
 import type { Handlers, JobOptions, Outcome } from "./job-shared";
 import { runWindow } from "./job-window";
@@ -88,7 +89,9 @@ export async function runJob(options: r<JobOptions>): Promise<ExitCode> {
         ? runHistory
         : claim.job.kind === "suggest"
           ? runSuggest
-          : runWindow;
+          : claim.job.kind === "refine"
+            ? runRefine
+            : runWindow;
     const outcome = await run(options, claim, stream, handlers, work.signal);
     logger.info("worker.finished", {
       jobId: env.JOB_ID,

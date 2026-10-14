@@ -36,12 +36,13 @@ const Thresholds = type({
     generate_suggestion: TaskThresholds,
     extract_window: TaskThresholds,
     classify_replyability: TaskThresholds,
+    refine_suggestion: TaskThresholds,
   },
 });
 
 const Micros = type("number.integer >= 0");
 const Task = type(
-  "'generate_suggestion' | 'extract_window' | 'classify_replyability'",
+  "'generate_suggestion' | 'extract_window' | 'classify_replyability' | 'refine_suggestion'",
 );
 
 const PendingBaseline = type({

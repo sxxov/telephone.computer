@@ -169,6 +169,7 @@ test("worker kinds are assigned live windows first, then refinements, suggestion
         chatKey: chat("r"),
         groupId: "group-1",
         targetKey: chat("r"),
+        sourceMessageId: "m-1",
         draftRevision: 1,
         requestingDeviceId: "device-1",
       },
