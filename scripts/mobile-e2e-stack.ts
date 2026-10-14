@@ -223,17 +223,6 @@ function killWorkers(machinesRoot: string) {
   }
 }
 
-async function stopApi(
-  child: r<{ exited: Promise<number>; kill: (signal: string) => void }>,
-) {
-  child.kill("SIGTERM");
-  const stopped = await Promise.race([
-    child.exited.then(() => true),
-    Bun.sleep(STOP_GRACE_MS).then(() => false),
-  ]);
-  if (!stopped) child.kill("SIGKILL");
-}
-
 const settings = options();
 const root =
   settings.root === undefined
@@ -254,7 +243,12 @@ const stop = Promise.withResolvers<void>();
 process.once("SIGINT", () => stop.resolve());
 process.once("SIGTERM", () => stop.resolve());
 await stop.promise;
-await stopApi(api);
+api.kill("SIGTERM");
+const apiStopped = await Promise.race([
+  api.exited.then(() => true),
+  Bun.sleep(STOP_GRACE_MS).then(() => false),
+]);
+if (!apiStopped) api.kill("SIGKILL");
 killWorkers(join(root, "machines"));
 await llm.stop();
 const calls: Record<string, number> = {};

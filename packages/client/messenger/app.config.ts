@@ -20,6 +20,9 @@ const config = {
       {
         ios: { deploymentTarget: "26.0" },
         android: {
+          // The Go connector runtime is bound for these ABIs only (build-mobile.sh):
+          // phones and the x86_64 emulator.
+          buildArchs: ["arm64-v8a", "x86_64"],
           extraMavenRepos: [
             new URL("../../../.build/connector/maven/", import.meta.url).href,
           ],
