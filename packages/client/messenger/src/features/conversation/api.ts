@@ -24,10 +24,11 @@ import { usePaidAccount } from "../groups/api";
 import { useSearchedChat } from "../search/api";
 import { indexReplies, type Replies } from "./replies";
 import {
-  replyableIds,
   replyableQuery,
+  replyableTargets,
   timelineRange,
   type ReplyablePage,
+  type ReplyableTarget,
 } from "./replyable";
 import { timelineEvents } from "./timeline";
 
@@ -188,11 +189,11 @@ export function useConversationTarget(
   };
 }
 
-const NO_TARGETS: ReadonlySet<string> = new Set();
+const NO_TARGETS: ReadonlyMap<string, ReplyableTarget> = new Map();
 const NO_RANGE = { chatKey: "", from: "", to: "" } as const;
 
 /**
- * The chat's replyable messages by source message id, from the group's
+ * The chat's replyable targets by source message id, from the group's
  * replyable listing (P2-06) over the loaded timeline's time range. Pages are
  * read one after another as each arrives; a membership or assignment change
  * while paging reads the range again. Outside a paid group there are none.
@@ -201,7 +202,7 @@ export function useReplyableTargets(
   groupId: string | null,
   chatKey: string,
   events: readonly r<TimelineEvent>[],
-): ReadonlySet<string> {
+): ReadonlyMap<string, ReplyableTarget> {
   const paid = usePaidAccount();
   const account = paid.kind === "ready" ? paid.account : null;
   const cache = useQueryClient();
@@ -228,7 +229,7 @@ export function useReplyableTargets(
     else if (hasNextPage) void fetchNextPage();
   }, [pages, isError, isFetching, hasNextPage]);
   return useMemo(
-    () => (pages === undefined ? NO_TARGETS : replyableIds(pages)),
+    () => (pages === undefined ? NO_TARGETS : replyableTargets(pages)),
     [pages],
   );
 }

@@ -104,6 +104,8 @@ type fakeJob struct {
 	received [][]map[string]any
 	// unavailable counts window_unavailable answers.
 	unavailable int
+	// target scripts a target job (serve_test.go).
+	target *targetScript
 }
 
 // fakeAPI implements the API routes the sync service calls and a scripted

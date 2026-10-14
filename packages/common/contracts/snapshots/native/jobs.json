@@ -1,0 +1,232 @@
+{
+  "JobDraft": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draftRevision": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "instruction": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4000
+      }
+    },
+    "required": [
+      "draftRevision",
+      "instruction",
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "JobStreamState": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "code": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z_]{1,64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "refined": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "draftRevision": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 4000,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "draftRevision",
+              "text"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "enum": [
+          "done",
+          "failed",
+          "streaming",
+          "unknown"
+        ]
+      }
+    },
+    "required": [
+      "code",
+      "refined",
+      "state"
+    ]
+  },
+  "ReadJobStreamRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "jobId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "jobId",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "RefinedDraft": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draftRevision": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 4000,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "draftRevision",
+      "text"
+    ]
+  },
+  "StreamJobRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "draft": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "draftRevision": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "instruction": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "draftRevision",
+              "instruction",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "jobId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:/-]+$",
+        "maxLength": 128,
+        "minLength": 1
+      },
+      "kind": {
+        "enum": [
+          "refine",
+          "suggest"
+        ]
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "targetMessageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "draft",
+      "generation",
+      "jobId",
+      "kind",
+      "network",
+      "targetMessageId"
+    ],
+    "additionalProperties": false
+  }
+}

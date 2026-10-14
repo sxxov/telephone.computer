@@ -627,10 +627,19 @@
         "type": "object",
         "properties": {
           "kind": {
-            "enum": [
-              "access_changed",
-              "not_authorized"
-            ]
+            "const": "access_changed"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_authorized"
           }
         },
         "required": [

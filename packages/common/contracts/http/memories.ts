@@ -204,6 +204,7 @@ export const OwnerMemoriesResult = type({
   items: OwnerMemory.array().atMostLength(MEMORY_PAGE_MAX),
   next: OwnerCursor.or("null"),
 })
+  // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or(Unauthenticated);
 export type OwnerMemoriesResult = typeof OwnerMemoriesResult.infer;
@@ -218,7 +219,8 @@ export const MemorySearchResult = type({
   kind: "'memories'",
   items: FoundMemory.array().atMostLength(MEMORY_PAGE_MAX),
 })
-  .or({ "+": "reject", kind: "'tenant_unavailable' | 'search_unavailable'" })
+  .or({ "+": "reject", kind: "'tenant_unavailable'" })
+  .or({ "+": "reject", kind: "'search_unavailable'" })
   .or(Unauthenticated);
 export type MemorySearchResult = typeof MemorySearchResult.infer;
 
@@ -238,7 +240,8 @@ export const SharedAssignmentsResult = type({
     .atMostLength(GROUP_PAGE_MAX),
   next: AssignmentCursor.or("null"),
 })
-  .or({ "+": "reject", kind: "'not_authorized' | 'access_changed'" })
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'access_changed'" })
   .or(Unauthenticated);
 export type SharedAssignmentsResult = typeof SharedAssignmentsResult.infer;
 
@@ -255,10 +258,10 @@ export const GroupMemoriesResult = type({
   items: SharedMemory.array().atMostLength(MEMORY_PAGE_MAX),
   next: GroupCursor.or("null"),
 })
-  .or({
-    "+": "reject",
-    kind: "'not_authorized' | 'not_found' | 'access_changed' | 'tenant_unavailable'",
-  })
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'not_found'" })
+  .or({ "+": "reject", kind: "'access_changed'" })
+  .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or(Unauthenticated);
 export type GroupMemoriesResult = typeof GroupMemoriesResult.infer;
 

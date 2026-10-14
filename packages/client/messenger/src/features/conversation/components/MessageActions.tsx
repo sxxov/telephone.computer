@@ -1,4 +1,5 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ComposerModel } from "../../composer/hooks/useComposer";
 import type { Replies } from "../replies";
@@ -8,7 +9,8 @@ type ActionsProps = {
   event: TimelineEvent;
   composer: ComposerModel;
   replies: Replies;
-  replyable: boolean;
+  /** A replyable target's suggestion slot; null for any other message. */
+  suggestions: ReactNode;
 };
 
 /** A message's Reply action and, for a replyable target, its reply slot. */
@@ -25,10 +27,10 @@ export function MessageActions(props: r<ActionsProps>) {
           <Text style={styles.link}>Reply</Text>
         </Pressable>
       )}
-      {props.replyable && (
+      {props.suggestions !== null && (
         <ReplySlot
           replies={props.replies.repliesTo.get(event.sequence) ?? []}
-          options={[]}
+          suggestions={props.suggestions}
         />
       )}
     </View>

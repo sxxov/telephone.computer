@@ -102,6 +102,14 @@ function RootLayout() {
               />
               <Stack.Screen name="search/index" options={{ title: "Search" }} />
               <Stack.Screen
+                name="memories/index"
+                options={{ title: "Memories" }}
+              />
+              <Stack.Screen
+                name="memories/group"
+                options={{ title: "Shared memories" }}
+              />
+              <Stack.Screen
                 name="connections/index"
                 options={{ title: "Connections" }}
               />

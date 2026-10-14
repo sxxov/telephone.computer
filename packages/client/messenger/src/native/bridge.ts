@@ -5,6 +5,11 @@ import {
   ReadDeviceSecurityResponse,
 } from "@common/contracts/native/device";
 import {
+  JobStreamState,
+  ReadJobStreamRequest,
+  StreamJobRequest,
+} from "@common/contracts/native/jobs";
+import {
   MetaLoginAttemptRequest,
   MetaLoginStep,
   MetaLoginStepChange,
@@ -189,6 +194,10 @@ const readSyncStatusMethod = (native: NativeBridgeModule) =>
     StartMetaLoginRequest,
     ReadSyncStatusResponse,
   );
+const streamJobMethod = (native: NativeBridgeModule) =>
+  nativeMethod(native, "streamJob", StreamJobRequest, JobStreamState);
+const readJobStreamMethod = (native: NativeBridgeModule) =>
+  nativeMethod(native, "readJobStream", ReadJobStreamRequest, JobStreamState);
 const startMetaLoginMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "startMetaLogin", StartMetaLoginRequest, MetaLoginStep);
 const readMetaLoginStepMethod = (native: NativeBridgeModule) =>
@@ -232,6 +241,8 @@ export function createNativeBridge(native: NativeBridgeModule) {
     readReplyTarget: readReplyTargetMethod(native),
     searchMessages: searchMessagesMethod(native),
     readSyncStatus: readSyncStatusMethod(native),
+    streamJob: streamJobMethod(native),
+    readJobStream: readJobStreamMethod(native),
     startMetaLogin: startMetaLoginMethod(native),
     readMetaLoginStep: readMetaLoginStepMethod(native),
     submitMetaLoginStep: submitMetaLoginStepMethod(native),

@@ -25,6 +25,7 @@ const (
 	nativeSearchPageMax     = 50
 	nativeSendPageMax       = 16
 	nativeUnreadCountMax    = 100
+	suggestContextMessages  = 8
 )
 
 var (
@@ -32,8 +33,9 @@ var (
 	errNativeRequest  = errors.New("invalid native request")
 	errNativeResponse = errors.New("invalid native response")
 	nativePattern1    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	nativePattern2    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	nativePattern3    = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	nativePattern2    = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	nativePattern3    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	nativePattern4    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
 )
 
 type chatSummary struct {
@@ -143,6 +145,75 @@ func validateGetProfilesResponse(value getProfilesResponse) bool {
 		if !validateProfile(item1) {
 			return false
 		}
+	}
+	return true
+}
+
+type jobDraft struct {
+	DraftRevision int64  `json:"draftRevision"`
+	Instruction   string `json:"instruction"`
+	Text          string `json:"text"`
+}
+
+func validateJobDraft(value jobDraft) bool {
+	if value.DraftRevision < 0 {
+		return false
+	}
+	if value.DraftRevision > 9007199254740991 {
+		return false
+	}
+	if !nativeLength(value.Instruction, 0, 500) {
+		return false
+	}
+	if !nativeLength(value.Text, 0, 4000) {
+		return false
+	}
+	return true
+}
+
+func decodeJobDraft(raw json.RawMessage) (jobDraft, bool) {
+	var value jobDraft
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("draftRevision", "instruction", "text") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "draftRevision":
+			value.DraftRevision, ok = nativeInteger(item)
+		case "instruction":
+			value.Instruction, ok = nativeString(item)
+		case "text":
+			value.Text, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateJobDraft(value)
+}
+
+type jobStreamState struct {
+	Code    *string       `json:"code"`
+	Refined *refinedDraft `json:"refined"`
+	State   string        `json:"state"`
+}
+
+func validateJobStreamState(value jobStreamState) bool {
+	if value.Code != nil {
+		if !nativePattern2.MatchString(*value.Code) {
+			return false
+		}
+	}
+	if value.Refined != nil {
+		if !validateRefinedDraft(*value.Refined) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.State, "done", "failed", "streaming", "unknown") {
+		return false
 	}
 	return true
 }
@@ -264,7 +335,7 @@ func validateListSendsRequest(value listSendsRequest) bool {
 		return false
 	}
 	if value.BeforeSeq != nil {
-		if !nativePattern2.MatchString(*value.BeforeSeq) {
+		if !nativePattern3.MatchString(*value.BeforeSeq) {
 			return false
 		}
 	}
@@ -312,7 +383,7 @@ type listSendsResponse struct {
 
 func validateListSendsResponse(value listSendsResponse) bool {
 	if value.NextBeforeSeq != nil {
-		if !nativePattern2.MatchString(*value.NextBeforeSeq) {
+		if !nativePattern3.MatchString(*value.NextBeforeSeq) {
 			return false
 		}
 	}
@@ -354,7 +425,7 @@ func validateLocalChange(value localChange) bool {
 		return false
 	}
 	if value.MaxSequence != nil {
-		if !nativePattern2.MatchString(*value.MaxSequence) {
+		if !nativePattern3.MatchString(*value.MaxSequence) {
 			return false
 		}
 	}
@@ -566,6 +637,58 @@ func validateProfile(value profile) bool {
 		return false
 	}
 	return true
+}
+
+type readJobStreamRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	JobID        string `json:"jobId"`
+	Network      string `json:"network"`
+}
+
+func validateReadJobStreamRequest(value readJobStreamRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.JobID, 1, 128) {
+		return false
+	}
+	if !nativePattern4.MatchString(value.JobID) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadJobStreamRequest(raw json.RawMessage) (readJobStreamRequest, bool) {
+	var value readJobStreamRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "jobId", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "jobId":
+			value.JobID, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadJobStreamRequest(value)
 }
 
 type readReplyTargetRequest struct {
@@ -833,7 +956,7 @@ func validateReadSyncStatusResponse(value readSyncStatusResponse) bool {
 		return false
 	}
 	if value.LastError != nil {
-		if !nativePattern3.MatchString(*value.LastError) {
+		if !nativePattern2.MatchString(*value.LastError) {
 			return false
 		}
 	}
@@ -910,7 +1033,7 @@ func validateReadTimelineRequest(value readTimelineRequest) bool {
 		return false
 	}
 	if value.BeforeSeq != nil {
-		if !nativePattern2.MatchString(*value.BeforeSeq) {
+		if !nativePattern3.MatchString(*value.BeforeSeq) {
 			return false
 		}
 	}
@@ -971,9 +1094,27 @@ func validateReadTimelineResponse(value readTimelineResponse) bool {
 		}
 	}
 	if value.NextBeforeSeq != nil {
-		if !nativePattern2.MatchString(*value.NextBeforeSeq) {
+		if !nativePattern3.MatchString(*value.NextBeforeSeq) {
 			return false
 		}
+	}
+	return true
+}
+
+type refinedDraft struct {
+	DraftRevision int64  `json:"draftRevision"`
+	Text          string `json:"text"`
+}
+
+func validateRefinedDraft(value refinedDraft) bool {
+	if value.DraftRevision < 0 {
+		return false
+	}
+	if value.DraftRevision > 9007199254740991 {
+		return false
+	}
+	if !nativeLength(value.Text, 1, 4000) {
+		return false
 	}
 	return true
 }
@@ -1237,7 +1378,7 @@ func validateSendRecord(value sendRecord) bool {
 			return false
 		}
 	}
-	if !nativePattern2.MatchString(value.Sequence) {
+	if !nativePattern3.MatchString(value.Sequence) {
 		return false
 	}
 	if !nativeOneOf(value.Status, "outcome_unknown", "permanent_failure", "queued", "retryable_failure", "source_confirmed") {
@@ -1346,6 +1487,96 @@ func decodeStartMetaLoginRequest(raw json.RawMessage) (startMetaLoginRequest, bo
 		}
 	}
 	return value, validateStartMetaLoginRequest(value)
+}
+
+type streamJobRequest struct {
+	AccountID       string    `json:"accountId"`
+	ConnectionID    string    `json:"connectionId"`
+	ConversationID  string    `json:"conversationId"`
+	Draft           *jobDraft `json:"draft"`
+	Generation      string    `json:"generation"`
+	JobID           string    `json:"jobId"`
+	Kind            string    `json:"kind"`
+	Network         string    `json:"network"`
+	TargetMessageID string    `json:"targetMessageId"`
+}
+
+func validateStreamJobRequest(value streamJobRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if value.Draft != nil {
+		if !validateJobDraft(*value.Draft) {
+			return false
+		}
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.JobID, 1, 128) {
+		return false
+	}
+	if !nativePattern4.MatchString(value.JobID) {
+		return false
+	}
+	if !nativeOneOf(value.Kind, "refine", "suggest") {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeLength(value.TargetMessageID, 1, 256) {
+		return false
+	}
+	return true
+}
+
+func decodeStreamJobRequest(raw json.RawMessage) (streamJobRequest, bool) {
+	var value streamJobRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "draft", "generation", "jobId", "kind", "network", "targetMessageId") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "draft":
+			if nativeNull(item) {
+				value.Draft = nil
+			} else {
+				var decoded jobDraft
+				decoded, ok = decodeJobDraft(item)
+				value.Draft = &decoded
+			}
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "jobId":
+			value.JobID, ok = nativeString(item)
+		case "kind":
+			value.Kind, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "targetMessageId":
+			value.TargetMessageID, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateStreamJobRequest(value)
 }
 
 type submitMetaLoginStepRequest struct {
@@ -1501,7 +1732,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 	if !nativeLength(value.SentAt, 1, 64) {
 		return false
 	}
-	if !nativePattern2.MatchString(value.Sequence) {
+	if !nativePattern3.MatchString(value.Sequence) {
 		return false
 	}
 	if !nativeLength(value.Text, 0, 32000) {
@@ -1546,6 +1777,8 @@ type nativeHandlers interface {
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (readSyncStatusResponse, error)
+	nativeStreamJob(streamJobRequest) (jobStreamState, error)
+	nativeReadJobStream(readJobStreamRequest) (jobStreamState, error)
 	nativeStartMetaLogin(startMetaLoginRequest) (metaLoginStep, error)
 	nativeReadMetaLoginStep(metaLoginAttempt) (metaLoginStep, error)
 	nativeSubmitMetaLoginStep(submitMetaLoginStepRequest) (metaLoginStep, error)
@@ -1654,6 +1887,26 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadSyncStatusResponse)
+	case "streamJob":
+		decoded, ok := decodeStreamJobRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeStreamJob(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateJobStreamState)
+	case "readJobStream":
+		decoded, ok := decodeReadJobStreamRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadJobStream(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateJobStreamState)
 	case "startMetaLogin":
 		decoded, ok := decodeStartMetaLoginRequest(json.RawMessage(request))
 		if !ok {

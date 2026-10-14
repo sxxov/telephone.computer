@@ -3,7 +3,7 @@ import type {
   CanonicalChatRef,
   SourceMessageRef,
 } from "@common/contracts/source";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
 import type { DraftStore } from "../../../data/drafts";
@@ -11,9 +11,17 @@ import { messageText, networkLabel } from "../../chats/format";
 import { useSends } from "../../composer/api";
 import { Composer } from "../../composer/components/Composer";
 import { SendList } from "../../composer/components/SendList";
-import { useComposer } from "../../composer/hooks/useComposer";
+import {
+  useComposer,
+  type ComposerModel,
+} from "../../composer/hooks/useComposer";
 import { unshownSends } from "../../composer/send-state";
+import type { SuggestionScope } from "../../suggestions/api";
+import { RefineBar } from "../../suggestions/components/RefineBar";
+import { TargetSuggestions } from "../../suggestions/components/TargetSuggestions";
+import type { SuggestionTarget } from "../../suggestions/requests";
 import { useReplyableTargets, useTimeline } from "../api";
+import type { ReplyableTarget } from "../replyable";
 import { MessageActions } from "./MessageActions";
 import { Timeline } from "./Timeline";
 
@@ -41,9 +49,37 @@ function replyLabel(
   return quoted === undefined ? null : messageText(quoted);
 }
 
+type SlotProps = {
+  event: TimelineEvent;
+  replyable: ReadonlyMap<string, ReplyableTarget>;
+  scope: SuggestionScope | null;
+  composer: ComposerModel;
+  onRefine: (target: r<SuggestionTarget>) => void;
+};
+
+/** A replyable message's suggestion slot in a paid group; null otherwise. */
+function slotFor(props: r<SlotProps>) {
+  const listed = props.replyable.get(props.event.messageId);
+  if (listed === undefined || props.scope === null) return null;
+  const target = {
+    targetKey: listed.targetKey,
+    messageId: props.event.messageId,
+    sentAt: listed.sentAt,
+    sequence: props.event.sequence,
+  };
+  return (
+    <TargetSuggestions
+      scope={props.scope}
+      target={target}
+      onPick={props.composer.setText}
+      onRefine={() => props.onRefine(target)}
+    />
+  );
+}
+
 /** One chat's timeline, unsent sends and composer. */
 export function Conversation(props: r<ConversationProps>) {
-  const { account, chat, chatKey } = props;
+  const { account, chat, chatKey, groupId } = props;
   const timeline = useTimeline(account.connection, chatKey);
   const composer = useComposer({
     drafts: props.drafts,
@@ -56,11 +92,15 @@ export function Conversation(props: r<ConversationProps>) {
     () => unshownSends(sends.data?.pages ?? []),
     [sends.data],
   );
-  const replyable = useReplyableTargets(
-    props.groupId,
-    chatKey,
-    timeline.events,
+  const replyable = useReplyableTargets(groupId, chatKey, timeline.events);
+  const scope = useMemo(
+    () =>
+      groupId === null
+        ? null
+        : { groupId, chatKey, connection: account.connection, chat },
+    [groupId, chatKey, account.connection, chat],
   );
+  const [wand, setWand] = useState<r<SuggestionTarget> | null>(null);
   return (
     <View style={styles.root}>
       <Text style={styles.detail}>
@@ -84,7 +124,13 @@ export function Conversation(props: r<ConversationProps>) {
               event={event}
               composer={composer}
               replies={timeline.replies}
-              replyable={replyable.has(event.messageId)}
+              suggestions={slotFor({
+                event,
+                replyable,
+                scope,
+                composer,
+                onRefine: setWand,
+              })}
             />
           )}
           footer={
@@ -97,6 +143,14 @@ export function Conversation(props: r<ConversationProps>) {
           }
         />
       </View>
+      <RefineBar
+        drafts={props.drafts}
+        connection={account.connection}
+        chat={chat}
+        chatKey={chatKey}
+        target={wand}
+        onClose={() => setWand(null)}
+      />
       <Composer
         model={composer}
         replyLabel={replyLabel(composer.replyTo, timeline.events)}

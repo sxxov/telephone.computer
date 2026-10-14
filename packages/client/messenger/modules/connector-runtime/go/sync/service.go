@@ -28,6 +28,9 @@ type Limits struct {
 	ChatRegistration   int
 	// SourceStatusMessages bounds one source status request (M3b).
 	SourceStatusMessages int
+	// SuggestContext is SUGGEST_CONTEXT_MESSAGES: the messages a target job
+	// streams before its target.
+	SuggestContext int
 }
 
 // Media is one attachment's bytes and media type, fetched for one stream.
@@ -86,6 +89,8 @@ type Service struct {
 	// dirty holds chats to plan and the earliest time to plan each.
 	dirty  map[string]time.Time
 	status statusState
+	// jobs are the jobs the app asked the service to stream.
+	jobs targetJobs
 }
 
 func validConfig(cfg Config) error {

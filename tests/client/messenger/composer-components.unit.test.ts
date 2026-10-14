@@ -35,6 +35,19 @@ const { MessageActions } = (await import(actionsFile)) as {
 const { Composer } = (await import(
   source("features/composer/components/Composer.tsx")
 )) as { Composer: Component };
+const { SuggestionOptions } = (await import(
+  source("features/suggestions/components/SuggestionOptions.tsx")
+)) as { SuggestionOptions: Component };
+
+/** A replyable target's slot before its options arrive. */
+function emptySlot() {
+  return SuggestionOptions({
+    view: { kind: "loading" },
+    onPick: () => undefined,
+    onRetry: () => undefined,
+    onRefine: null,
+  });
+}
 
 type Node = { type: unknown; props: Record<string, unknown> };
 
@@ -114,7 +127,7 @@ function actions(replyable: boolean) {
       event: target,
       composer: composer.model,
       replies: indexReplies(events),
-      replyable,
+      suggestions: replyable ? emptySlot() : null,
     }),
   );
   return { tree, calls: composer.calls };
@@ -138,12 +151,12 @@ test("a replyable message shows its actual replies before the suggestion slot", 
 test("the suggestion slot keeps room for every single-line option at any font size", () => {
   const slot = labelled(actions(true).tree, "Reply suggestions");
   const rows = walk(slot.props.children).filter(
-    (node: r<Node>) => node.type === "Text",
+    (node: r<Node>) => node.type === "Text" && node.props.numberOfLines === 1,
   );
   expect(rows).toHaveLength(SUGGESTION_OPTIONS);
-  for (const row of rows) expect(row.props.numberOfLines).toBe(1);
+  // The option rows and one row of actions.
   const [, sized] = slot.props.style as [unknown, { minHeight: number }];
-  expect(sized.minHeight).toBe(SUGGESTION_OPTIONS * 40 * FONT_SCALE);
+  expect(sized.minHeight).toBe((SUGGESTION_OPTIONS + 1) * 40 * FONT_SCALE);
 });
 
 test("a message outside the replyable listing gets no slot, and a reply-less target keeps its slot", () => {
@@ -158,7 +171,7 @@ test("a message outside the replyable listing gets no slot, and a reply-less tar
       event: message(3),
       composer: composer.model,
       replies: indexReplies(events),
-      replyable: true,
+      suggestions: emptySlot(),
     }),
   );
   const labels = walk(lone)

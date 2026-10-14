@@ -207,4 +207,7 @@ type workerFrame struct {
 	ThroughSeq   int64           `json:"throughSeq"`
 	MessageCount int64           `json:"messageCount"`
 	Digest       string          `json:"digest"`
+	// DraftRevision and Text are a refine job's answer.
+	DraftRevision int64  `json:"draftRevision"`
+	Text          string `json:"text"`
 }

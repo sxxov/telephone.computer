@@ -30,15 +30,19 @@ function route<Req, Res extends Type>(
   return { method, path, request, response };
 }
 
-function group(groupId: string): string {
+/** A paid group's path under `/v2/groups`. */
+export function groupPath(groupId: string): string {
   return `/v2/groups/${encodeURIComponent(OpaqueId.assert(groupId))}`;
 }
 
 function member(groupId: string, memberTenantId: string): string {
-  return `${group(groupId)}/members/${encodeURIComponent(OpaqueId.assert(memberTenantId))}`;
+  return `${groupPath(groupId)}/members/${encodeURIComponent(OpaqueId.assert(memberTenantId))}`;
 }
 
-function query(params: r<Record<string, string | undefined>>): string {
+/** A query string of the given parameters; undefined ones are left out. */
+export function searchParams(
+  params: r<Record<string, string | undefined>>,
+): string {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(params))
     if (value !== undefined) search.set(name, value);
@@ -56,7 +60,7 @@ export const groupRoutes = {
   list: (after: string | null) =>
     route(
       "GET",
-      `/v2/groups${query({ limit: String(GROUP_PAGE_MAX), after: after ?? undefined })}`,
+      `/v2/groups${searchParams({ limit: String(GROUP_PAGE_MAX), after: after ?? undefined })}`,
       null,
       ListGroupsResult,
     ),
@@ -65,7 +69,7 @@ export const groupRoutes = {
   selection: (groupId: string, cursor: r<SelectionCursor> | null) =>
     route(
       "GET",
-      `${group(groupId)}/selection${query({
+      `${groupPath(groupId)}/selection${searchParams({
         limit: String(GROUP_PAGE_MAX),
         after: cursor?.after,
         expectedAccessEpoch:
@@ -77,38 +81,38 @@ export const groupRoutes = {
   mode: (groupId: string) =>
     route(
       "PATCH",
-      `${group(groupId)}/selection`,
+      `${groupPath(groupId)}/selection`,
       SetSelectionMode,
       AssignmentChangeResult,
     ),
   assignment: (groupId: string, chatKey: string, method: "PUT" | "DELETE") =>
     route(
       method,
-      `${group(groupId)}/assignments/${ChatKey.assert(chatKey)}`,
+      `${groupPath(groupId)}/assignments/${ChatKey.assert(chatKey)}`,
       null,
       AssignmentChangeResult,
     ),
   invite: (groupId: string) =>
     route(
       "POST",
-      `${group(groupId)}/invitations`,
+      `${groupPath(groupId)}/invitations`,
       InviteMember,
       InviteMemberResult,
     ),
   revokeInvite: (groupId: string, invitationId: string) =>
     route(
       "DELETE",
-      `${group(groupId)}/invitations/${encodeURIComponent(OpaqueId.assert(invitationId))}`,
+      `${groupPath(groupId)}/invitations/${encodeURIComponent(OpaqueId.assert(invitationId))}`,
       null,
       RevokeInviteResult,
     ),
   leave: (groupId: string) =>
-    route("POST", `${group(groupId)}/leave`, null, MembershipChangeResult),
+    route("POST", `${groupPath(groupId)}/leave`, null, MembershipChangeResult),
   /** A page of members; the cursor came from the previous page. */
   members: (groupId: string, cursor: string | null) =>
     route(
       "GET",
-      `${group(groupId)}/members${query({
+      `${groupPath(groupId)}/members${searchParams({
         limit: String(GROUP_PAGE_MAX),
         cursor: cursor ?? undefined,
       })}`,
@@ -123,7 +127,7 @@ export const groupRoutes = {
   ) =>
     route(
       "GET",
-      `${group(groupId)}/replyable${query({
+      `${groupPath(groupId)}/replyable${searchParams({
         chatKey: ChatKey.assert(range.chatKey),
         from: range.from,
         to: range.to,

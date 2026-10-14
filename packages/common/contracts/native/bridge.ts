@@ -13,11 +13,19 @@ import {
   NATIVE_SEARCH_PAGE_MAX,
   NATIVE_SEND_PAGE_MAX,
   NATIVE_UNREAD_COUNT_MAX,
+  SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
 import {
   ReadDeviceSecurityRequest,
   ReadDeviceSecurityResponse,
 } from "./device";
+import {
+  JobDraft,
+  JobStreamState,
+  ReadJobStreamRequest,
+  RefinedDraft,
+  StreamJobRequest,
+} from "./jobs";
 import {
   MetaLoginAttemptRequest,
   MetaLoginField,
@@ -96,6 +104,8 @@ export const nativeBridge = {
       request: ReadSyncStatusRequest,
       response: ReadSyncStatusResponse,
     },
+    streamJob: { request: StreamJobRequest, response: JobStreamState },
+    readJobStream: { request: ReadJobStreamRequest, response: JobStreamState },
     startMetaLogin: { request: StartMetaLoginRequest, response: MetaLoginStep },
     readMetaLoginStep: {
       request: MetaLoginAttemptRequest,
@@ -123,6 +133,8 @@ export const nativeBridge = {
   },
   types: {
     chatSummary: ChatSummary,
+    jobDraft: JobDraft,
+    jobStreamState: JobStreamState,
     localChange: LocalChange,
     messageRef: MessageRef,
     metaLoginAttempt: MetaLoginAttemptRequest,
@@ -131,6 +143,7 @@ export const nativeBridge = {
     metaLoginStep: MetaLoginStep,
     metaLoginStepChange: MetaLoginStepChange,
     profile: Profile,
+    refinedDraft: RefinedDraft,
     replyReference: ReplyReference,
     searchMatch: SearchMatch,
     syncStatusChange: SyncStatusChange,
@@ -153,5 +166,6 @@ export const nativeBridge = {
     nativeSearchPageMax: NATIVE_SEARCH_PAGE_MAX,
     nativeSendPageMax: NATIVE_SEND_PAGE_MAX,
     nativeUnreadCountMax: NATIVE_UNREAD_COUNT_MAX,
+    suggestContextMessages: SUGGEST_CONTEXT_MESSAGES,
   },
 } as const;

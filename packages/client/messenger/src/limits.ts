@@ -12,3 +12,7 @@ export const LOCAL_FILTER_MEMBER_PAGE = 500;
 // page cut short by its bounded native read never leaves the screen empty;
 // past that, scrolling reads more.
 export const SEARCH_SCREEN_ROWS = 20;
+// A target's suggestion read is kept this long before a slot shown again reads
+// it anew: scrolling back and forth reads it once, and a target whose job
+// failed asks for a new job at most once a minute unless the person retries.
+export const SUGGESTION_STALE_MS = 60_000;

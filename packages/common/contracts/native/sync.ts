@@ -41,6 +41,9 @@ export const ReadSyncStatusResponse = type({
 });
 export type ReadSyncStatusResponse = typeof ReadSyncStatusResponse.infer;
 
-/** A content-free hint that a connection's sync status changed; listeners read it again. */
+/**
+ * A content-free hint that a connection's sync status changed, or that a job
+ * it streams for the app (native/jobs.ts) ended; listeners read them again.
+ */
 export const SyncStatusChange = type({ ...NativeConnection });
 export type SyncStatusChange = typeof SyncStatusChange.infer;

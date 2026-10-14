@@ -95,6 +95,7 @@ func (runtime *Runtime) StartSync(config string) error {
 			ContextResultBytes: maxContextResultBytes, ContextCallMS: maxContextCallMs,
 			HistoryRunWindows: maxHistoryRunWindows, ChatRegistration: chatRegistrationMax,
 			SourceStatusMessages: maxSourceStatusMessages,
+			SuggestContext:       suggestContextMessages,
 		},
 		Context:  runtime.syncContext,
 		Media:    runtime.syncMedia,

@@ -1,8 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
+import { useGroupView } from "../../groups/hooks/useGroupView";
 import { useConversationTarget, type ConversationTarget } from "../api";
 import { Conversation } from "../components/Conversation";
 
@@ -19,26 +20,32 @@ function status(
     : "Opening chat…";
 }
 
-/** Opens the search of one chat from its header. */
-function SearchChat(props: r<{ target: ConversationTarget }>) {
+/** Opens the search and the memories of one chat from its header. */
+function ChatActions(props: r<{ target: ConversationTarget }>) {
   const router = useRouter();
+  const params = {
+    chatKey: props.target.chatKey,
+    network: props.target.connection.network,
+  };
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Search this chat"
-      hitSlop={8}
-      onPress={() =>
-        router.push({
-          pathname: "/search",
-          params: {
-            chatKey: props.target.chatKey,
-            network: props.target.connection.network,
-          },
-        })
-      }
-    >
-      <Text style={styles.headerAction}>Search</Text>
-    </Pressable>
+    <View style={styles.headerActions}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Search this chat"
+        hitSlop={8}
+        onPress={() => router.push({ pathname: "/search", params })}
+      >
+        <Text style={styles.headerAction}>Search</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="This chat's memories"
+        hitSlop={8}
+        onPress={() => router.push({ pathname: "/memories", params })}
+      >
+        <Text style={styles.headerAction}>Memories</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -49,6 +56,8 @@ export function ConversationScreen() {
   const stores = useLocalStores();
   const target = useConversationTarget(params, linked.accounts);
   const chat = target?.chat ?? null;
+  // A paid group's view binds suggestions and the wand to that group.
+  const view = useGroupView();
   return (
     <SafeAreaView edges={["bottom"]} style={styles.root}>
       <Stack.Screen
@@ -56,7 +65,7 @@ export function ConversationScreen() {
           title: target?.title ?? "Chat",
           ...(target === null
             ? {}
-            : { headerRight: () => <SearchChat target={target} /> }),
+            : { headerRight: () => <ChatActions target={target} /> }),
         }}
       />
       {target === null || chat === null || stores.data === undefined ? (
@@ -73,7 +82,7 @@ export function ConversationScreen() {
           chat={chat.ref}
           chatKey={target.chatKey}
           drafts={stores.data.drafts}
-          groupId={null}
+          groupId={view.kind === "paid" ? view.groupId : null}
         />
       )}
     </SafeAreaView>
@@ -83,5 +92,6 @@ export function ConversationScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ffffff" },
   status: { margin: 20, color: "#35454f", fontSize: 16 },
+  headerActions: { flexDirection: "row", gap: 16 },
   headerAction: { color: "#204d75", fontSize: 17 },
 });

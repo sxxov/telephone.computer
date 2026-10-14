@@ -50,6 +50,9 @@ func (f *fakeAPI) stream(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 func (f *fakeAPI) work(ctx context.Context, conn *websocket.Conn, job *fakeJob, query json.RawMessage) error {
+	if job.target != nil {
+		return f.workTarget(ctx, conn, job)
+	}
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"kind":"ready"}`)); err != nil {
 		return err
 	}

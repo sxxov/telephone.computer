@@ -40,8 +40,8 @@ import {
   setMemberRole,
 } from "../../../packages/client/messenger/src/features/groups/requests";
 import {
-  replyableIds,
   replyableQuery,
+  replyableTargets,
   timelineRange,
   type ReplyablePage,
 } from "../../../packages/client/messenger/src/features/conversation/replyable";
@@ -557,14 +557,23 @@ test("a member's conversation reads the chat's replyable targets a page at a tim
   await readAll(read);
   const pages = read.getCurrentResult().data?.pages as ReplyablePage[];
   expect(pages.map((page) => page.kind)).toEqual(["replyable", "replyable"]);
-  expect([...replyableIds(pages)]).toEqual(
+  const targets = replyableTargets(pages);
+  expect([...targets.keys()]).toEqual(
     Array.from({ length: 120 }, (_, index) => `message-${index}`),
   );
+  // Each target carries its suggestion target key and its time (P3-06).
+  expect(targets.get("message-0")).toEqual({
+    sourceMessageId: "message-0",
+    targetKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+    sentAt: new Date(t0).toISOString(),
+  });
   expect(pages[0]).toMatchObject({
     processedThroughAt: new Date(t0 + 149 * 60_000).toISOString(),
   });
   // Pages of two access epochs never mix, and a non-member reads nothing.
-  expect(replyableIds([pages[0]!, { kind: "access_changed" }]).size).toBe(0);
+  expect(replyableTargets([pages[0]!, { kind: "access_changed" }]).size).toBe(
+    0,
+  );
   const outsider = await signIn(3);
   const refused = harness.mount(
     replyableQuery(

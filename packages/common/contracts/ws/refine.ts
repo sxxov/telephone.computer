@@ -43,12 +43,11 @@ export const RefinedFrame = type({
 export type RefinedFrame = typeof RefinedFrame.infer;
 
 /**
- * @public
  * How the device reads a `refined` frame: the text to fill the composer with
  * when it answers the draft revision the device asked about, else `stale`.
  * The draft store then fills the composer only if the draft is still that
  * revision (DraftStore.applyRefinement), so text the user typed meanwhile is
- * never overwritten. M2e's wand calls it; remove this tag when it does.
+ * never overwritten.
  */
 export function refinedFill(
   frame: r<RefinedFrame>,

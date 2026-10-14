@@ -148,6 +148,24 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       lastError: null,
     },
   },
+  streamJob: {
+    request: {
+      ...sendChat,
+      jobId: "job-1",
+      kind: "refine",
+      targetMessageId: "message-1",
+      draft: { draftRevision: 4, text: "ok i come at 8", instruction: "" },
+    },
+    response: {
+      state: "done",
+      code: null,
+      refined: { draftRevision: 4, text: "Yes, at 8! 我来了" },
+    },
+  },
+  readJobStream: {
+    request: { ...connection, jobId: "job-1" },
+    response: { state: "failed", code: "invalid_window", refined: null },
+  },
   startMetaLogin: {
     request: { ...connection },
     response: metaStep("starting"),
@@ -230,34 +248,8 @@ function invoke(
   request: unknown,
 ): Promise<unknown> {
   // The fake checks the JSON the client sends; the client validates it first.
-  switch (method) {
-    case "listChats":
-      return bridge.listChats(request as never);
-    case "readTimeline":
-      return bridge.readTimeline(request as never);
-    case "getProfiles":
-      return bridge.getProfiles(request as never);
-    case "sendMessage":
-      return bridge.sendMessage(request as never);
-    case "readSendStatus":
-      return bridge.readSendStatus(request as never);
-    case "listSends":
-      return bridge.listSends(request as never);
-    case "readReplyTarget":
-      return bridge.readReplyTarget(request as never);
-    case "searchMessages":
-      return bridge.searchMessages(request as never);
-    case "readSyncStatus":
-      return bridge.readSyncStatus(request as never);
-    case "startMetaLogin":
-      return bridge.startMetaLogin(request as never);
-    case "readMetaLoginStep":
-      return bridge.readMetaLoginStep(request as never);
-    case "submitMetaLoginStep":
-      return bridge.submitMetaLoginStep(request as never);
-    case "cancelMetaLogin":
-      return bridge.cancelMetaLogin(request as never);
-  }
+  const call: (value: never) => Promise<unknown> = bridge[method];
+  return call(request as never);
 }
 
 test("the generated client exposes exactly the contract's methods", () => {
@@ -349,6 +341,30 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, query: "hi", limit: 10 },
     ],
     readSyncStatus: [{ ...connection, chatKey }, { network: "whatsapp" }],
+    streamJob: [
+      {
+        ...sendChat,
+        jobId: "job-1",
+        kind: "window",
+        targetMessageId: "m",
+        draft: null,
+      },
+      {
+        ...sendChat,
+        jobId: "job 1",
+        kind: "suggest",
+        targetMessageId: "m",
+        draft: null,
+      },
+      {
+        ...sendChat,
+        jobId: "job-1",
+        kind: "refine",
+        targetMessageId: "m",
+        draft: { draftRevision: 1, text: "x".repeat(4001), instruction: "" },
+      },
+    ],
+    readJobStream: [{ ...connection }, { ...connection, jobId: "" }],
     startMetaLogin: [{ ...connection, attemptId: "attempt-1" }],
     readMetaLoginStep: [{ ...connection }, { ...connection, attemptId: "" }],
     submitMetaLoginStep: [

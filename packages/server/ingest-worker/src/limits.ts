@@ -59,9 +59,8 @@ export const REPLYABILITY_CONTEXT_MESSAGES = 8;
 export const REPLYABILITY_ATTEMPTS = 2;
 
 // Suggestion options (P3-06, target §4.2).
-// Messages before a target the model reads with it: the legacy classifier's eight preceding messages. A suggest job's
-// device streams at most this many before the target; a window job takes them from the window.
-export const SUGGEST_CONTEXT_MESSAGES = 8;
+// Messages before a target the model reads with it; the device streams the same bound, so it is a contract limit.
+export { SUGGEST_CONTEXT_MESSAGES } from "@common/contracts/limits";
 // Request bytes of a target's text: the legacy target bound (4,000). Longer text is cut.
 export const SUGGEST_TARGET_BYTES = 4000;
 // Request bytes of the messages before a target together; with the target, the replies and the 5 KiB suggestion

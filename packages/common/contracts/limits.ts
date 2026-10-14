@@ -73,6 +73,9 @@ export const MAX_SUGGESTION_OPTION_LENGTH = 4_000;
 export const MAX_REFINE_DRAFT_LENGTH = 4_000;
 // A wand instruction is what a person types in a line or two ("warmer, and say I'll be late").
 export const MAX_REFINE_INSTRUCTION_LENGTH = 500;
+// Messages before a target the model reads with it: the legacy classifier's eight preceding messages. A suggest or
+// refine job's device streams at most this many before the target (P3-06, P3-07); a window job takes them from the window.
+export const SUGGEST_CONTEXT_MESSAGES = 8;
 // One usage entry per LLM task a job calls (target §6.1 lists eight).
 export const MAX_COMMIT_USAGE_TASKS = 16;
 // One memory vector is at most text-embedding-3-small's full 1,536 floats (8 KiB as base64), so 128 add at

@@ -16,7 +16,8 @@ import {
 import type { ApiRoute } from "./client";
 import type { Type } from "arktype";
 
-function route<Req, Res extends Type>(
+/** One API route: its method, path, request schema and response schema. */
+export function route<Req, Res extends Type>(
   method: ApiRoute<Req, Res>["method"],
   path: string,
   request: Type<Req> | null,

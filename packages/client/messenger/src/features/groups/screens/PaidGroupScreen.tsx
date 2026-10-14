@@ -1,5 +1,5 @@
-import { Stack } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormScreen, Status } from "../../account/components/Form";
 import { useChatList } from "../../chats/api";
@@ -50,6 +50,25 @@ function chatTitle(row: r<ChatListRow>): string {
   return row.summary.title ?? row.summary.conversationId;
 }
 
+/** Opens the memories members share with the group. */
+function SharedMemoriesLink(props: r<{ groupId: string }>) {
+  const router = useRouter();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() =>
+        router.push({
+          pathname: "/memories/group",
+          params: { groupId: props.groupId },
+        })
+      }
+      style={styles.link}
+    >
+      <Text style={styles.linkText}>Shared memories</Text>
+    </Pressable>
+  );
+}
+
 function PaidGroup(props: r<{ account: ReadyAccount; groupId: string }>) {
   const { group, settled } = usePaidGroup(props.account, props.groupId);
   const selection = useSelection(props.account, props.groupId);
@@ -71,6 +90,7 @@ function PaidGroup(props: r<{ account: ReadyAccount; groupId: string }>) {
     <View>
       <Stack.Screen options={{ title: group?.name ?? "Paid group" }} />
       <GroupStatus group={group} settled={settled} />
+      {group !== null && <SharedMemoriesLink groupId={props.groupId} />}
       {group !== null && <Members account={props.account} group={group} />}
       <SelectionHeader
         read={selection.read}
@@ -135,4 +155,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
   detail: { marginTop: 12, color: "#35454f", fontSize: 15 },
   section: { marginTop: 20, fontSize: 17, fontWeight: "600", color: "#101820" },
+  link: { alignSelf: "flex-start", marginTop: 12, paddingVertical: 6 },
+  linkText: { color: "#204d75", fontSize: 16, fontWeight: "600" },
 });

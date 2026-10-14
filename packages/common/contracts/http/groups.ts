@@ -257,7 +257,10 @@ export const ListReplyableResult = type({
     "+": "reject",
     processedThroughAt: CanonicalUtcInstant,
   }).or("null"),
-}).or({ "+": "reject", kind: "'not_authorized' | 'access_changed'" });
+})
+  // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'access_changed'" });
 export type ListReplyableResult = typeof ListReplyableResult.infer;
 
 export const InvalidGroupRequest = type({

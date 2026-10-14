@@ -8,6 +8,7 @@ import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import { appApi } from "../../api/app";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { subscribeSyncStatusChange } from "../../native/bridge";
+import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import { syncedConnections } from "./status";
@@ -48,16 +49,18 @@ export function useDeviceSync(
   }, [connections, userId]);
 }
 
-/** Native sync status hints refresh the status they name. */
+/** Native sync status hints refresh the status and the job streams they name. */
 export function useSyncStatusChanges(): void {
   const queryClient = useQueryClient();
   useEffect(() => {
     const subscription = subscribeSyncStatusChange(
       ConnectorRuntime,
-      (change: r<SyncStatusChange>) =>
+      (change: r<SyncStatusChange>) => {
         void queryClient.invalidateQueries({
           queryKey: syncKeys.status(change),
-        }),
+        });
+        void invalidateJobStreams(queryClient, change);
+      },
     );
     return () => subscription.remove();
   }, [queryClient]);

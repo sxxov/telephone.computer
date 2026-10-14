@@ -28,6 +28,10 @@ type streamSession struct {
 	feed    jobFeed
 	// streamed counts windows streamed to the end, for the status.
 	streamed int
+	// draft is a refine job's draft frame, streamed after its window.
+	draft []byte
+	// refined receives a refine job's answer (ws/refine.ts `refined`).
+	refined func(frame workerFrame)
 }
 
 // connection is the per-socket state of a session.
@@ -111,6 +115,10 @@ func (session *streamSession) run(parent context.Context, conn *websocket.Conn) 
 		case "context_call":
 			callID, query := frame.CallID, frame.Query
 			spawn(func() error { return session.answer(ctx, socket, callID, query) })
+		case "refined":
+			if session.refined != nil {
+				session.refined(frame)
+			}
 		case "done":
 			_ = conn.Close(websocket.StatusNormalClosure, "")
 			return sessionEnd{kind: sessionDone}, nil
@@ -125,7 +133,10 @@ func (session *streamSession) streamFirst(ctx context.Context, socket *connectio
 	if err != nil {
 		return err
 	}
-	return session.send(ctx, socket, w)
+	if err := session.send(ctx, socket, w); err != nil || session.draft == nil {
+		return err
+	}
+	return socket.write(ctx, websocket.MessageText, session.draft)
 }
 
 func (session *streamSession) streamNext(ctx context.Context, socket *connection, index int64, want descriptor) error {

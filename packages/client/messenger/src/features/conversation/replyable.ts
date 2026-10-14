@@ -8,13 +8,20 @@ import { groupRoutes, type ReplyableRange } from "../groups/routes";
 type Listed = Extract<ListReplyableResult, { kind: "replyable" }>;
 type ListedItem = Listed["items"][number];
 
+/** One replyable message: its suggestion target key and when it was sent. */
+export type ReplyableTarget = {
+  readonly sourceMessageId: string;
+  readonly targetKey: string;
+  readonly sentAt: string;
+};
+
 /** One page of a chat's replyable targets, as the API returned it (P2-06). */
 export type ReplyablePage =
   | {
       kind: "replyable";
       accessEpoch: number;
-      /** The replyable messages' source ids, oldest first. */
-      messageIds: readonly string[];
+      /** The replyable messages, oldest first. */
+      targets: readonly ReplyableTarget[];
       next: string | null;
       /** How far the chat's windows were processed; null before any was. */
       processedThroughAt: string | null;
@@ -39,7 +46,11 @@ async function readReplyablePage(
   return {
     kind: "replyable",
     accessEpoch: body.accessEpoch,
-    messageIds: body.items.map((item: r<ListedItem>) => item.sourceMessageId),
+    targets: body.items.map((item: r<ListedItem>) => ({
+      sourceMessageId: item.sourceMessageId,
+      targetKey: item.targetKey,
+      sentAt: item.sentAt,
+    })),
     next: body.next,
     processedThroughAt: body.watermark?.processedThroughAt ?? null,
   };
@@ -69,19 +80,23 @@ export function timelineRange(
   };
 }
 
-/** The replyable message ids of pages read at one access epoch; none once it changed. */
-export function replyableIds(
+/**
+ * The replyable targets of pages read at one access epoch, by source message
+ * id; none once it changed.
+ */
+export function replyableTargets(
   pages: readonly r<ReplyablePage>[],
-): ReadonlySet<string> {
+): ReadonlyMap<string, ReplyableTarget> {
   const first = pages[0];
-  if (first?.kind !== "replyable") return new Set();
-  const ids = new Set<string>();
+  if (first?.kind !== "replyable") return new Map();
+  const targets = new Map<string, ReplyableTarget>();
   for (const page of pages) {
     if (page.kind !== "replyable" || page.accessEpoch !== first.accessEpoch)
-      return new Set();
-    for (const id of page.messageIds) ids.add(id);
+      return new Map();
+    for (const target of page.targets)
+      targets.set(target.sourceMessageId, target);
   }
-  return ids;
+  return targets;
 }
 
 /** A chat's replyable targets in a range, for one account and group, a page at a time. */
