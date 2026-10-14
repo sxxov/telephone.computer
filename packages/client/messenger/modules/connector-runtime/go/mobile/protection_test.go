@@ -91,7 +91,7 @@ func TestTheConnectorDatabaseItsSidecarsAndAttachmentsStayProtected(t *testing.T
 				t.Errorf("a leftover attachment survived Open: %v", err)
 			}
 			var written string
-			data, _, err := readMediaResponse(context.Background(), &mediaproxy.GetMediaResponseFile{
+			data, _, err := readMediaAnswer(context.Background(), &mediaproxy.GetMediaResponseFile{
 				Callback: func(file *os.File) (*mediaproxy.FileMeta, error) {
 					written = file.Name()
 					checkProtected(t, written, 0o600, class)

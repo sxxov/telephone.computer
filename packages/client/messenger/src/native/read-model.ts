@@ -1,6 +1,8 @@
+import type { MediaChange } from "@common/contracts/native/media";
 import type { LocalChange } from "@common/contracts/native/read-model";
 import {
   createNativeBridge,
+  subscribeMediaChange,
   subscribeReadModelChange,
   type NativeBridgeModule,
 } from "./bridge";
@@ -13,6 +15,10 @@ export interface ReadModel {
   subscribe(listener: r<(change: r<LocalChange>) => void>): {
     remove(): void;
   };
+  /** Hints that a media read ended (native/media.ts). */
+  subscribeMedia(listener: r<(change: r<MediaChange>) => void>): {
+    remove(): void;
+  };
 }
 
 export function createReadModel(native: NativeBridgeModule): ReadModel {
@@ -20,6 +26,8 @@ export function createReadModel(native: NativeBridgeModule): ReadModel {
     bridge: createNativeBridge(native),
     subscribe: (listener: r<(change: r<LocalChange>) => void>) =>
       subscribeReadModelChange(native, listener),
+    subscribeMedia: (listener: r<(change: r<MediaChange>) => void>) =>
+      subscribeMediaChange(native, listener),
   };
 }
 
@@ -97,6 +105,16 @@ export const readModelKeys = {
       connection.generation,
       "profiles",
       refs,
+    ] as const,
+  /** One avatar or attachment read by its media handle; a media hint names it. */
+  media: (connection: r<ReadConnection>, handle: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "media",
+      handle,
     ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>

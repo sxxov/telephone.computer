@@ -2,6 +2,7 @@ package localmatrix
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -61,5 +62,20 @@ func (connector *Connector) notifyDirectChatsWith(ctx context.Context, user id.U
 	for _, chatKey := range chatKeys {
 		connector.store.notifyChange(LocalChange{ChatKey: chatKey})
 	}
+	return nil
+}
+
+// notifyRoom hints the chat of one local room, if it has one yet: a chat is
+// listed from its first message on.
+func (connector *Connector) notifyRoom(ctx context.Context, roomID id.RoomID) error {
+	var chatKey string
+	err := connector.store.db.QueryRowContext(ctx, `SELECT chat_key FROM local_chat WHERE room_id = ?`, roomID).Scan(&chatKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find the chat of a changed room: %w", err)
+	}
+	connector.store.notifyChange(LocalChange{ChatKey: chatKey})
 	return nil
 }

@@ -16,8 +16,9 @@ import (
 // of their own, so the app titles them by the other person, as on real
 // WhatsApp. People are lid- user ids, named as WhatsApp knows them (C122):
 // saved contacts, Ben who is not saved but set a name and whose number is
-// known, and Mei whose number is hidden. Message times count back from the
-// pairing time, so the chat list order is fixed: Project Falcon, Aisha
+// known, and Mei whose number is hidden. Aisha and Project Falcon have
+// photos, and Aisha sends a photo (media.go). Message times count back from
+// the pairing time, so the chat list order is fixed: Project Falcon, Aisha
 // Rahman, Mum, Badminton Club, then Ben. The questions end in "?" or "？" so
 // a test model can flag them replyable.
 
@@ -49,6 +50,11 @@ type chat struct {
 	direct bool
 	people []person
 	lines  []line
+	// avatar is a group's own photo, if it has one.
+	avatar *picture
+	// photos are the lines that are photos, by 1-based index; their text is
+	// the caption.
+	photos map[int]picture
 }
 
 var (
@@ -73,7 +79,7 @@ func (who person) name() string {
 
 var script = []chat{
 	{
-		id: "120363000000000101@g.us", name: "Project Falcon", people: []person{aisha, ben, meiLin},
+		id: "120363000000000101@g.us", name: "Project Falcon", people: []person{aisha, ben, meiLin}, avatar: &falconAvatar,
 		lines: []line{
 			{ben, 95, "Morning all, the client moved the review to Friday", 0},
 			{meiLin, 90, "OK, I will update the project timeline today", 0},
@@ -91,8 +97,10 @@ var script = []chat{
 			{self, 290, "Got back last night, the durian was worth it", 0},
 			{aisha, 240, "Haha nice. Lunch on Thursday?", 0},
 			{self, 235, "Thursday works, the usual place?", 3},
+			{aisha, 232, "This one, by the station", 0},
 			{aisha, 30, "Can you book a table for four at 12:30?", 0},
 		},
+		photos: map[int]picture{5: lunchPhoto},
 	},
 	{
 		id: "201000000004@lid", direct: true, people: []person{mum},

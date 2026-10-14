@@ -37,6 +37,19 @@ export const NATIVE_CURSOR_MAX_LENGTH = 512;
 export const NATIVE_REQUEST_MAX_BYTES = 262_144;
 // One read of a chat's saved sends; the connector runtime pages its outbox 16 records at a time.
 export const NATIVE_SEND_PAGE_MAX = 16;
+// Media the app shows from the source (M3d): avatars and message photos, read on demand by content handle.
+// One read keeps at most 16 MiB, WhatsApp's own cap for a photo, so every photo and avatar fits; a larger file
+// is a video or document the app does not show inline, and reads as too large (plan064 M3d bounds the size).
+export const NATIVE_MEDIA_MAX_BYTES = 16 * 1024 * 1024;
+// Two source downloads run at once: a screen of avatars and photos fills a phone's link without holding up
+// the sync service's own attachment fetches; further reads wait their turn.
+export const NATIVE_MEDIA_READS_MAX = 2;
+// The files one connector session keeps for the screens; past this, the least recently read go first. The
+// cache is emptied whenever the connector opens.
+export const NATIVE_MEDIA_CACHE_MAX_BYTES = 128 * 1024 * 1024;
+// One source download gives up after a minute: a 16 MiB photo fits on a slow mobile link; a stalled one reads
+// as unavailable and is read again the next time it is on screen.
+export const NATIVE_MEDIA_READ_TIMEOUT_MS = 60_000;
 // One page of message search results is about two screens of one-line previews.
 export const NATIVE_SEARCH_PAGE_MAX = 50;
 // A search is the words a person types into one line; longer input is not a query (C105).

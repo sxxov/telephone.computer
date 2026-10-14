@@ -153,6 +153,8 @@ export type ConversationTarget = {
     readonly account: r<LinkedLocalAccount>;
   } | null;
   readonly title: string;
+  /** The chat's avatar handle, from its list row; a direct chat shows the other person's. */
+  readonly avatar: string | null;
   /** The loaded list pages were read and do not include this chat. */
   readonly unlisted: boolean;
 };
@@ -222,6 +224,7 @@ export function useConversationTarget(
     ...route,
     chat,
     title: titleOf(summary),
+    avatar: listed.summary?.avatar ?? null,
     unlisted: listed.settled && summary === null,
   };
 }

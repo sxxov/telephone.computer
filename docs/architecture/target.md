@@ -114,6 +114,7 @@ Use these names in code. A new domain term needs a row here first.
 | source message event | one message, edit or delete as streamed from the device to a worker | observation |
 | attachment | the media bytes of one message part, streamed after its window's events as `attachment_begin`, binary chunks and `attachment_end`; a worker keeps it only in `SCRATCH_DIR`, counted in the window's buffer, or skips it whole | — |
 | media text | the text media normalization derives from an attachment (a transcript, or an image's text); extraction reads it quoted on its message; only the memories made from it are committed | — |
+| media handle | the local content URI (`mxc://telephone.computer.local/<48 hex>`) the connector mints for one avatar or attachment as its source names it (direct media), fetching no bytes while it syncs; the same source media keeps one handle. The app reads one by handle when it is on screen and its list is still (`readMedia`, native/media.ts): the first read starts one source download into the attachment cache and answers `loading`, and an `onMediaChange` hint names the handle when it ends (M3d) | — |
 | lease | a job's time-limited claim by one worker | reservation TTL |
 | fence | a per-(tenant, chat) generation number, bumped when a fencing job is claimed, that rejects stale commits | worker fence, claim fence, resource generation |
 | capability | an HMAC-signed, expiring token over (job id, machine id, expiry), minted at assignment into that machine's environment | ticket, grant, step authority |

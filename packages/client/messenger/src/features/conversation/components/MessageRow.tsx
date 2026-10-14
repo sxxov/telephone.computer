@@ -12,6 +12,8 @@ export type MessageRowProps = {
   sender: PersonLabel;
   mine: boolean;
   now: number;
+  /** The message's attachment, shown above its text. */
+  media: ReactNode;
   actions: ReactNode;
 };
 
@@ -40,9 +42,13 @@ export function MessageRow(props: r<MessageRowProps>) {
             {quoteText(props.quote)}
           </Text>
         )}
-        <Text style={event.removed ? styles.removed : styles.text}>
-          {messageText(event)}
-        </Text>
+        {props.media}
+        {/* An attachment's view names it; a caption shows below it. */}
+        {(event.text !== "" || event.removed || props.media === null) && (
+          <Text style={event.removed ? styles.removed : styles.text}>
+            {messageText(event)}
+          </Text>
+        )}
         <Text style={styles.meta}>
           {timeLabel(event.sentAt, props.now)}
           {event.edited ? " · edited" : ""}

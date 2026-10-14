@@ -1,6 +1,7 @@
 import { NATIVE_UNREAD_COUNT_MAX } from "@common/contracts/limits";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { SourceNetwork } from "@common/contracts/source";
+import { mediaLabel } from "../media/labels";
 
 const NETWORK_LABELS: Record<SourceNetwork, string> = {
   whatsapp: "WhatsApp",
@@ -44,7 +45,9 @@ export function timeLabel(sentAt: string, now: number): string {
 export function messageText(event: r<TimelineEvent>): string {
   if (event.removed) return "Message removed";
   if (event.text !== "") return event.text;
-  return event.media === null ? "Message without text" : "Attachment";
+  return event.media === null
+    ? "Message without text"
+    : mediaLabel(event.mediaKind);
 }
 
 export function previewText(event: r<TimelineEvent> | null): string {

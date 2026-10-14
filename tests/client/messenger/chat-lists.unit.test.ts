@@ -144,6 +144,17 @@ test("rows label removed messages, attachments, unread caps and send times", () 
   expect(messageText(message(1, { text: "", media: "mxc://m" }))).toBe(
     "Attachment",
   );
+  // A media-only message is named by what its attachment is (M3d).
+  for (const [kind, label] of [
+    ["image", "Photo"],
+    ["voice", "Voice message"],
+    ["video", "Video"],
+    ["sticker", "Sticker"],
+    ["file", "File"],
+  ] as const)
+    expect(
+      messageText(message(1, { text: "", media: "mxc://m", mediaKind: kind })),
+    ).toBe(label);
   expect(messageText(message(1, { text: "hi 你好" }))).toBe("hi 你好");
   expect(unreadLabel(3)).toBe("3");
   expect(unreadLabel(100)).toBe("99+");

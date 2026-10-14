@@ -154,6 +154,32 @@ test("the chat list shows each row and opens the one pressed", () => {
   );
 });
 
+test("a chat row shows its avatar beside its button, and tapping it opens the chat too", () => {
+  const scroll = {
+    onScrollBeginDrag: () => undefined,
+    onScrollEndDrag: () => undefined,
+    onMomentumScrollBegin: () => undefined,
+    onMomentumScrollEnd: () => undefined,
+  };
+  const { element, opened } = chatList({
+    avatar: (row: r<ChatListRow>) => `avatar of ${row.chatKey}`,
+    scroll,
+  });
+  // The list's scroll events reach FlashList, so media reads wait for it to settle.
+  expect(element.props.onScrollBeginDrag).toBe(scroll.onScrollBeginDrag);
+  expect(element.props.onMomentumScrollEnd).toBe(scroll.onMomentumScrollEnd);
+  const renderItem = element.props.renderItem as (info: unknown) => unknown;
+  const row = render(renderItem({ item: rows[0], index: 0 }));
+  const [avatar, button] = nodes(row, "Pressable");
+  expect(text(avatar)).toBe(`avatar of ${rows[0]!.chatKey}`);
+  // The avatar is not one accessible element with the button: a drawn photo keeps its own label.
+  expect(avatar?.props.accessible).toBe(false);
+  expect(button?.props.accessibilityLabel).toBe("Chat 1, WhatsApp, 3 unread");
+  (avatar?.props.onPress as () => void)();
+  expect(opened).toHaveLength(1);
+  expect(opened[0]).toBe(rows[0]);
+});
+
 test("the chat list reads the next page at its end, once, and only while more remain", () => {
   const more = chatList();
   (more.element.props.onEndReached as () => void)();
@@ -280,6 +306,33 @@ test("the timeline names each sender the way WhatsApp does", () => {
   );
   expect(note?.props.style).toEqual({ color: "#5b6b75", fontWeight: "400" });
   expect(row(5)).toContain("~Mei");
+});
+
+test("a message shows its attachment above its caption, and an attachment alone without its name", () => {
+  const events = [
+    message(1, {
+      text: "The lunch place",
+      media: "mxc://m1",
+      mediaKind: "image",
+    }),
+    message(2, { text: "", media: "mxc://m2", mediaKind: "voice" }),
+  ];
+  const { element } = timeline(events, {
+    media: (event: r<TimelineEvent>) => `media of ${event.sequence}`,
+  });
+  const renderItem = element.props.renderItem as (info: unknown) => unknown;
+  const row = (index: number) =>
+    text(render(renderItem({ item: events[index], index })));
+  expect(row(0)).toContain("media of 1The lunch place");
+  // The attachment's view names it; no "Voice message" text repeats it.
+  expect(row(1)).toContain("media of 2");
+  expect(row(1)).not.toContain("Voice message");
+  // Without an attachment view, the text names it.
+  const { element: plain } = timeline(events);
+  const plainItem = plain.props.renderItem as (info: unknown) => unknown;
+  expect(text(render(plainItem({ item: events[1], index: 1 })))).toContain(
+    "Voice message",
+  );
 });
 
 test("the timeline reports the newest and oldest rows on screen", () => {

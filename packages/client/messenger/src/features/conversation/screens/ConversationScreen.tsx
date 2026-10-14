@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
 import { useGroupView } from "../../groups/hooks/useGroupView";
+import { ChatAvatar } from "../../media/components/LoadedMedia";
 import { useConversationTarget, type ConversationTarget } from "../api";
 import { Conversation } from "../components/Conversation";
 
@@ -56,6 +57,30 @@ function ChatActions(props: r<{ target: ConversationTarget }>) {
   );
 }
 
+// The header avatar fits the navigation bar's title line.
+const HEADER_AVATAR_SIZE = 32;
+
+/** The chat's avatar and title in the navigation bar. */
+function ChatTitle(props: r<{ target: ConversationTarget }>) {
+  return (
+    <View style={styles.headerTitle}>
+      <ChatAvatar
+        connection={props.target.connection}
+        handle={props.target.avatar}
+        name={props.target.title}
+        size={HEADER_AVATAR_SIZE}
+      />
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        style={styles.headerText}
+      >
+        {props.target.title}
+      </Text>
+    </View>
+  );
+}
+
 /** One chat's timeline and composer, opened from the chat list or a search. */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
@@ -76,7 +101,10 @@ export function ConversationScreen() {
           title: target?.title ?? "Chat",
           ...(target === null
             ? {}
-            : { headerRight: () => <ChatActions target={target} /> }),
+            : {
+                headerTitle: () => <ChatTitle target={target} />,
+                headerRight: () => <ChatActions target={target} />,
+              }),
         }}
       />
       <KeyboardAvoidingView
@@ -110,6 +138,13 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ffffff" },
   body: { flex: 1 },
   status: { margin: 20, color: "#35454f", fontSize: 16 },
+  headerTitle: {
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  headerText: { flexShrink: 1, fontSize: 17, fontWeight: "600" },
   headerActions: { flexDirection: "row", gap: 16 },
   headerAction: { color: "#204d75", fontSize: 17 },
 });

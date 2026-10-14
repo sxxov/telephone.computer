@@ -4,8 +4,15 @@ tags:
   - e2e
 ---
 # A group timeline in order, with its senders named the way WhatsApp names them (C122), a quoted reply
-# and Chinese and Malay messages; then a direct chat with someone who is not a saved contact.
+# and Chinese and Malay messages; then a direct chat with someone who is not a saved contact; then a photo.
 - runFlow: common/home.yaml
+# Avatars come from the source when they are on screen (M3d): Aisha's and Project Falcon's photos draw
+# in the chat list (a photo is labelled only once it drew); Mum has none and shows her initial.
+- extendedWaitUntil:
+    visible: "Photo of Aisha Rahman"
+    timeout: 30000
+- assertVisible: "Photo of Project Falcon"
+- assertNotVisible: "Photo of Mum"
 - tapOn: "Project Falcon, WhatsApp.*"
 - extendedWaitUntil:
     visible: ".*lychee deck to the client before 3pm.*"
@@ -83,3 +90,26 @@ tags:
       text: "I left your racket at the front desk"
 - assertNotVisible: ".*@lid.*"
 - assertNotVisible: "lid-.*"
+# A photo message draws in the timeline above its caption, read from the source on demand (M3d); the
+# direct chat's header shows the other person's photo.
+- runFlow: common/back.yaml
+- scrollUntilVisible:
+    element:
+      text: "Aisha Rahman, WhatsApp.*"
+    direction: UP
+- tapOn: "Aisha Rahman, WhatsApp.*"
+- extendedWaitUntil:
+    visible: "Can you book a table for four at 12:30\\?"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "This one, by the station"
+    direction: UP
+- extendedWaitUntil:
+    visible: "Photo"
+    timeout: 30000
+- assertVisible:
+    text: "Photo"
+    above:
+      text: "This one, by the station"
+- assertVisible: "Photo of Aisha Rahman"

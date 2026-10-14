@@ -14,6 +14,11 @@ import {
   StreamJobRequest,
 } from "@common/contracts/native/jobs";
 import {
+  MediaChange,
+  ReadMediaRequest,
+  ReadMediaResponse,
+} from "@common/contracts/native/media";
+import {
   MetaLoginAttemptRequest,
   MetaLoginStep,
   MetaLoginStepChange,
@@ -66,6 +71,10 @@ export interface NativeBridgeModule {
   ): { remove(): void };
   addListener(
     event: "onMetaLoginStep",
+    listener: r<(event: r<{ change: unknown }>) => void>,
+  ): { remove(): void };
+  addListener(
+    event: "onMediaChange",
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };
 }
@@ -170,6 +179,8 @@ const readTimelineMethod = (native: NativeBridgeModule) =>
   );
 const getProfilesMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "getProfiles", GetProfilesRequest, GetProfilesResponse);
+const readMediaMethod = (native: NativeBridgeModule) =>
+  nativeMethod(native, "readMedia", ReadMediaRequest, ReadMediaResponse);
 const sendMessageMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "sendMessage", SendMessageRequest, SendMessageResponse);
 const readSendStatusMethod = (native: NativeBridgeModule) =>
@@ -278,6 +289,7 @@ export function createNativeBridge(native: NativeBridgeModule) {
     listChats: listChatsMethod(native),
     readTimeline: readTimelineMethod(native),
     getProfiles: getProfilesMethod(native),
+    readMedia: readMediaMethod(native),
     sendMessage: sendMessageMethod(native),
     readSendStatus: readSendStatusMethod(native),
     listSends: listSendsMethod(native),
@@ -336,6 +348,18 @@ export function subscribeMetaLoginStep(
 ): { remove(): void } {
   return native.addListener("onMetaLoginStep", (event) => {
     const payload = parseResponse(MetaLoginStepChange, parseJson(event.change));
+    if (!(payload instanceof ArkErrors) && !isUnsupported(payload))
+      listener(payload);
+  });
+}
+
+/** Delivers each valid native onMediaChange payload; invalid hints are dropped. */
+export function subscribeMediaChange(
+  native: NativeBridgeModule,
+  listener: r<(payload: r<MediaChange>) => void>,
+): { remove(): void } {
+  return native.addListener("onMediaChange", (event) => {
+    const payload = parseResponse(MediaChange, parseJson(event.change));
     if (!(payload instanceof ArkErrors) && !isUnsupported(payload))
       listener(payload);
   });

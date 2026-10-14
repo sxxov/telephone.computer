@@ -23,9 +23,15 @@ type chatName struct {
 
 func readChatName(ctx context.Context, txn *sql.Tx, network, portalID, receiverID string) (chatName, error) {
 	var title, avatar, peer string
-	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc,
-			CASE WHEN room_type = 'dm' AND NOT name_is_custom THEN COALESCE(other_user_id, '') ELSE '' END
-		FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
+	// A chat's own avatar is its room's avatar state: the local adapter
+	// hints the chat when that state changes, before the bridge saves the
+	// portal (localmatrix SendState).
+	err := txn.QueryRowContext(ctx, `SELECT p.name,
+			CASE WHEN s.room_id IS NULL THEN p.avatar_mxc ELSE COALESCE(json_extract(s.content, '$.url'), '') END,
+			CASE WHEN p.room_type = 'dm' AND NOT p.name_is_custom THEN COALESCE(p.other_user_id, '') ELSE '' END
+		FROM portal AS p LEFT JOIN local_room_state AS s
+			ON s.room_id = p.mxid AND s.event_type = 'm.room.avatar' AND s.state_key = ''
+		WHERE p.bridge_id = ? AND p.id = ? AND p.receiver = ?`,
 		localmatrix.BridgeID(network), portalID, receiverID).Scan(&title, &avatar, &peer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return chatName{}, nil

@@ -5,6 +5,7 @@ import type {
 import { FlashList } from "@shopify/flash-list";
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
+import type { ScrollHandlers } from "../../media/api";
 import type { BottomAnchor } from "../anchor";
 import type { Replies } from "../replies";
 import { senderLabel } from "../senders";
@@ -28,6 +29,10 @@ export type TimelineProps = {
   /** The newest and oldest sequences on screen. */
   onVisible: (newest: string, oldest: string) => void;
   actions?: (event: r<TimelineEvent>) => ReactNode;
+  /** Each message's attachment view. */
+  media?: (event: r<TimelineEvent>) => ReactNode;
+  /** The list's scroll events, which say when it settles (media reads wait for it). */
+  scroll?: ScrollHandlers;
   footer: ReactElement | null;
   /** Keeps the newest rows in view as the list shrinks (the keyboard opens). */
   anchor: BottomAnchor;
@@ -95,6 +100,7 @@ function visibleRange(
 export function Timeline(props: r<TimelineProps>) {
   return (
     <FlashList
+      {...props.scroll}
       ref={props.anchor.attach}
       onScroll={props.anchor.onScroll}
       onLayout={props.anchor.onLayout}
@@ -110,6 +116,7 @@ export function Timeline(props: r<TimelineProps>) {
           sender={senderLabel(item.senderId, props.senders.get(item.senderId))}
           mine={item.senderId === props.ownId}
           now={props.now}
+          media={props.media?.(item) ?? null}
           actions={props.actions?.(item) ?? null}
         />
       )}

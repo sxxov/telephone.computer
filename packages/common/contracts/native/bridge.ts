@@ -8,6 +8,10 @@ import {
   MAX_HISTORY_RUN_WINDOWS,
   MAX_SOURCE_STATUS_MESSAGES,
   NATIVE_CHANGE_CHAT_KEYS_MAX,
+  NATIVE_MEDIA_CACHE_MAX_BYTES,
+  NATIVE_MEDIA_MAX_BYTES,
+  NATIVE_MEDIA_READ_TIMEOUT_MS,
+  NATIVE_MEDIA_READS_MAX,
   NATIVE_PROFILE_REFS_MAX,
   NATIVE_REQUEST_MAX_BYTES,
   NATIVE_SEARCH_PAGE_MAX,
@@ -30,6 +34,7 @@ import {
   RefinedDraft,
   StreamJobRequest,
 } from "./jobs";
+import { MediaChange, ReadMediaRequest, ReadMediaResponse } from "./media";
 import {
   MetaLoginAttemptRequest,
   MetaLoginField,
@@ -92,6 +97,7 @@ export const nativeBridge = {
       response: ReadTimelineResponse,
     },
     getProfiles: { request: GetProfilesRequest, response: GetProfilesResponse },
+    readMedia: { request: ReadMediaRequest, response: ReadMediaResponse },
     sendMessage: { request: SendMessageRequest, response: SendMessageResponse },
     readSendStatus: {
       request: ReadSendStatusRequest,
@@ -156,12 +162,14 @@ export const nativeBridge = {
     onReadModelChange: LocalChange,
     onSyncStatusChange: SyncStatusChange,
     onMetaLoginStep: MetaLoginStepChange,
+    onMediaChange: MediaChange,
   },
   types: {
     chatSummary: ChatSummary,
     jobDraft: JobDraft,
     jobStreamState: JobStreamState,
     localChange: LocalChange,
+    mediaChange: MediaChange,
     messageRef: MessageRef,
     metaLoginAttempt: MetaLoginAttemptRequest,
     metaLoginField: MetaLoginField,
@@ -188,6 +196,10 @@ export const nativeBridge = {
     maxHistoryRunWindows: MAX_HISTORY_RUN_WINDOWS,
     maxSourceStatusMessages: MAX_SOURCE_STATUS_MESSAGES,
     nativeChangeChatKeysMax: NATIVE_CHANGE_CHAT_KEYS_MAX,
+    nativeMediaCacheMaxBytes: NATIVE_MEDIA_CACHE_MAX_BYTES,
+    nativeMediaMaxBytes: NATIVE_MEDIA_MAX_BYTES,
+    nativeMediaReadTimeoutMs: NATIVE_MEDIA_READ_TIMEOUT_MS,
+    nativeMediaReadsMax: NATIVE_MEDIA_READS_MAX,
     nativeProfileRefsMax: NATIVE_PROFILE_REFS_MAX,
     nativeRequestMaxBytes: NATIVE_REQUEST_MAX_BYTES,
     nativeSearchPageMax: NATIVE_SEARCH_PAGE_MAX,

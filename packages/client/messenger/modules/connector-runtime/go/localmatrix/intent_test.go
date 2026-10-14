@@ -48,8 +48,8 @@ func TestMatrixMessageAcknowledgesOnlyPersistedSourceEvent(t *testing.T) {
 		t.Fatalf("initial room members: %+v, %v", members, err)
 	}
 	var topic string
-	if err := db.QueryRowContext(ctx, `SELECT content FROM local_room_state WHERE room_id=? AND event_type=?`, roomID, event.StateTopic.Type).Scan(&topic); err != nil || topic == "" {
-		t.Fatalf("initial room state not persisted: %q, %v", topic, err)
+	if err := db.QueryRowContext(ctx, `SELECT content FROM local_room_state WHERE room_id=? AND event_type=?`, roomID, event.StateTopic.Type).Scan(&topic); err != nil || topic != `{"topic":"source topic"}` {
+		t.Fatalf("initial room state not persisted as its content: %q, %v", topic, err)
 	}
 	extra := &bridgev2.MatrixSendExtra{MessageMeta: &database.Message{
 		ID: "message-1", Room: portal, SenderID: "peer-1", Timestamp: time.Date(2026, 9, 28, 8, 0, 0, 0, time.UTC),

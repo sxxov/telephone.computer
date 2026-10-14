@@ -16,12 +16,15 @@ import {
   type ComposerModel,
 } from "../../composer/hooks/useComposer";
 import { unshownSends } from "../../composer/send-state";
+import { MediaReadsOpen, useScrollIdle } from "../../media/api";
+import { TimelineMedia } from "../../media/components/LoadedMedia";
 import type { SuggestionScope } from "../../suggestions/api";
 import { RefineBar } from "../../suggestions/components/RefineBar";
 import { TargetSuggestions } from "../../suggestions/components/TargetSuggestions";
 import type { SuggestionTarget } from "../../suggestions/requests";
 import { bottomAnchor } from "../anchor";
 import { useReplyableTargets, useTimeline } from "../api";
+import type { Replies } from "../replies";
 import type { ReplyableTarget } from "../replyable";
 import { MessageActions } from "./MessageActions";
 import { Timeline } from "./Timeline";
@@ -78,6 +81,18 @@ function slotFor(props: r<SlotProps>) {
   );
 }
 
+/** Each message's actions: reply, and in a paid group its suggestion slot. */
+function actionsFor(props: r<Omit<SlotProps, "event"> & { replies: Replies }>) {
+  return (event: r<TimelineEvent>) => (
+    <MessageActions
+      event={event}
+      composer={props.composer}
+      replies={props.replies}
+      suggestions={slotFor({ ...props, event })}
+    />
+  );
+}
+
 /** The paid group view's suggestion scope for this chat; null outside one. */
 function useSuggestionScope(
   props: r<ConversationProps>,
@@ -111,50 +126,51 @@ export function Conversation(props: r<ConversationProps>) {
   const scope = useSuggestionScope(props);
   const [wand, setWand] = useState<r<SuggestionTarget> | null>(null);
   const [anchor] = useState(bottomAnchor);
+  // Photos read only while the timeline is still.
+  const scroll = useScrollIdle();
   return (
     <View style={styles.root}>
       <Text style={styles.detail}>
         {networkLabel(chat.network)} · {account.accountId}
       </Text>
-      <View style={styles.timeline}>
-        <Timeline
-          events={timeline.events}
-          replies={timeline.replies}
-          senders={timeline.senders}
-          ownId={account.accountId}
-          now={Date.now()}
-          loading={timeline.loading}
-          failed={timeline.failed}
-          hasOlder={timeline.hasOlder}
-          loadingOlder={timeline.loadingOlder}
-          onLoadOlder={timeline.loadOlder}
-          onRetry={timeline.retry}
-          onVisible={timeline.onVisible}
-          anchor={anchor}
-          actions={(event: r<TimelineEvent>) => (
-            <MessageActions
-              event={event}
-              composer={composer}
-              replies={timeline.replies}
-              suggestions={slotFor({
-                event,
-                replyable,
-                scope,
-                composer,
-                onRefine: setWand,
-              })}
-            />
-          )}
-          footer={
-            <SendList
-              records={records}
-              network={chat.network}
-              hasOlder={sends.hasNextPage}
-              onLoadOlder={() => void sends.fetchNextPage()}
-            />
-          }
-        />
-      </View>
+      <MediaReadsOpen.Provider value={scroll.idle}>
+        <View style={styles.timeline}>
+          <Timeline
+            events={timeline.events}
+            replies={timeline.replies}
+            senders={timeline.senders}
+            ownId={account.accountId}
+            now={Date.now()}
+            loading={timeline.loading}
+            failed={timeline.failed}
+            hasOlder={timeline.hasOlder}
+            loadingOlder={timeline.loadingOlder}
+            onLoadOlder={timeline.loadOlder}
+            onRetry={timeline.retry}
+            onVisible={timeline.onVisible}
+            anchor={anchor}
+            scroll={scroll.handlers}
+            media={(event: r<TimelineEvent>) => (
+              <TimelineMedia connection={account.connection} event={event} />
+            )}
+            actions={actionsFor({
+              replies: timeline.replies,
+              replyable,
+              scope,
+              composer,
+              onRefine: setWand,
+            })}
+            footer={
+              <SendList
+                records={records}
+                network={chat.network}
+                hasOlder={sends.hasNextPage}
+                onLoadOlder={() => void sends.fetchNextPage()}
+              />
+            }
+          />
+        </View>
+      </MediaReadsOpen.Provider>
       <RefineBar
         drafts={props.drafts}
         connection={account.connection}

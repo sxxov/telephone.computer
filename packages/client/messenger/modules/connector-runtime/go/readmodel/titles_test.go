@@ -182,7 +182,9 @@ func TestGetProfilesMergesAPersonsJIDsAcrossAccounts(t *testing.T) {
 }
 
 // A direct chat shows the other person's avatar, as it shows their name; a
-// group, or a direct chat the user named, shows its own.
+// group, or a direct chat the user named, shows its own. Both read what the
+// bridge publishes before it saves the ghost or portal row, which the local
+// adapter hints: the local profile, and the room's avatar state.
 func TestListChatsGivesDirectChatsTheOtherPersonsAvatar(t *testing.T) {
 	fixture := openReadModelFixture(t)
 	fixture.whatsAppStore(t)
@@ -198,8 +200,19 @@ func TestListChatsGivesDirectChatsTheOtherPersonsAvatar(t *testing.T) {
 	for _, id := range []string{"lid-201000000001", "lid-201000000004", "lid-201000000003"} {
 		fixture.whatsAppGhost(t, id, "", `null`)
 	}
+	// The bridge sets a person's avatar on the local profile, then saves
+	// the ghost row.
 	ghostAvatar := func(id, avatar string) {
-		fixture.exec(t, `UPDATE ghost SET avatar_mxc = ? WHERE id = ?`, avatar, id)
+		fixture.exec(t, `UPDATE local_profile SET avatar_uri = ? WHERE user_id = ?`, avatar, string(localmatrix.GhostMXID(networkid.UserID(id))))
+	}
+	// The bridge sends a room's avatar state, then saves the portal row.
+	fixture.exec(t, `UPDATE portal SET mxid = '!falcon:telephone.computer.local' WHERE id = '120363000000000101@g.us'`)
+	fixture.exec(t, `INSERT INTO local_room(room_id, name, topic, is_direct) VALUES ('!falcon:telephone.computer.local', '', '', 0)`)
+	roomAvatar := func(content string) {
+		fixture.exec(t, `INSERT INTO local_room_state(room_id, event_type, state_key, event_id, content, source_time)
+			VALUES ('!falcon:telephone.computer.local', 'm.room.avatar', '', ?, ?, '')
+			ON CONFLICT(room_id, event_type, state_key) DO UPDATE SET event_id=excluded.event_id, content=excluded.content`,
+			"$"+content, content)
 	}
 	ghostAvatar("lid-201000000001", "mxc://telephone.local/aisha")
 	ghostAvatar("lid-201000000004", "mxc://telephone.local/siti")
@@ -222,12 +235,23 @@ func TestListChatsGivesDirectChatsTheOtherPersonsAvatar(t *testing.T) {
 		// The person has no avatar; the chat has none of its own to show.
 		"201000000003@lid": "<none>",
 	})
-	// A new avatar shows at the next read, as a new name does.
+	// A new avatar shows at the next read, as a new name does, before the
+	// bridge saves the ghost or portal row.
 	ghostAvatar("lid-201000000001", "mxc://telephone.local/aisha-2")
 	ghostAvatar("lid-201000000003", "mxc://telephone.local/mei")
+	roomAvatar(`{"url":"mxc://telephone.local/falcon-2"}`)
 	expectAvatars(map[string]string{
-		"120363000000000101@g.us": "mxc://telephone.local/portal-120363000000000101@g.us",
+		"120363000000000101@g.us": "mxc://telephone.local/falcon-2",
 		"201000000001@lid":        "mxc://telephone.local/aisha-2",
+		"201000000004@lid":        "mxc://telephone.local/portal-201000000004@lid",
+		"201000000003@lid":        "mxc://telephone.local/mei",
+	})
+	// A removed avatar shows none at once.
+	roomAvatar(`{}`)
+	ghostAvatar("lid-201000000001", "")
+	expectAvatars(map[string]string{
+		"120363000000000101@g.us": "<none>",
+		"201000000001@lid":        "<none>",
 		"201000000004@lid":        "mxc://telephone.local/portal-201000000004@lid",
 		"201000000003@lid":        "mxc://telephone.local/mei",
 	})

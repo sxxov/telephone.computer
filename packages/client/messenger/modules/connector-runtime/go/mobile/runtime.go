@@ -61,6 +61,8 @@ type Runtime struct {
 	syncConfig     string
 	// attachments is this connector's attachment cache directory (C59).
 	attachments string
+	// media serves the app's avatar and attachment reads (M3d).
+	media *mediaReads
 	// openedSequence is the newest local event when Open started the
 	// source; a first push pass shows only what arrived after it.
 	openedSequence int64
@@ -306,12 +308,22 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		},
 		matrix, source, commands.NewProcessor,
 	)
+	// Direct media (M3d): the sources mint a local handle for each avatar
+	// and attachment instead of reuploading its bytes, which the local
+	// adapter refuses; the app reads one on demand (readMedia).
+	if direct, ok := source.(bridgev2.DirectMediableNetwork); ok {
+		direct.SetUseDirectMedia()
+	}
 	result := &Runtime{
 		bridge: bridge, db: db, readers: readers, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource, attachments: attachments, openedSequence: openedSequence,
 	}
+	result.media = newMediaReads(attachments, mediaLimits{
+		fileBytes: nativeMediaMaxBytes, cacheBytes: nativeMediaCacheMaxBytes,
+		concurrent: nativeMediaReadsMax, timeout: nativeMediaReadTimeoutMs * time.Millisecond,
+	}, result.fetchMedia, func(handle string) { result.emitEvent("onMediaChange", handle) }, mediaLog(network))
 	result.startLocalChanges()
 	store.SetChangeNotifier(result.recordLocalChange)
 	if whatsAppSource != nil {
@@ -913,6 +925,7 @@ func (runtime *Runtime) Close() error {
 			if runtime.whatsAppSource != nil {
 				runtime.whatsAppSource.closeWhatsAppHistoryObservers()
 			}
+			runtime.media.close()
 			indexErr := runtime.store.CloseContextTimeIndex()
 			runtime.bridge.StopWithTimeout(5 * time.Second)
 			err := errors.Join(indexErr, runtime.readers.Close(), runtime.db.Close())

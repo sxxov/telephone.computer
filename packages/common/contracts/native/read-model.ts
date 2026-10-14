@@ -33,6 +33,14 @@ export const NativeConnection = {
   generation: OpaqueId,
 } as const;
 
+/**
+ * What a message's attachment is, as the source described it, so the app
+ * shows a photo or names the rest without reading it (M3d).
+ */
+const MediaKind = type("string").matching(
+  /^(image|sticker|video|audio|voice|file)$/,
+);
+
 export const ReplyReference = type({
   messageId: OpaqueId,
   partId: PartId.or("null"),
@@ -50,7 +58,10 @@ export const TimelineEvent = type({
   edited: "boolean",
   removed: "boolean",
   replyTo: ReplyReference.or("null"),
+  /** The attachment's media handle (native/media.ts), or null. */
   media: type("string").or("null"),
+  /** The attachment's kind; null when there is none. */
+  mediaKind: MediaKind.or("null"),
 });
 export type TimelineEvent = typeof TimelineEvent.infer;
 

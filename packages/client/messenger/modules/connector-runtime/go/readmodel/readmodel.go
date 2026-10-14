@@ -37,6 +37,8 @@ type Event struct {
 	Removed   bool
 	ReplyTo   *Reply
 	Media     *string
+	// MediaKind is what the attachment is; nil without one.
+	MediaKind *string
 }
 
 // readTx runs fn in one read transaction, so a call sees one snapshot.
@@ -59,7 +61,7 @@ func readTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
 // that SQLite, which has no statistics on a device, seeks the message's own
 // rows instead of walking the chat in sequence order.
 const eventColumns = `e.sequence, e.message_id, e.part_id, e.sender_id, e.source_time, e.text,
-	e.reply_to_id, e.reply_to_part_id, e.media_handle,
+	e.reply_to_id, e.reply_to_part_id, e.media_handle, e.media_kind,
 	(SELECT r.text FROM local_event AS r
 		WHERE r.network = e.network AND r.account_id = e.account_id AND r.portal_id = e.portal_id
 			AND r.receiver_id = e.receiver_id AND r.message_id = e.message_id AND r.part_id = e.part_id
@@ -71,10 +73,10 @@ const eventColumns = `e.sequence, e.message_id, e.part_id, e.sender_id, e.source
 
 func scanEvent(row interface{ Scan(...any) error }) (Event, error) {
 	var event Event
-	var replyTo, media string
+	var replyTo, media, kind string
 	var replyPart, edit sql.NullString
 	err := row.Scan(&event.Sequence, &event.MessageID, &event.PartID, &event.SenderID, &event.SentAt, &event.Text,
-		&replyTo, &replyPart, &media, &edit, &event.Removed)
+		&replyTo, &replyPart, &media, &kind, &edit, &event.Removed)
 	if err != nil {
 		return Event{}, err
 	}
@@ -93,6 +95,11 @@ func scanEvent(row interface{ Scan(...any) error }) (Event, error) {
 	default:
 		if media != "" {
 			event.Media = &media
+			// Attachments stored before kinds were kept show as files.
+			event.MediaKind = &kind
+			if kind == "" {
+				*event.MediaKind = "file"
+			}
 		}
 	}
 	return event, nil

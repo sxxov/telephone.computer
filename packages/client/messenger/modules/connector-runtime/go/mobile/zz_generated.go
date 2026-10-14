@@ -11,21 +11,25 @@ import (
 )
 
 const (
-	chatRegistrationMax     = 100
-	maxContextCallBytes     = 16384
-	maxContextCallMs        = 5000
-	maxContextResultBytes   = 81920
-	maxFrameBytes           = 1048576
-	maxFrameEvents          = 100
-	maxHistoryRunWindows    = 4096
-	maxSourceStatusMessages = 1000
-	nativeChangeChatKeysMax = 256
-	nativeProfileRefsMax    = 100
-	nativeRequestMaxBytes   = 262144
-	nativeSearchPageMax     = 50
-	nativeSendPageMax       = 16
-	nativeUnreadCountMax    = 100
-	suggestContextMessages  = 8
+	chatRegistrationMax      = 100
+	maxContextCallBytes      = 16384
+	maxContextCallMs         = 5000
+	maxContextResultBytes    = 81920
+	maxFrameBytes            = 1048576
+	maxFrameEvents           = 100
+	maxHistoryRunWindows     = 4096
+	maxSourceStatusMessages  = 1000
+	nativeChangeChatKeysMax  = 256
+	nativeMediaCacheMaxBytes = 134217728
+	nativeMediaMaxBytes      = 16777216
+	nativeMediaReadTimeoutMs = 60000
+	nativeMediaReadsMax      = 2
+	nativeProfileRefsMax     = 100
+	nativeRequestMaxBytes    = 262144
+	nativeSearchPageMax      = 50
+	nativeSendPageMax        = 16
+	nativeUnreadCountMax     = 100
+	suggestContextMessages   = 8
 )
 
 var (
@@ -35,8 +39,12 @@ var (
 	nativePattern1    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	nativePattern2    = regexp.MustCompile(`^[a-z_]{1,64}$`)
 	nativePattern3    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	nativePattern4    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
-	nativePattern5    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
+	nativePattern4    = regexp.MustCompile(`^mxc:\/\/telephone\.computer\.local\/[0-9a-f]{48}$`)
+	nativePattern5    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+	nativePattern6    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
+	nativePattern7    = regexp.MustCompile(`^file:\/\/\/`)
+	nativePattern8    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
+	nativePattern9    = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
 )
 
 type chatSummary struct {
@@ -437,6 +445,29 @@ func validateLocalChange(value localChange) bool {
 	return true
 }
 
+type mediaChange struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Handle       string `json:"handle"`
+	Network      string `json:"network"`
+}
+
+func validateMediaChange(value mediaChange) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativePattern4.MatchString(value.Handle) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
 type messageRef struct {
 	MessageID string `json:"messageId"`
 	PartID    string `json:"partId"`
@@ -661,7 +692,7 @@ func validateReadJobStreamRequest(value readJobStreamRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern4.MatchString(value.JobID) {
+	if !nativePattern5.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -694,6 +725,87 @@ func decodeReadJobStreamRequest(raw json.RawMessage) (readJobStreamRequest, bool
 		}
 	}
 	return value, validateReadJobStreamRequest(value)
+}
+
+type readMediaRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Handle       string `json:"handle"`
+	Network      string `json:"network"`
+}
+
+func validateReadMediaRequest(value readMediaRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativePattern4.MatchString(value.Handle) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadMediaRequest(raw json.RawMessage) (readMediaRequest, bool) {
+	var value readMediaRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "handle", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "handle":
+			value.Handle, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadMediaRequest(value)
+}
+
+type readMediaResponse struct {
+	Code  *string `json:"code"`
+	Mime  *string `json:"mime"`
+	State string  `json:"state"`
+	Uri   *string `json:"uri"`
+}
+
+func validateReadMediaResponse(value readMediaResponse) bool {
+	if value.Code != nil {
+		if !nativePattern2.MatchString(*value.Code) {
+			return false
+		}
+	}
+	if value.Mime != nil {
+		if !nativePattern6.MatchString(*value.Mime) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.State, "loading", "ready", "unavailable") {
+		return false
+	}
+	if value.Uri != nil {
+		if !nativeLength(*value.Uri, 0, 4096) {
+			return false
+		}
+		if !nativePattern7.MatchString(*value.Uri) {
+			return false
+		}
+	}
+	return true
 }
 
 type readReplyTargetRequest struct {
@@ -1066,7 +1178,7 @@ func validateRegisterSourcePushRequest(value registerSourcePushRequest) bool {
 	if !nativeLength(value.Endpoint, 0, 2048) {
 		return false
 	}
-	if !nativePattern5.MatchString(value.Endpoint) {
+	if !nativePattern8.MatchString(value.Endpoint) {
 		return false
 	}
 	if !nativeLength(value.Generation, 1, 256) {
@@ -1571,7 +1683,7 @@ func validateStreamJobRequest(value streamJobRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern4.MatchString(value.JobID) {
+	if !nativePattern5.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Kind, "refine", "suggest") {
@@ -1825,6 +1937,7 @@ func validateSyncStatusChange(value syncStatusChange) bool {
 type timelineEvent struct {
 	Edited    bool            `json:"edited"`
 	Media     *string         `json:"media"`
+	MediaKind *string         `json:"mediaKind"`
 	MessageID string          `json:"messageId"`
 	PartID    string          `json:"partId"`
 	Removed   bool            `json:"removed"`
@@ -1836,6 +1949,11 @@ type timelineEvent struct {
 }
 
 func validateTimelineEvent(value timelineEvent) bool {
+	if value.MediaKind != nil {
+		if !nativePattern9.MatchString(*value.MediaKind) {
+			return false
+		}
+	}
 	if !nativeLength(value.MessageID, 1, 256) {
 		return false
 	}
@@ -1892,6 +2010,7 @@ type nativeHandlers interface {
 	nativeListChats(listChatsRequest) (listChatsResponse, error)
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
+	nativeReadMedia(readMediaRequest) (readMediaResponse, error)
 	nativeSendMessage(sendMessageRequest) (sendMessageResponse, error)
 	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
@@ -1950,6 +2069,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateGetProfilesResponse)
+	case "readMedia":
+		decoded, ok := decodeReadMediaRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadMedia(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadMediaResponse)
 	case "sendMessage":
 		decoded, ok := decodeSendMessageRequest(json.RawMessage(request))
 		if !ok {
@@ -2108,6 +2237,11 @@ func encodeSyncStatusChange(value syncStatusChange) (string, error) {
 // encodeMetaLoginStepChange encodes the payload of the native onMetaLoginStep event.
 func encodeMetaLoginStepChange(value metaLoginStepChange) (string, error) {
 	return nativeEncode(value, validateMetaLoginStepChange)
+}
+
+// encodeMediaChange encodes the payload of the native onMediaChange event.
+func encodeMediaChange(value mediaChange) (string, error) {
+	return nativeEncode(value, validateMediaChange)
 }
 
 type nativeFields map[string]json.RawMessage

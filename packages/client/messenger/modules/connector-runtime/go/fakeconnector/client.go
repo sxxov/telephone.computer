@@ -91,30 +91,37 @@ func (source *client) IsThisUser(_ context.Context, userID networkid.UserID) boo
 	return userID == networkid.UserID(source.login.ID)
 }
 
-func (source *client) GetChatInfo(_ context.Context, portal *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
+func (source *client) GetChatInfo(ctx context.Context, portal *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
 	item, ok := scriptChat(portal.ID)
 	if !ok {
 		return nil, errors.New("the fake source has no such chat")
 	}
-	return source.chatInfo(item), nil
+	return source.chatInfo(ctx, item)
 }
 
-func (source *client) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
+func (source *client) GetUserInfo(ctx context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
 	who, ok := scriptPerson(ghost.ID)
 	if !ok {
 		return nil, nil
 	}
-	return who.userInfo(), nil
+	return source.userInfo(ctx, who)
 }
 
 // userInfo is what WhatsApp tells the bridge about a person: the name the
-// connector's template gives, and their number when known.
-func (who person) userInfo() *bridgev2.UserInfo {
+// connector's template gives, their number when known, and their photo.
+func (source *client) userInfo(ctx context.Context, who person) (*bridgev2.UserInfo, error) {
 	info := &bridgev2.UserInfo{Name: ptr.Ptr(who.name())}
 	if who.phone != "" {
 		info.Identifiers = []string{"tel:" + who.phone}
 	}
-	return info
+	if photo, ok := avatars[who.id]; ok {
+		avatar, err := source.network.avatar(ctx, &photo)
+		if err != nil {
+			return nil, err
+		}
+		info.Avatar = avatar
+	}
+	return info, nil
 }
 
 func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
@@ -127,17 +134,21 @@ func (source *client) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessa
 	return nil, errors.New("the fake source takes sends only through the runtime")
 }
 
-func (source *client) chatInfo(item chat) *bridgev2.ChatInfo {
+func (source *client) chatInfo(ctx context.Context, item chat) (*bridgev2.ChatInfo, error) {
 	members := bridgev2.ChatMemberMap{}
 	members.Set(bridgev2.ChatMember{
 		EventSender: bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(source.login.ID), SenderLogin: source.login.ID},
 		Membership:  event.MembershipJoin,
 	})
 	for _, who := range item.people {
+		info, err := source.userInfo(ctx, who)
+		if err != nil {
+			return nil, err
+		}
 		members.Set(bridgev2.ChatMember{
 			EventSender: bridgev2.EventSender{Sender: who.id},
 			Membership:  event.MembershipJoin,
-			UserInfo:    who.userInfo(),
+			UserInfo:    info,
 		})
 	}
 	info := &bridgev2.ChatInfo{
@@ -146,10 +157,12 @@ func (source *client) chatInfo(item chat) *bridgev2.ChatInfo {
 	}
 	if item.direct {
 		info.Members.OtherUserID = item.people[0].id
-	} else {
-		info.Name = ptr.Ptr(item.name)
+		return info, nil
 	}
-	return info
+	info.Name = ptr.Ptr(item.name)
+	avatar, err := source.network.avatar(ctx, item.avatar)
+	info.Avatar = avatar
+	return info, err
 }
 
 func (source *client) sender(from person) bridgev2.EventSender {
@@ -168,9 +181,13 @@ func (source *client) replay(ctx context.Context) error {
 	for chatIndex, item := range script {
 		key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
 		last := item.lines[len(item.lines)-1].at(source.pairedAt)
+		info, err := source.chatInfo(ctx, item)
+		if err != nil {
+			return err
+		}
 		if err := source.queue(ctx, &simplevent.ChatResync{
 			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: key, CreatePortal: true, Timestamp: last},
-			ChatInfo:  source.chatInfo(item), LatestMessageTS: last,
+			ChatInfo:  info, LatestMessageTS: last,
 		}); err != nil {
 			return err
 		}
@@ -195,13 +212,17 @@ func (source *client) message(chatIndex int, item chat, index int, entry line, k
 		},
 		ID:   messageID(chatIndex, item, index, source.login.ID),
 		Data: entry.text,
-		ConvertMessageFunc: func(context.Context, *bridgev2.Portal, bridgev2.MatrixAPI, string) (*bridgev2.ConvertedMessage, error) {
-			return &bridgev2.ConvertedMessage{
-				ReplyTo: replyTo,
-				Parts: []*bridgev2.ConvertedMessagePart{{
-					Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: entry.text},
-				}},
-			}, nil
+		ConvertMessageFunc: func(ctx context.Context, _ *bridgev2.Portal, _ bridgev2.MatrixAPI, _ string) (*bridgev2.ConvertedMessage, error) {
+			part := &bridgev2.ConvertedMessagePart{
+				Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: entry.text},
+			}
+			if photo, ok := item.photos[index]; ok {
+				var err error
+				if part, err = source.network.photoPart(ctx, photo, entry.text); err != nil {
+					return nil, err
+				}
+			}
+			return &bridgev2.ConvertedMessage{ReplyTo: replyTo, Parts: []*bridgev2.ConvertedMessagePart{part}}, nil
 		},
 	}
 }

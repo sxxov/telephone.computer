@@ -24,7 +24,7 @@ type readModelFixture struct {
 
 // Only the bridge columns the read model selects; the bridge owns the rest.
 const bridgeTablesForTest = `
-	CREATE TABLE portal (bridge_id TEXT NOT NULL, id TEXT NOT NULL, receiver TEXT NOT NULL,
+	CREATE TABLE portal (bridge_id TEXT NOT NULL, id TEXT NOT NULL, receiver TEXT NOT NULL, mxid TEXT,
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, other_user_id TEXT,
 		name_is_custom BOOLEAN NOT NULL DEFAULT false, room_type TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (bridge_id, id, receiver));
@@ -150,7 +150,7 @@ func TestReadTimelineFoldsEditsRemovalsRepliesAndMedia(t *testing.T) {
 	fixture := openReadModelFixture(t)
 	media := "mxc://" + localmatrix.ServerName + "/" + strings.Repeat("a", 48)
 	first := whatsAppMessage("chat-a", "first", "peer", "with media", 0)
-	first.MediaHandle = media
+	first.MediaHandle, first.MediaKind = media, "voice"
 	firstSequence := fixture.save(t, first)
 	reply := whatsAppMessage("chat-a", "reply", "peer", "a reply", 1)
 	reply.ReplyToID = "first"
@@ -177,13 +177,14 @@ func TestReadTimelineFoldsEditsRemovalsRepliesAndMedia(t *testing.T) {
 		t.Fatalf("timeline: %+v, %v", page, err)
 	}
 	gone, answer, original := page.Events[0], page.Events[1], page.Events[2]
-	if !gone.Removed || gone.Text != "" || gone.Media != nil || gone.Edited {
+	if !gone.Removed || gone.Text != "" || gone.Media != nil || gone.MediaKind != nil || gone.Edited {
 		t.Fatalf("removed message kept content: %+v", gone)
 	}
-	if answer.ReplyTo == nil || answer.ReplyTo.MessageID != "first" || answer.ReplyTo.PartID != nil || answer.Text != "a reply" {
+	if answer.ReplyTo == nil || answer.ReplyTo.MessageID != "first" || answer.ReplyTo.PartID != nil || answer.Text != "a reply" || answer.MediaKind != nil {
 		t.Fatalf("reply was not linked: %+v", answer)
 	}
-	if original.Sequence != firstSequence || original.Media == nil || *original.Media != media || original.SentAt != "2026-10-01T08:00:00Z" || original.SenderID != "peer" {
+	if original.Sequence != firstSequence || original.Media == nil || *original.Media != media || original.MediaKind == nil || *original.MediaKind != "voice" ||
+		original.SentAt != "2026-10-01T08:00:00Z" || original.SenderID != "peer" {
 		t.Fatalf("original message projection: %+v", original)
 	}
 	edited, err := ReadTimeline(fixture.ctx, fixture.readers, TimelineQuery{Network: "facebook_messenger", ChatKey: localmatrix.ChatKey("facebook_messenger", "owner", "thread"), Limit: 10})

@@ -1,3 +1,4 @@
+import type { MediaChange } from "@common/contracts/native/media";
 import type { LocalChange } from "@common/contracts/native/read-model";
 import type { ReadModelCache } from "./cache";
 import { refreshChatList } from "./chat-list-refresh";
@@ -39,4 +40,15 @@ export async function applyChange(
       }),
     ]),
   ]);
+}
+
+/** Reads one media handle again once its source download ended. */
+export async function applyMediaChange(
+  cache: ReadModelCache,
+  change: r<MediaChange>,
+): Promise<void> {
+  await cache.invalidateQueries({
+    queryKey: readModelKeys.media(change, change.handle),
+    exact: true,
+  });
 }

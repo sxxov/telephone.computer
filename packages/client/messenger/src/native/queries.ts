@@ -8,6 +8,7 @@ import type {
   Profile,
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
+import type { ReadMediaResponse } from "@common/contracts/native/media";
 import type { SearchMessagesResponse } from "@common/contracts/native/search";
 import {
   infiniteQueryOptions,
@@ -135,6 +136,29 @@ export function profilesQuery(
         (read: r<GetProfilesResponse>) => read.profiles,
       );
     },
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * How one avatar or attachment read stands (native/media.ts). The first read
+ * starts the source download and answers `loading`; the media hint that names
+ * the handle reads it again (applyMediaChange).
+ */
+export function mediaQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  handle: string,
+) {
+  return queryOptions({
+    queryKey: readModelKeys.media(connection, handle),
+    queryFn: (): Promise<ReadMediaResponse> =>
+      readModel.bridge.readMedia({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        handle,
+      }),
     staleTime: Infinity,
   });
 }

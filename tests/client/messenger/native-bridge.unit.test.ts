@@ -4,6 +4,7 @@ import type { LocalChange } from "@common/contracts/native/read-model";
 import {
   createNativeBridge,
   createPlatformBridge,
+  subscribeMediaChange,
   subscribeMetaLoginStep,
   subscribeReadModelChange,
   subscribeSyncStatusChange,
@@ -29,7 +30,10 @@ const event = {
   removed: false,
   replyTo: { messageId: "message-0", partId: null },
   media: null,
+  mediaKind: null,
 };
+const handle = `mxc://telephone.computer.local/${"a".repeat(48)}`;
+const photo = { ...event, sequence: "43", media: handle, mediaKind: "image" };
 
 const sendChat = {
   ...connection,
@@ -72,7 +76,16 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
   },
   readTimeline: {
     request: { ...connection, chatKey, beforeSeq: "43", limit: 50 },
-    response: { chatKey, events: [event], nextBeforeSeq: null },
+    response: { chatKey, events: [photo, event], nextBeforeSeq: null },
+  },
+  readMedia: {
+    request: { ...connection, handle },
+    response: {
+      state: "ready",
+      uri: "file:///data/user/0/app/no_backup/attachments/whatsapp/media-aa",
+      mime: "image/png",
+      code: null,
+    },
   },
   getProfiles: {
     request: { ...connection, refs: ["peer"] },
@@ -348,6 +361,12 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, refs: [] },
       { ...connection, refs: ["x".repeat(257)] },
     ],
+    readMedia: [
+      { ...connection },
+      { ...connection, handle: handle.toUpperCase() },
+      { ...connection, handle: `mxc://elsewhere.test/${"a".repeat(48)}` },
+      { ...connection, handle: "file:///etc/hosts" },
+    ],
     sendMessage: [
       { ...sendChat, commandId: "command-1", text: "" },
       { ...sendChat, commandId: "", text: "hi" },
@@ -470,6 +489,20 @@ test("sync status and Meta step hints are parsed per event and invalid ones drop
   meta.remove();
   expect(synced).toEqual([connection]);
   expect(steps).toEqual([{ ...connection, attemptId: "attempt-1" }]);
+});
+
+test("media hints name a handle; invalid ones are dropped", () => {
+  const fake = fakeNative(() => "{}");
+  const received: unknown[] = [];
+  const hints = subscribeMediaChange(fake.native, (change) =>
+    received.push(change),
+  );
+  fake.emit(JSON.stringify({ ...connection, handle }));
+  fake.emit(JSON.stringify({ ...connection, handle: "mxc://x/y" }));
+  fake.emit(JSON.stringify(connection));
+  hints.remove();
+  expect(received).toEqual([{ ...connection, handle }]);
+  expect(fake.listening()).toBe(false);
 });
 
 test("platform calls round-trip through the native module without naming a network", async () => {

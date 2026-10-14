@@ -140,9 +140,18 @@ func (connector *Connector) GenerateContentURI(ctx context.Context, mediaID netw
 		return "", err
 	}
 	handle := hex.EncodeToString(random)
-	_, err := connector.store.db.ExecContext(ctx, `INSERT INTO local_media(handle, media_id) VALUES (?, ?)`, handle, []byte(mediaID))
+	// The same source media keeps the handle minted first: a message the
+	// bridge converts again saves the same row (SaveInbound refuses a replay
+	// whose handle differs), and an unchanged avatar keeps its handle.
+	_, err := connector.store.db.ExecContext(ctx, `INSERT INTO local_media(handle, media_id)
+		SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM local_media WHERE media_id = ?)`, handle, []byte(mediaID), []byte(mediaID))
 	if err != nil {
 		return "", err
+	}
+	err = connector.store.db.QueryRowContext(ctx, `SELECT handle FROM local_media WHERE media_id = ? ORDER BY rowid LIMIT 1`,
+		[]byte(mediaID)).Scan(&handle)
+	if err != nil {
+		return "", fmt.Errorf("read local media handle: %w", err)
 	}
 	return id.ContentURIString("mxc://" + ServerName + "/" + handle), nil
 }

@@ -45,7 +45,7 @@ func nativeEvent(event readmodel.Event) timelineEvent {
 	item := timelineEvent{
 		Sequence: strconv.FormatInt(event.Sequence, 10), MessageID: event.MessageID, PartID: event.PartID,
 		SenderID: event.SenderID, SentAt: event.SentAt, Text: event.Text, Edited: event.Edited,
-		Removed: event.Removed, Media: event.Media,
+		Removed: event.Removed, Media: event.Media, MediaKind: event.MediaKind,
 	}
 	if event.ReplyTo != nil {
 		item.ReplyTo = &replyReference{MessageID: event.ReplyTo.MessageID, PartID: event.ReplyTo.PartID}
@@ -155,4 +155,13 @@ func (runtime *Runtime) nativeGetProfiles(request getProfilesRequest) (getProfil
 			PushName: item.PushName, Phone: item.Phone, Avatar: item.Avatar})
 	}
 	return response, nil
+}
+
+// nativeReadMedia answers how one avatar or attachment read stands, and
+// starts its download from the source on the first read (media.go).
+func (runtime *Runtime) nativeReadMedia(request readMediaRequest) (readMediaResponse, error) {
+	if _, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation); err != nil {
+		return readMediaResponse{}, err
+	}
+	return runtime.media.read(request.Handle), nil
 }

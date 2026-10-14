@@ -6,7 +6,11 @@ interface ConnectorRuntimeNative {
     listener: wr<(change: unknown) => void>,
   ): { remove(): void };
   addListener(
-    event: "onReadModelChange" | "onSyncStatusChange" | "onMetaLoginStep",
+    event:
+      | "onReadModelChange"
+      | "onSyncStatusChange"
+      | "onMetaLoginStep"
+      | "onMediaChange",
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };
   /**

@@ -162,6 +162,7 @@ type InboundMessage struct {
 	ReplyToID         string
 	ReplyToPartID     *string
 	MediaHandle       string
+	MediaKind         string // image, sticker, video, audio, voice or file; empty without media
 	SourceEvidence    *SourceEditEvidence
 	ownSendProof      *ownSendProof
 }
@@ -1223,15 +1224,15 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	insertResult, err := txn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO local_event (
 			sequence, event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
-			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, original_message_at, link_epoch
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, media_kind, original_message_at, link_epoch
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
 			 AND connection_id=? AND bridge_id='`+WhatsAppBridgeID+`' AND owner_id=?))
 	`, sequence, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
 		message.Text, message.ReplyToID, message.ReplyToPartID,
-		message.MediaHandle, originalMessageAt, message.Network, message.AccountID, store.connectionID, OwnerID)
+		message.MediaHandle, message.MediaKind, originalMessageAt, message.Network, message.AccountID, store.connectionID, OwnerID)
 	if err != nil {
 		return "", fmt.Errorf("persist local event: %w", err)
 	}

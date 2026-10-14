@@ -59,10 +59,10 @@ func GetProfiles(ctx context.Context, db *sql.DB, network string, refs []string)
 
 // readProfiles reads the profiles of distinct, non-empty ids by id: the
 // bridge's ghost rows, and for WhatsApp the names whatsmeow keeps
-// (readWhatsAppPeople). Elsewhere the name is the local profile's once the
-// bridge has published one: bridgev2 writes it, and the local adapter hints
-// the chats it titles, before it saves the ghost row, so a read that the
-// hint prompts sees the new name.
+// (readWhatsAppPeople). Elsewhere the name, and everywhere the avatar, is
+// the local profile's once the bridge has published one: bridgev2 writes
+// it, and the local adapter hints the chats it titles, before it saves the
+// ghost row, so a read that the hint prompts sees the new name or avatar.
 func readProfiles(ctx context.Context, txn *sql.Tx, network string, ids []string) (map[string]Profile, error) {
 	args := make([]any, 0, 2*len(ids)+1)
 	for _, ref := range ids {
@@ -70,7 +70,8 @@ func readProfiles(ctx context.Context, txn *sql.Tx, network string, ids []string
 	}
 	args = append(args, localmatrix.BridgeID(network))
 	rows, err := txn.QueryContext(ctx, `WITH ref(id, mxid) AS (VALUES (?, ?)`+strings.Repeat(", (?, ?)", len(ids)-1)+`)
-		SELECT g.id, CASE WHEN p.user_id IS NULL THEN g.name ELSE p.display_name END, g.avatar_mxc,
+		SELECT g.id, CASE WHEN p.user_id IS NULL THEN g.name ELSE p.display_name END,
+			CASE WHEN p.user_id IS NULL THEN g.avatar_mxc ELSE p.avatar_uri END,
 			COALESCE((SELECT substr(i.value, 5) FROM json_each(g.identifiers) AS i
 				WHERE i.type = 'text' AND i.value LIKE 'tel:%' ORDER BY i.key LIMIT 1), '')
 		FROM ref JOIN ghost AS g ON g.bridge_id = ? AND g.id = ref.id

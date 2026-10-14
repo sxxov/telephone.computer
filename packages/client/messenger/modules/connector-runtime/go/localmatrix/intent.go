@@ -59,7 +59,8 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 		}
 		return &mautrix.RespSendEvent{EventID: id.EventID(eventID)}, nil
 	}
-	if eventType != event.EventMessage {
+	// A sticker is a message whose attachment is the sticker (direct media).
+	if eventType != event.EventMessage && eventType != event.EventSticker {
 		return nil, errors.New("local conversation event type is unsupported")
 	}
 	message, ok := content.Parsed.(*event.MessageEventContent)
@@ -116,11 +117,33 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 		}
 		local.MediaHandle = string(message.File.URL)
 	}
+	if local.MediaHandle != "" {
+		local.MediaKind = mediaKind(eventType, message)
+	}
 	eventID, err := intent.connector.store.SaveInbound(ctx, local)
 	if err != nil {
 		return nil, err
 	}
 	return &mautrix.RespSendEvent{EventID: id.EventID(eventID)}, nil
+}
+
+// mediaKind names what an attachment is, from the event the source's
+// converter built for it: a sticker, or a message's media type, with voice
+// notes apart from other audio.
+func mediaKind(eventType event.Type, message *event.MessageEventContent) string {
+	switch {
+	case eventType == event.EventSticker:
+		return "sticker"
+	case message.MsgType == event.MsgImage:
+		return "image"
+	case message.MsgType == event.MsgVideo:
+		return "video"
+	case message.MsgType == event.MsgAudio && message.MSC3245Voice != nil:
+		return "voice"
+	case message.MsgType == event.MsgAudio:
+		return "audio"
+	}
+	return "file"
 }
 
 func (intent *Intent) SendState(ctx context.Context, roomID id.RoomID, eventType event.Type, stateKey string, content *event.Content, ts time.Time) (*mautrix.RespSendEvent, error) {
@@ -143,6 +166,13 @@ func (intent *Intent) SendState(ctx context.Context, roomID id.RoomID, eventType
 	`, roomID, eventType.Type, stateKey, eventID, string(raw), ts.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, fmt.Errorf("persist local room state: %w", err)
+	}
+	// The read model takes a chat's own avatar from this state, which the
+	// bridge sends before it saves the portal, so the hinted read sees it.
+	if eventType == event.StateRoomAvatar && stateKey == "" {
+		if err := intent.connector.notifyRoom(ctx, roomID); err != nil {
+			return nil, err
+		}
 	}
 	return &mautrix.RespSendEvent{EventID: eventID}, nil
 }
@@ -215,7 +245,11 @@ func (intent *Intent) SetAvatarURL(ctx context.Context, avatarURL id.ContentURIS
 		INSERT INTO local_profile(user_id, avatar_uri) VALUES (?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET avatar_uri=excluded.avatar_uri
 	`, intent.mxid, avatarURL)
-	return err
+	if err != nil {
+		return err
+	}
+	// A direct chat shows the other person's avatar (readmodel.chatName).
+	return intent.connector.notifyDirectChatsWith(ctx, intent.mxid)
 }
 
 // SetExtraProfileMeta has nothing to publish: the bridge's ghost row already
@@ -264,7 +298,9 @@ func (intent *Intent) CreateRoom(ctx context.Context, req *mautrix.ReqCreateRoom
 		if state.StateKey != nil {
 			stateKey = *state.StateKey
 		}
-		raw, err := json.Marshal(state.Content)
+		// The pointer marshals the event content itself (event.Content's
+		// MarshalJSON), as SendState stores it, not the Go struct.
+		raw, err := json.Marshal(&state.Content)
 		if err != nil || len(raw) > 65_536 {
 			return "", errors.New("invalid or oversized initial room state")
 		}

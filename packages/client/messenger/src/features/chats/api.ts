@@ -1,4 +1,5 @@
 import type { LocalConnection } from "@common/contracts/connector";
+import type { MediaChange } from "@common/contracts/native/media";
 import type {
   ChatSummary,
   ListChatsResponse,
@@ -10,7 +11,7 @@ import { useEffect, useMemo } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
 import { chatListQuery } from "../../native/queries";
-import { applyChange } from "../../native/changes";
+import { applyChange, applyMediaChange } from "../../native/changes";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 
@@ -22,7 +23,13 @@ export function useReadModelChanges(): void {
     const subscription = readModel.subscribe((change: r<LocalChange>) => {
       void applyChange(client, readModel, change);
     });
-    return () => subscription.remove();
+    const media = readModel.subscribeMedia((change: r<MediaChange>) => {
+      void applyMediaChange(client, change);
+    });
+    return () => {
+      subscription.remove();
+      media.remove();
+    };
   }, [client, readModel]);
 }
 

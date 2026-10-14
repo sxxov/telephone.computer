@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
@@ -56,6 +57,8 @@ type Network struct {
 	bridge    *bridgev2.Bridge
 	mu        sync.Mutex
 	delivered []Delivered
+	// directMedia is on once the runtime turned direct media on (M3d).
+	directMedia atomic.Bool
 }
 
 var _ bridgev2.NetworkConnector = (*Network)(nil)

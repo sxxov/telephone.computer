@@ -44,6 +44,7 @@ export function message(
     removed: false,
     replyTo: null,
     media: null,
+    mediaKind: null,
     ...overrides,
   };
 }
@@ -94,7 +95,10 @@ export class FakeDevice {
   searchPage = 2;
   searchScanMax = 4;
   searchIndexing = false;
+  /** Each media handle's answers, in turn; a read past the last repeats it. */
+  readonly media = new Map<string, Record<string, unknown>[]>();
   #listener: ((event: r<{ change: unknown }>) => void) | undefined;
+  #mediaListener: ((event: r<{ change: unknown }>) => void) | undefined;
 
   readonly native: NativeBridgeModule = {
     call: async (network: string, method: string, request: string) => {
@@ -113,6 +117,8 @@ export class FakeDevice {
         );
       if (method === "getProfiles")
         return JSON.stringify(this.#getProfiles(parsed));
+      if (method === "readMedia")
+        return JSON.stringify(this.#readMedia(parsed));
       return JSON.stringify(
         method === "listChats"
           ? this.#listChats(network as SourceNetwork, parsed)
@@ -120,9 +126,21 @@ export class FakeDevice {
       );
     },
     addListener: (
-      event: "onReadModelChange" | "onSyncStatusChange" | "onMetaLoginStep",
+      event:
+        | "onReadModelChange"
+        | "onSyncStatusChange"
+        | "onMetaLoginStep"
+        | "onMediaChange",
       listener: r<(event: r<{ change: unknown }>) => void>,
     ) => {
+      if (event === "onMediaChange") {
+        this.#mediaListener = listener;
+        return {
+          remove: () => {
+            this.#mediaListener = undefined;
+          },
+        };
+      }
       if (event !== "onReadModelChange") return { remove: () => undefined };
       this.#listener = listener;
       return {
@@ -140,6 +158,18 @@ export class FakeDevice {
 
   listening(): boolean {
     return this.#listener !== undefined;
+  }
+
+  /** Delivers one onMediaChange payload as the native module would. */
+  emitMedia(change: unknown): void {
+    this.#mediaListener?.({ change: JSON.stringify(change) });
+  }
+
+  // Like the runtime's: each read answers how the download stands.
+  #readMedia(request: r<Record<string, unknown>>) {
+    const answers = this.media.get(String(request.handle)) ?? [];
+    const answer = answers.length > 1 ? answers.shift() : answers[0];
+    return answer ?? { state: "loading", uri: null, mime: null, code: null };
   }
 
   callsFor(method: string, match: r<Record<string, unknown>> = {}) {

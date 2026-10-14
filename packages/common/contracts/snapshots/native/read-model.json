@@ -46,6 +46,17 @@
                   }
                 ]
               },
+              "mediaKind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(image|sticker|video|audio|voice|file)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "messageId": {
                 "type": "string",
                 "maxLength": 256,
@@ -112,6 +123,7 @@
             "required": [
               "edited",
               "media",
+              "mediaKind",
               "messageId",
               "partId",
               "removed",
@@ -386,6 +398,17 @@
                         }
                       ]
                     },
+                    "mediaKind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^(image|sticker|video|audio|voice|file)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "messageId": {
                       "type": "string",
                       "maxLength": 256,
@@ -452,6 +475,7 @@
                   "required": [
                     "edited",
                     "media",
+                    "mediaKind",
                     "messageId",
                     "partId",
                     "removed",
@@ -744,6 +768,17 @@
                 }
               ]
             },
+            "mediaKind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(image|sticker|video|audio|voice|file)$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "messageId": {
               "type": "string",
               "maxLength": 256,
@@ -810,6 +845,7 @@
           "required": [
             "edited",
             "media",
+            "mediaKind",
             "messageId",
             "partId",
             "removed",
@@ -882,6 +918,17 @@
           }
         ]
       },
+      "mediaKind": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^(image|sticker|video|audio|voice|file)$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "messageId": {
         "type": "string",
         "maxLength": 256,
@@ -948,6 +995,7 @@
     "required": [
       "edited",
       "media",
+      "mediaKind",
       "messageId",
       "partId",
       "removed",

@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import type { ChatList as ChatListState } from "../../chats/api";
 import { ChatList } from "../../chats/components/ChatList";
 import type { ChatListRow } from "../../chats/merge";
+import { MediaReadsOpen, useScrollIdle } from "../../media/api";
+import { ChatAvatar } from "../../media/components/LoadedMedia";
 import { usePaidAccount, useSelection, type ReadyAccount } from "../api";
 import { useFilterMembers } from "../hooks/useLocalFilters";
 import {
@@ -21,24 +23,44 @@ type GroupChatsProps = {
   onOpen: (row: r<ChatListRow>) => void;
 };
 
+// A chat row's avatar is as tall as the row's two lines of text.
+const AVATAR_SIZE = 44;
+
+function avatarOf(row: r<ChatListRow>) {
+  return (
+    <ChatAvatar
+      connection={row.account.connection}
+      handle={row.summary.avatar}
+      name={row.summary.title ?? row.summary.conversationId}
+      size={AVATAR_SIZE}
+    />
+  );
+}
+
+/** The chats with their avatars, which read only while the list is still. */
 function Listed(props: r<GroupChatsProps & { membership: Membership }>) {
   const { chats } = props;
+  const scroll = useScrollIdle();
   return (
-    <ChatList
-      rows={visibleRows(chats.rows, props.membership)}
-      now={Date.now()}
-      hasMore={chats.hasMore}
-      loadingMore={chats.loadingMore}
-      empty={
-        chats.pending
-          ? "Reading chats…"
-          : emptyText(props.view, props.membership, chats.rows.length)
-      }
-      header={props.header}
-      disabled={false}
-      onOpen={props.onOpen}
-      onLoadMore={chats.loadMore}
-    />
+    <MediaReadsOpen.Provider value={scroll.idle}>
+      <ChatList
+        rows={visibleRows(chats.rows, props.membership)}
+        now={Date.now()}
+        hasMore={chats.hasMore}
+        loadingMore={chats.loadingMore}
+        empty={
+          chats.pending
+            ? "Reading chats…"
+            : emptyText(props.view, props.membership, chats.rows.length)
+        }
+        header={props.header}
+        disabled={false}
+        onOpen={props.onOpen}
+        onLoadMore={chats.loadMore}
+        avatar={avatarOf}
+        scroll={scroll.handlers}
+      />
+    </MediaReadsOpen.Provider>
   );
 }
 

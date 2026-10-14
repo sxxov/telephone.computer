@@ -79,9 +79,9 @@ func mediaType(declared string, data []byte) string {
 	return parsed
 }
 
-// readMediaResponse reads a direct media answer of the source connector; a
+// readMediaAnswer reads a direct media answer of the source connector; a
 // file answer is written in the attachment cache directory.
-func readMediaResponse(ctx context.Context, response mediaproxy.GetMediaResponse, cache string, maxBytes int) ([]byte, string, error) {
+func readMediaAnswer(ctx context.Context, response mediaproxy.GetMediaResponse, cache string, maxBytes int) ([]byte, string, error) {
 	buffer := &boundedBuffer{limit: maxBytes}
 	switch typed := response.(type) {
 	case *mediaproxy.GetMediaResponseData:
@@ -166,7 +166,7 @@ func (runtime *Runtime) syncMedia(ctx context.Context, _ localmatrix.ChatScope, 
 	if err != nil {
 		return nil, err
 	}
-	data, declared, err := readMediaResponse(ctx, response, runtime.attachments, maxBytes)
+	data, declared, err := readMediaAnswer(ctx, response, runtime.attachments, maxBytes)
 	if errors.Is(err, errMediaTooLarge) || len(data) == 0 {
 		return nil, nil
 	}
