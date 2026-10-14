@@ -1,5 +1,10 @@
 # Planning ledger
 
+## P3-10 done — 2026-10-14
+
+- **Change:** `ca24696`: `suggest` jobs give `generate_suggestion` the device context tools through the gateway's bounded loop (`SUGGEST_CONTEXT_CALLS` = 4 per target; window jobs offer none); the target is addressable as `target` and fetched rows are never credited to a person. Evals gained 12 device-context cases with a simulated device and a `context_used` grader; control migration 0010's canonical-chat backfill has a db test. Target §4.2/§12 updated.
+- **Evidence:** worker e2e: a greedy fake model gets exactly 4 `context_call` frames, then `call_budget_exhausted`, and the cached options cite a fact the device never streamed; backfill test: one WhatsApp group shares an id across three accounts, other chats keep their keys, rerun is a no-op. Evals (paid, C92): 4 runs, US$0.116493 (usage.md); baseline prompt `2888ff832e05`: injection 1, `context_used` 1, best 0.990, mean 0.915, distinctness 0.596. Gate (C116) on the rebased tree: 80 covering files one by one, 388 pass, 0 failing; static checks pass.
+
 ## P3-07 done — 2026-10-14
 
 - **Change:** `508c2c4`: `POST /v2/suggestions/refine` (`groupId`, `chatKey`, `targetKey`, `draftRevision`; one authorization query) enqueues a `refine` job for the requesting device; the device streams the target window and a `draft` frame; the worker builds P3-05 context, calls `refine_suggestion` and sends `refined { draftRevision, text }` to that device only after `complete` records usage. Nothing is cached; the common options are untouched. Contracts `http/refine.ts`, `ws/refine.ts` (with the `refinedFill` helper for M2e); evals-only `judge_refinement` task (target §6.1); glossary rows: refinement, draft revision.
