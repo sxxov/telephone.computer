@@ -17,6 +17,10 @@ import {
   MemoryContextResult,
   type MemoryContextRequest,
 } from "@common/contracts/http/internal/memory-context";
+import {
+  JobSourceStatusResult,
+  type JobSourceStatusRequest,
+} from "@common/contracts/http/internal/source-status";
 import type { RejectedMemories } from "@common/contracts/memory";
 import { parseResponse } from "@common/contracts/parse-response";
 import { AppError, errorFields } from "@server/common/platform/errors";
@@ -114,6 +118,25 @@ function caller(
   };
 }
 
+/**
+ * Which of the window's source message revisions the owner's tenant already
+ * holds (M3b), each answered in order. Ids only, never text; a read, so a
+ * retry is safe.
+ */
+function sourceStatusCall(call: ReturnType<typeof caller>) {
+  return (
+    leaseGeneration: number,
+    messages: r<JobSourceStatusRequest["messages"]>,
+    signal: AbortSignal,
+  ) =>
+    call(
+      "source-status",
+      { leaseGeneration, messages },
+      JobSourceStatusResult,
+      signal,
+    );
+}
+
 /** This job's calls on the API's private listener, each under the call deadline. */
 function jobCaller(options: r<Options>) {
   const request = withFetchDeadline((input: Request) => fetch(input), {
@@ -201,6 +224,7 @@ export function createApiClient(options: r<Options>) {
         MemoryContextResult,
         signal,
       ),
+    sourceStatus: sourceStatusCall(call),
     /**
      * The suggestion context of the job's funding group for the embedding:
      * the memories nearest it across its members' assigned chats and the

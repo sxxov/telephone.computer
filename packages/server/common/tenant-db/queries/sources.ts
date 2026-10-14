@@ -1,4 +1,7 @@
 import { digest } from "@server/common/platform/digest";
+import type { Kysely } from "kysely";
+import { TENANT_STATEMENT_MAX_PARAMETERS } from "../limits";
+import type { TenantSchema } from "../schema";
 import { insertRows, type TenantStatement } from "./statements";
 
 /** A source message's row id is a digest of its identity, so every commit names the same row. */
@@ -46,4 +49,38 @@ export function insertSourceMessages(
     ]),
     " ON CONFLICT DO NOTHING",
   );
+}
+
+/**
+ * Which of the chat's source message revisions the tenant holds (M3b): a
+ * commit listed it, or an edit report or delete recorded it. One answer per
+ * revision, in order; a read of row ids only, in statements of at most
+ * `TENANT_STATEMENT_MAX_PARAMETERS` ids.
+ */
+export async function readCommittedSources(
+  db: Kysely<TenantSchema>,
+  chatKey: string,
+  messages: readonly r<{ sourceMessageId: string; revision: string }>[],
+): Promise<boolean[]> {
+  const ids = messages.map((message) =>
+    sourceRefId(chatKey, message.sourceMessageId, message.revision),
+  );
+  const held = new Set<string>();
+  for (
+    let start = 0;
+    start < ids.length;
+    start += TENANT_STATEMENT_MAX_PARAMETERS
+  ) {
+    const rows = await db
+      .selectFrom("source_messages")
+      .select("id")
+      .where(
+        "id",
+        "in",
+        ids.slice(start, start + TENANT_STATEMENT_MAX_PARAMETERS),
+      )
+      .execute();
+    for (const row of rows) held.add(row.id);
+  }
+  return ids.map((id) => held.has(id));
 }

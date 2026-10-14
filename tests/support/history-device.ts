@@ -57,7 +57,7 @@ async function call<S extends Type<{ kind: string }>>(
 export function startRun(
   session: Session,
   windows: readonly r<DeviceWindow>[],
-  counts: r<{ discovered: number; fetched: number }>,
+  counts: r<{ discovered: number; fetched: number; committed?: number }>,
 ) {
   const chatKey = windows[0]!.descriptor.chatKey;
   return call(

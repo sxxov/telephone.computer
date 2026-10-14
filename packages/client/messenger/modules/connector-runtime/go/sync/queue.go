@@ -46,6 +46,9 @@ type windowPayload struct {
 	Descriptor descriptor `json:"descriptor"`
 	Identity   string     `json:"identity"`
 	JobID      string     `json:"jobId,omitempty"`
+	// Checked: the window already leaves out the messages the owner's
+	// tenant held when it was first enqueued (M3b), so it no longer changes.
+	Checked bool `json:"checked,omitempty"`
 }
 
 // historyPayload is a planned history run and its coverage counts.
@@ -53,6 +56,10 @@ type historyPayload struct {
 	Windows    []descriptor `json:"windows"`
 	Discovered int64        `json:"discovered"`
 	Fetched    int64        `json:"fetched"`
+	// Committed counts the fetched messages left out because the owner's
+	// tenant already held them; Checked says the windows leave them out (M3b).
+	Committed int64 `json:"committed,omitempty"`
+	Checked   bool  `json:"checked,omitempty"`
 	// Done lists the run's job ids already streamed to the end.
 	Done []string `json:"done,omitempty"`
 }

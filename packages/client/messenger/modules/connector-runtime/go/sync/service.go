@@ -26,6 +26,8 @@ type Limits struct {
 	ContextCallMS      int
 	HistoryRunWindows  int
 	ChatRegistration   int
+	// SourceStatusMessages bounds one source status request (M3b).
+	SourceStatusMessages int
 }
 
 // Media is one attachment's bytes and media type, fetched for one stream.
@@ -73,6 +75,7 @@ type Service struct {
 	socketClient *http.Client
 	queue        queue
 	chats        chats
+	known        knownSources
 	locks        *locks
 	ctx          context.Context
 	cancel       context.CancelFunc
@@ -93,7 +96,8 @@ func validConfig(cfg Config) error {
 	}
 	if cfg.Writer == nil || cfg.Readers == nil || cfg.Location == nil || cfg.AppVersion == "" ||
 		cfg.Limits.FrameBytes < 1 || cfg.Limits.FrameEvents < 1 || cfg.Limits.HistoryRunWindows < 1 ||
-		cfg.Limits.ChatRegistration < 1 || cfg.Limits.ContextResultBytes < 1 || cfg.Limits.ContextCallMS < 1 {
+		cfg.Limits.ChatRegistration < 1 || cfg.Limits.ContextResultBytes < 1 || cfg.Limits.ContextCallMS < 1 ||
+		cfg.Limits.SourceStatusMessages < 1 {
 		return errors.New("incomplete sync configuration")
 	}
 	return nil
@@ -126,6 +130,7 @@ func Start(cfg Config) (*Service, error) {
 		socketClient: &http.Client{Transport: client.Transport},
 		queue:        queue{db: cfg.Writer},
 		chats:        chats{db: cfg.Writer},
+		known:        knownSources{db: cfg.Writer},
 		ctx:          ctx, cancel: cancel,
 		wakePlanner: make(chan struct{}, 1),
 		wakeLanes:   []chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)},

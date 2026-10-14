@@ -95,3 +95,7 @@ export const APNS_TOKEN_MAX_LENGTH = 200;
 export const FCM_TOKEN_MAX_LENGTH = 1024;
 // A push capability is about 300 characters of base64url claims and signature; 1,024 bounds the header.
 export const PUSH_CAPABILITY_MAX_LENGTH = 1024;
+// Source status (M3b): which source message revisions of a chat the owner's tenant already holds.
+// One request names at most two full history windows (500 messages each); at the longest ids (two
+// 256-character opaque ids) 1,000 pairs are about 540 KB, inside the 1 MiB request body.
+export const MAX_SOURCE_STATUS_MESSAGES = 1000;

@@ -41,6 +41,12 @@ export type WindowState = {
   mediaText?: ReadonlyMap<string, MediaText>;
   /** Derived results for the commit, set by the steps that produce them. */
   results: WindowResults | undefined;
+  /**
+   * Set when the results were final before the producing steps ran: the
+   * owner's tenant already held every message of the window (M3b), so the
+   * steps that call a model are skipped and only the commit runs.
+   */
+  settled?: boolean;
   /** Set once the API committed (or had already committed) the results. */
   committed: boolean;
 };
@@ -109,13 +115,25 @@ function validateStep(admitted: Promise<Admitted>): PipelineStep {
   };
 }
 
+/** `step`, skipped once an earlier step settled the window's results. */
+function unlessSettled(step: PipelineStep): PipelineStep {
+  return {
+    name: step.name,
+    run: (state, signal) =>
+      state.settled === true
+        ? Promise.resolve({ kind: "skipped" })
+        : step.run(state, signal),
+  };
+}
+
 /**
  * The ordered steps of one window: validation, the steps that produce
  * results (media normalization, P2-11; extraction, P2-05; replyability
  * arrives in P2-06), embedding
  * the new memories, then the commit. A pipeline that produced no results has
  * nothing to commit; a window job is then completed instead, and a history
- * job checkpoints past it.
+ * job checkpoints past it. A producing step that settles the results (M3b)
+ * skips the producing steps after it.
  */
 export function windowSteps(
   admitted: Promise<Admitted>,
@@ -125,7 +143,7 @@ export function windowSteps(
 ): readonly PipelineStep[] {
   return [
     validateStep(admitted),
-    ...produce,
+    ...produce.map(unlessSettled),
     ...(embedder === undefined ? [] : [embedStep(embedder)]),
     commitStep(api),
   ];

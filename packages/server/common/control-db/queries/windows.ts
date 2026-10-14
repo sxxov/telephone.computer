@@ -85,6 +85,33 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
 export function createWindowQueries(control: ControlDb) {
   return {
     /**
+     * Whether the device holds the chat's upload lock now, and whether the
+     * owner's tenant DB is provisioned (before that it holds no source
+     * messages): one read for the source status route (M3b).
+     */
+    async statusScope(
+      input: r<{
+        tenantId: string;
+        chatKey: string;
+        deviceId: string;
+        now: number;
+      }>,
+    ) {
+      const { rows } = await sql<{
+        generation: number | null;
+        ready: number;
+      }>`SELECT ${heldGeneration(input.tenantId, input.chatKey, input.deviceId, input.now)} AS generation,
+        EXISTS (SELECT 1 FROM tenants
+          WHERE user_id = ${input.tenantId} AND state = 'ready') AS ready`.execute(
+        control.db,
+      );
+      const row = rows[0];
+      return {
+        holder: typeof row?.generation === "number",
+        tenantReady: Boolean(row?.ready),
+      };
+    },
+    /**
      * Enqueues a live window job in one batch, idempotent on its key: only for
      * the device holding the chat's upload lock, funded by the chat's funding
      * group, and recording the lock generation in its payload.

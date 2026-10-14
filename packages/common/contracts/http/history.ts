@@ -30,8 +30,11 @@ const HistoryWindow = type({
  * upload lock plans a run of history windows, oldest first, without overlap
  * (target §4.4). `discovered` and `fetched` are the device's message counts
  * for the history this run covers; the messages themselves go only to the
- * run's workers. Posting the same plan again returns the same run and moves
- * its jobs to the lock generation the device now holds.
+ * run's workers. `committed` counts the fetched messages the owner's tenant
+ * already held (another device uploaded them), which the device left out of
+ * the windows; the run counts them processed from the start (M3b). Posting
+ * the same plan again returns the same run and moves its jobs to the lock
+ * generation the device now holds.
  */
 export const StartHistoryRun = type({
   "+": "reject",
@@ -40,9 +43,11 @@ export const StartHistoryRun = type({
     .atMostLength(MAX_HISTORY_RUN_WINDOWS),
   discovered: Count,
   fetched: Count,
+  "committed?": Count,
 }).narrow(
   (run) =>
     run.fetched <= run.discovered &&
+    (run.committed ?? 0) <= run.fetched &&
     run.windows.every(
       (window, index) =>
         index === 0 || window.fromSeq > run.windows[index - 1]!.throughSeq,
@@ -91,9 +96,10 @@ export const HistoryStatusQuery = type({
 
 /**
  * Message counts for a run's history. `discovered` and `fetched` are what the
- * device reported; `processed` (committed windows), `failed` (windows whose
- * job failed for good) and `unavailable` (windows the device could no longer
- * supply) come from the server. The rest is still to be processed.
+ * device reported; `processed` (committed windows, and the messages another
+ * device had already uploaded), `failed` (windows whose job failed for good)
+ * and `unavailable` (windows the device could no longer supply) come from the
+ * server. The rest is still to be processed.
  */
 const Coverage = type({
   "+": "reject",

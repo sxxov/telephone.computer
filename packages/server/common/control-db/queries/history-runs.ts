@@ -21,6 +21,8 @@ type StartInput = {
   planDigest: string;
   discovered: number;
   fetched: number;
+  /** Fetched messages another device already uploaded: processed from the start (M3b). */
+  committed?: number;
   windows: readonly r<PlannedWindow>[];
   /**
    * The new run's `history` jobs, prepared with upload-lock generation 0 and
@@ -73,10 +75,10 @@ function insertRun(
   // A leased history job counts too: a yield or a crash puts it back in the queue.
   return sql`INSERT INTO history_runs (id, tenant_id, chat_key, state,
       windows_total, windows_committed, created_at, updated_at, plan_digest,
-      discovered_messages, fetched_messages)
+      discovered_messages, fetched_messages, processed_messages)
     SELECT ${input.runId}, ${input.tenantId}, ${input.chatKey}, 'active',
       ${input.windows.length}, 0, ${input.now}, ${input.now}, ${input.planDigest},
-      ${input.discovered}, ${input.fetched}
+      ${input.discovered}, ${input.fetched}, ${input.committed ?? 0}
     WHERE ${generation} IS NOT NULL AND ${group} IS NOT NULL
       AND ${planRun(input)} IS NULL
       AND (SELECT COUNT(*) FROM jobs WHERE state = 'queued'

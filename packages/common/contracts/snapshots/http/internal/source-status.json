@@ -1,0 +1,92 @@
+{
+  "JobSourceStatusRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "leaseGeneration": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "exclusiveMinimum": 0
+      },
+      "messages": {
+        "type": "array",
+        "maxItems": 1000,
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "sourceMessageId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "revision",
+            "sourceMessageId"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "leaseGeneration",
+      "messages"
+    ],
+    "additionalProperties": false
+  },
+  "JobSourceStatusResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "committed": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "boolean"
+            }
+          },
+          "kind": {
+            "const": "status"
+          }
+        },
+        "required": [
+          "committed",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "lost"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_authorized"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

@@ -45,7 +45,7 @@ func deviceConfig(db *sql.DB, origin, session string, log Logger) Config {
 		Generation: fmt.Sprintf("%048d", 1), Origin: origin, AppVersion: "1.2.3", Session: session,
 		Location: time.UTC, Writer: db, Readers: db, Limits: Limits{FrameBytes: 1 << 20, FrameEvents: 100,
 			ContextCallBytes: 16 << 10, ContextResultBytes: 80 << 10, ContextCallMS: 5000,
-			HistoryRunWindows: 4096, ChatRegistration: 100}, Log: log}
+			HistoryRunWindows: 4096, ChatRegistration: 100, SourceStatusMessages: 1000}, Log: log}
 }
 
 // TestSyncHelperProcess is device A's sync service in a process of its own,

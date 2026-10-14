@@ -11,14 +11,14 @@ import (
 // errWindowChanged: the window cannot be built as planned any more.
 var errWindowChanged = errors.New("planned window changed")
 
-// rebuild reads a planned window again: the streamable rows of its range.
-func (s *Service) rebuild(ctx context.Context, chat localmatrix.ChatScope, from, through int64) (window, error) {
+// windowRows reads the streamable rows of a planned window's range.
+func (s *Service) windowRows(ctx context.Context, chat localmatrix.ChatScope, from, through int64) ([]localmatrix.ChatRow, error) {
 	rows := []localmatrix.ChatRow{}
 	after := from - 1
 	for after < through {
 		page, err := localmatrix.ReadChatRows(ctx, s.cfg.Readers, chat, after, through, readPage)
 		if err != nil {
-			return window{}, err
+			return nil, err
 		}
 		for _, row := range page {
 			if streamable(row) {
@@ -30,7 +30,59 @@ func (s *Service) rebuild(ctx context.Context, chat localmatrix.ChatScope, from,
 		}
 		after = page[len(page)-1].Sequence
 	}
+	return rows, nil
+}
+
+// rebuild reads a planned window again: the streamable rows of its range,
+// without the messages the owner's tenant was found to hold (M3b).
+func (s *Service) rebuild(ctx context.Context, chat localmatrix.ChatScope, from, through int64) (window, error) {
+	rows, err := s.windowRows(ctx, chat, from, through)
+	if err != nil {
+		return window{}, err
+	}
+	held, err := s.known.lookup(ctx, chat.Key(), currentSources(rows))
+	if err != nil {
+		return window{}, err
+	}
+	rows, _ = withoutKnown(rows, held)
 	return buildWindow(chat, from, through, rows), nil
+}
+
+// liveWindow is the window to stream: as planned, less the messages the
+// owner's tenant already held when it was first enqueued (M3b), which the
+// payload then records. It is not ok when the item ends here: its messages
+// changed since planning (replanned), or another device uploaded them all.
+func (s *Service) liveWindow(ctx context.Context, current *item, state chatState, payload *windowPayload) (window, outcome, bool) {
+	w, err := s.rebuild(ctx, state.Scope, payload.Descriptor.FromSeq, payload.Descriptor.ThroughSeq)
+	if err != nil {
+		return window{}, s.failure(err, "local_read"), false
+	}
+	if w.Identity != payload.Identity || w.Digest != payload.Descriptor.Digest {
+		// A message of the window was removed or rewritten after planning.
+		return window{}, s.replan(ctx, current, state, *payload), false
+	}
+	if payload.Checked || payload.JobID != "" {
+		return w, outcome{}, true
+	}
+	held, refused, err := s.heldSources(ctx, state.Key, currentSources(w.Rows))
+	if err != nil {
+		return window{}, s.failure(err, "source_status"), false
+	}
+	if refused != nil {
+		return window{}, s.enqueueAnswer(*refused), false
+	}
+	if kept, dropped := withoutKnown(w.Rows, held); dropped > 0 {
+		s.log("sync.sources_known", Fields{"chatKey": state.Key, "kind": string(kindWindow), "count": dropped})
+		if !hasMessage(kept) {
+			return window{}, done(), false
+		}
+		w = buildWindow(state.Scope, w.FromSeq, w.ThroughSeq, kept)
+	}
+	*payload = windowPayload{Descriptor: w.descriptor(), Identity: w.Identity, Checked: true}
+	if err := s.queue.save(ctx, current.ID, *payload); err != nil {
+		return window{}, s.failure(err, "queue_write"), false
+	}
+	return w, outcome{}, true
 }
 
 // runWindow enqueues a live window's job and streams it (P2-03).
@@ -39,13 +91,9 @@ func (s *Service) runWindow(ctx context.Context, current *item, state chatState)
 	if result, ok := decode(current, &payload); !ok {
 		return result
 	}
-	w, err := s.rebuild(ctx, state.Scope, payload.Descriptor.FromSeq, payload.Descriptor.ThroughSeq)
-	if err != nil {
-		return s.failure(err, "local_read")
-	}
-	if w.Identity != payload.Identity || w.Digest != payload.Descriptor.Digest {
-		// A message of the window was removed or rewritten after planning.
-		return s.replan(ctx, current, state, payload)
+	w, result, ok := s.liveWindow(ctx, current, state, &payload)
+	if !ok {
+		return result
 	}
 	enqueued, err := s.api.enqueueWindow(ctx, state.Key, payload.Descriptor)
 	if err != nil {
@@ -63,7 +111,7 @@ func (s *Service) runWindow(ctx context.Context, current *item, state chatState)
 	session := &streamSession{service: s, chat: state.Scope, feed: jobFeed{
 		first: func(context.Context) (window, error) { return w, nil },
 	}}
-	result := s.streamOutcome(s.streamJob(ctx, enqueued.JobID, session))
+	result = s.streamOutcome(s.streamJob(ctx, enqueued.JobID, session))
 	if result.kind == outcomeFailed && (result.code == "source_changed" || result.code == "invalid_window") {
 		// Nothing was committed: plan the window again as it is now (P2-07).
 		return s.replan(ctx, current, state, payload)
@@ -120,6 +168,11 @@ func (s *Service) runHistory(ctx context.Context, current *item, state chatState
 	var payload historyPayload
 	if result, ok := decode(current, &payload); !ok {
 		return result
+	}
+	if !payload.Checked && len(payload.Done) == 0 {
+		if result, ok := s.pruneRun(ctx, current, state, &payload); !ok {
+			return result
+		}
 	}
 	started, err := s.api.startHistoryRun(ctx, state.Key, payload)
 	if err != nil {

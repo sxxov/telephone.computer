@@ -75,6 +75,10 @@ const releaseTimeout = 2 * time.Second
 // readPage bounds one read of a chat's observations while planning.
 const readPage = 1000
 
+// knownLookupPage bounds the message ids one read of the known sources binds
+// (M3b), far under SQLite's host parameter limit: one history window at most.
+const knownLookupPage = historyWindowMessages
+
 // mediaMaxBytes: an attachment larger than the worker's window buffer
 // (WINDOW_BUFFER_BYTES, 16 MiB) could never be kept, so it is not fetched.
 const mediaMaxBytes = 16 << 20

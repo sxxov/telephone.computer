@@ -243,7 +243,7 @@ type runAnswer struct {
 // startHistoryRun is `POST /v2/chats/{chatKey}/history-runs` (P2-08).
 func (a *apiClient) startHistoryRun(ctx context.Context, chatKey string, run historyPayload) (runAnswer, error) {
 	result, err := a.call(ctx, http.MethodPost, chatPath(chatKey, "/history-runs"), map[string]any{
-		"windows": run.Windows, "discovered": run.Discovered, "fetched": run.Fetched,
+		"windows": run.Windows, "discovered": run.Discovered, "fetched": run.Fetched, "committed": run.Committed,
 	})
 	if err != nil {
 		return runAnswer{}, err
@@ -262,6 +262,23 @@ func (a *apiClient) startHistoryRun(ctx context.Context, chatKey string, run his
 		}
 	}
 	return answer, nil
+}
+
+// sourceStatus is `POST /v2/chats/{chatKey}/source-status` (M3b): whether
+// the owner's tenant already holds each of keys, in order.
+func (a *apiClient) sourceStatus(ctx context.Context, chatKey string, keys []sourceKey) (answer, []bool, error) {
+	result, err := a.call(ctx, http.MethodPost, chatPath(chatKey, "/source-status"), map[string]any{"messages": keys})
+	if err != nil || result.Kind != "status" {
+		return result, nil, err
+	}
+	var committed []bool
+	if err := result.field("committed", &committed); err != nil {
+		return answer{}, nil, err
+	}
+	if len(committed) != len(keys) {
+		return answer{}, nil, fmt.Errorf("%w: %d answers for %d messages", errUnsupported, len(committed), len(keys))
+	}
+	return result, committed, nil
 }
 
 type ticketAnswer struct {

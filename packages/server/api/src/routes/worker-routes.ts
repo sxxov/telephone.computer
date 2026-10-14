@@ -36,6 +36,7 @@ import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
 import { createJobStreamRoutes, type StreamRetryPolicy } from "./job-stream";
 import { createRefineRoutes } from "./refine";
 import { createSourceChangeRoutes } from "./source-changes";
+import { createSourceStatusRoutes } from "./source-status";
 import { createStreamTicketRoutes } from "./stream-ticket";
 import { createSuggestionRoutes } from "./suggestions";
 import { createWindowRoutes } from "./windows";
@@ -154,6 +155,24 @@ function schemaWait(jobs: r<WorkerJobs>, targetVersion: number): SchemaWait {
   return { jobs, targetVersion, retryAfterMs: TENANT_MIGRATION_WAIT_MS };
 }
 
+/** The source status route (M3b): which revisions the lock holder's tenant already holds. */
+function sourceStatusRoutes(
+  db: ControlDb,
+  clock: Clock,
+  logger: r<ReturnType<typeof createLogger>>,
+  worker: r<{ tenants: TenantPool; capacityRetryAfterSeconds: number }>,
+) {
+  return createSourceStatusRoutes(
+    {
+      windows: createWindowQueries(db),
+      tenants: worker.tenants,
+      clock,
+      logger,
+    },
+    { tenantRetryAfterSeconds: worker.capacityRetryAfterSeconds },
+  );
+}
+
 /**
  * The suggestion read (`suggestions`) and the magic wand (`refine`): both
  * enqueue jobs a member is waiting on, which go before history.
@@ -180,7 +199,7 @@ function suggestionRoutes(
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
- * `windows`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`),
+ * `windows`, `sourceStatus`, `sourceChanges` and `history` (`/v2/chats`), `historyRuns` (`/v2/history-runs`),
  * `suggestions` (`/v2/groups`), `refine` (`/v2/suggestions`) and `tickets` (`/v2/jobs`) are session routes; `private` holds the
  * capability-authenticated worker calls (`/internal/v2/jobs`). They exist
  * only with a machine pool.
@@ -233,6 +252,7 @@ export function createWorkerRoutes(
       priority: LIVE_WINDOW_PRIORITY,
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
+    sourceStatus: sourceStatusRoutes(db, clock, logger, worker),
     sourceChanges: sourceChangeRoutes(db, clock, logger, jobs, worker),
     ...suggestionRoutes(db, logger, jobs, worker.capacityRetryAfterSeconds),
     tickets: createStreamTicketRoutes(tickets, clock, logger, {

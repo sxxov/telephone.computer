@@ -148,6 +148,7 @@ async function start(
       planDigest: digest("history_plan.v1", run.windows),
       discovered: run.discovered,
       fetched: run.fetched,
+      committed: run.committed ?? 0,
       windows: run.windows,
       jobs: prepared.map((item) => item.job),
       maxQueuedJobs: prepared[0]!.maxQueuedJobs,

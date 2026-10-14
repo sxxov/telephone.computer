@@ -18,6 +18,7 @@ const (
 	maxFrameBytes           = 1048576
 	maxFrameEvents          = 100
 	maxHistoryRunWindows    = 4096
+	maxSourceStatusMessages = 1000
 	nativeChangeChatKeysMax = 256
 	nativeProfileRefsMax    = 100
 	nativeRequestMaxBytes   = 262144

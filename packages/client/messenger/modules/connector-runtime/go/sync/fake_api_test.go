@@ -134,13 +134,19 @@ type fakeAPI struct {
 	contextReply chan json.RawMessage
 	// beforeWindow runs before the worker asks for history window index.
 	beforeWindow func(index int)
+	// held are the revisions the owner's tenant holds (M3b); asked counts
+	// the revisions status requests named.
+	held  map[sourceKey]bool
+	asked int
+	// histories holds each history run request's body.
+	histories []map[string]any
 }
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 	api := &fakeAPI{t: t, clock: clock, lockGeneration: map[string]int64{}, lockExpires: map[string]time.Time{},
 		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{},
 		registered: map[string]bool{}, jobs: map[string]*fakeJob{}, byDigest: map[string]string{},
-		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1)}
+		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
 	api.server = httptest.NewServer(http.HandlerFunc(api.serve))
 	t.Cleanup(api.server.Close)
 	return api
@@ -183,6 +189,8 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.historyRun(w, parts[2], body)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "source-changes":
 		f.sourceChange(w, parts[2], body)
+	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "source-status":
+		f.sourceStatus(w, parts[2], body)
 	case len(parts) == 4 && parts[1] == "jobs" && parts[3] == "stream-ticket":
 		f.ticket(w, parts[2])
 	default:
@@ -256,6 +264,7 @@ func (f *fakeAPI) enqueue(w http.ResponseWriter, key, kind string, windows []des
 }
 
 func (f *fakeAPI) historyRun(w http.ResponseWriter, key string, body map[string]any) {
+	f.histories = append(f.histories, body)
 	raw, _ := json.Marshal(body["windows"])
 	var windows []descriptor
 	_ = json.Unmarshal(raw, &windows)
@@ -273,6 +282,23 @@ func (f *fakeAPI) historyRun(w http.ResponseWriter, key string, body map[string]
 	}
 	f.answer(w, 201, map[string]any{"kind": kind, "runId": "run-" + id,
 		"jobs": []map[string]any{{"jobId": id, "fromWindow": 0, "throughWindow": len(windows) - 1}}})
+}
+
+// sourceStatus answers which of the named revisions the tenant holds (M3b).
+func (f *fakeAPI) sourceStatus(w http.ResponseWriter, key string, body map[string]any) {
+	if !f.holds(key) {
+		f.answer(w, 409, map[string]any{"kind": "upload_lock_required"})
+		return
+	}
+	messages, _ := body["messages"].([]any)
+	committed := make([]bool, len(messages))
+	for index, raw := range messages {
+		message, _ := raw.(map[string]any)
+		committed[index] = f.held[sourceKey{MessageID: fmt.Sprint(message["sourceMessageId"]),
+			Revision: fmt.Sprint(message["revision"])}]
+	}
+	f.asked += len(messages)
+	f.answer(w, 200, map[string]any{"kind": "status", "committed": committed})
 }
 
 func (f *fakeAPI) sourceChange(w http.ResponseWriter, key string, body map[string]any) {
@@ -333,7 +359,7 @@ func saveMessage(t *testing.T, store *localmatrix.Store, id string, sent time.Ti
 }
 
 var testLimits = Limits{FrameBytes: 1 << 20, FrameEvents: 100, ContextCallBytes: 16 << 10, ContextResultBytes: 80 << 10,
-	ContextCallMS: 5000, HistoryRunWindows: 4096, ChatRegistration: 100}
+	ContextCallMS: 5000, HistoryRunWindows: 4096, ChatRegistration: 100, SourceStatusMessages: 1000}
 
 func testConfig(db *sql.DB, api *fakeAPI, clock Clock) Config {
 	return Config{

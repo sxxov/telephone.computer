@@ -364,3 +364,51 @@ test("history starts leave a fifth of the queue to live work, so a live window i
     await api.cleanup();
   }
 });
+
+test("a run counts the messages another device already uploaded as processed from its start", async () => {
+  const api = await startWorkerApi({
+    machines: () => fakeMachines(),
+    workerLeaseMs: LEASE_MS,
+    deviceConnectTimeoutMs: 20_000,
+  });
+  try {
+    const session = await device(api);
+    const windows = deviceWindows(2, 5, 1);
+    // More messages already uploaded than fetched is not a run of this history.
+    const refused = await session(`/v2/chats/${CHAT}/history-runs`, {
+      windows: windows.map(
+        ({ descriptor: { chatKey: _chat, ...window } }) => window,
+      ),
+      discovered: 40,
+      fetched: 30,
+      committed: 31,
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ kind: "invalid_request" });
+    const { result } = await startRun(session, windows, {
+      discovered: 40,
+      fetched: 30,
+      committed: 20,
+    });
+    expect(result.kind).toBe("created");
+    const { result: status } = await historyStatus(session, CHAT);
+    expect(status).toMatchObject({
+      kind: "history",
+      runs: [
+        {
+          windowsTotal: 2,
+          windowsCommitted: 0,
+          coverage: {
+            discovered: 40,
+            fetched: 30,
+            processed: 20,
+            failed: 0,
+            unavailable: 0,
+          },
+        },
+      ],
+    });
+  } finally {
+    await api.cleanup();
+  }
+});

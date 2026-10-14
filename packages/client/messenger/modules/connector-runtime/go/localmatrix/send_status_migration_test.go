@@ -50,8 +50,8 @@ func TestSendStatusMigrationPreservesLegacyOutboxAndAllocatesOrdinals(t *testing
 	if err != nil {
 		t.Fatalf("migrate to schema 18: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 19)
-	assertLocalSchemaCompatibility(t, ctx, db, 19)
+	assertLocalSchemaVersion(t, ctx, db, 20)
+	assertLocalSchemaCompatibility(t, ctx, db, 20)
 	var gotPayload, rawID, eventID string
 	var status string
 	var started int

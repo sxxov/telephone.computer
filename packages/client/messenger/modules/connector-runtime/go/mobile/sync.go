@@ -110,6 +110,7 @@ func (runtime *Runtime) StartSync(config string) error {
 			FrameBytes: maxFrameBytes, FrameEvents: maxFrameEvents, ContextCallBytes: maxContextCallBytes,
 			ContextResultBytes: maxContextResultBytes, ContextCallMS: maxContextCallMs,
 			HistoryRunWindows: maxHistoryRunWindows, ChatRegistration: chatRegistrationMax,
+			SourceStatusMessages: maxSourceStatusMessages,
 		},
 		Context:  runtime.syncContext,
 		Media:    runtime.syncMedia,

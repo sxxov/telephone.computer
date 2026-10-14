@@ -193,6 +193,7 @@ function createAuthenticatedApp(
   );
   if (workerRoutes !== undefined) {
     app.public.route("/v2/chats", workerRoutes.windows);
+    app.public.route("/v2/chats", workerRoutes.sourceStatus);
     app.public.route("/v2/chats", workerRoutes.sourceChanges);
     app.public.route("/v2/chats", workerRoutes.history);
     app.public.route("/v2/history-runs", workerRoutes.historyRuns);
