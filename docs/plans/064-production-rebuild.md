@@ -101,7 +101,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
 | M7 | Change feed on the device (C120) | P3-13, M3c | orch | done | 2c782d9 |
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
-| M2g | App defects the Android flows found | M5b | orch | todo | |
+| M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | todo | |
 
 ## Blockers

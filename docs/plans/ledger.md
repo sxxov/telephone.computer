@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M2g done — 2026-10-15
+
+- **Change:** `9e752bf`–`0332a3e`: timeline senders are labelled from `getProfiles` (name, then phone, then a short id; the bridge gained `phone`). Pairing explains empty and malformed numbers and reports unexpected errors to Sentry, scrubbed. The WhatsApp ghost-name template drops " (WA)" and "Unknown user". Search and pairing now submit the typed text (`nativeEvent.text`, and the stored phone number), not a stale React copy; that is the likely cause of the memories-search and empty-phone flakes.
+- **Emulator evidence:** Maestro 2.11.0, Release arm64 fake-connector APK of `0332a3e`: "7/7 Flows Passed in 3m 14s" (memories also passed 3 more times alone). The docked Gboard showed the composer above it once `stylus_handwriting_enabled` was 0 on the test AVD; the keyboard also appeared with the setting deleted. Gate (C116) on the rebased tree: 66 covering files one by one, 310 pass, 0 failing; Go `readmodel`, `mobile`, `sync` and tagged `^TestFakeConnector` pass; static checks pass.
+- **Seen, not fixed:** with the keyboard open, a direct chat keeps its top offset and the newest messages sit under the composer (new card M2i). Host swap reached 11 of 12 GB during the runs.
+
 ## M7 done — 2026-10-15
 
 - **Change:** `2c782d9`: the app reads `GET /v2/changes` from a cursor kept in the local DB (migration 2) at start and whenever AppState becomes active. It reads every page, applies a page before storing its cursor, runs one read at a time, and stops a page after 15 s. Chats or entitlement changes send the M3c hint and refresh that group's queries; member changes refresh group queries; `device_revoked` checks `GET /v2/me`, whose 401 signs out; `reset` or an unknown kind refreshes everything. TanStack `focusManager` follows AppState. The Go `notEntitledRecheck` is now a 1-hour safety net (C120).
