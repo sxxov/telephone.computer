@@ -79,7 +79,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | done | ca24696 |
 | P3-11 | Usage accounting gaps | P2-12 | orch | done | 2434598 |
 | P3-12 | Worker commit waits out a migration | P3-09 | orch | todo | |
-| P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
+| P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |

@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-08 done — cutover — 2026-10-14
+
+- **Change:** `a17c30e`: `legacy/` deleted (269 files, −137,946 lines) with its workspace, build scripts and lint/tsconfig/knip/ignore exclusions. Also deleted: the terminal-binding protocol (no v2 importer, so nothing moved to `.lp2`); the v1-only contracts (`ingest`, `control`, `observed-work`, `ingest-lifecycle`, `suggestions`), instead of keeping test-only exports (AP-10); messenger `src/data/control.ts`; and the empty slow tier (`test:slow`, `test:all`, guard check 4, C108's wording in agents.md). agents.md §1, §4 and §9 and all 16 skills updated; target.md and anti-patterns.md legacy references put in past tense. `/v1/` grep in the app is empty.
+- **Gate (orchestrator decision, C116):** no `bun run ci`. 77 covering files one by one, 425 pass; on the rebased tree 65 contracts/messenger/scripts files, 341 pass, 0 failing; Go localmatrix passes; static checks pass. Scenarios one at a time: `two-replicas` 1/0 (13.7 s), `history-import` 2/0 (151 s), `group-search` 2/0 (15.9 s; failed once at host load 70, passed at load 12), `suggestion-invalidation` 1/0.
+- **Follow-ups:** the `deadline` export (`@public`, no caller); the `acceptance-evidence` skill still names `bun run ci`; `fly.toml` is the v1 app's config; ported-from comments cite deleted legacy paths.
+
 ## P3-11 done; P2-09 1,000,000-message run — 2026-10-14
 
 - **Change:** `2434598`: `embed_backfill` records usage when the embed call fails (retryable or not; unfunded 400/429 write a zero row) and when the tenant write after a successful embed fails. A retryable failure throws `RetryableFailure` (an `AppError` carrying the effects), and the runner writes them in its lease-guarded fail batch; a lost lease writes nothing. History status `costMicros` now adds the reserved cost of unknown-usage rows.
