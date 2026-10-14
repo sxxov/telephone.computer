@@ -91,7 +91,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | done | 0eafef6 |
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
-| M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
+| M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 
 ## Blockers
@@ -2287,6 +2287,8 @@ Acceptance:
 Commit: `Deliver background notifications through the relay`
 
 ### M5 Android bring-up and mobile e2e
+
+**Split (orchestrator, 2026-10-14):** this Mac has no Android emulator or system image, and the owner chose the iOS Simulator first (C117). **M5a** does steps 1, 2 and 4, writes the step 3 flows and runs them on the iOS 26 Simulator. **M5b** runs the same flows on an Android emulator once the owner brings Android back (with M0). M5 is `done` when both are.
 
 Files: `CR/scripts/build-mobile.sh`, `packages/client/messenger/app.config.ts` (config plugins), `CR/go/fakeconnector/*.go`, `packages/client/messenger/.maestro/*.yaml`, `.github/workflows/mobile.yml`.
 
