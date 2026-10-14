@@ -8,6 +8,10 @@ appId: ${APP_ID}
     visible: "Groups · Falcon team"
     timeout: 10000
 - tapOn: "Project Falcon, WhatsApp.*"
-- extendedWaitUntil:
-    visible: ".*lychee deck to the client.*"
+# The chat opens at its newest message. Once the targets have suggestion slots, the lychee question sits
+# above the screen on a phone-sized display, so scroll up to it.
+- scrollUntilVisible:
+    element:
+      text: ".*lychee deck to the client.*"
+    direction: UP
     timeout: 30000

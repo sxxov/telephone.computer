@@ -16,9 +16,10 @@ tags:
 - extendedWaitUntil:
     visible: "Sent to WhatsApp\\."
     timeout: 30000
-# Dragging the timeline, or tapping it beside its buttons, puts the keyboard away. iOS lists the
-# keyboard's keys in the app's hierarchy, so the flow sees it there. The tap is a point near the top of
-# the timeline (Reply buttons sit at the sides): a message's text can lie under the keyboard.
+# Dragging the timeline, or tapping it beside its buttons, puts the keyboard away. The flow sees the
+# keyboard through its keys: iOS lists them in the app's hierarchy as "return", Android lists the input
+# method's window, whose delete key is "Delete". The tap is a point near the top of the timeline (Reply
+# buttons sit at the sides): a message's text can lie under the keyboard.
 - runFlow:
     when:
       platform: iOS
@@ -33,6 +34,20 @@ tags:
       - tapOn:
           point: "50%, 20%"
       - assertNotVisible: "return"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Delete"
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 45%
+      - assertNotVisible: "Delete"
+      - tapOn: "Message.*"
+      - assertVisible: "Delete"
+      - tapOn:
+          point: "50%, 20%"
+      - assertNotVisible: "Delete"
 - scrollUntilVisible:
     element:
       text: "Booked for 12:30"

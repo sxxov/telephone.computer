@@ -25,8 +25,9 @@ import (
 // WhatsApp, with no network. Release builds never set the tag (AP-09).
 
 // fakePairingDelay keeps the pairing code on screen long enough for a UI
-// flow to see it.
-const fakePairingDelay = 3 * time.Second
+// flow to see it. On an Android emulator a Maestro tap waits a few seconds for
+// the screen to settle, which outlasted a 3 s code (M5b).
+const fakePairingDelay = 10 * time.Second
 
 func endToEndSource() bridgev2.NetworkConnector {
 	return fakeconnector.New(fakePairingDelay, time.Now)

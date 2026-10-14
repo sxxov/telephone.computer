@@ -35,8 +35,7 @@ env:
     visible: ${E2E_EMAIL}
     timeout: 30000
 # Signed in, the sync service starts, then halts until this phone registers.
-- tapOn:
-    id: "BackButton"
+- runFlow: common/back.yaml
 - extendedWaitUntil:
     visible: "WhatsApp sync: waiting for this phone to register"
     timeout: 60000
@@ -57,10 +56,8 @@ env:
     direction: DOWN
 - tapOn: "Mum in this group"
 # The change registered this phone and told the halted sync service: it uploads Mum and parks the rest.
-- tapOn:
-    id: "BackButton"
-- tapOn:
-    id: "BackButton"
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
 - extendedWaitUntil:
     visible: "WhatsApp sync: 3 to sync · 3 not in a paid group"
     timeout: 180000
@@ -80,10 +77,8 @@ env:
       text: "Project Falcon in this group"
     direction: DOWN
 - tapOn: "Project Falcon in this group"
-- tapOn:
-    id: "BackButton"
-- tapOn:
-    id: "BackButton"
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
 - extendedWaitUntil:
     visible: "WhatsApp sync: 2 to sync · 2 not in a paid group"
     timeout: 60000
@@ -102,10 +97,8 @@ env:
 - extendedWaitUntil:
     visible: "Select All: every chat on this phone is shared.*"
     timeout: 60000
-- tapOn:
-    id: "BackButton"
-- tapOn:
-    id: "BackButton"
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
 - extendedWaitUntil:
     visible: "WhatsApp sync: up to date"
     timeout: 60000
