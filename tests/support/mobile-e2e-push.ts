@@ -15,7 +15,10 @@ import { readLines } from "./api-process";
 export const FAKE_SOURCE_PORT = 8791;
 // A source push the size of a short WhatsApp web push; the device only wakes on it (M0 note).
 const SOURCE_PUSH_BYTES = 300;
-const SOURCE_PUSH_TTL_SECONDS = "60";
+// FCM drops a message it cannot deliver within its TTL; `POST /push?ttl=<seconds>` sets a longer one, for
+// example across a reboot.
+const SOURCE_PUSH_TTL_SECONDS = 60;
+const MAX_SOURCE_PUSH_TTL_SECONDS = 2_419_200;
 
 type RelayOptions = {
   root: string;
@@ -88,7 +91,10 @@ export function startFakeSource(
   onRegistered: (accounts: number) => void,
 ) {
   const endpoints = new Map<string, string>();
-  const push = async (empty: boolean): Promise<SourcePushAnswer[]> => {
+  const push = async (
+    empty: boolean,
+    ttlSeconds: number,
+  ): Promise<SourcePushAnswer[]> => {
     const answers: SourcePushAnswer[] = [];
     for (const endpoint of endpoints.values()) {
       const sentAt = Date.now();
@@ -97,7 +103,7 @@ export function startFakeSource(
         {
           method: "POST",
           headers: {
-            ttl: SOURCE_PUSH_TTL_SECONDS,
+            ttl: String(ttlSeconds),
             urgency: "high",
             ...(empty ? {} : { "content-encoding": "aes128gcm" }),
           },
@@ -129,7 +135,16 @@ export function startFakeSource(
       }
       if (request.method === "POST" && url.pathname === "/push") {
         if (endpoints.size === 0) return Response.json([], { status: 409 });
-        return Response.json(await push(url.searchParams.has("empty")));
+        const ttl = Number(
+          url.searchParams.get("ttl") ?? SOURCE_PUSH_TTL_SECONDS,
+        );
+        if (
+          !Number.isInteger(ttl) ||
+          ttl < 0 ||
+          ttl > MAX_SOURCE_PUSH_TTL_SECONDS
+        )
+          return new Response(null, { status: 400 });
+        return Response.json(await push(url.searchParams.has("empty"), ttl));
       }
       return new Response(null, { status: 404 });
     },
