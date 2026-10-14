@@ -1,6 +1,8 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import * as Sentry from "@sentry/react-native";
-import { useEffect, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { appApi, secureStore } from "../../api/app";
 import type { ApiClient } from "../../api/client";
@@ -11,6 +13,7 @@ import type { NativeBridge } from "../../native/read-model";
 import { useReadModel } from "../../native/context";
 import { selectionHints } from "../sync/resume";
 import { syncedConnections } from "../sync/status";
+import { focusChat } from "./focus";
 import {
   ensurePushRegistration,
   perNetwork,
@@ -18,6 +21,7 @@ import {
   type PushDeps,
 } from "./registration";
 import { createRelayClient, parseRelayOrigin, type RelayFetch } from "./relay";
+import { notificationSettingsQuery, setPreviews } from "./settings";
 
 // React Native's fetch takes a mutable RequestInit and does not write it.
 const relayFetch: RelayFetch = (url, init) =>
@@ -92,4 +96,32 @@ export function usePushRegistration(
     ensure();
     return selectionHints.subscribe(ensure);
   }, [bridge, connections, userId]);
+}
+
+/** Keeps the notification focus on this screen's chat while the screen is focused (Android, M4b). */
+export function useNotificationFocus(chatKey: string | null): void {
+  useFocusEffect(
+    useCallback(() => {
+      if (chatKey === null || Platform.OS !== "android") return undefined;
+      return focusChat(appPlatform, chatKey, (error: unknown) =>
+        Sentry.captureException(error),
+      );
+    }, [chatKey]),
+  );
+}
+
+/** Notification settings exist where the app posts notifications: Android, for now (C112). */
+export function useNotificationSettings() {
+  return useQuery({
+    ...notificationSettingsQuery(appPlatform),
+    enabled: Platform.OS === "android",
+  });
+}
+
+export function useSetPreviews() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (previews: boolean) =>
+      setPreviews(appPlatform, client, previews),
+  });
 }

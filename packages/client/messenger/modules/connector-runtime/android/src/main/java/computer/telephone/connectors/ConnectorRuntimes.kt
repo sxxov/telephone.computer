@@ -42,6 +42,20 @@ internal object ConnectorRuntimes {
         slot.handle
     }
 
+    /**
+     * Holds `network`'s runtime for `holder` only while it is already open:
+     * a pass for messages that arrived on a live connection (M4b) never opens
+     * the connector itself.
+     */
+    fun acquireOpen(network: String, holder: Holder): Handle? = synchronized(lock(network)) {
+        val slot = slots[network] ?: return null
+        when (holder) {
+            Holder.UI -> slot.uiHeld = true
+            Holder.PUSH -> slot.pushHolds += 1
+        }
+        slot.handle
+    }
+
     /** Ends `holder`'s hold; the last hold closes the runtime. */
     fun release(network: String, holder: Holder) {
         val runtime = synchronized(lock(network)) {

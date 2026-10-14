@@ -38,6 +38,11 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "loggedOut": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
       "registered": {
         "type": "integer",
         "maximum": 9007199254740991,
@@ -50,6 +55,7 @@
       }
     },
     "required": [
+      "loggedOut",
       "registered",
       "unsupported"
     ]

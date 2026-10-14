@@ -120,6 +120,16 @@ const WorkerMachines = type({ "WORKER_MACHINES?": "never" })
     JOB_CAPABILITY_SECRET: CapabilitySecret,
   });
 
+// Push capabilities go to the notification relay, so a signing key needs the relay's origin too: the API
+// tells the relay when it revokes a device, and the relay revokes that device's registrations (M4b).
+const PushRelay = type({
+  "PUSH_CAPABILITY_SIGNING_KEY?": "never",
+  "NOTIFICATION_RELAY_URL?": "never",
+}).or({
+  PUSH_CAPABILITY_SIGNING_KEY: Ed25519PrivateKey,
+  NOTIFICATION_RELAY_URL: PrivateOrigin,
+});
+
 export const Env = type(
   {
     PORT: Port,
@@ -162,8 +172,10 @@ export const Env = type(
     "WORKER_LLM_API_KEY?": SMTPCredential,
     // Signs push capabilities for the notification relay, which holds the public key; unset turns the route off.
     "PUSH_CAPABILITY_SIGNING_KEY?": Ed25519PrivateKey,
+    // The relay's origin the API reaches (its private network address on Fly, or a tunnel locally).
+    "NOTIFICATION_RELAY_URL?": PrivateOrigin,
   },
   "&",
-  TenantProvider.and(WorkerMachines),
+  TenantProvider.and(WorkerMachines).and(PushRelay),
 );
 export type Env = typeof Env.infer;

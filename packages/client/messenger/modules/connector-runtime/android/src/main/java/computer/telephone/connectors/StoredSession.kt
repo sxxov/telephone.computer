@@ -24,7 +24,15 @@ internal object StoredSession {
     fun read(context: Context, origin: String): String? {
         val url = URL(origin)
         val host = if (url.port == -1) url.host else "${url.host}:${url.port}"
-        val key = "telephone-computer_session_" + host.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return readItem(context, "telephone-computer_session_" + host.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+    }
+
+    /**
+     * One item the app keeps with expo-secure-store under `key`, or null:
+     * also how push work reads a relay registration's manage token (M4b),
+     * which stays on the device (C21).
+     */
+    fun readItem(context: Context, key: String): String? {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             .getString("$SERVICE-$key", null) ?: return null
         val item = JSONObject(stored)

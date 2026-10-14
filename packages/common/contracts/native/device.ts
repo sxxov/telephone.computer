@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { FCM_TOKEN_MAX_LENGTH } from "../limits";
+import { ChatKey } from "../primitives";
 import { OpaqueId, SourceNetwork } from "../source";
 
 // Platform calls (target §10): Swift and Kotlin answer them without the Go
@@ -60,3 +61,38 @@ export type SetPushRegistrationRequest =
 export const SetPushRegistrationResponse = type({ armed: "boolean" });
 export type SetPushRegistrationResponse =
   typeof SetPushRegistrationResponse.infer;
+
+/**
+ * The app shows one chat (`focused`), or stopped showing it (M4b). While the
+ * app is on screen, that chat gets no notification and opening it clears its
+ * own. Leaving a chat clears the focus only if it is still that chat.
+ */
+export const SetNotificationFocusRequest = type({
+  "+": "reject",
+  chatKey: ChatKey,
+  focused: "boolean",
+});
+export type SetNotificationFocusRequest =
+  typeof SetNotificationFocusRequest.infer;
+
+/** The chat the native side now treats as on screen, if any. */
+export const SetNotificationFocusResponse = type({
+  chatKey: ChatKey.or("null"),
+});
+export type SetNotificationFocusResponse =
+  typeof SetNotificationFocusResponse.infer;
+
+/**
+ * This phone's notification setting (C61): `previews` shows each message's
+ * sender and text, the default; off, a notification says only how many
+ * messages came. The OS lock screen setting applies on top of it.
+ */
+export const NotificationSettings = type({ previews: "boolean" });
+export type NotificationSettings = typeof NotificationSettings.infer;
+
+export const SetNotificationSettingsRequest = type({
+  "+": "reject",
+  previews: "boolean",
+});
+export type SetNotificationSettingsRequest =
+  typeof SetNotificationSettingsRequest.infer;

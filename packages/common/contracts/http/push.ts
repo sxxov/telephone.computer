@@ -26,6 +26,14 @@ export const PushCapability = type("string > 0")
   .atMostLength(PUSH_CAPABILITY_MAX_LENGTH)
   .matching(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
 
+/**
+ * A device revocation is signed like a push capability, over
+ * `${PUSH_DEVICE_REVOCATION_DOMAIN}.<claims>` with the same claims: the API's
+ * word that it revoked the device (P3-14), so the relay revokes every
+ * registration the device made (M4b). The relay never mints one.
+ */
+export const PUSH_DEVICE_REVOCATION_DOMAIN = "push_device_revocation.v1";
+
 /** `POST /v2/devices/push-capability` on the API. */
 export const PushCapabilityResult = type({
   "+": "reject",
@@ -98,6 +106,16 @@ export const PushRegistrationChanged = type({
   .or(PlatformUnavailable)
   .or(Unauthenticated);
 export type PushRegistrationChanged = typeof PushRegistrationChanged.infer;
+
+/** `DELETE /v2/devices/{deviceId}` on the relay, with `Authorization: Bearer <device revocation>`. */
+export const DeviceRegistrationsRevoked = type({
+  "+": "reject",
+  kind: "'device_revoked'",
+  // How many of the device's registrations this call revoked; a repeat revokes none.
+  registrations: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+}).or(Unauthenticated);
+export type DeviceRegistrationsRevoked =
+  typeof DeviceRegistrationsRevoked.infer;
 
 export const InvalidPushRequest = type({
   "+": "reject",

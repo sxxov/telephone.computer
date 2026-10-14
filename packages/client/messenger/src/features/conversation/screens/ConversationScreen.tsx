@@ -12,6 +12,7 @@ import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
 import { useGroupView } from "../../groups/hooks/useGroupView";
 import { ChatAvatar } from "../../media/components/LoadedMedia";
+import { useNotificationFocus } from "../../push/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
 import { Conversation } from "../components/Conversation";
 
@@ -88,6 +89,8 @@ export function ConversationScreen() {
   const stores = useLocalStores();
   const target = useConversationTarget(params, linked.accounts);
   const chat = target?.chat ?? null;
+  // This chat gets no notification while it is on screen (M4b).
+  useNotificationFocus(target?.chatKey ?? null);
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
   // The composer stays above the keyboard: the view pads its bottom by the

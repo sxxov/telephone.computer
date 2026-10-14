@@ -2,9 +2,13 @@
 import { ArkErrors, type Type } from "arktype";
 import {
   EmptyPlatformRequest,
+  NotificationSettings,
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
   ReadPushTokenResponse,
+  SetNotificationFocusRequest,
+  SetNotificationFocusResponse,
+  SetNotificationSettingsRequest,
   SetPushRegistrationRequest,
   SetPushRegistrationResponse,
 } from "@common/contracts/native/device";
@@ -282,6 +286,27 @@ const setPushRegistrationMethod = (native: PlatformBridgeModule) =>
     SetPushRegistrationRequest,
     SetPushRegistrationResponse,
   );
+const setNotificationFocusMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "setNotificationFocus",
+    SetNotificationFocusRequest,
+    SetNotificationFocusResponse,
+  );
+const readNotificationSettingsMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "readNotificationSettings",
+    EmptyPlatformRequest,
+    NotificationSettings,
+  );
+const setNotificationSettingsMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "setNotificationSettings",
+    SetNotificationSettingsRequest,
+    NotificationSettings,
+  );
 
 /** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
@@ -314,6 +339,9 @@ export function createPlatformBridge(native: PlatformBridgeModule) {
     prepareLocalDatabaseDirectory: prepareLocalDatabaseDirectoryMethod(native),
     readPushToken: readPushTokenMethod(native),
     setPushRegistration: setPushRegistrationMethod(native),
+    setNotificationFocus: setNotificationFocusMethod(native),
+    readNotificationSettings: readNotificationSettingsMethod(native),
+    setNotificationSettings: setNotificationSettingsMethod(native),
   };
 }
 

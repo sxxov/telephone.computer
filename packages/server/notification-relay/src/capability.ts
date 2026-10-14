@@ -1,5 +1,6 @@
 import {
   PUSH_CAPABILITY_DOMAIN,
+  PUSH_DEVICE_REVOCATION_DOMAIN,
   PushCapability,
   PushCapabilityClaims,
 } from "@common/contracts/http/push";
@@ -15,13 +16,14 @@ export type VerifyCapability = (
 ) => CapabilityHolder | null;
 
 /**
- * Checks the push capability the API minted for a signed-in device. The relay
- * holds only the API's Ed25519 public key: it can check capabilities, never
- * mint them, and it never sees a session.
+ * Checks claims the API signed over `${domain}.<claims>` with its Ed25519 key.
+ * The relay holds only the public key: it can check, never mint, and it
+ * never sees a session.
  */
-export function createCapabilityVerifier(
+function createClaimsVerifier(
   publicKeyBase64: string,
   clock: Clock,
+  domain: string,
 ): VerifyCapability {
   const key = createPublicKey({
     key: Buffer.from(publicKeyBase64, "base64"),
@@ -36,7 +38,7 @@ export function createCapabilityVerifier(
     const [claims = "", signature = ""] = token.split(".");
     const signed = verify(
       null,
-      Buffer.from(`${PUSH_CAPABILITY_DOMAIN}.${claims}`),
+      Buffer.from(`${domain}.${claims}`),
       key,
       Buffer.from(signature, "base64url"),
     );
@@ -49,4 +51,24 @@ export function createCapabilityVerifier(
       return null;
     return { userId: parsed.userId, deviceId: parsed.deviceId };
   };
+}
+
+/** Checks the push capability the API minted for a signed-in device, before a registration is created. */
+export function createCapabilityVerifier(
+  publicKeyBase64: string,
+  clock: Clock,
+): VerifyCapability {
+  return createClaimsVerifier(publicKeyBase64, clock, PUSH_CAPABILITY_DOMAIN);
+}
+
+/** Checks the API's word that it revoked a device (M4b); a push capability is never one. */
+export function createRevocationVerifier(
+  publicKeyBase64: string,
+  clock: Clock,
+): VerifyCapability {
+  return createClaimsVerifier(
+    publicKeyBase64,
+    clock,
+    PUSH_DEVICE_REVOCATION_DOMAIN,
+  );
 }

@@ -1,4 +1,7 @@
-import { createPushCapabilityMinter } from "@server/api/auth/push-capability";
+import {
+  createDeviceRevocationMinter,
+  createPushCapabilityMinter,
+} from "@server/api/auth/push-capability";
 import type { Clock } from "@server/common/platform/clock";
 import { generateKeyPairSync } from "node:crypto";
 
@@ -22,6 +25,17 @@ export function capabilityMinter(
   ttlMs = 600_000,
 ) {
   const mint = createPushCapabilityMinter(signingKey, clock, ttlMs);
+  return (userId: string, deviceId: string) =>
+    `Bearer ${mint(userId, deviceId).capability}`;
+}
+
+/** Mints device revocations with the API's own minter, as its push revocation sweep does (M4b). */
+export function revocationMinter(
+  signingKey: string,
+  clock: Clock,
+  ttlMs = 600_000,
+) {
+  const mint = createDeviceRevocationMinter(signingKey, clock, ttlMs);
   return (userId: string, deviceId: string) =>
     `Bearer ${mint(userId, deviceId).capability}`;
 }

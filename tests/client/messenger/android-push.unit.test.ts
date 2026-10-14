@@ -52,6 +52,7 @@ android {
 async function configuredPlugin(): Promise<{
   plugin: Plugin;
   options: PushOptions;
+  scheme: unknown;
 }> {
   const config = (await import(join(messenger, "app.config.ts"))) as {
     default: ExpoConfig;
@@ -66,7 +67,11 @@ async function configuredPlugin(): Promise<{
   const plugin = (await import(join(messenger, entry[0]))) as {
     default: Plugin;
   };
-  return { plugin: plugin.default, options: entry[1] };
+  return {
+    plugin: plugin.default,
+    options: entry[1],
+    scheme: config.default.scheme,
+  };
 }
 
 async function prebuildAndroid(project: string, options: r<PushOptions>) {
@@ -76,11 +81,12 @@ async function prebuildAndroid(project: string, options: r<PushOptions>) {
   await writeFile(join(main, "AndroidManifest.xml"), MANIFEST);
   await writeFile(join(android, "build.gradle"), PROJECT_GRADLE);
   await writeFile(join(android, "app/build.gradle"), APP_GRADLE);
-  const { plugin } = await configuredPlugin();
+  const { plugin, scheme } = await configuredPlugin();
   const applied = plugin(
     {
       name: "telephone.computer",
       slug: "telephone-computer",
+      scheme,
       android: { package: "computer.telephone.messenger" },
     },
     options,
@@ -126,6 +132,10 @@ test("a build with a google-services file copies it and applies Google's service
     );
     expect(built.manifest).toContain(
       'android:name="computer.telephone.push.work" android:value="short-service"',
+    );
+    // A notification opens its chat through the app's own deep link scheme (M4b).
+    expect(built.manifest).toContain(
+      'android:name="computer.telephone.push.scheme" android:value="telephone-computer"',
     );
     expect(built.manifest).not.toContain("REMOTE_MESSAGING");
   } finally {

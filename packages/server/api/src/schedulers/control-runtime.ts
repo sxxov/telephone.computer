@@ -13,6 +13,7 @@ import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
+import type { NotificationRelay } from "../adapters/notification-relay";
 import { startControlJobs, type ControlHandler } from "./control-jobs";
 import { createOutboxRepair } from "../jobs/apply-outbox";
 import {
@@ -23,7 +24,10 @@ import {
   INVALIDATION_MARKER_LEASES,
   OUTBOX_REPAIR_BATCH_SIZE,
   OUTBOX_STRANDED_AFTER_MS,
+  PUSH_REVOCATION_BATCH_SIZE,
+  PUSH_REVOCATION_RETRY_MS,
 } from "../limits";
+import { startPushRevocations } from "./push-revocations";
 import { startReaper } from "./reaper";
 import type { FleetMigrationPolicy } from "./fleet-migrator";
 import type { startJobTicks } from "./ticks";
@@ -55,6 +59,7 @@ class ControlRuntime {
   #ticks: ReturnType<typeof startJobTicks> | undefined;
   #runner: ReturnType<typeof startControlJobs> | undefined;
   #reaper: ReturnType<typeof startReaper> | undefined;
+  #pushRevocations: ReturnType<typeof startPushRevocations> | undefined;
 
   constructor(
     db: ControlDb,
@@ -106,7 +111,11 @@ class ControlRuntime {
     );
   }
 
-  start(handlers: ReadonlyMap<ControlKind, ControlHandler>) {
+  /** Starts the handlers and sweeps; with a relay, also revokes revoked devices' push registrations (M4b). */
+  start(
+    handlers: ReadonlyMap<ControlKind, ControlHandler>,
+    relay?: NotificationRelay,
+  ) {
     this.#ticks = this.#startTicks(this.#policy.sweepMs, this.#signal.signal);
     this.#runner = startControlJobs({
       jobs: this.jobs,
@@ -152,6 +161,18 @@ class ControlRuntime {
           signal,
         ),
     });
+    if (relay !== undefined)
+      this.#pushRevocations = startPushRevocations({
+        db: this.#db,
+        relay,
+        clock: this.#clock,
+        registry: this.#registry,
+        ticks: this.#ticks.events,
+        signal: this.#signal.signal,
+        logger: this.#logger,
+        batchSize: PUSH_REVOCATION_BATCH_SIZE,
+        retryMs: PUSH_REVOCATION_RETRY_MS,
+      });
     return {
       ticks: this.#ticks.events,
       signal: this.#signal.signal,
@@ -165,6 +186,7 @@ class ControlRuntime {
     const results = await Promise.allSettled([
       this.#runner?.stop(),
       this.#reaper?.stop(),
+      this.#pushRevocations?.stop(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {

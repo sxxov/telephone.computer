@@ -5,7 +5,10 @@ import type { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
 import { sql } from "kysely";
 import { createRelayApp } from "./app";
-import { createCapabilityVerifier } from "./capability";
+import {
+  createCapabilityVerifier,
+  createRevocationVerifier,
+} from "./capability";
 import { createDelivery } from "./deliver";
 import type { RelayEnv } from "./env";
 import {
@@ -17,6 +20,7 @@ import {
   STALE_CLAIM_MS,
 } from "./limits";
 import { createRegistrations } from "./registrations";
+import { createDeviceRoutes } from "./routes/devices";
 import { createPushRoutes } from "./routes/push";
 import { createRegistrationRoutes } from "./routes/registrations";
 import type { Platform, Senders } from "./sender";
@@ -33,6 +37,44 @@ type RelayDependencies = {
   senders: Senders;
   connect?: Connect;
 };
+
+/** The public routes: device registrations, the API's device revocations, and source pushes. */
+function mountRoutes(
+  app: r<ReturnType<typeof createRelayApp>>,
+  env: r<RelayEnv>,
+  state: r<{
+    queries: RelayQueries;
+    platforms: ReadonlySet<Platform>;
+    registry: ReturnType<typeof createRegistry>;
+  }>,
+  dependencies: r<RelayDependencies>,
+) {
+  const { logger, clock, senders } = dependencies;
+  const registrations = createRegistrations({
+    queries: state.queries,
+    verify: createCapabilityVerifier(env.PUSH_CAPABILITY_PUBLIC_KEY, clock),
+    verifyRevocation: createRevocationVerifier(
+      env.PUSH_CAPABILITY_PUBLIC_KEY,
+      clock,
+    ),
+    clock,
+    logger,
+    publicOrigin: env.PUBLIC_ORIGIN,
+    platforms: state.platforms,
+  });
+  app.public.route(
+    "/v2/registrations",
+    createRegistrationRoutes(registrations, logger),
+  );
+  app.public.route("/v2/devices", createDeviceRoutes(registrations, logger));
+  app.public.route(
+    "/push",
+    createPushRoutes(
+      createDelivery(state.queries, senders, clock, logger, state.registry),
+      logger,
+    ),
+  );
+}
 
 /**
  * Opens and migrates the registration database, then serves registrations
@@ -74,25 +116,7 @@ export async function startRelay(
       },
     });
     const platforms = new Set(Object.keys(senders) as Platform[]);
-    const registrations = createRegistrations({
-      queries,
-      verify: createCapabilityVerifier(env.PUSH_CAPABILITY_PUBLIC_KEY, clock),
-      clock,
-      logger,
-      publicOrigin: env.PUBLIC_ORIGIN,
-      platforms,
-    });
-    app.public.route(
-      "/v2/registrations",
-      createRegistrationRoutes(registrations, logger),
-    );
-    app.public.route(
-      "/push",
-      createPushRoutes(
-        createDelivery(queries, senders, clock, logger, registry),
-        logger,
-      ),
-    );
+    mountRoutes(app, env, { queries, platforms, registry }, dependencies);
     const servers = startServers(app, env, logger);
     logger.info("relay.platforms", { count: platforms.size });
     return {

@@ -53,7 +53,7 @@ test("the app registers its FCM token with the relay and a source push reaches F
       setRegistration: () => Promise.resolve({ armed: true }),
       registerSource: (request) => {
         sources.push(RegisterSourcePushRequest.assert(request));
-        return Promise.resolve({ registered: 1, unsupported: 0 });
+        return Promise.resolve({ registered: 1, unsupported: 0, loggedOut: 0 });
       },
     };
     expect(await ensurePushRegistration(deps, connection)).toMatchObject({

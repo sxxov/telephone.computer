@@ -1,7 +1,10 @@
 import type { PushDestination } from "@common/contracts/http/push";
 import { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
-import { createCapabilityVerifier } from "@server/notification-relay/capability";
+import {
+  createCapabilityVerifier,
+  createRevocationVerifier,
+} from "@server/notification-relay/capability";
 import { createDelivery } from "@server/notification-relay/deliver";
 import {
   DELIVERY_DEDUPE_WINDOW_MS,
@@ -90,6 +93,77 @@ describe("registration store", () => {
         manageDigest: hex("f"),
         revoked: true,
       });
+    } finally {
+      await relay.cleanup();
+    }
+  });
+
+  test("a device revocation revokes its registrations with their deliveries and keeps it out for a while", async () => {
+    const relay = await openRelayStore();
+    try {
+      const device = { userId: "user-1", deviceId: "device-lost" };
+      const retention = { ms: 86_400_000, purgeLimit: 100 };
+      for (const [id, digit] of [
+        ["reg-1", "a"],
+        ["reg-2", "b"],
+      ] as const)
+        expect(
+          await relay.queries.create(
+            { ...registration(id, digit), deviceId: device.deviceId },
+            signal(),
+          ),
+        ).toBe(true);
+      expect(
+        await relay.queries.create(registration("reg-3", "c"), signal()),
+      ).toBe(true);
+      await relay.queries.claim(
+        { registrationId: "reg-1", messageDigest: hex("1") },
+        2000,
+        signal(),
+      );
+      expect(
+        await relay.queries.revokeDevice(device, 3000, retention, signal()),
+      ).toBe(2);
+      expect(
+        await relay.queries.revokeDevice(device, 4000, retention, signal()),
+      ).toBe(0);
+      expect(
+        await relay.store.db
+          .selectFrom("push_registrations")
+          .select(["id", "revoked_at", "revoke_reason"])
+          .orderBy("id")
+          .execute(),
+      ).toEqual([
+        { id: "reg-1", revoked_at: 3000, revoke_reason: "device" },
+        { id: "reg-2", revoked_at: 3000, revoke_reason: "device" },
+        { id: "reg-3", revoked_at: null, revoke_reason: null },
+      ]);
+      expect(
+        await relay.store.db
+          .selectFrom("push_deliveries")
+          .selectAll()
+          .execute(),
+      ).toEqual([]);
+      // A capability minted before the revocation registers nothing.
+      expect(
+        await relay.queries.create(
+          { ...registration("reg-4", "d"), deviceId: device.deviceId },
+          signal(),
+        ),
+      ).toBe(false);
+      // Another revocation a day later purges the old record; the device id is never reused.
+      await relay.queries.revokeDevice(
+        { userId: "user-1", deviceId: "device-other" },
+        3000 + retention.ms,
+        retention,
+        signal(),
+      );
+      expect(
+        await relay.store.db
+          .selectFrom("revoked_devices")
+          .select("device_id")
+          .execute(),
+      ).toEqual([{ device_id: "device-other" }]);
     } finally {
       await relay.cleanup();
     }
@@ -200,6 +274,7 @@ describe("registration store", () => {
       const created = await createRegistrations({
         queries: relay.queries,
         verify: createCapabilityVerifier(keys.publicKey, clock),
+        verifyRevocation: createRevocationVerifier(keys.publicKey, clock),
         clock,
         logger,
         publicOrigin: "https://relay.example.test",

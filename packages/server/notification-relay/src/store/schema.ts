@@ -17,6 +17,11 @@ export interface RelaySchema {
     revoked_at: number | null;
     revoke_reason: "device" | "destination_invalid" | null;
   };
+  revoked_devices: {
+    user_id: string;
+    device_id: string;
+    revoked_at: number;
+  };
   push_deliveries: {
     registration_id: string;
     message_digest: string;

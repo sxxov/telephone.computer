@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"telephone.computer/connector-runtime/localmatrix"
 )
@@ -93,5 +94,60 @@ func TestReadNotificationsKeepsTheNewestWithinTheLimit(t *testing.T) {
 	}
 	if _, err := ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", After: -1, Limit: 1}); err != ErrInvalidQuery {
 		t.Fatalf("negative cursor: %v", err)
+	}
+}
+
+func TestReadNotificationsLeavesOutHistoryAndMutedChats(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	// The account was linked at 08:10:00.5; WhatsApp then hands over history sent before that.
+	linkedAt := baseTime.Add(10*time.Minute + 500*time.Millisecond)
+	fixture.exec(t, `INSERT INTO local_account_lineage(network,account_id,bridge_id,owner_id,connection_id,attempt_id,epoch,recorded_at)
+		VALUES ('whatsapp','owner',?,?,?,'attempt',?,?)`, localmatrix.WhatsAppBridgeID, localmatrix.OwnerID,
+		fixture.store.ConnectionID(), strings.Repeat("e", 48), linkedAt.Format(time.RFC3339Nano))
+	fixture.save(t, whatsAppMessage("aisha", "history", "aisha", "sent before linking", 5))
+	fixture.save(t, whatsAppMessage("aisha", "linking", "aisha", "sent the second it linked", 10))
+	fixture.save(t, whatsAppMessage("aisha", "later", "aisha", "sent after linking", 20))
+	for _, muted := range []struct {
+		chat  string
+		until time.Time
+	}{
+		{"quiet", baseTime.Add(2 * time.Hour)},
+		// bridgev2's event.MutedForever and bridgev2.Unmuted.
+		{"forever", time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)},
+		{"unmuted", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+	} {
+		chat, until := muted.chat, muted.until
+		fixture.save(t, whatsAppMessage(chat, chat, "peer", "in "+chat, 30))
+		var roomID string
+		if err := fixture.writer.QueryRowContext(fixture.ctx, `SELECT room_id FROM local_chat WHERE portal_id=?`, chat).Scan(&roomID); err != nil {
+			t.Fatal(err)
+		}
+		fixture.exec(t, `INSERT INTO local_room(room_id,name,topic,is_direct,mute_until) VALUES (?,?,?,?,?)`,
+			roomID, chat, "", 0, until.Format(time.RFC3339Nano))
+	}
+	now := baseTime.Add(time.Hour)
+	page, err := ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", Now: now, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := notificationTexts(page), "in unmuted|sent after linking|sent the second it linked"; got != want {
+		t.Fatalf("notified %q, want messages sent since linking in unmuted chats: %q", got, want)
+	}
+	// A cursor armed at 08:20:00.7 keeps what was sent from 08:20:00 on.
+	armed := baseTime.Add(20*time.Minute + 700*time.Millisecond)
+	page, err = ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", NotBefore: armed, Now: now, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := notificationTexts(page), "in unmuted|sent after linking"; got != want {
+		t.Fatalf("notified %q after arming, want %q", got, want)
+	}
+	// Once the mute ends the chat notifies again.
+	page, err = ReadNotifications(fixture.ctx, fixture.readers, NotificationQuery{Network: "whatsapp", NotBefore: armed, Now: baseTime.Add(3 * time.Hour), Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := notificationTexts(page), "in unmuted|in quiet|sent after linking"; got != want {
+		t.Fatalf("notified %q after the mute ended, want %q", got, want)
 	}
 }

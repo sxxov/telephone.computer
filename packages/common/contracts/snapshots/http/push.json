@@ -65,6 +65,41 @@
     ],
     "additionalProperties": false
   },
+  "DeviceRegistrationsRevoked": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "device_revoked"
+          },
+          "registrations": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "kind",
+          "registrations"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "InvalidPushRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

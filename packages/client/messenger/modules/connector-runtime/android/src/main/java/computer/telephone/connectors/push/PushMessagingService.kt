@@ -26,8 +26,9 @@ class PushMessagingService : FirebaseMessagingService() {
         PushWork.start(applicationContext, network, message.priority == RemoteMessage.PRIORITY_HIGH, receivedAt)
     }
 
-    // The app registers the new token with the relay at its next start (src/features/push).
+    // FCM rotated the token: the relay registrations follow it now (M4b), and the app checks again at its next start.
     override fun onNewToken(token: String) {
         Log.i(PushWork.TAG, "push.token_changed")
+        PushTokenWorker.enqueue(applicationContext)
     }
 }

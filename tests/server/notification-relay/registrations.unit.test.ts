@@ -149,6 +149,70 @@ describe("push registrations", () => {
     );
   });
 
+  test("the API's device revocation revokes that device's registrations, and its capabilities register nothing after", async () => {
+    const relay = relayUnit({});
+    const lost = await relay.register("fcm", "device-lost");
+    const lostAgain = await relay.register("apns", "device-lost");
+    const kept = await relay.register("fcm", "device-kept");
+    // Minted before the revocation, still unexpired after it.
+    const early = relay.mint("user-1", "device-lost");
+    // A push capability, a revocation for another device or path, and a foreign key are refused.
+    const foreign = capabilityMinter(capabilityKeys().signingKey, relay.clock);
+    for (const [deviceId, authorization] of [
+      ["device-lost", relay.mint("user-1", "device-lost")],
+      ["device-lost", relay.revocation("user-1", "device-kept")],
+      ["device-kept", relay.revocation("user-1", "device-lost")],
+      ["device-lost", foreign("user-1", "device-lost")],
+      ["device-lost", undefined],
+    ] as const)
+      expect(
+        await relay.registrations.revokeDevice(
+          deviceId,
+          authorization,
+          signal(),
+        ),
+      ).toEqual({ kind: "unauthenticated" });
+    const revocation = relay.revocation("user-1", "device-lost");
+    expect(
+      await relay.registrations.revokeDevice(
+        "device-lost",
+        revocation,
+        signal(),
+      ),
+    ).toEqual({ kind: "device_revoked", registrations: 2 });
+    expect(
+      await relay.registrations.revokeDevice(
+        "device-lost",
+        revocation,
+        signal(),
+      ),
+    ).toEqual({ kind: "device_revoked", registrations: 0 });
+    for (const registration of [lost, lostAgain])
+      expect(
+        relay.store.registrations.get(registration.registrationId)?.revoked,
+      ).toBe(true);
+    expect(relay.store.registrations.get(kept.registrationId)?.revoked).toBe(
+      false,
+    );
+    expect(
+      await relay.registrations.create(
+        early,
+        { network: "whatsapp", destination: apns },
+        signal(),
+      ),
+    ).toEqual({ kind: "unauthenticated" });
+    // An expired revocation is refused.
+    relay.clock.advance(600_000);
+    expect(
+      await relay.registrations.revokeDevice(
+        "device-lost",
+        revocation,
+        signal(),
+      ),
+    ).toEqual({ kind: "unauthenticated" });
+    expect(relay.lines.join("")).not.toContain(revocation.slice(7));
+  });
+
   test("rotating to a platform the relay cannot send to is unavailable", async () => {
     const relay = relayUnit({}, ["apns"]);
     const registration = await relay.register("apns");

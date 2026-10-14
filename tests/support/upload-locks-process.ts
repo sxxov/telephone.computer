@@ -23,6 +23,7 @@ type Command =
 class ProcessEvents {
   readonly ready = Promise.withResolvers<Ready>();
   readonly lines: string[] = [];
+  readonly logged = new EventTarget();
   readonly #pending = new Map<
     number,
     ReturnType<typeof Promise.withResolvers<Reply>>
@@ -82,6 +83,7 @@ function launch(
   const output = readLines(child.stdout, (line) => {
     LogEvent.assert(JSON.parse(line));
     events.lines.push(line);
+    events.logged.dispatchEvent(new Event("line"));
   });
   const stderr = new Response(child.stderr).text();
   const drained = Promise.allSettled([output, stderr]);
@@ -89,9 +91,25 @@ function launch(
     events.finish(new Error(`Upload-lock fixture exited (${code})`)),
   );
   let sequence = 0;
+  /** Resolves once the child has logged `event`. */
+  const logs = (event: string) =>
+    new Promise<void>((resolve) => {
+      const seen = () =>
+        events.lines.some(
+          (line) => LogEvent.assert(JSON.parse(line)).event === event,
+        );
+      if (seen()) return resolve();
+      const check = () => {
+        if (!seen()) return;
+        events.logged.removeEventListener("line", check);
+        resolve();
+      };
+      events.logged.addEventListener("line", check);
+    });
   return {
     ready: events.ready.promise,
     lines: events.lines,
+    logs,
     command: async (command: r<Command>) => {
       const id = sequence++;
       const reply = events.wait(id);
@@ -179,13 +197,14 @@ export async function spawnUploadLocksApi(
 
 function makeApiFixture(
   context: r<Awaited<ReturnType<typeof seedDevicesContext>>>,
-  api: r<Pick<ReturnType<typeof launch>, "command" | "lines">>,
+  api: r<Pick<ReturnType<typeof launch>, "command" | "lines" | "logs">>,
   http: r<ReturnType<typeof createAuthHttpClient>>,
   origin: string,
 ) {
   return {
     origin,
     lines: api.lines,
+    logs: api.logs,
     anonymous: createAuthRequest(origin, http.request),
     session: async (userIndex = 0) => {
       const request = createAuthRequest(origin, http.request);

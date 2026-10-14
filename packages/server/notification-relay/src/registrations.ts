@@ -1,5 +1,6 @@
 import type {
   CreatePushRegistration,
+  DeviceRegistrationsRevoked,
   PushRegistrationChanged,
   PushRegistrationCreated,
   RotatePushRegistration,
@@ -8,7 +9,11 @@ import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { VerifyCapability } from "./capability";
-import { REGISTRATION_TOKEN_BYTES } from "./limits";
+import {
+  REGISTRATION_TOKEN_BYTES,
+  REVOKED_DEVICE_PURGE_LIMIT,
+  REVOKED_DEVICE_RETENTION_MS,
+} from "./limits";
 import type { Platform } from "./sender";
 import type { RelayQueries } from "./store/queries";
 import {
@@ -21,11 +26,13 @@ import {
 
 type RegistrationQueries = Pick<
   RelayQueries,
-  "create" | "managed" | "rotate" | "revoke"
+  "create" | "managed" | "rotate" | "revoke" | "revokeDevice"
 >;
 type RegistrationOptions = {
   queries: RegistrationQueries;
   verify: VerifyCapability;
+  /** Checks the API's device revocations (M4b). */
+  verifyRevocation: VerifyCapability;
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   /** The HTTPS origin source pushes reach; endpoints are `<origin>/push/<token>`. */
@@ -58,7 +65,7 @@ class PushRegistrations {
     const endpointToken = newToken(REGISTRATION_TOKEN_BYTES);
     const manageToken = newToken(REGISTRATION_TOKEN_BYTES);
     const id = uuidv7();
-    await options.queries.create(
+    const created = await options.queries.create(
       {
         id,
         endpointDigest: endpointDigest(endpointToken),
@@ -71,6 +78,14 @@ class PushRegistrations {
       },
       signal,
     );
+    if (!created) {
+      // The API revoked this device after it minted the capability.
+      options.logger.info("registration.refused", {
+        deviceId: holder.deviceId,
+        kind: "device_revoked",
+      });
+      return { kind: "unauthenticated" };
+    }
     options.logger.info("registration.created", {
       deviceId: holder.deviceId,
       kind: input.destination.platform,
@@ -119,6 +134,35 @@ class PushRegistrations {
       await this.#options.queries.revoke(id, this.#options.clock.now(), signal);
     this.#options.logger.info("registration.revoked", { kind: "device" });
     return { kind: "revoked" };
+  }
+
+  /**
+   * Revokes every registration of a device the API revoked (P3-14, M4b).
+   * The API signs the revocation; manage tokens stay on the devices.
+   */
+  async revokeDevice(
+    deviceId: string,
+    authorization: string | undefined,
+    signal: AbortSignal,
+  ): Promise<DeviceRegistrationsRevoked> {
+    const options = this.#options;
+    const device = options.verifyRevocation(authorization);
+    if (device === null || device.deviceId !== deviceId)
+      return { kind: "unauthenticated" };
+    const registrations = await options.queries.revokeDevice(
+      device,
+      options.clock.now(),
+      {
+        ms: REVOKED_DEVICE_RETENTION_MS,
+        purgeLimit: REVOKED_DEVICE_PURGE_LIMIT,
+      },
+      signal,
+    );
+    options.logger.info("registration.device_revoked", {
+      deviceId,
+      count: registrations,
+    });
+    return { kind: "device_revoked", registrations };
   }
 
   /** The registration when the manage token in `authorization` is its own. */

@@ -265,15 +265,39 @@ describe("worker model endpoint", () => {
 });
 
 describe("API push capability key", () => {
+  const relay = {
+    NOTIFICATION_RELAY_URL: "http://notification-relay.internal:8080",
+  };
+
   test("accepts one line of base64 PKCS#8 DER for an Ed25519 key, or none", () => {
     const signingKey = capabilityKeys().signingKey;
     expect(
-      Env({ ...required, PUSH_CAPABILITY_SIGNING_KEY: signingKey }),
-    ).toMatchObject({ PUSH_CAPABILITY_SIGNING_KEY: signingKey });
+      Env({ ...required, ...relay, PUSH_CAPABILITY_SIGNING_KEY: signingKey }),
+    ).toMatchObject({ PUSH_CAPABILITY_SIGNING_KEY: signingKey, ...relay });
     expect(Env(required)).not.toHaveProperty("PUSH_CAPABILITY_SIGNING_KEY");
     for (const value of ["", signingKey.slice(1), `${signingKey}\n`])
       expect(
-        Env({ ...required, PUSH_CAPABILITY_SIGNING_KEY: value }),
+        Env({ ...required, ...relay, PUSH_CAPABILITY_SIGNING_KEY: value }),
+      ).toBeInstanceOf(type.errors);
+  });
+
+  test("needs the relay's origin with the key, so revoked devices' registrations can be revoked (M4b)", () => {
+    const signingKey = capabilityKeys().signingKey;
+    expect(
+      Env({ ...required, PUSH_CAPABILITY_SIGNING_KEY: signingKey }),
+    ).toBeInstanceOf(type.errors);
+    expect(Env({ ...required, ...relay })).toBeInstanceOf(type.errors);
+    for (const origin of [
+      "ftp://relay.example",
+      "https://user:secret@relay.example",
+      "relay.example",
+    ])
+      expect(
+        Env({
+          ...required,
+          PUSH_CAPABILITY_SIGNING_KEY: signingKey,
+          NOTIFICATION_RELAY_URL: origin,
+        }),
       ).toBeInstanceOf(type.errors);
   });
 });

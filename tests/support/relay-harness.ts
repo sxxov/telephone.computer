@@ -18,6 +18,7 @@ import {
   apnsKey,
   capabilityKeys,
   capabilityMinter,
+  revocationMinter,
   serviceAccount,
 } from "./relay-keys";
 import { startFakeApns, startFakeFcm } from "./relay-platforms";
@@ -44,12 +45,19 @@ async function changed(response: Response) {
   return { status: response.status, result };
 }
 
+type HarnessOptions = {
+  /** The API's push capability key pair, when an API under test signs with it too. */
+  keys?: ReturnType<typeof capabilityKeys>;
+  /** The relay clock's start, to match an API under test's own clock. */
+  now?: number;
+};
+
 /** Fake APNs and FCM servers, and a relay environment whose credentials they accept. */
-async function relaySetup() {
+async function relaySetup(options: r<HarnessOptions>) {
   const apns = await startFakeApns();
   const fcm = startFakeFcm();
   const directory = await makeTempDir("telephone-computer-relay-");
-  const keys = capabilityKeys();
+  const keys = options.keys ?? capabilityKeys();
   const service = serviceAccount(fcm.tokenUri);
   fcm.trust(service.publicKey);
   const env = Env.assert({
@@ -129,15 +137,34 @@ function relayClient(
  * database, the API's capability minter, and fake APNs and FCM servers behind
  * the real HTTP/2 and fetch transports.
  */
-export async function startRelayHarness() {
-  const { apns, fcm, directory, keys, env } = await relaySetup();
+export async function startRelayHarness(options: r<HarnessOptions> = {}) {
+  const { apns, fcm, directory, keys, env } = await relaySetup(options);
   const lines: string[] = [];
+  const logged = new EventTarget();
   const logger = createLogger({
     service: "notification-relay",
-    sink: (line) => lines.push(line),
+    sink: (line) => {
+      lines.push(line);
+      logged.dispatchEvent(new Event("line"));
+    },
     strict: true,
   });
-  const clock = createManualClock(RELAY_NOW);
+  const clock = createManualClock(options.now ?? RELAY_NOW);
+  /** Resolves once the relay has logged `event`. */
+  const logs = (event: string) =>
+    new Promise<void>((resolve) => {
+      const seen = () =>
+        lines.some(
+          (line) => (JSON.parse(line) as { event?: string }).event === event,
+        );
+      if (seen()) return resolve();
+      const check = () => {
+        if (!seen()) return;
+        logged.removeEventListener("line", check);
+        resolve();
+      };
+      logged.addEventListener("line", check);
+    });
   const senders = createSenders(env, {
     apns: {
       transport: createHttp2Transport(logger, PLATFORM_RESPONSE_BYTES),
@@ -158,7 +185,10 @@ export async function startRelayHarness() {
     fcm,
     clock,
     lines,
+    logs,
     privateOrigin: `http://127.0.0.1:${relay.privatePort}`,
+    /** The API's device revocation for (user, device), as an Authorization header. */
+    revocation: revocationMinter(keys.signingKey, clock),
     ...relayClient(
       `http://127.0.0.1:${relay.publicPort}`,
       capabilityMinter(keys.signingKey, clock),

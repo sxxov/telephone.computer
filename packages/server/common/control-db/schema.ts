@@ -74,6 +74,8 @@ export interface ControlSchema {
     installation_id: string;
     created_at: number;
     revoked_at: number | null;
+    // When the notification relay revoked the revoked device's push registrations (M4b).
+    push_revoked_at: number | null;
   };
   source_accounts: {
     id: string;

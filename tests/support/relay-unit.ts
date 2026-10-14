@@ -1,6 +1,9 @@
 import { createLogger } from "@server/common/platform/logger";
 import { createRegistry } from "@server/common/platform/metrics";
-import { createCapabilityVerifier } from "@server/notification-relay/capability";
+import {
+  createCapabilityVerifier,
+  createRevocationVerifier,
+} from "@server/notification-relay/capability";
 import {
   createDelivery,
   type SourcePush,
@@ -16,7 +19,11 @@ import type {
 } from "@server/notification-relay/sender";
 import { randomBytes } from "node:crypto";
 import { createManualClock } from "./clock";
-import { capabilityKeys, capabilityMinter } from "./relay-keys";
+import {
+  capabilityKeys,
+  capabilityMinter,
+  revocationMinter,
+} from "./relay-keys";
 import { createRecordingQueries } from "./relay-queries";
 
 export const RELAY_ORIGIN = "https://relay.example.test";
@@ -80,6 +87,7 @@ export function relayUnit(
   const registrations = createRegistrations({
     queries: store.queries,
     verify: createCapabilityVerifier(keys.publicKey, clock),
+    verifyRevocation: createRevocationVerifier(keys.publicKey, clock),
     clock,
     logger,
     publicOrigin: RELAY_ORIGIN,
@@ -99,6 +107,7 @@ export function relayUnit(
     store,
     registrations,
     mint,
+    revocation: revocationMinter(keys.signingKey, clock),
     keys,
     deliver: (token: string, push: r<SourcePush>) =>
       deliver(token, push, new AbortController().signal),

@@ -244,7 +244,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       ...connection,
       endpoint: `https://relay.example.test/push/${"T".repeat(43)}`,
     },
-    response: { registered: 1, unsupported: 0 },
+    response: { registered: 1, unsupported: 0, loggedOut: 0 },
   },
 };
 
@@ -511,6 +511,9 @@ test("platform calls round-trip through the native module without naming a netwo
     "prepareLocalDatabaseDirectory",
     "readPushToken",
     "setPushRegistration",
+    "setNotificationFocus",
+    "readNotificationSettings",
+    "setNotificationSettings",
   ]);
   const calls: { method: string; request: unknown }[] = [];
   let reply = JSON.stringify({ passcodeSet: false });
@@ -579,5 +582,52 @@ test("push platform calls carry the FCM token and a registration's network, and 
     "readPushToken",
     "readPushToken",
     "setPushRegistration",
+  ]);
+});
+
+test("notification platform calls carry a chat key and a switch, and nothing else", async () => {
+  const chatKey = "c".repeat(64);
+  const calls: { method: string; request: unknown }[] = [];
+  let reply = JSON.stringify({ chatKey });
+  const platform = createPlatformBridge({
+    callPlatform: async (method: string, request: string) => {
+      calls.push({ method, request: JSON.parse(request) });
+      return reply;
+    },
+  });
+  expect(
+    await platform.setNotificationFocus({ chatKey, focused: true }),
+  ).toEqual({ chatKey });
+  reply = JSON.stringify({ chatKey: null });
+  expect(
+    await platform.setNotificationFocus({ chatKey, focused: false }),
+  ).toEqual({ chatKey: null });
+  await expect(
+    platform.setNotificationFocus({ chatKey: "not-a-key", focused: true }),
+  ).rejects.toThrow("Invalid native setNotificationFocus request");
+  reply = JSON.stringify({ previews: true });
+  expect(await platform.readNotificationSettings({})).toEqual({
+    previews: true,
+  });
+  reply = JSON.stringify({ previews: false });
+  expect(await platform.setNotificationSettings({ previews: false })).toEqual({
+    previews: false,
+  });
+  reply = JSON.stringify({ previews: "no" });
+  await expect(platform.readNotificationSettings({})).rejects.toThrow(
+    "Invalid native readNotificationSettings response",
+  );
+  await expect(
+    platform.setNotificationSettings({
+      previews: true,
+      sender: "x",
+    } as never),
+  ).rejects.toThrow("Invalid native setNotificationSettings request");
+  expect(calls).toEqual([
+    { method: "setNotificationFocus", request: { chatKey, focused: true } },
+    { method: "setNotificationFocus", request: { chatKey, focused: false } },
+    { method: "readNotificationSettings", request: {} },
+    { method: "setNotificationSettings", request: { previews: false } },
+    { method: "readNotificationSettings", request: {} },
   ]);
 });

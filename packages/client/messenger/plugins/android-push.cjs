@@ -10,6 +10,9 @@
 // `work` (TELEPHONE_PUSH_WORK) picks how a push starts its work, for M0's
 // comparison: a `short-service` foreground service (the default), a
 // `remote-messaging` one, or `expedited-work`.
+//
+// The app's deep link scheme is recorded too, so tapping a notification opens
+// its chat at `<scheme>://chats/<chatKey>?network=<network>` (M4b).
 const { copyFile } = require("node:fs/promises");
 const { join, resolve } = require("node:path");
 const {
@@ -25,6 +28,7 @@ const GOOGLE_SERVICES_CLASSPATH = "com.google.gms:google-services:4.5.0";
 const GOOGLE_SERVICES_PLUGIN = "com.google.gms.google-services";
 const WORK = ["short-service", "remote-messaging", "expedited-work"];
 const WORK_METADATA = "computer.telephone.push.work";
+const SCHEME_METADATA = "computer.telephone.push.scheme";
 const FETCH_SERVICE = "computer.telephone.connectors.push.PushFetchService";
 const REMOTE_MESSAGING_PERMISSION =
   "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING";
@@ -71,6 +75,15 @@ function withPushWork(config, work) {
       WORK_METADATA,
       work,
     );
+    const scheme = Array.isArray(config.scheme)
+      ? config.scheme[0]
+      : config.scheme;
+    if (typeof scheme === "string" && scheme !== "")
+      AndroidConfig.Manifest.addMetaDataItemToMainApplication(
+        application,
+        SCHEME_METADATA,
+        scheme,
+      );
     if (work !== "remote-messaging") return modConfig;
     AndroidConfig.Manifest.ensureToolsAvailable(manifest);
     const permissions = manifest.manifest["uses-permission"] ?? [];

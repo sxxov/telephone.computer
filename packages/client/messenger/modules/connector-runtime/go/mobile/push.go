@@ -21,26 +21,54 @@ import (
 // job (at least one minute guaranteed), so a pass ends well inside either.
 const maxPushWait = 50 * time.Second
 
-var pushCursor = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
+// A notification cursor is "<sequence>@<armed>": the highest local sequence
+// a pass has seen, and the Unix milliseconds when the device armed it.
+// Messages the source sent before the arming are history, never news. A
+// cursor without "@" (M0) has no such floor.
+var pushCursor = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})(?:@(0|[1-9][0-9]{0,15}))?$`)
+
+type notificationCursor struct {
+	sequence int64
+	armedMs  int64
+}
+
+func (cursor notificationCursor) String() string {
+	return strconv.FormatInt(cursor.sequence, 10) + "@" + strconv.FormatInt(cursor.armedMs, 10)
+}
+
+// parseCursor reads a native host's cursor. An empty one starts at what was
+// stored before this runtime opened, with no floor: the host had not armed.
+func (runtime *Runtime) parseCursor(text string) (notificationCursor, error) {
+	if text == "" {
+		return notificationCursor{sequence: runtime.openedSequence}, nil
+	}
+	parts := pushCursor.FindStringSubmatch(text)
+	if parts == nil {
+		return notificationCursor{}, errNativeRequest
+	}
+	sequence, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return notificationCursor{}, errNativeRequest
+	}
+	cursor := notificationCursor{sequence: sequence}
+	if parts[2] != "" {
+		if cursor.armedMs, err = strconv.ParseInt(parts[2], 10, 64); err != nil {
+			return notificationCursor{}, errNativeRequest
+		}
+	}
+	return cursor, nil
+}
 
 // TakePushNotifications runs one push notification pass (plan064 M0) after a
 // push woke the app: it lets the source deliver what it queued while the
 // device was away, waiting at most timeoutMs, then returns the newest unread
-// incoming messages observed after `after` as one notify.Batch in JSON. An
-// empty `after` starts at the newest message observed before this runtime
-// opened. The native host posts the batch as OS notifications and keeps its
-// cursor for the next pass. Content goes nowhere else and is never logged.
+// incoming messages observed after `after` as one notify.Batch in JSON. The
+// native host posts the batch as OS notifications and keeps its cursor for
+// the next pass. Content goes nowhere else and is never logged.
 func (runtime *Runtime) TakePushNotifications(after string, timeoutMs int) (string, error) {
-	cursor := runtime.openedSequence
-	if after != "" {
-		if !pushCursor.MatchString(after) {
-			return "", errNativeRequest
-		}
-		parsed, err := strconv.ParseInt(after, 10, 64)
-		if err != nil {
-			return "", errNativeRequest
-		}
-		cursor = parsed
+	cursor, err := runtime.parseCursor(after)
+	if err != nil {
+		return "", err
 	}
 	if timeoutMs < 1 || time.Duration(timeoutMs)*time.Millisecond > maxPushWait {
 		return "", errNativeRequest
@@ -53,24 +81,47 @@ func (runtime *Runtime) TakePushNotifications(after string, timeoutMs int) (stri
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
 	caughtUp := notify.Settle(ctx, notify.SystemClock, notify.Quiet, runtime.wakeSource(ctx), changed)
+	return runtime.notificationBatch(cursor, caughtUp)
+}
+
+// ReadNewNotifications is the pass for messages that arrive while the source
+// is already connected (M4b): the same read as a push pass, without waking
+// the source or waiting for it. The native host runs it when the store
+// changes, under the same lock and cursor as push passes, so a message is
+// notified once whichever pass sees it first.
+func (runtime *Runtime) ReadNewNotifications(after string) (string, error) {
+	cursor, err := runtime.parseCursor(after)
+	if err != nil {
+		return "", err
+	}
+	if runtime.readsClosed.Load() || runtime.readers == nil {
+		return "", errors.New("stale or foreign local connector handle")
+	}
+	return runtime.notificationBatch(cursor, true)
+}
+
+func (runtime *Runtime) notificationBatch(cursor notificationCursor, caughtUp bool) (string, error) {
 	readCtx, readCancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer readCancel()
 	page, err := readmodel.ReadNotifications(readCtx, runtime.readers, readmodel.NotificationQuery{
-		Network: runtime.network, After: cursor, Limit: notify.MaxMessages,
+		Network: runtime.network, After: cursor.sequence, NotBefore: time.UnixMilli(cursor.armedMs),
+		Now: time.Now(), Limit: notify.MaxMessages,
 	})
 	if err != nil {
 		return "", readFailure(err)
 	}
-	encoded, err := json.Marshal(notify.Build(runtime.network, page, caughtUp))
+	batch := notify.Build(runtime.network, page, caughtUp)
+	batch.Cursor = notificationCursor{sequence: page.Last, armedMs: cursor.armedMs}.String()
+	encoded, err := json.Marshal(batch)
 	if err != nil {
 		return "", err
 	}
 	return string(encoded), nil
 }
 
-// NotificationCursor is the newest local sequence now. The native host keeps
-// it as the cursor when the app registers for push, so the first pass shows
-// only messages that arrive after registration.
+// NotificationCursor arms a notification cursor now: at the newest local
+// sequence and the current time. The native host keeps it the first time it
+// sees a connection, so passes show only messages sent after that.
 func (runtime *Runtime) NotificationCursor() (string, error) {
 	if runtime.readsClosed.Load() || runtime.readers == nil {
 		return "", errors.New("stale or foreign local connector handle")
@@ -81,7 +132,7 @@ func (runtime *Runtime) NotificationCursor() (string, error) {
 	if err := runtime.readers.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM local_event`).Scan(&newest); err != nil {
 		return "", fmt.Errorf("read newest local event: %w", err)
 	}
-	return strconv.FormatInt(newest, 10), nil
+	return notificationCursor{sequence: newest, armedMs: time.Now().UnixMilli()}.String(), nil
 }
 
 // sourceCaughtUp closes once every linked WhatsApp account has finished its
@@ -131,11 +182,14 @@ func (watch *pushWatch) signal() {
 
 // sourceOffline records, per linked WhatsApp account, whether whatsmeow
 // reported OfflineSyncCompleted since the account last connected: WhatsApp
-// has then handed over everything it queued for this device.
+// has then handed over everything it queued for this device. An account the
+// source logged out has nothing more to hand over, so a pass never waits for
+// it.
 type sourceOffline struct {
-	mu      sync.Mutex
-	synced  map[string]bool
-	changed chan struct{}
+	mu        sync.Mutex
+	synced    map[string]bool
+	loggedOut map[string]bool
+	changed   chan struct{}
 }
 
 func (offline *sourceOffline) set(accountID string, synced bool) {
@@ -145,14 +199,37 @@ func (offline *sourceOffline) set(accountID string, synced bool) {
 		offline.synced = make(map[string]bool)
 	}
 	offline.synced[accountID] = synced
+	offline.wake()
+}
+
+// logOut records that the source logged the account out (whatsmeow's
+// LoggedOut); linking it again (linked) waits for its offline sync anew.
+func (offline *sourceOffline) logOut(accountID string) {
+	offline.mu.Lock()
+	defer offline.mu.Unlock()
+	if offline.loggedOut == nil {
+		offline.loggedOut = make(map[string]bool)
+	}
+	offline.loggedOut[accountID] = true
+	offline.wake()
+}
+
+func (offline *sourceOffline) linked(accountID string) {
+	offline.mu.Lock()
+	defer offline.mu.Unlock()
+	delete(offline.loggedOut, accountID)
+}
+
+// wake releases waiters; the caller holds mu.
+func (offline *sourceOffline) wake() {
 	if offline.changed != nil {
 		close(offline.changed)
 	}
 	offline.changed = make(chan struct{})
 }
 
-// wait closes its channel once every account has synced; it gives up when
-// ctx ends.
+// wait closes its channel once every account has synced or was logged out;
+// it gives up when ctx ends.
 func (offline *sourceOffline) wait(ctx context.Context, accountIDs []string) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
@@ -160,7 +237,7 @@ func (offline *sourceOffline) wait(ctx context.Context, accountIDs []string) <-c
 			offline.mu.Lock()
 			all := true
 			for _, accountID := range accountIDs {
-				all = all && offline.synced[accountID]
+				all = all && (offline.synced[accountID] || offline.loggedOut[accountID])
 			}
 			if offline.changed == nil {
 				offline.changed = make(chan struct{})
@@ -210,11 +287,16 @@ func (runtime *Runtime) nativeRegisterSourcePush(request registerSourcePushReque
 			continue
 		}
 		// The source's error may echo the request, so only the count leaves.
-		if err := pushable.RegisterPushNotifications(ctx, bridgev2.PushTypeWeb, request.Endpoint); err != nil {
+		err := pushable.RegisterPushNotifications(ctx, bridgev2.PushTypeWeb, request.Endpoint)
+		switch {
+		case err == nil:
+			response.Registered++
+		case errors.Is(err, bridgev2.ErrNotLoggedIn):
+			// The source logged this account out; it pushes nothing until the owner links it again.
+			response.LoggedOut++
+		default:
 			failures++
-			continue
 		}
-		response.Registered++
 	}
 	if failures > 0 {
 		return registerSourcePushResponse{}, fmt.Errorf("source push registration failed for %d accounts", failures)

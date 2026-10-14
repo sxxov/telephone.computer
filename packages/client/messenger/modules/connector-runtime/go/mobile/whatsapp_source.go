@@ -130,6 +130,9 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 			case *events.Disconnected:
 				source.offline.set(accountID, false)
 				return true
+			case *events.LoggedOut:
+				source.offline.logOut(accountID)
+				return true
 			case *events.Message, *events.DeleteForMe:
 			default:
 				return true
@@ -173,6 +176,7 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		return errors.New("source login load superseded")
 	}
 	source.captures[accountID] = capture
+	source.offline.linked(accountID)
 	if observer != nil {
 		if observer.ctx.Err() == nil {
 			source.observers[accountID] = observer

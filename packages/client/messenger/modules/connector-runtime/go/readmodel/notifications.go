@@ -5,17 +5,25 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
-// NotificationQuery reads what one push notification pass shows (M0): the
+// NotificationQuery reads what one notification pass shows (M0, M4b): the
 // newest unread incoming messages observed after the previous pass.
 type NotificationQuery struct {
 	Network string
 	// After is the highest local sequence the previous pass saw; only later
 	// observations are read.
 	After int64
+	// NotBefore drops messages the source sent before it, to the second: the
+	// time the device armed its notification cursor. Each WhatsApp account's
+	// link time bounds its own messages too, so the history a source hands
+	// over after pairing is never news. Zero keeps every message.
+	NotBefore time.Time
+	// Now is when the pass reads; a chat muted past it is left out.
+	Now   time.Time
 	Limit int
 }
 
@@ -48,8 +56,11 @@ type Notifications struct {
 
 // notifiable selects incoming ordinary messages after a sequence that the
 // owner has not read and the source has not removed, by the primary key's
-// range so a pass reads only what arrived since the previous one. Edits
-// fold in as in the timeline.
+// range so a pass reads only what arrived since the previous one. Messages
+// sent before the cursor was armed, or before their account was linked, are
+// history; muted chats stay quiet. Times compare as SQLite julian days, to
+// the second, because stored RFC 3339 text varies in its fraction. Edits fold
+// in as in the timeline.
 const notifiable = `SELECT c.chat_key, p.name, p.room_type,
 	CASE WHEN p.room_type = 'dm' AND NOT p.name_is_custom THEN COALESCE(p.other_user_id, '') ELSE '' END,
 	` + eventColumns + `
@@ -60,7 +71,17 @@ LEFT JOIN portal AS p ON p.bridge_id = ? AND p.id = e.portal_id AND p.receiver =
 WHERE e.sequence > ? AND e.network = ? AND e.revision_id IN ('', '0') AND e.sender_id != e.account_id
 	AND e.sequence > COALESCE((SELECT read.sequence FROM local_room AS room
 		JOIN local_event AS read ON read.event_id = room.read_event_id WHERE room.room_id = c.room_id), 0)
+	AND julianday(e.source_time) >= MAX(julianday(?), COALESCE((SELECT
+		julianday(strftime('%Y-%m-%d %H:%M:%S', lineage.recorded_at)) FROM local_account_lineage AS lineage
+		WHERE lineage.epoch = e.link_epoch), 0))
+	AND NOT EXISTS (SELECT 1 FROM local_room AS muted WHERE muted.room_id = c.room_id
+		AND muted.mute_until != '' AND julianday(muted.mute_until) > julianday(?))
 ORDER BY e.sequence DESC LIMIT ?`
+
+// sqliteTime is a time as SQLite's date functions read it, in UTC.
+func sqliteTime(at time.Time) string {
+	return at.UTC().Format("2006-01-02 15:04:05.000")
+}
 
 // ReadNotifications reads one pass in one read transaction, so Last covers
 // exactly the messages the pass considered.
@@ -73,7 +94,8 @@ func ReadNotifications(ctx context.Context, db *sql.DB, query NotificationQuery)
 		if err := txn.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) FROM local_event`).Scan(&page.Last); err != nil {
 			return fmt.Errorf("read newest local sequence: %w", err)
 		}
-		rows, err := txn.QueryContext(ctx, notifiable, localmatrix.BridgeID(query.Network), query.After, query.Network, query.Limit+1)
+		rows, err := txn.QueryContext(ctx, notifiable, localmatrix.BridgeID(query.Network), query.After, query.Network,
+			sqliteTime(query.NotBefore.Truncate(time.Second)), sqliteTime(query.Now), query.Limit+1)
 		if err != nil {
 			return fmt.Errorf("read notifiable messages: %w", err)
 		}

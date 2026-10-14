@@ -21,6 +21,10 @@ import type { TenantMigration } from "@server/common/tenant-db/migrate";
 import { createTenantPool } from "@server/common/tenant-db/pool";
 import type { TenantDbProvider } from "@server/common/tenant-db/provider";
 import { sql } from "kysely";
+import {
+  notificationRelay,
+  type NotificationRelay,
+} from "./adapters/notification-relay";
 import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
 import { createControlAuth } from "./auth/auth";
@@ -252,6 +256,8 @@ export type ApiJobOptions = {
   embedder: Embedder;
   /** How long a job whose tenant write waits for the tenant's migration is put back. */
   tenantMigrationWaitMs: number;
+  /** The notification relay, when push is configured: revoked devices' registrations go (M4b). */
+  relay: NotificationRelay | undefined;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -304,6 +310,7 @@ async function startApiJobs(
     const queries = createTenantFleetQueries(db, clock, canaryPercent);
     const running = control.start(
       controlHandlers(db, clock, pool, control.jobs, queries, options),
+      options.relay,
     );
     fleet = startFleetMigrator(
       queries,
@@ -382,6 +389,7 @@ export async function startApi(
       machinePool,
       embedder,
       tenantMigrationWaitMs,
+      relay: notificationRelay(env, fetch, clock, logger),
     });
     const app = createAuthenticatedApp(
       env,

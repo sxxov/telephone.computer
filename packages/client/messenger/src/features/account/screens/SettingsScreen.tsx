@@ -3,6 +3,7 @@ import { Text } from "react-native";
 import { useApi } from "../../../api/context";
 import type { AppApi } from "../../../api/app";
 import { PaidGroupsSection } from "../../groups/components/PaidGroupsSection";
+import { NotificationSettings } from "../../push/components/NotificationSettings";
 import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useAccount, useSignOut } from "../api";
 import { Devices } from "../components/Devices";
@@ -82,6 +83,7 @@ export function SettingsScreen() {
   return (
     <FormScreen title="Account">
       <PasscodeNotice />
+      <NotificationSettings />
       {api === null ? (
         <Text>Account features are not set up in this build.</Text>
       ) : (

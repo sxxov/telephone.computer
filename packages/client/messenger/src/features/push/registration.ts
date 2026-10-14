@@ -74,6 +74,8 @@ export type PushOutcome =
       kind: "registered" | "rotated" | "unchanged";
       armed: boolean;
       sourceRegistered: number;
+      /** Linked accounts the source logged out; they push again once linked again. */
+      sourceLoggedOut: number;
     };
 
 type Registered =
@@ -116,7 +118,13 @@ async function retire(deps: r<PushDeps>, stored: r<StoredRegistration>) {
   }
 }
 
-/** Keeps the network's registration current: reuse, rotate the token, or register again. */
+/**
+ * Keeps the network's registration current: reuse, rotate the token, or
+ * register again. Each start rotates to the current token even when it is
+ * unchanged, which confirms the registration is still live: the relay may
+ * have revoked it since (the API revoked this device, or FCM refused the
+ * token), and then the phone registers again.
+ */
 async function current(
   deps: r<PushDeps>,
   network: LocalConnection["network"],
@@ -128,13 +136,13 @@ async function current(
     await retire(deps, stored);
     return register(deps, network, token);
   }
-  if (stored.token === token) return { kind: "unchanged", stored };
   const rotated = await deps.relay.rotate(
     stored.registrationId,
     stored.manageToken,
     { platform: "fcm", token },
   );
   if (rotated.kind === "rotated") {
+    if (stored.token === token) return { kind: "unchanged", stored };
     const next = { ...stored, token };
     await deps.store.write(network, next);
     return { kind: "rotated", stored: next };
@@ -172,7 +180,12 @@ export async function ensurePushRegistration(
     generation: connection.generation,
     endpoint: result.stored.endpoint,
   });
-  return { kind: result.kind, armed, sourceRegistered: source.registered };
+  return {
+    kind: result.kind,
+    armed,
+    sourceRegistered: source.registered,
+    sourceLoggedOut: source.loggedOut,
+  };
 }
 
 /**

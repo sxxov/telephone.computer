@@ -17,9 +17,12 @@ import computer.telephone.connectors.ConnectorRuntimes
 import org.json.JSONObject
 
 /**
- * One push notification pass (plan064 M0): hold the network's connector
- * runtime, let Go wait for the source to deliver, post what arrived and keep
- * the cursor. Logs carry ids, counts and durations only.
+ * Notification passes (plan064 M0, M4b): a push pass holds the network's
+ * connector runtime and lets Go wait for the source to deliver; a live pass
+ * reads what arrived on a connection that is already open. Both post what
+ * arrived and keep the same cursor, one at a time per network, so a message
+ * is notified once whichever pass sees it first. Logs carry ids, counts and
+ * durations only.
  */
 internal object PushWork {
     const val TAG = "TelephonePush"
@@ -27,12 +30,14 @@ internal object PushWork {
     private const val PASS_TIMEOUT_MS = 45_000L
     private val locks = mapOf("whatsapp" to Any(), "facebook_messenger" to Any(), "instagram" to Any())
 
-    /** Runs a pass; passes of one network run one at a time so each reads the previous cursor. */
+    /** Runs a push pass; passes of one network run one at a time so each reads the previous cursor. */
     fun run(context: Context, network: String, receivedAt: Long) {
         val lock = locks[network] ?: return
         synchronized(lock) {
             val handle = ConnectorRuntimes.acquire(context.applicationContext, network, ConnectorRuntimes.Holder.PUSH)
             try {
+                // An unarmed connection starts where the runtime opened (Go), not now:
+                // what the source queued while the phone was away was sent before now.
                 val connectionId = handle.identity.getString("connectionId")
                 val opened = SystemClock.elapsedRealtime()
                 val batch = JSONObject(
@@ -46,6 +51,34 @@ internal object PushWork {
                         "more=${batch.getBoolean("more")} openMs=${opened - receivedAt} " +
                         "totalMs=${SystemClock.elapsedRealtime() - receivedAt}",
                 )
+            } finally {
+                ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
+            }
+        }
+    }
+
+    /**
+     * Runs a live pass for messages stored while the connector is open (no
+     * push); nothing when it is closed. The first pass of a connection only
+     * arms its cursor.
+     */
+    fun runLive(context: Context, network: String) {
+        val lock = locks[network] ?: return
+        synchronized(lock) {
+            val handle = ConnectorRuntimes.acquireOpen(network, ConnectorRuntimes.Holder.PUSH) ?: return
+            try {
+                val connectionId = handle.identity.getString("connectionId")
+                val cursor = PushState.cursor(context, network, connectionId)
+                if (cursor.isEmpty()) {
+                    PushState.arm(context, network, handle)
+                    return
+                }
+                val batch = JSONObject(handle.runtime.readNewNotifications(cursor))
+                val posted = PushNotifier.post(context, batch)
+                PushState.setCursor(context, network, connectionId, batch.getString("cursor"))
+                if (batch.getJSONArray("chats").length() > 0) {
+                    Log.i(TAG, "push.notified network=$network host=live posted=$posted more=${batch.getBoolean("more")}")
+                }
             } finally {
                 ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
             }

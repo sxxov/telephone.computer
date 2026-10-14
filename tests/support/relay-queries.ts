@@ -11,6 +11,7 @@ type Registration = {
   id: string;
   endpointDigest: string;
   manageDigest: string;
+  userId: string;
   deviceId: string;
   destination: PushDestination;
   revoked: boolean;
@@ -32,6 +33,7 @@ class RecordingQueries implements Pick<
   | "managed"
   | "rotate"
   | "revoke"
+  | "revokeDevice"
   | "byEndpoint"
   | "claim"
   | "markSent"
@@ -40,6 +42,7 @@ class RecordingQueries implements Pick<
 > {
   readonly registrations = new Map<string, Registration>();
   readonly deliveries = new Map<string, DeliveryRecord>();
+  readonly revokedDevices = new Set<string>();
   readonly calls: RecordedCall[] = [];
   readonly #windowMs: number;
 
@@ -49,14 +52,35 @@ class RecordingQueries implements Pick<
 
   async create(input: r<NewRegistration>) {
     this.#record("create", input);
+    if (this.revokedDevices.has(`${input.userId}:${input.deviceId}`))
+      return false;
     this.registrations.set(input.id, {
       id: input.id,
       endpointDigest: input.endpointDigest,
       manageDigest: input.manageDigest,
+      userId: input.userId,
       deviceId: input.deviceId,
       destination: { ...input.destination },
       revoked: false,
     });
+    return true;
+  }
+
+  async revokeDevice(device: r<{ userId: string; deviceId: string }>) {
+    this.#record("revokeDevice", device);
+    this.revokedDevices.add(`${device.userId}:${device.deviceId}`);
+    let revoked = 0;
+    for (const found of this.registrations.values()) {
+      if (
+        found.userId !== device.userId ||
+        found.deviceId !== device.deviceId ||
+        found.revoked
+      )
+        continue;
+      found.revoked = true;
+      revoked += 1;
+    }
+    return revoked;
   }
 
   async managed(id: string): Promise<ManagedRegistration | undefined> {

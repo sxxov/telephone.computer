@@ -1217,11 +1217,18 @@ func decodeRegisterSourcePushRequest(raw json.RawMessage) (registerSourcePushReq
 }
 
 type registerSourcePushResponse struct {
+	LoggedOut   int64 `json:"loggedOut"`
 	Registered  int64 `json:"registered"`
 	Unsupported int64 `json:"unsupported"`
 }
 
 func validateRegisterSourcePushResponse(value registerSourcePushResponse) bool {
+	if value.LoggedOut < 0 {
+		return false
+	}
+	if value.LoggedOut > 9007199254740991 {
+		return false
+	}
 	if value.Registered < 0 {
 		return false
 	}

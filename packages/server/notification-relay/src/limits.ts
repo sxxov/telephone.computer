@@ -15,6 +15,11 @@ export const MAX_PUSH_TTL_SECONDS = 28 * 86_400;
 export const REGISTRATION_BODY_BYTES = 4096;
 // Endpoint and manage tokens carry 256 random bits; only their digests are stored.
 export const REGISTRATION_TOKEN_BYTES = 32;
+// A device the API revoked stays remembered this long, so a push capability minted before the revocation (the
+// API's last 10 minutes) cannot register it again; a day is far beyond any capability.
+export const REVOKED_DEVICE_RETENTION_MS = 24 * 60 * 60_000;
+// Each revocation purges at most this many expired remembered devices, oldest first.
+export const REVOKED_DEVICE_PURGE_LIMIT = 100;
 
 // De-duplication: content-free delivery records per destination (notifications.md).
 // A source retries an unanswered push within minutes; 15 minutes catches those retries, and the device's own

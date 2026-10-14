@@ -77,21 +77,67 @@ export class RelayQueries {
     this.#policy = policy;
   }
 
-  async create(input: r<NewRegistration>, signal: AbortSignal): Promise<void> {
-    const insert = this.#store.db.insertInto("push_registrations").values({
-      id: input.id,
-      endpoint_digest: input.endpointDigest,
-      manage_digest: input.manageDigest,
-      user_id: input.userId,
-      device_id: input.deviceId,
-      network: input.network,
-      ...destinationColumns(input.destination),
-      created_at: input.now,
-      updated_at: input.now,
-      revoked_at: null,
-      revoke_reason: null,
-    });
-    await this.#store.write(() => this.#store.run(insert), signal);
+  /**
+   * Creates a registration unless the API revoked its device (M4b): a push
+   * capability minted before the revocation may still be unexpired. True
+   * when it was created.
+   */
+  async create(
+    input: r<NewRegistration>,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const columns = destinationColumns(input.destination);
+    const insert =
+      sql`INSERT INTO push_registrations (id, endpoint_digest, manage_digest, user_id, device_id,
+        network, platform, environment, destination, created_at, updated_at, revoked_at, revoke_reason)
+      SELECT ${input.id}, ${input.endpointDigest}, ${input.manageDigest}, ${input.userId}, ${input.deviceId},
+        ${input.network}, ${columns.platform}, ${columns.environment}, ${columns.destination},
+        ${input.now}, ${input.now}, NULL, NULL
+      WHERE NOT EXISTS (SELECT 1 FROM revoked_devices
+        WHERE user_id = ${input.userId} AND device_id = ${input.deviceId})
+      RETURNING id`.compile(this.#store.db);
+    const result = await this.#store.write(
+      () => this.#store.run(insert),
+      signal,
+    );
+    return result.rows.length === 1;
+  }
+
+  /**
+   * Revokes every registration of a device the API revoked, in one batch
+   * with their delivery records, and remembers the device so it cannot
+   * register again. Purges a page of remembered devices older than
+   * `retention.ms`. Returns how many registrations this call revoked.
+   */
+  async revokeDevice(
+    device: r<{ userId: string; deviceId: string }>,
+    now: number,
+    retention: r<{ ms: number; purgeLimit: number }>,
+    signal: AbortSignal,
+  ): Promise<number> {
+    const { userId, deviceId } = device;
+    const statements = [
+      sql`INSERT INTO revoked_devices (user_id, device_id, revoked_at)
+        VALUES (${userId}, ${deviceId}, ${now})
+        ON CONFLICT (user_id, device_id) DO NOTHING`.compile(this.#store.db),
+      sql`DELETE FROM push_deliveries WHERE registration_id IN (
+        SELECT id FROM push_registrations WHERE user_id = ${userId} AND device_id = ${deviceId})`.compile(
+        this.#store.db,
+      ),
+      sql`UPDATE push_registrations SET revoked_at = ${now}, revoke_reason = 'device', updated_at = ${now}
+        WHERE user_id = ${userId} AND device_id = ${deviceId} AND revoked_at IS NULL
+        RETURNING id`.compile(this.#store.db),
+      sql`DELETE FROM revoked_devices WHERE rowid IN (
+        SELECT rowid FROM revoked_devices WHERE revoked_at <= ${now - retention.ms}
+        ORDER BY revoked_at LIMIT ${retention.purgeLimit})`.compile(
+        this.#store.db,
+      ),
+    ];
+    const results = await this.#store.write(
+      () => this.#store.batch(statements),
+      signal,
+    );
+    return results[2]?.rows.length ?? 0;
   }
 
   async byEndpoint(

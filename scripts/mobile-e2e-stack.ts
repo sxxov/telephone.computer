@@ -246,15 +246,21 @@ for (const dir of ["tenants", "machines"])
   mkdirSync(join(root, dir), { recursive: true });
 const llm = startFakeLlm(firstMessageMemory, questionsReplyable);
 const keys = capabilityKeys();
+const relayPort = settings.port + 3;
 const env = {
   ...apiEnv(root, settings.port, llm.baseUrl),
-  ...(settings.relay ? { PUSH_CAPABILITY_SIGNING_KEY: keys.signingKey } : {}),
+  // The API tells the relay on this machine when it revokes a device (M4b).
+  ...(settings.relay
+    ? {
+        PUSH_CAPABILITY_SIGNING_KEY: keys.signingKey,
+        NOTIFICATION_RELAY_URL: `http://127.0.0.1:${relayPort}`,
+      }
+    : {}),
 };
 await migrate(env);
 const api = await startApi(env, root);
 const origin = `http://127.0.0.1:${settings.port}`;
 await seedUser(origin, join(root, "control.db"));
-const relayPort = settings.port + 3;
 const relay = settings.relay
   ? await startRelay({
       root,

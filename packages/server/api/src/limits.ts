@@ -83,6 +83,15 @@ export const UPLOAD_LOCK_TTL_MS = 30000;
 // A push capability lets its device create notification relay registrations for ten minutes: long enough to
 // register every source account in one pass, short enough that a leaked one soon stops working.
 export const PUSH_CAPABILITY_TTL_MS = 10 * 60_000;
+// A device revocation the API signs for the relay (M4b) is used at once; a minute covers a slow request and clock
+// skew between the two services.
+export const PUSH_REVOCATION_TTL_MS = 60_000;
+// One call to the relay; a slow relay fails the attempt and a later sweep tries again.
+export const RELAY_REQUEST_TIMEOUT_MS = 5000;
+// Revoked devices whose relay registrations one sweep revokes, one call each, so a sweep stays short.
+export const PUSH_REVOCATION_BATCH_SIZE = 10;
+// After the relay fails, this replica waits this long before its next attempt instead of calling every sweep.
+export const PUSH_REVOCATION_RETRY_MS = 30_000;
 
 // Bound tenant database DDL across every API replica, rather than per-process runners.
 const FLEET_MIGRATION_CONCURRENCY = 8;

@@ -21,9 +21,13 @@ import {
 } from "../limits";
 import {
   EmptyPlatformRequest,
+  NotificationSettings,
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
   ReadPushTokenResponse,
+  SetNotificationFocusRequest,
+  SetNotificationFocusResponse,
+  SetNotificationSettingsRequest,
   SetPushRegistrationRequest,
   SetPushRegistrationResponse,
 } from "./device";
@@ -156,6 +160,18 @@ export const nativeBridge = {
     setPushRegistration: {
       request: SetPushRegistrationRequest,
       response: SetPushRegistrationResponse,
+    },
+    setNotificationFocus: {
+      request: SetNotificationFocusRequest,
+      response: SetNotificationFocusResponse,
+    },
+    readNotificationSettings: {
+      request: EmptyPlatformRequest,
+      response: NotificationSettings,
+    },
+    setNotificationSettings: {
+      request: SetNotificationSettingsRequest,
+      response: NotificationSettings,
     },
   },
   events: {

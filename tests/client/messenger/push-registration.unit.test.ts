@@ -79,6 +79,7 @@ function setup(
     stored?: StoredRegistration;
     origin?: string;
     capability?: string;
+    source?: { registered: number; unsupported: number; loggedOut: number };
   } = {},
 ) {
   const relay = fakeRelay(options.origin ?? RELAY, answers);
@@ -113,7 +114,9 @@ function setup(
     },
     registerSource: (request) => {
       native.push({ registerSource: request });
-      return Promise.resolve({ registered: 1, unsupported: 0 });
+      return Promise.resolve(
+        options.source ?? { registered: 1, unsupported: 0, loggedOut: 0 },
+      );
     },
   };
   return { deps, sent: relay.sent, store, secrets, native };
@@ -148,6 +151,7 @@ describe("push registration", () => {
       kind: "registered",
       armed: true,
       sourceRegistered: 1,
+      sourceLoggedOut: 0,
     });
     expect(run.sent).toHaveLength(1);
     expect(run.sent[0]?.url).toBe(`${RELAY}/v2/registrations`);
@@ -175,12 +179,17 @@ describe("push registration", () => {
     ]);
   });
 
-  test("an unchanged token calls nothing on the relay; a new token rotates it", async () => {
-    const unchanged = setup([], { stored: stored() });
+  test("an unchanged token is confirmed with the relay; a new token rotates it", async () => {
+    const unchanged = setup([[200, { kind: "rotated" }]], { stored: stored() });
     expect(
       await ensurePushRegistration(unchanged.deps, connection),
     ).toMatchObject({ kind: "unchanged" });
-    expect(unchanged.sent).toHaveLength(0);
+    expect(unchanged.sent.map((request: r<Sent>) => request.method)).toEqual([
+      "PUT",
+    ]);
+    expect(JSON.parse(unchanged.sent[0]?.body ?? "")).toEqual({
+      destination: { platform: "fcm", token: "fcm-token-1" },
+    });
     const rotated = setup([[200, { kind: "rotated" }]], {
       stored: stored(),
       token: "fcm-token-2",
@@ -222,6 +231,36 @@ describe("push registration", () => {
       "POST",
     ]);
     expect((await moved.store.read("whatsapp"))?.relayOrigin).toBe(RELAY);
+  });
+
+  test("a registration revoked with its device registers again with the same token", async () => {
+    // The API revoked this device (P3-14) and the relay revoked its registrations; the phone signed in again.
+    const run = setup(
+      [[410, { kind: "registration_revoked" }], created("registration-2")],
+      { stored: stored() },
+    );
+    expect(await ensurePushRegistration(run.deps, connection)).toMatchObject({
+      kind: "registered",
+    });
+    expect(run.sent.map((request: r<Sent>) => request.method)).toEqual([
+      "PUT",
+      "POST",
+    ]);
+    expect((await run.store.read("whatsapp"))?.registrationId).toBe(
+      "registration-2",
+    );
+  });
+
+  test("accounts the source logged out are reported, not failed", async () => {
+    const run = setup([created("registration-1")], {
+      source: { registered: 0, unsupported: 0, loggedOut: 1 },
+    });
+    expect(await ensurePushRegistration(run.deps, connection)).toEqual({
+      kind: "registered",
+      armed: true,
+      sourceRegistered: 0,
+      sourceLoggedOut: 1,
+    });
   });
 
   test("no Firebase, no capability or a refused relay leave the phone unregistered", async () => {

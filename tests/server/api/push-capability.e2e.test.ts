@@ -20,6 +20,8 @@ test("a signed-in registered device gets a push capability the relay accepts", a
   const keys = capabilityKeys();
   const api = await spawnUploadLocksApi(2, {
     PUSH_CAPABILITY_SIGNING_KEY: keys.signingKey,
+    // Nothing is revoked in this test, so the relay is never called.
+    NOTIFICATION_RELAY_URL: "http://127.0.0.1:9",
   });
   try {
     const session = await api.session();

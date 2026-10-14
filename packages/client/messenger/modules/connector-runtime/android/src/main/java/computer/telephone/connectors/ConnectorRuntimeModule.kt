@@ -4,6 +4,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import computer.telephone.connectors.push.LiveNotifications
+import computer.telephone.connectors.push.PushNotifier
 import computer.telephone.connectors.push.PushState
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -33,7 +35,9 @@ class ConnectorRuntimeModule : Module() {
                 }
                 val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
                 val handle = ConnectorRuntimes.acquire(context, network, ConnectorRuntimes.Holder.UI)
-                handle.runtime.setLocalChangeSink(changeSink(network, handle))
+                // Only messages sent from the first open on notify (M4b).
+                PushState.arm(context, network, handle)
+                handle.runtime.setLocalChangeSink(changeSink(context.applicationContext, network, handle))
                 handle.runtime.identity()
             }
 
@@ -73,6 +77,24 @@ class ConnectorRuntimeModule : Module() {
                             "armed",
                             PushState.register(context, registration.getString("network"), registration.getString("registrationId")),
                         ).toString()
+                    }
+                    // The chat on screen gets no notification, and opening it clears its own (M4b).
+                    "setNotificationFocus" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        val focus = JSONObject(request)
+                        val chatKey = focus.getString("chatKey")
+                        val focused = focus.getBoolean("focused")
+                        if (focused) PushNotifier.cancel(context, chatKey)
+                        JSONObject().put("chatKey", PushState.setFocus(chatKey, focused) ?: JSONObject.NULL).toString()
+                    }
+                    "readNotificationSettings" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        JSONObject().put("previews", PushState.previews(context)).toString()
+                    }
+                    "setNotificationSettings" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        PushState.setPreviews(context, JSONObject(request).getBoolean("previews"))
+                        JSONObject().put("previews", PushState.previews(context)).toString()
                     }
                     else -> throw IllegalArgumentException("Unsupported platform call")
                 }
@@ -142,8 +164,10 @@ class ConnectorRuntimeModule : Module() {
         checkNotNull(ConnectorRuntimes.active(network)) { "Local connector is closed" }.runtime
 
     // Delivers the runtime's content-free change hints to JavaScript while it
-    // is still the network's open runtime; Go coalesces until the take.
-    private fun changeSink(network: String, handle: ConnectorRuntimes.Handle) = object : LocalChangeSink {
+    // is still the network's open runtime; Go coalesces until the take. A
+    // change may be a message that arrived on the open connection, so it also
+    // schedules a live notification pass (M4b).
+    private fun changeSink(context: Context, network: String, handle: ConnectorRuntimes.Handle) = object : LocalChangeSink {
         private fun current(connectionId: String, generation: String) =
             ConnectorRuntimes.active(network) === handle &&
                 handle.identity.optString("connectionId") == connectionId &&
@@ -155,7 +179,9 @@ class ConnectorRuntimeModule : Module() {
         }
 
         override fun onLocalChange(source: String, connectionId: String, generation: String) {
-            if (source != network || !current(connectionId, generation) || !changeScheduled.add(network)) return
+            if (source != network || !current(connectionId, generation)) return
+            LiveNotifications.changed(context, network)
+            if (!changeScheduled.add(network)) return
             mainHandler.post {
                 changeScheduled.remove(network)
                 if (current(connectionId, generation)) {

@@ -129,6 +129,49 @@ describe("notification relay end to end", () => {
     }
   });
 
+  test("the API's device revocation ends that device's endpoints; malformed or unsigned ones change nothing", async () => {
+    const relay = await startRelayHarness();
+    try {
+      const lost = await relay.register(
+        { platform: "fcm", token: ANDROID },
+        "device-lost",
+      );
+      const revoke = (path: string, authorization: string, body?: string) =>
+        relay.call(path, {
+          method: "DELETE",
+          headers: { authorization },
+          ...(body === undefined ? {} : { body }),
+        });
+      const signed = relay.revocation("user-1", "device-lost");
+      const statuses = [];
+      for (const [path, authorization, body] of [
+        // A push capability is not a revocation, and a revocation names one device.
+        ["/v2/devices/device-lost", relay.mint("user-1", "device-lost")],
+        ["/v2/devices/device-other", signed],
+        ["/v2/devices/device-lost?x=1", signed],
+        ["/v2/devices/device-lost", signed, "{}"],
+      ] as const)
+        statuses.push((await revoke(path, authorization, body)).status);
+      expect(statuses).toEqual([401, 401, 400, 400]);
+      expect(
+        (await relay.push(lost.path, randomBytes(64), encrypted)).status,
+      ).toBe(201);
+      const revoked = await revoke("/v2/devices/device-lost", signed);
+      expect(revoked.status).toBe(200);
+      expect(await revoked.json()).toEqual({
+        kind: "device_revoked",
+        registrations: 1,
+      });
+      expect(
+        (await relay.push(lost.path, randomBytes(64), encrypted)).status,
+      ).toBe(410);
+      expect(relay.fcm.calls).toHaveLength(1);
+      expect(relay.lines.join("")).toContain('"route":"/v2/devices/:deviceId"');
+    } finally {
+      await relay.close();
+    }
+  });
+
   test("rotation moves pushes to the new token; revocation and a rejected token end the endpoint", async () => {
     const relay = await startRelayHarness();
     try {

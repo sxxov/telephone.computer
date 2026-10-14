@@ -12,6 +12,7 @@ import { replyableListingMigration } from "./migrations/0009-replyable-listing";
 import { canonicalChatsMigration } from "./migrations/0010-canonical-chats";
 import { changeFeedMigration } from "./migrations/0011-change-feed";
 import { groupDeletionMigration } from "./migrations/0012-group-deletion";
+import { pushRevocationMigration } from "./migrations/0013-push-revocation";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -35,6 +36,7 @@ export async function migrateControlDb(
         "0010-canonical-chats": canonicalChatsMigration,
         "0011-change-feed": changeFeedMigration,
         "0012-group-deletion": groupDeletionMigration,
+        "0013-push-revocation": pushRevocationMigration,
       }),
     },
   });
