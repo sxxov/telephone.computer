@@ -237,3 +237,28 @@ func TestReadersDoNotBlockWhileASendOrUploadHoldsTheRuntimeMutex(t *testing.T) {
 		t.Fatalf("reads during the held write: %+v", got)
 	}
 }
+
+// The worker hears a sender's name, else their number, else nothing; never a
+// placeholder.
+func TestSyncNamesSendersByNameThenPhone(t *testing.T) {
+	runtime := openReadModelRuntime(t, "whatsapp")
+	ctx := context.Background()
+	for _, ghost := range []database.Ghost{
+		{ID: "lid-1", Name: "Aisha Rahman", Identifiers: []string{"tel:+15550100001"}},
+		{ID: "15550100002", Identifiers: []string{"tel:+15550100002"}},
+		{ID: "lid-3", Name: "  ", Identifiers: []string{}},
+	} {
+		ghost.BridgeID, ghost.Metadata = runtime.bridge.ID, runtime.bridge.Network.GetDBMetaTypes().Ghost()
+		if err := runtime.bridge.DB.Ghost.Insert(ctx, &ghost); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names, err := runtime.syncProfiles(ctx, []string{"lid-1", "15550100002", "lid-3", "lid-4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"lid-1": "Aisha Rahman", "15550100002": "+15550100002"}
+	if len(names) != len(want) || names["lid-1"] != want["lid-1"] || names["15550100002"] != want["15550100002"] {
+		t.Fatalf("sync names = %v, want %v", names, want)
+	}
+}

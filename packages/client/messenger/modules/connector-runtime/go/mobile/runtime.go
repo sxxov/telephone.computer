@@ -158,6 +158,13 @@ type loginStatus struct {
 	Code        string `json:"code,omitempty"`
 }
 
+// whatsAppDisplaynameTemplate names a WhatsApp user by a name only: their
+// business name, the name they set (push name), then the full or first name
+// from the phone's contacts. With none it yields "": the app then shows the
+// phone or a short id, and sync sends the phone. The source network is known
+// from the Network enum, so the name carries no "(WA)" suffix.
+const whatsAppDisplaynameTemplate = `{{or .BusinessName .PushName .FullName .FirstName}}`
+
 var internationalPhoneNumber = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$`)
 var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
@@ -210,7 +217,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 			break
 		}
 		whatsAppSource = newNativeWhatsAppConnector()
-		whatsAppSource.Config.DisplaynameTemplate = `{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)`
+		whatsAppSource.Config.DisplaynameTemplate = whatsAppDisplaynameTemplate
 		whatsAppSource.Config.OSName = "Telephone Computer"
 		whatsAppSource.Config.BrowserName = "unknown"
 		whatsAppSource.Config.InitialAutoReconnect = true

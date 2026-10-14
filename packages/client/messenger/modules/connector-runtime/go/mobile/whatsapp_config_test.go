@@ -10,8 +10,6 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-const whatsappDisplaynameTemplate = `{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)`
-
 func TestWhatsAppZeroConfigDisplaynamePanics(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -26,13 +24,10 @@ func TestWhatsAppZeroConfigDisplaynamePanics(t *testing.T) {
 func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
 	runtime := openWhatsAppSourceRuntime(t)
 	config := runtime.whatsAppSource.Config
-	if config.DisplaynameTemplate != whatsappDisplaynameTemplate ||
+	if config.DisplaynameTemplate != whatsAppDisplaynameTemplate ||
 		config.OSName != "Telephone Computer" || config.BrowserName != "unknown" ||
 		!config.InitialAutoReconnect {
 		t.Fatalf("WhatsApp runtime configuration = %+v", config)
-	}
-	if got := config.FormatDisplayname(types.JID{}, "", types.ContactInfo{PushName: "Synthetic contact"}); got != "Synthetic contact (WA)" {
-		t.Fatalf("configured display name = %q", got)
 	}
 
 	if runtime.bridge.Config.Backfill.Enabled || runtime.bridge.Config.Backfill.Queue.AnyEnabled() {
@@ -46,6 +41,31 @@ func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
 	}
 	if err := config.PostProcess(); err != nil {
 		t.Fatalf("configured WhatsApp display-name template was not processed: %v", err)
+	}
+}
+
+// A ghost's name is the source's own name for the person, or empty: never
+// their number, a placeholder or a network suffix.
+func TestWhatsAppDisplayNameIsTheSourceNameOrEmpty(t *testing.T) {
+	config := openWhatsAppSourceRuntime(t).whatsAppSource.Config
+	phoneUser := types.NewJID("15550100002", types.DefaultUserServer)
+	lidUser := types.NewJID("201000000001", types.HiddenUserServer)
+	for name, test := range map[string]struct {
+		jid     types.JID
+		phone   string
+		contact types.ContactInfo
+		want    string
+	}{
+		"business name":  {phoneUser, "+15550100002", types.ContactInfo{BusinessName: "Lychee Studio", PushName: "Aisha", FullName: "Aisha Rahman"}, "Lychee Studio"},
+		"push name only": {lidUser, "", types.ContactInfo{PushName: "Aisha", RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, "Aisha"},
+		"contact name":   {phoneUser, "+15550100002", types.ContactInfo{FullName: "Aisha Rahman", FirstName: "Aisha"}, "Aisha Rahman"},
+		"first name":     {phoneUser, "+15550100002", types.ContactInfo{FirstName: "Aisha"}, "Aisha"},
+		"no name":        {phoneUser, "+15550100002", types.ContactInfo{RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, ""},
+		"nothing known":  {lidUser, "", types.ContactInfo{}, ""},
+	} {
+		if got := config.FormatDisplayname(test.jid, test.phone, test.contact); got != test.want {
+			t.Errorf("%s: display name = %q, want %q", name, got, test.want)
+		}
 	}
 }
 
@@ -110,7 +130,7 @@ func TestWhatsAppConfigUsesPublicConnectorMetadata(t *testing.T) {
 	runtime := openWhatsAppSourceRuntime(t)
 	_, data, _ := runtime.whatsAppSource.GetConfig()
 	config, ok := data.(*wa.Config)
-	if !ok || config != &runtime.whatsAppSource.Config || config.DisplaynameTemplate != whatsappDisplaynameTemplate {
+	if !ok || config != &runtime.whatsAppSource.Config || config.DisplaynameTemplate != whatsAppDisplaynameTemplate {
 		t.Fatalf("WhatsApp connector config metadata = %T", data)
 	}
 }
