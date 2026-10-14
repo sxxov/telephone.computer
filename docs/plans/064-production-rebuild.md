@@ -72,9 +72,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-03  | Group fan-out search with coverage                           | P3-02, P1-04                      | orch       | done | aa79f5e |
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | done | d799558 |
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | done | 675ca9d |
-| P3-05b | Memory text search                                           | P3-05                             | haiku      | doing |         |
+| P3-05b | Memory text search                                           | P3-05                             | haiku      | done | f41e8ed |
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | doing |         |
-| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo    |         |
+| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo |         |
+| P3-09 | Tenant write schema gate | P3-05b | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
@@ -1907,6 +1908,21 @@ Acceptance:
 - Add `refine_suggestion` eval cases and record its baseline.
 
 Commit: `Refine drafts through an isolated job`
+
+### P3-09 Tenant write schema gate
+
+P3-05b raised the tenant reader version to 4 while `oldestSchema` stays 1, so reads of older tenants keep working, but a commit to a tenant the fleet migrator has not yet upgraded fails with a raw SQL error (no such table) and retries until the migration lands, possibly spending attempts. Writes need the current schema; reads do not.
+
+Files: `packages/server/common/tenant-db/pool.ts`, `packages/server/api/src/{routes/internal/claim.ts,commit/*,jobs/*}`.
+
+Steps:
+
+1. `TenantPool` distinguishes the read range (`oldestSchema ≤ S`) from the write requirement (`S ≥ writerVersion`): a write to an older tenant answers `schema_migrating` without opening a batch, and the caller answers 503 (claim and commit) or requeues (control jobs) without spending an attempt, after enqueueing that tenant's migration if none is queued.
+2. The fleet migrator stays the only thing that migrates.
+
+Acceptance: a db test where a v1 tenant gets a commit (503 `schema_migrating`, no attempt spent, migration enqueued), then succeeds after migration; reads of the v1 tenant still work; the step 7 gate.
+
+Commit: `Wait for the current tenant schema before writing`
 
 ### P3-08 Cutover: delete `legacy/`
 

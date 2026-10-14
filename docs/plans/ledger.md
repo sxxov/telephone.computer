@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-05b done — 2026-10-14
+
+- **Change:** `f41e8ed`: tenant migration 0004 replaces the unused baseline `memory_fts` with an external-content FTS5 index over `memory_fts_rows` (C105 tokenization, chat column, triggers keep it consistent), written in every commit batch and backfilled by a text step inside `embed_backfill`; `searchOwnerMemories` fuses BM25 text matches with the vector ranking by reciprocal rank in one statement; `GET /v2/memories/search?q=&chatKey=` embeds the typed query (usage written to the ledger). The TS tokenizer passes M1b's shared vectors. Glossary row: memory search.
+- **Evidence:** English prefix, Malay with and without diacritics, Chinese 1–4 characters find exactly their memories; `EXPLAIN QUERY PLAN` shows FTS and key lookups only (chat B's 300 matching rows never counted). 10,000 memories, k 50: text search p50 47–60 ms, p95 61–109 ms. Gate (C116): 118 covering files one by one, 602 pass, 0 failing; static checks pass.
+- **Follow-up card P3-09:** writes to a tenant not yet at the current schema fail with a raw SQL error during a rollout; they should answer `schema_migrating` without spending an attempt.
+
 ## P3-05 done — 2026-10-13
 
 - **Change:** `675ca9d`: `suggest/context.ts` assembles the suggestion context in the API's group-search route (group top k plus the actor's own top k for the job's chat when the group shares it, greedy by score within `SUGGESTION_CONTEXT_BYTES` = 5 KiB, rendered as data with role-labelled speakers, coverage and dependencies returned; other members' citations and refs no longer reach the worker); owner browsing `GET /v2/memories?chatKey=` and group browsing `GET /v2/groups/{id}/assignments` plus `…/assignments/{id}/memories` (epoch-bound cursors, statuses active/superseded/invalidated with links and reasons; group pages omit refs, chat keys and revisions). Target §4.2 updated; glossary row: suggestion context.
