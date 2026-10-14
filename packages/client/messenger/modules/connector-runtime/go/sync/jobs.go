@@ -210,7 +210,7 @@ func (s *Service) runHistory(ctx context.Context, current *item, state chatState
 			return s.failure(err, "queue_write")
 		}
 	}
-	s.log("sync.history_streamed", Fields{"chatKey": state.Key, "count": session.streamed})
+	s.log("sync.history_streamed", Fields{"chatKey": state.Key, "count": session.streamed.Load()})
 	return done()
 }
 

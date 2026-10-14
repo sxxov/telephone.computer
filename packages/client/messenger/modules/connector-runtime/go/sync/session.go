@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	stdsync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -26,8 +27,10 @@ type streamSession struct {
 	service *Service
 	chat    localmatrix.ChatScope
 	feed    jobFeed
-	// streamed counts windows streamed to the end, for the status.
-	streamed int
+	// streamed counts windows streamed to the end, for the status. Each
+	// window streams on its own goroutine, and the worker's next request
+	// reaches the device before the previous goroutine counts its window.
+	streamed atomic.Int64
 	// draft is a refine job's draft frame, streamed after its window.
 	draft []byte
 	// refined receives a refine job's answer (ws/refine.ts `refined`).
@@ -213,7 +216,7 @@ func (session *streamSession) send(ctx context.Context, socket *connection, w wi
 	if err := socket.write(ctx, websocket.MessageText, encode(object{"kind": "window_end"})); err != nil {
 		return err
 	}
-	session.streamed++
+	session.streamed.Add(1)
 	session.service.log("sync.window_streamed", Fields{"chatKey": session.chat.Key(), "count": len(w.Rows)})
 	return nil
 }
