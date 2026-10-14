@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M3c done — 2026-10-14
+
+- **Change:** `5d42ce5`: the app's hint (`resumeSync`, now sent after every selection change that passes registration) also ends every `not_entitled` parking in one transaction (`sync/parking.go`). Parked items come due now, and the chats are planned again so messages that arrived while parked are not lost. A hint that crosses an in-flight request makes the service ask again instead of parking on a stale answer. The server still decides. A change made on another device or by another member still waits up to the 15-minute recheck.
+- **Evidence:** Go `parking_test.go` (parked chat syncs right after the hint with the clock unmoved; an unfunded chat parks again at now + 15 min; crossing hint; recheck plans parked arrivals; each fails without its fix, 60 repeats pass). Maestro 2.11.0, iOS 26.5, Release `.m2acheck` build of the committed app: "7/7 Flows Passed in 2m 33s"; in paid-group the parked chat syncs 4.0 s after it is added. Gate (C116): 55 covering files one by one, 258 pass, 0 failing; Go `sync`, `mobile` and tagged `^TestFakeConnector` pass; static checks pass.
+- **Incident:** the first two-architecture simulator build took free disk to 121 MiB before the agent removed its outputs (rule was to stop at 1.5 GiB); later builds use arm64 only with a watchdog. Main checkout and Docker were unaffected (checked).
+
 ## M2f done — 2026-10-14
 
 - **Change:** `7566fed`–`9f730f2`: a halted `device_unregistered` sync service resumes on the app's hint (generated `resumeSync`; Go `Service.Resume` lifts only that halt and wakes the lanes), sent once a selection change that registered chats settles, without polling. `ConversationScreen` keeps the composer above the keyboard (`KeyboardAvoidingView`, header offset), and the timeline dismisses the keyboard on drag and tap. The flows' workarounds (app restart, reopening the chat) are removed.

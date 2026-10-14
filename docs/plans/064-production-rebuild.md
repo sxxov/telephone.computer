@@ -96,7 +96,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | doing |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 | M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
-| M3c | Wake parked chats when a paid group's chats change | M2f | orch | todo | |
+| M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
 
 ## Blockers
 
