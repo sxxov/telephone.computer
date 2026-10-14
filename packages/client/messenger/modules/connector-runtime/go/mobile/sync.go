@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"slices"
 	"strings"
@@ -58,21 +57,6 @@ func sessionCookieHeader(record string, now time.Time) (string, error) {
 	return strings.Join(parts, "; "), nil
 }
 
-// syncLog writes the service's boundary outcomes as JSON lines; their fields
-// are ids, kinds, codes, counts and durations only.
-func syncLog(out io.Writer) devicesync.Logger {
-	return func(event string, fields devicesync.Fields) {
-		line := map[string]any{"event": event}
-		for key, value := range fields {
-			line[key] = value
-		}
-		encoded, err := json.Marshal(line)
-		if err == nil {
-			_, _ = out.Write(append(encoded, '\n'))
-		}
-	}
-}
-
 // StartSync starts the sync service, or restarts it with a new
 // configuration; starting it again unchanged leaves it running.
 func (runtime *Runtime) StartSync(config string) error {
@@ -115,7 +99,7 @@ func (runtime *Runtime) StartSync(config string) error {
 		Context:  runtime.syncContext,
 		Media:    runtime.syncMedia,
 		Profiles: runtime.syncProfiles,
-		Log:      syncLog(os.Stderr),
+		Log:      devicesync.JSONLog(os.Stderr),
 		OnStatus: func() { runtime.emitEvent("onSyncStatusChange", "") },
 	})
 	if err != nil {

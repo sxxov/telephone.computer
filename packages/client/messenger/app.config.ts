@@ -28,6 +28,8 @@ const config = {
     ],
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
+    // Android: no cloud backup and no device transfer of the app's files (C102).
+    "./plugins/android-no-backup.cjs",
   ],
 } satisfies ExpoConfig;
 

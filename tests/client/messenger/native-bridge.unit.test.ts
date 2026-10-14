@@ -3,6 +3,7 @@ import { nativeBridge } from "@common/contracts/native/bridge";
 import type { LocalChange } from "@common/contracts/native/read-model";
 import {
   createNativeBridge,
+  createPlatformBridge,
   subscribeMetaLoginStep,
   subscribeReadModelChange,
   subscribeSyncStatusChange,
@@ -412,4 +413,36 @@ test("sync status and Meta step hints are parsed per event and invalid ones drop
   meta.remove();
   expect(synced).toEqual([connection]);
   expect(steps).toEqual([{ ...connection, attemptId: "attempt-1" }]);
+});
+
+test("platform calls round-trip through the native module without naming a network", async () => {
+  expect(Object.keys(nativeBridge.platform)).toEqual(["readDeviceSecurity"]);
+  const calls: { method: string; request: unknown }[] = [];
+  let reply = JSON.stringify({ passcodeSet: false });
+  const platform = createPlatformBridge({
+    callPlatform: async (method: string, request: string) => {
+      calls.push({ method, request: JSON.parse(request) });
+      return reply;
+    },
+  });
+  expect(Object.keys(platform)).toEqual(Object.keys(nativeBridge.platform));
+  expect(await platform.readDeviceSecurity({})).toEqual({ passcodeSet: false });
+  reply = JSON.stringify({ passcodeSet: true, addedLater: 1 });
+  expect(await platform.readDeviceSecurity({})).toMatchObject({
+    passcodeSet: true,
+  });
+  expect(calls).toEqual([
+    { method: "readDeviceSecurity", request: {} },
+    { method: "readDeviceSecurity", request: {} },
+  ]);
+  for (const invalid of ["not json", "{}", '{"passcodeSet":"no"}']) {
+    reply = invalid;
+    await expect(platform.readDeviceSecurity({})).rejects.toThrow(
+      "Invalid native readDeviceSecurity response",
+    );
+  }
+  await expect(
+    platform.readDeviceSecurity({ network: "whatsapp" } as never),
+  ).rejects.toThrow("Invalid native readDeviceSecurity request");
+  expect(calls).toHaveLength(5);
 });

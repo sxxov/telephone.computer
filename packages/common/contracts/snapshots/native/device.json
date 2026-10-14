@@ -1,0 +1,19 @@
+{
+  "ReadDeviceSecurityRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "ReadDeviceSecurityResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "passcodeSet": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "passcodeSet"
+    ]
+  }
+}

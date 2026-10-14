@@ -75,7 +75,7 @@ const releaseSet = deferred<void>();
 const readbackStarted = deferred<void>();
 const releaseReadback = deferred<void>();
 const secureStore = {
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 73,
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 73,
   async isAvailableAsync(): Promise<boolean> {
     state.availabilityCalls++;
     return state.available;

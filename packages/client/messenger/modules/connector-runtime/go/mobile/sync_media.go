@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -23,6 +25,29 @@ import (
 // Attachments for the sync service (P2-11): a message's media is fetched
 // from the source on demand (C59), held in memory for one stream, and never
 // written to the local database.
+
+// attachmentCache empties and returns the directory where a source connector
+// may write an attachment while it is fetched: <connector directory>/
+// attachments/<network>. It sits inside the directory the native layer
+// protects, so its files take the database's iOS protection class and backup
+// exclusion, or stay in Android's no-backup storage (C59, C102). Files are
+// removed once read; emptying it here drops any a crash left behind.
+func attachmentCache(protectedPath, network string) (string, error) {
+	root := filepath.Join(filepath.Dir(protectedPath), "attachments")
+	directory := filepath.Join(root, network)
+	if err := os.RemoveAll(directory); err != nil {
+		return "", fmt.Errorf("empty attachment cache: %w", err)
+	}
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return "", fmt.Errorf("create attachment cache: %w", err)
+	}
+	for _, path := range []string{root, directory} {
+		if err := os.Chmod(path, 0o700); err != nil {
+			return "", fmt.Errorf("restrict attachment cache: %w", err)
+		}
+	}
+	return directory, nil
+}
 
 // streamedMime is the attachment media type the job stream contract admits.
 var streamedMime = regexp.MustCompile(`^[a-z]{1,32}/[a-z0-9][a-z0-9.+-]{0,95}$`)
@@ -54,8 +79,9 @@ func mediaType(declared string, data []byte) string {
 	return parsed
 }
 
-// readMediaResponse reads a direct media answer of the source connector.
-func readMediaResponse(ctx context.Context, response mediaproxy.GetMediaResponse, maxBytes int) ([]byte, string, error) {
+// readMediaResponse reads a direct media answer of the source connector; a
+// file answer is written in the attachment cache directory.
+func readMediaResponse(ctx context.Context, response mediaproxy.GetMediaResponse, cache string, maxBytes int) ([]byte, string, error) {
 	buffer := &boundedBuffer{limit: maxBytes}
 	switch typed := response.(type) {
 	case *mediaproxy.GetMediaResponseData:
@@ -72,15 +98,15 @@ func readMediaResponse(ctx context.Context, response mediaproxy.GetMediaResponse
 		_, err := typed.Callback(buffer)
 		return buffer.Bytes(), typed.ContentType, err
 	case *mediaproxy.GetMediaResponseFile:
-		return readMediaFile(ctx, typed, buffer)
+		return readMediaFile(ctx, typed, cache, buffer)
 	}
 	return nil, "", errors.New("unsupported source media answer")
 }
 
-// readMediaFile lets the connector write a temporary file, reads it, and
-// removes it at once.
-func readMediaFile(_ context.Context, response *mediaproxy.GetMediaResponseFile, buffer *boundedBuffer) ([]byte, string, error) {
-	file, err := os.CreateTemp("", "attachment-*")
+// readMediaFile lets the connector write a temporary file in the attachment
+// cache, reads it, and removes it at once.
+func readMediaFile(_ context.Context, response *mediaproxy.GetMediaResponseFile, cache string, buffer *boundedBuffer) ([]byte, string, error) {
+	file, err := os.CreateTemp(cache, "attachment-*")
 	if err != nil {
 		return nil, "", err
 	}
@@ -140,7 +166,7 @@ func (runtime *Runtime) syncMedia(ctx context.Context, _ localmatrix.ChatScope, 
 	if err != nil {
 		return nil, err
 	}
-	data, declared, err := readMediaResponse(ctx, response, maxBytes)
+	data, declared, err := readMediaResponse(ctx, response, runtime.attachments, maxBytes)
 	if errors.Is(err, errMediaTooLarge) || len(data) == 0 {
 		return nil, nil
 	}

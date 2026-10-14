@@ -1,5 +1,6 @@
 package computer.telephone.connectors
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.UserManager
 import android.os.Handler
@@ -138,6 +139,21 @@ class ConnectorRuntimeModule : Module() {
             // The generated bridge: the Go runtime decodes, dispatches and encodes.
             AsyncFunction("call") { network: String, method: String, request: String ->
                 activeRuntime(network).call(method, request)
+            }
+
+            // Generated platform calls (src/native/bridge.ts): answered here, with
+            // no connector open, so they take no network.
+            AsyncFunction("callPlatform") { method: String, _: String ->
+                when (method) {
+                    "readDeviceSecurity" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        // Without a secure lock screen the credential-encrypted storage the
+                        // connector uses is not bound to a user secret, so the app warns (C102).
+                        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        JSONObject().put("passcodeSet", keyguard.isDeviceSecure).toString()
+                    }
+                    else -> throw IllegalArgumentException("Unsupported platform call")
+                }
             }
 
             AsyncFunction(

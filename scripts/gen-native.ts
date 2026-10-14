@@ -51,12 +51,17 @@ export async function generateNativeFiles(): Promise<
   { path: string; content: string }[]
 > {
   const names = await schemaExports();
-  const ts = generateTs({
-    methods: Object.entries(nativeBridge.methods).map(([name, method]) => ({
+  const methods = (
+    registered: r<Record<string, { request: unknown; response: unknown }>>,
+  ) =>
+    Object.entries(registered).map(([name, method]) => ({
       name,
       request: exported(names, method.request, `${name} request`),
       response: exported(names, method.response, `${name} response`),
-    })),
+    }));
+  const ts = generateTs({
+    methods: methods(nativeBridge.methods),
+    platform: methods(nativeBridge.platform),
     events: Object.entries(nativeBridge.events).map(([name, payload]) => ({
       name,
       payload: exported(names, payload, `${name} payload`),
@@ -80,6 +85,6 @@ if (import.meta.main) {
   for (const file of await generateNativeFiles())
     await writeFile(join(repository, file.path), file.content);
   console.log(
-    `Native bridge: ${Object.keys(nativeBridge.methods).length} methods generated`,
+    `Native bridge: ${Object.keys(nativeBridge.methods).length} methods and ${Object.keys(nativeBridge.platform).length} platform calls generated`,
   );
 }

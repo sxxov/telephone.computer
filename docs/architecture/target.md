@@ -143,6 +143,7 @@ Use these names in code. A new domain term needs a row here first.
 | push capability | an Ed25519-signed, expiring token over (user, device, expiry) that the API mints for a signed-in device (`POST /v2/devices/push-capability`); it lets the device create push registrations, and the relay holds only the public key | — |
 | destination | the APNs device token or FCM registration token one push registration forwards to | — |
 | push delivery | the relay's content-free record (registration, ciphertext digest, claim and send times) that keeps a repeated source push from reaching one destination twice inside `DELIVERY_DEDUPE_WINDOW_MS` | — |
+| platform call | a generated native bridge method that Swift and Kotlin answer themselves, with no connector open and no network named, such as `readDeviceSecurity` (whether the phone has a passcode) | — |
 
 ## 4. Core flows
 
@@ -328,6 +329,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Change events** carry `{ chatKeys, maxSequence }`.
 - **Database access.** One writer and a pool of WAL readers. Reads do not take the runtime mutex.
 - **One schema** generates the Go structs, the TS types and the bridge dispatcher. The bridge has one generated `call(method, json)` instead of 26 hand-written methods in each of Swift and Kotlin.
+- **Platform calls** come from the same schema; Swift and Kotlin answer them through one `callPlatform(method, json)`, without Go.
 
 ### Sync service (Go)
 
@@ -353,6 +355,10 @@ It owns the upload lock, the window planner, a durable device job queue, the lon
 ### Data at rest (C102)
 
 Protection is OS-level only, with the hardening checklist in plan 064 M6. There is no app-level database encryption.
+
+- Keychain items are `AfterFirstUnlockThisDeviceOnly`. Android backups are off: `allowBackup="false"` and data extraction rules that exclude cloud backup and device transfer.
+- The connector directory holds the database, its `-wal` and `-shm` files and the attachment cache (`attachments/<network>`, emptied when the connector opens), so all of them share its protection class and backup exclusion.
+- The app warns while the phone has no passcode. Logs and crash reports carry no message content.
 
 ## 11. Deployment
 

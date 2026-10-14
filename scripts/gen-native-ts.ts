@@ -9,8 +9,16 @@ export interface SchemaExport {
   name: string;
 }
 
+interface TsMethod {
+  name: string;
+  request: SchemaExport;
+  response: SchemaExport;
+}
+
 export interface TsBridge {
-  methods: { name: string; request: SchemaExport; response: SchemaExport }[];
+  methods: TsMethod[];
+  /** Platform calls: answered by Swift and Kotlin, with no connector open. */
+  platform: TsMethod[];
   events: { name: string; payload: SchemaExport }[];
 }
 
@@ -29,7 +37,7 @@ function imports(bridge: r<TsBridge>): string[] {
     names.add(schema.name);
     modules.set(schema.module, names);
   };
-  for (const method of bridge.methods) {
+  for (const method of [...bridge.methods, ...bridge.platform]) {
     add(method.request);
     add(method.response);
   }
@@ -85,6 +93,21 @@ function nativeMethod<Q extends Type, S extends Type>(
     return decodeResponse(method, response, await native.call(encoded.network, method, encoded.body));
   };
 }
+
+/** One typed platform call: no connection, so its request names no network. */
+function platformMethod<Q extends Type, S extends Type>(
+  native: PlatformBridgeModule,
+  method: string,
+  request: Q,
+  response: S,
+): (value: r<Q["infer"]>) => Promise<S["infer"]> {
+  return async (value: r<Q["infer"]>): Promise<S["infer"]> => {
+    const checked: unknown = request(value);
+    if (checked instanceof ArkErrors)
+      throw new Error(\`Invalid native \${method} request\`, { cause: checked });
+    return decodeResponse(method, response, await native.callPlatform(method, JSON.stringify(checked)));
+  };
+}
 `;
 
 export function generateTs(bridge: r<TsBridge>): string {
@@ -94,10 +117,15 @@ export function generateTs(bridge: r<TsBridge>): string {
 const ${method.name}Method = (native: NativeBridgeModule) =>
   nativeMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name});`,
   );
-  const methods = bridge.methods.map(
+  const platformFactories = bridge.platform.map(
     (method) => `
-    ${method.name}: ${method.name}Method(native),`,
+const ${method.name}Method = (native: PlatformBridgeModule) =>
+  platformMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name});`,
   );
+  const entry = (method: r<TsMethod>) => `
+    ${method.name}: ${method.name}Method(native),`;
+  const methods = bridge.methods.map(entry);
+  const platform = bridge.platform.map(entry);
   const events = bridge.events.map(
     (event) => `
 /** Delivers each valid native ${event.name} payload; invalid hints are dropped. */
@@ -127,11 +155,22 @@ import { parseResponse } from "@common/contracts/parse-response";
 export interface NativeBridgeModule {
   call(network: string, method: string, request: string): Promise<string>;${listeners.join("")}
 }
-${helpers}${factories.join("")}
+
+/** The Expo module surface platform calls need. */
+export interface PlatformBridgeModule {
+  callPlatform(method: string, request: string): Promise<string>;
+}
+${helpers}${factories.join("")}${platformFactories.join("")}
 
 /** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
   return {${methods.join("")}
+  };
+}
+
+/** Typed platform calls; every response goes through parseResponse. */
+export function createPlatformBridge(native: PlatformBridgeModule) {
+  return {${platform.join("")}
   };
 }
 ${events.join("\n")}

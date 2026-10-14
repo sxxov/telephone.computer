@@ -22,6 +22,13 @@ const sdkPackage = realpathSync(
 type TransportRequest = { body: string | Uint8Array };
 type CoreClient = {
   captureException(error: unknown, hint: unknown, scope: unknown): string;
+  captureMessage(
+    message: string,
+    level: string,
+    hint: unknown,
+    scope: unknown,
+  ): string;
+  captureEvent(event: unknown, hint: unknown, scope: unknown): string;
   flush(timeoutMs: number): Promise<boolean>;
   close(timeoutMs: number): Promise<boolean>;
 };
@@ -32,6 +39,9 @@ type CoreScope = {
   setExtra(key: string, value: unknown): void;
   setContext(key: string, context: r<Record<string, string>>): void;
   addBreadcrumb(breadcrumb: r<Record<string, string>>): void;
+  setTransactionName(name: string): void;
+  setFingerprint(fingerprint: readonly string[]): void;
+  addAttachment(attachment: r<{ filename: string; data: string }>): void;
 };
 type SentryCore = {
   ServerRuntimeClient: new (options: unknown) => CoreClient;
@@ -42,6 +52,7 @@ type SentryCore = {
   ): unknown;
   createStackParser(...parsers: readonly unknown[]): unknown;
   nodeStackLineParser(): unknown;
+  linkedErrorsIntegration(): unknown;
 };
 const core = (await import(
   Bun.resolveSync("@sentry/core", dirname(sdkPackage))
@@ -190,4 +201,99 @@ test("an event reaches the transport with only exception type, stack, release, e
   });
   for (const secret of ["secret", "see you at 8", "person@example.test"])
     expect(sent[0]).not.toContain(secret);
+});
+
+// Message text a user could see on screen: none of it may leave the phone.
+const MESSAGE_TEXT = "see you at 8 明天见";
+
+/** Every envelope the scrubbed client sends while `capture` runs, raw. */
+async function envelopesSent(
+  capture: (client: CoreClient, scope: CoreScope) => void,
+): Promise<string[]> {
+  const sent: string[] = [];
+  client = new core.ServerRuntimeClient({
+    ...options(),
+    // The SDK's default integration that adds an error's causes as exceptions.
+    integrations: [core.linkedErrorsIntegration()],
+    stackParser: core.createStackParser(core.nodeStackLineParser()),
+    release: "computer.telephone.messenger@0.1.0+1",
+    transport: (transportOptions: unknown) =>
+      core.createTransport(
+        transportOptions,
+        async (request: r<TransportRequest>) => {
+          sent.push(
+            typeof request.body === "string"
+              ? request.body
+              : new TextDecoder().decode(request.body as Uint8Array),
+          );
+          return { statusCode: 200 };
+        },
+      ),
+  } as ConstructorParameters<typeof core.ServerRuntimeClient>[0]);
+  const scope = new core.Scope();
+  scope.setClient(client);
+  capture(client, scope);
+  await client.flush(1000);
+  return sent;
+}
+
+test("log scrub: no message text reaches Sentry, however it is captured", async () => {
+  const sent = await envelopesSent((sentry: CoreClient, scope: CoreScope) => {
+    scope.setUser({ id: MESSAGE_TEXT, segment: MESSAGE_TEXT });
+    scope.setTag("draft", MESSAGE_TEXT);
+    scope.setExtra("draft", MESSAGE_TEXT);
+    scope.setContext("device", { name: MESSAGE_TEXT });
+    scope.setTransactionName(MESSAGE_TEXT);
+    scope.setFingerprint([MESSAGE_TEXT]);
+    scope.addBreadcrumb({ category: "console", message: MESSAGE_TEXT });
+    scope.addAttachment({ filename: "draft.txt", data: MESSAGE_TEXT });
+    // An error whose message and cause quote the text.
+    const error = new Error(`Could not send "${MESSAGE_TEXT}"`, {
+      cause: new TypeError(MESSAGE_TEXT),
+    });
+    sentry.captureException(error, { originalException: error }, scope);
+    // A rejected promise whose reason is the text, or an object holding it.
+    sentry.captureException(MESSAGE_TEXT, {}, scope);
+    sentry.captureException({ text: MESSAGE_TEXT }, {}, scope);
+    sentry.captureMessage(MESSAGE_TEXT, "error", {}, scope);
+    // A native-shaped event carrying the text in every free-text field.
+    sentry.captureEvent(
+      {
+        message: MESSAGE_TEXT,
+        logentry: { message: MESSAGE_TEXT },
+        request: { url: `https://api.example.test/?q=${MESSAGE_TEXT}` },
+        threads: { values: [{ name: MESSAGE_TEXT }] },
+        exception: {
+          values: [
+            {
+              type: "Error",
+              value: MESSAGE_TEXT,
+              mechanism: { type: "generic", data: { text: MESSAGE_TEXT } },
+              stacktrace: {
+                frames: [
+                  {
+                    filename: "app:///index.bundle",
+                    function: "render",
+                    context_line: MESSAGE_TEXT,
+                    pre_context: [MESSAGE_TEXT],
+                    post_context: [MESSAGE_TEXT],
+                    vars: { text: MESSAGE_TEXT },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {},
+      scope,
+    );
+  });
+  // Each capture reaches the transport, so the scrub is what removed the text.
+  expect(sent).toHaveLength(5);
+  for (const envelope of sent) {
+    expect(envelope).toContain('{"type":"event"}');
+    for (const fragment of [MESSAGE_TEXT, "see you at 8", "明天见"])
+      expect(envelope).not.toContain(fragment);
+  }
 });

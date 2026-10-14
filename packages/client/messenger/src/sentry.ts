@@ -70,7 +70,8 @@ function scrubContexts(event: r<ErrorEvent>): Pick<ErrorEvent, "contexts"> {
 /**
  * Allowlist (C111): exception type and stack, release, environment, OS and
  * app version. Everything else (messages, exception values, breadcrumbs, user,
- * request, tags, extra, other contexts, frame source and variables) is dropped.
+ * request, tags, extra, other contexts, frame source and variables) is dropped,
+ * and so are attachments.
  */
 function scrubEvent(event: r<ErrorEvent>): ErrorEvent {
   const exceptions = event.exception?.values;
@@ -122,7 +123,12 @@ export function sentryOptions(
     // reaches the native SDK, whose crash reports skip beforeBreadcrumb.
     maxBreadcrumbs: 0,
     beforeBreadcrumb: () => null,
-    beforeSend: (event) => scrubEvent(event),
+    beforeSend: (event, hint) => {
+      // Attachments travel beside the event, so the scrub above misses them;
+      // the SDK sends what is left in the hint's list.
+      hint.attachments = [];
+      return scrubEvent(event);
+    },
     beforeSendTransaction: () => null,
     integrations: (defaults) =>
       defaults.filter(

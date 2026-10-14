@@ -1,10 +1,7 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
-import {
-  createSessionCookies,
-  type SecretStore,
-  type SessionCookies,
-} from "../auth/session";
+import { keychainStore } from "../auth/keychain";
+import { createSessionCookies, type SessionCookies } from "../auth/session";
 import { createApiClient, type ApiClient, type ApiFetch } from "./client";
 import { createApiEvents } from "./events";
 
@@ -29,15 +26,7 @@ function parseControlOrigin(configured: string | undefined) {
 
 // Background work (M3) reads the session too, so it stays readable while the
 // device is locked after the first unlock.
-const keychain = {
-  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
-};
-const secureStore: SecretStore = {
-  getItemAsync: (key: string) => SecureStore.getItemAsync(key, keychain),
-  setItemAsync: (key: string, value: string) =>
-    SecureStore.setItemAsync(key, value, keychain),
-  deleteItemAsync: (key: string) => SecureStore.deleteItemAsync(key, keychain),
-};
+const secureStore = keychainStore(SecureStore);
 
 // React Native's fetch takes a mutable RequestInit and does not write it.
 const nativeFetch: ApiFetch = (url, init) =>

@@ -59,6 +59,8 @@ type Runtime struct {
 	syncMu         sync.Mutex
 	syncService    *devicesync.Service
 	syncConfig     string
+	// attachments is this connector's attachment cache directory (C59).
+	attachments string
 }
 
 const maxPageBytes = 1_000_000
@@ -214,6 +216,10 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	default:
 		return nil, errors.New("unsupported source network")
 	}
+	attachments, err := attachmentCache(protectedPath, network)
+	if err != nil {
+		return nil, err
+	}
 	uri := (&url.URL{Scheme: "file", Path: protectedPath, RawQuery: "_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL&_secure_delete=on"}).String()
 	db, err := sql.Open("sqlite3", uri)
 	if err != nil {
@@ -279,7 +285,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		bridge: bridge, db: db, readers: readers, store: store, network: network,
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
-		whatsAppSource: whatsAppSource,
+		whatsAppSource: whatsAppSource, attachments: attachments,
 	}
 	result.startLocalChanges()
 	store.SetChangeNotifier(result.recordLocalChange)

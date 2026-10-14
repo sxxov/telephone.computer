@@ -1,6 +1,7 @@
 import ConnectorRuntime
 import ExpoModulesCore
 import Foundation
+import LocalAuthentication
 import Security
 import UIKit
 
@@ -180,6 +181,17 @@ public class ConnectorRuntimeModule: Module {
       return response
     }
 
+    // Generated platform calls (src/native/bridge.ts): answered here, with no
+    // connector open, so they take no network.
+    AsyncFunction("callPlatform") { (method: String, request: String) throws -> String in
+      switch method {
+      case "readDeviceSecurity":
+        return ConnectorRuntimeModule.deviceSecurity()
+      default:
+        throw NSError(domain: "ConnectorRuntime", code: 8, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform call"])
+      }
+    }
+
     AsyncFunction("readEvents") {
       (
         network: String, connectionId: String, generation: String, accountId: String, after: String,
@@ -283,6 +295,18 @@ public class ConnectorRuntimeModule: Module {
         connectionId, generation: generation, attemptID: attemptId)
     }
 
+  }
+
+  // Whether this phone has a passcode. Without one, data protection classes
+  // have no passcode-derived key, so the app warns (C102). Only a definite
+  // "no passcode" answer counts; any other failure is not a warning.
+  private static func deviceSecurity() -> String {
+    var failure: NSError?
+    let canAuthenticate = LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &failure)
+    let noPasscode =
+      !canAuthenticate && failure?.domain == LAError.errorDomain
+      && failure?.code == LAError.Code.passcodeNotSet.rawValue
+    return noPasscode ? #"{"passcodeSet":false}"# : #"{"passcodeSet":true}"#
   }
 
   // The session cookies the app keeps with expo-secure-store for this API

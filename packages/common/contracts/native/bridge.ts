@@ -15,6 +15,10 @@ import {
   NATIVE_UNREAD_COUNT_MAX,
 } from "../limits";
 import {
+  ReadDeviceSecurityRequest,
+  ReadDeviceSecurityResponse,
+} from "./device";
+import {
   MetaLoginAttemptRequest,
   MetaLoginField,
   MetaLoginOption,
@@ -62,7 +66,9 @@ import {
 
 /**
  * The one schema of the native bridge. `scripts/gen-native.ts` generates the
- * Go structs and dispatcher and the typed TS client from it.
+ * Go structs and dispatcher and the typed TS client from it. `platform`
+ * methods are answered by Swift and Kotlin themselves, with no connector open,
+ * so only their TS client is generated.
  */
 export const nativeBridge = {
   methods: {
@@ -102,6 +108,12 @@ export const nativeBridge = {
     cancelMetaLogin: {
       request: MetaLoginAttemptRequest,
       response: MetaLoginStep,
+    },
+  },
+  platform: {
+    readDeviceSecurity: {
+      request: ReadDeviceSecurityRequest,
+      response: ReadDeviceSecurityResponse,
     },
   },
   events: {

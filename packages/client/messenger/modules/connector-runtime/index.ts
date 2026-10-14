@@ -14,6 +14,11 @@ interface ConnectorRuntimeNative {
    * JSON response out, dispatched by the Go runtime of `network`.
    */
   call(network: string, method: string, request: string): Promise<string>;
+  /**
+   * A generated platform call: answered by Swift or Kotlin with no connector
+   * open, so it names no network.
+   */
+  callPlatform(method: string, request: string): Promise<string>;
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;

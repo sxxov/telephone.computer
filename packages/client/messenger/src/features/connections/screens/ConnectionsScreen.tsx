@@ -6,6 +6,7 @@ import { WhatsAppLink } from "../components/WhatsAppLink";
 import { useMetaLogin } from "../meta";
 import { settled } from "../meta-login";
 import { useWhatsAppLogin } from "../whatsapp";
+import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { SyncStatusLines } from "../../sync/components/SyncStatusLines";
 
 /** Accounts linked on this phone, and the screens that link more. */
@@ -21,6 +22,8 @@ export function ConnectionsScreen() {
   );
   return (
     <FormScreen title="Connections">
+      {/* Linking brings chats onto the phone; warn first if it has no passcode. */}
+      <PasscodeNotice />
       <Status text={linked.status} />
       <WhatsAppLink
         inventory={linked.whatsapp}
