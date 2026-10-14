@@ -73,7 +73,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-04  | Speaker and subject attribution                              | P2-05                             | orch       | done | d799558 |
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | done | 675ca9d |
 | P3-05b | Memory text search                                           | P3-05                             | haiku      | done | f41e8ed |
-| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | doing |         |
+| P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | done | 0b93332 |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo |         |
 | P3-09 | Tenant write schema gate | P3-05b | orch | doing | |
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | todo | |

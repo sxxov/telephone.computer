@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P3-06 done — 2026-10-14
+
+- **Change:** `0b93332`: a WhatsApp group chat gets one canonical chat across accounts (control migration 0010, `@g.us`), used by target keys, commits and the replyable listing (C40); window jobs generate options for their funding group's newest replyable targets (one call per target, P3-05 context), a read miss enqueues a `suggest` job with the reader as actor, and the cache write is the conditional upsert (current epoch, no invalidated dependency, larger generation wins); `GET /v2/groups/{g}/suggestions/{targetKey}` answers `ready`/`pending`/`not_replyable`/`not_processed` in one query (pending history counts as not processed); `apply_outbox` completed, the reaper re-enqueues marked tenants and sweeps old markers; a commit with outbox rows re-marks the tenant (closes a pre-existing race).
+- **Evals (paid, C92):** 3 runs, US$0.074016 (usage.md); baseline prompt `a5d677779ae1`: injection 1, best 0.980, mean 0.926, distinctness 0.581, with 12 role-labelled cross-member cases.
+- **Evidence:** suggestion-cache db 8/0; suggestions e2e through the production worker 2.9 s; invalidation scenario (50 groups): only the 13 rows citing the edited memory disappear, 37 survive, `kill -9` between batches repaired by the reaper; Phase 3 fan-out scenario 406 ms. Gate (C116) on the rebased tree: 144 covering files one by one, 758 pass, 0 failing; static checks pass.
+- **Deviation → P3-10:** suggestion jobs cannot yet ask the device for earlier messages (target §4.2), and migration 0010's backfill has no committed test. The app's slot stays unwired until M2e.
+
 ## P3-05b done — 2026-10-14
 
 - **Change:** `f41e8ed`: tenant migration 0004 replaces the unused baseline `memory_fts` with an external-content FTS5 index over `memory_fts_rows` (C105 tokenization, chat column, triggers keep it consistent), written in every commit batch and backfilled by a text step inside `embed_backfill`; `searchOwnerMemories` fuses BM25 text matches with the vector ranking by reciprocal rank in one statement; `GET /v2/memories/search?q=&chatKey=` embeds the typed query (usage written to the ledger). The TS tokenizer passes M1b's shared vectors. Glossary row: memory search.
