@@ -16,8 +16,9 @@ tags:
 - extendedWaitUntil:
     visible: "Sent to WhatsApp\\."
     timeout: 30000
-# Dragging the timeline, or tapping a message, puts the keyboard away. iOS lists the keyboard's keys in
-# the app's hierarchy, so the flow sees it there.
+# Dragging the timeline, or tapping it beside its buttons, puts the keyboard away. iOS lists the
+# keyboard's keys in the app's hierarchy, so the flow sees it there. The tap is a point near the top of
+# the timeline (Reply buttons sit at the sides): a message's text can lie under the keyboard.
 - runFlow:
     when:
       platform: iOS
@@ -29,7 +30,8 @@ tags:
       - assertNotVisible: "return"
       - tapOn: "Message.*"
       - assertVisible: "return"
-      - tapOn: "Can you book a table for four at 12:30\\?"
+      - tapOn:
+          point: "50%, 20%"
       - assertNotVisible: "return"
 - scrollUntilVisible:
     element:
