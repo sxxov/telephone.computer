@@ -144,6 +144,16 @@
           }
         ]
       },
+      "titleNote": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "unreadCount": {
         "type": "integer",
         "maximum": 100,
@@ -158,6 +168,7 @@
       "lastEvent",
       "network",
       "title",
+      "titleNote",
       "unreadCount"
     ]
   },
@@ -221,7 +232,17 @@
                 }
               ]
             },
-            "displayName": {
+            "businessName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "name": {
               "anyOf": [
                 {
                   "type": "string"
@@ -241,6 +262,16 @@
                 }
               ]
             },
+            "pushName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "userId": {
               "type": "string",
               "maxLength": 256,
@@ -249,8 +280,10 @@
           },
           "required": [
             "avatar",
-            "displayName",
+            "businessName",
+            "name",
             "phone",
+            "pushName",
             "userId"
           ]
         }
@@ -451,6 +484,16 @@
                 }
               ]
             },
+            "titleNote": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "unreadCount": {
               "type": "integer",
               "maximum": 100,
@@ -465,6 +508,7 @@
             "lastEvent",
             "network",
             "title",
+            "titleNote",
             "unreadCount"
           ]
         }
@@ -572,7 +616,17 @@
           }
         ]
       },
-      "displayName": {
+      "businessName": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "name": {
         "anyOf": [
           {
             "type": "string"
@@ -592,6 +646,16 @@
           }
         ]
       },
+      "pushName": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "userId": {
         "type": "string",
         "maxLength": 256,
@@ -600,8 +664,10 @@
     },
     "required": [
       "avatar",
-      "displayName",
+      "businessName",
+      "name",
       "phone",
+      "pushName",
       "userId"
     ]
   },

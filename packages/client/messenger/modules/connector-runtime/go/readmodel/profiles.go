@@ -11,15 +11,18 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
-// Profile is the bridge's profile for one source user. DisplayName is the
-// name the bridge last published to the user's local profile, or the ghost
-// row's name when it has published none. Phone is the first tel: identifier
-// the source gave, without the scheme.
+// Profile is what the device knows of one source user, with WhatsApp's
+// names kept apart (C122). Name is the name the user saved for the contact
+// on WhatsApp, or the network's name for the person elsewhere; BusinessName
+// and PushName (the name the person set) come from WhatsApp only. Phone is
+// their number, formatted readably, and nil when the source hides it.
 type Profile struct {
-	UserID      string
-	DisplayName *string
-	Phone       *string
-	Avatar      *string
+	UserID       string
+	Name         *string
+	BusinessName *string
+	PushName     *string
+	Phone        *string
+	Avatar       *string
 }
 
 // GetProfiles returns the known profiles among refs, in the order first
@@ -54,10 +57,12 @@ func GetProfiles(ctx context.Context, db *sql.DB, network string, refs []string)
 	return profiles, nil
 }
 
-// readProfiles reads the profiles of distinct, non-empty ids by id. The name
-// is the local profile's once the bridge has published one: bridgev2 writes
-// it, and the local adapter hints the chats it titles, before it saves the
-// ghost row, so a read that the hint prompts sees the new name.
+// readProfiles reads the profiles of distinct, non-empty ids by id: the
+// bridge's ghost rows, and for WhatsApp the names whatsmeow keeps
+// (readWhatsAppPeople). Elsewhere the name is the local profile's once the
+// bridge has published one: bridgev2 writes it, and the local adapter hints
+// the chats it titles, before it saves the ghost row, so a read that the
+// hint prompts sees the new name.
 func readProfiles(ctx context.Context, txn *sql.Tx, network string, ids []string) (map[string]Profile, error) {
 	args := make([]any, 0, 2*len(ids)+1)
 	for _, ref := range ids {
@@ -74,40 +79,50 @@ func readProfiles(ctx context.Context, txn *sql.Tx, network string, ids []string
 		return nil, fmt.Errorf("read source profiles: %w", err)
 	}
 	found := make(map[string]Profile, len(ids))
+	phones := make(map[string]string, len(ids))
 	for rows.Next() {
 		var profile Profile
 		var name, avatar, phone string
 		if err := rows.Scan(&profile.UserID, &name, &avatar, &phone); err != nil {
 			return nil, errors.Join(fmt.Errorf("scan source profile: %w", err), rows.Close())
 		}
-		profile.DisplayName, profile.Phone, profile.Avatar = nullable(name), nullable(phone), nullable(avatar)
+		profile.Name, profile.Avatar, phones[profile.UserID] = nullable(name), nullable(avatar), phone
 		found[profile.UserID] = profile
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, fmt.Errorf("read source profiles: %w", err)
 	}
+	if network == "whatsapp" && len(found) > 0 {
+		if err := nameWhatsAppPeople(ctx, txn, found, phones); err != nil {
+			return nil, err
+		}
+	}
+	for id, profile := range found {
+		profile.Phone = nullable(FormatPhone(phones[id]))
+		found[id] = profile
+	}
 	return found, nil
 }
 
-// A source id longer than shortIDLength shows its first and last shortIDEnd
-// characters only, as the app's sender labels do (senders.ts).
-const (
-	shortIDLength = 12
-	shortIDEnd    = 4
-)
-
-// personLabel names a source user as the app's sender labels do: by the name
-// the source gave, else their phone number, else a short form of their id.
-func personLabel(userID string, profile Profile) string {
-	if profile.DisplayName != nil && strings.TrimSpace(*profile.DisplayName) != "" {
-		return strings.TrimSpace(*profile.DisplayName)
+// nameWhatsAppPeople replaces the bridge's one name for each WhatsApp ghost
+// with the names whatsmeow keeps apart, when this device has whatsmeow's
+// store; a number whatsmeow knows wins over a tel: identifier.
+func nameWhatsAppPeople(ctx context.Context, txn *sql.Tx, found map[string]Profile, phones map[string]string) error {
+	ids := make([]string, 0, len(found))
+	for id := range found {
+		ids = append(ids, id)
 	}
-	if profile.Phone != nil {
-		return *profile.Phone
+	people, stored, err := readWhatsAppPeople(ctx, txn, ids)
+	if err != nil || !stored {
+		return err
 	}
-	runes := []rune(userID)
-	if len(runes) <= shortIDLength {
-		return userID
+	for id, profile := range found {
+		person := people[id]
+		profile.Name, profile.BusinessName, profile.PushName = nullable(person.saved), nullable(person.business), nullable(person.push)
+		if person.phone != "" {
+			phones[id] = person.phone
+		}
+		found[id] = profile
 	}
-	return string(runes[:shortIDEnd]) + "…" + string(runes[len(runes)-shortIDEnd:])
+	return nil
 }

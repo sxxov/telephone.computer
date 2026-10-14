@@ -33,13 +33,40 @@ function shortId(senderId: string): string {
 }
 
 /**
- * Who sent a message, as the timeline names them: the name the source gave,
- * else their phone number, else a short form of their source id.
+ * How the app names a person (C122): `text` in full, and `note`, its
+ * secondary part shown lighter, or null.
+ */
+export type PersonLabel = { text: string; note: string | null };
+
+function trimmed(value: string | null | undefined): string {
+  return value?.trim() ?? "";
+}
+
+/**
+ * Who sent a message, named the way WhatsApp names people (C122): the name
+ * the user saved; else a business's name; else their number with "~" and the
+ * name they set beside it; else that "~" name alone when the number is
+ * hidden; else a short form of their source id. The connector runtime
+ * applies the same rule to direct chat titles.
  */
 export function senderLabel(
   senderId: string,
   profile: r<Profile> | undefined,
-): string {
-  const name = profile?.displayName?.trim() ?? "";
-  return name === "" ? (profile?.phone ?? shortId(senderId)) : name;
+): PersonLabel {
+  const name = trimmed(profile?.name) || trimmed(profile?.businessName);
+  const push = trimmed(profile?.pushName);
+  const phone = trimmed(profile?.phone);
+  if (name !== "") return { text: name, note: null };
+  if (phone !== "" && push !== "")
+    return { text: `${phone} ~${push}`, note: `~${push}` };
+  if (phone !== "") return { text: phone, note: null };
+  if (push !== "") return { text: `~${push}`, note: null };
+  return { text: shortId(senderId), note: null };
+}
+
+/** The label's main part: the whole text less its note. */
+export function labelMain(label: r<PersonLabel>): string {
+  return label.note === null
+    ? label.text
+    : label.text.slice(0, label.text.length - label.note.length).trimEnd();
 }

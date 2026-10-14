@@ -158,12 +158,15 @@ type loginStatus struct {
 	Code        string `json:"code,omitempty"`
 }
 
-// whatsAppDisplaynameTemplate names a WhatsApp user by a name only: their
-// business name, the name they set (push name), then the full or first name
-// from the phone's contacts. With none it yields "": the app then shows the
-// phone or a short id, and sync sends the phone. The source network is known
-// from the Network enum, so the name carries no "(WA)" suffix.
-const whatsAppDisplaynameTemplate = `{{or .BusinessName .PushName .FullName .FirstName}}`
+// whatsAppDisplaynameTemplate is a WhatsApp ghost's one name: the name the
+// user saved (full, else first), else the business name, else the name the
+// person set (push name), else their number. bridgev2 writes it into
+// mentions and notices, so it is always readable; the read model names
+// people from whatsmeow's separate fields instead (C122). It changes
+// whenever what the app shows for the person changes, so the rename reaches
+// the local adapter, which hints the person's direct chats. The source
+// network is known from the Network enum, so it carries no "(WA)" suffix.
+const whatsAppDisplaynameTemplate = `{{or .FullName .FirstName .BusinessName .PushName .Phone}}`
 
 var internationalPhoneNumber = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$`)
@@ -291,7 +294,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	}
 	bridge := bridgev2.NewBridge(
 		localmatrix.BridgeID(network), dbutilDB, zerolog.New(io.Discard),
-		// Direct chats are titled at read time (readmodel.portalProfile), so
+		// Direct chats are titled at read time (readmodel.chatName), so
 		// PrivateChatPortalMeta stays off; ghost rows keep tel: identifiers.
 		&bridgeconfig.BridgeConfig{
 			CommandPrefix: "!bridge", SplitPortals: true, PhoneNumbersInProfile: true,

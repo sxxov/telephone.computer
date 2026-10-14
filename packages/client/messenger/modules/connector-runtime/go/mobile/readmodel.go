@@ -80,7 +80,8 @@ func (runtime *Runtime) nativeListChats(request listChatsRequest) (listChatsResp
 	for _, chat := range page.Chats {
 		summary := chatSummary{
 			ChatKey: chat.ChatKey, Network: runtime.network, AccountID: chat.AccountID,
-			ConversationID: chat.ConversationID, Title: chat.Title, Avatar: chat.Avatar, UnreadCount: chat.UnreadCount,
+			ConversationID: chat.ConversationID, Title: chat.Title, TitleNote: chat.TitleNote, Avatar: chat.Avatar,
+			UnreadCount: chat.UnreadCount,
 		}
 		if chat.LastEvent != nil {
 			last := nativeEvent(*chat.LastEvent)
@@ -150,7 +151,8 @@ func (runtime *Runtime) nativeGetProfiles(request getProfilesRequest) (getProfil
 	}
 	response := getProfilesResponse{Profiles: make([]profile, 0, len(profiles))}
 	for _, item := range profiles {
-		response.Profiles = append(response.Profiles, profile{UserID: item.UserID, DisplayName: item.DisplayName, Phone: item.Phone, Avatar: item.Avatar})
+		response.Profiles = append(response.Profiles, profile{UserID: item.UserID, Name: item.Name, BusinessName: item.BusinessName,
+			PushName: item.PushName, Phone: item.Phone, Avatar: item.Avatar})
 	}
 	return response, nil
 }

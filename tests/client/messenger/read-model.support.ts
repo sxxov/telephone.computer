@@ -60,6 +60,7 @@ export function chat(
     accountId: "account",
     conversationId: `chat-${String(index)}`,
     title: `Chat ${String(index)}`,
+    titleNote: null,
     avatar: null,
     unreadCount: 0,
     lastEvent: minute === null ? null : message(minute),

@@ -108,9 +108,9 @@ func (source *client) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*br
 }
 
 // userInfo is what WhatsApp tells the bridge about a person: the name the
-// connector's template gives (possibly none), and their number when known.
+// connector's template gives, and their number when known.
 func (who person) userInfo() *bridgev2.UserInfo {
-	info := &bridgev2.UserInfo{Name: ptr.Ptr(who.name)}
+	info := &bridgev2.UserInfo{Name: ptr.Ptr(who.name())}
 	if who.phone != "" {
 		info.Identifiers = []string{"tel:" + who.phone}
 	}
@@ -162,6 +162,9 @@ func (source *client) sender(from person) bridgev2.EventSender {
 // replay queues each chat, then its messages in order. The bridge handles
 // each queued event before QueueRemoteEvent returns.
 func (source *client) replay(ctx context.Context) error {
+	if err := source.storeContacts(ctx); err != nil {
+		return err
+	}
 	for chatIndex, item := range script {
 		key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
 		last := item.lines[len(item.lines)-1].at(source.pairedAt)

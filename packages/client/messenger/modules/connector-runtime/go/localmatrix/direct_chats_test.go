@@ -10,8 +10,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 )
 
-// A rename hints the person's direct chats only, found through the index the
-// adapter adds to the bridge's portals.
+// A rename or new contact info hints the person's direct chats only, found
+// through the index the adapter adds to the bridge's portals.
 func TestRenamingAPersonHintsOnlyTheirDirectChats(t *testing.T) {
 	fixture := newSendStatusFixture(t)
 	account := string(fixture.portal.Receiver)
@@ -38,7 +38,12 @@ func TestRenamingAPersonHintsOnlyTheirDirectChats(t *testing.T) {
 	if err := fixture.bridge.Matrix.BotIntent().SetDisplayName(fixture.ctx, "Bridge bot"); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{ChatKey("whatsapp", account, "201000000001@lid")}; !slices.Equal(hinted, want) {
+	// New contact info, such as a number learned for a hidden person, can
+	// retitle their direct chats too.
+	if err := fixture.bridge.Matrix.GhostIntent("lid-201000000002").SetExtraProfileMeta(fixture.ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{ChatKey("whatsapp", account, "201000000001@lid"), ChatKey("whatsapp", account, "201000000002@lid")}; !slices.Equal(hinted, want) {
 		t.Fatalf("hinted chats = %v, want %v", hinted, want)
 	}
 	var name string

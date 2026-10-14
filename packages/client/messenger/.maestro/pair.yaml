@@ -43,7 +43,7 @@ tags:
     visible: "Project Falcon, WhatsApp.*"
     timeout: 30000
 # Newest chat first. Direct chats have no name of their own, as on WhatsApp: they show the other
-# person's name, or their number when WhatsApp gives no name.
+# person as WhatsApp names them (C122): the saved name, else the number with "~" and their own name.
 - assertVisible:
     text: "Aisha Rahman, WhatsApp.*"
     below:
@@ -58,9 +58,9 @@ tags:
       text: "Mum, WhatsApp.*"
 - scrollUntilVisible:
     element:
-      text: "\\+15550100006, WhatsApp.*"
+      text: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
     direction: DOWN
 - assertVisible:
-    text: "\\+15550100006, WhatsApp.*"
+    text: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
     below:
       text: "Badminton Club, WhatsApp.*"

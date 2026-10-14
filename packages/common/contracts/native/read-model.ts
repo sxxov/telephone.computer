@@ -59,7 +59,10 @@ export const ChatSummary = type({
   network: SourceNetwork,
   accountId: OpaqueId,
   conversationId: OpaqueId,
+  /** The whole title; for a direct chat, the other person's label (C122). */
   title: type("string").or("null"),
+  /** The title's secondary part, "~push name", which the app shows lighter. */
+  titleNote: type("string").or("null"),
   avatar: type("string").or("null"),
   unreadCount: type("number.integer")
     .atLeast(0)
@@ -68,10 +71,18 @@ export const ChatSummary = type({
 });
 export type ChatSummary = typeof ChatSummary.infer;
 
-/** A source user as the device knows them; `phone` is international, with +. */
+/**
+ * A source user as the device knows them, with WhatsApp's names kept apart
+ * (C122): `name` is the name the user saved for the contact (elsewhere, the
+ * network's name for them); `businessName` and `pushName`, the name the
+ * person set, come from WhatsApp; `phone` is their number written readably,
+ * null when the source hides it.
+ */
 export const Profile = type({
   userId: OpaqueId,
-  displayName: type("string").or("null"),
+  name: type("string").or("null"),
+  businessName: type("string").or("null"),
+  pushName: type("string").or("null"),
   phone: type("string").or("null"),
   avatar: type("string").or("null"),
 });

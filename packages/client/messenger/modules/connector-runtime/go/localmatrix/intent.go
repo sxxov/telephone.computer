@@ -219,9 +219,10 @@ func (intent *Intent) SetAvatarURL(ctx context.Context, avatarURL id.ContentURIS
 }
 
 // SetExtraProfileMeta has nothing to publish: the bridge's ghost row already
-// holds the contact info (see GetCapabilities).
+// holds the contact info (see GetCapabilities). New contact info, such as a
+// number learned for a hidden person, can retitle their direct chats.
 func (intent *Intent) SetExtraProfileMeta(ctx context.Context, data any) error {
-	return nil
+	return intent.connector.notifyDirectChatsWith(ctx, intent.mxid)
 }
 
 func (intent *Intent) SetProfile(ctx context.Context, data any) error {

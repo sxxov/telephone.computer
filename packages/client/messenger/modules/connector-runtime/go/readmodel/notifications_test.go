@@ -18,9 +18,10 @@ func notificationTexts(page Notifications) string {
 
 func TestReadNotificationsShowsUnreadIncomingMessagesAfterThePreviousPass(t *testing.T) {
 	fixture := openReadModelFixture(t)
-	fixture.exec(t, `INSERT INTO portal(bridge_id,id,receiver,name,avatar_mxc,room_type) VALUES (?,?,?,?,?,?),(?,?,?,?,?,?)`,
-		localmatrix.WhatsAppBridgeID, "falcon", "owner", "Project Falcon", "", "",
-		localmatrix.WhatsAppBridgeID, "aisha", "owner", "Aisha Rahman", "", "dm")
+	// A direct chat has no name of its own: it is titled by the other person.
+	fixture.exec(t, `INSERT INTO portal(bridge_id,id,receiver,name,avatar_mxc,room_type,other_user_id) VALUES (?,?,?,?,?,?,?),(?,?,?,?,?,?,?)`,
+		localmatrix.WhatsAppBridgeID, "falcon", "owner", "Project Falcon", "", "", nil,
+		localmatrix.WhatsAppBridgeID, "aisha", "owner", "", "", "dm", "aisha")
 	fixture.exec(t, `INSERT INTO ghost(bridge_id,id,name,avatar_mxc) VALUES (?,?,?,?),(?,?,?,?)`,
 		localmatrix.WhatsAppBridgeID, "ben", "Ben Tan", "", localmatrix.WhatsAppBridgeID, "aisha", "Aisha Rahman", "")
 	seen := fixture.save(t, whatsAppMessage("falcon", "old", "ben", "seen by an earlier pass", 0))
@@ -67,7 +68,8 @@ func TestReadNotificationsShowsUnreadIncomingMessagesAfterThePreviousPass(t *tes
 		deck.ChatTitle == nil || *deck.ChatTitle != "Project Falcon" || deck.SenderName == nil || *deck.SenderName != "Ben Tan" {
 		t.Fatalf("group message: %+v", deck)
 	}
-	if picture.Group || !picture.Media || picture.SenderName == nil || *picture.SenderName != "Aisha Rahman" {
+	if picture.Group || !picture.Media || picture.SenderName == nil || *picture.SenderName != "Aisha Rahman" ||
+		picture.ChatTitle == nil || *picture.ChatTitle != "Aisha Rahman" {
 		t.Fatalf("direct media message: %+v", picture)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,11 +121,12 @@ func TestNativeCallRoundTripsEveryReadMethod(t *testing.T) {
 	}
 
 	profiles := callNative[getProfilesResponse](t, runtime, "getProfiles", nativeRequest(t, runtime, map[string]any{"refs": []string{"nobody", "peer", "caller"}}))
-	if len(profiles.Profiles) != 2 || profiles.Profiles[0].UserID != "peer" || profiles.Profiles[0].DisplayName == nil ||
-		*profiles.Profiles[0].DisplayName != "Peer" || profiles.Profiles[0].Phone != nil || profiles.Profiles[0].Avatar != nil {
+	if len(profiles.Profiles) != 2 || profiles.Profiles[0].UserID != "peer" || profiles.Profiles[0].Name == nil ||
+		*profiles.Profiles[0].Name != "Peer" || profiles.Profiles[0].Phone != nil || profiles.Profiles[0].Avatar != nil ||
+		profiles.Profiles[0].PushName != nil || profiles.Profiles[0].BusinessName != nil {
 		t.Fatalf("profiles: %+v", profiles)
 	}
-	if caller := profiles.Profiles[1]; caller.UserID != "caller" || caller.DisplayName != nil || caller.Phone == nil || *caller.Phone != "+15550100002" {
+	if caller := profiles.Profiles[1]; caller.UserID != "caller" || caller.Name != nil || caller.Phone == nil || *caller.Phone != "+1 555-010-0002" {
 		t.Fatalf("a number-only profile: %+v", caller)
 	}
 }
@@ -238,27 +240,52 @@ func TestReadersDoNotBlockWhileASendOrUploadHoldsTheRuntimeMutex(t *testing.T) {
 	}
 }
 
-// The worker hears a sender's name, else their number, else nothing; never a
-// placeholder.
-func TestSyncNamesSendersByNameThenPhone(t *testing.T) {
+// whatsAppContact writes one whatsmeow contact field for the linked device,
+// as whatsmeow's store does.
+func whatsAppContact(t *testing.T, runtime *Runtime, jid, column, value string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := runtime.db.ExecContext(ctx, `INSERT OR IGNORE INTO whatsmeow_device(jid, lid, registration_id, noise_key, identity_key,
+		signed_pre_key, signed_pre_key_id, signed_pre_key_sig, adv_key, adv_details, adv_account_sig, adv_account_sig_key,
+		adv_device_sig, platform, business_name, push_name)
+		VALUES ('15550100001:1@s.whatsapp.net', '', 1, zeroblob(32), zeroblob(32), zeroblob(32), 1, zeroblob(64), zeroblob(32),
+			zeroblob(1), zeroblob(64), zeroblob(32), zeroblob(64), '', '', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.db.ExecContext(ctx, `INSERT INTO whatsmeow_contacts(our_jid, their_jid, `+column+`)
+		VALUES ('15550100001:1@s.whatsapp.net', ?, ?) ON CONFLICT (our_jid, their_jid) DO UPDATE SET `+column+` = excluded.`+column,
+		jid, value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The worker hears a sender's primary name (C122): saved, else push name,
+// else number; never a placeholder or "~". Unnamed senders are left out.
+func TestSyncNamesSendersBySavedThenPushNameThenNumber(t *testing.T) {
 	runtime := openReadModelRuntime(t, "whatsapp")
 	ctx := context.Background()
 	for _, ghost := range []database.Ghost{
-		{ID: "lid-1", Name: "Aisha Rahman", Identifiers: []string{"tel:+15550100001"}},
-		{ID: "15550100002", Identifiers: []string{"tel:+15550100002"}},
-		{ID: "lid-3", Name: "  ", Identifiers: []string{}},
+		{ID: "lid-1", Name: "Aisha Rahman"}, {ID: "15550100002", Name: "Ben"},
+		{ID: "15550100003", Name: "+15550100003"}, {ID: "lid-3", Name: "Mei"}, {ID: "lid-4", Name: "template only"},
 	} {
-		ghost.BridgeID, ghost.Metadata = runtime.bridge.ID, runtime.bridge.Network.GetDBMetaTypes().Ghost()
+		ghost.BridgeID, ghost.Metadata, ghost.Identifiers = runtime.bridge.ID, runtime.bridge.Network.GetDBMetaTypes().Ghost(), []string{}
 		if err := runtime.bridge.DB.Ghost.Insert(ctx, &ghost); err != nil {
 			t.Fatal(err)
 		}
 	}
-	names, err := runtime.syncProfiles(ctx, []string{"lid-1", "15550100002", "lid-3", "lid-4"})
+	if _, err := runtime.db.ExecContext(ctx, `INSERT INTO whatsmeow_lid_map(lid, pn) VALUES ('1', '60123456789')`); err != nil {
+		t.Fatal(err)
+	}
+	whatsAppContact(t, runtime, "60123456789@s.whatsapp.net", "full_name", "Aisha Rahman")
+	whatsAppContact(t, runtime, "1@lid", "push_name", "Aisha")
+	whatsAppContact(t, runtime, "15550100002@s.whatsapp.net", "push_name", "Ben")
+	whatsAppContact(t, runtime, "3@lid", "push_name", "Mei")
+	names, err := runtime.syncProfiles(ctx, []string{"lid-1", "15550100002", "15550100003", "lid-3", "lid-4", "lid-5"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"lid-1": "Aisha Rahman", "15550100002": "+15550100002"}
-	if len(names) != len(want) || names["lid-1"] != want["lid-1"] || names["15550100002"] != want["15550100002"] {
+	want := map[string]string{"lid-1": "Aisha Rahman", "15550100002": "Ben", "15550100003": "+1 555-010-0003", "lid-3": "Mei"}
+	if !maps.Equal(names, want) {
 		t.Fatalf("sync names = %v, want %v", names, want)
 	}
 }

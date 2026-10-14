@@ -47,6 +47,7 @@ type chatSummary struct {
 	LastEvent      *timelineEvent `json:"lastEvent"`
 	Network        string         `json:"network"`
 	Title          *string        `json:"title"`
+	TitleNote      *string        `json:"titleNote"`
 	UnreadCount    int64          `json:"unreadCount"`
 }
 
@@ -628,10 +629,12 @@ func validateMetaLoginStepChange(value metaLoginStepChange) bool {
 }
 
 type profile struct {
-	Avatar      *string `json:"avatar"`
-	DisplayName *string `json:"displayName"`
-	Phone       *string `json:"phone"`
-	UserID      string  `json:"userId"`
+	Avatar       *string `json:"avatar"`
+	BusinessName *string `json:"businessName"`
+	Name         *string `json:"name"`
+	Phone        *string `json:"phone"`
+	PushName     *string `json:"pushName"`
+	UserID       string  `json:"userId"`
 }
 
 func validateProfile(value profile) bool {

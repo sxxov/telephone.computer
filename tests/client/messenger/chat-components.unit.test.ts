@@ -90,6 +90,11 @@ const rows = mergeChats([
     chats: [
       { ...chat("whatsapp", 1, 90), unreadCount: 3 },
       { ...chat("whatsapp", 2, 50), title: null, lastEvent: null },
+      {
+        ...chat("whatsapp", 3, 40),
+        title: "+1 555-010-0006 ~Ben",
+        titleNote: "~Ben",
+      },
     ],
     more: true,
   },
@@ -135,6 +140,17 @@ test("the chat list shows each row and opens the one pressed", () => {
   const second = render(renderItem({ item: rows[1], index: 1 }));
   expect(text(second)).toContain("chat-2");
   expect(text(second)).toContain("No messages yet");
+  // A direct chat with an unsaved person: the number, then "~" and the name
+  // they set, lighter (C122).
+  const third = render(renderItem({ item: rows[2], index: 2 }));
+  expect(text(third)).toContain("+1 555-010-0006 ~Ben");
+  const note = nodes(third, "Text").find(
+    (node: r<Node>) => text(node) === " ~Ben",
+  );
+  expect(note?.props.style).toEqual({ color: "#5b6b75", fontWeight: "400" });
+  expect(nodes(third, "Pressable")[0]?.props.accessibilityLabel).toBe(
+    "+1 555-010-0006 ~Ben, WhatsApp",
+  );
 });
 
 test("the chat list reads the next page at its end, once, and only while more remain", () => {
@@ -211,46 +227,57 @@ test("the timeline opens at the newest message and reads older pages from the to
   expect(row(3)).toContain("Reply to an earlier message");
 });
 
-test("the timeline names each sender from their profile, else by number or a short id", () => {
+test("the timeline names each sender the way WhatsApp does", () => {
   const events = [
     message(1, { senderId: "lid-201000000001" }),
     message(2, { senderId: "60123456789" }),
     message(3, { senderId: "lid-201000000009" }),
     message(4, { senderId: "account" }),
+    message(5, { senderId: "lid-201000000002" }),
+    message(6, { senderId: "lid-201000000003" }),
   ];
+  const person = (userId: string, fields: r<Record<string, string>>) => ({
+    userId,
+    name: null,
+    businessName: null,
+    pushName: null,
+    phone: null,
+    avatar: null,
+    ...fields,
+  });
   const senders = new Map([
     [
       "lid-201000000001",
-      {
-        userId: "lid-201000000001",
-        displayName: "Aisha Rahman",
-        phone: null,
-        avatar: null,
-      },
+      person("lid-201000000001", { name: "Aisha Rahman", pushName: "Aisha" }),
     ],
+    ["60123456789", person("60123456789", { phone: "+60 12-345 6789" })],
     [
-      "60123456789",
-      {
-        userId: "60123456789",
-        displayName: null,
-        phone: "+60123456789",
-        avatar: null,
-      },
+      "lid-201000000002",
+      person("lid-201000000002", { pushName: "Ben", phone: "+1 555-010-0006" }),
     ],
+    ["lid-201000000003", person("lid-201000000003", { pushName: "Mei" })],
   ]);
   const { element } = timeline(events, { senders });
   // Names arrive after the rows; a new map draws them again.
   expect(element.props.extraData).toBe(senders);
   const renderItem = element.props.renderItem as (info: unknown) => unknown;
-  const row = (index: number) =>
-    text(render(renderItem({ item: events[index], index })));
+  const rendered = (index: number) =>
+    render(renderItem({ item: events[index], index }));
+  const row = (index: number) => text(rendered(index));
   expect(row(0)).toContain("Aisha Rahman");
+  expect(row(0)).not.toContain("~Aisha");
   expect(row(0)).not.toContain("lid-201000000001");
-  expect(row(1)).toContain("+60123456789");
+  expect(row(1)).toContain("+60 12-345 6789");
   expect(row(2)).toContain("lid-…0009");
   expect(row(2)).not.toContain("lid-201000000009");
   // The user's own messages carry no sender line.
   expect(row(3)).not.toContain("account");
+  expect(row(4)).toContain("+1 555-010-0006 ~Ben");
+  const note = nodes(rendered(4), "Text").find(
+    (node: r<Node>) => text(node) === " ~Ben",
+  );
+  expect(note?.props.style).toEqual({ color: "#5b6b75", fontWeight: "400" });
+  expect(row(5)).toContain("~Mei");
 });
 
 test("the timeline reports the newest and oldest rows on screen", () => {

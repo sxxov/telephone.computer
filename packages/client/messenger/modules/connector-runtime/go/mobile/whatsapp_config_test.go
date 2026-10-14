@@ -48,9 +48,10 @@ func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
 	}
 }
 
-// A ghost's name is the source's own name for the person, or empty: never
-// their number, a placeholder or a network suffix.
-func TestWhatsAppDisplayNameIsTheSourceNameOrEmpty(t *testing.T) {
+// A ghost's one name is readable, since bridgev2 writes it into mentions:
+// the saved name, else the business name, else the push name, else the
+// number; never a placeholder or a network suffix (C122).
+func TestWhatsAppDisplayNameIsSavedBusinessPushThenNumber(t *testing.T) {
 	config := openWhatsAppSourceRuntime(t).whatsAppSource.Config
 	phoneUser := types.NewJID("15550100002", types.DefaultUserServer)
 	lidUser := types.NewJID("201000000001", types.HiddenUserServer)
@@ -60,12 +61,13 @@ func TestWhatsAppDisplayNameIsTheSourceNameOrEmpty(t *testing.T) {
 		contact types.ContactInfo
 		want    string
 	}{
-		"business name":  {phoneUser, "+15550100002", types.ContactInfo{BusinessName: "Lychee Studio", PushName: "Aisha", FullName: "Aisha Rahman"}, "Lychee Studio"},
-		"push name only": {lidUser, "", types.ContactInfo{PushName: "Aisha", RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, "Aisha"},
-		"contact name":   {phoneUser, "+15550100002", types.ContactInfo{FullName: "Aisha Rahman", FirstName: "Aisha"}, "Aisha Rahman"},
-		"first name":     {phoneUser, "+15550100002", types.ContactInfo{FirstName: "Aisha"}, "Aisha"},
-		"no name":        {phoneUser, "+15550100002", types.ContactInfo{RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, ""},
-		"nothing known":  {lidUser, "", types.ContactInfo{}, ""},
+		"saved name":      {phoneUser, "+15550100002", types.ContactInfo{BusinessName: "Lychee Studio", PushName: "Aisha", FullName: "Aisha Rahman"}, "Aisha Rahman"},
+		"first name":      {phoneUser, "+15550100002", types.ContactInfo{FirstName: "Aisha", PushName: "Ash"}, "Aisha"},
+		"business name":   {phoneUser, "+15550100002", types.ContactInfo{BusinessName: "Lychee Studio", PushName: "Aisha"}, "Lychee Studio"},
+		"push name":       {lidUser, "", types.ContactInfo{PushName: "Aisha", RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, "Aisha"},
+		"number":          {phoneUser, "+15550100002", types.ContactInfo{RedactedPhone: "+1∙∙∙∙∙∙∙∙02"}, "+15550100002"},
+		"number from JID": {phoneUser, "", types.ContactInfo{}, "+15550100002"},
+		"nothing known":   {lidUser, "", types.ContactInfo{}, ""},
 	} {
 		if got := config.FormatDisplayname(test.jid, test.phone, test.contact); got != test.want {
 			t.Errorf("%s: display name = %q, want %q", name, got, test.want)

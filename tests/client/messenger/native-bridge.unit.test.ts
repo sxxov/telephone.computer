@@ -61,6 +61,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
           accountId: "account",
           conversationId: "chat@s.whatsapp.net",
           title: "Family",
+          titleNote: null,
           avatar: null,
           unreadCount: 3,
           lastEvent: event,
@@ -79,8 +80,10 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       profiles: [
         {
           userId: "peer",
-          displayName: "Peer",
-          phone: "+15550100002",
+          name: null,
+          businessName: null,
+          pushName: "Peer",
+          phone: "+1 555-010-0002",
           avatar: null,
         },
       ],

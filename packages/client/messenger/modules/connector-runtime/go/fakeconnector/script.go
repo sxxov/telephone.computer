@@ -12,21 +12,24 @@ import (
 )
 
 // The chats every pairing gets, in WhatsApp's id shapes: groups are @g.us
-// and named by the source; direct chats are LID or phone-number
-// conversations with no name of their own, so the app titles them by the
-// other person, as on real WhatsApp. People are lid- user ids, except one
-// known only by their number. Message times count back from the pairing
-// time, so the chat list order is fixed: Project Falcon, Aisha Rahman, Mum,
-// Badminton Club, +15550100006. The questions end in "?" or "？" so a test
-// model can flag them replyable.
+// and named by the source; direct chats are LID conversations with no name
+// of their own, so the app titles them by the other person, as on real
+// WhatsApp. People are lid- user ids, named as WhatsApp knows them (C122):
+// saved contacts, Ben who is not saved but set a name and whose number is
+// known, and Mei whose number is hidden. Message times count back from the
+// pairing time, so the chat list order is fixed: Project Falcon, Aisha
+// Rahman, Mum, Badminton Club, then Ben. The questions end in "?" or "？" so
+// a test model can flag them replyable.
 
 // me marks a message the paired user sent.
 const me = ""
 
+// person is a WhatsApp user as whatsmeow knows them: the name the paired
+// user saved, the name they set (push name), and their number when known.
 type person struct {
-	id   networkid.UserID
-	name string
-	// phone is the number WhatsApp gives as a tel: identifier, when known.
+	id    networkid.UserID
+	saved string
+	push  string
 	phone string
 }
 
@@ -49,15 +52,24 @@ type chat struct {
 }
 
 var (
-	aisha  = person{"lid-201000000001", "Aisha Rahman", ""}
-	ben    = person{"lid-201000000002", "Ben Tan", ""}
-	meiLin = person{"lid-201000000003", "Mei Ling", ""}
-	mum    = person{"lid-201000000004", "Mum", ""}
-	daniel = person{"lid-201000000005", "Daniel Wong", ""}
-	// courier has no name: WhatsApp knows only their number.
-	courier = person{"15550100006", "", "+15550100006"}
-	self    = person{me, "", ""}
+	aisha  = person{"lid-201000000001", "Aisha Rahman", "Aisha", "+60123456781"}
+	ben    = person{"lid-201000000002", "", "Ben", "+15550100006"}
+	meiLin = person{"lid-201000000003", "", "Mei", ""}
+	mum    = person{"lid-201000000004", "Mum", "Siti", "+60123456784"}
+	daniel = person{"lid-201000000005", "Daniel Wong", "Dan", "+60123456785"}
+	self   = person{me, "", "", ""}
 )
+
+// name is the person's one name, as the runtime's WhatsApp name template
+// gives it to the bridge: saved, else push name, else number.
+func (who person) name() string {
+	for _, name := range []string{who.saved, who.push, who.phone} {
+		if name != "" {
+			return name
+		}
+	}
+	return ""
+}
 
 var script = []chat{
 	{
@@ -99,9 +111,9 @@ var script = []chat{
 		},
 	},
 	{
-		id: "15550100006@s.whatsapp.net", direct: true, people: []person{courier},
+		id: "201000000002@lid", direct: true, people: []person{ben},
 		lines: []line{
-			{courier, 4400, "Your parcel is at the front desk", 0},
+			{ben, 4400, "I left your racket at the front desk", 0},
 			{self, 4390, "Thanks, I will collect it this evening", 0},
 		},
 	},

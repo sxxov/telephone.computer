@@ -2,13 +2,14 @@ import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { messageText, timeLabel } from "../../chats/format";
+import { labelMain, type PersonLabel } from "../senders";
 
 export type MessageRowProps = {
   event: TimelineEvent;
   /** The loaded message this one replies to; undefined when not loaded. */
   quote: TimelineEvent | undefined;
-  /** Who sent it, as the timeline names them. */
-  sender: string;
+  /** Who sent it, as the timeline names them (C122). */
+  sender: PersonLabel;
   mine: boolean;
   now: number;
   actions: ReactNode;
@@ -28,7 +29,10 @@ export function MessageRow(props: r<MessageRowProps>) {
       <View style={[styles.bubble, props.mine && styles.bubbleMine]}>
         {!props.mine && (
           <Text numberOfLines={1} style={styles.sender}>
-            {props.sender}
+            {labelMain(props.sender)}
+            {props.sender.note !== null && (
+              <Text style={styles.note}> {props.sender.note}</Text>
+            )}
           </Text>
         )}
         {event.replyTo !== null && (
@@ -61,6 +65,7 @@ const styles = StyleSheet.create({
   },
   bubbleMine: { backgroundColor: "#dcebf7" },
   sender: { color: "#35454f", fontSize: 13, fontWeight: "600" },
+  note: { color: "#5b6b75", fontWeight: "400" },
   quote: {
     marginBottom: 4,
     paddingLeft: 8,

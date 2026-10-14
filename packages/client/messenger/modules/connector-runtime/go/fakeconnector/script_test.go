@@ -43,7 +43,7 @@ func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testin
 				t.Fatalf("%s message %d is not newer than the one before it", item.id, index+1)
 			}
 			if entry.from.id != me {
-				if who, ok := scriptPerson(entry.from.id); !ok || (who.name == "" && who.phone == "") {
+				if who, ok := scriptPerson(entry.from.id); !ok || who.name() == "" {
 					t.Fatalf("%s message %d has an unknown sender", item.id, index+1)
 				}
 			}

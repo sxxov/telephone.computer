@@ -33,10 +33,11 @@ const directChatsWith = `SELECT c.chat_key FROM portal AS p
 	WHERE p.bridge_id = ? AND p.room_type = 'dm' AND p.other_user_id = ?`
 
 // notifyDirectChatsWith hints each direct chat with the source user whose
-// local profile name just changed. The read model titles a direct chat
-// without its own name by that profile (readmodel.portalProfile), so a rename
-// reaches the chat list without a restart. The profile write commits before
-// the hint, so a read the hint prompts sees the new name.
+// name or contact info the bridge just published. The read model titles a
+// direct chat without its own name by that person (readmodel.chatName), so
+// a rename reaches the chat list without a restart. What the title reads
+// commits first: the local profile here, and whatsmeow's contact store
+// before WhatsApp's rename events reach the bridge.
 func (connector *Connector) notifyDirectChatsWith(ctx context.Context, user id.UserID) error {
 	ghost, ok := connector.ParseGhostMXID(user)
 	if !ok {

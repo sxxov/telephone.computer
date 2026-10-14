@@ -32,6 +32,14 @@ const bridgeTablesForTest = `
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',
 		PRIMARY KEY (bridge_id, id));`
 
+// whatsmeowTablesForTest are the columns of whatsmeow's store (pinned
+// v0.0.0-20260916100317) that the read model reads.
+const whatsmeowTablesForTest = `
+	CREATE TABLE whatsmeow_device (jid TEXT PRIMARY KEY);
+	CREATE TABLE whatsmeow_contacts (our_jid TEXT, their_jid TEXT, first_name TEXT, full_name TEXT,
+		push_name TEXT, business_name TEXT, redacted_phone TEXT, PRIMARY KEY (our_jid, their_jid));
+	CREATE TABLE whatsmeow_lid_map (lid TEXT PRIMARY KEY, pn TEXT UNIQUE NOT NULL);`
+
 func openReadModelFixture(t testing.TB) readModelFixture {
 	t.Helper()
 	ctx := context.Background()

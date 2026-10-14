@@ -117,8 +117,8 @@ func TestFakeConnectorPairsAndServesTheScriptedChats(t *testing.T) {
 	accountID := pairFake(t, runtime, fake)
 	chats := listFakeChats(t, runtime)
 	// Direct chats have no name of their own, as on WhatsApp: the read model
-	// titles them by the other person's name, else their number.
-	want := []string{"Project Falcon", "Aisha Rahman", "Mum", "Badminton Club", "+15550100006"}
+	// titles them by the other person, named the way WhatsApp names them.
+	want := []string{"Project Falcon", "Aisha Rahman", "Mum", "Badminton Club", "+1 555-010-0006 ~Ben"}
 	if len(chats) != len(want) {
 		t.Fatalf("chats = %d, want %d", len(chats), len(want))
 	}
@@ -127,19 +127,26 @@ func TestFakeConnectorPairsAndServesTheScriptedChats(t *testing.T) {
 			t.Fatalf("chat %d = %+v, want %q", index, chats[index], title)
 		}
 	}
-	for _, chat := range chats[1:3] {
+	if note := chats[4].TitleNote; note == nil || *note != "~Ben" {
+		t.Fatalf("Ben's chat title note = %v", note)
+	}
+	for _, chat := range append(chats[1:3:3], chats[4]) {
 		portal, err := runtime.bridge.GetExistingPortalByKey(context.Background(),
 			networkid.PortalKey{ID: networkid.PortalID(chat.ConversationID), Receiver: networkid.UserLoginID(accountID)})
 		if err != nil || portal == nil || portal.Name != "" || portal.NameIsCustom || portal.OtherUserID == "" {
 			t.Fatalf("direct chat %s portal = %+v, %v", chat.ConversationID, portal, err)
 		}
 	}
-	// The timeline labels the number-only person by the number WhatsApp gave.
+	// The timeline's senders, with WhatsApp's names kept apart (C122): a
+	// saved contact, a person known by number and push name, and one whose
+	// number is hidden.
 	request, _ := json.Marshal(getProfilesRequest{ConnectionID: runtime.connectionID, Generation: runtime.generation,
-		Network: "whatsapp", Refs: []string{"15550100006"}})
-	courier := callSend[getProfilesResponse](t, runtime, "getProfiles", string(request)).Profiles
-	if len(courier) != 1 || courier[0].DisplayName != nil || courier[0].Phone == nil || *courier[0].Phone != "+15550100006" {
-		t.Fatalf("number-only profile = %+v", courier)
+		Network: "whatsapp", Refs: []string{"lid-201000000001", "lid-201000000002", "lid-201000000003"}})
+	people := callSend[getProfilesResponse](t, runtime, "getProfiles", string(request)).Profiles
+	if len(people) != 3 || people[0].Name == nil || *people[0].Name != "Aisha Rahman" ||
+		people[1].Name != nil || people[1].PushName == nil || *people[1].PushName != "Ben" || people[1].Phone == nil ||
+		*people[1].Phone != "+1 555-010-0006" || people[2].PushName == nil || *people[2].PushName != "Mei" || people[2].Phone != nil {
+		t.Fatalf("profiles = %+v", people)
 	}
 	// Newest first: the Malay question, the Chinese one, the reply, its question.
 	events := readFakeTimeline(t, runtime, chats[0].ChatKey)

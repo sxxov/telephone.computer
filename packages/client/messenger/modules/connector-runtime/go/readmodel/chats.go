@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"telephone.computer/connector-runtime/localmatrix"
 )
 
 // ChatQuery reads one page of chats, newest activity first.
@@ -26,10 +24,12 @@ type Chat struct {
 	ChatKey        string
 	AccountID      string
 	ConversationID string
-	Title          *string
-	Avatar         *string
-	UnreadCount    int64
-	LastEvent      *Event
+	// Title is the whole title; TitleNote is its lighter part ("~push name").
+	Title       *string
+	TitleNote   *string
+	Avatar      *string
+	UnreadCount int64
+	LastEvent   *Event
 	// Cursor continues the list after this chat.
 	Cursor string
 }
@@ -82,6 +82,7 @@ type chatRow struct {
 	chat     Chat
 	identity chatIdentity
 	activity string
+	name     chatName
 }
 
 // ListChats pages every chat with a local event, ordered by the source time of
@@ -103,11 +104,20 @@ func ListChats(ctx context.Context, db *sql.DB, query ChatQuery) (Chats, error) 
 		if len(rows) > query.Limit {
 			rows, page.More = rows[:query.Limit], true
 		}
-		page.Chats = make([]Chat, 0, len(rows))
-		for _, row := range rows {
-			if err := describeChat(ctx, txn, query, &row); err != nil {
+		names := make([]chatName, 0, len(rows))
+		for index := range rows {
+			if err := describeChat(ctx, txn, query, &rows[index]); err != nil {
 				return err
 			}
+			names = append(names, rows[index].name)
+		}
+		labels, err := peerLabels(ctx, txn, query.Network, names)
+		if err != nil {
+			return err
+		}
+		page.Chats = make([]Chat, 0, len(rows))
+		for _, row := range rows {
+			row.chat.Title, row.chat.TitleNote = row.name.titled(labels)
 			page.Chats = append(page.Chats, row.chat)
 		}
 		return nil
@@ -141,43 +151,15 @@ func orderChats(ctx context.Context, txn *sql.Tx, query ChatQuery, activity, aft
 	return chats, nil
 }
 
-// portalProfile reads a chat's title and avatar; nil when unknown. A direct
-// chat without a name of its own is titled by the other person, by the rule
-// of the app's sender labels (personLabel). This is the condition under which
-// bridgev2's PrivateChatPortalMeta would copy the person's name into the
-// portal, applied at read time instead: that copy is not saved when the
-// person is renamed, and an unnamed person would leave the title empty.
-func portalProfile(ctx context.Context, txn *sql.Tx, network, portalID, receiverID string) (*string, *string, error) {
-	var title, avatar, otherUser string
-	var direct bool
-	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc, COALESCE(other_user_id, ''),
-			room_type = 'dm' AND NOT name_is_custom AND COALESCE(other_user_id, '') != ''
-		FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
-		localmatrix.BridgeID(network), portalID, receiverID).Scan(&title, &avatar, &otherUser, &direct)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("read chat title: %w", err)
-	}
-	if direct {
-		profiles, err := readProfiles(ctx, txn, network, []string{otherUser})
-		if err != nil {
-			return nil, nil, err
-		}
-		title = personLabel(otherUser, profiles[otherUser])
-	}
-	return nullable(title), nullable(avatar), nil
-}
-
-// describeChat fills one page row: its bridge title and avatar, its newest
-// message and its bounded unread count.
+// describeChat fills one page row: its name and avatar, its newest message
+// and its bounded unread count. ListChats titles direct chats after.
 func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRow) error {
 	var err error
-	row.chat.Title, row.chat.Avatar, err = portalProfile(ctx, txn, query.Network, row.identity.portalID, row.identity.receiverID)
+	row.name, err = readChatName(ctx, txn, query.Network, row.identity.portalID, row.identity.receiverID)
 	if err != nil {
 		return err
 	}
+	row.chat.Avatar = row.name.avatar
 	if row.activity != "" {
 		sequence, err := strconv.ParseInt(row.activity[strings.IndexByte(row.activity, '/')+1:], 10, 64)
 		if err != nil {

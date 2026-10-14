@@ -204,9 +204,15 @@ func (search *searcher) resolve(hit int64) (SearchMatch, bool, error) {
 	found.ConversationID, found.Event, found.Cursor = portalID, event, hit
 	title, cached := search.titles[found.ChatKey]
 	if !cached {
-		if title, _, err = portalProfile(search.ctx, search.txn, search.query.Network, portalID, receiverID); err != nil {
+		name, err := readChatName(search.ctx, search.txn, search.query.Network, portalID, receiverID)
+		if err != nil {
 			return SearchMatch{}, false, err
 		}
+		labels, err := peerLabels(search.ctx, search.txn, search.query.Network, []chatName{name})
+		if err != nil {
+			return SearchMatch{}, false, err
+		}
+		title, _ = name.titled(labels)
 		search.titles[found.ChatKey] = title
 	}
 	found.Title = title

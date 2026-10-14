@@ -144,10 +144,11 @@ func (runtime *Runtime) syncContext(_ context.Context, accountID string, query [
 	return []byte(result), err
 }
 
-// syncProfiles names a window's senders, a native page of refs at a time: by
-// the name the source gave, else by their phone number. A sender with neither
-// is left out, and the worker treats them as unnamed. Names come from the
-// source's profiles only, never from messages.
+// syncProfiles names a window's senders, a native page of refs at a time,
+// by their primary name (C122): the name the user saved, else the name the
+// person set, else their number; never a placeholder or "~". A sender with
+// none is left out, and the worker treats them as unnamed. Names come from
+// the source's profiles only, never from messages.
 func (runtime *Runtime) syncProfiles(ctx context.Context, senders []string) (map[string]string, error) {
 	names := map[string]string{}
 	for start := 0; start < len(senders); start += nativeProfileRefsMax {
@@ -157,22 +158,12 @@ func (runtime *Runtime) syncProfiles(ctx context.Context, senders []string) (map
 			return nil, err
 		}
 		for _, profile := range profiles {
-			if name := profileName(profile); name != "" {
+			if name := profile.PrimaryName(); name != "" {
 				names[profile.UserID] = name
 			}
 		}
 	}
 	return names, nil
-}
-
-func profileName(profile readmodel.Profile) string {
-	if profile.DisplayName != nil && strings.TrimSpace(*profile.DisplayName) != "" {
-		return strings.TrimSpace(*profile.DisplayName)
-	}
-	if profile.Phone != nil {
-		return *profile.Phone
-	}
-	return ""
 }
 
 func syncStatusResponse(status devicesync.Status) syncStatus {

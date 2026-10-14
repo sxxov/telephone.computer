@@ -170,10 +170,10 @@ func TestGetProfilesReturnsKnownRefsInRequestOrder(t *testing.T) {
 	if err != nil || len(profiles) != 2 {
 		t.Fatalf("profiles: %+v, %v", profiles, err)
 	}
-	if profiles[0].UserID != "bob" || profiles[0].DisplayName != nil || profiles[0].Avatar != nil {
+	if profiles[0].UserID != "bob" || profiles[0].Name != nil || profiles[0].Avatar != nil {
 		t.Fatalf("blank profile fields are not null: %+v", profiles[0])
 	}
-	if profiles[1].UserID != "alice" || profiles[1].DisplayName == nil || *profiles[1].DisplayName != "Alice" || profiles[1].Avatar == nil {
+	if profiles[1].UserID != "alice" || profiles[1].Name == nil || *profiles[1].Name != "Alice" || profiles[1].Avatar == nil {
 		t.Fatalf("profile: %+v", profiles[1])
 	}
 	if profiles[0].Phone != nil || profiles[1].Phone != nil {
@@ -191,7 +191,7 @@ func TestGetProfilesReadsThePhoneFromTheFirstTelIdentifier(t *testing.T) {
 	if err != nil || len(profiles) != 3 {
 		t.Fatalf("profiles: %+v, %v", profiles, err)
 	}
-	if number := profiles[0]; number.DisplayName != nil || number.Phone == nil || *number.Phone != "+60123456789" {
+	if number := profiles[0]; number.Name != nil || number.Phone == nil || *number.Phone != "+60 12-345 6789" {
 		t.Fatalf("a number-only profile: %+v", number)
 	}
 	if profiles[1].Phone != nil || profiles[2].Phone != nil {

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { labelMain } from "../../conversation/senders";
 import { networkLabel, previewText, timeLabel, unreadLabel } from "../format";
 import type { ChatListRow } from "../merge";
 
@@ -28,7 +29,12 @@ export function ChatRow(props: r<ChatRowProps>) {
       >
         <View style={styles.line}>
           <Text numberOfLines={1} style={styles.title}>
-            {title}
+            {summary.titleNote === null || summary.title === null
+              ? title
+              : labelMain({ text: summary.title, note: summary.titleNote })}
+            {summary.titleNote !== null && (
+              <Text style={styles.note}> {summary.titleNote}</Text>
+            )}
           </Text>
           <Text style={styles.detail}>
             {summary.lastEvent === null
@@ -64,6 +70,7 @@ const styles = StyleSheet.create({
   main: { minHeight: 44, gap: 2 },
   line: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { flex: 1, fontSize: 17, fontWeight: "600", color: "#101820" },
+  note: { color: "#5b6b75", fontWeight: "400" },
   detail: { color: "#35454f", fontSize: 14 },
   preview: { flex: 1, color: "#101820", fontSize: 15 },
   badge: {

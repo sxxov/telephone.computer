@@ -7,6 +7,8 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
+const ourJID = "15550100001:1@s.whatsapp.net"
+
 // whatsAppPortal inserts a portal as bridgev2 stores a WhatsApp chat: a
 // direct chat has no name of its own and names the other person; a group
 // has the name the source gave it.
@@ -27,83 +29,112 @@ func (fixture readModelFixture) whatsAppGhost(t *testing.T, id, name, identifier
 	t.Helper()
 	fixture.exec(t, `INSERT INTO ghost(bridge_id,id,name,avatar_mxc,identifiers) VALUES (?,?,?,'',?)`,
 		localmatrix.WhatsAppBridgeID, id, name, identifiers)
-	fixture.publishName(t, id, name)
-}
-
-func (fixture readModelFixture) publishName(t *testing.T, id, name string) {
-	t.Helper()
-	fixture.exec(t, `INSERT INTO local_profile(user_id, display_name) VALUES (?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name`,
+	fixture.exec(t, `INSERT INTO local_profile(user_id, display_name) VALUES (?, ?)`,
 		string(localmatrix.GhostMXID(networkid.UserID(id))), name)
 }
 
-func chatTitles(t *testing.T, fixture readModelFixture) map[string]string {
+// whatsAppStore adds whatsmeow's tables with one linked account.
+func (fixture readModelFixture) whatsAppStore(t *testing.T) {
 	t.Helper()
-	titles := map[string]string{}
+	fixture.exec(t, whatsmeowTablesForTest)
+	fixture.exec(t, `INSERT INTO whatsmeow_device(jid) VALUES (?)`, ourJID)
+}
+
+// contact writes one whatsmeow contact field as whatsmeow does: an upsert of
+// that column only.
+func (fixture readModelFixture) contact(t *testing.T, account, jid, column, value string) {
+	t.Helper()
+	fixture.exec(t, `INSERT INTO whatsmeow_contacts(our_jid, their_jid, `+column+`) VALUES (?, ?, ?)
+		ON CONFLICT (our_jid, their_jid) DO UPDATE SET `+column+` = excluded.`+column, account, jid, value)
+}
+
+func chatTitles(t *testing.T, fixture readModelFixture) (map[string]string, map[string]string) {
+	t.Helper()
+	titles, notes := map[string]string{}, map[string]string{}
 	for _, chat := range listAllChats(t, fixture, "whatsapp", 2) {
 		titles[chat.ConversationID] = "<none>"
 		if chat.Title != nil {
 			titles[chat.ConversationID] = *chat.Title
 		}
+		if chat.TitleNote != nil {
+			notes[chat.ConversationID] = *chat.TitleNote
+		}
 	}
-	return titles
+	return titles, notes
 }
 
-func TestListChatsTitlesADirectChatByTheOtherPersonNameThenPhoneThenShortID(t *testing.T) {
+func expectTitles(t *testing.T, fixture readModelFixture, want map[string]string, wantNotes map[string]string) {
+	t.Helper()
+	titles, notes := chatTitles(t, fixture)
+	for chat, title := range want {
+		if titles[chat] != title || notes[chat] != wantNotes[chat] {
+			t.Errorf("chat %s title = %q (note %q), want %q (note %q)", chat, titles[chat], notes[chat], title, wantNotes[chat])
+		}
+	}
+}
+
+// Direct chats are titled the way WhatsApp names people (C122).
+func TestListChatsTitlesDirectChatsTheWayWhatsAppNamesPeople(t *testing.T) {
 	fixture := openReadModelFixture(t)
-	fixture.whatsAppPortal(t, "120363000000000101@g.us", "Project Falcon", "")
-	fixture.whatsAppPortal(t, "201000000001@lid", "", "lid-201000000001")
-	fixture.whatsAppPortal(t, "15550100002@s.whatsapp.net", "", "15550100002")
-	fixture.whatsAppPortal(t, "201000000009@lid", "", "lid-201000000009")
-	fixture.whatsAppPortal(t, "201000000004@lid", "Mum", "lid-201000000004")
+	fixture.whatsAppStore(t)
+	chats := []struct{ id, name, peer string }{
+		{"120363000000000101@g.us", "Project Falcon", ""}, {"201000000001@lid", "", "lid-201000000001"},
+		{"15550100006@s.whatsapp.net", "", "15550100006"}, {"201000000003@lid", "", "lid-201000000003"},
+		{"201000000005@lid", "", "lid-201000000005"}, {"201000000009@lid", "", "lid-201000000009"},
+		{"201000000004@lid", "Mum", "lid-201000000004"},
+	}
+	for _, chat := range chats {
+		fixture.whatsAppPortal(t, chat.id, chat.name, chat.peer)
+	}
 	// A direct chat stored before the bridge recorded the other person.
 	fixture.exec(t, `INSERT INTO portal(bridge_id,id,receiver,name,avatar_mxc,room_type) VALUES (?,?,'owner','','','dm')`,
 		localmatrix.WhatsAppBridgeID, "201000000007@lid")
-	fixture.whatsAppGhost(t, "lid-201000000001", "Aisha", `["tel:+15550100001"]`)
-	fixture.whatsAppGhost(t, "15550100002", "", `["tel:+15550100002"]`)
-	fixture.whatsAppGhost(t, "lid-201000000009", "", `null`)
-	fixture.whatsAppGhost(t, "lid-201000000004", "Siti Aminah", `null`)
-	// A group member named like a chat must not rename the group.
-	fixture.whatsAppGhost(t, "lid-201000000002", "Project Falcon (Ben)", `null`)
-	for index, chat := range []string{"120363000000000101@g.us", "201000000001@lid", "15550100002@s.whatsapp.net",
-		"201000000009@lid", "201000000004@lid", "201000000007@lid"} {
-		fixture.save(t, whatsAppMessage(chat, "m"+chat, "lid-201000000002", "hello", index))
+	// Ghost names are the name template's single string; whatsmeow's own
+	// fields name people instead.
+	for id, name := range map[string]string{"lid-201000000001": "Aisha Rahman", "15550100006": "Ben", "lid-201000000003": "Mei",
+		"lid-201000000005": "Lychee Studio", "lid-201000000009": "", "lid-201000000004": "Siti Aminah"} {
+		fixture.whatsAppGhost(t, id, name, `null`)
 	}
-	want := map[string]string{
+	fixture.exec(t, `INSERT INTO whatsmeow_lid_map(lid, pn) VALUES ('201000000001', '60123456789')`)
+	fixture.contact(t, ourJID, "60123456789@s.whatsapp.net", "full_name", "Aisha Rahman")
+	fixture.contact(t, ourJID, "201000000001@lid", "push_name", "Aisha")
+	fixture.contact(t, ourJID, "15550100006@s.whatsapp.net", "push_name", "Ben")
+	fixture.contact(t, ourJID, "201000000003@lid", "push_name", "Mei")
+	fixture.contact(t, ourJID, "201000000005@lid", "business_name", "Lychee Studio")
+	fixture.contact(t, ourJID, "201000000005@lid", "push_name", "Lychee")
+	fixture.save(t, whatsAppMessage("201000000007@lid", "m-unknown", "lid-201000000002", "hello", 0))
+	for index, chat := range chats {
+		fixture.save(t, whatsAppMessage(chat.id, "m"+chat.id, "lid-201000000002", "hello", index+1))
+	}
+	expectTitles(t, fixture, map[string]string{
 		"120363000000000101@g.us":    "Project Falcon",
-		"201000000001@lid":           "Aisha",
-		"15550100002@s.whatsapp.net": "+15550100002",
+		"201000000001@lid":           "Aisha Rahman",
+		"15550100006@s.whatsapp.net": "+1 555-010-0006 ~Ben",
+		"201000000003@lid":           "~Mei",
+		"201000000005@lid":           "Lychee Studio",
 		"201000000009@lid":           "lid-…0009",
-		// A chat with a name of its own keeps it.
-		"201000000004@lid": "Mum",
-		"201000000007@lid": "<none>",
-	}
-	titles := chatTitles(t, fixture)
-	for chat, title := range want {
-		if titles[chat] != title {
-			t.Errorf("chat %s title = %q, want %q", chat, titles[chat], title)
-		}
-	}
+		"201000000004@lid":           "Mum",
+		"201000000007@lid":           "<none>",
+	}, map[string]string{"15550100006@s.whatsapp.net": "~Ben"})
 
-	// Renames: the published name wins over the ghost row the bridge has
-	// not saved yet, and a number-only person who sets a name is named.
-	fixture.publishName(t, "lid-201000000001", "Aisha Rahman")
-	fixture.publishName(t, "15550100002", "Daniel Wong")
-	fixture.publishName(t, "lid-201000000009", "  ")
-	titles = chatTitles(t, fixture)
-	for chat, title := range map[string]string{"201000000001@lid": "Aisha Rahman", "15550100002@s.whatsapp.net": "Daniel Wong",
-		"201000000009@lid": "lid-…0009", "120363000000000101@g.us": "Project Falcon"} {
-		if titles[chat] != title {
-			t.Errorf("after renames, chat %s title = %q, want %q", chat, titles[chat], title)
-		}
+	// Renames reach the titles at the next read: a new push name, a number
+	// learned for a hidden person with the name the user saved for it, and a
+	// saved first name.
+	fixture.contact(t, ourJID, "15550100006@s.whatsapp.net", "push_name", "Benjamin")
+	fixture.exec(t, `INSERT INTO whatsmeow_lid_map(lid, pn) VALUES ('201000000003', '60198765432')`)
+	fixture.contact(t, ourJID, "60198765432@s.whatsapp.net", "full_name", "Mei Ling")
+	fixture.contact(t, ourJID, "201000000005@lid", "first_name", "Lee")
+	expectTitles(t, fixture, map[string]string{
+		"15550100006@s.whatsapp.net": "+1 555-010-0006 ~Benjamin",
+		"201000000003@lid":           "Mei Ling",
+		"201000000005@lid":           "Lee",
+	}, map[string]string{"15550100006@s.whatsapp.net": "~Benjamin"})
+
+	page, err := SearchMessages(fixture.ctx, fixture.readers, SearchQuery{Network: "whatsapp", Text: "hello", Limit: 20, ScanMax: 40})
+	if err != nil || len(page.Matches) != len(chats)+1 {
+		t.Fatalf("search: %+v, %v", page, err)
 	}
-	page, err := SearchMessages(fixture.ctx, fixture.readers, SearchQuery{Network: "whatsapp", Text: "hello", Limit: 10, ScanMax: 40})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Matches) != len(titles) {
-		t.Fatalf("search matches = %d, want %d", len(page.Matches), len(titles))
-	}
+	titles, _ := chatTitles(t, fixture)
 	for _, match := range page.Matches {
 		got := "<none>"
 		if match.Title != nil {
@@ -115,11 +146,37 @@ func TestListChatsTitlesADirectChatByTheOtherPersonNameThenPhoneThenShortID(t *t
 	}
 }
 
-func TestPersonLabelShortensLongIDsByCharacter(t *testing.T) {
-	for id, want := range map[string]string{"short-id": "short-id", "123456789012": "123456789012",
-		"lid-201000000001": "lid-…0001", "名字名字名字名字名字名字名字": "名字名字…名字名字"} {
-		if got := personLabel(id, Profile{}); got != want {
-			t.Errorf("personLabel(%q) = %q, want %q", id, got, want)
-		}
+// A person's two JIDs merge as mautrix-whatsapp merges them, across every
+// linked account.
+func TestGetProfilesMergesAPersonsJIDsAcrossAccounts(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	fixture.whatsAppStore(t)
+	other := "15550100009:2@s.whatsapp.net"
+	fixture.exec(t, `INSERT INTO whatsmeow_device(jid) VALUES (?)`, other)
+	for _, id := range []string{"lid-201000000001", "60111111111", "lid-201000000008"} {
+		fixture.whatsAppGhost(t, id, "template name", `["tel:+15559999999"]`)
+	}
+	fixture.exec(t, `INSERT INTO whatsmeow_lid_map(lid, pn) VALUES ('201000000001', '60123456789'), ('201000000002', '60111111111')`)
+	// The phone-number contact's push name wins a conflict.
+	fixture.contact(t, ourJID, "201000000001@lid", "push_name", "Aish")
+	fixture.contact(t, ourJID, "60123456789@s.whatsapp.net", "push_name", "Aisha R")
+	fixture.contact(t, other, "60123456789@s.whatsapp.net", "full_name", "Aisha Rahman")
+	// A hidden JID's saved name does not name its phone-number twin.
+	fixture.contact(t, ourJID, "201000000002@lid", "full_name", "Not saved for the number")
+	fixture.contact(t, ourJID, "201000000002@lid", "push_name", "Zed")
+	profiles, err := GetProfiles(fixture.ctx, fixture.readers, "whatsapp", []string{"lid-201000000001", "60111111111", "lid-201000000008"})
+	if err != nil || len(profiles) != 3 {
+		t.Fatalf("profiles: %+v, %v", profiles, err)
+	}
+	aisha, zed, hidden := profiles[0], profiles[1], profiles[2]
+	if trimmed(aisha.Name) != "Aisha Rahman" || trimmed(aisha.PushName) != "Aisha R" || trimmed(aisha.Phone) != "+60 12-345 6789" {
+		t.Fatalf("merged profile: %+v", aisha)
+	}
+	if zed.Name != nil || trimmed(zed.PushName) != "Zed" || trimmed(zed.Phone) != "+60 11-111 1111" {
+		t.Fatalf("number with a hidden twin: %+v", zed)
+	}
+	// With no number whatsmeow knows, the source's tel: identifier stands.
+	if hidden.Name != nil || hidden.PushName != nil || trimmed(hidden.Phone) != "+1 555-999-9999" {
+		t.Fatalf("hidden person: %+v", hidden)
 	}
 }

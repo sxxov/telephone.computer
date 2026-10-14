@@ -146,7 +146,10 @@ func assertUpgradedWhatsAppData(t *testing.T, runtime *Runtime) {
 	}
 	chats := callNative[listChatsResponse](t, runtime, "listChats", nativeRequest(t, runtime, map[string]any{"limit": 10}))
 	chatKey := localmatrix.ChatKey("whatsapp", "60123456789", "60111111111@s.whatsapp.net")
-	if len(chats.Chats) != 1 || chats.Chats[0].ChatKey != chatKey || chats.Chats[0].Title == nil || *chats.Chats[0].Title != "Alice" ||
+	// The direct chat is titled by the other person's ghost, found through
+	// the renamed bridge ID; whatsmeow holds no name for them, so by number
+	// (C122).
+	if len(chats.Chats) != 1 || chats.Chats[0].ChatKey != chatKey || chats.Chats[0].Title == nil || *chats.Chats[0].Title != "+60 11-111 1111" ||
 		chats.Chats[0].UnreadCount != 0 || chats.Chats[0].LastEvent == nil || chats.Chats[0].LastEvent.Text != "mine" {
 		t.Fatalf("upgraded chat list: %+v", chats)
 	}
