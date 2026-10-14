@@ -104,6 +104,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | todo | |
 | M2i | Timeline polish the Android runs found | M2h | orch | todo | |
+| M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | todo | |
 
 ## Blockers
 
@@ -2531,6 +2532,33 @@ Steps:
 Acceptance: unit tests for each; the send and timeline flows assert the newest message is visible with the keyboard open; all seven flows pass on the Android emulator; the step 7 gate.
 
 Commit: `Keep the newest messages in view and follow renames in the timeline`
+
+### M3d Direct media on the device: avatars and message media on real WhatsApp
+
+Added by the orchestrator, 2026-10-15, from M2i. The connector runtime never calls `SetUseDirectMedia()`, so bridgev2 reuploads avatars and message media through `intent.UploadMedia`. The local adapter refuses that ("local media upload requires a verified protected file"). On real WhatsApp, as a result:
+- contact and group avatars are never stored (`AvatarSet` stays false, and later changes are skipped);
+- message media most likely fail to convert.
+
+The fake source never takes this path. M3's ledger already noted that attachments wait for direct media download to be proven on a device.
+
+Files: `CR/go/mobile/**`, `CR/go/localmatrix/**`, `CR/go/readmodel/**`, `packages/common/contracts/native/**`, `packages/client/messenger/src/**`.
+
+Steps:
+
+1. **Direct media:** turn it on for the WhatsApp connector, and for Meta where it supports it, when the runtime opens. Avatars and message media then become locally minted content handles (`local_media`), with no bytes fetched during sync.
+2. **On-demand reads:**
+   - A generated bridge call reads one avatar or attachment by handle. It downloads through `DirectMediableNetwork.Download` into the protected attachment cache (M6a: emptied at open, same protection class) and returns a file URI.
+   - Bound the size and the concurrency in `limits.ts`.
+   - `syncMedia` keeps working on the minted handles.
+3. **App:** the chat list and direct chat headers show avatars; the timeline shows images and media placeholders through the read call. Load lazily, never during scrolling, and refresh on a change hint.
+4. **Fake source:** it serves avatars and one image message through the same direct-media path, so the flows exercise it. The real WhatsApp check happens in the owner-linked run (C121).
+
+Acceptance:
+- Go tests that drive mautrix-whatsapp's own conversion with whatsmeow-shaped events: an image message, a voice note, a contact avatar and a group avatar each become a handle and read back through the bridge call. An avatar change updates.
+- The flows assert an avatar and an image are visible on the Android emulator.
+- The step 7 gate.
+
+Commit: `Serve avatars and media from the source on demand`
 
 ### M6 Device data protection (C102)
 
