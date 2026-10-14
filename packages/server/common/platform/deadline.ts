@@ -3,11 +3,8 @@ import { createLogger } from "./logger";
 
 const logger = createLogger({ service: "platform", strict: false });
 
-/**
- * @public
- * platform API (P0-06); no external caller yet, runWithDeadline uses it internally; remove this tag when P1-02/P1-07 call it directly, or drop the export at P3-08 if none does
- */
-export function deadline(ms: number, parent?: r<AbortSignal>): AbortSignal {
+/** A signal that aborts after `ms`, or at once when `parent` aborts. */
+function deadline(ms: number, parent?: r<AbortSignal>): AbortSignal {
   const timeout = AbortSignal.timeout(ms);
   return parent ? AbortSignal.any([parent, timeout]) : timeout;
 }

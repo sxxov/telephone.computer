@@ -1,36 +1,51 @@
 import { expect, spyOn, test } from "bun:test";
-import { deadline, runWithDeadline } from "@server/common/platform/deadline";
+import { runWithDeadline } from "@server/common/platform/deadline";
 import { AppError } from "@server/common/platform/errors";
 
-test("deadline propagates a parent abort immediately with its reason", () => {
+test("runWithDeadline aborts the work's signal at once with a parent's reason", async () => {
   const parent = new AbortController();
-  const signal = deadline(50, parent.signal);
+  const work = Promise.withResolvers<void>();
+  let seen: AbortSignal | undefined;
+  const result = runWithDeadline(
+    (signal) => {
+      seen = signal as AbortSignal;
+      return work.promise;
+    },
+    50,
+    { parent: parent.signal, onLateError: () => undefined },
+  );
   const reason = new Error("cancelled");
   parent.abort(reason);
-  expect(signal.aborted).toBe(true);
-  expect(signal.reason).toBe(reason);
-});
-
-test("deadline without a parent fires its native timeout", async () => {
-  const signal = deadline(1);
-  await new Promise<void>((resolve: r<() => void>) => {
-    signal.addEventListener("abort", () => resolve(), { once: true });
+  expect(seen?.aborted).toBe(true);
+  expect(seen?.reason).toBe(reason);
+  await expect(result).rejects.toMatchObject({
+    code: "deadline_exceeded",
+    cause: reason,
   });
-  expect(signal.aborted).toBe(true);
-  expect(signal.reason).toBeInstanceOf(DOMException);
-  expect(signal.reason.name).toBe("TimeoutError");
+  work.resolve();
 });
 
-test("deadline with an already-aborted parent is aborted at once", () => {
+test("runWithDeadline without a parent fires the native timeout", async () => {
+  const work = Promise.withResolvers<void>();
+  const result = runWithDeadline(() => work.promise, 1);
+  const error: unknown = await result.catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(AppError);
+  const cause = (error as AppError).cause;
+  expect(cause).toBeInstanceOf(DOMException);
+  expect((cause as DOMException).name).toBe("TimeoutError");
+  work.resolve();
+});
+
+test("runWithDeadline with an already-aborted parent rejects with its reason", async () => {
   const parent = new AbortController();
   parent.abort("cancelled");
-  const signal = deadline(50, parent.signal);
-  expect(signal.aborted).toBe(true);
-  expect(signal.reason).toBe("cancelled");
+  await expect(
+    runWithDeadline(() => Promise.resolve(), 50, { parent: parent.signal }),
+  ).rejects.toMatchObject({ code: "deadline_exceeded", cause: "cancelled" });
 });
 
-test("deadline preserves native invalid-duration rejection", () => {
-  expect(() => deadline(-1)).toThrow(TypeError);
+test("runWithDeadline preserves native invalid-duration rejection", () => {
+  expect(() => runWithDeadline(() => Promise.resolve(), -1)).toThrow(TypeError);
 });
 
 test("runWithDeadline returns work outcomes without retaining abort listeners", async () => {
