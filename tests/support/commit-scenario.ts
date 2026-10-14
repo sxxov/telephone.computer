@@ -102,13 +102,20 @@ async function enqueueWindows(
   }
 }
 
-/** The private origin every worker calls, routed to a live replica as the Fly proxy would. */
-export function startProxy(ports: () => readonly number[]) {
+/**
+ * The private origin every worker calls, routed to a live replica as the Fly
+ * proxy would; `onRequest` sees each request's path.
+ */
+export function startProxy(
+  ports: () => readonly number[],
+  onRequest: (path: string) => void = () => undefined,
+) {
   let turn = 0;
   return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch: async (request) => {
+      onRequest(new URL(request.url).pathname);
       const live = ports();
       if (live.length === 0) return new Response(null, { status: 503 });
       const target = new URL(request.url);

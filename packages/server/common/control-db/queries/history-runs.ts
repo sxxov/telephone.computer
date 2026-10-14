@@ -28,6 +28,12 @@ type StartInput = {
    */
   jobs: readonly r<EnqueueInput["job"]>[];
   maxQueuedJobs: number;
+  /**
+   * Queue room a start leaves to everything but history (live windows,
+   * source changes, suggestions, control jobs), so history never makes them
+   * answer `capacity_exhausted`.
+   */
+  liveQueueReserve: number;
   now: number;
 };
 type RunJob = { jobId: string; fromWindow: number; throughWindow: number };
@@ -63,7 +69,8 @@ function insertRun(
   generation: r<RawBuilder<number | null>>,
   group: r<RawBuilder<string | null>>,
 ) {
-  // All of the run's jobs fit the queue, or nothing is created (target §4.5).
+  // All of the run's jobs fit history's share of the queue, or nothing is created (target §4.5).
+  // A leased history job counts too: a yield or a crash puts it back in the queue.
   return sql`INSERT INTO history_runs (id, tenant_id, chat_key, state,
       windows_total, windows_committed, created_at, updated_at, plan_digest,
       discovered_messages, fetched_messages)
@@ -72,8 +79,9 @@ function insertRun(
       ${input.discovered}, ${input.fetched}
     WHERE ${generation} IS NOT NULL AND ${group} IS NOT NULL
       AND ${planRun(input)} IS NULL
-      AND (SELECT COUNT(*) FROM jobs WHERE state = 'queued') + ${input.jobs.length}
-        <= ${input.maxQueuedJobs}
+      AND (SELECT COUNT(*) FROM jobs WHERE state = 'queued'
+          OR (state = 'leased' AND kind = 'history')) + ${input.jobs.length}
+        <= ${input.maxQueuedJobs - input.liveQueueReserve}
     RETURNING id`;
 }
 

@@ -149,9 +149,15 @@ const HISTORY_JOB_PRIORITY = 0;
 // A history job also ends its window range at about 4,000 messages: at about 30 input tokens a message, the token
 // budget that 64 windows extract in roughly ten minutes (one 20 s call per window); P2-09 measures it.
 const HISTORY_JOB_MAX_MESSAGES = 4_000;
+// History run starts leave this share of MAX_QUEUED_JOBS (2,000 of 10,000) to live windows, source changes,
+// suggestions and control jobs. P2-09 measured about 1.8 history jobs per 1,000 WhatsApp-shaped messages, so about
+// 110 concurrent 50,000-message imports fill the queue, after which live windows answered capacity_exhausted. Live
+// work must never be refused because of history; a share keeps that true for any configured queue limit.
+const LIVE_QUEUE_SHARE = 0.2;
 export const HISTORY_POLICY = {
   jobMaxMessages: HISTORY_JOB_MAX_MESSAGES,
   priority: HISTORY_JOB_PRIORITY,
+  liveQueueShare: LIVE_QUEUE_SHARE,
 };
 
 // A recreated machine claims its job within seconds of booting, so a device waiting on it asks again after a second.

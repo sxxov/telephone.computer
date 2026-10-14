@@ -39,10 +39,15 @@ export function historyRunIn(
       AND run.state IN (${sql.join(states.map((state) => sql.lit(state)))})))`;
 }
 
-/** A paused, cancelled or finished run gets no new machine for its jobs. */
+/**
+ * A paused or cancelled run gets no new machine for its jobs. A finished
+ * run's queued job still does: it lost its worker after committing its last
+ * window (or waited while a later job finished the run), and on its machine
+ * it finds nothing left and completes, instead of waiting for ever (P2-09).
+ */
 export function runActive(alias: string): RawBuilder<boolean> {
   return sql<boolean>`(${sql.ref(`${alias}.kind`)} <> 'history'
-    OR ${historyRunIn(alias, ["active"])})`;
+    OR ${historyRunIn(alias, ["active", "done"])})`;
 }
 
 /** The tenant holds fewer machines for history jobs than the per-tenant cap. */

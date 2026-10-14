@@ -320,6 +320,29 @@ test("a paused or cancelled run gets no machine; a chat whose next window waits 
   }
 });
 
+test("a job still queued when its run finished gets a machine, where it finds nothing left and completes", async () => {
+  const fixture = await makeJobFixture();
+  try {
+    await run(fixture, "run-1", "tenant-a", chat("a"));
+    // Its worker died after committing the run's last window, so the reaper requeued it.
+    const requeued = await history(fixture, "run-1", "tenant-a", chat("a"));
+    await idle(fixture, 1);
+    await fixture.control.run(
+      fixture.control.db
+        .updateTable("history_runs")
+        .set({ state: "done" })
+        .where("id", "=", "run-1"),
+    );
+    expect(await listed(fixture)).toEqual([requeued]);
+    const queries = createMachineQueries(fixture.control, assignmentOrder(2));
+    expect(
+      await queries.assign(requeued, fixture.clock.now(), fixture.signal),
+    ).toEqual({ kind: "assigned", machineId: "m0" });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("a leased history job yields for a waiting live window, a pause or a cancel, and requeues without spending an attempt", async () => {
   const fixture = await makeJobFixture({ maxAttempts: 3 });
   try {

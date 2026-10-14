@@ -122,6 +122,8 @@ export function startHistoryRun(
     maxMessages?: number;
     discovered?: number;
     fetched?: number;
+    /** Queue room left to live work; none unless a test asks. */
+    liveQueueReserve?: number;
   }>,
 ) {
   const runId = uuidv7();
@@ -158,6 +160,7 @@ export function startHistoryRun(
       windows: input.windows,
       jobs: prepared.map((item) => item.job),
       maxQueuedJobs: prepared[0]!.maxQueuedJobs,
+      liveQueueReserve: input.liveQueueReserve ?? 0,
       now: input.now,
     },
     new AbortController().signal,

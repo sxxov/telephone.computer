@@ -38,6 +38,8 @@ type HistoryPolicy = {
   priority: number;
   /** A job's message budget, the token budget's stand-in (`planHistoryJobs`). */
   jobMaxMessages: number;
+  /** The share of the queue starts leave to live and control work (`LIVE_QUEUE_SHARE`). */
+  liveQueueShare: number;
   capacityRetryAfterSeconds: number;
 };
 type Start = { tenantId: string; deviceId: string; chatKey: string };
@@ -149,6 +151,9 @@ async function start(
       windows: run.windows,
       jobs: prepared.map((item) => item.job),
       maxQueuedJobs: prepared[0]!.maxQueuedJobs,
+      liveQueueReserve: Math.ceil(
+        prepared[0]!.maxQueuedJobs * policy.liveQueueShare,
+      ),
       now: deps.clock.now(),
     },
     signal,

@@ -41,7 +41,7 @@ function fund(fixture: Fixture, lockGeneration = 3) {
 function start(
   fixture: Fixture,
   windows: readonly HistoryWindow[],
-  options: r<{ maxMessages?: number }> = {},
+  options: r<{ maxMessages?: number; liveQueueReserve?: number }> = {},
 ) {
   return startHistoryRun(fixture.control, fixture.jobs, {
     tenantId: TENANT,
@@ -374,6 +374,70 @@ test("pause, resume and cancel follow the run's state, and cancel cancels its qu
       kind: "updated",
       state: "cancelled",
     });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("history runs leave the live reserve of the queue, so live windows are admitted however much history waits", async () => {
+  const fixture = await makeJobFixture({ maxQueuedJobs: 10 });
+  try {
+    await fund(fixture);
+    // One job per run; history may hold 10 − 4 queued (or leased) jobs, live work the rest.
+    const starts = [];
+    for (let run = 0; run < 8; run++)
+      starts.push(
+        (
+          await start(fixture, historyWindows(CHAT, 64, 5, 1 + run * 1_000), {
+            liveQueueReserve: 4,
+          })
+        ).kind,
+      );
+    expect(starts).toEqual([
+      ...Array<string>(6).fill("created"),
+      "capacity_exhausted",
+      "capacity_exhausted",
+    ]);
+    // A leased history job may return to the queue, so it still counts against history's share.
+    const [first] = await runJobs(fixture);
+    await fixture.control.run(
+      fixture.control.db
+        .updateTable("jobs")
+        .set({ state: "leased" })
+        .where("id", "=", first!.id),
+    );
+    expect(
+      (
+        await start(fixture, historyWindows(CHAT, 64, 5, 9_000), {
+          liveQueueReserve: 4,
+        })
+      ).kind,
+    ).toBe("capacity_exhausted");
+    const live = await fixture.jobs.enqueueMany(
+      Array.from({ length: 5 }, (_, index) => ({
+        kind: "window" as const,
+        idempotencyKey: `live-${index}`,
+        priority: 0,
+        payload: {
+          tenantId: TENANT,
+          chatKey: CHAT,
+          fromSeq: 100_000 + index,
+          throughSeq: 100_000 + index,
+          messageCount: 1,
+          digest: digest("live", index),
+          uploadLockGeneration: 3,
+        },
+      })),
+      fixture.signal,
+    );
+    // The reserve's four slots plus the leased job's: live windows fill the queue, not history.
+    expect(live.map((result) => result.kind)).toEqual([
+      "enqueued",
+      "enqueued",
+      "enqueued",
+      "enqueued",
+      "enqueued",
+    ]);
   } finally {
     await fixture.cleanup();
   }

@@ -15,6 +15,15 @@ const Line = type({
   "count?": "number",
 });
 export type ReplicaLine = typeof Line.infer;
+// A replica's output is kept as a tail, so a long load test does not hold every line.
+const TAIL_LINES = 2000;
+const TAIL_ERRORS = 50;
+type ReplicaEnv = {
+  controlDbUrl: string;
+  tenantRoot: string;
+  /** The model key workers get; through the environment, never the argument list. */
+  llmApiKey?: string;
+};
 
 /** Parses one output line; a line that is not JSON is kept raw. */
 function parseLine(text: string, raw: wr<string[]>): ReplicaLine | undefined {
@@ -29,10 +38,8 @@ function parseLine(text: string, raw: wr<string[]>): ReplicaLine | undefined {
   return Line.assert(parsed);
 }
 
-function spawnReplica(
-  options: r<CommitApiOptions & { controlDbUrl: string; tenantRoot: string }>,
-) {
-  const { controlDbUrl, tenantRoot, ...input } = options;
+function spawnReplica(options: r<CommitApiOptions & ReplicaEnv>) {
+  const { controlDbUrl, tenantRoot, llmApiKey, ...input } = options;
   return Bun.spawn(
     [
       process.execPath,
@@ -51,6 +58,7 @@ function spawnReplica(
         SHUTDOWN_GRACE_MS: "2000",
         CONTROL_DB_URL: controlDbUrl,
         TENANT_DB_FILE_ROOT: tenantRoot,
+        ...(llmApiKey === undefined ? {} : { INGEST_LLM_API_KEY: llmApiKey }),
       },
       stdin: "ignore",
       stdout: "pipe",
@@ -59,13 +67,25 @@ function spawnReplica(
   );
 }
 
-/** One API replica process of the commit harness; `onPaused` fires when its seeded commit paused. */
+function keep<T>(items: wr<T[]>, item: T, limit: number): void {
+  items.push(item);
+  if (items.length > limit * 2) items.splice(0, items.length - limit);
+}
+
+/**
+ * One API replica process of the commit harness; `onPaused` fires when its
+ * seeded commit paused, and `onLine` sees every output line (its workers'
+ * too). Only a tail of the lines is kept, plus commit answers by state.
+ */
 export function spawnCommitApi(
-  options: r<CommitApiOptions & { controlDbUrl: string; tenantRoot: string }>,
+  options: r<CommitApiOptions & ReplicaEnv>,
   onPaused: () => void,
+  onLine: (line: r<ReplicaLine>, text: string) => void = () => undefined,
 ) {
   const child = spawnReplica(options);
   const lines: ReplicaLine[] = [];
+  const errors: ReplicaLine[] = [];
+  const commits: Record<string, number> = {};
   const raw: string[] = [];
   const changed = new EventTarget();
   const ready = Promise.withResolvers<number>();
@@ -73,7 +93,12 @@ export function spawnCommitApi(
   const output = readLines(child.stdout, (text) => {
     const line = parseLine(text, raw);
     if (line === undefined) return;
-    lines.push(line);
+    keep(lines, line, TAIL_LINES);
+    if (line.level === "error") keep(errors, line, TAIL_ERRORS);
+    if (line.service === "api" && line.event === "commit.applied")
+      commits[line.state ?? "unknown"] =
+        (commits[line.state ?? "unknown"] ?? 0) + 1;
+    onLine(line, text);
     if (line.service === "api" || line.service === undefined) {
       if (line.event === "api.listening" && line.kind === "private")
         privatePort = line.port;
@@ -103,7 +128,12 @@ export function spawnCommitApi(
   );
   return {
     child,
+    /** The latest output lines, oldest first. */
     lines,
+    /** The latest error lines. */
+    errors,
+    /** Commit answers by state over the replica's life. */
+    commits,
     /** Output lines that were not JSON, kept for a failure's diagnosis. */
     raw,
     changed,

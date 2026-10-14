@@ -9,8 +9,13 @@ import {
   openStream,
   startRun,
 } from "../../support/history-device";
-import { enqueuedJob, holdUploadLock } from "../../support/window-streams";
 import {
+  enqueueWindow,
+  enqueuedJob,
+  holdUploadLock,
+} from "../../support/window-streams";
+import {
+  fakeMachines,
   localMachines,
   startWorkerApi,
   type WorkerApi,
@@ -326,3 +331,36 @@ test("pause stops a run after its current window and resume continues it; cancel
     await api.cleanup();
   }
 }, 90_000);
+
+test("history starts leave a fifth of the queue to live work, so a live window is admitted however much history waits", async () => {
+  // Machines that never run a worker: every job stays queued.
+  const api = await startWorkerApi({
+    machines: () => fakeMachines(),
+    workerLeaseMs: LEASE_MS,
+    deviceConnectTimeoutMs: 20_000,
+    maxQueuedJobs: 10,
+  });
+  try {
+    const session = await device(api);
+    const starts: string[] = [];
+    for (let run = 0; run < 9; run++) {
+      const { result } = await startRun(
+        session,
+        deviceWindows(2, 5, 1 + run * 100),
+        { discovered: 10, fetched: 10 },
+      );
+      starts.push(result.kind);
+    }
+    expect(starts).toEqual([
+      ...Array<string>(8).fill("created"),
+      "capacity_exhausted",
+    ]);
+    const live = await enqueueWindow(
+      session,
+      deviceWindows(1, 3, 5_000)[0]!.descriptor,
+    );
+    expect(live.result.kind).toBe("enqueued");
+  } finally {
+    await api.cleanup();
+  }
+});

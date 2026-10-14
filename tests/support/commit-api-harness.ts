@@ -19,6 +19,11 @@ import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import { KILL_POINT_HEADER } from "./api-cluster-events";
 import { createReplicaFaults } from "./api-cluster-faults";
+import {
+  countRoundTrips,
+  roundTripScope,
+  type RoundTrips,
+} from "./db-round-trips";
 import { createSeededJobRandom } from "./job-fixture";
 import {
   CAPABILITY_SECRET,
@@ -39,6 +44,14 @@ const Options = type({
   workerEnv: "Record<string, string>",
   /** Pause the n-th commit this replica receives at a control call (0 on receipt, 99 after the answer). */
   "kill?": { commit: "number.integer > 0", at: "number.integer >= 0" },
+  /** The worker the machines run: the commit worker, or the production pipeline with load-test evidence (P2-09). */
+  "worker?": "'commit' | 'ingest'",
+  /** The model endpoint workers call; its key comes from INGEST_LLM_API_KEY. */
+  "llmBaseUrl?": "string > 0",
+  /** How long a claimed worker waits for its device. */
+  "deviceConnectTimeoutMs?": "number.integer > 0",
+  /** Count control and tenant DB calls and print the counts (P2-09). */
+  "countRoundTrips?": "boolean",
 });
 export type CommitApiOptions = typeof Options.infer;
 const COMMIT_PATH = /^\/internal\/v2\/jobs\/[^/]+\/commit$/;
@@ -65,22 +78,28 @@ function listen(
         }),
       websocket: streamSockets,
     });
+    const privateFetch = (request: Request) => {
+      if (
+        kill === undefined ||
+        !COMMIT_PATH.test(new URL(request.url).pathname) ||
+        ++commits !== kill.commit
+      )
+        return app.private.fetch(request);
+      const headers = new Headers(request.headers);
+      headers.set(KILL_POINT_HEADER, String(kill.at));
+      return faults.fetch(new Request(request, { headers }), (inner) =>
+        app.private.fetch(inner),
+      );
+    };
     const privateServer = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
-      fetch: (request) => {
-        if (
-          kill === undefined ||
-          !COMMIT_PATH.test(new URL(request.url).pathname) ||
-          ++commits !== kill.commit
-        )
-          return app.private.fetch(request);
-        const headers = new Headers(request.headers);
-        headers.set(KILL_POINT_HEADER, String(kill.at));
-        return faults.fetch(new Request(request, { headers }), (inner) =>
-          app.private.fetch(inner),
-        );
-      },
+      // DB calls a request makes count against its route (`db-round-trips.ts`).
+      fetch: (request) =>
+        roundTripScope.run(
+          new URL(request.url).pathname.split("/").at(-1) ?? "",
+          () => privateFetch(request),
+        ),
     });
     logger.info("api.listening", { kind: "private", port: privateServer.port });
     return {
@@ -93,6 +112,11 @@ function listen(
   };
 }
 
+const WORKERS = {
+  commit: "./commit-worker.ts",
+  ingest: "./ingest-scenario-worker.ts",
+} as const;
+
 function machinePool(
   input: r<CommitApiOptions>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -100,7 +124,9 @@ function machinePool(
   const machines = createLocalMachines(
     {
       root: input.machinesRoot,
-      entrypoint: fileURLToPath(new URL("./commit-worker.ts", import.meta.url)),
+      entrypoint: fileURLToPath(
+        new URL(WORKERS[input.worker ?? "commit"], import.meta.url),
+      ),
       env: input.workerEnv,
     },
     logger,
@@ -116,7 +142,13 @@ function machinePool(
     image: "local",
     apiPrivateUrl: input.privateUrl,
     capabilitySecret: CAPABILITY_SECRET,
-    llm: UNUSED_WORKER_LLM,
+    llm:
+      input.llmBaseUrl === undefined
+        ? UNUSED_WORKER_LLM
+        : {
+            baseUrl: input.llmBaseUrl,
+            apiKey: process.env.INGEST_LLM_API_KEY ?? UNUSED_WORKER_LLM.apiKey,
+          },
     policy: {
       maxMachines: input.maxMachines,
       // Real time: a machine whose worker never claimed (its API calls all failed while
@@ -129,12 +161,35 @@ function machinePool(
       jobPort: 8080,
       guest: { cpu_kind: "shared" as const, cpus: 1, memory_mb: 1024 },
       // Synthetic windows need no device; a missing one never ends the job first.
-      deviceConnectTimeoutMs: 600_000,
+      deviceConnectTimeoutMs: input.deviceConnectTimeoutMs ?? 600_000,
       streamTicketTtlMs: 30_000,
       streamTicketPurgeBatch: 100,
       maxRunningHistoryJobsPerTenant: 2,
     },
   };
+}
+
+// Counts are printed every this many calls, and once more on SIGTERM.
+const ROUND_TRIP_REPORT_EVERY = 1000;
+
+/** With `countRoundTrips`, counts this process's DB calls and returns a function that prints them. */
+function roundTripReporter(input: r<CommitApiOptions>, tenantRoot: string) {
+  if (input.countRoundTrips !== true) return () => undefined;
+  const print = (counts: r<RoundTrips>) =>
+    event({
+      event: "db.round_trips",
+      service: "harness",
+      pid: process.pid,
+      maxRssKb: process.resourceUsage().maxRSS,
+      control: counts.control,
+      tenant: counts.tenant,
+    });
+  let calls = 0;
+  const counts = countRoundTrips(tenantRoot, (running) => {
+    calls += 1;
+    if (calls % ROUND_TRIP_REPORT_EVERY === 0) print(running);
+  });
+  return () => print(counts);
 }
 
 /**
@@ -151,6 +206,7 @@ export async function runCommitApi() {
   const faults = createReplicaFaults((point, calls) =>
     event({ event: "commits.paused", kind: point, count: calls }),
   );
+  const report = roundTripReporter(input, env.TENANT_DB_FILE_ROOT);
   const provider = await createFileTenantDbProvider(env.TENANT_DB_FILE_ROOT);
   const runtime = await startApi(
     env,
@@ -186,6 +242,7 @@ export async function runCommitApi() {
     machinePool(input, logger),
   );
   process.once("SIGTERM", () => {
+    report();
     void runtime.shutdown().then(
       () => process.exit(0),
       (error: unknown) => {

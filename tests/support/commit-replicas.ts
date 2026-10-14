@@ -10,7 +10,9 @@ export type ReplicaPlan = { commit: number; at: number };
 type Base = Omit<CommitApiOptions, "seed" | "kill"> & {
   controlDbUrl: string;
   tenantRoot: string;
+  llmApiKey?: string;
 };
+type OnLine = Parameters<typeof spawnCommitApi>[2];
 
 /** Lines after which the driver re-checks progress: a commit, a completed job, or a reaped lease. */
 function progressed(line: r<ReplicaLine> | undefined): boolean {
@@ -32,6 +34,7 @@ export class CommitReplicas {
   /** The proxy's origin, known once it listens; every incarnation's workers call it. */
   #privateUrl = "";
   readonly #plans: readonly ReplicaPlan[];
+  readonly #onLine: OnLine;
   readonly #all: CommitReplica[] = [];
   readonly #ports = new Map<CommitReplica, number>();
   readonly #killed = new Set<CommitReplica>();
@@ -40,9 +43,10 @@ export class CommitReplicas {
   #stopped = false;
   #failure: Error | undefined;
 
-  constructor(base: r<Base>, plans: readonly ReplicaPlan[]) {
+  constructor(base: r<Base>, plans: readonly ReplicaPlan[], onLine?: OnLine) {
     this.#base = base;
     this.#plans = plans;
+    this.#onLine = onLine;
   }
 
   #wake(): void {
@@ -66,6 +70,7 @@ export class CommitReplicas {
         ...(plan === undefined ? {} : { kill: plan }),
       },
       () => this.#paused(index, plan),
+      this.#onLine,
     );
     this.#all.push(replica);
     replica.changed.addEventListener("changed", () => {
@@ -134,17 +139,13 @@ export class CommitReplicas {
   commitStates(): Record<string, number> {
     const states: Record<string, number> = {};
     for (const replica of this.#all)
-      for (const line of replica.lines)
-        if (line.service === "api" && line.event === "commit.applied")
-          states[line.state ?? "unknown"] =
-            (states[line.state ?? "unknown"] ?? 0) + 1;
+      for (const [state, count] of Object.entries(replica.commits))
+        states[state] = (states[state] ?? 0) + count;
     return states;
   }
 
   diagnose(): string {
-    const errors = this.#all.flatMap((replica) =>
-      replica.lines.filter((line) => line.level === "error"),
-    );
+    const errors = this.#all.flatMap((replica) => replica.errors);
     return [
       "Commit scenario failed",
       `kills ${JSON.stringify(this.kills)}`,
@@ -152,6 +153,21 @@ export class CommitReplicas {
       `errors ${JSON.stringify(errors.slice(-20))}`,
       `raw ${JSON.stringify(this.#all.flatMap((replica) => replica.raw).slice(-20))}`,
     ].join("\n");
+  }
+
+  /**
+   * Stops the live replicas with SIGTERM, so each can report what it
+   * counted, and SIGKILLs any still running after `graceMs`.
+   */
+  async drain(graceMs: number): Promise<void> {
+    this.#stopped = true;
+    const live = this.#all.filter((replica) => replica.alive);
+    for (const replica of live) replica.child.kill("SIGTERM");
+    await Promise.race([
+      Promise.allSettled(live.map((replica) => replica.exited)),
+      Bun.sleep(graceMs),
+    ]);
+    await this.stop();
   }
 
   async stop(): Promise<void> {

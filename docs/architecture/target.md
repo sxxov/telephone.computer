@@ -170,7 +170,7 @@ The sync service splits history into windows by day and token budget, oldest fir
 
 ### 4.5 Capacity
 
-`MAX_WORKER_MACHINES` is the pool. When it is exhausted, jobs stay `queued` with a visible queue position. Enqueue rejects with `capacity_exhausted` only when queue depth passes `MAX_QUEUED_JOBS` (refinement of C11 in C97). A machine runs a new job only after the platform recreates it (C103).
+`MAX_WORKER_MACHINES` is the pool. When it is exhausted, jobs stay `queued` with a visible queue position. Enqueue rejects with `capacity_exhausted` only when queue depth passes `MAX_QUEUED_JOBS` (refinement of C11 in C97). A history run start, admitted all or nothing, must also leave `LIVE_QUEUE_SHARE` of that depth free, counting leased history jobs because they can return to the queue, so live windows, source changes, suggestions and control jobs are never refused because of history (P2-09). A machine runs a new job only after the platform recreates it (C103).
 
 ## 5. Data
 
@@ -363,7 +363,7 @@ Each limit is a named constant with a one-line rationale, in the file that owns 
 | File | Constants |
 | --- | --- |
 | `packages/common/contracts/limits.ts` (shared with the app) | `SUGGESTION_OPTIONS` (3, C104), `MAX_FRAME_BYTES` (1 MiB), `MAX_FRAME_EVENTS` (100), `MAX_CONTEXT_CALL_BYTES` (16 KiB), `MAX_CONTEXT_RESULT_BYTES` (80 KiB), `MAX_CONTEXT_CALL_MS` (5,000) |
-| `packages/server/api/src/limits.ts` | `BODY_LIMIT_BYTES`, `DEVICE_CONNECT_TIMEOUT_MS`, `STREAM_TICKET_TTL_MS`, `MAX_QUEUED_JOBS`, `MAX_WORKER_MACHINES`, `WORKER_START_TIMEOUT_MS`, `WORKER_IDLE_TTL_MS`, `CONTROL_JOB_CONCURRENCY`, `JOB_SWEEP_MS`, `UPLOAD_LOCK_TTL_MS`, `FLEET_MIGRATION_CONCURRENCY`, `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`, `MEMORY_CONTEXT_K`, `GROUP_SEARCH_CONCURRENCY` (16), `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300), `GROUP_SEARCH_DEADLINE_MS` (2,000), `GROUP_SEARCH_K` (20), `SUGGESTION_CONTEXT_BYTES`, `SUGGEST_PRIORITY`, `OUTBOX_STRANDED_AFTER_MS` (30,000), `INVALIDATION_MARKER_LEASES` (2), `OUTBOX_REPAIR_BATCH_SIZE` (100) |
+| `packages/server/api/src/limits.ts` | `BODY_LIMIT_BYTES`, `DEVICE_CONNECT_TIMEOUT_MS`, `STREAM_TICKET_TTL_MS`, `MAX_QUEUED_JOBS`, `LIVE_QUEUE_SHARE` (0.2), `MAX_WORKER_MACHINES`, `WORKER_START_TIMEOUT_MS`, `WORKER_IDLE_TTL_MS`, `CONTROL_JOB_CONCURRENCY`, `JOB_SWEEP_MS`, `UPLOAD_LOCK_TTL_MS`, `FLEET_MIGRATION_CONCURRENCY`, `MAX_RUNNING_HISTORY_JOBS_PER_TENANT`, `MEMORY_CONTEXT_K`, `GROUP_SEARCH_CONCURRENCY` (16), `GROUP_SEARCH_TENANT_TIMEOUT_MS` (300), `GROUP_SEARCH_DEADLINE_MS` (2,000), `GROUP_SEARCH_K` (20), `SUGGESTION_CONTEXT_BYTES`, `SUGGEST_PRIORITY`, `OUTBOX_STRANDED_AFTER_MS` (30,000), `INVALIDATION_MARKER_LEASES` (2), `OUTBOX_REPAIR_BATCH_SIZE` (100) |
 | `packages/server/common/platform/limits.ts` | defaults for library callers: `SQLITE_WRITE_ATTEMPTS` (8), `SQLITE_WRITE_BASE_MS` (5), `SQLITE_WRITE_MAX_MS` (250); callers may pass their own |
 | `packages/server/ingest-worker/src/limits.ts` | `WINDOW_BUFFER_BYTES` (16 MiB), `CONTEXT_CALLS_PER_JOB`, `MAX_MEMORIES_PER_WINDOW`, `SUGGEST_CONTEXT_MESSAGES` (8), `SUGGEST_TARGET_BYTES` (4,000), `SUGGEST_RECENT_BYTES` (6 KiB), `SUGGEST_REPLIES_BYTES` (1 KiB), `SUGGEST_CONCURRENCY` (4), `SUGGEST_WINDOW_BUDGET_MS` (60,000), `SUGGEST_SEARCH_ATTEMPTS` (2), `REPLYABILITY_TARGETS_PER_CALL` (100), `REPLYABILITY_SEGMENT_BYTES` (96 KiB), `REPLYABILITY_CONTEXT_MESSAGES` (8), `FAIL_DRAIN_MS` (2,000) |
 | `packages/server/common/llm/tasks.ts` | `EMBEDDING_DIMS` (512), each task's output-token cap and timeout |
