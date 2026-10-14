@@ -1,5 +1,10 @@
 # Planning ledger
 
+## M6a follow-up: app database out of iOS backups — 2026-10-14
+
+- **Change:** `465a1bc`: a `prepareLocalDatabaseDirectory` platform call. iOS creates `Application Support/local-database`, excluded from backup, class `completeUntilFirstUserAuthentication`, reapplied on every call. Android answers no directory and keeps the default, which M6a's rules already exclude. The app waits for it before the first open and passes it to expo-sqlite as a file URL, because a plain path keeps "Application Support" percent-encoded. The app is unpublished, so nothing is migrated.
+- **Evidence:** a host run of the Swift file shows the directory excluded and class C, with the database, `-wal` and `-shm` inheriting it. Gate (C116) on the rebased tree: 65 covering files one by one, 338 pass, 0 failing; static checks pass; gen:native and snapshots unchanged. Kotlin not compiled (no kotlinc).
+
 ## M2e done — 2026-10-14
 
 - **Change:** `b241091`: a suggestion slot under each replyable target (replies first, then 2–3 options; tapping fills the composer, nothing is sent; "Try again" with no automatic retry, a read reused for 60 s), a "Refine draft" panel bound to the target (stale draft revisions keep the typed text), and memory browsing (own list with search, supersession links and invalidation reasons; group "Shared memories" per assignment, restarting on "Access changed"). Go `streamJob`/`readJobStream` serve the device's `suggest` and `refine` jobs from the local read model (target window of at most 9 events; at most 64 job outcomes and 4 streams in memory; refinement text never stored). `http/memories.ts` and `ListReplyableResult` now have one branch per kind (AP-11). Glossary rows: target job, target window.
