@@ -24,6 +24,8 @@ export type WhatsAppLoginState = {
   active: boolean;
   busy: boolean;
   phoneRequired: boolean;
+  /** The number typed so far. */
+  phoneNumber: string;
   pairingCode: string;
   message: string;
 };
@@ -32,6 +34,7 @@ const idle: WhatsAppLoginState = {
   active: false,
   busy: false,
   phoneRequired: false,
+  phoneNumber: "",
   pairingCode: "",
   message: "",
 };
@@ -172,10 +175,20 @@ export class WhatsAppLogin {
     return this.#attempt === current;
   }
 
-  async submitPhone(phoneNumber: string): Promise<void> {
+  /**
+   * Keeps the number as it is typed. The login holds it, not the screen: on a
+   * busy phone a tap can reach the app together with the last keystrokes,
+   * before the screen has drawn them, and the tap then submits what is here.
+   */
+  readonly setPhoneNumber = (phoneNumber: string): void => {
+    this.#set({ phoneNumber });
+  };
+
+  /** Sends the typed number to the attempt that asked for it. */
+  async submitPhone(): Promise<void> {
     const current = this.#attempt;
     if (current === null) return;
-    const number = phoneNumber.trim();
+    const number = this.#state.phoneNumber.trim();
     const problem = phoneProblem(number);
     if (problem !== null) {
       this.#set({ message: problem });

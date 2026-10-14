@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { StyleSheet, Text, TextInput } from "react-native";
 import { Action, Status } from "../../account/components/Form";
 import { useWhatsAppLogin, whatsAppLogin } from "../whatsapp";
@@ -14,7 +13,6 @@ export function WhatsAppLink({
   disabled: boolean;
 }>) {
   const login = useWhatsAppLogin();
-  const [phoneNumber, setPhoneNumber] = useState("");
   const inventoryText =
     inventory === "loading"
       ? "Checking saved WhatsApp account"
@@ -40,15 +38,15 @@ export function WhatsAppLink({
             accessibilityLabel="WhatsApp phone number"
             keyboardType="phone-pad"
             maxLength={16}
-            onChangeText={setPhoneNumber}
+            onChangeText={whatsAppLogin.setPhoneNumber}
             placeholder="+60123456789"
             style={styles.phone}
-            value={phoneNumber}
+            value={login.phoneNumber}
           />
           <Action
             label="Get pairing code"
             disabled={login.busy}
-            onPress={() => void whatsAppLogin.submitPhone(phoneNumber)}
+            onPress={() => void whatsAppLogin.submitPhone()}
           />
         </>
       )}

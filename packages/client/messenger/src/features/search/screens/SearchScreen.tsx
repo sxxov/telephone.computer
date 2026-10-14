@@ -3,10 +3,11 @@ import { ChatKey } from "@common/contracts/primitives";
 import { SourceNetwork } from "@common/contracts/source";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLinkedAccounts } from "../../connections/api";
 import { useMessageSearch, type SearchScope } from "../api";
+import { SearchField } from "../components/SearchField";
 import { SearchResults } from "../components/SearchResults";
 import type { SearchRow } from "../merge";
 
@@ -33,18 +34,14 @@ export function SearchScreen() {
       <Stack.Screen
         options={{ title: scope === null ? "Search" : "Search this chat" }}
       />
-      <TextInput
-        accessibilityLabel="Search messages"
-        autoCorrect={false}
-        autoFocus
-        clearButtonMode="while-editing"
-        maxLength={NATIVE_SEARCH_QUERY_MAX_LENGTH}
-        onChangeText={setDraft}
-        onSubmitEditing={() => setText(draft.trim())}
+      <SearchField
+        label="Search messages"
         placeholder={scope === null ? "Search messages" : "Search this chat"}
-        returnKeyType="search"
-        style={styles.input}
+        maxLength={NATIVE_SEARCH_QUERY_MAX_LENGTH}
         value={draft}
+        onChange={setDraft}
+        onSubmit={setText}
+        autoFocus
       />
       <SearchResults
         rows={search.rows}
@@ -70,14 +67,4 @@ export function SearchScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
-  input: {
-    minHeight: 44,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#8a979f",
-    color: "#101820",
-    fontSize: 17,
-  },
 });

@@ -79,7 +79,8 @@ test("phone number, pairing code and link complete one attempt and refresh accou
     phoneRequired: true,
     busy: false,
   });
-  await login.submitPhone(" +60123456789 ");
+  login.setPhoneNumber(" +60123456789 ");
+  await login.submitPhone();
   expect(
     seen.some(
       (state: r<WhatsAppLoginState>) => state.pairingCode === "ABCD-EFGH",
@@ -89,6 +90,7 @@ test("phone number, pairing code and link complete one attempt and refresh accou
     active: false,
     busy: false,
     phoneRequired: false,
+    phoneNumber: "",
     pairingCode: "",
     message: "WhatsApp account linked",
   });
@@ -115,13 +117,34 @@ test("a failed step ends the attempt with its code", async () => {
   });
 });
 
+test("a tap submits the number typed last, before any screen has drawn it", async () => {
+  const { runtime, calls } = scriptedRuntime([
+    { ...base, status: "phone_number_required" },
+    { ...base, status: "linked", accountId: "account-a" },
+  ]);
+  const { login, reported } = loginWith(runtime);
+  await login.start();
+  // The keystrokes and the tap arrive in one batch: no render in between.
+  for (const typed of ["+6", "+60123", "+60123456789"])
+    login.setPhoneNumber(typed);
+  await login.submitPhone();
+  expect(calls).toEqual(["start", "next", "phone +60123456789", "next"]);
+  expect(reported).toEqual([]);
+  // The attempt is over, so the field starts empty next time.
+  expect(login.getState()).toMatchObject({
+    message: "WhatsApp account linked",
+    phoneNumber: "",
+  });
+});
+
 test("an empty or malformed number is explained and never reaches the runtime", async () => {
   const { runtime, calls } = scriptedRuntime([
     { ...base, status: "phone_number_required" },
   ]);
   const { login, reported } = loginWith(runtime);
   await login.start();
-  await login.submitPhone("   ");
+  login.setPhoneNumber("   ");
+  await login.submitPhone();
   expect(login.getState()).toMatchObject({
     active: true,
     busy: false,
@@ -129,7 +152,8 @@ test("an empty or malformed number is explained and never reaches the runtime", 
     message: "Enter your WhatsApp phone number",
   });
   for (const typed of ["60123456789", "+60 12-345 6789", "+0123456789"]) {
-    await login.submitPhone(typed);
+    login.setPhoneNumber(typed);
+    await login.submitPhone();
     expect(login.getState()).toMatchObject({
       phoneRequired: true,
       message:
@@ -148,7 +172,8 @@ test("a number the runtime refuses is reported and explained, and the attempt st
   );
   const { login, reported } = loginWith(runtime);
   await login.start();
-  await login.submitPhone("+60123456789");
+  login.setPhoneNumber("+60123456789");
+  await login.submitPhone();
   expect(login.getState()).toMatchObject({
     active: true,
     busy: false,

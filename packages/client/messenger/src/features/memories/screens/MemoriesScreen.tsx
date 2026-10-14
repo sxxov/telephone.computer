@@ -2,11 +2,12 @@ import { MEMORY_SEARCH_QUERY_MAX_LENGTH } from "@common/contracts/limits";
 import { ChatKey } from "@common/contracts/primitives";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormScreen, Status } from "../../account/components/Form";
 import { usePaidAccount, type ReadyAccount } from "../../groups/api";
 import { accountText } from "../../groups/text";
+import { SearchField } from "../../search/components/SearchField";
 import { useMemorySearch, useOwnerMemories } from "../api";
 import { MemoryList } from "../components/MemoryList";
 import { MemoryRowView } from "../components/MemoryRowView";
@@ -48,20 +49,16 @@ function ChatMemories(props: r<{ account: ReadyAccount; chatKey: string }>) {
   const [text, setText] = useState("");
   const header = (
     <View>
-      <TextInput
-        accessibilityLabel="Search this chat's memories"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
+      <SearchField
+        label="Search this chat's memories"
+        placeholder="Search memories"
         maxLength={MEMORY_SEARCH_QUERY_MAX_LENGTH}
-        onChangeText={(value: string) => {
+        value={draft}
+        onChange={(value: string) => {
           setDraft(value);
           if (value.trim() === "") setText("");
         }}
-        onSubmitEditing={() => setText(draft.trim())}
-        placeholder="Search memories"
-        returnKeyType="search"
-        style={styles.input}
-        value={draft}
+        onSubmit={setText}
       />
       {text !== "" && (
         <SearchResults
@@ -112,16 +109,6 @@ export function MemoriesScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
-  input: {
-    minHeight: 44,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "#8a979f",
-    color: "#101820",
-    fontSize: 17,
-  },
   section: { marginTop: 20, fontSize: 17, fontWeight: "600", color: "#101820" },
   detail: { marginTop: 12, color: "#35454f", fontSize: 15 },
 });
