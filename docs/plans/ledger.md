@@ -1,5 +1,16 @@
 # Planning ledger
 
+## M2i done — 2026-10-15
+
+- **Change:** `0566942`:
+  - The timeline is not inverted; FlashList 2 has no `inverted` and starts from the bottom. A `bottomAnchor()` scrolls the list by however much its frame shrinks, so the newest row stays above the composer when the keyboard opens.
+  - Timeline sender labels refetch on every change, so renames show in groups too.
+  - An unnamed direct chat shows the other person's avatar.
+  - Target §10's "inverted" wording corrected (orchestrator: a factual fix for FlashList 2).
+- **Emulator evidence:** Maestro 2.11.0, Release arm64 fake-connector APK: "7/7 Flows Passed in 6m 7s". The timeline and send flows assert the newest message sits above the composer with the keyboard open.
+- **Gate (C116):** on the rebased tree 44 files one by one, 222 pass, 0 failing; Go `readmodel`, `mobile` and tagged `^TestFakeConnector` pass; static checks pass.
+- **Found:** no avatar or message media ever reaches the device on real WhatsApp (direct media is off, and the local adapter refuses reuploads); new card M3d.
+
 ## M2h done — WhatsApp naming (C122) — 2026-10-15
 
 - **Change:** `1fb4757`–`6398f1a`:

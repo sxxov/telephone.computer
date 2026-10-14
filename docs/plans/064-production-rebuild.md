@@ -103,7 +103,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
 | M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
-| M2i | Timeline polish the Android runs found | M2h | orch | todo | |
+| M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | todo | |
 
 ## Blockers

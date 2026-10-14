@@ -352,7 +352,7 @@ It owns the upload lock, the window planner, a durable device job queue, the lon
 | --- | --- |
 | Navigation | expo-router: `chats/`, `chats/[chatKey]`, `connections/`, `groups/[id]`, `settings/` |
 | Data loading | TanStack Query, keyed by (connection, generation, chat) and invalidated by native change events |
-| Lists | FlashList (inverted for the timeline) |
+| Lists | FlashList; the timeline starts from the bottom and keeps its bottom row when the keyboard shrinks it (FlashList 2 has no inverted mode) |
 | Code layout | feature folders: `features/<x>/{screens,components,hooks,api.ts}` |
 | Local DB | one versioned expo-sqlite DB for filters, drafts and pending operations |
 
