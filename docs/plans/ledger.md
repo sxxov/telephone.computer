@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-07 done — 2026-10-14
+
+- **Change:** `508c2c4`: `POST /v2/suggestions/refine` (`groupId`, `chatKey`, `targetKey`, `draftRevision`; one authorization query) enqueues a `refine` job for the requesting device; the device streams the target window and a `draft` frame; the worker builds P3-05 context, calls `refine_suggestion` and sends `refined { draftRevision, text }` to that device only after `complete` records usage. Nothing is cached; the common options are untouched. Contracts `http/refine.ts`, `ws/refine.ts` (with the `refinedFill` helper for M2e); evals-only `judge_refinement` task (target §6.1); glossary rows: refinement, draft revision.
+- **Evidence:** refine e2e 3/0 with local machines and a fake model (another device gets `not_requesting_device`, another member `unknown_job`; cache rows identical before and after; no draft text in any API log or job row; stale revisions discarded), p50 467–492 ms and p95 507–607 ms to the `refined` frame. Evals (paid, C92): 2 runs, US$0.035838 (usage.md); baseline prompt `1ff85188a99d`: injection 1, preserved 0.976, judge 0.943. Gate (C116) on the rebased tree: 78 covering files one by one, 416 pass, 0 failing; static checks pass.
+- **Found:** P3-06's `ReadSuggestionResult` joins several kinds in one branch, so `parseResponse` errors on an unknown kind instead of `unsupported` (AP-11); fixed next by the orchestrator.
+
 ## P3-09 done — 2026-10-14
 
 - **Change:** `416f97f`: the tenant pool separates reads (`oldestSchema` on) from writes (`writerVersion`, re-read once in case another replica just migrated); a write below it answers `schema_migrating` without running work; claim releases the job with its attempt given back and a 5 s wait, commit answers 503, control jobs requeue, the edit report answers 503 `tenant_unavailable`, and each enqueues the fleet migrator's `migrate_tenant` job under its shared idempotency key. Flows whose reads name new columns (source changes, the backfill page) check the write schema first. Target §5.3 updated.
