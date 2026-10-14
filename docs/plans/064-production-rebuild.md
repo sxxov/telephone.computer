@@ -82,7 +82,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | done | 726cce2 |
 | P3-14 | Device revocation and group deletion | P3-13 | orch | done | 674fc8b |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
-| M0     | Android background notification feasibility (FCM)                    | —                                 | orch | todo |         |
+| M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
@@ -110,6 +110,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73). (The Dockerfile's targets were build-checked on 2026-10-14; see the ledger.)
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
+- M0 measurements (2026-10-14): FCM HTTP v1 refuses the relay's sends with 403 `IAM_PERMISSION_DENIED`; the OAuth exchange works, so the service account in `.secrets/google-fcm-service-account-key.json` lacks send permission. Owner step: grant it `roles/firebasecloudmessaging.admin` on project `telephone-computer` (with the Firebase Cloud Messaging API enabled), or replace the key with one for the `firebase-adminsdk` account from Firebase console → Project settings → Service accounts.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
