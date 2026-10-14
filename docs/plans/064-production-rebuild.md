@@ -2504,7 +2504,7 @@ Files: `CR/go/mobile/**` (bridge config), `CR/go/readmodel/**`, `CR/go/localmatr
 
 Steps:
 
-1. A direct chat's title is the other person's name. If there is none, it is their phone, then a short id; the same rule as M2g's sender labels. Group titles are unchanged.
+1. A direct chat's title is the other person's name under C122. With no saved name, it is their phone number with `~push name`, and failing that a short id. M2g's sender labels follow the same rule. Group titles are unchanged. (Amended 2026-10-15 for C122: the saved contact name, push name, business name and phone are kept apart through the read model and the bridge, so the app can show `+60 12-345 6789 ~Aisha`.)
 2. Choose between turning on `PrivateChatPortalMeta` and deriving the title in the read model. Check what bridgev2 does at the pinned version for an unnamed ghost and for a name change.
 3. A name change on the source updates the title without a restart.
 
