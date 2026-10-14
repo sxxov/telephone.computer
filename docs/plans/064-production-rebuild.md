@@ -92,7 +92,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3b | Multi-device upload de-duplication | M3 | orch | doing | |
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
-| M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
+| M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 
 ## Blockers
 
@@ -2304,6 +2304,8 @@ Acceptance: the Maestro flows pass locally on both platforms, and the run output
 Commit: `Add Android builds and mobile e2e flows`
 
 ### M6 Device data protection (C102)
+
+**Split (orchestrator, 2026-10-14):** **M6a** covers everything except the App Group container (iOS keychain class, attachment-cache backup exclusion, Android `allowBackup=false` and `dataExtractionRules` through a config plugin, the passcode warning, the log-scrub test, and the Go file-protection test for the connector DB) and may land now. **M6b** applies the protection class to the App Group container and needs M4b's extension. M6 is `done` when both are and the physical-device check passes.
 
 Already in place:
 
