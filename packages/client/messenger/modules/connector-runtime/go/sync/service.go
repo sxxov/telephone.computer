@@ -200,7 +200,7 @@ func (s *Service) changed() {
 }
 
 // halt stops taking work until the service is started again, as when the
-// session ended or the device is not registered.
+// session ended, or until Resume when the device is not registered.
 func (s *Service) halt(kind string) {
 	s.mu.Lock()
 	state := map[string]string{
@@ -214,6 +214,24 @@ func (s *Service) halt(kind string) {
 		s.log("sync.halted", Fields{"kind": kind})
 		s.changed()
 	}
+}
+
+// Resume is the app's hint that this phone's registration committed: a
+// service halted on an unregistered device takes work again at once. The
+// other halts end only with a new start (a new session or a newer app).
+func (s *Service) Resume() {
+	s.mu.Lock()
+	resumed := s.status.state == "device_unregistered"
+	if resumed {
+		s.status.state = "running"
+	}
+	s.mu.Unlock()
+	if !resumed {
+		return
+	}
+	s.log("sync.resumed", Fields{"kind": "device_registered"})
+	s.wakeAllLanes()
+	s.changed()
 }
 
 func (s *Service) halted() bool {

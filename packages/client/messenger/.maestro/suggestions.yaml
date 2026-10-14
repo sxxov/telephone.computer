@@ -32,7 +32,7 @@ tags:
       text: "Replies"
 - assertNotVisible: "Sending…"
 - assertNotVisible: "Sent to WhatsApp\\."
-# Refine the filled draft; the instruction is optional, and its field sits under the keyboard once typed in.
+# Refine the filled draft; the instruction is optional.
 - tapOn: "Refine draft"
 - tapOn: "Refine"
 - extendedWaitUntil:

@@ -113,6 +113,35 @@
       "waitingForLock"
     ]
   },
+  "ResumeSyncRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
   "SyncStatusChange": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

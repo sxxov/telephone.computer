@@ -195,6 +195,13 @@ const readSyncStatusMethod = (native: NativeBridgeModule) =>
     StartMetaLoginRequest,
     ReadSyncStatusResponse,
   );
+const resumeSyncMethod = (native: NativeBridgeModule) =>
+  nativeMethod(
+    native,
+    "resumeSync",
+    StartMetaLoginRequest,
+    ReadSyncStatusResponse,
+  );
 const streamJobMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "streamJob", StreamJobRequest, JobStreamState);
 const readJobStreamMethod = (native: NativeBridgeModule) =>
@@ -249,6 +256,7 @@ export function createNativeBridge(native: NativeBridgeModule) {
     readReplyTarget: readReplyTargetMethod(native),
     searchMessages: searchMessagesMethod(native),
     readSyncStatus: readSyncStatusMethod(native),
+    resumeSync: resumeSyncMethod(native),
     streamJob: streamJobMethod(native),
     readJobStream: readJobStreamMethod(native),
     startMetaLogin: startMetaLoginMethod(native),

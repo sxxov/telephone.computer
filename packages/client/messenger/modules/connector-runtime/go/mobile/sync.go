@@ -162,8 +162,8 @@ func (runtime *Runtime) syncProfiles(ctx context.Context, senders []string) (map
 	return names, nil
 }
 
-func syncStatusResponse(status devicesync.Status) readSyncStatusResponse {
-	response := readSyncStatusResponse{
+func syncStatusResponse(status devicesync.Status) syncStatus {
+	response := syncStatus{
 		State: status.State, Queued: status.Queued, HistoryRuns: status.HistoryRuns, Failed: status.Failed,
 		Synced: status.Synced, LocksHeld: int64(status.LocksHeld), WaitingForLock: int64(status.WaitingForLock),
 		NotEntitled: status.NotEntitled,
@@ -178,22 +178,38 @@ func syncStatusResponse(status devicesync.Status) readSyncStatusResponse {
 	return response
 }
 
-func (runtime *Runtime) nativeReadSyncStatus(request readSyncStatusRequest) (readSyncStatusResponse, error) {
-	if request.Network != runtime.network || request.ConnectionID != runtime.connectionID ||
-		request.Generation != runtime.generation || runtime.readsClosed.Load() {
-		return readSyncStatusResponse{}, errors.New("stale or foreign local connector handle")
+// syncStatusAfter runs act on the connection's sync service, then reads its
+// status; a connection whose service is not running reads as stopped.
+func (runtime *Runtime) syncStatusAfter(network, connectionID, generation string,
+	act func(*devicesync.Service)) (syncStatus, error) {
+	if network != runtime.network || connectionID != runtime.connectionID ||
+		generation != runtime.generation || runtime.readsClosed.Load() {
+		return syncStatus{}, errors.New("stale or foreign local connector handle")
 	}
 	runtime.syncMu.Lock()
 	service := runtime.syncService
 	runtime.syncMu.Unlock()
 	if service == nil {
-		return readSyncStatusResponse{State: "stopped"}, nil
+		return syncStatus{State: "stopped"}, nil
 	}
+	act(service)
 	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer cancel()
 	status, err := service.Status(ctx)
 	if err != nil {
-		return readSyncStatusResponse{}, err
+		return syncStatus{}, err
 	}
 	return syncStatusResponse(status), nil
+}
+
+func (runtime *Runtime) nativeReadSyncStatus(request readSyncStatusRequest) (syncStatus, error) {
+	return runtime.syncStatusAfter(request.Network, request.ConnectionID, request.Generation,
+		func(*devicesync.Service) {})
+}
+
+// nativeResumeSync passes on the app's hint that this phone's registration
+// committed: a service halted on an unregistered device runs again (M2f).
+func (runtime *Runtime) nativeResumeSync(request resumeSyncRequest) (syncStatus, error) {
+	return runtime.syncStatusAfter(request.Network, request.ConnectionID, request.Generation,
+		(*devicesync.Service).Resume)
 }

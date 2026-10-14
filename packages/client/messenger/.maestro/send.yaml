@@ -3,8 +3,8 @@ name: send
 tags:
   - e2e
 ---
-# An explicit send reaches the source; the fake confirms every text. The draft is kept when the chat is
-# left: the open keyboard covers the composer (found by M5a), so the flow reopens the chat to send.
+# An explicit send reaches the source; the fake confirms every text. The composer stays above the open
+# keyboard, so Send is tapped while typing.
 - runFlow: common/home.yaml
 - tapOn: "Aisha Rahman, WhatsApp.*"
 - extendedWaitUntil:
@@ -12,15 +12,25 @@ tags:
     timeout: 30000
 - tapOn: "Message.*"
 - inputText: "Booked for 12:30"
-- runFlow: common/home.yaml
-- tapOn: "Aisha Rahman, WhatsApp.*"
-- extendedWaitUntil:
-    visible: "Booked for 12:30"
-    timeout: 30000
 - tapOn: "Send"
 - extendedWaitUntil:
     visible: "Sent to WhatsApp\\."
     timeout: 30000
+# Dragging the timeline, or tapping a message, puts the keyboard away. iOS lists the keyboard's keys in
+# the app's hierarchy, so the flow sees it there.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "return"
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 45%
+      - assertNotVisible: "return"
+      - tapOn: "Message.*"
+      - assertVisible: "return"
+      - tapOn: "Can you book a table for four at 12:30\\?"
+      - assertNotVisible: "return"
 - scrollUntilVisible:
     element:
       text: "Booked for 12:30"

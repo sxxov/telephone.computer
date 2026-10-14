@@ -929,78 +929,6 @@ func decodeReadSyncStatusRequest(raw json.RawMessage) (readSyncStatusRequest, bo
 	return value, validateReadSyncStatusRequest(value)
 }
 
-type readSyncStatusResponse struct {
-	Failed         int64   `json:"failed"`
-	HistoryRuns    int64   `json:"historyRuns"`
-	LastError      *string `json:"lastError"`
-	LastSyncedAt   *string `json:"lastSyncedAt"`
-	LocksHeld      int64   `json:"locksHeld"`
-	NotEntitled    int64   `json:"notEntitled"`
-	Queued         int64   `json:"queued"`
-	State          string  `json:"state"`
-	Synced         int64   `json:"synced"`
-	WaitingForLock int64   `json:"waitingForLock"`
-}
-
-func validateReadSyncStatusResponse(value readSyncStatusResponse) bool {
-	if value.Failed < 0 {
-		return false
-	}
-	if value.Failed > 9007199254740991 {
-		return false
-	}
-	if value.HistoryRuns < 0 {
-		return false
-	}
-	if value.HistoryRuns > 9007199254740991 {
-		return false
-	}
-	if value.LastError != nil {
-		if !nativePattern2.MatchString(*value.LastError) {
-			return false
-		}
-	}
-	if value.LastSyncedAt != nil {
-		if !nativeLength(*value.LastSyncedAt, 1, 64) {
-			return false
-		}
-	}
-	if value.LocksHeld < 0 {
-		return false
-	}
-	if value.LocksHeld > 9007199254740991 {
-		return false
-	}
-	if value.NotEntitled < 0 {
-		return false
-	}
-	if value.NotEntitled > 9007199254740991 {
-		return false
-	}
-	if value.Queued < 0 {
-		return false
-	}
-	if value.Queued > 9007199254740991 {
-		return false
-	}
-	if !nativeOneOf(value.State, "device_unregistered", "running", "signed_out", "stopped", "upgrade_required") {
-		return false
-	}
-	if value.Synced < 0 {
-		return false
-	}
-	if value.Synced > 9007199254740991 {
-		return false
-	}
-	if value.WaitingForLock < 0 {
-		return false
-	}
-	if value.WaitingForLock > 9007199254740991 {
-		return false
-	}
-	return true
-}
-
 type readTimelineRequest struct {
 	ChatKey      string  `json:"chatKey"`
 	ConnectionID string  `json:"connectionId"`
@@ -1134,6 +1062,49 @@ func validateReplyReference(value replyReference) bool {
 		}
 	}
 	return true
+}
+
+type resumeSyncRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateResumeSyncRequest(value resumeSyncRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeResumeSyncRequest(raw json.RawMessage) (resumeSyncRequest, bool) {
+	var value resumeSyncRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateResumeSyncRequest(value)
 }
 
 type searchMatch struct {
@@ -1682,6 +1653,78 @@ func decodeSubmitMetaLoginStepRequestFields(raw json.RawMessage) (submitMetaLogi
 	return value, validateSubmitMetaLoginStepRequestFields(value)
 }
 
+type syncStatus struct {
+	Failed         int64   `json:"failed"`
+	HistoryRuns    int64   `json:"historyRuns"`
+	LastError      *string `json:"lastError"`
+	LastSyncedAt   *string `json:"lastSyncedAt"`
+	LocksHeld      int64   `json:"locksHeld"`
+	NotEntitled    int64   `json:"notEntitled"`
+	Queued         int64   `json:"queued"`
+	State          string  `json:"state"`
+	Synced         int64   `json:"synced"`
+	WaitingForLock int64   `json:"waitingForLock"`
+}
+
+func validateSyncStatus(value syncStatus) bool {
+	if value.Failed < 0 {
+		return false
+	}
+	if value.Failed > 9007199254740991 {
+		return false
+	}
+	if value.HistoryRuns < 0 {
+		return false
+	}
+	if value.HistoryRuns > 9007199254740991 {
+		return false
+	}
+	if value.LastError != nil {
+		if !nativePattern2.MatchString(*value.LastError) {
+			return false
+		}
+	}
+	if value.LastSyncedAt != nil {
+		if !nativeLength(*value.LastSyncedAt, 1, 64) {
+			return false
+		}
+	}
+	if value.LocksHeld < 0 {
+		return false
+	}
+	if value.LocksHeld > 9007199254740991 {
+		return false
+	}
+	if value.NotEntitled < 0 {
+		return false
+	}
+	if value.NotEntitled > 9007199254740991 {
+		return false
+	}
+	if value.Queued < 0 {
+		return false
+	}
+	if value.Queued > 9007199254740991 {
+		return false
+	}
+	if !nativeOneOf(value.State, "device_unregistered", "running", "signed_out", "stopped", "upgrade_required") {
+		return false
+	}
+	if value.Synced < 0 {
+		return false
+	}
+	if value.Synced > 9007199254740991 {
+		return false
+	}
+	if value.WaitingForLock < 0 {
+		return false
+	}
+	if value.WaitingForLock > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
 type syncStatusChange struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -1776,7 +1819,8 @@ type nativeHandlers interface {
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
-	nativeReadSyncStatus(readSyncStatusRequest) (readSyncStatusResponse, error)
+	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
+	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
 	nativeStreamJob(streamJobRequest) (jobStreamState, error)
 	nativeReadJobStream(readJobStreamRequest) (jobStreamState, error)
 	nativeStartMetaLogin(startMetaLoginRequest) (metaLoginStep, error)
@@ -1886,7 +1930,17 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 		if err != nil {
 			return "", err
 		}
-		return nativeEncode(response, validateReadSyncStatusResponse)
+		return nativeEncode(response, validateSyncStatus)
+	case "resumeSync":
+		decoded, ok := decodeResumeSyncRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeResumeSync(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSyncStatus)
 	case "streamJob":
 		decoded, ok := decodeStreamJobRequest(json.RawMessage(request))
 		if !ok {

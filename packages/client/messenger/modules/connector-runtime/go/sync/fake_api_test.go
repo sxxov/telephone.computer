@@ -123,11 +123,13 @@ type fakeAPI struct {
 	otherDevice map[string]bool
 	notEntitled map[string]bool
 	registered  map[string]bool
-	jobs        map[string]*fakeJob
-	byDigest    map[string]string
-	tickets     map[string]string
-	changes     []map[string]any
-	requests    []string
+	// unregisteredDevice answers chat registration device_registration_required.
+	unregisteredDevice bool
+	jobs               map[string]*fakeJob
+	byDigest           map[string]string
+	tickets            map[string]string
+	changes            []map[string]any
+	requests           []string
 	// queuedTickets answers this many ticket requests `queued` first.
 	queuedTickets int
 	renewKind     string
@@ -194,6 +196,8 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 	switch {
+	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats" && f.unregisteredDevice:
+		f.answer(w, 409, map[string]any{"kind": "device_registration_required"})
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats":
 		f.registerChats(w, body)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "upload-lock":

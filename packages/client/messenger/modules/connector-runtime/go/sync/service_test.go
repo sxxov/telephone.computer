@@ -204,6 +204,52 @@ func TestAChatNoGroupFundsIsNotPlannedAgainUntilItsRecheck(t *testing.T) {
 	}
 }
 
+func stateOf(service *Service) string {
+	status, _ := service.Status(context.Background())
+	return status.State
+}
+
+func TestAServiceHaltedForAnUnregisteredPhoneSyncsOnceTheAppSaysItRegistered(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	api.unregisteredDevice = true
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	awaitStatus(t, hints, func() bool { return stateOf(service) == "device_unregistered" })
+	// Halted, it arms no timer: it asks the API nothing more until the hint.
+	if clock.waiting() || api.count("PUT /v2/chats") != 1 {
+		t.Fatalf("a halted service polls: timer %v, registrations %d", clock.waiting(), api.count("PUT /v2/chats"))
+	}
+	api.mu.Lock()
+	api.unregisteredDevice = false
+	api.mu.Unlock()
+	service.Resume()
+	if state := stateOf(service); state != "running" {
+		t.Fatalf("state after the hint = %s", state)
+	}
+	release := "DELETE " + chatPath(testChat.Key(), "/upload-lock")
+	advanceUntil(t, clock, time.Second, func() bool { return itemsIn(t, db, "done") == 1 && api.count(release) == 1 })
+	if windows := api.received(); len(windows) != 1 || windows[0][0]["text"] != "hello" {
+		t.Fatalf("streamed windows = %v", windows)
+	}
+}
+
+func TestResumeLeavesASignedOutServiceToANewStart(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	cfg := testConfig(db, api, clock)
+	cfg.Session = "session=ended"
+	service, hints := startTestService(t, cfg, store)
+	awaitStatus(t, hints, func() bool { return stateOf(service) == "signed_out" })
+	service.Resume()
+	if state := stateOf(service); state != "signed_out" {
+		t.Fatalf("state after the hint = %s", state)
+	}
+}
+
 func TestHistoryRunStreamsTheWindowsItsWorkerAsksForAndAnswersUnavailable(t *testing.T) {
 	db, store := openTestStore(t)
 	start := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)

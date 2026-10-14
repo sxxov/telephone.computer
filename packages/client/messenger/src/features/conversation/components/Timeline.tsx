@@ -103,6 +103,10 @@ export function Timeline(props: r<TimelineProps>) {
         props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
       }
       onStartReachedThreshold={0.5}
+      // Dragging the messages, or tapping beside a button, puts the keyboard
+      // away; a button tapped while typing still acts at once.
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
       viewabilityConfig={VIEWABILITY}
       onViewableItemsChanged={({ viewableItems }) =>
         visibleRange(viewableItems, props.onVisible)

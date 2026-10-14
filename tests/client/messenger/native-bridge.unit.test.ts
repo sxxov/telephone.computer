@@ -148,6 +148,21 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       lastError: null,
     },
   },
+  resumeSync: {
+    request: { ...connection },
+    response: {
+      state: "running",
+      queued: 4,
+      historyRuns: 0,
+      failed: 0,
+      synced: 0,
+      locksHeld: 0,
+      waitingForLock: 0,
+      notEntitled: 0,
+      lastSyncedAt: null,
+      lastError: "chat_state",
+    },
+  },
   streamJob: {
     request: {
       ...sendChat,
@@ -341,6 +356,7 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, query: "hi", limit: 10 },
     ],
     readSyncStatus: [{ ...connection, chatKey }, { network: "whatsapp" }],
+    resumeSync: [{ ...connection, chatKey }, { network: "whatsapp" }],
     streamJob: [
       {
         ...sendChat,

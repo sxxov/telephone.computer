@@ -5,10 +5,11 @@ const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 
 /**
  * The sync service's state (target §10): `running` while it uploads,
- * `stopped` when the app has not started it, and the states it halts in
- * until it is started again: `signed_out` (the API session ended),
- * `device_unregistered` (the session has no registered device) and
- * `upgrade_required` (the app is older than the API accepts).
+ * `stopped` when the app has not started it, and the states it halts in:
+ * `signed_out` (the API session ended) and `upgrade_required` (the app is
+ * older than the API accepts) until it is started again, and
+ * `device_unregistered` (the session has no registered device) until
+ * `resumeSync` says the phone registered.
  */
 const SyncState = type(
   "'running' | 'stopped' | 'signed_out' | 'device_unregistered' | 'upgrade_required'",
@@ -19,6 +20,17 @@ export const ReadSyncStatusRequest = type({
   ...NativeConnection,
 });
 export type ReadSyncStatusRequest = typeof ReadSyncStatusRequest.infer;
+
+/**
+ * The app's hint that this phone's registration committed: a sync service
+ * halted on `device_unregistered` runs again at once, without polling. It
+ * answers the status after the hint; any other state is left as it is.
+ */
+export const ResumeSyncRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+});
+export type ResumeSyncRequest = typeof ResumeSyncRequest.infer;
 
 /**
  * Content-free counts of one connection's uploads. `queued` items are still

@@ -41,6 +41,10 @@ func TestSyncStatusIsReadThroughTheGeneratedBridge(t *testing.T) {
 	if err != nil || !strings.Contains(answer, `"state":"stopped"`) {
 		t.Fatalf("status before start = %s, %v", answer, err)
 	}
+	// The registration hint starts nothing: a stopped service stays stopped.
+	if answer, err = runtime.Call("resumeSync", string(request)); err != nil || !strings.Contains(answer, `"state":"stopped"`) {
+		t.Fatalf("hint before start = %s, %v", answer, err)
+	}
 	config := func(origin, timezone string) string {
 		encoded, _ := json.Marshal(map[string]string{"origin": origin, "appVersion": "1.2.3", "timezone": timezone,
 			"session": `{"session":{"value":"token","expiresAt":null}}`})
@@ -59,6 +63,14 @@ func TestSyncStatusIsReadThroughTheGeneratedBridge(t *testing.T) {
 	answer, err = runtime.Call("readSyncStatus", string(request))
 	if err != nil || !strings.Contains(answer, `"state":"running"`) {
 		t.Fatalf("status after start = %s, %v", answer, err)
+	}
+	if answer, err = runtime.Call("resumeSync", string(request)); err != nil || !strings.Contains(answer, `"state":"running"`) {
+		t.Fatalf("hint while running = %s, %v", answer, err)
+	}
+	foreign, _ := json.Marshal(map[string]string{"network": "instagram", "connectionId": runtime.connectionID,
+		"generation": "other"})
+	if _, err = runtime.Call("resumeSync", string(foreign)); err == nil {
+		t.Fatal("a hint for another connector generation was accepted")
 	}
 	runtime.StopSync()
 	if answer, _ = runtime.Call("readSyncStatus", string(request)); !strings.Contains(answer, `"state":"stopped"`) {

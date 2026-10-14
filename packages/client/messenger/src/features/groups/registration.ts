@@ -118,16 +118,25 @@ async function registerChats(
   return "registered";
 }
 
-/** Registers the chats a change names, then applies the change. */
+/**
+ * Registers the chats a change names, then applies the change. When it
+ * registered chats, and so this phone, `registered` runs once the change
+ * settles: a sync service waiting for this phone to register then finds the
+ * chats already assigned, not unfunded.
+ */
 export async function changeRegisteredSelection(
   client: ApiClient,
   groupId: string,
   change: r<SelectionChange>,
   chats: readonly r<ChatIdentity>[],
   installationId: InstallationId,
+  registered: () => void,
 ) {
-  const registered = await registerChats(client, chats, installationId);
-  return registered === "registered"
-    ? changeSelection(client, groupId, change)
-    : registered;
+  const outcome = await registerChats(client, chats, installationId);
+  if (outcome !== "registered") return outcome;
+  try {
+    return await changeSelection(client, groupId, change);
+  } finally {
+    if (chats.length > 0) registered();
+  }
 }

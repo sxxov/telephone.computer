@@ -416,6 +416,11 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
     installationReads += 1;
     return "groups-e2e-phone";
   };
+  // The sync hint: the selection the server holds when it runs.
+  const hinted: Promise<Selection>[] = [];
+  const hint = () => {
+    hinted.push(selection(owner.client, owner.groupId));
+  };
 
   let current = await selection(owner.client, owner.groupId);
   const target = phoneChats[1]!;
@@ -430,10 +435,14 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
       add,
       named,
       installation,
+      hint,
     ),
   ).toBe("changed");
   // The first registration asked for this phone's device; later ones reuse it.
   expect(installationReads).toBe(1);
+  // The phone registered: the sync hears it once, after the chat is assigned.
+  expect(hinted).toHaveLength(1);
+  expect([...(await hinted[0]!).keys]).toEqual([target.chatKey]);
   const registered = await api.control.db
     .selectFrom("chats")
     .select("chat_key")
@@ -453,9 +462,13 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
       drop,
       chatsToRegister(current, drop, phoneChats),
       installation,
+      hint,
     ),
   ).toBe("changed");
   expect(installationReads).toBe(1);
+  // Removing a chat registers it again too; the hint follows the change.
+  expect(hinted).toHaveLength(2);
+  expect((await hinted[1]!).keys.size).toBe(0);
   current = await selection(owner.client, owner.groupId);
   expect(current).toMatchObject({ mode: "explicit", complete: true });
   expect(current.keys.size).toBe(0);

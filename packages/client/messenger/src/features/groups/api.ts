@@ -12,6 +12,7 @@ import { useApi } from "../../api/context";
 import { getInstallationId } from "../../data/installation";
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
+import { registrationHints } from "../sync/resume";
 import { createPaidGroup, PendingGroupCreation } from "./creation";
 import { readMembers } from "./members";
 import {
@@ -148,7 +149,8 @@ export type RegisteredChange = {
 
 /**
  * Registers the chats a change names, then changes the selection; the
- * group's cached reads are then read again.
+ * group's cached reads are then read again, and the sync services hear that
+ * this phone registered.
  */
 export function useChangeSelection(account: ReadyAccount, groupId: string) {
   return useAccountMutation(account, (input: r<RegisteredChange>) =>
@@ -158,6 +160,7 @@ export function useChangeSelection(account: ReadyAccount, groupId: string) {
       input.change,
       input.chats,
       getInstallationId,
+      registrationHints.emit,
     ),
   );
 }

@@ -32,6 +32,13 @@ env:
 - extendedWaitUntil:
     visible: ${E2E_EMAIL}
     timeout: 30000
+# Signed in, the sync service starts, then halts until this phone registers.
+- tapOn:
+    id: "BackButton"
+- extendedWaitUntil:
+    visible: "WhatsApp sync: waiting for this phone to register"
+    timeout: 60000
+- tapOn: "Account and paid groups"
 - tapOn: "New paid group name.*"
 - inputText: "Falcon team"
 - tapOn: "Create paid group"
@@ -47,11 +54,12 @@ env:
 - extendedWaitUntil:
     visible: "Select All: every chat on this phone is shared.*"
     timeout: 60000
-# Select All registers this phone. The sync service, started at sign-in, halted on
-# device_registration_required ("waiting for this phone to register") and runs again only from the next
-# launch (found by M5a).
-- runFlow: common/home.yaml
-- tapOn: "Connections"
+# Select All registered this phone, which tells the halted sync service: it uploads at once, with no
+# restart.
+- tapOn:
+    id: "BackButton"
+- tapOn:
+    id: "BackButton"
 - extendedWaitUntil:
     visible: "WhatsApp sync: up to date.*"
     timeout: 180000

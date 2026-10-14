@@ -1,5 +1,12 @@
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import {
+  KeyboardAvoidingView,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
@@ -58,6 +65,10 @@ export function ConversationScreen() {
   const chat = target?.chat ?? null;
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
+  // The composer stays above the keyboard: the view pads its bottom by the
+  // keyboard's overlap, measured from the window's top, where the header
+  // starts. Android draws edge to edge, so there too the window keeps its size.
+  const headerHeight = useHeaderHeight();
   return (
     <SafeAreaView edges={["bottom"]} style={styles.root}>
       <Stack.Screen
@@ -68,29 +79,36 @@ export function ConversationScreen() {
             : { headerRight: () => <ChatActions target={target} /> }),
         }}
       />
-      {target === null || chat === null || stores.data === undefined ? (
-        <Text style={styles.status}>
-          {status(
-            target,
-            linked.status === "Opening connections",
-            stores.isError,
-          )}
-        </Text>
-      ) : (
-        <Conversation
-          account={chat.account}
-          chat={chat.ref}
-          chatKey={target.chatKey}
-          drafts={stores.data.drafts}
-          groupId={view.kind === "paid" ? view.groupId : null}
-        />
-      )}
+      <KeyboardAvoidingView
+        behavior="padding"
+        keyboardVerticalOffset={headerHeight}
+        style={styles.body}
+      >
+        {target === null || chat === null || stores.data === undefined ? (
+          <Text style={styles.status}>
+            {status(
+              target,
+              linked.status === "Opening connections",
+              stores.isError,
+            )}
+          </Text>
+        ) : (
+          <Conversation
+            account={chat.account}
+            chat={chat.ref}
+            chatKey={target.chatKey}
+            drafts={stores.data.drafts}
+            groupId={view.kind === "paid" ? view.groupId : null}
+          />
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#ffffff" },
+  body: { flex: 1 },
   status: { margin: 20, color: "#35454f", fontSize: 16 },
   headerActions: { flexDirection: "row", gap: 16 },
   headerAction: { color: "#204d75", fontSize: 17 },

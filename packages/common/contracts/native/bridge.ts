@@ -70,6 +70,7 @@ import {
 import {
   ReadSyncStatusRequest,
   ReadSyncStatusResponse,
+  ResumeSyncRequest,
   SyncStatusChange,
 } from "./sync";
 
@@ -103,6 +104,10 @@ export const nativeBridge = {
     },
     readSyncStatus: {
       request: ReadSyncStatusRequest,
+      response: ReadSyncStatusResponse,
+    },
+    resumeSync: {
+      request: ResumeSyncRequest,
       response: ReadSyncStatusResponse,
     },
     streamJob: { request: StreamJobRequest, response: JobStreamState },
@@ -151,6 +156,7 @@ export const nativeBridge = {
     refinedDraft: RefinedDraft,
     replyReference: ReplyReference,
     searchMatch: SearchMatch,
+    syncStatus: ReadSyncStatusResponse,
     syncStatusChange: SyncStatusChange,
     sendRecord: SendRecord,
     sendReply: SendReply,

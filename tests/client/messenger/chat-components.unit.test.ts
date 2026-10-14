@@ -244,3 +244,13 @@ test("the timeline stops reading at the start of the chat and offers a retry on 
   press(render(failed.element.props.ListHeaderComponent), "Try again");
   expect(retries).toBe(1);
 });
+
+test("dragging the timeline or tapping beside its buttons puts the keyboard away", () => {
+  const { element } = timeline([message(1), message(2)]);
+  // A drag dismisses the keyboard on both platforms; a tap no button takes
+  // dismisses it, and a button tapped while typing acts on the first tap.
+  expect(element.props).toMatchObject({
+    keyboardDismissMode: "on-drag",
+    keyboardShouldPersistTaps: "handled",
+  });
+});

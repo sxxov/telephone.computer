@@ -121,7 +121,11 @@ test("one chat is registered for a listed change; Select All registers every loa
 
 /** The app client over a scripted API that registers what it is sent. */
 function scriptedApi(
-  options: r<{ deviceRequired: boolean; wrongKey?: boolean }>,
+  options: r<{
+    deviceRequired: boolean;
+    wrongKey?: boolean;
+    revoked?: boolean;
+  }>,
 ) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   let device = !options.deviceRequired;
@@ -130,6 +134,8 @@ function scriptedApi(
       init.body === undefined ? undefined : JSON.parse(init.body);
     const path = new URL(url).pathname;
     sent.push({ method: init.method, path, body });
+    if (path === "/v2/devices" && options.revoked === true)
+      return Response.json({ kind: "device_revoked" }, { status: 403 });
     if (path === "/v2/devices") {
       device = true;
       return Response.json(
@@ -187,6 +193,11 @@ test("a change registers its chats a page at a time, registering this phone once
     reads += 1;
     return "phone-installation";
   };
+  // The sync hint: how many requests were sent when it ran.
+  const hints: number[] = [];
+  const hint = () => {
+    hints.push(api.sent.length);
+  };
   expect(
     await changeRegisteredSelection(
       api.client,
@@ -194,9 +205,12 @@ test("a change registers its chats a page at a time, registering this phone once
       change,
       chats,
       installation,
+      hint,
     ),
   ).toBe("changed");
   expect(reads).toBe(1);
+  // Once, after the change itself.
+  expect(hints).toEqual([6]);
   expect(
     api.sent.map((request) => `${request.method} ${request.path}`),
   ).toEqual([
@@ -230,7 +244,22 @@ test("a change registers its chats a page at a time, registering this phone once
       change,
       chats.slice(0, 1),
       installation,
+      hint,
     ),
   ).rejects.toBeInstanceOf(ApiError);
   expect(mismatched.sent.map((request) => request.path)).toEqual(["/v2/chats"]);
+
+  // A phone the account revoked stays unregistered: nothing to tell the sync.
+  const revoked = scriptedApi({ deviceRequired: true, revoked: true });
+  expect(
+    await changeRegisteredSelection(
+      revoked.client,
+      "group-1",
+      change,
+      chats.slice(0, 1),
+      installation,
+      hint,
+    ),
+  ).toBe("device_revoked");
+  expect(hints).toEqual([6]);
 });
