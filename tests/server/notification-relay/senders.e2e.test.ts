@@ -384,8 +384,21 @@ describe("FCM HTTP v1 sender", () => {
         headers: { "retry-after": "30" },
       });
       fcm.fake.reply({ status: 400, body: fcmError("INVALID_ARGUMENT") });
+      // A project whose FCM API is off, or a service account without the send permission.
+      for (const reason of ["SERVICE_DISABLED", "IAM_PERMISSION_DENIED"])
+        fcm.fake.reply({
+          status: 403,
+          body: JSON.stringify({
+            error: {
+              status: "PERMISSION_DENIED",
+              details: [
+                { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason },
+              ],
+            },
+          }),
+        });
       const outcomes = [];
-      for (let index = 0; index < 4; index++)
+      for (let index = 0; index < 6; index++)
         outcomes.push(
           await fcm.sender.send(forward(destination, 32), signal()),
         );
@@ -399,6 +412,8 @@ describe("FCM HTTP v1 sender", () => {
           retryAfterMs: 30_000,
         },
         { kind: "failed", code: "INVALID_ARGUMENT", status: 400 },
+        { kind: "failed", code: "SERVICE_DISABLED", status: 403 },
+        { kind: "failed", code: "IAM_PERMISSION_DENIED", status: 403 },
       ]);
     } finally {
       await fcm.fake.close();

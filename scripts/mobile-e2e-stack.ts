@@ -12,12 +12,14 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { readLines } from "../tests/support/api-process";
+import { capabilityKeys } from "../tests/support/relay-keys";
 import {
   startFakeLlm,
   type ExtractAnswer,
   type ReplyabilityAnswer,
 } from "../tests/support/llm-server";
 import { makeTempDir } from "../tests/support/tmp";
+import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 
 // The local backend the app's end-to-end flows run against (M5, packages/client/messenger/.maestro):
 //   bun --no-env-file scripts/mobile-e2e-stack.ts [--port 8787] [--root <dir>] [--keep]
@@ -27,6 +29,10 @@ import { makeTempDir } from "../tests/support/tmp";
 // EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> (on an Android emulator, `adb reverse tcp:<port> tcp:<port>`).
 // Nothing calls a paid service. The databases and the API log live under --root (TEST_TMP) and are deleted
 // when it stops (Ctrl-C or SIGTERM) unless --keep. The flows sign in as the user below.
+// --relay also runs the notification relay on <port>+3 and the fake source's push server (tests/support/mobile-e2e-push.ts,
+// plan064 M0); build the app with EXPO_PUBLIC_RELAY_URL=http://127.0.0.1:<port>+3 and reverse both ports.
+// --relay-origin names the relay's public HTTPS origin (a Cloudflare quick tunnel to <port>+3); the default
+// is an unreachable placeholder, which local source pushes never use.
 
 const USER = {
   email: "e2e@telephone.test",
@@ -45,14 +51,22 @@ function options() {
       port: { type: "string", default: "8787" },
       root: { type: "string" },
       keep: { type: "boolean", default: false },
+      relay: { type: "boolean", default: false },
+      "relay-origin": { type: "string", default: "https://relay.invalid/" },
     },
   });
   const port = Number(values.port);
   if (!Number.isSafeInteger(port) || port < 1024 || port > 65534)
     throw new Error(
-      "Usage: bun scripts/mobile-e2e-stack.ts [--port <1024-65534>] [--root <dir>] [--keep]",
+      "Usage: bun scripts/mobile-e2e-stack.ts [--port <1024-65534>] [--root <dir>] [--keep] [--relay [--relay-origin <https origin>]]",
     );
-  return { port, root: values.root, keep: values.keep };
+  return {
+    port,
+    root: values.root,
+    keep: values.keep,
+    relay: values.relay,
+    relayOrigin: values["relay-origin"],
+  };
 }
 
 /** One memory per window, citing its first message, so the memory browser has rows. */
@@ -231,18 +245,46 @@ const root =
 for (const dir of ["tenants", "machines"])
   mkdirSync(join(root, dir), { recursive: true });
 const llm = startFakeLlm(firstMessageMemory, questionsReplyable);
-const env = apiEnv(root, settings.port, llm.baseUrl);
+const keys = capabilityKeys();
+const env = {
+  ...apiEnv(root, settings.port, llm.baseUrl),
+  ...(settings.relay ? { PUSH_CAPABILITY_SIGNING_KEY: keys.signingKey } : {}),
+};
 await migrate(env);
 const api = await startApi(env, root);
 const origin = `http://127.0.0.1:${settings.port}`;
 await seedUser(origin, join(root, "control.db"));
+const relayPort = settings.port + 3;
+const relay = settings.relay
+  ? await startRelay({
+      root,
+      port: relayPort,
+      publicOrigin: settings.relayOrigin,
+      capabilityPublicKey: keys.publicKey,
+      repository,
+    })
+  : undefined;
+const source = settings.relay
+  ? startFakeSource(`http://127.0.0.1:${relayPort}`, (accounts: number) =>
+      console.log(
+        JSON.stringify({ event: "fake_source.registered", accounts }),
+      ),
+    )
+  : undefined;
 console.log(
-  JSON.stringify({ event: "mobile_e2e.ready", controlUrl: origin, root }),
+  JSON.stringify({
+    event: "mobile_e2e.ready",
+    controlUrl: origin,
+    ...(settings.relay ? { relayUrl: `http://127.0.0.1:${relayPort}` } : {}),
+    root,
+  }),
 );
 const stop = Promise.withResolvers<void>();
 process.once("SIGINT", () => stop.resolve());
 process.once("SIGTERM", () => stop.resolve());
 await stop.promise;
+await source?.stop();
+relay?.kill("SIGTERM");
 api.kill("SIGTERM");
 const apiStopped = await Promise.race([
   api.exited.then(() => true),

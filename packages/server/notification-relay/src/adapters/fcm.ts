@@ -36,7 +36,11 @@ const TokenResponse = type({
 const FcmFailure = type({
   error: {
     "status?": "string",
-    "details?": type({ "@type": "string", "errorCode?": "string" }).array(),
+    "details?": type({
+      "@type": "string",
+      "errorCode?": "string",
+      "reason?": "string",
+    }).array(),
   },
 });
 // Errors that say the token reaches no installation of this app.
@@ -57,9 +61,17 @@ const CODES: ReadonlySet<string> = new Set([
   "PERMISSION_DENIED",
   "NOT_FOUND",
   "RESOURCE_EXHAUSTED",
+  // google.rpc.ErrorInfo reasons that explain a refusal of the project or its service account.
+  "SERVICE_DISABLED",
+  "IAM_PERMISSION_DENIED",
+  "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+  "CONSUMER_INVALID",
 ]);
 
-/** FCM's own error code when it gives one, else the RPC status. */
+/**
+ * FCM's own error code when it gives one, else Google's ErrorInfo reason (a
+ * disabled API, a missing IAM permission), else the RPC status.
+ */
 function failureCode(body: string): string | undefined {
   let parsed: unknown;
   try {
@@ -70,10 +82,14 @@ function failureCode(body: string): string | undefined {
   }
   const failure = FcmFailure(parsed);
   if (failure instanceof type.errors) return undefined;
-  const detail = failure.error.details?.find((entry) =>
+  const details = failure.error.details ?? [];
+  const fcm = details.find((entry) =>
     entry["@type"].endsWith("google.firebase.fcm.v1.FcmError"),
   );
-  return detail?.errorCode ?? failure.error.status;
+  const info = details.find((entry) =>
+    entry["@type"].endsWith("google.rpc.ErrorInfo"),
+  );
+  return fcm?.errorCode ?? info?.reason ?? failure.error.status;
 }
 
 function message(

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { LocalConnection } from "@common/contracts/connector";
 import {
   ensurePushRegistration,
+  perNetwork,
   registrationStore,
   type PushDeps,
 } from "../../../packages/client/messenger/src/features/push/registration";
@@ -293,4 +294,34 @@ describe("push registration", () => {
         "Invalid EXPO_PUBLIC_RELAY_URL",
       );
   });
+});
+
+test("registrations of one network run one at a time; other networks do not wait", async () => {
+  const queue = perNetwork();
+  const order: string[] = [];
+  const first = Promise.withResolvers<void>();
+  const a = queue("whatsapp", async () => {
+    order.push("whatsapp 1 starts");
+    await first.promise;
+    order.push("whatsapp 1 ends");
+    throw new Error("relay down");
+  });
+  const b = queue("whatsapp", async () => {
+    order.push("whatsapp 2 starts");
+    return 2;
+  });
+  const c = queue("instagram", async () => {
+    order.push("instagram starts");
+    return 3;
+  });
+  expect(await c).toBe(3);
+  first.resolve();
+  await expect(a).rejects.toThrow("relay down");
+  expect(await b).toBe(2);
+  expect(order).toEqual([
+    "whatsapp 1 starts",
+    "instagram starts",
+    "whatsapp 1 ends",
+    "whatsapp 2 starts",
+  ]);
 });

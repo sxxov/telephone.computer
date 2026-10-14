@@ -9,9 +9,11 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { appPlatform } from "../../native/app";
 import type { NativeBridge } from "../../native/read-model";
 import { useReadModel } from "../../native/context";
+import { selectionHints } from "../sync/resume";
 import { syncedConnections } from "../sync/status";
 import {
   ensurePushRegistration,
+  perNetwork,
   registrationStore,
   type PushDeps,
 } from "./registration";
@@ -23,6 +25,7 @@ const relayFetch: RelayFetch = (url, init) =>
 
 /** The relay this build registers with, from EXPO_PUBLIC_RELAY_URL; null turns push off. */
 const relayOrigin = parseRelayOrigin(process.env.EXPO_PUBLIC_RELAY_URL);
+const registrations = perNetwork();
 
 function pushDeps(
   client: ApiClient,
@@ -52,8 +55,10 @@ async function allowNotifications(): Promise<void> {
 /**
  * While signed in, registers this phone for background notifications on
  * Android for each linked connection (plan064 M0): FCM token with the relay,
- * the relay's endpoint with the source. iOS waits for the Apple Developer
- * Program (C112).
+ * the relay's endpoint with the source. It tries again when a selection
+ * change settles, because the API issues a push capability only once this
+ * phone is registered (`device_required` before). iOS waits for the Apple
+ * Developer Program (C112).
  */
 export function usePushRegistration(
   accounts: readonly r<LinkedLocalAccount>[],
@@ -71,14 +76,20 @@ export function usePushRegistration(
     )
       return;
     const deps = pushDeps(appApi.client, relayOrigin, bridge);
-    void allowNotifications()
-      .then(() =>
-        Promise.all(
-          connections.map((connection: r<LocalConnection>) =>
-            ensurePushRegistration(deps, connection),
+    const ensure = () => {
+      void allowNotifications()
+        .then(() =>
+          Promise.all(
+            connections.map((connection: r<LocalConnection>) =>
+              registrations(connection.network, () =>
+                ensurePushRegistration(deps, connection),
+              ),
+            ),
           ),
-        ),
-      )
-      .catch((error: unknown) => Sentry.captureException(error));
+        )
+        .catch((error: unknown) => Sentry.captureException(error));
+    };
+    ensure();
+    return selectionHints.subscribe(ensure);
   }, [bridge, connections, userId]);
 }

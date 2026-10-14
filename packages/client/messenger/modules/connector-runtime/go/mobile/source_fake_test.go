@@ -5,6 +5,8 @@ package mobile
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -200,10 +202,29 @@ func TestFakeConnectorPushPassShowsEachArrivalOnce(t *testing.T) {
 			t.Fatalf("pass %v: %v", request, err)
 		}
 	}
+	// The fake source's server keeps the endpoint, as WhatsApp's would.
+	registered := make(chan string, 1)
+	source := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body struct{ AccountID, Endpoint string }
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil || body.AccountID == "" {
+			writer.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		registered <- body.Endpoint
+		writer.WriteHeader(http.StatusNoContent)
+	}))
+	defer source.Close()
+	previous := fakeconnector.SourcePushURL
+	fakeconnector.SourcePushURL = source.URL + "/registrations"
+	defer func() { fakeconnector.SourcePushURL = previous }()
+	endpoint := "https://relay.example.test/push/token"
 	register, _ := json.Marshal(registerSourcePushRequest{Network: "whatsapp", ConnectionID: runtime.connectionID,
-		Generation: runtime.generation, Endpoint: "https://relay.example.test/push/token"})
-	if got := callSend[registerSourcePushResponse](t, runtime, "registerSourcePush", string(register)); got.Registered != 0 || got.Unsupported != 1 {
-		t.Fatalf("the fake source takes no web push: %+v", got)
+		Generation: runtime.generation, Endpoint: endpoint})
+	if got := callSend[registerSourcePushResponse](t, runtime, "registerSourcePush", string(register)); got.Registered != 1 || got.Unsupported != 0 {
+		t.Fatalf("the fake source takes web push: %+v", got)
+	}
+	if got := <-registered; got != endpoint {
+		t.Fatalf("the fake source kept %q", got)
 	}
 	if err := runtime.Close(); err != nil {
 		t.Fatal(err)

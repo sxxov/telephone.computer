@@ -174,3 +174,24 @@ export async function ensurePushRegistration(
   });
   return { kind: result.kind, armed, sourceRegistered: source.registered };
 }
+
+/**
+ * Runs one registration task per network at a time, so two starts of the
+ * effect never register twice: a later task waits for the earlier one and
+ * then finds what it stored.
+ */
+export function perNetwork() {
+  const tails = new Map<string, Promise<void>>();
+  return <T>(network: string, task: () => Promise<T>): Promise<T> => {
+    const previous = tails.get(network) ?? Promise.resolve();
+    const next = previous.then(task);
+    tails.set(
+      network,
+      next.then(
+        () => undefined,
+        () => undefined,
+      ),
+    );
+    return next;
+  };
+}
