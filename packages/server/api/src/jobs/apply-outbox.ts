@@ -18,7 +18,11 @@ import {
   readOutbox,
 } from "@server/common/tenant-db/queries/outbox";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
-import type { TenantPool } from "../commit/tenant";
+import {
+  requeueForMigration,
+  type SchemaWait,
+  type TenantPool,
+} from "../commit/tenant";
 import type { ControlHandler } from "../schedulers/control-jobs";
 
 type ApplyOutboxDeps = {
@@ -28,6 +32,8 @@ type ApplyOutboxDeps = {
   logger: ReturnType<typeof createLogger>;
   batchSize: number;
   priority: number;
+  /** A tenant behind the write schema keeps its outbox rows until its queued migration lands; the job requeues. */
+  schemaWait: SchemaWait;
 };
 
 /**
@@ -76,6 +82,13 @@ export function createApplyOutboxHandler(
       const deleted = await deps.pool.write(tenantId, signal, (_db, client) =>
         runTenantBatch(client, [deleteOutbox(rows.map((row) => row.id))]),
       );
+      if (deleted.kind === "schema_migrating")
+        return requeueForMigration(
+          deps.schemaWait,
+          deps.logger,
+          { jobId: job.id, tenantId },
+          signal,
+        );
       if (deleted.kind !== "ready")
         throw new AppError("tenant_schema_unsupported", {});
     }

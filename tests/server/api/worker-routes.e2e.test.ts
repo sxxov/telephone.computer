@@ -1,6 +1,10 @@
 import { createCapability } from "@server/common/jobs/capability";
 import { expect, test } from "bun:test";
 import { CAPABILITY_SECRET } from "../../support/machine-manager-fixture";
+import {
+  LATEST_TENANT_SCHEMA,
+  migrateFileTenants,
+} from "../../support/tenant-db-fixture";
 import { holdUploadLock, seedStreamChat } from "../../support/window-streams";
 import type { ControlDb } from "@server/common/control-db/client";
 import {
@@ -355,6 +359,99 @@ test("a fencing claim whose tenant DB cannot be used answers 503, and the reaper
     expect(await jobRow(api, enqueued.jobId)).toMatchObject({
       state: "failed_final",
       error_code: "lease_expired",
+    });
+  } finally {
+    await api.cleanup();
+  }
+}, 30_000);
+
+/** The job's queue state and the tenant's recorded schema. */
+async function waiting(api: Handles, jobId: string, tenantId: string) {
+  return {
+    job: await api.control.db
+      .selectFrom("jobs")
+      .select(["state", "attempt", "run_after"])
+      .where("id", "=", jobId)
+      .executeTakeFirstOrThrow(),
+    migrations: await api.control.db
+      .selectFrom("jobs")
+      .select("idempotency_key")
+      .where("kind", "=", "migrate_tenant")
+      .where("tenant_id", "=", tenantId)
+      .execute(),
+  };
+}
+
+test("a fencing claim on a tenant behind the write schema answers 503 schema_migrating, requeues the job unspent and queues the migration; then it is claimed", async () => {
+  const api = await startWorkerApi({
+    machines: fakeMachines,
+    workerLeaseMs: LEASE_MS,
+    deviceConnectTimeoutMs: 60_000,
+    schemaRange: { oldestSchema: 1, readerVersion: LATEST_TENANT_SCHEMA },
+  });
+  try {
+    const tenantId = "tenant-at-version-1";
+    await migrateFileTenants(api.tenantsRoot, [tenantId], 1);
+    // Not `ready`, so the fleet's own sweep leaves it: only the claim asks for its migration here.
+    await api.control.run(
+      api.control.db.insertInto("tenants").values({
+        user_id: tenantId,
+        db_name: tenantId,
+        db_host: null,
+        schema_version: 1,
+        state: "pending",
+      }),
+    );
+    const chat = { ...SYNTHETIC_CHAT, conversationId: "routes-version-1" };
+    const window = windowDescriptor(syntheticEvents(3, 1, chat), 1, chat);
+    const enqueued = await api.jobs.enqueue(
+      {
+        kind: "window",
+        idempotencyKey: "routes-version-1",
+        priority: 0,
+        payload: { tenantId, ...window, uploadLockGeneration: 1 },
+      },
+      new AbortController().signal,
+    );
+    if (enqueued.kind !== "enqueued") throw new Error("Job not enqueued");
+    const first = await assigned(api, enqueued.jobId);
+    expect(await worker(api, enqueued.jobId, first)("claim", {})).toEqual({
+      status: 503,
+      body: { kind: "schema_migrating" },
+    });
+    expect(await waiting(api, enqueued.jobId, tenantId)).toEqual({
+      job: { state: "queued", attempt: 0, run_after: api.clock.now() + 5_000 },
+      migrations: [
+        {
+          idempotency_key: `migrate_tenant:${tenantId}:${LATEST_TENANT_SCHEMA}`,
+        },
+      ],
+    });
+    // The API's control runner runs the fleet migrator's job for the tenant.
+    await api.until(async () => {
+      const tenant = await api.control.db
+        .selectFrom("tenants")
+        .select("schema_version")
+        .where("user_id", "=", tenantId)
+        .executeTakeFirstOrThrow();
+      return tenant.schema_version === LATEST_TENANT_SCHEMA;
+    });
+    api.clock.advance(5_000);
+    let second = "";
+    await api.until(async () => {
+      const row = await api.control.db
+        .selectFrom("worker_machines")
+        .select("machine_id")
+        .where("job_id", "=", enqueued.jobId)
+        .where("state", "=", "assigned")
+        .executeTakeFirst();
+      second = row?.machine_id ?? "";
+      return row !== undefined;
+    });
+    const claimed = await worker(api, enqueued.jobId, second)("claim", {});
+    expect(claimed).toMatchObject({
+      status: 200,
+      body: { kind: "claimed", job: { attempt: 1 }, fenceGeneration: 1 },
     });
   } finally {
     await api.cleanup();

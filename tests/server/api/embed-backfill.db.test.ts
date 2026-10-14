@@ -15,7 +15,10 @@ import { createManualClock } from "../../support/clock";
 import { makeControlDb } from "../../support/control-db-fixture";
 import { fakeEmbedder, syntheticVector } from "../../support/embedder-fake";
 import { seedMemories, syntheticMemories } from "../../support/memory-seed";
-import { makeTenantDb } from "../../support/tenant-db-fixture";
+import {
+  LATEST_TENANT_SCHEMA,
+  makeTenantDb,
+} from "../../support/tenant-db-fixture";
 
 const DIMS = 8;
 const MODEL = EMBED_TASK.model;
@@ -86,6 +89,14 @@ function handlerOf(
       clock: createManualClock(0),
       logger: tenant.logger,
       pageSize: 100,
+      // Every tenant here is at the current schema, so no migration is ever queued.
+      schemaWait: {
+        jobs: {
+          enqueue: () => Promise.reject(new Error("No migration expected")),
+        },
+        targetVersion: LATEST_TENANT_SCHEMA,
+        retryAfterMs: 5_000,
+      },
     },
     control,
   );
@@ -104,7 +115,7 @@ async function runToEnd(handler: ControlHandler, control: ControlDb) {
       new AbortController().signal,
     );
     results.push(result);
-    if (result.kind !== "failed" && result.effects !== undefined)
+    if ("effects" in result && result.effects !== undefined)
       await control.batch(result.effects);
     if (result.kind !== "yield") return results;
     progress = result.progress as object;

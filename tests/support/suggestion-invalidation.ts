@@ -208,6 +208,7 @@ async function reaperRepairs(fixture: CommitFixture) {
       logger,
       batchSize: 500,
       priority: 0,
+      schemaWait: fixture.deps.schemaWait,
     },
     fixture.control,
   )(job, never);

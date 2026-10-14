@@ -486,3 +486,54 @@ test("stop detaches events, aborts active handlers and awaits their settlement",
     await cleanupJobRunner(runner, fixture.cleanup);
   }
 });
+
+test("a handler's requeue returns the job to the queue after its wait, its attempt given back", async () => {
+  const enqueued = new EventTarget();
+  const handled = Promise.withResolvers<void>();
+  const fixture = await makeJobFixture({
+    onEnqueued: () => enqueued.dispatchEvent(new Event("enqueued")),
+  });
+  const handlers = new Map<ControlKind, ControlHandler>([
+    [
+      "apply_outbox",
+      () => {
+        handled.resolve();
+        return Promise.resolve({ kind: "requeue", retryAfterMs: 5_000 });
+      },
+    ],
+  ]);
+  const { runner } = makeJobRunner(
+    fixture.jobs,
+    fixture.clock,
+    fixture.logger,
+    handlers,
+    {},
+    enqueued,
+  );
+  try {
+    await fixture.jobs.enqueue(
+      {
+        kind: "apply_outbox",
+        idempotencyKey: "waits-for-migration",
+        priority: 0,
+        payload: { tenantId: "owner-1" },
+      },
+      fixture.signal,
+    );
+    await handled.promise;
+    await runner.stop();
+    expect(
+      await fixture.control.db
+        .selectFrom("jobs")
+        .select(["state", "attempt", "run_after", "lease_owner"])
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      state: "queued",
+      attempt: 0,
+      run_after: fixture.clock.now() + 5_000,
+      lease_owner: null,
+    });
+  } finally {
+    await cleanupJobRunner(runner, fixture.cleanup);
+  }
+});

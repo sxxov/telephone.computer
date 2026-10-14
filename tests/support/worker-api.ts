@@ -60,6 +60,8 @@ type WorkerApiOptions = {
   maxQueuedJobs?: number;
   /** Wraps the API's file tenant provider, for example to make some tenants slow to open. */
   tenantProvider?: (files: r<TenantDbProvider>) => r<TenantDbProvider>;
+  /** The tenant schemas the API reads and writes; by default it reads and writes from version 1. */
+  schemaRange?: { oldestSchema: number; readerVersion: number };
 };
 /** The Fly worker app the fake pool's router replays to. */
 export const REPLAY_APP = "telephone-computer-workers";
@@ -282,7 +284,7 @@ async function launch(
     async () => provider,
     { kind: "file" },
     tenantMigrations(EMBEDDING_DIMS),
-    { oldestSchema: 1, readerVersion: 1 },
+    options.schemaRange ?? { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 2, enqueueBatchSize: 100, canaryPercent: 1 },
     fakeEmbedder(),
     30_000,

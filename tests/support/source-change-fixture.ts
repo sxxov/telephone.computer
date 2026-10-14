@@ -201,6 +201,7 @@ export async function runDelete(fixture: CommitFixture, change: r<Delete>) {
       clock: fixture.clock,
       logger: createLogger({ service: "test", strict: true, sink: () => {} }),
       applyOutboxPriority: 0,
+      schemaWait: fixture.deps.schemaWait,
     },
     fixture.control,
   );
@@ -222,6 +223,11 @@ export async function runDelete(fixture: CommitFixture, change: r<Delete>) {
         resultSummary: result.resultSummary,
         effects: result.effects ?? [],
       },
+      signal,
+    );
+  else if (result.kind === "requeue")
+    await fixture.jobs.release(
+      { ...lease, retryAfterMs: result.retryAfterMs },
       signal,
     );
   return { result, job, handler };

@@ -86,6 +86,7 @@ async function runApplyOutbox(fixture: CommitFixture) {
       logger: createLogger({ service: "test", strict: true, sink: () => {} }),
       batchSize: 500,
       priority: 0,
+      schemaWait: fixture.deps.schemaWait,
     },
     fixture.control,
   );

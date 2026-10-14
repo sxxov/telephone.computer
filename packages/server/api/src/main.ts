@@ -166,7 +166,8 @@ try {
     provisioning,
     tenantMigrations(EMBEDDING_DIMS),
     // Versions 2 to 4 (source changes, revision order, memory text search) are expand-only, so this code still
-    // reads version 1 tenants; a tenant is ready for it at version 4, whose text index its commits write.
+    // reads version 1 tenants. It writes only tenants at version 4, whose text index its commits write; a write
+    // to an older tenant queues that tenant's migration and waits (P3-09).
     {
       oldestSchema: 1,
       readerVersion: 4,

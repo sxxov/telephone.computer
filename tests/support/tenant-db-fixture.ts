@@ -21,6 +21,8 @@ export async function makeTenantDb(
     oldestSchema: 1,
     readerVersion: 1,
   },
+  /** The schema the tenant is migrated to; the newest in `migrations` by default. */
+  version: number = migrations.at(-1)?.version ?? 1,
 ) {
   const directory = await makeTempDir("telephone-computer-tenant-db-");
   const clock = createManualClock(100_000);
@@ -48,7 +50,7 @@ export async function makeTenantDb(
   );
   const signal = AbortSignal.timeout(15_000);
   try {
-    await pool.migrate("tenant-1", migrations.at(-1)?.version ?? 1, signal);
+    await pool.migrate("tenant-1", version, signal);
     return {
       directory,
       provider,
@@ -95,6 +97,7 @@ export const LATEST_TENANT_SCHEMA =
 export async function migrateFileTenants(
   root: string,
   tenantIds: readonly string[],
+  version: number = LATEST_TENANT_SCHEMA,
 ) {
   const pool = createTenantPool(
     await createFileTenantDbProvider(root),
@@ -111,11 +114,7 @@ export async function migrateFileTenants(
   );
   try {
     for (const tenantId of tenantIds)
-      await pool.migrate(
-        tenantId,
-        LATEST_TENANT_SCHEMA,
-        AbortSignal.timeout(15_000),
-      );
+      await pool.migrate(tenantId, version, AbortSignal.timeout(15_000));
   } finally {
     await pool.close();
   }

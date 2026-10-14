@@ -96,6 +96,12 @@ export async function failJob(
   return { kind: result.kind };
 }
 
+/**
+ * Returns a leased job to the queue with its claim's attempt given back, to
+ * run after `retryAfterMs`: a control job that yields or waits, or a worker
+ * job whose tenant waits for its migration (a history job of a cancelled run
+ * is cancelled instead).
+ */
 export async function releaseJob(
   control: ControlDb,
   input: r<ReleaseInput>,
@@ -103,7 +109,7 @@ export async function releaseJob(
   const update = control.db
     .updateTable("jobs")
     .set({
-      state: "queued",
+      state: sql<Job["state"]>`${requeuedState("jobs")}`,
       attempt: sql<number>`attempt - 1`,
       run_after: input.now + input.retryAfterMs,
       lease_owner: null,

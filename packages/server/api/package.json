@@ -25,6 +25,7 @@
     "./commit/source-edit-invalidate": "./src/commit/source-edit-invalidate.ts",
     "./jobs/apply-outbox": "./src/jobs/apply-outbox.ts",
     "./jobs/embed-backfill": "./src/jobs/embed-backfill.ts",
+    "./jobs/migrate-tenant": "./src/jobs/migrate-tenant.ts",
     "./jobs/source-delete": "./src/jobs/source-delete.ts"
   },
   "dependencies": {

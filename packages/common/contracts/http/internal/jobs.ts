@@ -216,6 +216,17 @@ export const TenantUnavailable = type({
 export type TenantUnavailable = typeof TenantUnavailable.infer;
 
 /**
+ * 503: the job's tenant DB is behind the schema this API writes, and its
+ * migration is queued. A claim returns the job to the queue without spending
+ * an attempt; a commit is retried by the worker.
+ */
+export const SchemaMigrating = type({
+  "+": "reject",
+  kind: "'schema_migrating'",
+});
+export type SchemaMigrating = typeof SchemaMigrating.infer;
+
+/**
  * Refusals before any job logic runs: a bad or expired capability (401), a
  * valid capability for another job than the one named (403), or a malformed
  * request (400).

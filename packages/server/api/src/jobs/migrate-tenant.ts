@@ -5,6 +5,19 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createTenantPool } from "@server/common/tenant-db/pool";
 import type { ControlHandler } from "../schedulers/control-jobs";
 
+/**
+ * The fleet migrator's job for one tenant. Its key names the tenant and the
+ * target, so the fleet's sweep and a write waiting on the tenant share one job.
+ */
+export function tenantMigrationJob(tenantId: string, targetVersion: number) {
+  return {
+    kind: "migrate_tenant" as const,
+    idempotencyKey: `migrate_tenant:${tenantId}:${targetVersion}`,
+    priority: 0,
+    payload: { tenantId, targetVersion },
+  };
+}
+
 export function createMigrateTenantHandler(
   migrate: r<ReturnType<typeof createTenantPool>["migrate"]>,
   fleet: r<ReturnType<typeof createTenantFleetQueries>>,

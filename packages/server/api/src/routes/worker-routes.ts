@@ -15,9 +15,10 @@ import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import type { JobRouter } from "../adapters/fly-replay";
-import type { TenantPool } from "../commit/tenant";
+import type { SchemaWait, TenantPool } from "../commit/tenant";
 import {
   APPLY_OUTBOX_PRIORITY,
+  TENANT_MIGRATION_WAIT_MS,
   GROUP_SEARCH_POLICY,
   HISTORY_POLICY,
   LIVE_WINDOW_PRIORITY,
@@ -44,7 +45,8 @@ export type WorkerPool = MachinePool & {
 };
 type WorkerJobs = InternalJobDeps["jobs"] &
   Parameters<typeof createWindowRoutes>[1] &
-  Parameters<typeof createSuggestionRoutes>[1];
+  Parameters<typeof createSuggestionRoutes>[1] &
+  SchemaWait["jobs"];
 
 /** What committed windows' extraction left out, counted by the commit route (P2-05). */
 function extractionMetrics(
@@ -117,7 +119,11 @@ function sourceChangeRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   jobs: r<WorkerJobs>,
-  worker: r<{ tenants: TenantPool; capacityRetryAfterSeconds: number }>,
+  worker: r<{
+    tenants: TenantPool;
+    capacityRetryAfterSeconds: number;
+    requiredSchemaVersion: number;
+  }>,
 ) {
   return createSourceChangeRoutes(
     createSourceChangeQueries(db),
@@ -135,9 +141,15 @@ function sourceChangeRoutes(
       clock,
       logger,
       applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+      schemaWait: schemaWait(jobs, worker.requiredSchemaVersion),
     },
     db,
   );
+}
+
+/** Writes to a tenant behind the write schema queue its migration to the fleet's target and wait. */
+function schemaWait(jobs: r<WorkerJobs>, targetVersion: number): SchemaWait {
+  return { jobs, targetVersion, retryAfterMs: TENANT_MIGRATION_WAIT_MS };
 }
 
 /**
@@ -211,6 +223,7 @@ export function createWorkerRoutes(
       {
         jobs,
         pool: worker.tenants,
+        schemaWait: schemaWait(jobs, worker.requiredSchemaVersion),
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
         extractionMetrics: extractionMetrics(worker.registry),

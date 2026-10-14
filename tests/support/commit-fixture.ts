@@ -7,13 +7,17 @@ import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { digest } from "@server/common/platform/digest";
 import type { createLogger } from "@server/common/platform/logger";
+import { tenantMigrations } from "@server/common/tenant-db/migrate";
+import { createTenantPool } from "@server/common/tenant-db/pool";
 import { bumpFence } from "@server/common/tenant-db/queries/fences";
-import { sql } from "kysely";
+import type { Client } from "@libsql/client";
+import type { TenantSchema } from "@server/common/tenant-db/schema";
+import { sql, type Kysely } from "kysely";
 import { createManualClock } from "./clock";
 import { makeControlDb, seedControlDb } from "./control-db-fixture";
 import { createSeededJobRandom, makeJobRegistry } from "./job-fixture";
 import { TEST_ORDER } from "./machine-manager-fixture";
-import { makeTenantDb } from "./tenant-db-fixture";
+import { LATEST_TENANT_SCHEMA, makeTenantDb } from "./tenant-db-fixture";
 
 export const TENANT = "tenant-1";
 export const CHAT = digest("chat", "commit-fixture");
@@ -131,21 +135,31 @@ export function lifecycle(
     logger,
   );
 }
-/** What `applyCommit` needs beside the control DB: the fixture's lifecycle, pool and clock. */
+/**
+ * What `applyCommit` needs beside the control DB: the fixture's lifecycle,
+ * pool and clock. A write to a tenant behind the newest schema queues its
+ * migration through the same lifecycle.
+ */
 export function commitDeps(
   control: ControlDb,
   pool: CommitDeps["pool"],
   clock: Readonly<ReturnType<typeof createManualClock>>,
   logger: r<ReturnType<typeof createLogger>>,
+  jobs: Jobs = lifecycle(control, clock, logger),
 ): r<CommitDeps> {
   return {
     pool,
-    jobs: lifecycle(control, clock, logger),
+    jobs,
     clock,
     logger,
     applyOutboxPriority: 0,
     embedding: { model: EMBED_TASK.model, dims: EMBEDDING_DIMS },
     history: createHistoryStatusQueries(control, TEST_ORDER),
+    schemaWait: {
+      jobs,
+      targetVersion: LATEST_TENANT_SCHEMA,
+      retryAfterMs: 5_000,
+    },
   };
 }
 
@@ -157,7 +171,7 @@ type Jobs = ReturnType<typeof lifecycle>;
 /** Claims a job on a fresh machine, as the claim route does: lease, then fence. */
 function claimer(
   control: ControlDb,
-  tenant: Tenant,
+  tenant: Pick<Tenant, "write">,
   jobs: Jobs,
   clock: Readonly<ReturnType<typeof createManualClock>>,
 ) {
@@ -205,24 +219,91 @@ function tenantRows(tenant: Tenant) {
 }
 
 /**
+ * A pool of the previous release, which writes tenants from `version` on: it
+ * claimed the job and bumped its fence before the tenant's next migration.
+ */
+function previousRelease(
+  tenant: r<
+    Pick<
+      Awaited<ReturnType<typeof makeTenantDb>>,
+      "provider" | "clock" | "logger" | "signal"
+    >
+  >,
+  version: number,
+) {
+  const pool = createTenantPool(
+    tenant.provider,
+    tenant.clock,
+    {
+      capacity: 4,
+      renewBeforeMs: 60_000,
+      busyTimeoutMs: 5000,
+      requestTimeoutMs: 10_000,
+    },
+    { oldestSchema: 1, readerVersion: version },
+    tenantMigrations(EMBEDDING_DIMS),
+    tenant.logger,
+  );
+  return {
+    pool,
+    async write<T>(
+      work: r<(db: Kysely<TenantSchema>, client: Client) => Promise<T>>,
+    ): Promise<T> {
+      const result = await pool.write("tenant-1", tenant.signal, work);
+      if (result.kind !== "ready") throw new Error("Previous release write");
+      return result.value;
+    },
+  };
+}
+
+/** The owner's tenant DB, at the newest schema or at `tenantSchema` with the previous release's pool. */
+async function fixtureTenant(tenantSchema: number | undefined) {
+  if (tenantSchema === undefined) {
+    const tenant = await makeTenantDb();
+    return { tenant, previous: undefined, close: tenant.cleanup };
+  }
+  const tenant = await makeTenantDb(
+    tenantMigrations(EMBEDDING_DIMS),
+    { oldestSchema: 1, readerVersion: LATEST_TENANT_SCHEMA },
+    tenantSchema,
+  );
+  const previous = previousRelease(tenant, tenantSchema);
+  const close = async () => {
+    try {
+      await previous.pool.close();
+    } finally {
+      await tenant.cleanup();
+    }
+  };
+  return { tenant, previous, close };
+}
+
+/**
  * A control DB, the owner's migrated tenant DB and the job lifecycle on a
  * manual clock: everything `applyCommit` reads and writes, in one process.
+ * With `tenantSchema`, the tenant is at that older schema and this API writes
+ * only the newest: a replica of the previous release claims the jobs.
  */
-export async function makeCommitFixture() {
+export async function makeCommitFixture(
+  options: r<{ tenantSchema?: number }> = {},
+) {
   const control = await makeControlDb();
-  const tenant = await makeTenantDb();
+  const { tenant, previous, close } = await fixtureTenant(options.tenantSchema);
   try {
     await migrateControlDb(control.control.db);
     await seedControlDb(control.control);
     await seedChat(control.control);
     const clock = createManualClock(10_000);
     const jobs = lifecycle(control.control, clock, control.logger);
-    const deps: r<CommitDeps> = {
-      ...commitDeps(control.control, tenant.pool, clock, control.logger),
+    const deps = commitDeps(
+      control.control,
+      tenant.pool,
+      clock,
+      control.logger,
       jobs,
-    };
+    );
     const signal = new AbortController().signal;
-    const claim = claimer(control.control, tenant, jobs, clock);
+    const claim = claimer(control.control, previous ?? tenant, jobs, clock);
     return {
       control: control.control,
       /** The files a second process opens: the control DB and the owner's tenant directory. */
@@ -259,6 +340,7 @@ export async function makeCommitFixture() {
         windows: readonly r<ReturnType<typeof windowOf>>[],
       ) => seedHistoryRun(control.control, runId, windows),
       tenantRows: () => tenantRows(tenant),
+      provider: tenant.provider,
       job: (jobId: string) =>
         control.control.db
           .selectFrom("jobs")
@@ -267,14 +349,14 @@ export async function makeCommitFixture() {
           .executeTakeFirstOrThrow(),
       cleanup: async () => {
         try {
-          await tenant.cleanup();
+          await close();
         } finally {
           await control.cleanup();
         }
       },
     } as const;
   } catch (error) {
-    await tenant.cleanup();
+    await close();
     await control.cleanup();
     throw error;
   }

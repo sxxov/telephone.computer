@@ -20,7 +20,7 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../../app";
-import type { TenantPool } from "../../commit/tenant";
+import type { SchemaWait, TenantPool } from "../../commit/tenant";
 
 export type WorkerEnvironment = {
   Variables: ApiEnvironment["Variables"] & {
@@ -41,9 +41,12 @@ export type InternalJobDeps = {
     | "lease"
     | "prepare"
     | "yield"
+    | "release"
   >;
   /** Owner tenant DBs: claims bump fences there, commits write results there. */
   pool: TenantPool;
+  /** A claim or commit for a tenant behind the write schema queues its migration and answers 503. */
+  schemaWait: SchemaWait;
   applyOutboxPriority: number;
   /** The embedding model and width commits must carry vectors for. */
   embedding: { model: string; dims: number };

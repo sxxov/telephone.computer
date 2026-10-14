@@ -2,6 +2,7 @@ import type { createTenantFleetQueries } from "@server/common/control-db/queries
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
+import { tenantMigrationJob } from "../jobs/migrate-tenant";
 
 export type FleetMigrationPolicy = {
   concurrency: number;
@@ -99,12 +100,9 @@ class FleetMigrator {
       this.#policy.enqueueBatchSize,
     );
     await this.#jobs.enqueueMany(
-      page.map(({ tenantId }) => ({
-        kind: "migrate_tenant",
-        idempotencyKey: `migrate_tenant:${tenantId}:${this.#targetVersion}`,
-        priority: 0,
-        payload: { tenantId, targetVersion: this.#targetVersion },
-      })),
+      page.map(({ tenantId }) =>
+        tenantMigrationJob(tenantId, this.#targetVersion),
+      ),
       this.#signal,
     );
   }

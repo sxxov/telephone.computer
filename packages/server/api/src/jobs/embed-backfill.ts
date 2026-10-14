@@ -17,7 +17,11 @@ import {
   runTenantBatch,
   type TenantStatement,
 } from "@server/common/tenant-db/queries/statements";
-import type { TenantPool } from "../commit/tenant";
+import {
+  awaitWriteSchema,
+  type SchemaWait,
+  type TenantPool,
+} from "../commit/tenant";
 import type { ControlHandler } from "../schedulers/control-jobs";
 
 type EmbedBackfillDeps = {
@@ -27,6 +31,8 @@ type EmbedBackfillDeps = {
   logger: ReturnType<typeof createLogger>;
   /** Memories embedded per gateway call and written per tenant batch. */
   pageSize: number;
+  /** A tenant behind the write schema has no index tables to fill yet: its migration is queued and the job requeues. */
+  schemaWait: SchemaWait;
 };
 type Page = readonly r<{
   id: string;
@@ -179,6 +185,18 @@ export function createEmbedBackfillHandler(
     // Enqueued for a model this replica no longer embeds with; that model's vectors are retired.
     if (model !== deps.embedder.embedding.model)
       return { kind: "failed", errorCode: "embedding_model_changed" };
+    // Before the page is read or embedded: the read names the text index, and no model call is wasted.
+    const writable = await awaitWriteSchema(
+      deps.pool,
+      deps.schemaWait,
+      deps.logger,
+      { jobId: job.id, tenantId },
+      signal,
+    );
+    if (writable.kind === "schema_migrating")
+      return { kind: "requeue", retryAfterMs: deps.schemaWait.retryAfterMs };
+    // Thrown, so the runner retries the job with backoff.
+    if (writable.kind !== "ready") throw new AppError("tenant_unavailable", {});
     const progress = PagedProgress.assert(JSON.parse(job.progress));
     const read = await deps.pool.read(tenantId, signal, (db) =>
       readUnindexedMemories(db, {

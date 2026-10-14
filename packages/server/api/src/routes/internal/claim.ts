@@ -16,7 +16,7 @@ import { bumpFence } from "@server/common/tenant-db/queries/fences";
 import { ArkErrors } from "arktype";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { onTenant } from "../../commit/tenant";
+import { onTenantWrite } from "../../commit/tenant";
 import {
   workerBody,
   type InternalJobDeps,
@@ -28,8 +28,9 @@ const status = {
   busy: 409,
   not_claimable: 409,
   tenant_unavailable: 503,
+  schema_migrating: 503,
 } satisfies Record<
-  ClaimJobResult["kind"] | "tenant_unavailable",
+  ClaimJobResult["kind"] | "tenant_unavailable" | "schema_migrating",
   ContentfulStatusCode
 >;
 const FENCING = new Set(["window", "history", "source_change"]);
@@ -141,14 +142,38 @@ async function fenceOf(
   const { tenant_id: tenantId, chat_key: chatKey } = job;
   if (tenantId === null || chatKey === null)
     throw new TypeError("A fencing job names its tenant and chat");
-  return onTenant(
+  return onTenantWrite(
     () =>
       deps.pool.write(tenantId, signal, (_db, client) =>
         bumpFence(client, chatKey),
       ),
+    deps.schemaWait,
     deps.logger,
     { jobId: job.id, tenantId },
+    signal,
   );
+}
+
+/**
+ * A job whose tenant waits for its migration goes back to the queue with the
+ * claim's attempt returned, to be assigned again once the migration has had
+ * time to land.
+ */
+async function requeue(
+  deps: r<InternalJobDeps>,
+  job: r<Job>,
+  signal: AbortSignal,
+) {
+  const released = await deps.jobs.release(
+    {
+      jobId: job.id,
+      owner: job.lease_owner!,
+      leaseGeneration: job.lease_generation,
+      retryAfterMs: deps.schemaWait.retryAfterMs,
+    },
+    signal,
+  );
+  deps.logger.info("job.schema_wait", { jobId: job.id, state: released.kind });
 }
 
 /** `POST /internal/v2/jobs/{id}/claim`: the assigned machine leases its own job. */
@@ -167,10 +192,12 @@ export function claimHandler(deps: r<InternalJobDeps>) {
     );
     if (result.kind !== "claimed")
       return context.json({ kind: result.kind }, status[result.kind]);
-    // Unreachable tenant: 503, and the lease lapses, so the job is retried.
+    // Unreachable tenant: 503, and the lease lapses, so the job is retried. A tenant
+    // behind the write schema: 503, and the job goes back to the queue unspent.
     const fence = await fenceOf(result.job, deps, context.req.raw.signal);
-    if (fence.kind === "tenant_unavailable")
-      return context.json(fence, status[fence.kind]);
+    if (fence.kind === "schema_migrating")
+      await requeue(deps, result.job, context.req.raw.signal);
+    if (fence.kind !== "ready") return context.json(fence, status[fence.kind]);
     const answer = claimed(result.job, deps, fence.value);
     const history = await historyOf(result.job, deps);
     if (history !== undefined && answer.kind === "claimed")

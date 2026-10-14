@@ -26,7 +26,13 @@ import { isSourceChanged } from "@server/common/tenant-db/queries/source-changes
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
 import { controlEffects, type CommitScope } from "./control-effects";
 import { commitEdit, refusedEdit, sameEdit } from "./source-change";
-import { onTenant, type TenantPool } from "./tenant";
+import {
+  awaitWriteSchema,
+  onTenant,
+  onTenantWrite,
+  type SchemaWait,
+  type TenantPool,
+} from "./tenant";
 
 export type CommitDeps = {
   pool: TenantPool;
@@ -40,6 +46,8 @@ export type CommitDeps = {
   /** The embedding model and width the API indexes memories with. */
   embedding: { model: string; dims: number };
   history: Pick<ReturnType<typeof createHistoryStatusQueries>, "windowIndex">;
+  /** A commit to a tenant behind the write schema queues its migration and answers `schema_migrating`. */
+  schemaWait: SchemaWait;
 };
 export type CommitOutcome =
   | {
@@ -49,6 +57,7 @@ export type CommitOutcome =
         | "stale_fence"
         | "lost"
         | "tenant_unavailable"
+        | "schema_migrating"
         | "invalid_request"
         | "source_changed";
     }
@@ -186,7 +195,7 @@ async function writeResults(
         ),
       signal,
     );
-  const written = await onTenant(
+  const written = await onTenantWrite(
     () =>
       deps.pool.write(scope.tenantId, signal, async (_db, client) => {
         try {
@@ -201,8 +210,10 @@ async function writeResults(
           throw error;
         }
       }),
+    deps.schemaWait,
     deps.logger,
     { jobId: scope.job.id, tenantId: scope.tenantId },
+    signal,
   );
   return { written, writesOutbox: plan.writesOutbox };
 }
@@ -282,6 +293,14 @@ export async function applyCommit(
   const scope = await scopeOf(deps, control, job, body);
   if (scope === null) return { kind: "invalid_request" };
   const fields = { jobId: job.id, tenantId: scope.tenantId };
+  const writable = await awaitWriteSchema(
+    deps.pool,
+    deps.schemaWait,
+    deps.logger,
+    fields,
+    signal,
+  );
+  if (writable.kind !== "ready") return writable;
   const read = await onTenant(
     () =>
       deps.pool.read(scope.tenantId, signal, async (db) => {
@@ -316,7 +335,7 @@ export async function applyCommit(
     body,
     signal,
   );
-  if (written.kind === "tenant_unavailable") return written;
+  if (written.kind !== "ready") return written;
   if (written.value === "stale_fence" || written.value === "source_changed")
     return { kind: written.value };
   return settle(deps, control, scope, body, lease, written.value, signal, {

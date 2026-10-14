@@ -45,7 +45,9 @@ const killing: CommitDeps["pool"] = {
     signal: AbortSignal,
     work: Parameters<typeof pool.write>[2],
   ) => {
-    await pool.write(tenantId, signal, work);
+    const result = await pool.write(tenantId, signal, work);
+    // The commit's schema check writes nothing (P3-09); only its tenant batch answers an outcome.
+    if (result.kind !== "ready" || result.value === undefined) return result;
     // The tenant batch is durable; the process dies before the control batch.
     process.kill(process.pid, "SIGKILL");
     return new Promise<never>(() => undefined);

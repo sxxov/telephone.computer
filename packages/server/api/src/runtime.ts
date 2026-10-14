@@ -95,6 +95,7 @@ type AppJobs = Pick<
   | "fail"
   | "lease"
   | "yield"
+  | "release"
 >;
 
 /** The worker routes' needs beside owner tenant DBs and the embedding commits carry: the machine pool and the lease. */

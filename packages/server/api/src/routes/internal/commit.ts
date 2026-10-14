@@ -18,6 +18,8 @@ const status = {
   stale_fence: 409,
   lost: 409,
   tenant_unavailable: 503,
+  // The tenant's migration is queued; the worker retries the commit under its lease.
+  schema_migrating: 503,
   invalid_request: 400,
   source_changed: 409,
   source_rejected: 409,

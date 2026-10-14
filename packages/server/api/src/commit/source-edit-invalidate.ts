@@ -22,7 +22,13 @@ import {
   type SourceEdit,
 } from "@server/common/tenant-db/queries/source-changes";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
-import { onTenant, type TenantPool } from "./tenant";
+import {
+  awaitWriteSchema,
+  onTenant,
+  onTenantWrite,
+  type SchemaWait,
+  type TenantPool,
+} from "./tenant";
 
 export type EditReportDeps = {
   pool: TenantPool;
@@ -30,6 +36,8 @@ export type EditReportDeps = {
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   applyOutboxPriority: number;
+  /** An edit to a tenant behind the write schema queues its migration and answers 503. */
+  schemaWait: SchemaWait;
 };
 type Report = { tenantId: string; jobId?: string; edit: SourceEdit };
 type Plan = ReturnType<typeof planSourceEdit>;
@@ -95,7 +103,7 @@ async function invalidate(
     () => control.run(markOutboxPending(control, tenantId, now)),
     signal,
   );
-  const written = await onTenant(
+  const written = await onTenantWrite(
     () =>
       deps.pool.write(tenantId, signal, async (_db, client) => {
         try {
@@ -106,6 +114,7 @@ async function invalidate(
           throw error;
         }
       }),
+    deps.schemaWait,
     deps.logger,
     {
       tenantId,
@@ -113,8 +122,9 @@ async function invalidate(
         ? {}
         : { jobId: input.report.jobId }),
     },
+    signal,
   );
-  if (written.kind === "tenant_unavailable") return written;
+  if (written.kind !== "ready") return { kind: "tenant_unavailable" as const };
   const applyOutbox = deps.jobs.prepare({
     kind: "apply_outbox",
     idempotencyKey: `apply_outbox:${tenantId}:${uuidv7()}`,
@@ -156,6 +166,15 @@ export async function reportEdit(
   signal: AbortSignal,
 ): Promise<EditAnswer> {
   const plan = planSourceEdit(report.edit, deps.clock.now(), uuidv7());
+  // The device retries after `Retry-After`, by when the queued migration has usually landed.
+  const writable = await awaitWriteSchema(
+    deps.pool,
+    deps.schemaWait,
+    deps.logger,
+    { tenantId: report.tenantId },
+    signal,
+  );
+  if (writable.kind !== "ready") return { kind: "tenant_unavailable" };
   const state = await readEdit(deps, { report, plan }, signal);
   if (state.kind === "tenant_unavailable" || state.kind === "rejected")
     return state;

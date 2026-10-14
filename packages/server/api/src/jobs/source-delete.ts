@@ -19,7 +19,12 @@ import {
 } from "@server/common/tenant-db/queries/receipts";
 import { readSourceRevisions } from "@server/common/tenant-db/queries/source-changes";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
-import type { TenantPool } from "../commit/tenant";
+import {
+  awaitWriteSchema,
+  requeueForMigration,
+  type SchemaWait,
+  type TenantPool,
+} from "../commit/tenant";
 import type { ControlHandler } from "../schedulers/control-jobs";
 
 type SourceDeleteDeps = {
@@ -28,6 +33,8 @@ type SourceDeleteDeps = {
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   applyOutboxPriority: number;
+  /** A delete for a tenant behind the write schema queues its migration and requeues. */
+  schemaWait: SchemaWait;
 };
 type Plan = ReturnType<typeof planSourceDelete>;
 
@@ -54,7 +61,7 @@ async function writeDelete(
   payload: r<SourceDeletePayload>,
   plan: r<Plan>,
   signal: AbortSignal,
-): Promise<number> {
+): Promise<number | "schema_migrating"> {
   const written = await deps.pool.write(
     payload.tenantId,
     signal,
@@ -68,6 +75,7 @@ async function writeDelete(
       }
     },
   );
+  if (written.kind === "schema_migrating") return written.kind;
   if (written.kind !== "ready")
     throw new AppError("tenant_schema_unsupported", {});
   return written.value;
@@ -91,6 +99,19 @@ export function createSourceDeleteHandler(
     const { tenantId } = payload;
     const now = deps.clock.now();
     const plan = planSourceDelete(payload, now, uuidv7());
+    const fields = { jobId: job.id, tenantId };
+    // Before the read, which names columns of the write schema.
+    const writable = await awaitWriteSchema(
+      deps.pool,
+      deps.schemaWait,
+      deps.logger,
+      fields,
+      signal,
+    );
+    if (writable.kind === "schema_migrating")
+      return { kind: "requeue", retryAfterMs: deps.schemaWait.retryAfterMs };
+    // Thrown, so the runner retries the job with backoff.
+    if (writable.kind !== "ready") throw new AppError("tenant_unavailable", {});
     const state = await readState(deps, payload, plan, signal);
     const check =
       state.receipt === undefined
@@ -111,7 +132,15 @@ export function createSourceDeleteHandler(
         () => control.run(markOutboxPending(control, tenantId, now)),
         signal,
       );
-      invalidated = await writeDelete(deps, payload, plan, signal);
+      const written = await writeDelete(deps, payload, plan, signal);
+      if (written === "schema_migrating")
+        return requeueForMigration(
+          deps.schemaWait,
+          deps.logger,
+          fields,
+          signal,
+        );
+      invalidated = written;
     }
     deps.logger.info("source.deleted", {
       jobId: job.id,

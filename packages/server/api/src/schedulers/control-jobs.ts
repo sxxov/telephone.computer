@@ -13,7 +13,9 @@ type HandlerResult =
   | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
   | { kind: "failed"; errorCode: string }
   /** One bounded unit is done: record `progress` (and `effects`) and requeue the job behind other work. */
-  | { kind: "yield"; progress: unknown; effects?: JobEffects };
+  | { kind: "yield"; progress: unknown; effects?: JobEffects }
+  /** The job cannot run yet (its tenant's migration is queued): requeue it after `retryAfterMs`, its attempt returned. */
+  | { kind: "requeue"; retryAfterMs: number };
 export type ControlHandler = (
   job: r<Job>,
   signal: AbortSignal,
@@ -166,6 +168,11 @@ class ControlJobRunner {
     if (result.kind === "failed") {
       await this.#options.jobs.fail(
         { ...lease, retryable: false, errorCode: result.errorCode },
+        signal,
+      );
+    } else if (result.kind === "requeue") {
+      await this.#options.jobs.release(
+        { ...lease, retryAfterMs: result.retryAfterMs },
         signal,
       );
     } else if (result.kind === "yield") {

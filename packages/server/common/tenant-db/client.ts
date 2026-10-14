@@ -11,6 +11,8 @@ import { LibsqlDialect } from "kysely-libsql";
 import type { TenantAccess, TenantConnection } from "./provider";
 import type { TenantSchema } from "./schema";
 
+/** A tenant DB's schema: its newest migration and that migration's `min_supported` (C114). */
+export type TenantSchemaVersion = { version: number; minSupported: number };
 type TenantClientOptions = {
   tenantId: string;
   access: TenantAccess;
@@ -32,7 +34,7 @@ class TenantClient {
   #drained: Promise<void> = Promise.resolve();
   #release: () => void = () => undefined;
   #closing: Promise<void> | undefined;
-  #admission: Promise<boolean> | undefined;
+  #schema: Promise<TenantSchemaVersion | undefined> | undefined;
 
   constructor(
     connection: r<TenantConnection>,
@@ -108,32 +110,32 @@ class TenantClient {
     if (this.#users === 0) this.#release();
   }
 
-  admitted(
-    range: r<{ oldestSchema: number; readerVersion: number }>,
-  ): Promise<boolean> {
-    this.#admission ??= this.#checkSchema(range);
-    return this.#admission;
+  /**
+   * The tenant's newest migration (its version and the lowest reader it
+   * supports), read once per client: the pool retires its clients when it
+   * migrates. `fresh` reads it again, for a write waiting on another
+   * replica's migration. Undefined before the first migration.
+   */
+  schema(fresh = false): Promise<TenantSchemaVersion | undefined> {
+    if (fresh || this.#schema === undefined) this.#schema = this.#readSchema();
+    return this.#schema;
   }
 
-  async #checkSchema(
-    range: r<{ oldestSchema: number; readerVersion: number }>,
-  ): Promise<boolean> {
+  async #readSchema(): Promise<TenantSchemaVersion | undefined> {
     const table = await sql<{
       count: number;
     }>`SELECT COUNT(*) AS count FROM sqlite_master
       WHERE type = 'table' AND name = 'schema_migrations'`.execute(this.db);
-    if (table.rows[0]?.count === 0) return false;
+    if (table.rows[0]?.count === 0) return undefined;
     const row = await this.db
       .selectFrom("schema_migrations")
       .select(["version", "min_supported"])
       .orderBy("version", "desc")
       .limit(1)
       .executeTakeFirst();
-    return (
-      row !== undefined &&
-      range.oldestSchema <= row.version &&
-      row.min_supported <= range.readerVersion
-    );
+    return row === undefined
+      ? undefined
+      : { version: row.version, minSupported: row.min_supported };
   }
 
   close(): Promise<void> {

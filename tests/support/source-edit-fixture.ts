@@ -88,6 +88,7 @@ export function reportEditOf(
       clock: fixture.clock,
       logger: createLogger({ service: "test", strict: true, sink: () => {} }),
       applyOutboxPriority: 0,
+      schemaWait: fixture.deps.schemaWait,
     },
     fixture.control,
     { tenantId: TENANT, edit: { chatKey: CHAT, ...edit } },

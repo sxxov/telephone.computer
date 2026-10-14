@@ -8,6 +8,13 @@ import type { Kysely } from "kysely";
 import { openTenantClient } from "./client";
 import { migrateTenantDb, type TenantMigration } from "./migrate";
 import type { TenantAccess, TenantDbProvider } from "./provider";
+import {
+  checkSchemaRange,
+  schemaGate,
+  type PoolResult,
+  type SchemaRange,
+  type WriteResult,
+} from "./schema-gate";
 import type { TenantSchema } from "./schema";
 
 type PoolLimits = {
@@ -16,10 +23,7 @@ type PoolLimits = {
   busyTimeoutMs: number;
   requestTimeoutMs: number;
 };
-type SchemaRange = { oldestSchema: number; readerVersion: number };
 type TenantWork<T> = (db: Kysely<TenantSchema>, client: Client) => Promise<T>;
-type PoolResult<T> =
-  { kind: "ready"; value: T } | { kind: "schema_unsupported" };
 type WriteRetryOptions = Omit<
   Parameters<typeof writeWithRecovery>[1],
   "recover" | "signal"
@@ -236,18 +240,26 @@ class TenantPool {
 
   async #use<T>(
     id: number,
+    access: TenantAccess,
     signal: AbortSignal,
     work: r<TenantWork<T>>,
-  ): Promise<PoolResult<T>> {
+  ): Promise<WriteResult<T>> {
     const tenant = this.#clients.get(id);
     if (tenant === undefined) throw new AppError("tenant_client_missing", {});
     try {
-      const admitted = await tenant.admitted(this.#range);
+      const { gate, version } = await schemaGate(tenant, access, this.#range);
       signal.throwIfAborted();
-      if (!admitted) {
+      if (gate === "schema_unsupported") {
         this.#retire(id);
         this.#logger.warn("tenant.schema_unsupported", {});
-        return { kind: "schema_unsupported" };
+        return { kind: gate };
+      }
+      // Its work never runs, so no batch opens on a schema without the tables it names.
+      if (gate === "schema_migrating") {
+        this.#logger.warn("tenant.schema_migrating", {
+          schemaVersion: version,
+        });
+        return { kind: gate };
       }
       // The call's signal also ends its remote requests, inside the pool's request deadline.
       const scoped = tenant.scope(signal);
@@ -270,24 +282,33 @@ class TenantPool {
     signal: AbortSignal,
     work: r<TenantWork<T>>,
   ): Promise<PoolResult<T>> {
-    return this.#use(
+    const result = await this.#use(
       await this.#acquire(tenantId, "read", signal),
+      "read",
       signal,
       work,
     );
+    if (result.kind === "schema_migrating")
+      throw new TypeError("A read never waits for a migration");
+    return result;
   }
 
+  /**
+   * Runs `work` on the tenant's write client. While the tenant's schema is
+   * behind `writerVersion` it answers `schema_migrating` without running it;
+   * the caller asks the fleet migrator for the tenant and retries later.
+   */
   write<T>(
     tenantId: string,
     signal: AbortSignal,
     work: r<TenantWork<T>>,
     options: r<WriteRetryOptions> = {},
-  ): Promise<PoolResult<T>> {
+  ): Promise<WriteResult<T>> {
     let attemptId: number | undefined;
     return writeWithRecovery(
       async () => {
         attemptId = await this.#acquire(tenantId, "write", signal);
-        return this.#use(attemptId, signal, work);
+        return this.#use(attemptId, "write", signal, work);
       },
       {
         ...options,
@@ -364,13 +385,7 @@ export function createTenantPool(
     if (!Number.isSafeInteger(ms) || ms < 0)
       throw new RangeError("Pool durations must be nonnegative safe integers");
   }
-  if (
-    !Number.isSafeInteger(range.oldestSchema) ||
-    !Number.isSafeInteger(range.readerVersion) ||
-    range.oldestSchema < 1 ||
-    range.readerVersion < range.oldestSchema
-  )
-    throw new RangeError("Invalid supported schema range");
+  checkSchemaRange(range);
   return new TenantPool(
     provider,
     clock,

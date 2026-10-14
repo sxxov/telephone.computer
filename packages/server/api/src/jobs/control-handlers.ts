@@ -4,10 +4,12 @@ import { createTenantQueries } from "@server/common/control-db/queries/tenants";
 import type { ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import type { createTenantPool } from "@server/common/tenant-db/pool";
+import type { SchemaWait } from "../commit/tenant";
 import {
   APPLY_OUTBOX_BATCH_SIZE,
   APPLY_OUTBOX_PRIORITY,
   EMBED_BACKFILL_PAGE_SIZE,
+  TENANT_MIGRATION_WAIT_MS,
 } from "../limits";
 import type { ApiJobOptions } from "../runtime";
 import type { ControlHandler } from "../schedulers/control-jobs";
@@ -34,6 +36,12 @@ export function controlHandlers(
   >,
 ) {
   const migrate = pool.migrate.bind(pool);
+  // Tenant writes behind the write schema queue the fleet migrator's job for the tenant and requeue (P3-09).
+  const schemaWait: SchemaWait = {
+    jobs,
+    targetVersion: options.range.readerVersion,
+    retryAfterMs: TENANT_MIGRATION_WAIT_MS,
+  };
   const migrateTenant = createMigrateTenantHandler(
     migrate,
     fleet,
@@ -56,6 +64,7 @@ export function controlHandlers(
       logger: options.logger,
       batchSize: APPLY_OUTBOX_BATCH_SIZE,
       priority: APPLY_OUTBOX_PRIORITY,
+      schemaWait,
     },
     db,
   );
@@ -66,6 +75,7 @@ export function controlHandlers(
       clock,
       logger: options.logger,
       pageSize: EMBED_BACKFILL_PAGE_SIZE,
+      schemaWait,
     },
     db,
   );
@@ -76,6 +86,7 @@ export function controlHandlers(
       clock,
       logger: options.logger,
       applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
+      schemaWait,
     },
     db,
   );

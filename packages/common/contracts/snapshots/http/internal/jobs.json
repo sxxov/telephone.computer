@@ -931,6 +931,19 @@
       }
     ]
   },
+  "SchemaMigrating": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "schema_migrating"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
   "TaskUsage": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
