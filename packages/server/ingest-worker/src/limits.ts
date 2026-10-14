@@ -75,6 +75,11 @@ export const SUGGEST_CONCURRENCY = 4;
 // A window job starts no target's generation after this long, so a search is never older than half a worker lease
 // at commit (invalidation markers outlive two leases); later targets get their options on a read miss.
 export const SUGGEST_WINDOW_BUDGET_MS = 60_000;
+// Context calls one suggest job's target may make (C32, target §4.2): the first page before the target usually
+// holds the message it refers to, and a second page, a search or a read around a hit covers the rest. Four bound a
+// target to five model turns and four device round trips of at most MAX_CONTEXT_CALL_MS and 80 KiB each, so a
+// suggestion stays interactive. Window jobs answer from their window and offer no tools.
+export const SUGGEST_CONTEXT_CALLS = 4;
 // Group searches per target when access changes mid-search: a second search reads the new epoch; a third change
 // leaves the target to a read miss.
 export const SUGGEST_SEARCH_ATTEMPTS = 2;

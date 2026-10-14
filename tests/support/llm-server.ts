@@ -3,7 +3,12 @@ import type { ExtractWindowInput } from "@server/common/memory/extract";
 import type { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
 import { syntheticVector } from "./embedder-fake";
-import { textOutput } from "./llm-fake";
+import {
+  reasoningItem,
+  responsesJson,
+  textOutput,
+  toolCallItem,
+} from "./llm-fake";
 
 // A fake OpenAI endpoint on loopback for worker processes: embeddings get
 // synthetic vectors, extraction and replyability get whatever the test's
@@ -18,9 +23,14 @@ const EmbeddingsRequest = type({
 });
 const ResponsesRequest = type({
   model: "string",
-  input: type({ role: "string", content: "unknown" }).array().atLeastLength(2),
+  // The developer and user messages, then any earlier turns' items.
+  input: type("unknown[]").atLeastLength(2),
   text: { format: { name: "string" } },
+  "tools?": type({ name: "string" }).array(),
+  "tool_choice?": "string",
 });
+const UserMessage = type({ role: "'user'", content: "unknown" });
+const ToolOutput = type({ type: "'function_call_output'", output: "string" });
 const ImageContent = type([{ image_url: /^data:image\/[a-z]+;base64,/ }]);
 
 /**
@@ -32,9 +42,24 @@ export type ExtractAnswer = (input: r<ExtractWindowInput>) => unknown;
 export type ReplyabilityAnswer = (
   input: r<ClassifyReplyabilityInput>,
 ) => unknown;
-/** What the fake answers one generate_suggestion call with: the model's `{ options }` object. */
+/** One generate_suggestion request of a call: what it offers and the tool results so far. */
+export type SuggestionTurn = {
+  /** The tools the request offers; none for a window job's call. */
+  tools: readonly string[];
+  /** "auto" while the call may still use tools, "none" once its budget is spent. */
+  toolChoice: string | undefined;
+  /** The decoded output of every tool call so far, in order. */
+  outputs: readonly unknown[];
+};
+/** A turn that calls tools instead of answering. */
+export type ToolCalls = {
+  kind: "tool_calls";
+  calls: readonly { name: string; arguments: unknown }[];
+};
+/** What the fake answers one generate_suggestion request with: the model's `{ options }` object, or tool calls. */
 export type SuggestionAnswer = (
   input: r<TaskInputs["generate_suggestion"]>,
+  turn: r<SuggestionTurn>,
 ) => unknown;
 /** What the fake answers one refine_suggestion call with: the model's `{ text }` object. */
 export type RefineAnswer = (
@@ -55,6 +80,7 @@ type Recorded =
   | {
       task: "generate_suggestion";
       input: TaskInputs["generate_suggestion"];
+      turn: SuggestionTurn;
     }
   | { task: "refine_suggestion"; input: TaskInputs["refine_suggestion"] }
   | { task: "transcribe" | "describe_media"; bytes: number };
@@ -75,7 +101,7 @@ export const NONE_REPLYABLE: ReplyabilityAnswer = (input) => ({
 });
 
 /** Three distinct options naming the target, as a well-behaved model would answer. */
-export const THREE_OPTIONS: SuggestionAnswer = (input) => ({
+export const THREE_OPTIONS = (input: r<TaskInputs["generate_suggestion"]>) => ({
   options: [
     { text: `Yes: ${input.target}` },
     { text: "Let me check and get back to you" },
@@ -123,17 +149,48 @@ export const REVISED: RefineAnswer = (input) => ({
   text: `Revised (${input.instruction}): ${input.draft}`,
 });
 
+/** The request's tools, tool choice and tool results so far. */
+function turnOf(body: r<typeof ResponsesRequest.infer>): SuggestionTurn {
+  return {
+    tools: (body.tools ?? []).map((tool) => tool.name),
+    toolChoice: body.tool_choice,
+    outputs: body.input.flatMap((item) => {
+      const output = ToolOutput(item);
+      return output instanceof type.errors
+        ? []
+        : [JSON.parse(output.output) as unknown];
+    }),
+  };
+}
+
+function suggestionResponse(answer: unknown): Response {
+  const calls = (answer as Partial<ToolCalls>).kind === "tool_calls";
+  if (!calls) return Response.json(textOutput(answer));
+  return Response.json(
+    responsesJson([
+      reasoningItem,
+      ...(answer as ToolCalls).calls.map((call, index) =>
+        toolCallItem(
+          `call_${index}`,
+          call.name,
+          JSON.stringify(call.arguments),
+        ),
+      ),
+    ]),
+  );
+}
+
 /**
  * One structured call: extraction answers memories, replyability its
- * targets, suggestions their options, refinement its text, describe_media
- * the image's text.
+ * targets, suggestions their options or tool calls, refinement its text,
+ * describe_media the image's text.
  */
 async function structured(
   body: r<typeof ResponsesRequest.infer>,
   state: r<State>,
   calls: wr<Recorded[]>,
 ): Promise<Response> {
-  const content = body.input[1]!.content;
+  const content = UserMessage.assert(body.input[1]).content;
   if (body.text.format.name === "media_text_v1") {
     const [image] = ImageContent.assert(content);
     const bytes = Buffer.from(image.image_url.split(",")[1]!, "base64");
@@ -153,8 +210,9 @@ async function structured(
     typeof content === "string"
   ) {
     const input = JSON.parse(content) as TaskInputs["generate_suggestion"];
-    calls.push({ task: "generate_suggestion", input });
-    return Response.json(textOutput(state.suggestion(input)));
+    const turn = turnOf(body);
+    calls.push({ task: "generate_suggestion", input, turn });
+    return suggestionResponse(state.suggestion(input, turn));
   }
   if (
     body.text.format.name === "refined_draft_v1" &&

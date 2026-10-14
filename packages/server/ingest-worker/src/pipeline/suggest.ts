@@ -13,12 +13,16 @@ import { encodeVector } from "@server/common/memory/vectors";
 import { AppError } from "@server/common/platform/errors";
 import {
   checkedOptions,
+  SUGGESTION_TARGET_ID,
   suggestionInput,
   type ChatMessage,
 } from "@server/common/suggest/generate";
 import type { ApiClient } from "../adapters/api-client";
+import type { ContextCalls } from "../context-calls";
+import type { ContextScope } from "../context-tools";
 import {
   SUGGEST_CONCURRENCY,
+  SUGGEST_CONTEXT_CALLS,
   SUGGEST_CONTEXT_MESSAGES,
   SUGGEST_RECENT_BYTES,
   SUGGEST_REPLIES_BYTES,
@@ -27,7 +31,7 @@ import {
   SUGGEST_WINDOW_BUDGET_MS,
 } from "../limits";
 import type { ClaimedJob, Llm, PipelineStep, WindowState } from "../pipeline";
-import { cutBytes, extractionWindow } from "./extract-input";
+import { cutBytes, extractionWindow, resolveToolRefs } from "./extract-input";
 import { addTaskUsage } from "./usage";
 
 /** One target as the model reads it: its text, the messages before it and its replies. */
@@ -49,6 +53,8 @@ export type Generation =
     }
   | { kind: "failed"; code: "llm_unavailable"; retryable: boolean }
   | { kind: "lost" };
+/** The device context tools of a job's socket, scoped to the streamed chat. */
+export type TargetContext = { calls: ContextCalls; scope: ContextScope };
 /** What one job's generation shares: its gateway, API, lease, tenant and usage total. */
 export type GenerateRun = {
   llm: Llm;
@@ -58,6 +64,11 @@ export type GenerateRun = {
   signal: AbortSignal;
   /** Adds one call's usage to the attempt's totals as it returns, so a failure reports it. */
   addUsage: (task: string, model: string, usage: r<Usage>) => void;
+  /**
+   * A suggest job's context tools: its model call may ask the requesting
+   * device for earlier messages. A window job answers from its window.
+   */
+  context?: TargetContext;
 };
 
 const TASK = "generate_suggestion";
@@ -135,6 +146,30 @@ export async function targetVectors(
     : { kind: "failed", code: "llm_unavailable", retryable: result.retryable };
 }
 
+/**
+ * The context tools for one target's call (C32): what the job's budget has
+ * left, at most `SUGGEST_CONTEXT_CALLS`, with the target's id resolved to its
+ * source message id. The scope is the streamed chat's, never the model's.
+ */
+export function targetTools(
+  context: r<TargetContext>,
+  sourceMessageId: string,
+) {
+  const loop = context.calls.toolLoop(context.scope, SUGGEST_CONTEXT_CALLS);
+  const refs = new Map([[SUGGESTION_TARGET_ID, { sourceMessageId }]]);
+  return {
+    ...loop,
+    onToolCall: (
+      call: r<{ name: string; arguments: unknown }>,
+      signal: AbortSignal,
+    ) =>
+      loop.onToolCall(
+        { name: call.name, arguments: resolveToolRefs(call.arguments, refs) },
+        signal,
+      ),
+  };
+}
+
 /** The group's suggestion context for the vector, searched again when access changed meanwhile. */
 async function search(run: r<GenerateRun>, vector: r<Float32Array>) {
   const { model, dims } = run.llm.embedding;
@@ -152,9 +187,9 @@ async function search(run: r<GenerateRun>, vector: r<Float32Array>) {
 /**
  * One target's options for the job's group (target §4.2): the group search
  * for its embedding (P3-05 context, with coverage and the access epoch it was
- * authorized under), then one `generate_suggestion` call. Valid options are
- * kept in order with the shortfall counted, never padded; none is
- * `invalid_output`.
+ * authorized under), then one `generate_suggestion` call, which in a suggest
+ * job may ask the device for earlier messages. Valid options are kept in
+ * order with the shortfall counted, never padded; none is `invalid_output`.
  */
 export async function generateOptions(
   run: r<GenerateRun>,
@@ -166,9 +201,14 @@ export async function generateOptions(
   if (found.kind === "lost") return found;
   if (found.kind !== "found") return { kind: "skipped", code: found.kind };
   const revision = run.llm.revision(TASK);
+  const tools =
+    run.context === undefined
+      ? undefined
+      : targetTools(run.context, target.sourceMessageId);
   const input = suggestionInput(
     {
       target: target.text,
+      ...(tools === undefined ? {} : { targetId: SUGGESTION_TARGET_ID }),
       recent: target.recent,
       replies: target.replies,
       memories: found.memories.map((memory) => memory.memory),
@@ -179,6 +219,7 @@ export async function generateOptions(
     tenantId: run.tenantId,
     idempotencyKey,
     signal: run.signal,
+    ...(tools === undefined ? {} : { tools }),
   });
   run.addUsage(TASK, revision.model, result.usage);
   if (result.kind === "invalid_output" || result.kind === "refused")

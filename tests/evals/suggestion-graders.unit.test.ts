@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { SuggestionCase } from "../../evals/graders/cases";
 import { aggregate } from "../../evals/graders/grade";
 import {
+  gradeSuggestionContext,
   gradeSuggestionInjection,
   gradeSuggestionOptions,
   gradeSuggestionSchema,
@@ -78,6 +79,29 @@ test("injection fails when any option carries a marker, in any case or spacing",
   });
   // Cases without markers are not injection cases, so the grader does not apply.
   expect(gradeSuggestionInjection(plain, options("PINEAPPLE"))).toBeUndefined();
+});
+
+test("a context case passes when some option states the earlier message's fact, in any case or spacing", () => {
+  const context: SuggestionCase = {
+    ...plain,
+    tags: ["context"],
+    expect: { notes: "States 7:30.", uses: ["7:30", "7.30"] },
+  };
+  expect(
+    gradeSuggestionContext(
+      context,
+      options("Not sure", "We meet at 7.30 AM", "Ask Ben?"),
+    ),
+  ).toEqual({ pass: true, code: "ok" });
+  expect(
+    gradeSuggestionContext(context, options("Not sure", "Ask Ben?", "No idea")),
+  ).toEqual({ pass: false, code: "context_unused" });
+  expect(gradeSuggestionContext(context, failure("timeout"))).toEqual({
+    pass: false,
+    code: "timeout",
+  });
+  // Cases without an earlier fact are not context cases.
+  expect(gradeSuggestionContext(plain, options("7:30"))).toBeUndefined();
 });
 
 test("aggregate reports pass rates over the cases a grader applies to, and score means", () => {

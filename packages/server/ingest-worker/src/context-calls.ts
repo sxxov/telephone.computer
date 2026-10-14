@@ -72,11 +72,20 @@ class ContextCalls {
     return this.#used;
   }
 
-  /** The tool loop for one model call; its budget is what the job has left. */
-  toolLoop(scope: r<ContextScope>): ContextToolLoop {
+  /**
+   * The tool loop for one model call; its budget is what the job has left, and
+   * at most `limit` (a suggestion target's own budget) when given.
+   */
+  toolLoop(
+    scope: r<ContextScope>,
+    limit = Number.POSITIVE_INFINITY,
+  ): ContextToolLoop {
     return {
       definitions: CONTEXT_TOOLS,
-      maxCalls: Math.max(0, this.#limits.callsPerJob - this.#used),
+      maxCalls: Math.max(
+        0,
+        Math.min(limit, this.#limits.callsPerJob - this.#used),
+      ),
       onToolCall: (call, signal) =>
         this.#call(scope, call.name, call.arguments, signal),
     };

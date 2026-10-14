@@ -4,12 +4,17 @@ import type { LlmTransport } from "@server/common/llm/openai";
 
 // `bun run eval --dry-run` answers every request with a fixed, schema-valid output, so the
 // whole pipeline (datasets, gateway, graders, judge, thresholds, run file) runs offline
-// and free. Its scores say nothing about model quality.
+// and free. A request that offers tools first reads the messages before its target, so a
+// context case's simulated device and the tool loop run too. Its scores say nothing about
+// model quality.
 
+const Message = type({ role: "string", content: "string" });
 const RequestBody = type({
   model: "string",
-  input: type({ role: "string", content: "string" }).array().atLeastLength(2),
+  // The developer and user messages, then any earlier turns' items.
+  input: type("unknown[]").atLeastLength(2),
   text: { format: { name: "string" } },
+  "tool_choice?": "string",
 });
 
 // Usage shaped like a low-effort call: about 4 bytes per input token.
@@ -60,18 +65,48 @@ function outputFor(schemaName: string, userContent: string): unknown {
   }
 }
 
+// The first turn of a request that may call tools reads the 16 messages before its target.
+function contextCall(userContent: string, input: readonly unknown[]) {
+  const answered = input.some(
+    (item: unknown) =>
+      typeof item === "object" &&
+      item !== null &&
+      (item as { type?: unknown }).type === "function_call_output",
+  );
+  const { targetId } = JSON.parse(userContent) as { targetId?: unknown };
+  if (answered || typeof targetId !== "string") return undefined;
+  return {
+    type: "function_call",
+    id: "fc_dry_run",
+    call_id: "call_dry_run",
+    name: "context_neighbors",
+    arguments: JSON.stringify({
+      anchor: { messageId: targetId, partId: null, revisionId: null },
+      direction: "before",
+      limit: 16,
+      continuation: null,
+    }),
+  };
+}
+
 export const dryRunTransport: LlmTransport = async (request: Request) => {
   const text = await request.text();
   const body = RequestBody(JSON.parse(text));
-  if (body instanceof type.errors) return new Response("{}", { status: 400 });
+  const user = Message(body instanceof type.errors ? null : body.input[1]);
+  if (body instanceof type.errors || user instanceof type.errors)
+    return new Response("{}", { status: 400 });
   const inputTokens = Math.ceil(Buffer.byteLength(text, "utf8") / 4);
-  const output = outputFor(body.text.format.name, body.input[1]?.content ?? "");
+  const call =
+    body.tool_choice === "auto"
+      ? contextCall(user.content, body.input)
+      : undefined;
+  const output = outputFor(body.text.format.name, user.content);
   return Response.json({
     object: "response",
     status: "completed",
     model: body.model,
     output: [
-      {
+      call ?? {
         type: "message",
         id: "msg_dry_run",
         role: "assistant",

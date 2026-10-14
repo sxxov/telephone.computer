@@ -18,6 +18,7 @@
     "./pipeline/media": "./src/pipeline/media.ts",
     "./pipeline/audio-duration": "./src/pipeline/audio-duration.ts",
     "./pipeline/replyability": "./src/pipeline/replyability.ts",
+    "./pipeline/suggest": "./src/pipeline/suggest.ts",
     "./pipeline/usage": "./src/pipeline/usage.ts"
   },
   "dependencies": {

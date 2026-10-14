@@ -1,5 +1,6 @@
 import type { TaskUsage } from "@common/contracts/http/internal/jobs";
 import { errorFields } from "@server/common/platform/errors";
+import type { ContextCalls } from "./context-calls";
 import {
   failure,
   watchJob,
@@ -29,21 +30,27 @@ type Target = NonNullable<ClaimedJob["suggest"]>;
 
 /**
  * The streamed target's options: the device's window must end with the
- * target message, after at most `SUGGEST_CONTEXT_MESSAGES` before it; the
+ * target message, after at most `SUGGEST_CONTEXT_MESSAGES` before it, and the
+ * model may ask the device for earlier ones through `calls` (C32); the
  * options then go to the API with the attempt's usage, which caches them and
  * completes the job in one batch.
  */
 async function suggest(
-  run: r<GenerateRun>,
+  base: r<GenerateRun>,
   admitted: Promise<Admitted>,
   target: r<Target>,
   usage: () => Usage,
+  calls: ContextCalls,
 ): Promise<Outcome> {
   const result = await admitted;
   if (result.kind === "unavailable")
     return failure("invalid_frame", false, "invalid_frame");
   if (result.kind !== "admitted")
     return failure(result.code, false, result.code);
+  const run: r<GenerateRun> = {
+    ...base,
+    context: { calls, scope: result.window.begin.contextScope },
+  };
   const window = extractionWindow(result.window);
   const last = window.messages.at(-1);
   const [item] =
@@ -88,12 +95,34 @@ async function suggest(
   };
 }
 
+/** The job's generation run, with the attempt's usage totalled as each call returns. */
+function generateRun(
+  options: r<JobOptions>,
+  job: r<ClaimedJob>,
+  tenantId: string,
+  signal: AbortSignal,
+) {
+  const totals: { usage: Usage } = { usage: [] };
+  const run: GenerateRun = {
+    llm: options.llm,
+    api: options.api,
+    job,
+    tenantId,
+    signal,
+    addUsage: (task, model, usage) => {
+      totals.usage = addTaskUsage(totals.usage, task, model, usage);
+    },
+  };
+  return { run, usage: () => totals.usage };
+}
+
 /**
  * Runs a claimed `suggest` job (target §4.2): the requesting device streams
- * the target and the messages before it from its own chat, the worker
- * generates the group's options for it, and the API caches them. A device
- * that does not connect in time fails the job for good (`device_absent`), and
- * the next read asks for a new one.
+ * the target and the messages before it from its own chat and answers the
+ * model's context calls for earlier ones, the worker generates the group's
+ * options for it, and the API caches them. A device that does not connect in
+ * time fails the job for good (`device_absent`), and the next read asks for a
+ * new one.
  */
 export async function runSuggest(
   options: r<JobOptions>,
@@ -138,18 +167,8 @@ export async function runSuggest(
   watchJob(options, job, device, settle);
   const steps = new AbortController();
   const signal = AbortSignal.any([work, steps.signal]);
-  const totals: { usage: Usage } = { usage: [] };
-  const run: GenerateRun = {
-    llm: options.llm,
-    api,
-    job,
-    tenantId,
-    signal,
-    addUsage: (task, model, usage) => {
-      totals.usage = addTaskUsage(totals.usage, task, model, usage);
-    },
-  };
-  const done = suggest(run, admitted, target, () => totals.usage).then(
+  const { run, usage } = generateRun(options, job, tenantId, signal);
+  const done = suggest(run, admitted, target, usage, session.context).then(
     (outcome) => settle(outcome),
     (error: unknown) => {
       if (signal.aborted) return;
@@ -166,9 +185,14 @@ export async function runSuggest(
         steps.abort();
         return done;
       },
-      () => totals.usage,
+      usage,
     );
   } finally {
+    // Content-free: the device context calls the target's generation made (C32).
+    logger.info("worker.context_calls", {
+      jobId: job.job.id,
+      count: session.context.used,
+    });
     await heartbeat.stop();
     session.clear();
   }

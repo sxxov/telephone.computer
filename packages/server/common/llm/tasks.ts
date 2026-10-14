@@ -55,6 +55,8 @@ export interface TaskInputs {
   generate_suggestion: {
     replyLanguage: string;
     target: string;
+    // The target's message id for the device context tools, when the call offers them (suggest/generate.ts).
+    targetId?: string;
     // The chat's messages just before the target, oldest first, each quoted as data (suggest/generate.ts).
     recentMessages?: readonly string[];
     observedReplies: readonly string[];
@@ -161,9 +163,10 @@ export const STRUCTURED_TASKS: {
     maxOutputTokens: 2_048,
     // Legacy suggestion deadline.
     timeoutMs: 20_000,
-    // The legacy 16 KiB context bound plus room for the messages before the target (suggest/generate.ts);
-    // the worker bounds each part, so a request fits.
-    maxRequestBytes: 24 * 1024,
+    // The legacy 16 KiB context bound plus room for the messages before the target (suggest/generate.ts) and the
+    // device context tools' definitions (about 5 KiB) a suggest job offers; the worker bounds each part, so a first
+    // request fits. Tool results join later turns, each within LLM_MAX_TOOL_OUTPUT_BYTES.
+    maxRequestBytes: 32 * 1024,
     schemaName: "reply_suggestion_options_v1",
     schema: SUGGESTION_OPTIONS_SCHEMA,
     parse: parseSuggestionOptions,

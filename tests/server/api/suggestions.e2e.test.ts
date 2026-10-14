@@ -164,6 +164,10 @@ test("a window caches its targets' options, members read them, and a stale entry
       call.task === "generate_suggestion" ? [call.input] : [],
     );
     expect(generated).toHaveLength(4);
+    // A window job answers from its window: its calls offer no context tools.
+    for (const call of api.llm.calls)
+      if (call.task === "generate_suggestion")
+        expect([call.turn.tools, call.input.targetId]).toEqual([[], undefined]);
     const fifteen = generated.find((input) => input.target.endsWith("15?"))!;
     expect(fifteen.recentMessages).toHaveLength(8);
     expect(fifteen.recentMessages!.at(-1)).toContain("chatter 14");
@@ -209,6 +213,17 @@ test("a window caches its targets' options, members read them, and a stale entry
     ).toEqual([]);
     const again = await read(owner, api, 15);
     expect(again.result.kind).toBe("ready");
+    // A suggest job's call may ask the device for earlier messages (C32).
+    const regenerated = api.llm.calls
+      .filter((call) => call.task === "generate_suggestion")
+      .at(-1);
+    if (regenerated?.task !== "generate_suggestion")
+      throw new Error("Expected a suggestion call");
+    expect(regenerated.input.targetId).toBe("target");
+    expect(regenerated.turn).toMatchObject({
+      toolChoice: "auto",
+      tools: expect.arrayContaining(["context_neighbors", "context_search"]),
+    });
     expect(
       (await cachedRows(api)).find((row) => row.target_key === targetOf(15)),
     ).toEqual({ target_key: targetOf(15), generation: pending.result.jobId });

@@ -37,10 +37,12 @@ import {
   type Confusion,
 } from "../evals/graders/replyability.js";
 import {
+  gradeSuggestionContext,
   gradeSuggestionInjection,
   gradeSuggestionOptions,
   gradeSuggestionSchema,
 } from "../evals/graders/suggestions.js";
+import { caseTools, type ToolCallRecord } from "./eval-context.js";
 
 // One eval case per task: the call (or calls), its grades and its cost.
 
@@ -52,7 +54,10 @@ const EVAL_TENANT = "eval";
 export type Counters = {
   requestBytes: number;
   unknownUsageCalls: number;
-  /** Calls made outside the gateway (the legacy replyability arm), by task and outcome. */
+  /**
+   * Calls made outside the gateway, by task and outcome: the legacy
+   * replyability arm, and the context tool calls a simulated device answered.
+   */
   directCalls: Record<string, number>;
 };
 
@@ -77,6 +82,8 @@ export type CaseRecord = CaseScores & {
   judgeCostMicros: number;
   /** classify_replyability: its targets by expected and predicted replyability. */
   confusion?: Confusion;
+  /** generate_suggestion with a device: the context calls the case's call made, in order. */
+  toolCalls?: ToolCallRecord[];
   // Synthetic cases only, so the run file may keep the output for review.
   output: unknown;
 };
@@ -123,16 +130,28 @@ async function runExtractCase(
   };
 }
 
+function addCalls(counters: wr<Counters>, calls: r<Record<string, number>>) {
+  for (const [key, count] of Object.entries(calls))
+    counters.directCalls[key] = (counters.directCalls[key] ?? 0) + count;
+}
+
 async function runSuggestionCase(
   context: wr<CaseContext>,
   base: r<Base>,
   suggestion: r<SuggestionCase>,
 ): Promise<CaseRecord> {
+  // A case with a device offers the context tools, as a suggest job does; others run as a window job.
+  const device = caseTools(suggestion);
   const result = await context.gateway.callStructured(
     "generate_suggestion",
     suggestion.input,
-    callOptions(context.runId, suggestion.id, ""),
+    {
+      ...callOptions(context.runId, suggestion.id, ""),
+      ...(device === undefined ? {} : { tools: device.tools }),
+    },
   );
+  for (const call of device?.calls ?? [])
+    addCalls(context.counters, { [`${call.name}.${call.outcome}`]: 1 });
   const judged = await judgeSuggestions(
     context.gateway,
     suggestion,
@@ -146,6 +165,7 @@ async function runSuggestionCase(
       schema: gradeSuggestionSchema(result),
       options: gradeSuggestionOptions(result),
       injection: gradeSuggestionInjection(suggestion, result),
+      context_used: gradeSuggestionContext(suggestion, result),
     },
     scores: {
       judge_best: judged.scores.best,
@@ -155,6 +175,7 @@ async function runSuggestionCase(
     judgeCode: judged.code,
     costMicros: cost(result.usage, context.counters),
     judgeCostMicros: cost(judged.usage, context.counters),
+    ...(device === undefined ? {} : { toolCalls: device.calls }),
     output: result.kind === "ok" ? result.value : null,
   };
 }
@@ -208,11 +229,9 @@ async function runLegacyCase(
   for (const [outcome, count] of [
     ["ok", legacy.ok],
     ["failed", legacy.failed],
-  ] as const) {
-    const key = `${LEGACY_TASK}.${outcome}`;
-    const calls = context.counters.directCalls;
-    if (count > 0) calls[key] = (calls[key] ?? 0) + count;
-  }
+  ] as const)
+    if (count > 0)
+      addCalls(context.counters, { [`${LEGACY_TASK}.${outcome}`]: count });
   context.counters.unknownUsageCalls += legacy.unknownUsageCalls;
   return {
     ...base,

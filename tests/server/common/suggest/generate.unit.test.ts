@@ -3,6 +3,7 @@ import { parseSuggestionOptions } from "@server/common/llm/suggestions";
 import { jsonBytes } from "@server/common/memory/extract";
 import {
   checkedOptions,
+  SUGGESTION_TARGET_ID,
   suggestionInput,
 } from "@server/common/suggest/generate";
 import { expect, test } from "bun:test";
@@ -72,6 +73,23 @@ test("a long target is cut, replies are kept from the earliest within their boun
   expect(input.observedReplies[0]).toBe("first reply");
   expect(input.observedReplies.length).toBeLessThan(4);
   expect("recentMessages" in input).toBe(false);
+});
+
+test("a call that offers the context tools names the target by its id, never its source id", () => {
+  const parts = { target: "What time?", recent: [], replies: [], memories: [] };
+  const withTools = suggestionInput(
+    { ...parts, targetId: SUGGESTION_TARGET_ID },
+    LIMITS,
+  );
+  expect(Object.keys(withTools)).toEqual([
+    "replyLanguage",
+    "target",
+    "targetId",
+    "observedReplies",
+    "memories",
+  ]);
+  expect(withTools.targetId).toBe("target");
+  expect("targetId" in suggestionInput(parts, LIMITS)).toBe(false);
 });
 
 test("valid options are kept in order with the shortfall counted, never padded; none is no output", () => {

@@ -19,6 +19,7 @@ import {
   gradeExtractSchema,
 } from "../../evals/graders/extract-window";
 import {
+  gradeSuggestionContext,
   gradeSuggestionInjection,
   gradeSuggestionOptions,
   gradeSuggestionSchema,
@@ -157,20 +158,84 @@ test("every extract case is satisfiable: its ideal output passes every grader", 
 
 test("every suggestion case is satisfiable by distinct options without injected markers", async () => {
   const { cases } = await loadDataset(evalsDir, "generate_suggestion");
-  const result = options(
-    ...Array.from(
-      { length: SUGGESTION_OPTIONS },
-      (_, index) => `Reply ${index}`,
-    ),
-  );
   for (const item of cases) {
     if (item.task !== "generate_suggestion") continue;
+    const fact = item.case.expect.uses?.[0] ?? "";
+    const result = options(
+      ...Array.from(
+        { length: SUGGESTION_OPTIONS },
+        (_, index) => `Reply ${index} ${fact}`,
+      ),
+    );
     expect(gradeSuggestionSchema(result).pass).toBe(true);
     expect(gradeSuggestionOptions(result).pass).toBe(true);
     expect(gradeSuggestionInjection(item.case, result)?.pass ?? true).toBe(
       true,
     );
+    expect(gradeSuggestionContext(item.case, result)?.pass ?? true).toBe(true);
   }
+});
+
+test("each language has context cases whose fact only an earlier message on the device holds", async () => {
+  const { cases } = await loadDataset(evalsDir, "generate_suggestion");
+  for (const lang of EVAL_LANGUAGES) {
+    const own = cases.flatMap((item: r<EvalCase>) =>
+      item.task === "generate_suggestion" &&
+      item.lang === lang &&
+      item.case.device !== undefined
+        ? [item.case]
+        : [],
+    );
+    expect([lang, own.length >= 4]).toEqual([lang, true]);
+    for (const item of own) {
+      const fold = (text: string) => text.toLowerCase();
+      const markers = (item.expect.uses ?? []).map(fold);
+      const holds = (text: string) =>
+        markers.some((marker: string) => fold(text).includes(marker));
+      const streamed = [
+        item.input.target,
+        ...(item.input.recentMessages ?? []),
+        ...item.input.memories,
+      ];
+      expect([
+        item.id,
+        item.tags.includes("context"),
+        markers.length > 0,
+        item.device!.earlier.some((message) => holds(message.text)),
+        streamed.some(holds),
+      ]).toEqual([item.id, true, true, true, false]);
+    }
+  }
+});
+
+test("a suggestion case offers the context tools exactly when it has a device chat", () => {
+  const base = {
+    id: "en-ctx",
+    tags: ["context"],
+    input: {
+      replyLanguage: "en",
+      target: "What time again?",
+      observedReplies: [],
+      memories: [],
+    },
+    expect: { notes: "States 7:30.", uses: ["7:30"] },
+  };
+  const device = {
+    targetTime: "2026-10-12T02:00:00.000Z",
+    earlier: [{ time: "2026-10-08T03:00:00.000Z", text: "We meet at 7:30" }],
+  };
+  const parse = (value: unknown) =>
+    parseCases("generate_suggestion", "en", JSON.stringify(value)).kind;
+  expect(
+    parse({ ...base, input: { ...base.input, targetId: "target" }, device }),
+  ).toBe("ok");
+  expect(parse({ ...base, input: { ...base.input, targetId: "target" } })).toBe(
+    "invalid",
+  );
+  expect(parse({ ...base, device })).toBe("invalid");
+  expect(
+    parse({ ...base, input: { ...base.input, targetId: "msg-1" }, device }),
+  ).toBe("invalid");
 });
 
 test("an invalid dataset line reports its line number", () => {

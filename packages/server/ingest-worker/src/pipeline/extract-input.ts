@@ -2,7 +2,6 @@ import type { SourceMessageEvent } from "@common/contracts/ws/job-stream";
 import type { Usage } from "@server/common/llm/result";
 import { EMBED_TASK } from "@server/common/llm/tasks";
 import type {
-  ExtractionRefs,
   ExtractionWindow,
   WindowMessage,
 } from "@server/common/memory/extract";
@@ -144,12 +143,13 @@ export async function windowQuery(
 
 /**
  * The device's context tools take message ids; the model knows window
- * messages by ref, so an anchor or id it names by ref resolves to its
- * source message id. Other ids (from earlier results) pass through.
+ * messages (or a suggestion's target) by ref, so an anchor or id it names by
+ * ref resolves to its source message id. Other ids (from earlier results)
+ * pass through.
  */
 export function resolveToolRefs(
   args: unknown,
-  messages: ExtractionRefs["messages"],
+  messages: ReadonlyMap<string, r<{ sourceMessageId: string }>>,
 ): unknown {
   if (typeof args !== "object" || args === null || Array.isArray(args))
     return args;

@@ -16,10 +16,19 @@ import { renderMessage } from "@server/common/memory/render";
  */
 const REPLY_LANGUAGE = "the language of the target message";
 
+/**
+ * The target's id in a call that offers the device context tools (C32): the
+ * model anchors a tool call on it, and the worker resolves it to the target's
+ * source message id, so the input never carries a source id.
+ */
+export const SUGGESTION_TARGET_ID = "target";
+
 /** One message of the target's chat, with its sender's display name and its time. */
 export type ChatMessage = { sender: string; time: string; text: string };
 export type SuggestionParts = {
   target: string;
+  /** `SUGGESTION_TARGET_ID` when the call offers the context tools; none without them. */
+  targetId?: typeof SUGGESTION_TARGET_ID;
   /** The messages before the target, oldest first; the nearest are kept first. */
   recent: readonly ChatMessage[];
   /** Replies the target already has (explicit reply links), oldest first. */
@@ -51,9 +60,10 @@ function within(items: readonly string[], maxBytes: number): string[] {
 }
 
 /**
- * The call's input: the target cut to its bound, the nearest messages before
- * it rendered as quoted data within theirs (shown oldest first), and the
- * earliest observed replies within theirs.
+ * The call's input: the target cut to its bound (with its id when the call
+ * offers the context tools), the nearest messages before it rendered as
+ * quoted data within theirs (shown oldest first), and the earliest observed
+ * replies within theirs.
  */
 export function suggestionInput(
   parts: r<SuggestionParts>,
@@ -66,6 +76,7 @@ export function suggestionInput(
   return {
     replyLanguage: REPLY_LANGUAGE,
     target: cutText(parts.target, limits.targetBytes).text,
+    ...(parts.targetId === undefined ? {} : { targetId: parts.targetId }),
     ...(recent.length === 0 ? {} : { recentMessages: recent }),
     observedReplies: within(parts.replies, limits.repliesBytes),
     memories: [...parts.memories],

@@ -441,7 +441,12 @@ test("invalid options and oversized requests are caller bugs", async () => {
   await expect(
     harness.gateway.callStructured(
       "generate_suggestion",
-      { ...suggestionInput, memories: ["m".repeat(24 * 1024)] },
+      {
+        ...suggestionInput,
+        memories: [
+          "m".repeat(STRUCTURED_TASKS.generate_suggestion.maxRequestBytes),
+        ],
+      },
       callOptions(),
     ),
   ).rejects.toMatchObject({ code: "llm_request_too_large" });

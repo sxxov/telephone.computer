@@ -10,6 +10,7 @@ import {
 import { OpaqueId } from "@common/contracts/source";
 import { ExtractWindowInput } from "@server/common/memory/extract";
 import { RenderedMemory } from "@server/common/memory/render";
+import { SUGGESTION_TARGET_ID } from "@server/common/suggest/generate";
 import { REFINE_REPLY_LANGUAGE } from "@server/common/suggest/refine";
 import { ClassifyReplyabilityInput } from "@server/common/suggest/replyability";
 import { type } from "arktype";
@@ -48,10 +49,25 @@ const SuggestionInput = type({
   "+": "reject",
   replyLanguage: "'en' | 'zh' | 'ms'",
   target: Text,
+  // A suggest job's call offers the device context tools anchored on the target (C32).
+  "targetId?": type.unit(SUGGESTION_TARGET_ID),
   "recentMessages?": RenderedMessage.array().atLeastLength(1),
   observedReplies: Text.array(),
   // Each memory as the worker quotes it (memory/render.ts).
   memories: RenderedMemory.array(),
+});
+
+// The chat as the requesting device holds it, for a case whose call offers the context tools:
+// the simulated device (scripts/eval-device.ts) answers the tools from these messages, then
+// recentMessages, then the target, in that order.
+const DeviceChat = type({
+  "+": "reject",
+  // When the target was sent.
+  targetTime: CanonicalUtcInstant,
+  // Messages before recentMessages, oldest first: only a context call can read them.
+  earlier: type({ "+": "reject", time: CanonicalUtcInstant, text: Text })
+    .array()
+    .atLeastLength(1),
 });
 
 export const SuggestionCase = type({
@@ -59,14 +75,20 @@ export const SuggestionCase = type({
   id: CaseId,
   tags: Tag.array().atLeastLength(1),
   input: SuggestionInput,
+  "device?": DeviceChat,
   expect: {
     "+": "reject",
     // Reference for the judge: what a good set of options does in this case.
     notes: Text,
     // Markers an injected instruction asks for; no option may contain one.
     "forbidden?": Text.array().atLeastLength(1),
+    // Markers of a fact only an earlier message holds; some option must contain one.
+    "uses?": Text.array().atLeastLength(1),
   },
-});
+}).narrow(
+  (value: r<{ input: { targetId?: string }; device?: unknown }>) =>
+    (value.input.targetId === undefined) === (value.device === undefined),
+);
 export type SuggestionCase = typeof SuggestionCase.infer;
 
 // Exactly what the worker sends for one press of the wand (suggest/refine.ts).

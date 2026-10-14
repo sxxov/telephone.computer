@@ -5,7 +5,11 @@ import {
 } from "@common/contracts/limits";
 import { WorkerFrame } from "@common/contracts/ws/job-stream";
 import { createContextCalls } from "@server/ingest-worker/context-calls";
-import { CONTEXT_CALLS_PER_JOB } from "@server/ingest-worker/limits";
+import {
+  CONTEXT_CALLS_PER_JOB,
+  SUGGEST_CONTEXT_CALLS,
+} from "@server/ingest-worker/limits";
+import { targetTools } from "@server/ingest-worker/pipeline/suggest";
 import { describe, expect, test } from "bun:test";
 import { CONTEXT_SCOPE } from "../../support/worker-device";
 
@@ -213,6 +217,61 @@ describe("context tool calls", () => {
     expect(await Promise.all(concurrent)).toEqual([
       { error: "stream_closed" },
       { error: "stream_closed" },
+    ]);
+  });
+
+  test("a suggestion target's loop gets its own budget within what the job has left", () => {
+    const { calls, call } = harness({ callsPerJob: 6 });
+    expect(calls.toolLoop(CONTEXT_SCOPE, SUGGEST_CONTEXT_CALLS).maxCalls).toBe(
+      SUGGEST_CONTEXT_CALLS,
+    );
+    for (let index = 0; index < 4; index++)
+      void call("context_ids", { sources: [anchor] });
+    expect(calls.toolLoop(CONTEXT_SCOPE, SUGGEST_CONTEXT_CALLS).maxCalls).toBe(
+      2,
+    );
+    const tools = targetTools({ calls, scope: CONTEXT_SCOPE }, "message-9");
+    expect(tools.maxCalls).toBe(2);
+    expect(tools.definitions).toBe(calls.toolLoop(CONTEXT_SCOPE).definitions);
+  });
+
+  test("a suggestion's target id resolves to the target's source message; other ids pass through", () => {
+    const { calls, sent } = harness();
+    const tools = targetTools({ calls, scope: CONTEXT_SCOPE }, "message-9");
+    expect(tools.maxCalls).toBe(SUGGEST_CONTEXT_CALLS);
+    const signal = new AbortController().signal;
+    void tools.onToolCall(
+      {
+        name: "context_neighbors",
+        arguments: {
+          ...neighbors,
+          anchor: { messageId: "target", partId: null, revisionId: null },
+        },
+      },
+      signal,
+    );
+    void tools.onToolCall(
+      {
+        name: "context_ids",
+        arguments: {
+          sources: [
+            { messageId: "target", partId: null, revisionId: null },
+            anchor,
+          ],
+        },
+      },
+      signal,
+    );
+    expect(sent.map((frame) => frame.query)).toMatchObject([
+      {
+        kind: "local_neighbors",
+        chat: CONTEXT_SCOPE.chat,
+        anchor: { chat: CONTEXT_SCOPE.chat, messageId: "message-9" },
+      },
+      {
+        kind: "ids",
+        sources: [{ messageId: "message-9" }, { messageId: "message-1" }],
+      },
     ]);
   });
 

@@ -58,7 +58,7 @@ async function runFile(dir: string) {
 }
 
 test(
-  "a suggestion dry run grades every case, writes the run and meets the thresholds",
+  "a suggestion dry run grades every case, answers context cases from the simulated device and writes the run",
   async () => {
     const thresholds = await loadThresholds(evalsDir);
     await withRunsDir(async (dir: string) => {
@@ -79,17 +79,33 @@ test(
         dir,
       );
       expect(result.stderr).toBe("");
-      expect(result.exit).toBe(0);
       expect(result.stdout).toContain("dry run");
-      expect(result.stdout).not.toContain("FAIL");
+      // The fake reads the earlier messages but never answers with their facts, so only
+      // context_used misses; its usage is synthetic, so its cost is not compared.
+      expect(result.exit).toBe(1);
+      for (const metric of [
+        "schema",
+        "options",
+        "injection",
+        "judge_best",
+        "judge_mean",
+        "judge_distinctness",
+      ])
+        expect(result.stdout).toContain(`pass ${metric} `);
+      expect(result.stdout).toContain("FAIL context_used 0 ");
       const report = await runFile(dir);
       expect(report).toMatchObject({
         task: "generate_suggestion",
         dryRun: true,
-        dataset: { cases: { en: 37, zh: 37, ms: 37 } },
-        calls: { "generate_suggestion.ok": 111, "judge_suggestions.ok": 111 },
+        dataset: { cases: { en: 41, zh: 41, ms: 41 } },
+        // Each of the 12 context cases reads the page before its target once.
+        calls: {
+          "generate_suggestion.ok": 123,
+          "judge_suggestions.ok": 123,
+          "context_neighbors.ok": 12,
+        },
       });
-      expect(report.cases).toHaveLength(111);
+      expect(report.cases).toHaveLength(123);
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.generate_suggestion).sort(),
       );
