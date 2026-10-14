@@ -90,7 +90,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | doing | |
-| M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
+| M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
 
@@ -2263,6 +2263,8 @@ Commit: `Skip messages another device already uploaded`
 Files: `packages/server/notification-relay/**`, `packages/client/messenger/ios/NotificationService/**`, `CR/go/notify/*.go`, Android service files from the M0 result.
 
 Until the Apple Developer Program exists (C112), build and test the APNs sender against a fake APNs server, and record Android physical-device evidence only. The iOS evidence step stays open and is recorded as a blocker.
+
+**Split (orchestrator, 2026-10-14):** M0 is punted (C117) and M0b waits for the Apple Developer Program (C112), but the relay service depends on neither. **M4a** is step 1 (the relay app with fake APNs and FCM servers, its unit tests and an e2e from a fake source push to a fake device token) and may land now. **M4b** is steps 2–4 and the physical-device evidence; it waits for M0/M0b. M4 is `done` only when both are.
 
 Steps:
 
