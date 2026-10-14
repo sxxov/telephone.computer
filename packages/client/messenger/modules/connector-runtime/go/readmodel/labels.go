@@ -33,10 +33,10 @@ func PersonLabel(userID string, profile Profile) Label {
 }
 
 // PrimaryName is the name the worker hears for a person (C122): the name the
-// user saved, else the name they set, else their number; never a
-// placeholder, never "~". It is "" when none is known.
+// user saved, else a business's name, else the name they set, else their
+// number; never a placeholder, never "~". It is "" when none is known.
 func (profile Profile) PrimaryName() string {
-	for _, name := range []*string{profile.Name, profile.PushName, profile.Phone} {
+	for _, name := range []*string{profile.Name, profile.BusinessName, profile.PushName, profile.Phone} {
 		if value := trimmed(name); value != "" {
 			return value
 		}

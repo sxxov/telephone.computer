@@ -145,8 +145,9 @@ func (runtime *Runtime) syncContext(_ context.Context, accountID string, query [
 }
 
 // syncProfiles names a window's senders, a native page of refs at a time,
-// by their primary name (C122): the name the user saved, else the name the
-// person set, else their number; never a placeholder or "~". A sender with
+// by their primary name (C122): the name the user saved, else a business's
+// name, else the name the person set, else their number; never a
+// placeholder or "~". A sender with
 // none is left out, and the worker treats them as unnamed. Names come from
 // the source's profiles only, never from messages.
 func (runtime *Runtime) syncProfiles(ctx context.Context, senders []string) (map[string]string, error) {

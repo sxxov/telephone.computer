@@ -259,14 +259,16 @@ func whatsAppContact(t *testing.T, runtime *Runtime, jid, column, value string) 
 	}
 }
 
-// The worker hears a sender's primary name (C122): saved, else push name,
-// else number; never a placeholder or "~". Unnamed senders are left out.
-func TestSyncNamesSendersBySavedThenPushNameThenNumber(t *testing.T) {
+// The worker hears a sender's primary name (C122): saved, else business
+// name, else push name, else number; never a placeholder or "~". Unnamed
+// senders are left out.
+func TestSyncNamesSendersBySavedThenBusinessThenPushNameThenNumber(t *testing.T) {
 	runtime := openReadModelRuntime(t, "whatsapp")
 	ctx := context.Background()
 	for _, ghost := range []database.Ghost{
 		{ID: "lid-1", Name: "Aisha Rahman"}, {ID: "15550100002", Name: "Ben"},
 		{ID: "15550100003", Name: "+15550100003"}, {ID: "lid-3", Name: "Mei"}, {ID: "lid-4", Name: "template only"},
+		{ID: "lid-6", Name: "Lychee Studio"}, {ID: "lid-7", Name: "Ben's Bikes"},
 	} {
 		ghost.BridgeID, ghost.Metadata, ghost.Identifiers = runtime.bridge.ID, runtime.bridge.Network.GetDBMetaTypes().Ghost(), []string{}
 		if err := runtime.bridge.DB.Ghost.Insert(ctx, &ghost); err != nil {
@@ -280,11 +282,16 @@ func TestSyncNamesSendersBySavedThenPushNameThenNumber(t *testing.T) {
 	whatsAppContact(t, runtime, "1@lid", "push_name", "Aisha")
 	whatsAppContact(t, runtime, "15550100002@s.whatsapp.net", "push_name", "Ben")
 	whatsAppContact(t, runtime, "3@lid", "push_name", "Mei")
-	names, err := runtime.syncProfiles(ctx, []string{"lid-1", "15550100002", "15550100003", "lid-3", "lid-4", "lid-5"})
+	// A business with no push name, and one whose push name differs.
+	whatsAppContact(t, runtime, "6@lid", "business_name", "Lychee Studio")
+	whatsAppContact(t, runtime, "7@lid", "business_name", "Ben's Bikes")
+	whatsAppContact(t, runtime, "7@lid", "push_name", "Ben")
+	names, err := runtime.syncProfiles(ctx, []string{"lid-1", "15550100002", "15550100003", "lid-3", "lid-4", "lid-5", "lid-6", "lid-7"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"lid-1": "Aisha Rahman", "15550100002": "Ben", "15550100003": "+1 555-010-0003", "lid-3": "Mei"}
+	want := map[string]string{"lid-1": "Aisha Rahman", "15550100002": "Ben", "15550100003": "+1 555-010-0003", "lid-3": "Mei",
+		"lid-6": "Lychee Studio", "lid-7": "Ben's Bikes"}
 	if !maps.Equal(names, want) {
 		t.Fatalf("sync names = %v, want %v", names, want)
 	}

@@ -30,14 +30,16 @@ func TestPersonLabelNamesPeopleTheWayWhatsAppDoes(t *testing.T) {
 	}
 }
 
-// The worker hears the saved name, else the push name, else the number:
-// never a placeholder and never "~".
-func TestPrimaryNameIsSavedThenPushThenPhone(t *testing.T) {
+// The worker hears the saved name, else the business name, else the push
+// name, else the number: never a placeholder and never "~".
+func TestPrimaryNameIsSavedThenBusinessThenPushThenPhone(t *testing.T) {
 	for want, profile := range map[string]Profile{
-		"Aisha Rahman":    {Name: text("Aisha Rahman"), PushName: text("Aisha"), Phone: text("+60 12-345 6789")},
-		"Ben":             {BusinessName: text("Ben's Bikes"), PushName: text("Ben"), Phone: text("+1 555-010-0006")},
-		"+1 555-010-0006": {BusinessName: text("Ben's Bikes"), Phone: text("+1 555-010-0006")},
-		"":                {BusinessName: text("Ben's Bikes")},
+		"Aisha Rahman":    {Name: text("Aisha Rahman"), BusinessName: text("Lychee"), PushName: text("Aisha"), Phone: text("+60 12-345 6789")},
+		"Ben's Bikes":     {BusinessName: text(" Ben's Bikes "), PushName: text("Ben"), Phone: text("+1 555-010-0006")},
+		"Lychee Studio":   {BusinessName: text("Lychee Studio"), Phone: text("+60 12-345 6789")},
+		"Ben":             {BusinessName: text("  "), PushName: text("Ben"), Phone: text("+1 555-010-0006")},
+		"+1 555-010-0006": {Phone: text("+1 555-010-0006")},
+		"":                {Name: text(" ")},
 	} {
 		if got := profile.PrimaryName(); got != want {
 			t.Errorf("primary name of %+v = %q, want %q", profile, got, want)
