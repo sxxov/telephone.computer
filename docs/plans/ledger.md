@@ -1,5 +1,15 @@
 # Planning ledger
 
+## M2h done — WhatsApp naming (C122) — 2026-10-15
+
+- **Change:** `1fb4757`–`6398f1a`:
+  - The read model titles an unnamed direct chat by the other person; `PrivateChatPortalMeta` stays off because at bridgev2 v0.31.0 it neither saves renames nor handles unnamed ghosts.
+  - Names follow C122, read read-only from whatsmeow's contact tables: the saved name, else the business name, else the phone as `+1 555-010-0006 ~Ben`, else `~Mei` when the number is hidden. `getProfiles` returns name, business, push name and a formatted phone (hand-written `FormatPhone` covering the NANP, MY, SG and CN grouping).
+  - Renames and new contact info hint the direct chat. The ghost template stays readable for @-mentions; `PhoneNumbersInProfile` is on.
+  - The worker gets saved, business, push name, then phone.
+- **Emulator evidence:** Maestro 2.11.0, Release arm64 fake-connector APK of `6398f1a`: "7/7 Flows Passed in 5m 54s", asserting the C122 labels and that no `lid-`/`@lid` ids show. The fake now has saved, unsaved and hidden-number people, and unnamed direct chats.
+- **Gate (C116):** on the merged tree 66 covering files one by one, 310 pass, 0 failing; Go `readmodel`, `localmatrix`, `mobile`, `sync`, `notify` and tagged `^TestFakeConnector` pass; static checks pass.
+
 ## M0 done — go for Android background notifications — 2026-10-15
 
 - **Evidence (emulator, real FCM):** 81 runs on `telephone-android-36` (Android 16, Google Play, arm64), with the relay on this Mac and a fake source push at high urgency, timed from the push request to the posted notification. Median seconds for short-service / remote-messaging / expedited-work: foreground 0.73 / 0.87 / 0.80; background 0.78 / 0.80 / 0.79; Doze 0.77 / not run / 0.87; swipe-away 1.30 / 1.28 / 1.35. After a reboot: 10.0 / 10.8 / 9.2, every push delivered with a 600 s TTL, 2 of 3 dropped with 60 s. Force-stop: 0 delivered, as Android intends.
