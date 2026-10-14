@@ -6,7 +6,7 @@ interface ConnectorRuntimeNative {
     listener: wr<(change: unknown) => void>,
   ): { remove(): void };
   addListener(
-    event: "onReadModelChange",
+    event: "onReadModelChange" | "onSyncStatusChange" | "onMetaLoginStep",
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };
   /**
@@ -17,67 +17,13 @@ interface ConnectorRuntimeNative {
   version(): string;
   open(network: string): Promise<string>;
   close(network: string): Promise<void>;
-  readLocalContext(
-    network: string,
-    connectionId: string,
-    generation: string,
-    accountId: string,
-    query: string,
-  ): Promise<string>;
-  readWhatsAppPreparationLink(
-    connectionId: string,
-    generation: string,
-    accountId: string,
-  ): Promise<string>;
-  preparePaidChatWindow(
-    connectionId: string,
-    generation: string,
-    scope: string,
-    expectedAfterSequence: string,
-  ): Promise<string>;
-  readPaidChatUpload(
-    connectionId: string,
-    generation: string,
-    scope: string,
-    windowId: string,
-    subsetAfter: string,
-    transport: string,
-  ): Promise<string>;
-  readSavedPaidChatUpload(
-    connectionId: string,
-    generation: string,
-    controlOrigin: string,
-    actorId: string,
-    installationId: string,
-    batchId: string,
-  ): Promise<string>;
-  recordPaidChatUploadResult(
-    connectionId: string,
-    generation: string,
-    scope: string,
-    batchId: string,
-    bodySha256: string,
-    transport: string,
-    result: string,
-  ): Promise<void>;
-  listPendingPaidChatTerminals(
-    connectionId: string,
-    generation: string,
-    controlOrigin: string,
-    actorId: string,
-    installationId: string,
-    afterBatchId: string,
-    limit: number,
-  ): Promise<string>;
-  recordPaidChatTerminal(
-    connectionId: string,
-    generation: string,
-    controlOrigin: string,
-    actorId: string,
-    installationId: string,
-    lookup: string,
-    terminal: string,
-  ): Promise<void>;
+  /**
+   * Starts the Go sync service for the open connector of `network`. The
+   * native module reads the API session from the platform keychain itself,
+   * so the session never passes through JavaScript.
+   */
+  startSync(network: string, origin: string, appVersion: string): Promise<void>;
+  stopSync(network: string): Promise<void>;
   readEvents(
     network: string,
     connectionId: string,
@@ -121,24 +67,6 @@ interface ConnectorRuntimeNative {
     generation: string,
     attemptId: string,
   ): Promise<void>;
-  startMetaLogin(
-    network: string,
-    connectionId: string,
-    generation: string,
-  ): Promise<string>;
-  readMetaLoginStep(
-    network: string,
-    connectionId: string,
-    generation: string,
-    attemptId: string,
-  ): Promise<string>;
-  submitMetaLoginStep(network: string, submission: string): Promise<void>;
-  cancelMetaLogin(
-    network: string,
-    connectionId: string,
-    generation: string,
-    attemptId: string,
-  ): Promise<string>;
 }
 
 export const ConnectorRuntime =

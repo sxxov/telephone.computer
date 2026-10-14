@@ -61,7 +61,7 @@ func (store *Store) ReadWhatsAppHistoryEpoch(ctx context.Context, accountID stri
 		return "", err
 	}
 	defer txn.Rollback()
-	epoch, err := store.ReadWhatsAppPreparationEpoch(ctx, txn, accountID)
+	epoch, err := store.ReadWhatsAppLinkEpoch(ctx, txn, accountID)
 	if err != nil {
 		return "", err
 	}
@@ -72,7 +72,7 @@ func (store *Store) ReadWhatsAppHistoryEpoch(ctx context.Context, accountID stri
 }
 
 func validWhatsAppHistoryScope(scope WhatsAppHistoryScope) bool {
-	return preparationText(scope.AccountID, 256) && uploadWindowHex(scope.LinkEpoch, 48) && scope.CaptureGeneration > 0
+	return boundedText(scope.AccountID, 256) && lowerHex(scope.LinkEpoch, 48) && scope.CaptureGeneration > 0
 }
 
 // This is the canonical replay preimage and the selected storage-byte budget.
@@ -220,7 +220,7 @@ func (store *Store) RecordWhatsAppHistoryGap(ctx context.Context, scope WhatsApp
 		return err
 	}
 	defer txn.Rollback()
-	epoch, err := store.ReadWhatsAppPreparationEpoch(ctx, txn, scope.AccountID)
+	epoch, err := store.ReadWhatsAppLinkEpoch(ctx, txn, scope.AccountID)
 	if err != nil || epoch != scope.LinkEpoch {
 		return ErrWhatsAppHistoryMetadata
 	}
@@ -243,7 +243,7 @@ func (store *Store) EnqueueWhatsAppHistoryNotice(ctx context.Context, notice Wha
 		return "", err
 	}
 	defer txn.Rollback()
-	epoch, err := store.ReadWhatsAppPreparationEpoch(ctx, txn, notice.AccountID)
+	epoch, err := store.ReadWhatsAppLinkEpoch(ctx, txn, notice.AccountID)
 	if err != nil || epoch != notice.LinkEpoch {
 		return "", ErrWhatsAppHistoryMetadata
 	}

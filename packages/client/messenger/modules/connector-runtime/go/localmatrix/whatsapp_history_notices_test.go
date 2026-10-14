@@ -16,8 +16,14 @@ import (
 
 func historyNoticeFixture(t *testing.T) (*lineageTestFixture, WhatsAppHistoryScope) {
 	t.Helper()
-	fixture, preparation := openPaidPreparationFixture(t)
-	return fixture, WhatsAppHistoryScope{AccountID: preparation.AccountID, LinkEpoch: preparation.LinkEpoch, CaptureGeneration: 1}
+	fixture := newLineageTestFixture(t, "account-a")
+	epoch, err := fixture.store.RecordFirstWhatsAppLineage(
+		fixture.ctx, string(fixture.bridge.ID), string(fixture.login.ID), "attempt-history",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture, WhatsAppHistoryScope{AccountID: "account-a", LinkEpoch: epoch, CaptureGeneration: 1}
 }
 
 func validWhatsAppHistoryNotice(scope WhatsAppHistoryScope) WhatsAppHistoryObservation {

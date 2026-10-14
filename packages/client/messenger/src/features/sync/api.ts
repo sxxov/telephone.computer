@@ -1,0 +1,80 @@
+import type { LocalConnection } from "@common/contracts/connector";
+import type { SyncStatusChange } from "@common/contracts/native/sync";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import * as Sentry from "@sentry/react-native";
+import Constants from "expo-constants";
+import { useEffect, useMemo } from "react";
+import { ConnectorRuntime } from "../../../modules/connector-runtime";
+import { appApi } from "../../api/app";
+import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { subscribeSyncStatusChange } from "../../native/bridge";
+import { useReadModel } from "../../native/context";
+import type { ReadConnection } from "../../native/read-model";
+import { syncedConnections } from "./status";
+
+const syncKeys = {
+  status: (connection: r<ReadConnection>) =>
+    [
+      "sync",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+    ] as const,
+};
+
+/**
+ * Keeps the Go sync service running for each connection with a linked
+ * account while an account is signed in, and stops it on sign-out. The
+ * service does the uploading; the app only starts it (target §10). A start
+ * with an unchanged session is a no-op in Go.
+ */
+export function useDeviceSync(
+  accounts: readonly r<LinkedLocalAccount>[],
+  userId: string | null,
+): void {
+  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
+  useEffect(() => {
+    if (appApi === null) return;
+    const origin = appApi.origin;
+    const version = Constants.expoConfig?.version ?? "0.0.0";
+    for (const connection of connections) {
+      const started =
+        userId === null
+          ? ConnectorRuntime.stopSync(connection.network)
+          : ConnectorRuntime.startSync(connection.network, origin, version);
+      // The service stays stopped and its status says so; the cause is reported.
+      started.catch((error: unknown) => Sentry.captureException(error));
+    }
+  }, [connections, userId]);
+}
+
+/** Native sync status hints refresh the status they name. */
+export function useSyncStatusChanges(): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const subscription = subscribeSyncStatusChange(
+      ConnectorRuntime,
+      (change: r<SyncStatusChange>) =>
+        void queryClient.invalidateQueries({
+          queryKey: syncKeys.status(change),
+        }),
+    );
+    return () => subscription.remove();
+  }, [queryClient]);
+}
+
+/** Each connection's sync status, read through the generated bridge. */
+export function useSyncStatuses(connections: readonly r<LocalConnection>[]) {
+  const { bridge } = useReadModel();
+  return useQueries({
+    queries: connections.map((connection: r<LocalConnection>) => ({
+      queryKey: syncKeys.status(connection),
+      queryFn: () =>
+        bridge.readSyncStatus({
+          network: connection.network,
+          connectionId: connection.connectionId,
+          generation: connection.generation,
+        }),
+    })),
+  });
+}

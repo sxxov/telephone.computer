@@ -23,11 +23,12 @@ class ConnectorRuntimeModule : Module() {
     }
     private val runtimes = mutableMapOf<String, RuntimeSlot>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val nativeEvents = setOf("onSyncStatusChange", "onMetaLoginStep")
 
     override fun definition() =
         ModuleDefinition {
             Name("ConnectorRuntime")
-            Events("onLocalChange", "onReadModelChange")
+            Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onMetaLoginStep")
 
             Function("version") { Mobile.version() }
 
@@ -83,6 +84,11 @@ class ConnectorRuntimeModule : Module() {
                         }
                         val identity = JSONObject(runtime.identity())
                         val sink = object : LocalChangeSink {
+                            // A generated bridge event from Go: its name and encoded payload.
+                            override fun onNativeEvent(name: String, payload: String) {
+                                if (name in nativeEvents) mainHandler.post { sendEvent(name, mapOf("change" to payload)) }
+                            }
+
                             override fun onLocalChange(source: String, connectionId: String, generation: String) {
                                 val schedule = synchronized(runtimes) {
                                     if (runtimes[source] !== slot || slot.state != RuntimeState.ACTIVE || slot.runtime !== runtime || slot.identity?.optString("connectionId") != connectionId || slot.identity?.optString("generation") != generation || slot.changeScheduled) false else {
@@ -134,11 +140,6 @@ class ConnectorRuntimeModule : Module() {
                 activeRuntime(network).call(method, request)
             }
 
-            AsyncFunction("readLocalContext") { network: String, connectionId: String, generation: String, accountId: String, query: String ->
-                val runtime = activeRuntime(network)
-                runtime.readLocalContext(connectionId, generation, accountId, query)
-            }
-
             AsyncFunction(
                 "readEvents",
             ) { network: String, connectionId: String, generation: String, accountId: String, after: String, limit: Int ->
@@ -153,39 +154,22 @@ class ConnectorRuntimeModule : Module() {
                 runtime.readRecentEvents(connectionId, generation, accountId, before, limit.toLong())
             }
 
-            AsyncFunction("readWhatsAppPreparationLink") { connectionId: String, generation: String, accountId: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.readWhatsAppPreparationLink(connectionId, generation, accountId)
+            // Starts the Go sync service with the API session this module reads
+            // from SecureStore, so the session never passes through JavaScript.
+            AsyncFunction("startSync") { network: String, origin: String, appVersion: String ->
+                val runtime = activeRuntime(network)
+                val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                val session = checkNotNull(StoredSession.read(context, origin)) { "No API session is stored" }
+                val config = JSONObject()
+                    .put("origin", origin)
+                    .put("appVersion", appVersion)
+                    .put("timezone", java.util.TimeZone.getDefault().id)
+                    .put("session", session)
+                runtime.startSync(config.toString())
             }
 
-            AsyncFunction("preparePaidChatWindow") { connectionId: String, generation: String, scope: String, expectedAfterSequence: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.preparePaidChatWindow(connectionId, generation, scope, expectedAfterSequence)
-            }
-
-            AsyncFunction("readPaidChatUpload") { connectionId: String, generation: String, scope: String, windowId: String, subsetAfter: String, transport: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.readPaidChatUpload(connectionId, generation, scope, windowId, subsetAfter, transport)
-            }
-
-            AsyncFunction("readSavedPaidChatUpload") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, batchId: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.readSavedPaidChatUpload(connectionId, generation, controlOrigin, actorId, installationId, batchId)
-            }
-
-            AsyncFunction("recordPaidChatUploadResult") { connectionId: String, generation: String, scope: String, batchId: String, bodySha256: String, transport: String, result: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.recordPaidChatUploadResult(connectionId, generation, scope, batchId, bodySha256, transport, result)
-            }
-
-            AsyncFunction("listPendingPaidChatTerminals") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, afterBatchId: String, limit: Int ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.listPendingPaidChatTerminals(connectionId, generation, controlOrigin, actorId, installationId, afterBatchId, limit.toLong())
-            }
-
-            AsyncFunction("recordPaidChatTerminal") { connectionId: String, generation: String, controlOrigin: String, actorId: String, installationId: String, lookup: String, terminal: String ->
-                val runtime = activeRuntime("whatsapp")
-                runtime.recordPaidChatTerminal(connectionId, generation, controlOrigin, actorId, installationId, lookup, terminal)
+            AsyncFunction("stopSync") { network: String ->
+                activeRuntime(network).stopSync()
             }
 
             AsyncFunction(
@@ -214,30 +198,7 @@ class ConnectorRuntimeModule : Module() {
                 val runtime = activeRuntime("whatsapp")
                 runtime.cancelWhatsAppPhoneLogin(connectionId, generation, attemptId)
             }
-
-            AsyncFunction("startMetaLogin") { network: String, connectionId: String, generation: String ->
-                requireMetaRuntime(network).startMetaLogin(connectionId, generation)
-            }
-
-            AsyncFunction("readMetaLoginStep") { network: String, connectionId: String, generation: String, attemptId: String ->
-                requireMetaRuntime(network).readMetaLoginStep(connectionId, generation, attemptId)
-            }
-
-            AsyncFunction("submitMetaLoginStep") { network: String, submission: String ->
-                requireMetaRuntime(network).submitMetaLoginStep(submission)
-            }
-
-            AsyncFunction("cancelMetaLogin") { network: String, connectionId: String, generation: String, attemptId: String ->
-                requireMetaRuntime(network).cancelMetaLogin(connectionId, generation, attemptId)
-            }
         }
-
-    private fun requireMetaRuntime(network: String): Runtime {
-        require(network == "instagram" || network == "facebook_messenger") {
-            "Meta login requires an Instagram or Messenger connector"
-        }
-        return activeRuntime(network)
-    }
 
     private fun activeRuntime(network: String): Runtime = synchronized(runtimes) {
         val slot = checkNotNull(runtimes[network]) { "Local connector is closed" }

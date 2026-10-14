@@ -7,8 +7,8 @@ import {
 export type MetaNetwork = "instagram" | "facebook_messenger";
 
 /**
- * The connector calls an Instagram or Messenger sign-in needs. They are the
- * hand-written native methods until M3 moves them to the generated bridge.
+ * The connector calls an Instagram or Messenger sign-in needs, on the
+ * generated bridge.
  */
 export interface MetaLoginRuntime {
   open(network: MetaNetwork): Promise<LocalConnection>;
@@ -26,10 +26,10 @@ export interface MetaLoginRuntime {
     attemptId: string,
   ): Promise<MetaLoginStatus>;
   /**
-   * Resolves when a step still in progress should be read again: the native
-   * login sends no event when its step changes.
+   * Resolves at the attempt's next step change event (onMetaLoginStep).
+   * Called before the read it follows, so no change is missed between them.
    */
-  nextRead(): Promise<void>;
+  stepChanged(connection: r<LocalConnection>, attemptId: string): Promise<void>;
 }
 
 export type MetaLoginState = {
@@ -104,20 +104,25 @@ export class MetaLogin {
     if (changing(status)) void this.#follow(attempt);
   }
 
-  // Reads the step again while the source is still changing it.
+  // Reads the step again at each step change while the source is still
+  // changing it; the wait is armed before each read.
   async #follow(attempt: r<Attempt>): Promise<void> {
     if (this.#following === attempt) return;
     this.#following = attempt;
     try {
       while (this.#attempt === attempt && changing(this.#state.status)) {
-        await this.#runtime.nextRead();
-        if (this.#attempt !== attempt) return;
+        const changed = this.#runtime.stepChanged(
+          attempt.connection,
+          attempt.attemptId,
+        );
         const status = await this.#runtime.read(
           attempt.connection,
           attempt.attemptId,
         );
-        if (this.#attempt === attempt) this.#set({ status });
+        if (this.#attempt !== attempt) return;
+        this.#set({ status });
         if (status.status === "linked") this.#onLinked();
+        if (changing(status)) await changed;
       }
     } catch (error) {
       if (!(error instanceof Error)) throw error;

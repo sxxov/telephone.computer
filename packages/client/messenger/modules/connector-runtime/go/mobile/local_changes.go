@@ -9,11 +9,14 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
-// LocalChangeSink receives a content-free dirty hint. Local SQL remains
-// authoritative. When the native module delivers the hint, it takes the
-// coalesced change with TakeLocalChange.
+// LocalChangeSink receives content-free hints. Local SQL remains
+// authoritative. When the native module delivers a local change hint, it
+// takes the coalesced change with TakeLocalChange. OnNativeEvent delivers
+// one generated bridge event (`onSyncStatusChange`, `onMetaLoginStep`) as
+// its name and encoded payload, which the module emits unchanged.
 type LocalChangeSink interface {
 	OnLocalChange(network, connectionID, generation string)
+	OnNativeEvent(name, payload string)
 }
 
 type localChanges struct {
@@ -26,12 +29,14 @@ type localChanges struct {
 	// chats holds each changed chat's highest observation sequence (zero when
 	// the change had none) until a TakeLocalChange names it.
 	chats map[string]int64
+	// events holds the latest payload of each pending event, by name and key.
+	events map[[2]string]string
 }
 
 func (runtime *Runtime) startLocalChanges() {
 	runtime.changes = &localChanges{
 		dirty: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
-		chats: make(map[string]int64),
+		chats: make(map[string]int64), events: make(map[[2]string]string),
 	}
 	changes := runtime.changes
 	go func() {
@@ -44,8 +49,13 @@ func (runtime *Runtime) startLocalChanges() {
 				changes.mu.Lock()
 				sink := changes.sink
 				closed := changes.closed
+				events := changes.events
+				changes.events = make(map[[2]string]string)
 				changes.mu.Unlock()
 				if !closed && sink != nil {
+					for key, payload := range events {
+						sink.OnNativeEvent(key[0], payload)
+					}
 					sink.OnLocalChange(runtime.network, runtime.connectionID, runtime.generation)
 				}
 			}
@@ -68,11 +78,13 @@ func (runtime *Runtime) SetLocalChangeSink(sink LocalChangeSink) {
 	}
 }
 
-// recordLocalChange coalesces one committed write per chat, then wakes the sink.
+// recordLocalChange coalesces one committed write per chat, then wakes the
+// sink and the sync service.
 func (runtime *Runtime) recordLocalChange(change localmatrix.LocalChange) {
 	if runtime.changes == nil {
 		return
 	}
+	runtime.notifySync(change.ChatKey)
 	if change.ChatKey != "" {
 		runtime.changes.mu.Lock()
 		if !runtime.changes.closed && change.Sequence >= runtime.changes.chats[change.ChatKey] {
@@ -80,6 +92,35 @@ func (runtime *Runtime) recordLocalChange(change localmatrix.LocalChange) {
 		}
 		runtime.changes.mu.Unlock()
 	}
+	runtime.signalLocalChange()
+}
+
+// emitEvent queues one generated bridge event for the sink, coalesced per
+// name and key: an attempt id for onMetaLoginStep, none for onSyncStatusChange.
+func (runtime *Runtime) emitEvent(name, key string) {
+	if runtime.changes == nil {
+		return
+	}
+	var payload string
+	var err error
+	switch name {
+	case "onSyncStatusChange":
+		payload, err = encodeSyncStatusChange(syncStatusChange{Network: runtime.network,
+			ConnectionID: runtime.connectionID, Generation: runtime.generation})
+	case "onMetaLoginStep":
+		payload, err = encodeMetaLoginStepChange(metaLoginStepChange{Network: runtime.network,
+			ConnectionID: runtime.connectionID, Generation: runtime.generation, AttemptID: key})
+	default:
+		return
+	}
+	if err != nil {
+		return
+	}
+	runtime.changes.mu.Lock()
+	if !runtime.changes.closed {
+		runtime.changes.events[[2]string{name, key}] = payload
+	}
+	runtime.changes.mu.Unlock()
 	runtime.signalLocalChange()
 }
 

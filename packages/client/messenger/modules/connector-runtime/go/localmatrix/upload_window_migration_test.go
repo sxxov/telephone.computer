@@ -56,16 +56,11 @@ func TestUploadWindowMigrationPreservesSchemaEightRowsAndConstrainsWindows(t *te
 	if _, err := db.ExecContext(ctx, `DELETE FROM local_upload_window`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.OpenUploadWindow(ctx, "whatsapp", "account-a", 0); err != nil {
-		t.Fatalf("open upload window from preserved schema 8 observations: %v", err)
-	}
-	windows, err := store.ListUploadWindows(ctx, "whatsapp", "account-a", 0, 100)
-	if err != nil || len(windows) != 1 {
-		t.Fatalf("list committed window before restart: windows=%+v err=%v", windows, err)
-	}
-	windowID := windows[0].ID
-	if _, members, err := store.ReadUploadWindow(ctx, "whatsapp", "account-a", windowID); err != nil || len(members) != 2 {
-		t.Fatalf("read committed window before restart: members=%+v err=%v", members, err)
+	chat := ChatScope{Network: "whatsapp", AccountID: "account-a", PortalID: "portal-a"}
+	rows, err := ReadChatRows(ctx, db, chat, 0, 100, 100)
+	if err != nil || len(rows) != 2 || rows[0].EventID != before.eventID || rows[1].EventID != before.removalID ||
+		rows[1].Kind != ChatRowRemoval {
+		t.Fatalf("read preserved schema 8 observations as chat rows: rows=%+v err=%v", rows, err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
@@ -79,13 +74,12 @@ func TestUploadWindowMigrationPreservesSchemaEightRowsAndConstrainsWindows(t *te
 	if err != nil {
 		t.Fatalf("repeat NewStore after restart: %v", err)
 	}
-	assertLatestSchemaPreserved(t, ctx, db, before, 1)
-	windows, err = store.ListUploadWindows(ctx, "whatsapp", "account-a", 0, 100)
-	if err != nil || len(windows) != 1 || windows[0].ID != windowID {
-		t.Fatalf("recover committed window after restart: windows=%+v err=%v", windows, err)
+	assertLatestSchemaPreserved(t, ctx, db, before, 0)
+	if again, err := ReadChatRows(ctx, db, chat, 0, 100, 100); err != nil || len(again) != len(rows) {
+		t.Fatalf("read chat rows after restart: rows=%+v err=%v", again, err)
 	}
-	if _, members, err := store.ReadUploadWindow(ctx, "whatsapp", "account-a", windowID); err != nil || len(members) != 2 {
-		t.Fatalf("verify recovered window after restart: members=%+v err=%v", members, err)
+	if store.ConnectionID() != legacyConnectionID {
+		t.Fatalf("connection identity changed after restart: %q", store.ConnectionID())
 	}
 }
 
@@ -198,10 +192,10 @@ func readLegacyRows(t *testing.T, ctx context.Context, db *sql.DB) schemaEightRo
 func assertLatestSchemaPreserved(t *testing.T, ctx context.Context, db *sql.DB, before schemaEightRows, expectedWindows int) {
 	t.Helper()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 18 {
-		t.Fatalf("migrated local schema version = %d, %v; want 18", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 19 {
+		t.Fatalf("migrated local schema version = %d, %v; want 19", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 18)
+	assertLocalSchemaCompatibility(t, ctx, db, 19)
 	after := readLegacyRows(t, ctx, db)
 	if after != before {
 		t.Fatalf("schema 8 owner-local rows changed during migration\nbefore: %+v\nafter:  %+v", before, after)

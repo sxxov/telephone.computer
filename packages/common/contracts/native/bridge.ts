@@ -1,10 +1,27 @@
 import {
+  CHAT_REGISTRATION_MAX,
+  MAX_CONTEXT_CALL_BYTES,
+  MAX_CONTEXT_CALL_MS,
+  MAX_CONTEXT_RESULT_BYTES,
+  MAX_FRAME_BYTES,
+  MAX_FRAME_EVENTS,
+  MAX_HISTORY_RUN_WINDOWS,
   NATIVE_CHANGE_CHAT_KEYS_MAX,
+  NATIVE_PROFILE_REFS_MAX,
   NATIVE_REQUEST_MAX_BYTES,
   NATIVE_SEARCH_PAGE_MAX,
   NATIVE_SEND_PAGE_MAX,
   NATIVE_UNREAD_COUNT_MAX,
 } from "../limits";
+import {
+  MetaLoginAttemptRequest,
+  MetaLoginField,
+  MetaLoginOption,
+  MetaLoginStep,
+  MetaLoginStepChange,
+  StartMetaLoginRequest,
+  SubmitMetaLoginStepRequest,
+} from "./meta-login";
 import {
   ChatSummary,
   GetProfilesRequest,
@@ -36,6 +53,11 @@ import {
   SendRecord,
   SendReply,
 } from "./send";
+import {
+  ReadSyncStatusRequest,
+  ReadSyncStatusResponse,
+  SyncStatusChange,
+} from "./sync";
 
 /**
  * The one schema of the native bridge. `scripts/gen-native.ts` generates the
@@ -63,21 +85,56 @@ export const nativeBridge = {
       request: SearchMessagesRequest,
       response: SearchMessagesResponse,
     },
+    readSyncStatus: {
+      request: ReadSyncStatusRequest,
+      response: ReadSyncStatusResponse,
+    },
+    startMetaLogin: { request: StartMetaLoginRequest, response: MetaLoginStep },
+    readMetaLoginStep: {
+      request: MetaLoginAttemptRequest,
+      response: MetaLoginStep,
+    },
+    submitMetaLoginStep: {
+      request: SubmitMetaLoginStepRequest,
+      response: MetaLoginStep,
+    },
+    cancelMetaLogin: {
+      request: MetaLoginAttemptRequest,
+      response: MetaLoginStep,
+    },
   },
-  events: { onReadModelChange: LocalChange },
+  events: {
+    onReadModelChange: LocalChange,
+    onSyncStatusChange: SyncStatusChange,
+    onMetaLoginStep: MetaLoginStepChange,
+  },
   types: {
     chatSummary: ChatSummary,
     localChange: LocalChange,
     messageRef: MessageRef,
+    metaLoginAttempt: MetaLoginAttemptRequest,
+    metaLoginField: MetaLoginField,
+    metaLoginOption: MetaLoginOption,
+    metaLoginStep: MetaLoginStep,
+    metaLoginStepChange: MetaLoginStepChange,
     profile: Profile,
     replyReference: ReplyReference,
     searchMatch: SearchMatch,
+    syncStatusChange: SyncStatusChange,
     sendRecord: SendRecord,
     sendReply: SendReply,
     timelineEvent: TimelineEvent,
   },
   constants: {
+    chatRegistrationMax: CHAT_REGISTRATION_MAX,
+    maxContextCallBytes: MAX_CONTEXT_CALL_BYTES,
+    maxContextCallMs: MAX_CONTEXT_CALL_MS,
+    maxContextResultBytes: MAX_CONTEXT_RESULT_BYTES,
+    maxFrameBytes: MAX_FRAME_BYTES,
+    maxFrameEvents: MAX_FRAME_EVENTS,
+    maxHistoryRunWindows: MAX_HISTORY_RUN_WINDOWS,
     nativeChangeChatKeysMax: NATIVE_CHANGE_CHAT_KEYS_MAX,
+    nativeProfileRefsMax: NATIVE_PROFILE_REFS_MAX,
     nativeRequestMaxBytes: NATIVE_REQUEST_MAX_BYTES,
     nativeSearchPageMax: NATIVE_SEARCH_PAGE_MAX,
     nativeSendPageMax: NATIVE_SEND_PAGE_MAX,

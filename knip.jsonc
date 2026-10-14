@@ -30,11 +30,11 @@
     "packages/common/contracts/ingest-lifecycle.ts",
     // legacy consumers until P3-08.
     "packages/common/contracts/suggestions.ts",
-    // frozen; replaced by the generated bridge in M1/M3.
+    // frozen; its remaining reads and the WhatsApp login move to the generated bridge later.
     "packages/client/messenger/src/connectors/runtime.ts",
-    // frozen v1 upload and context client; no screen has used it since M2d deleted
-    // MessengerHome, and legacy integration tests drive it until M3 and P3-08.
-    "packages/client/messenger/src/data/{ingest,context,control}.ts",
+    // frozen v1 control client; no screen has used it since M2d, and legacy and
+    // unit tests drive it until P3-08 (M3 deleted the upload and context clients).
+    "packages/client/messenger/src/data/control.ts",
   ],
   "ignoreDependencies": [
     // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.

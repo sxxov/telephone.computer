@@ -113,7 +113,11 @@ export class FakeDevice {
           : this.#readTimeline(parsed),
       );
     },
-    addListener: (_event: "onReadModelChange", listener) => {
+    addListener: (
+      event: "onReadModelChange" | "onSyncStatusChange" | "onMetaLoginStep",
+      listener: r<(event: r<{ change: unknown }>) => void>,
+    ) => {
+      if (event !== "onReadModelChange") return { remove: () => undefined };
       this.#listener = listener;
       return {
         remove: () => {

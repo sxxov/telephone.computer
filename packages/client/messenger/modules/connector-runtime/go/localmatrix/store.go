@@ -403,7 +403,7 @@ func (store *Store) contextTimeIndexBatch(parent context.Context) (bool, error) 
 			return false, ErrLocalContext
 		}
 		record.network, record.accountID, record.portalID, record.receiverID = network.String, account.String, portal.String, receiver.String
-		if sourceTime.Valid && canonicalUploadInstant(sourceTime.String) {
+		if sourceTime.Valid && canonicalInstant(sourceTime.String) {
 			instant, _ := time.Parse(time.RFC3339Nano, sourceTime.String)
 			if order, valid := contextTimeOrder(instant); valid {
 				record.order = &order

@@ -57,7 +57,7 @@ func TestMetaLoginProjectionAllowsOnlyReviewedSteps(t *testing.T) {
 		}}},
 	}
 	projected, err = projectMetaStep("instagram", consent)
-	if err != nil || projected.Instructions == "" || len(projected.Fields) != 1 || len(projected.Fields[0].Options) != 2 {
+	if err != nil || projected.Instructions == nil || *projected.Instructions == "" || len(projected.Fields) != 1 || len(projected.Fields[0].Options) != 2 {
 		t.Fatalf("Instagram consent projection = %+v, %v", projected, err)
 	}
 	consent.UserInputParams.Fields[0].Options[0] = "Accept all cookies"
@@ -91,6 +91,58 @@ func TestMetaLoginProjectionAllowsOnlyReviewedSteps(t *testing.T) {
 	}
 }
 
+// metaEventSink records the Meta step events the native module would emit.
+type metaEventSink struct{ steps chan string }
+
+func (sink *metaEventSink) OnLocalChange(network, connectionID, generation string) {}
+
+func (sink *metaEventSink) OnNativeEvent(name, payload string) {
+	if name == "onMetaLoginStep" {
+		sink.steps <- payload
+	}
+}
+
+func callMeta(t *testing.T, runtime *Runtime, method string, request map[string]any) (metaLoginStep, error) {
+	t.Helper()
+	request["network"], request["connectionId"], request["generation"] = runtime.network, runtime.connectionID, runtime.generation
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := runtime.Call(method, string(encoded))
+	if err != nil {
+		return metaLoginStep{}, err
+	}
+	var step metaLoginStep
+	if err := json.Unmarshal([]byte(answer), &step); err != nil {
+		t.Fatal(err)
+	}
+	return step, nil
+}
+
+// awaitMetaStep reads the attempt's step after each step event until want.
+func awaitMetaStep(t *testing.T, runtime *Runtime, sink *metaEventSink, attemptID, want string) metaLoginStep {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		step, err := callMeta(t, runtime, "readMetaLoginStep", map[string]any{"attemptId": attemptID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.Status == want {
+			return step
+		}
+		select {
+		case payload := <-sink.steps:
+			if !strings.Contains(payload, attemptID) {
+				t.Fatalf("step event for another attempt: %s", payload)
+			}
+		case <-timeout:
+			t.Fatalf("no %s step; last %+v", want, step)
+		}
+	}
+}
+
 func TestInstagramLoginPromptIsLocalAndSubmissionIsFenced(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "instagram.db")
 	if err := os.WriteFile(path, nil, 0600); err != nil {
@@ -101,70 +153,35 @@ func TestInstagramLoginPromptIsLocalAndSubmissionIsFenced(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer runtime.Close()
-	startJSON, err := runtime.StartMetaLogin(runtime.connectionID, runtime.generation)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var start metaLoginStatus
-	if err := json.Unmarshal([]byte(startJSON), &start); err != nil || start.Status != "starting" {
+	sink := &metaEventSink{steps: make(chan string, 64)}
+	runtime.SetLocalChangeSink(sink)
+	start, err := callMeta(t, runtime, "startMetaLogin", map[string]any{})
+	if err != nil || start.Status != "starting" || len(start.Fields) != 0 {
 		t.Fatalf("start = %+v, %v", start, err)
 	}
-	var current metaLoginStatus
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		stepJSON, readErr := runtime.ReadMetaLoginStep(runtime.connectionID, runtime.generation, start.AttemptID)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if err := json.Unmarshal([]byte(stepJSON), &current); err != nil {
-			t.Fatal(err)
-		}
-		if current.Status == "input_required" {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if current.Status != "input_required" || len(current.Fields) != 2 || current.StepToken == "" {
+	current := awaitMetaStep(t, runtime, sink, start.AttemptID, "input_required")
+	if len(current.Fields) != 2 || current.StepToken == nil {
 		t.Fatalf("Instagram did not return its local credential prompt: %+v", current)
 	}
-	if strings.Contains(startJSON, "password") {
-		t.Fatal("start status contained a password field")
-	}
-	makeSubmission := func(token string, values []map[string]string) string {
-		encoded, err := json.Marshal(map[string]any{
-			"version": 1, "connectionId": runtime.connectionID, "generation": runtime.generation,
-			"network": "instagram", "attemptId": start.AttemptID, "stepToken": token,
-			"fields": values,
+	submit := func(token string, values []map[string]string) error {
+		_, err := callMeta(t, runtime, "submitMetaLoginStep", map[string]any{
+			"attemptId": start.AttemptID, "stepToken": token, "fields": values,
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(encoded)
+		return err
 	}
 	values := []map[string]string{{"id": "username", "value": "nobody@example.invalid"}, {"id": "password", "value": "not-a-real-password"}}
-	if err := runtime.SubmitMetaLoginStep(makeSubmission("stale", values)); err == nil {
+	if err := submit("stale", values); err == nil {
 		t.Fatal("stale step token was accepted")
 	}
-	if err := runtime.SubmitMetaLoginStep(makeSubmission(current.StepToken, values[:1])); err == nil {
+	if err := submit(*current.StepToken, values[:1]); err == nil {
 		t.Fatal("partial credentials were accepted")
 	}
-	if err := runtime.SubmitMetaLoginStep(makeSubmission(current.StepToken,
-		[]map[string]string{{"id": "username", "value": "one"}, {"id": "username", "value": "two"}})); err == nil {
+	if err := submit(*current.StepToken, []map[string]string{{"id": "username", "value": "one"}, {"id": "username", "value": "two"}}); err == nil {
 		t.Fatal("duplicate input fields were accepted")
 	}
-	statusJSON, err := runtime.CancelMetaLogin(runtime.connectionID, runtime.generation, start.AttemptID)
-	if err != nil || !strings.Contains(statusJSON, `"status":"cancelling"`) {
-		t.Fatalf("cancel = %s, %v", statusJSON, err)
+	cancelled, err := callMeta(t, runtime, "cancelMetaLogin", map[string]any{"attemptId": start.AttemptID})
+	if err != nil || cancelled.Status != "cancelling" {
+		t.Fatalf("cancel = %+v, %v", cancelled, err)
 	}
-	for time.Now().Before(deadline) {
-		stepJSON, readErr := runtime.ReadMetaLoginStep(runtime.connectionID, runtime.generation, start.AttemptID)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if strings.Contains(stepJSON, `"status":"cancelled"`) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("cancel did not reach a reconciled terminal state")
+	awaitMetaStep(t, runtime, sink, start.AttemptID, "cancelled")
 }

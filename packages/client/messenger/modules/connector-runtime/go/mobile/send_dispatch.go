@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow"
@@ -84,7 +85,7 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 		runtime.mu.Unlock()
 		return view, errors.New("stale or foreign send handle")
 	}
-	capture, err := runtime.preparationCapture(connectionID, generation, chat.AccountID)
+	capture, err := runtime.sendCapture(connectionID, generation, chat.AccountID)
 	if err != nil {
 		err = errors.Join(errSendUnavailable, err)
 	} else if capture.ownerID != string(localmatrix.OwnerID) || capture.bridgeID != localmatrix.WhatsAppBridgeID {
@@ -232,4 +233,23 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	readCtx, end := context.WithTimeout(context.Background(), time.Second)
 	defer end()
 	return runtime.savedSend(readCtx, chat, command.CommandID)
+}
+
+// sendCapture returns the cached WhatsApp source capture of an account this
+// open connection may send from.
+func (runtime *Runtime) sendCapture(connectionID, generation, accountID string) (whatsAppCapture, error) {
+	if runtime.closed || runtime.network != "whatsapp" || runtime.whatsAppSource == nil || connectionID != runtime.connectionID || generation != runtime.generation {
+		return whatsAppCapture{}, errors.New("stale or foreign send handle")
+	}
+	if accountID == "" || len(accountID) > 256 || !utf8.ValidString(accountID) || strings.ContainsRune(accountID, '\x00') {
+		return whatsAppCapture{}, errors.New("invalid send account")
+	}
+	capture, err := runtime.whatsAppSource.capture(accountID)
+	if err != nil {
+		return whatsAppCapture{}, err
+	}
+	if runtime.bridge.GetCachedUserLoginByID(networkid.UserLoginID(accountID)) != capture.login {
+		return whatsAppCapture{}, errors.New("source capture no longer cached")
+	}
+	return capture, nil
 }

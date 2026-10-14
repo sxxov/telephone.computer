@@ -32,6 +32,8 @@ type replyDisplayPulseSink struct {
 	pulses chan replyDisplayPulse
 }
 
+func (sink *replyDisplayPulseSink) OnNativeEvent(name, payload string) {}
+
 func (sink *replyDisplayPulseSink) OnLocalChange(network, connectionID, generation string) {
 	sink.pulses <- replyDisplayPulse{network: network, connectionID: connectionID, generation: generation}
 }

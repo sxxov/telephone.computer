@@ -31,11 +31,11 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
 	"telephone.computer/connector-runtime/localmatrix"
+	devicesync "telephone.computer/connector-runtime/sync"
 )
 
 type Runtime struct {
 	mu             sync.Mutex
-	uploadMu       sync.Mutex
 	bridge         *bridgev2.Bridge
 	db             *sql.DB
 	readers        *sql.DB
@@ -49,12 +49,16 @@ type Runtime struct {
 	closeDone      chan struct{}
 	closeErr       error
 	attempt        *whatsAppLoginAttempt
-	metaAttempt    *metaLoginAttempt
+	metaAttempt    *metaAttempt
 	whatsAppSource *nativeWhatsAppConnector
 	observerCancel context.CancelFunc
 	sendActive     sync.WaitGroup
 	sendOps        map[*whatsmeow.Client]context.CancelFunc
 	changes        *localChanges
+	syncStart      sync.Mutex
+	syncMu         sync.Mutex
+	syncService    *devicesync.Service
+	syncConfig     string
 }
 
 const maxPageBytes = 1_000_000
@@ -153,7 +157,7 @@ var whatsappPairingCode = regexp.MustCompile(`^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-
 var recentEventCursor = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 
 func Version() string {
-	return "mautrix-v0.2609.0-local-v18"
+	return "mautrix-v0.2609.0-local-v19"
 }
 
 // openReaders opens the read-only WAL pool that read model calls use, so reads
@@ -840,6 +844,7 @@ func (runtime *Runtime) CancelWhatsAppPhoneLogin(connectionID, generation, attem
 }
 
 func (runtime *Runtime) Close() error {
+	runtime.StopSync()
 	runtime.mu.Lock()
 	if !runtime.closed {
 		runtime.closed = true

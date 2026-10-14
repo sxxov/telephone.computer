@@ -88,9 +88,15 @@ function nativeMethod<Q extends Type, S extends Type>(
 `;
 
 export function generateTs(bridge: r<TsBridge>): string {
+  // One factory per method keeps createNativeBridge one line per method.
+  const factories = bridge.methods.map(
+    (method) => `
+const ${method.name}Method = (native: NativeBridgeModule) =>
+  nativeMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name});`,
+  );
   const methods = bridge.methods.map(
     (method) => `
-    ${method.name}: nativeMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name}),`,
+    ${method.name}: ${method.name}Method(native),`,
   );
   const events = bridge.events.map(
     (event) => `
@@ -121,7 +127,8 @@ import { parseResponse } from "@common/contracts/parse-response";
 export interface NativeBridgeModule {
   call(network: string, method: string, request: string): Promise<string>;${listeners.join("")}
 }
-${helpers}
+${helpers}${factories.join("")}
+
 /** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
   return {${methods.join("")}

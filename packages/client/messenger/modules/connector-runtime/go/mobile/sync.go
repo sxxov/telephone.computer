@@ -1,0 +1,213 @@
+package mobile
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"telephone.computer/connector-runtime/readmodel"
+	devicesync "telephone.computer/connector-runtime/sync"
+)
+
+// The sync service on this connection (M3, target §10). Native code starts
+// it: in the foreground app and from background entry points, which run
+// without React Native. It reads the API session from the platform keychain
+// and passes it here; Go keeps it in memory only.
+
+// syncConfig is what native code passes to StartSync.
+type syncConfig struct {
+	Origin     string `json:"origin"`
+	AppVersion string `json:"appVersion"`
+	Timezone   string `json:"timezone"`
+	// Session is the keychain record of the API session cookies, as the app
+	// stores it: {name: {value, expiresAt}}.
+	Session string `json:"session"`
+}
+
+type storedCookie struct {
+	Value     string `json:"value"`
+	ExpiresAt *int64 `json:"expiresAt"`
+}
+
+// sessionCookieHeader is the Cookie header of a record's unexpired cookies.
+func sessionCookieHeader(record string, now time.Time) (string, error) {
+	var cookies map[string]storedCookie
+	if err := json.Unmarshal([]byte(record), &cookies); err != nil {
+		return "", errors.New("unreadable session record")
+	}
+	names := make([]string, 0, len(cookies))
+	for name, cookie := range cookies {
+		if cookie.ExpiresAt == nil || *cookie.ExpiresAt > now.UnixMilli() {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	parts := make([]string, len(names))
+	for index, name := range names {
+		if strings.ContainsAny(name+cookies[name].Value, ";\r\n") {
+			return "", errors.New("malformed session cookie")
+		}
+		parts[index] = name + "=" + cookies[name].Value
+	}
+	return strings.Join(parts, "; "), nil
+}
+
+// syncLog writes the service's boundary outcomes as JSON lines; their fields
+// are ids, kinds, codes, counts and durations only.
+func syncLog(out io.Writer) devicesync.Logger {
+	return func(event string, fields devicesync.Fields) {
+		line := map[string]any{"event": event}
+		for key, value := range fields {
+			line[key] = value
+		}
+		encoded, err := json.Marshal(line)
+		if err == nil {
+			_, _ = out.Write(append(encoded, '\n'))
+		}
+	}
+}
+
+// StartSync starts the sync service, or restarts it with a new
+// configuration; starting it again unchanged leaves it running.
+func (runtime *Runtime) StartSync(config string) error {
+	var parsed syncConfig
+	if err := json.Unmarshal([]byte(config), &parsed); err != nil {
+		return errors.New("unreadable sync configuration")
+	}
+	cookie, err := sessionCookieHeader(parsed.Session, time.Now())
+	if err != nil {
+		return err
+	}
+	location, err := time.LoadLocation(parsed.Timezone)
+	if err != nil {
+		return fmt.Errorf("unknown device timezone: %w", err)
+	}
+	runtime.syncStart.Lock()
+	defer runtime.syncStart.Unlock()
+	runtime.mu.Lock()
+	closed := runtime.closed
+	runtime.mu.Unlock()
+	if closed {
+		return errors.New("stale local connector handle")
+	}
+	runtime.syncMu.Lock()
+	unchanged := runtime.syncService != nil && runtime.syncConfig == config
+	runtime.syncMu.Unlock()
+	if unchanged {
+		return nil
+	}
+	runtime.stopSync()
+	service, err := devicesync.Start(devicesync.Config{
+		Network: runtime.network, ConnectionID: runtime.connectionID, Generation: runtime.generation,
+		Origin: parsed.Origin, AppVersion: parsed.AppVersion, Session: cookie, Location: location,
+		Writer: runtime.db, Readers: runtime.readers, Limits: devicesync.Limits{
+			FrameBytes: maxFrameBytes, FrameEvents: maxFrameEvents, ContextCallBytes: maxContextCallBytes,
+			ContextResultBytes: maxContextResultBytes, ContextCallMS: maxContextCallMs,
+			HistoryRunWindows: maxHistoryRunWindows, ChatRegistration: chatRegistrationMax,
+		},
+		Context:  runtime.syncContext,
+		Media:    runtime.syncMedia,
+		Profiles: runtime.syncProfiles,
+		Log:      syncLog(os.Stderr),
+		OnStatus: func() { runtime.emitEvent("onSyncStatusChange", "") },
+	})
+	if err != nil {
+		return err
+	}
+	runtime.syncMu.Lock()
+	runtime.syncService, runtime.syncConfig = service, config
+	runtime.syncMu.Unlock()
+	return nil
+}
+
+// StopSync stops the sync service and gives back its upload locks.
+func (runtime *Runtime) StopSync() {
+	runtime.syncStart.Lock()
+	defer runtime.syncStart.Unlock()
+	runtime.stopSync()
+}
+
+func (runtime *Runtime) stopSync() {
+	runtime.syncMu.Lock()
+	service := runtime.syncService
+	runtime.syncService, runtime.syncConfig = nil, ""
+	runtime.syncMu.Unlock()
+	if service != nil {
+		service.Stop()
+	}
+}
+
+func (runtime *Runtime) notifySync(chatKey string) {
+	runtime.syncMu.Lock()
+	service := runtime.syncService
+	runtime.syncMu.Unlock()
+	if service != nil && chatKey != "" {
+		service.Notify(chatKey)
+	}
+}
+
+// syncContext answers a worker's context call from the local database.
+func (runtime *Runtime) syncContext(_ context.Context, accountID string, query []byte) ([]byte, error) {
+	result, err := runtime.ReadLocalContext(runtime.connectionID, runtime.generation, accountID, string(query))
+	return []byte(result), err
+}
+
+// syncProfiles names a window's senders, a native page of refs at a time.
+func (runtime *Runtime) syncProfiles(ctx context.Context, senders []string) (map[string]string, error) {
+	names := map[string]string{}
+	for start := 0; start < len(senders); start += nativeProfileRefsMax {
+		profiles, err := readmodel.GetProfiles(ctx, runtime.readers, runtime.network,
+			senders[start:min(start+nativeProfileRefsMax, len(senders))])
+		if err != nil {
+			return nil, err
+		}
+		for _, profile := range profiles {
+			if profile.DisplayName != nil {
+				names[profile.UserID] = *profile.DisplayName
+			}
+		}
+	}
+	return names, nil
+}
+
+func syncStatusResponse(status devicesync.Status) readSyncStatusResponse {
+	response := readSyncStatusResponse{
+		State: status.State, Queued: status.Queued, HistoryRuns: status.HistoryRuns, Failed: status.Failed,
+		Synced: status.Synced, LocksHeld: int64(status.LocksHeld), WaitingForLock: int64(status.WaitingForLock),
+		NotEntitled: status.NotEntitled,
+	}
+	if !status.LastSyncedAt.IsZero() {
+		at := status.LastSyncedAt.UTC().Format(time.RFC3339Nano)
+		response.LastSyncedAt = &at
+	}
+	if status.LastError != "" {
+		response.LastError = &status.LastError
+	}
+	return response
+}
+
+func (runtime *Runtime) nativeReadSyncStatus(request readSyncStatusRequest) (readSyncStatusResponse, error) {
+	if request.Network != runtime.network || request.ConnectionID != runtime.connectionID ||
+		request.Generation != runtime.generation || runtime.readsClosed.Load() {
+		return readSyncStatusResponse{}, errors.New("stale or foreign local connector handle")
+	}
+	runtime.syncMu.Lock()
+	service := runtime.syncService
+	runtime.syncMu.Unlock()
+	if service == nil {
+		return readSyncStatusResponse{State: "stopped"}, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
+	defer cancel()
+	status, err := service.Status(ctx)
+	if err != nil {
+		return readSyncStatusResponse{}, err
+	}
+	return syncStatusResponse(status), nil
+}

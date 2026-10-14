@@ -1,0 +1,80 @@
+package sync
+
+import "time"
+
+// Live windows (target §12, ingest.md I08).
+
+// LiveWindowQuietMS: a chat quiet for ten seconds has finished its exchange,
+// so its window flushes then and replies are classified within seconds of
+// the last message rather than at the end of the day.
+const LiveWindowQuietMS = 10_000
+
+// LiveWindowMaxMessages: one live window is at most one events frame
+// (MAX_FRAME_EVENTS); a busier chat flushes every hundred messages.
+const LiveWindowMaxMessages = 100
+
+// History windows (ingest.md I07, history-import.md).
+
+// historyWindowTokens: about 24,000 tokens of messages is one extraction
+// segment with room for context (EXTRACT_SEGMENT_BYTES is 256 KiB of
+// request), so a window is one model call; a busier day splits.
+const historyWindowTokens = 24_000
+
+// historyWindowMessages: a window of short messages still stops at 500, so a
+// history job of 64 windows stays within its 4,000-message bound in a few
+// windows rather than one.
+const historyWindowMessages = 500
+
+// historyMessageTokens is the metadata one message adds to its text's
+// estimate: ids, sender and time as the prompt shows them.
+const historyMessageTokens = 16
+
+// historyBytesPerToken is the usual English and Malay rate; Chinese text
+// runs closer to one token per character, which the 500-message cap bounds.
+const historyBytesPerToken = 4
+
+// historyDayOverlapMessages and historyDayOverlapGap: a conversation still
+// going at local midnight keeps up to twenty more messages, each within
+// thirty minutes of the one before, in the window of the day it started, so
+// the day split does not cut an exchange in half. Windows never share a
+// message: a history run's windows may not overlap (P2-08).
+const historyDayOverlapMessages = 20
+
+const historyDayOverlapGap = 30 * time.Minute
+
+// Queue retries.
+
+// retryBase and retryMax: a failed item retries after a second, doubling up
+// to ten minutes, so a short outage costs seconds and a long one a few
+// requests an hour.
+const retryBase = time.Second
+
+const retryMax = 10 * time.Minute
+
+// maxAttempts: twelve failures in a row (about an hour of backoff) mark an
+// item failed; the status shows it, and nothing retries it on a timer.
+const maxAttempts = 12
+
+// notEntitledRecheck: after the API answers not_entitled for a chat, the
+// service asks again after fifteen minutes or at its next start, so a chat
+// assigned to a paid group starts syncing soon without asking per message.
+const notEntitledRecheck = 15 * time.Minute
+
+// streamAttempts bounds the ticket and connect retries of one job stream,
+// each after the server's Retry-After (at most 60 s): two hours behind a
+// full queue, then the item backs off.
+const streamAttempts = 120
+
+// requestTimeout bounds one API request; a stalled request is retried by the
+// queue instead of holding a lane.
+const requestTimeout = 15 * time.Second
+
+// releaseTimeout bounds releasing a lock while the service stops.
+const releaseTimeout = 2 * time.Second
+
+// readPage bounds one read of a chat's observations while planning.
+const readPage = 1000
+
+// mediaMaxBytes: an attachment larger than the worker's window buffer
+// (WINDOW_BUFFER_BYTES, 16 MiB) could never be kept, so it is not fetched.
+const mediaMaxBytes = 16 << 20

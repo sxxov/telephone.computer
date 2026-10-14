@@ -3,7 +3,9 @@ import { nativeBridge } from "@common/contracts/native/bridge";
 import type { LocalChange } from "@common/contracts/native/read-model";
 import {
   createNativeBridge,
+  subscribeMetaLoginStep,
   subscribeReadModelChange,
+  subscribeSyncStatusChange,
   type NativeBridgeModule,
 } from "../../../packages/client/messenger/src/native/bridge";
 
@@ -130,7 +132,61 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       indexing: false,
     },
   },
+  readSyncStatus: {
+    request: { ...connection },
+    response: {
+      state: "running",
+      queued: 3,
+      historyRuns: 1,
+      failed: 0,
+      synced: 12,
+      locksHeld: 1,
+      waitingForLock: 1,
+      notEntitled: 2,
+      lastSyncedAt: "2026-10-14T08:00:00Z",
+      lastError: null,
+    },
+  },
+  startMetaLogin: {
+    request: { ...connection },
+    response: metaStep("starting"),
+  },
+  readMetaLoginStep: {
+    request: { ...connection, attemptId: "attempt-1" },
+    response: {
+      ...metaStep("input_required"),
+      stepToken: "token-1",
+      instructions: "Sign in",
+      fields: [
+        { id: "username", type: "identifier", label: "Username", options: [] },
+        {
+          id: "consent",
+          type: "select",
+          label: "Cookies",
+          options: [{ id: "required", label: "Required only" }],
+        },
+      ],
+      canGoBack: false,
+    },
+  },
+  submitMetaLoginStep: {
+    request: {
+      ...connection,
+      attemptId: "attempt-1",
+      stepToken: "token-1",
+      fields: [{ id: "username", value: "person" }],
+    },
+    response: metaStep("starting"),
+  },
+  cancelMetaLogin: {
+    request: { ...connection, attemptId: "attempt-1" },
+    response: metaStep("cancelling"),
+  },
 };
+
+function metaStep(status: string) {
+  return { ...connection, attemptId: "attempt-1", status, fields: [] };
+}
 
 interface FakeCall {
   network: string;
@@ -190,6 +246,16 @@ function invoke(
       return bridge.readReplyTarget(request as never);
     case "searchMessages":
       return bridge.searchMessages(request as never);
+    case "readSyncStatus":
+      return bridge.readSyncStatus(request as never);
+    case "startMetaLogin":
+      return bridge.startMetaLogin(request as never);
+    case "readMetaLoginStep":
+      return bridge.readMetaLoginStep(request as never);
+    case "submitMetaLoginStep":
+      return bridge.submitMetaLoginStep(request as never);
+    case "cancelMetaLogin":
+      return bridge.cancelMetaLogin(request as never);
   }
 }
 
@@ -281,6 +347,19 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, query: "hi", chatKey: "chat" },
       { ...connection, query: "hi", limit: 10 },
     ],
+    readSyncStatus: [{ ...connection, chatKey }, { network: "whatsapp" }],
+    startMetaLogin: [{ ...connection, attemptId: "attempt-1" }],
+    readMetaLoginStep: [{ ...connection }, { ...connection, attemptId: "" }],
+    submitMetaLoginStep: [
+      { ...connection, attemptId: "attempt-1", stepToken: "t", fields: "x" },
+      {
+        ...connection,
+        attemptId: "attempt-1",
+        stepToken: "t",
+        fields: [{ id: "a", value: "x".repeat(2049) }],
+      },
+    ],
+    cancelMetaLogin: [{ ...connection, attemptId: "attempt-1", extra: 1 }],
   };
   for (const [method, requests] of Object.entries(invalid) as [
     Method,
@@ -313,4 +392,24 @@ test("read model change events deliver parsed chat keys and drop invalid hints",
   expect(received).toEqual([change, extended]);
   subscription.remove();
   expect(fake.listening()).toBe(false);
+});
+
+test("sync status and Meta step hints are parsed per event and invalid ones dropped", () => {
+  const fake = fakeNative(() => "{}");
+  const synced: unknown[] = [];
+  const steps: unknown[] = [];
+  const statuses = subscribeSyncStatusChange(fake.native, (change) =>
+    synced.push(change),
+  );
+  fake.emit(JSON.stringify(connection));
+  fake.emit(JSON.stringify({ network: "whatsapp" }));
+  statuses.remove();
+  const meta = subscribeMetaLoginStep(fake.native, (change) =>
+    steps.push(change),
+  );
+  fake.emit(JSON.stringify({ ...connection, attemptId: "attempt-1" }));
+  fake.emit(JSON.stringify(connection));
+  meta.remove();
+  expect(synced).toEqual([connection]);
+  expect(steps).toEqual([{ ...connection, attemptId: "attempt-1" }]);
 });

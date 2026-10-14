@@ -330,7 +330,7 @@ func scanContextEvent(scanner interface{ Scan(...any) error }, scope ContextScop
 	row.Message.EventID = eventID.String
 	row.Message.MessageID, row.Message.PartID, row.Message.RevisionID = messageID.String, part.String, revision.String
 	if observed.Valid {
-		if !canonicalUploadInstant(observed.String) {
+		if !canonicalInstant(observed.String) {
 			return row, false, nil
 		}
 		parsed, _ := time.Parse(time.RFC3339Nano, observed.String)
@@ -339,14 +339,14 @@ func scanContextEvent(scanner interface{ Scan(...any) error }, scope ContextScop
 	if row.Message.Removed {
 		return row, true, nil
 	}
-	if !sourceTime.Valid || !canonicalUploadInstant(sourceTime.String) || !reply.Valid || !media.Valid ||
+	if !sourceTime.Valid || !canonicalInstant(sourceTime.String) || !reply.Valid || !media.Valid ||
 		!validContextString(reply.String, true) || (replyPart.Valid && !validContextString(replyPart.String, true)) ||
 		(reply.String == "" && replyPart.Valid) {
 		return row, false, nil
 	}
 	row.Message.SourceTime, _ = time.Parse(time.RFC3339Nano, sourceTime.String)
 	if original.Valid {
-		if !canonicalUploadInstant(original.String) {
+		if !canonicalInstant(original.String) {
 			return row, false, nil
 		}
 		parsed, _ := time.Parse(time.RFC3339Nano, original.String)
@@ -380,7 +380,7 @@ func scanContextRemoval(scanner interface{ Scan(...any) error }, scope ContextSc
 		return row, false, err
 	}
 	if row.Message.Sequence <= 0 || !eventID.Valid || !messageID.Valid || !observed.Valid ||
-		!validContextString(eventID.String, false) || !validContextString(messageID.String, false) || !canonicalUploadInstant(observed.String) {
+		!validContextString(eventID.String, false) || !validContextString(messageID.String, false) || !canonicalInstant(observed.String) {
 		return row, false, nil
 	}
 	row.Message.EventID, row.Message.MessageID = eventID.String, messageID.String

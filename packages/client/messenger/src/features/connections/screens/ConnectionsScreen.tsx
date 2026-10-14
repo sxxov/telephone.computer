@@ -6,6 +6,7 @@ import { WhatsAppLink } from "../components/WhatsAppLink";
 import { useMetaLogin } from "../meta";
 import { settled } from "../meta-login";
 import { useWhatsAppLogin } from "../whatsapp";
+import { SyncStatusLines } from "../../sync/components/SyncStatusLines";
 
 /** Accounts linked on this phone, and the screens that link more. */
 export function ConnectionsScreen() {
@@ -44,6 +45,7 @@ export function ConnectionsScreen() {
       <Status
         text={`${String(linked.accounts.length)} linked accounts observed; open them from Chats`}
       />
+      <SyncStatusLines accounts={linked.accounts} />
       {linked.more.map((more: r<(typeof linked.more)[number]>) => (
         <Action
           key={more.network}

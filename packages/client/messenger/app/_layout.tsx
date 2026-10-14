@@ -9,10 +9,11 @@ import type { ApiEvent } from "../src/api/client";
 import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
 import { useLocalStores } from "../src/db/stores";
-import { accountKeys } from "../src/features/account/api";
+import { accountKeys, useAccount } from "../src/features/account/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
+import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
@@ -60,6 +61,18 @@ function OutboxDelivery() {
   return null;
 }
 
+// The Go sync service runs for every linked connection while signed in;
+// its status hints refresh the status the screens show.
+function DeviceSync() {
+  const linked = useLinkedAccounts();
+  const account = useAccount();
+  const signedIn =
+    account.data?.kind === "signed_in" ? account.data.userId : null;
+  useDeviceSync(linked.accounts, signedIn);
+  useSyncStatusChanges();
+  return null;
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
@@ -70,6 +83,7 @@ function RootLayout() {
             <ApiNavigation />
             <ReadModelChanges />
             <OutboxDelivery />
+            <DeviceSync />
             <Stack
               screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
             >

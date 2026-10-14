@@ -11,7 +11,15 @@ import (
 )
 
 const (
+	chatRegistrationMax     = 100
+	maxContextCallBytes     = 16384
+	maxContextCallMs        = 5000
+	maxContextResultBytes   = 81920
+	maxFrameBytes           = 1048576
+	maxFrameEvents          = 100
+	maxHistoryRunWindows    = 4096
 	nativeChangeChatKeysMax = 256
+	nativeProfileRefsMax    = 100
 	nativeRequestMaxBytes   = 262144
 	nativeSearchPageMax     = 50
 	nativeSendPageMax       = 16
@@ -24,6 +32,7 @@ var (
 	errNativeResponse = errors.New("invalid native response")
 	nativePattern1    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	nativePattern2    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	nativePattern3    = regexp.MustCompile(`^[a-z_]{1,64}$`)
 )
 
 type chatSummary struct {
@@ -369,6 +378,182 @@ func validateMessageRef(value messageRef) bool {
 	return true
 }
 
+type metaLoginAttempt struct {
+	AttemptID    string `json:"attemptId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateMetaLoginAttempt(value metaLoginAttempt) bool {
+	if !nativeLength(value.AttemptID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeMetaLoginAttempt(raw json.RawMessage) (metaLoginAttempt, bool) {
+	var value metaLoginAttempt
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("attemptId", "connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "attemptId":
+			value.AttemptID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateMetaLoginAttempt(value)
+}
+
+type metaLoginField struct {
+	ID      string            `json:"id"`
+	Label   string            `json:"label"`
+	Options []metaLoginOption `json:"options"`
+	Type    string            `json:"type"`
+}
+
+func validateMetaLoginField(value metaLoginField) bool {
+	if !nativeLength(value.ID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Label, 1, 128) {
+		return false
+	}
+	if value.Options == nil || len(value.Options) > 20 {
+		return false
+	}
+	for _, item1 := range value.Options {
+		if !validateMetaLoginOption(item1) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Type, "identifier", "password", "select", "verification_code") {
+		return false
+	}
+	return true
+}
+
+type metaLoginOption struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+func validateMetaLoginOption(value metaLoginOption) bool {
+	if !nativeLength(value.ID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Label, 1, 128) {
+		return false
+	}
+	return true
+}
+
+type metaLoginStep struct {
+	AttemptID    string           `json:"attemptId"`
+	ConnectionID string           `json:"connectionId"`
+	Fields       []metaLoginField `json:"fields"`
+	Generation   string           `json:"generation"`
+	Network      string           `json:"network"`
+	Status       string           `json:"status"`
+	AccountID    *string          `json:"accountId,omitempty"`
+	CanGoBack    *bool            `json:"canGoBack,omitempty"`
+	Code         *string          `json:"code,omitempty"`
+	Instructions *string          `json:"instructions,omitempty"`
+	StepToken    *string          `json:"stepToken,omitempty"`
+}
+
+func validateMetaLoginStep(value metaLoginStep) bool {
+	if !nativeLength(value.AttemptID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if value.Fields == nil || len(value.Fields) > 4 {
+		return false
+	}
+	for _, item1 := range value.Fields {
+		if !validateMetaLoginField(item1) {
+			return false
+		}
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeOneOf(value.Status, "cancelled", "cancelling", "failed", "input_required", "linked", "starting", "waiting_for_approval") {
+		return false
+	}
+	if value.AccountID != nil {
+		if !nativeLength(*value.AccountID, 1, 256) {
+			return false
+		}
+	}
+	if value.Code != nil {
+		if !nativeOneOf(*value.Code, "rate_limited", "source_disconnected", "source_login_failed", "source_timeout", "unsupported_auth_step") {
+			return false
+		}
+	}
+	if value.Instructions != nil {
+		if !nativeLength(*value.Instructions, 0, 512) {
+			return false
+		}
+	}
+	if value.StepToken != nil {
+		if !nativeLength(*value.StepToken, 1, 256) {
+			return false
+		}
+	}
+	return true
+}
+
+type metaLoginStepChange struct {
+	AttemptID    string `json:"attemptId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateMetaLoginStepChange(value metaLoginStepChange) bool {
+	if !nativeLength(value.AttemptID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
 type profile struct {
 	Avatar      *string `json:"avatar"`
 	DisplayName *string `json:"displayName"`
@@ -573,6 +758,121 @@ func validateReadSendStatusResponse(value readSendStatusResponse) bool {
 		if !validateSendRecord(*value.Record) {
 			return false
 		}
+	}
+	return true
+}
+
+type readSyncStatusRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadSyncStatusRequest(value readSyncStatusRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadSyncStatusRequest(raw json.RawMessage) (readSyncStatusRequest, bool) {
+	var value readSyncStatusRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadSyncStatusRequest(value)
+}
+
+type readSyncStatusResponse struct {
+	Failed         int64   `json:"failed"`
+	HistoryRuns    int64   `json:"historyRuns"`
+	LastError      *string `json:"lastError"`
+	LastSyncedAt   *string `json:"lastSyncedAt"`
+	LocksHeld      int64   `json:"locksHeld"`
+	NotEntitled    int64   `json:"notEntitled"`
+	Queued         int64   `json:"queued"`
+	State          string  `json:"state"`
+	Synced         int64   `json:"synced"`
+	WaitingForLock int64   `json:"waitingForLock"`
+}
+
+func validateReadSyncStatusResponse(value readSyncStatusResponse) bool {
+	if value.Failed < 0 {
+		return false
+	}
+	if value.Failed > 9007199254740991 {
+		return false
+	}
+	if value.HistoryRuns < 0 {
+		return false
+	}
+	if value.HistoryRuns > 9007199254740991 {
+		return false
+	}
+	if value.LastError != nil {
+		if !nativePattern3.MatchString(*value.LastError) {
+			return false
+		}
+	}
+	if value.LastSyncedAt != nil {
+		if !nativeLength(*value.LastSyncedAt, 1, 64) {
+			return false
+		}
+	}
+	if value.LocksHeld < 0 {
+		return false
+	}
+	if value.LocksHeld > 9007199254740991 {
+		return false
+	}
+	if value.NotEntitled < 0 {
+		return false
+	}
+	if value.NotEntitled > 9007199254740991 {
+		return false
+	}
+	if value.Queued < 0 {
+		return false
+	}
+	if value.Queued > 9007199254740991 {
+		return false
+	}
+	if !nativeOneOf(value.State, "device_unregistered", "running", "signed_out", "stopped", "upgrade_required") {
+		return false
+	}
+	if value.Synced < 0 {
+		return false
+	}
+	if value.Synced > 9007199254740991 {
+		return false
+	}
+	if value.WaitingForLock < 0 {
+		return false
+	}
+	if value.WaitingForLock > 9007199254740991 {
+		return false
 	}
 	return true
 }
@@ -1004,6 +1304,171 @@ func decodeSendReply(raw json.RawMessage) (sendReply, bool) {
 	return value, validateSendReply(value)
 }
 
+type startMetaLoginRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateStartMetaLoginRequest(value startMetaLoginRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeStartMetaLoginRequest(raw json.RawMessage) (startMetaLoginRequest, bool) {
+	var value startMetaLoginRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateStartMetaLoginRequest(value)
+}
+
+type submitMetaLoginStepRequest struct {
+	AttemptID    string                             `json:"attemptId"`
+	ConnectionID string                             `json:"connectionId"`
+	Fields       []submitMetaLoginStepRequestFields `json:"fields"`
+	Generation   string                             `json:"generation"`
+	Network      string                             `json:"network"`
+	StepToken    string                             `json:"stepToken"`
+}
+
+func validateSubmitMetaLoginStepRequest(value submitMetaLoginStepRequest) bool {
+	if !nativeLength(value.AttemptID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if value.Fields == nil || len(value.Fields) > 4 {
+		return false
+	}
+	for _, item1 := range value.Fields {
+		if !validateSubmitMetaLoginStepRequestFields(item1) {
+			return false
+		}
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeLength(value.StepToken, 1, 256) {
+		return false
+	}
+	return true
+}
+
+func decodeSubmitMetaLoginStepRequest(raw json.RawMessage) (submitMetaLoginStepRequest, bool) {
+	var value submitMetaLoginStepRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("attemptId", "connectionId", "fields", "generation", "network", "stepToken") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "attemptId":
+			value.AttemptID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "fields":
+			value.Fields, ok = decodeSubmitMetaLoginStepRequestFieldsList(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "stepToken":
+			value.StepToken, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSubmitMetaLoginStepRequest(value)
+}
+
+type submitMetaLoginStepRequestFields struct {
+	ID    string `json:"id"`
+	Value string `json:"value"`
+}
+
+func validateSubmitMetaLoginStepRequestFields(value submitMetaLoginStepRequestFields) bool {
+	if !nativeLength(value.ID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Value, 0, 2048) {
+		return false
+	}
+	return true
+}
+
+func decodeSubmitMetaLoginStepRequestFields(raw json.RawMessage) (submitMetaLoginStepRequestFields, bool) {
+	var value submitMetaLoginStepRequestFields
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("id", "value") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "id":
+			value.ID, ok = nativeString(item)
+		case "value":
+			value.Value, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSubmitMetaLoginStepRequestFields(value)
+}
+
+type syncStatusChange struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateSyncStatusChange(value syncStatusChange) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
 type timelineEvent struct {
 	Edited    bool            `json:"edited"`
 	Media     *string         `json:"media"`
@@ -1057,6 +1522,19 @@ func decodeStringList(raw json.RawMessage) ([]string, bool) {
 	return values, ok
 }
 
+func decodeSubmitMetaLoginStepRequestFieldsList(raw json.RawMessage) ([]submitMetaLoginStepRequestFields, bool) {
+	items, ok := nativeArray(raw)
+	values := make([]submitMetaLoginStepRequestFields, 0, len(items))
+	for _, item := range items {
+		value, valid := decodeSubmitMetaLoginStepRequestFields(item)
+		if !valid {
+			return nil, false
+		}
+		values = append(values, value)
+	}
+	return values, ok
+}
+
 type nativeHandlers interface {
 	nativeListChats(listChatsRequest) (listChatsResponse, error)
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
@@ -1066,6 +1544,11 @@ type nativeHandlers interface {
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
+	nativeReadSyncStatus(readSyncStatusRequest) (readSyncStatusResponse, error)
+	nativeStartMetaLogin(startMetaLoginRequest) (metaLoginStep, error)
+	nativeReadMetaLoginStep(metaLoginAttempt) (metaLoginStep, error)
+	nativeSubmitMetaLoginStep(submitMetaLoginStepRequest) (metaLoginStep, error)
+	nativeCancelMetaLogin(metaLoginAttempt) (metaLoginStep, error)
 }
 
 var _ nativeHandlers = (*Runtime)(nil)
@@ -1160,6 +1643,56 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateSearchMessagesResponse)
+	case "readSyncStatus":
+		decoded, ok := decodeReadSyncStatusRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadSyncStatus(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadSyncStatusResponse)
+	case "startMetaLogin":
+		decoded, ok := decodeStartMetaLoginRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeStartMetaLogin(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateMetaLoginStep)
+	case "readMetaLoginStep":
+		decoded, ok := decodeMetaLoginAttempt(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadMetaLoginStep(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateMetaLoginStep)
+	case "submitMetaLoginStep":
+		decoded, ok := decodeSubmitMetaLoginStepRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeSubmitMetaLoginStep(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateMetaLoginStep)
+	case "cancelMetaLogin":
+		decoded, ok := decodeMetaLoginAttempt(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeCancelMetaLogin(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateMetaLoginStep)
 	default:
 		return "", errNativeMethod
 	}
@@ -1168,6 +1701,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 // encodeLocalChange encodes the payload of the native onReadModelChange event.
 func encodeLocalChange(value localChange) (string, error) {
 	return nativeEncode(value, validateLocalChange)
+}
+
+// encodeSyncStatusChange encodes the payload of the native onSyncStatusChange event.
+func encodeSyncStatusChange(value syncStatusChange) (string, error) {
+	return nativeEncode(value, validateSyncStatusChange)
+}
+
+// encodeMetaLoginStepChange encodes the payload of the native onMetaLoginStep event.
+func encodeMetaLoginStepChange(value metaLoginStepChange) (string, error) {
+	return nativeEncode(value, validateMetaLoginStepChange)
 }
 
 type nativeFields map[string]json.RawMessage

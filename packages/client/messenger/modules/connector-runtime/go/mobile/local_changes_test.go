@@ -25,6 +25,8 @@ type blockingLocalChangeSink struct {
 	blockRemaining int
 }
 
+func (sink *blockingLocalChangeSink) OnNativeEvent(name, payload string) {}
+
 func (sink *blockingLocalChangeSink) OnLocalChange(network, connectionID, generation string) {
 	sink.entered <- localChangeIdentity{
 		network:      network,
@@ -130,6 +132,8 @@ func TestRuntimeLocalChangesCoalesceAndStopBeforeCloseComplete(t *testing.T) {
 type hintSink struct {
 	hints chan localChangeIdentity
 }
+
+func (sink *hintSink) OnNativeEvent(name, payload string) {}
 
 func (sink *hintSink) OnLocalChange(network, connectionID, generation string) {
 	sink.hints <- localChangeIdentity{network: network, connectionID: connectionID, generation: generation}

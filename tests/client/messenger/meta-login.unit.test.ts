@@ -40,7 +40,8 @@ const passwordStep: MetaLoginStatus = {
 
 /**
  * A native login answered from a script. Each read returns the next status;
- * `nextRead` resolves only when the test releases it, so no time passes.
+ * `stepChanged` resolves only when the test sends the step event, so no time
+ * passes and nothing is read again without one.
  */
 function scriptedRuntime(reads: readonly MetaLoginStatus[]) {
   const calls: string[] = [];
@@ -70,7 +71,7 @@ function scriptedRuntime(reads: readonly MetaLoginStatus[]) {
       calls.push("cancel");
       return { ...envelope, status: "cancelling" };
     },
-    nextRead: () =>
+    stepChanged: () =>
       new Promise<void>((resolve: () => void) => {
         waiting.push(resolve);
       }),
@@ -79,8 +80,10 @@ function scriptedRuntime(reads: readonly MetaLoginStatus[]) {
     runtime,
     calls,
     submissions,
-    /** Lets the waiting re-read happen, as the elapsed delay would. */
-    release: () => waiting.shift()?.(),
+    /** The native step event: every armed wait ends, as the attempt's event releases them. */
+    release: () => {
+      for (const resolve of waiting.splice(0)) resolve();
+    },
     waiting: () => waiting.length,
   };
 }
@@ -99,7 +102,7 @@ function until(
   });
 }
 
-test("a step in progress is read again until it needs input, then until it links", async () => {
+test("a step in progress is read again at each step event until it needs input, then until it links", async () => {
   const script = scriptedRuntime([
     passwordStep,
     { ...envelope, status: "starting" },
@@ -109,11 +112,8 @@ test("a step in progress is read again until it needs input, then until it links
   let linked = 0;
   const login = new MetaLogin(script.runtime, () => linked++);
   await login.start("instagram");
-  expect(login.getState().status?.status).toBe("starting");
-  expect(script.waiting()).toBe(1);
-  script.release();
+  // The wait for the next event is armed before each read, so none is missed.
   await until(login, (state) => state.status?.status === "input_required");
-  expect(script.waiting()).toBe(0);
 
   await login.submit({ username: "person" });
   expect(login.getState().error).toBe("Complete every field before continuing");
@@ -130,12 +130,12 @@ test("a step in progress is read again until it needs input, then until it links
       ],
     },
   ]);
-  expect(login.getState().status?.status).toBe("starting");
-  script.release();
   await until(
     login,
     (state) => state.status?.status === "waiting_for_approval",
   );
+  // Nothing changes until the native step event arrives.
+  expect(script.calls.filter((call) => call === "read")).toHaveLength(3);
   script.release();
   const done = await until(login, (state) => settled(state.status));
   expect(done.status).toMatchObject({
@@ -143,7 +143,6 @@ test("a step in progress is read again until it needs input, then until it links
     accountId: "account-a",
   });
   expect(linked).toBe(1);
-  expect(script.waiting()).toBe(0);
   expect(script.calls).toEqual([
     "start",
     "read",
@@ -155,11 +154,14 @@ test("a step in progress is read again until it needs input, then until it links
 });
 
 test("one sign-in at a time; a cancelled one is followed until it ends", async () => {
-  const script = scriptedRuntime([{ ...envelope, status: "cancelled" }]);
+  const script = scriptedRuntime([
+    { ...envelope, status: "starting" },
+    { ...envelope, status: "cancelled" },
+  ]);
   const login = new MetaLogin(script.runtime, () => undefined);
   await login.start("instagram");
   await login.start("facebook_messenger");
-  expect(script.calls).toEqual(["start"]);
+  expect(script.calls).toEqual(["start", "read"]);
   expect(login.getState().network).toBe("instagram");
 
   await login.cancel();
@@ -181,12 +183,10 @@ test("a failed native call is reported and ends the attempt's reads", async () =
   const script = scriptedRuntime([]);
   const login = new MetaLogin(script.runtime, () => undefined);
   await login.start("instagram");
-  script.release();
   await until(login, (state) => state.error !== "");
   expect(login.getState().error).toBe(
     "Could not read the current sign-in step",
   );
-  expect(script.waiting()).toBe(0);
 
   const failing = new MetaLogin(
     {
