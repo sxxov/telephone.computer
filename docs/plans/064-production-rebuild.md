@@ -93,8 +93,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | done | 0eafef6 |
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
-| M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | todo    |         |
+| M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | doing |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
+| M2f | App defects the e2e flows found | M5a | orch | todo | |
 
 ## Blockers
 
@@ -2336,6 +2337,28 @@ Steps:
 Acceptance: the Maestro flows pass locally on both platforms, and the run output is recorded in the ledger.
 
 Commit: `Add Android builds and mobile e2e flows`
+
+### M2f App defects the e2e flows found
+
+Added by the orchestrator, 2026-10-14, from M5a's Maestro runs on the iOS Simulator. The flows work around both defects today.
+
+Files: `packages/client/messenger/src/**`, `CR/go/sync/**` (only if the sync service needs a new wake-up), `packages/client/messenger/.maestro/*.yaml`.
+
+Steps:
+
+1. **Sync after registration:**
+   - Today, after Select All registers the phone (`device_registration_required` until then), sync stays halted with "waiting for this phone to register" until the app restarts.
+   - Fix: sync resumes as soon as registration commits, through an event or hint and not by polling (AP-13).
+2. **Keyboard on iOS:**
+   - Today the keyboard covers the composer and cannot be dismissed, so Send cannot be reached while typing.
+   - Fix: the composer stays above the keyboard on iOS and Android, and the keyboard can be dismissed by dragging the timeline or tapping outside it.
+3. **Flows:**
+   - Remove the workarounds: the paid-group flow's app restart, and the send flow reopening the chat.
+   - Rebuild the end-to-end app from current main and run all seven flows on the iOS 26 Simulator.
+
+Acceptance: unit or e2e tests for both fixes through public interfaces; all seven Maestro flows pass without the workarounds on a build of the committed tree, with the run output in the ledger; the step 7 gate.
+
+Commit: `Resume sync after registration and keep the composer above the keyboard`
 
 ### M6 Device data protection (C102)
 

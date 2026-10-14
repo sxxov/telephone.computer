@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M5a done (iOS) — 2026-10-14
+
+- **Change:** `a42b67f`–`3fda5cb`: a `fakeconnector`-tagged Go source standing in for WhatsApp (pairing code, 4 scripted chats in English, Chinese and Malay, sends through the real durable claim; release builds never compile it); `build-mobile.sh --platform --fake-connector` and `android/amd64`; config plugins for Android loopback-only cleartext (only when the control URL is loopback HTTP) and `buildArchs`; `scripts/mobile-e2e-stack.ts` (real `main.ts` and worker, fake model; paid groups from `pilot_grants`); seven Maestro flows; `.github/workflows/mobile.yml` with Maestro pinned to 2.11.0 (not pushed).
+- **Simulator evidence:** Maestro 2.11.0, Release build under `.m2acheck`, iOS 26.5: 7/7 flows passed in 2 m 21 s (pair, timeline, search, send, paid group, suggestions, memories). All model calls went to the fake; no paid calls. The owner's app was not touched. The build predates the P3-08 JS, so M2f reruns the flows on the final tree.
+- **Gate (C116):** on the merged tree 44 covering files one by one, 249 pass, 0 failing; Go release `mobile` and tagged `^TestFakeConnector` tests pass; static checks pass. Android: Gradle compiled the Kotlin module against the new AAR and merged the manifest, but stopped at CMake when free disk fell to 616 MiB, so no APK yet (M5b).
+- **Found:** sync stays halted after Select All registers the phone until restart; the iOS keyboard covers the composer. New card M2f.
+
 ## Docker build-check after the cutover — 2026-10-14
 
 - **Evidence:** at `4c712aa`, with Docker up again: `docker build --target` passes for `api` (547 MB), `ingest-worker` (398 MB) and `notification-relay` (402 MB). Each image, started with no environment and no network, loads its entrypoint's full module graph and exits 1 at env validation with only allowlisted fields (`api.startup_failed`, `worker.failed` then `worker.scratch_cleared` and `worker.exited`, `relay.startup_failed`). The check images were removed; the owner's Docker objects were untouched.
