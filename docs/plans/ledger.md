@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-13 done — 2026-10-14
+
+- **Change:** `726cce2`: control migration 0011 adds `change_feeds` (per-user head) and `change_entries` (coalesced by kind and subject); `GET /v2/changes?after=&limit=` answers `changes` (items, cursor, more) or `reset`. Assignments, Select All registration, entitlements, membership and group creation write entries in the same batch as their change, two statements per change at any group size. The reaper sweeps entries past 30 days. Item kinds are open tokens, so older apps read new kinds as `reset`. Target §1, §2, §3 (change feed, change entry), §5.1 and §12 updated.
+- **Evidence:** `changes.db` 4/0, `change-writers.db` 4/0 (same-batch writes, no-op writes nothing, a failed provisioning batch writes nothing), `changes.e2e` 1/0 (written through replica 0, read through replica 1; a burst across both coalesces; `reset` after the sweep). Gate (C116): 125 covering files one by one, 589 pass, plus `two-replicas.scenario`; on the rebased tree 28 files, 111 pass; static checks pass.
+- **Not wired:** no flow revokes devices or deletes groups yet; new card P3-14.
+
 ## M3c done — 2026-10-14
 
 - **Change:** `5d42ce5`: the app's hint (`resumeSync`, now sent after every selection change that passes registration) also ends every `not_entitled` parking in one transaction (`sync/parking.go`). Parked items come due now, and the chats are planned again so messages that arrived while parked are not lost. A hint that crosses an in-flight request makes the service ask again instead of parking on a stale answer. The server still decides. A change made on another device or by another member still waits up to the 15-minute recheck.

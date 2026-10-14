@@ -79,7 +79,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | done | ca24696 |
 | P3-11 | Usage accounting gaps | P2-12 | orch | done | 2434598 |
 | P3-12 | Worker commit waits out a migration | P3-09 | orch | done | 1d825f5 |
-| P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | todo | |
+| P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | done | 726cce2 |
+| P3-14 | Device revocation and group deletion | P3-13 | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch | todo |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
@@ -1999,6 +2000,31 @@ Acceptance:
 - The step 7 gate.
 
 Commit: `Record device changes in a per-user feed`
+
+### P3-14 Device revocation and group deletion
+
+Added by the orchestrator, 2026-10-14. P3-13 found that nothing revokes a device or deletes a group, though the requirements name both: the owner deletes a group (identity-and-billing.md role table, tenancy-and-groups.md), and a revoked device is a required test case (identity-and-billing.md, notifications.md). Settings lists connections and devices (messenger.md). Paid-entitlement expiry and its 30-day disposal wait for live payments (C62) and are not part of this card.
+
+Files: `packages/server/api/src/**`, `packages/server/common/control-db/**`, `packages/common/contracts/http/**`, `packages/client/messenger/src/features/{account,groups}/**`.
+
+Steps:
+
+1. **Revoke a device:** the user lists their devices and revokes any of them, including the current one.
+   - Revocation sets `revoked_at`, ends that device's sessions and upload locks, and writes a `device_revoked` feed entry in the same batch.
+   - A revoked device's requests answer as signed out.
+   - Its relay registrations are revoked through M4b's path; until M4b lands, record the gap in the ledger.
+2. **Delete a group (owner only):**
+   - Deleting removes the group's assignments, memberships, invitations, suggestion cache rows and dependencies, and increments `access_epoch`, in batches bounded by `limits.ts`. Owner memory history is never touched.
+   - It writes `group_members` and `group_chats` entries for every former member in the same batches.
+   - Free groups stay local and are unaffected.
+3. **App:** a devices list with revoke in Settings, and delete-group for the owner on the paid group screen, each behind a confirmation.
+
+Acceptance:
+- db and e2e tests through the real API: a revoked device's next request is signed out and its feed shows `device_revoked`; after a group is deleted, a former member's feed and group reads reflect it; a 50-member group deletes within its bounds; owner memories survive.
+- App unit tests.
+- The step 7 gate.
+
+Commit: `Revoke devices and delete groups`
 
 ### P3-08 Cutover: delete `legacy/`
 
