@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M6a done — 2026-10-14
+
+- **Change:** `103a48f`: iOS keychain items after first unlock, this device only (`src/auth/keychain.ts`; the installation id moved class too); Android `allowBackup=false` and data extraction rules excluding every domain (`plugins/android-no-backup.cjs`); a generated `platform` bridge section (`callPlatform`) answering `readDeviceSecurity` with LAContext and KeyguardManager, shown as a passcode notice on Settings and Connections; Go attachments go to `<connector dir>/attachments/<network>` (0700, emptied at Open) instead of the OS temp directory; the sync log keeps allowlisted fields with id-shaped values (`sync.JSONLog`). Fix: Sentry `beforeSend` drops hint attachments, which bypassed the event scrub. Glossary row: platform call.
+- **Evidence:** Go protection tests check the database, `-wal`, `-shm`, cache directory and attachment file carry the directory's protection class on this Mac; scrub tests fail before the fixes. Gate (C116) on the rebased tree: 60 covering files one by one, 322 pass, 0 failing; Go `-tags sqlite_fts5` mobile and sync pass; static checks and contract snapshots pass. Swift parsed and typechecked against the iOS 26 SDK; Kotlin compiled against android-36 only in part.
+- **Open:** the app's expo-sqlite database in iOS `Documents/SQLite` is backed up (follow-up added to M6a); native SDK crash reports bypass the JS scrub; the physical-device check and M6b remain.
+
 ## M3b done — 2026-10-14
 
 - **Change:** `cda87cd`–`0eafef6`: `POST /v2/chats/{chatKey}/source-status` (lock holder only, ids and revisions in, committed or not out, up to `MAX_SOURCE_STATUS_MESSAGES` = 1,000, read through `TenantPool`) and a worker check that commits a fully uploaded window without a model call; the sync service records the answers (upgrade 020) and drops committed messages from planning; history coverage counts them. Separate fix: an upload lock is released on the server before it is dropped locally, and `Stop()` waits for in-flight releases (the server used to keep the lock ~30 s). Glossary row: committed source message.

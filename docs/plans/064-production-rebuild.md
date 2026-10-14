@@ -2305,7 +2305,7 @@ Commit: `Add Android builds and mobile e2e flows`
 
 ### M6 Device data protection (C102)
 
-**Split (orchestrator, 2026-10-14):** **M6a** covers everything except the App Group container (iOS keychain class, attachment-cache backup exclusion, Android `allowBackup=false` and `dataExtractionRules` through a config plugin, the passcode warning, the log-scrub test, and the Go file-protection test for the connector DB) and may land now. **M6b** applies the protection class to the App Group container and needs M4b's extension. M6 is `done` when both are and the physical-device check passes.
+**Split (orchestrator, 2026-10-14):** **M6a** covers everything except the App Group container (iOS keychain class, attachment-cache backup exclusion, Android `allowBackup=false` and `dataExtractionRules` through a config plugin, the passcode warning, the log-scrub test, and the Go file-protection test for the connector DB) and may land now. **M6b** applies the protection class to the App Group container and needs M4b's extension. M6a found that expo-sqlite keeps the app database (`telephone.computer.db`: drafts, local filters) in iOS `Documents/SQLite`, which device and iCloud backups include; excluding that directory from backup is added to M6a as a follow-up (orchestrator, 2026-10-14). M6 is `done` when both are and the physical-device check passes.
 
 Already in place:
 
