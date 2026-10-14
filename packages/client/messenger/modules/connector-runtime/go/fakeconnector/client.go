@@ -104,7 +104,17 @@ func (source *client) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*br
 	if !ok {
 		return nil, nil
 	}
-	return &bridgev2.UserInfo{Name: ptr.Ptr(who.name)}, nil
+	return who.userInfo(), nil
+}
+
+// userInfo is what WhatsApp tells the bridge about a person: the name the
+// connector's template gives (possibly none), and their number when known.
+func (who person) userInfo() *bridgev2.UserInfo {
+	info := &bridgev2.UserInfo{Name: ptr.Ptr(who.name)}
+	if who.phone != "" {
+		info.Identifiers = []string{"tel:" + who.phone}
+	}
+	return info
 }
 
 func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
@@ -127,7 +137,7 @@ func (source *client) chatInfo(item chat) *bridgev2.ChatInfo {
 		members.Set(bridgev2.ChatMember{
 			EventSender: bridgev2.EventSender{Sender: who.id},
 			Membership:  event.MembershipJoin,
-			UserInfo:    &bridgev2.UserInfo{Name: ptr.Ptr(who.name)},
+			UserInfo:    who.userInfo(),
 		})
 	}
 	info := &bridgev2.ChatInfo{
@@ -136,8 +146,9 @@ func (source *client) chatInfo(item chat) *bridgev2.ChatInfo {
 	}
 	if item.direct {
 		info.Members.OtherUserID = item.people[0].id
+	} else {
+		info.Name = ptr.Ptr(item.name)
 	}
-	info.Name = ptr.Ptr(item.name)
 	return info
 }
 

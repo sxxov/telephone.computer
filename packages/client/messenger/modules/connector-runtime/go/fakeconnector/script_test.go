@@ -21,9 +21,13 @@ func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testin
 			t.Fatalf("chat %s repeats", item.id)
 		}
 		seen[string(item.id)] = true
+		// As on WhatsApp, only a group carries a name of its own.
+		if item.direct == (item.name != "") {
+			t.Fatalf("chat %s: direct %v with name %q", item.id, item.direct, item.name)
+		}
 		last := item.lines[len(item.lines)-1].at(pairedAt)
 		if chatIndex > 0 && !last.Before(previousLast) {
-			t.Fatalf("chat %s is not older than the one before it", item.name)
+			t.Fatalf("chat %s is not older than the one before it", item.id)
 		}
 		previousLast = last
 		for index, entry := range item.lines {
@@ -33,14 +37,14 @@ func TestFakeConnectorScriptIdsAreUniqueAndRepliesQuoteEarlierMessages(t *testin
 			}
 			seen[id] = true
 			if entry.replyTo < 0 || entry.replyTo > index {
-				t.Fatalf("%s message %d quotes %d", item.name, index+1, entry.replyTo)
+				t.Fatalf("%s message %d quotes %d", item.id, index+1, entry.replyTo)
 			}
 			if index > 0 && entry.minutesBefore >= item.lines[index-1].minutesBefore {
-				t.Fatalf("%s message %d is not newer than the one before it", item.name, index+1)
+				t.Fatalf("%s message %d is not newer than the one before it", item.id, index+1)
 			}
 			if entry.from.id != me {
-				if who, ok := scriptPerson(entry.from.id); !ok || who.name == "" {
-					t.Fatalf("%s message %d has an unknown sender", item.name, index+1)
+				if who, ok := scriptPerson(entry.from.id); !ok || (who.name == "" && who.phone == "") {
+					t.Fatalf("%s message %d has an unknown sender", item.id, index+1)
 				}
 			}
 		}

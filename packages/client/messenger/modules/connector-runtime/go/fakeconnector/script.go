@@ -6,15 +6,19 @@ import (
 	"fmt"
 	"time"
 
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 )
 
-// The chats every pairing gets, in WhatsApp's id shapes: direct chats are
-// LID conversations, groups are @g.us, people are lid- user ids. Message
-// times count back from the pairing time, so the chat list order is fixed:
-// Project Falcon, Aisha Rahman, Mum, Badminton Club. The questions end in
-// "?" or "？" so a test model can flag them replyable.
+// The chats every pairing gets, in WhatsApp's id shapes: groups are @g.us
+// and named by the source; direct chats are LID or phone-number
+// conversations with no name of their own, so the app titles them by the
+// other person, as on real WhatsApp. People are lid- user ids, except one
+// known only by their number. Message times count back from the pairing
+// time, so the chat list order is fixed: Project Falcon, Aisha Rahman, Mum,
+// Badminton Club, +15550100006. The questions end in "?" or "？" so a test
+// model can flag them replyable.
 
 // me marks a message the paired user sent.
 const me = ""
@@ -22,6 +26,8 @@ const me = ""
 type person struct {
 	id   networkid.UserID
 	name string
+	// phone is the number WhatsApp gives as a tel: identifier, when known.
+	phone string
 }
 
 type line struct {
@@ -34,7 +40,8 @@ type line struct {
 }
 
 type chat struct {
-	id     networkid.PortalID
+	id networkid.PortalID
+	// name is a group's name; a direct chat has none, as on WhatsApp.
 	name   string
 	direct bool
 	people []person
@@ -42,12 +49,14 @@ type chat struct {
 }
 
 var (
-	aisha  = person{"lid-201000000001", "Aisha Rahman"}
-	ben    = person{"lid-201000000002", "Ben Tan"}
-	meiLin = person{"lid-201000000003", "Mei Ling"}
-	mum    = person{"lid-201000000004", "Mum"}
-	daniel = person{"lid-201000000005", "Daniel Wong"}
-	self   = person{me, ""}
+	aisha  = person{"lid-201000000001", "Aisha Rahman", ""}
+	ben    = person{"lid-201000000002", "Ben Tan", ""}
+	meiLin = person{"lid-201000000003", "Mei Ling", ""}
+	mum    = person{"lid-201000000004", "Mum", ""}
+	daniel = person{"lid-201000000005", "Daniel Wong", ""}
+	// courier has no name: WhatsApp knows only their number.
+	courier = person{"15550100006", "", "+15550100006"}
+	self    = person{me, "", ""}
 )
 
 var script = []chat{
@@ -64,7 +73,7 @@ var script = []chat{
 		},
 	},
 	{
-		id: "201000000001@lid", name: "Aisha Rahman", direct: true, people: []person{aisha},
+		id: "201000000001@lid", direct: true, people: []person{aisha},
 		lines: []line{
 			{aisha, 300, "Are you back from Penang yet?", 0},
 			{self, 290, "Got back last night, the durian was worth it", 0},
@@ -74,7 +83,7 @@ var script = []chat{
 		},
 	},
 	{
-		id: "201000000004@lid", name: "Mum", direct: true, people: []person{mum},
+		id: "201000000004@lid", direct: true, people: []person{mum},
 		lines: []line{
 			{mum, 1500, "Dinner at home on Sunday?", 0},
 			{self, 1490, "Yes, I will bring dessert", 0},
@@ -87,6 +96,13 @@ var script = []chat{
 			{daniel, 3000, "Court 3 is booked for Saturday 8am", 0},
 			{ben, 2990, "I'm in", 0},
 			{self, 2980, "Count me in too", 0},
+		},
+	},
+	{
+		id: "15550100006@s.whatsapp.net", direct: true, people: []person{courier},
+		lines: []line{
+			{courier, 4400, "Your parcel is at the front desk", 0},
+			{self, 4390, "Thanks, I will collect it this evening", 0},
 		},
 	},
 }
@@ -123,7 +139,7 @@ func senderJID(from person, account networkid.UserLoginID) string {
 	if from.id == me {
 		return string(account) + "@s.whatsapp.net"
 	}
-	return string(from.id)[len("lid-"):] + "@lid"
+	return waid.ParseUserID(from.id).String()
 }
 
 // messageID is the WhatsApp-shaped id of a chat's index-th (1-based) message:

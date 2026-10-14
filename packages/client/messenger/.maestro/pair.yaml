@@ -4,7 +4,7 @@ tags:
   - e2e
 ---
 # A fresh install links WhatsApp with a phone code. The fake source shows TEST-1234 and accepts it by
-# itself after 10 s, then serves its four chats.
+# itself after 10 s, then serves its five chats.
 # clearState keeps iOS keychain items, so a session from an earlier run can remain. The API refuses it
 # (401), the app clears it and opens sign-in; the flow then starts again from the chat list. The flows
 # never use clearKeychain: it resets the whole simulator's keychain, other apps' items included.
@@ -42,7 +42,8 @@ tags:
 - extendedWaitUntil:
     visible: "Project Falcon, WhatsApp.*"
     timeout: 30000
-# Newest chat first.
+# Newest chat first. Direct chats have no name of their own, as on WhatsApp: they show the other
+# person's name, or their number when WhatsApp gives no name.
 - assertVisible:
     text: "Aisha Rahman, WhatsApp.*"
     below:
@@ -55,3 +56,11 @@ tags:
     text: "Badminton Club, WhatsApp.*"
     below:
       text: "Mum, WhatsApp.*"
+- scrollUntilVisible:
+    element:
+      text: "\\+15550100006, WhatsApp.*"
+    direction: DOWN
+- assertVisible:
+    text: "\\+15550100006, WhatsApp.*"
+    below:
+      text: "Badminton Club, WhatsApp.*"

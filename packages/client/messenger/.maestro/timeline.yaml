@@ -3,7 +3,8 @@ name: timeline
 tags:
   - e2e
 ---
-# A group timeline in order, with its senders' names, a quoted reply and Chinese and Malay messages.
+# A group timeline in order, with its senders' names, a quoted reply and Chinese and Malay messages;
+# then a direct chat with someone WhatsApp knows only by number.
 - runFlow: common/home.yaml
 - tapOn: "Project Falcon, WhatsApp.*"
 - extendedWaitUntil:
@@ -35,3 +36,20 @@ tags:
     above:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?"
 - assertNotVisible: "lid-.*"
+# A direct chat is titled by the other person; with no name, by their number, which also labels their
+# messages. Never by the conversation id.
+- runFlow: common/back.yaml
+- scrollUntilVisible:
+    element:
+      text: "\\+15550100006, WhatsApp.*"
+    direction: DOWN
+- tapOn: "\\+15550100006, WhatsApp.*"
+- extendedWaitUntil:
+    visible: "Your parcel is at the front desk"
+    timeout: 30000
+- assertVisible:
+    text: "\\+15550100006"
+    above:
+      text: "Your parcel is at the front desk"
+- assertNotVisible: ".*@s\\.whatsapp\\.net.*"
+- assertNotVisible: "1555…0006"
