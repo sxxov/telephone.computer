@@ -197,35 +197,40 @@ test("a fail without paid calls fails the job alone, and one after the lease was
   }
 });
 
+/** A history run over both windows, its one job, and the run's cost as history status reports it. */
+async function historyJob(fixture: CommitFixture) {
+  await fixture.historyRun("run-1", [first, second]);
+  const enqueued = await fixture.jobs.enqueue(
+    {
+      kind: "history",
+      idempotencyKey: "history-1",
+      priority: 1,
+      payload: {
+        tenantId: TENANT,
+        chatKey: CHAT,
+        historyRunId: "run-1",
+        fromWindow: 0,
+        throughWindow: 1,
+        uploadLockGeneration: 1,
+      },
+    },
+    new AbortController().signal,
+  );
+  if (enqueued.kind !== "enqueued") throw new Error("History not enqueued");
+  const status = createHistoryStatusQueries(fixture.control, TEST_ORDER);
+  const cost = async () => {
+    const [run] = (
+      await status.status({ tenantId: TENANT, chatKey: CHAT, limit: 1 })
+    ).runs;
+    return { micros: run!.costMicros, known: run!.costKnown };
+  };
+  return { enqueued, cost };
+}
+
 test("a history job's failed attempt counts once in its run's cost, beside its commits and the retry's", async () => {
   const fixture = await makeCommitFixture();
   try {
-    await fixture.historyRun("run-1", [first, second]);
-    const enqueued = await fixture.jobs.enqueue(
-      {
-        kind: "history",
-        idempotencyKey: "history-1",
-        priority: 1,
-        payload: {
-          tenantId: TENANT,
-          chatKey: CHAT,
-          historyRunId: "run-1",
-          fromWindow: 0,
-          throughWindow: 1,
-          uploadLockGeneration: 1,
-        },
-      },
-      new AbortController().signal,
-    );
-    if (enqueued.kind !== "enqueued") throw new Error("History not enqueued");
-    const status = createHistoryStatusQueries(fixture.control, TEST_ORDER);
-    const cost = async () => {
-      const [run] = (
-        await status.status({ tenantId: TENANT, chatKey: CHAT, limit: 1 })
-      ).runs;
-      return { micros: run!.costMicros, known: run!.costKnown };
-    };
-
+    const { enqueued, cost } = await historyJob(fixture);
     const lease = await fixture.claim(enqueued.jobId);
     const one = fakeExtraction(first, windowSources(first), "one");
     const committed = one.usage[0]!;
@@ -275,6 +280,35 @@ test("a history job's failed attempt counts once in its run's cost, beside its c
       micros: running.costMicros + two.usage[0]!.costMicros,
       known: true,
     });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a history run's cost keeps the reserved cost of a call whose usage is unknown, and says the cost is not known", async () => {
+  const fixture = await makeCommitFixture();
+  try {
+    const { enqueued, cost } = await historyJob(fixture);
+    const lease = await fixture.claim(enqueued.jobId);
+    expect(await cost()).toEqual({ micros: 0, known: true });
+    // Two embedding calls returned their usage; a third timed out after it was sent.
+    const extraction = usage("extract_window", 7);
+    const embedding = usage("embed", 2, {
+      usageKnown: false,
+      reservedCostMicros: 40,
+    });
+    expect(
+      await fail(fixture, lease, {
+        retryable: true,
+        errorCode: "llm_unavailable",
+        usage: [extraction, embedding],
+      }),
+    ).toEqual(ok);
+    expect(await ledger(fixture)).toEqual([
+      row(lease.jobId, 1, embedding),
+      row(lease.jobId, 1, extraction),
+    ]);
+    expect(await cost()).toEqual({ micros: 7 + 2 + 40, known: false });
   } finally {
     await fixture.cleanup();
   }

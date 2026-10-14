@@ -22,7 +22,10 @@ import {
   type SchemaWait,
   type TenantPool,
 } from "../commit/tenant";
-import type { ControlHandler } from "../schedulers/control-jobs";
+import {
+  RetryableFailure,
+  type ControlHandler,
+} from "../schedulers/control-jobs";
 
 type EmbedBackfillDeps = {
   pool: TenantPool;
@@ -80,7 +83,11 @@ function usageEffects(
   );
 }
 
-/** Embeds the page's memories that lack a current vector, in one gateway call; none when all have one. */
+/**
+ * Embeds the page's memories that lack a current vector, in one gateway call;
+ * none when all have one. A failed call's usage is recorded too: a funded
+ * request may have been billed (ai-provider.md keeps its reserved cost).
+ */
 async function embedPage(
   deps: r<EmbedBackfillDeps>,
   control: ControlDb,
@@ -90,7 +97,7 @@ async function embedPage(
   signal: AbortSignal,
 ): Promise<
   | { kind: "embedded"; statements: TenantStatement[]; effects: JobEffects }
-  | { kind: "failed"; errorCode: string }
+  | { kind: "failed"; errorCode: string; effects: JobEffects }
 > {
   const missing = page.filter((memory) => memory.needsVector === 1);
   if (missing.length === 0)
@@ -105,10 +112,11 @@ async function embedPage(
       signal,
     },
   );
+  const effects = usageEffects(deps, control, job, tenantId, embedded.usage);
   if (embedded.kind !== "ok") {
-    // Thrown, so the runner retries the job with backoff.
-    if (embedded.retryable) throw new AppError("embed_failed", {});
-    return { kind: "failed", errorCode: `embed_${embedded.kind}` };
+    // Thrown, so the runner retries the job with backoff; either way the fail records the call's usage.
+    if (embedded.retryable) throw new RetryableFailure("embed_failed", effects);
+    return { kind: "failed", errorCode: `embed_${embedded.kind}`, effects };
   }
   return {
     kind: "embedded",
@@ -120,7 +128,7 @@ async function embedPage(
         embedding: vectorBytes(embedded.value[index]!),
       })),
     ),
-    effects: usageEffects(deps, control, job, tenantId, embedded.usage),
+    effects,
   };
 }
 
@@ -138,7 +146,7 @@ async function indexPage(
   signal: AbortSignal,
 ): Promise<
   | { kind: "written"; effects: JobEffects }
-  | { kind: "failed"; errorCode: string }
+  | { kind: "failed"; errorCode: string; effects: JobEffects }
 > {
   const vectors = await embedPage(deps, control, job, tenantId, page, signal);
   if (vectors.kind === "failed") return vectors;
@@ -154,11 +162,18 @@ async function indexPage(
     ),
     ...vectors.statements,
   ];
-  const written = await deps.pool.write(tenantId, signal, (_db, client) =>
-    runTenantBatch(client, statements),
-  );
+  // The embedding is paid for: a failed write still records its usage, and the runner retries the job.
+  const written = await deps.pool
+    .write(tenantId, signal, (_db, client) =>
+      runTenantBatch(client, statements),
+    )
+    .catch((error: unknown) => {
+      throw new RetryableFailure("tenant_write_failed", vectors.effects, {
+        cause: error,
+      });
+    });
   if (written.kind !== "ready")
-    throw new AppError("tenant_schema_unsupported", {});
+    throw new RetryableFailure("tenant_schema_unsupported", vectors.effects);
   return { kind: "written", effects: vectors.effects };
 }
 

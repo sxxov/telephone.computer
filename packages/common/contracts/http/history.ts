@@ -117,7 +117,7 @@ const HistoryRunStatus = type({
   windowsTotal: Count,
   windowsCommitted: Count,
   coverage: Coverage,
-  /** Cost so far from the usage ledger; `costKnown` is false while any call's usage is unknown. */
+  /** Cost so far from the usage ledger, with the reserved cost of calls whose usage is unknown; `costKnown` is false while any is. */
   costMicros: Count,
   costKnown: "boolean",
   /** The run's next job; `queuePosition` is null once it has a machine, 1 is next. */

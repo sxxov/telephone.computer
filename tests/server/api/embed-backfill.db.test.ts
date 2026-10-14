@@ -1,12 +1,14 @@
 import { createEmbedBackfillHandler } from "@server/api/jobs/embed-backfill";
-import type { ControlHandler } from "@server/api/schedulers/control-jobs";
+import {
+  RetryableFailure,
+  type ControlHandler,
+} from "@server/api/schedulers/control-jobs";
 import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import type { Job } from "@server/common/control-db/queries/jobs";
 import { createLlmGateway, type Embedder } from "@server/common/llm/gateway";
 import { EMBED_TASK } from "@server/common/llm/tasks";
 import { vectorBytes } from "@server/common/memory/vectors";
-import { AppError } from "@server/common/platform/errors";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { indexMemoryVectors } from "@server/common/tenant-db/queries/memory-index";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
@@ -286,11 +288,41 @@ test("a job for a retired model ends without embedding, and provider failures ar
         ),
       );
     // A refused request (400) is final for the job; a throttled one (429) is retried with backoff.
-    expect(await failing(400)(jobOf(), signal)).toEqual({
+    // Either way the call's usage goes with the failure: the provider ran neither, so it is zero.
+    const refused = await failing(400)(jobOf(), signal);
+    expect(refused).toMatchObject({
       kind: "failed",
       errorCode: "embed_provider_error",
     });
-    await expect(failing(429)(jobOf(), signal)).rejects.toThrow(AppError);
+    const throttled = await failing(429)(jobOf({}, MODEL, 2), signal).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(throttled).toBeInstanceOf(RetryableFailure);
+    if (refused.kind !== "failed" || !(throttled instanceof RetryableFailure))
+      throw new Error("Both calls must fail");
+    await control.batch([...(refused.effects ?? []), ...throttled.effects]);
+    expect(
+      await control.db
+        .selectFrom("usage_ledger")
+        .select([
+          "attempt",
+          "task",
+          "input_tokens",
+          "cost_micros",
+          "usage_known",
+        ])
+        .orderBy("attempt")
+        .execute(),
+    ).toEqual(
+      [1, 2].map((attempt) => ({
+        attempt,
+        task: "embed",
+        input_tokens: 0,
+        cost_micros: 0,
+        usage_known: 1,
+      })),
+    );
     expect(
       (await vectorRows(tenant)).filter((row) => row.model === MODEL),
     ).toHaveLength(10);

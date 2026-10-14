@@ -11,7 +11,8 @@ import type { createLogger } from "@server/common/platform/logger";
 
 type HandlerResult =
   | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
-  | { kind: "failed"; errorCode: string }
+  /** The job ends; `effects` (the usage of model calls already paid for) are written with the fail. */
+  | { kind: "failed"; errorCode: string; effects?: JobEffects }
   /** One bounded unit is done: record `progress` (and `effects`) and requeue the job behind other work. */
   | { kind: "yield"; progress: unknown; effects?: JobEffects }
   /** The job cannot run yet (its tenant's migration is queued): requeue it after `retryAfterMs`, its attempt returned. */
@@ -20,6 +21,24 @@ export type ControlHandler = (
   job: r<Job>,
   signal: AbortSignal,
 ) => Promise<HandlerResult>;
+
+/**
+ * A thrown handler failure, retried with backoff like any other, after work
+ * that must still be recorded: its `effects` (the usage of model calls already
+ * paid for) are written in the lease-guarded fail batch.
+ */
+export class RetryableFailure extends AppError {
+  readonly effects: r<JobEffects>;
+
+  constructor(
+    code: string,
+    effects: r<JobEffects>,
+    options: r<ErrorOptions> = {},
+  ) {
+    super(code, options);
+    this.effects = effects;
+  }
+}
 
 type RunnerOptions = {
   readonly jobs: ReturnType<typeof createJobLifecycle>;
@@ -167,7 +186,12 @@ class ControlJobRunner {
     const signal = this.#settlementSignal;
     if (result.kind === "failed") {
       await this.#options.jobs.fail(
-        { ...lease, retryable: false, errorCode: result.errorCode },
+        {
+          ...lease,
+          retryable: false,
+          errorCode: result.errorCode,
+          ...(result.effects === undefined ? {} : { effects: result.effects }),
+        },
         signal,
       );
     } else if (result.kind === "requeue") {
@@ -220,6 +244,9 @@ class ControlJobRunner {
           ...this.#lease(entry.job),
           retryable: true,
           errorCode: "handler_failed",
+          ...(error instanceof RetryableFailure
+            ? { effects: error.effects }
+            : {}),
         },
         this.#settlementSignal,
       );

@@ -48,6 +48,7 @@ function statusStatement(input: r<StatusInput>, order: r<AssignmentOrder>) {
       AND w.window_index BETWEEN json_extract(job.payload, '$.fromWindow')
         AND json_extract(job.payload, '$.throughWindow')
     WHERE ${runJobs("job", "run.id")} AND job.state = 'failed_final')`;
+  // A call whose usage is unknown may have been billed: its reserved cost counts (ai-provider.md).
   const spent = (column: RawColumn) => sql<number>`(SELECT ${column}
     FROM jobs AS job JOIN usage_ledger AS spent ON spent.job_id = job.id
     WHERE ${runJobs("job", "run.id")})`;
@@ -58,7 +59,8 @@ function statusStatement(input: r<StatusInput>, order: r<AssignmentOrder>) {
       run.windows_total, run.windows_committed, run.discovered_messages,
       run.fetched_messages, run.processed_messages, run.unavailable_messages,
       ${failed} AS failed,
-      ${spent(sql`coalesce(SUM(spent.cost_micros), 0)`)} AS cost_micros,
+      ${spent(sql`coalesce(SUM(spent.cost_micros + CASE WHEN spent.usage_known = 0
+        THEN spent.reserved_cost_micros ELSE 0 END), 0)`)} AS cost_micros,
       ${spent(sql`coalesce(MIN(spent.usage_known), 1)`)} AS cost_known,
       next_job.id AS next_job_id,
       CASE WHEN next_job.state = 'queued' AND NOT EXISTS (
