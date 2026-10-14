@@ -20,19 +20,20 @@ import {
 } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createJobLifecycle } from "@server/common/jobs/lifecycle";
+import type { Clock } from "@server/common/platform/clock";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import {
   createFileTenantDbProvider,
   type TenantDbProvider,
 } from "@server/common/tenant-db/provider";
-import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AUTH_TEST_ENV } from "./auth-harness-env";
 import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
+import { killWorkers } from "./commit-scenario";
 import { createManualClock } from "./clock";
 import { makeControlDb } from "./control-db-fixture";
 import { seedDevicesContext } from "./devices-fixture";
@@ -48,6 +49,12 @@ import { seedStreamChat, streamAnswer } from "./window-streams";
 import { SYNTHETIC_CHAT } from "./worker-device";
 import { fakeEmbedder } from "./embedder-fake";
 import { startFakeLlm } from "./llm-server";
+import {
+  privateFront,
+  startPreviousRelease,
+  type PreviousReleaseOptions,
+  type PrivateFront,
+} from "./previous-release";
 
 type MachinesAndRouter = Readonly<{ machines: FlyMachines; router: JobRouter }>;
 type WorkerApiOptions = {
@@ -62,6 +69,10 @@ type WorkerApiOptions = {
   tenantProvider?: (files: r<TenantDbProvider>) => r<TenantDbProvider>;
   /** The tenant schemas the API reads and writes; by default it reads and writes from version 1. */
   schemaRange?: { oldestSchema: number; readerVersion: number };
+  /** How long a write waits for its tenant's migration (a commit's Retry-After); the API's default when unset. */
+  tenantMigrationWaitMs?: number;
+  /** A replica of the previous release that the worker calls it serves reach (P3-12). */
+  previousRelease?: PreviousReleaseOptions;
 };
 /** The Fly worker app the fake pool's router replays to. */
 export const REPLAY_APP = "telephone-computer-workers";
@@ -101,6 +112,7 @@ const tls = (name: string) =>
 function listeners(
   logger: r<ReturnType<typeof createLogger>>,
   privateOrigin: (origin: string) => void,
+  front: r<PrivateFront>,
 ) {
   let application: Parameters<typeof startServers>[0] | undefined;
   const publicServer = Bun.serve<StreamSocketEvents>({
@@ -121,7 +133,8 @@ function listeners(
     const privateServer = Bun.serve({
       port: settings.PRIVATE_PORT,
       hostname: "127.0.0.1",
-      fetch: (request) => app.private.fetch(request),
+      fetch: (request) =>
+        front.fetch(request, (inner) => app.private.fetch(inner)),
     });
     privateOrigin(`http://127.0.0.1:${privateServer.port}`);
     logger.info("api.listening", { kind: "private", port: privateServer.port });
@@ -169,34 +182,6 @@ function machinePool(
   };
 }
 
-/** Kills every worker process a local machine booted, so none outlives its test. */
-function killWorkers(machinesRoot: string): void {
-  const path = join(machinesRoot, "registry", "registry.sqlite");
-  if (!existsSync(path)) return;
-  const registry = new Database(path, { readonly: true });
-  try {
-    const rows = registry
-      .query(
-        "SELECT pid FROM machine_events WHERE kind = 'booted' AND pid IS NOT NULL",
-      )
-      .all() as { pid: number }[];
-    for (const { pid } of rows) {
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch (error) {
-        if (!(
-          error instanceof Error &&
-          "code" in error &&
-          error.code === "ESRCH"
-        ))
-          throw error;
-      }
-    }
-  } finally {
-    registry.close();
-  }
-}
-
 /** Re-checks a condition on every API log line (each tick logs), never on a timer. */
 function waiter(changed: EventTarget) {
   return async (check: () => Promise<boolean>, timeoutMs = 20_000) => {
@@ -241,6 +226,7 @@ async function launch(
   root: string,
   options: r<WorkerApiOptions>,
   llm: r<{ baseUrl: string; apiKey: string }>,
+  front: r<PrivateFront>,
 ) {
   const clock = createManualClock(START_MS);
   const lines: string[] = [];
@@ -254,9 +240,13 @@ async function launch(
     },
   });
   let privateUrl = "";
-  const { publicServer, listen } = listeners(logger, (origin) => {
-    privateUrl = origin;
-  });
+  const { publicServer, listen } = listeners(
+    logger,
+    (origin) => {
+      privateUrl = origin;
+    },
+    front,
+  );
   const env = Env.assert({
     ...AUTH_TEST_ENV,
     PORT: "0",
@@ -270,6 +260,12 @@ async function launch(
   mkdirSync(join(root, "tenants"), { recursive: true });
   const files = await createFileTenantDbProvider(join(root, "tenants"));
   const provider = options.tenantProvider?.(files) ?? files;
+  const pool = machinePool(
+    options.machines(join(root, "machines")),
+    options,
+    () => privateUrl,
+    llm,
+  );
   const runtime = await startApi(
     env,
     logger,
@@ -289,14 +285,12 @@ async function launch(
     fakeEmbedder(),
     30_000,
     undefined,
-    machinePool(
-      options.machines(join(root, "machines")),
-      options,
-      () => privateUrl,
-      llm,
-    ),
+    pool,
+    options.tenantMigrationWaitMs,
   );
   return {
+    /** What a previous release's replica shares with this API. */
+    shared: { env, logger, pool, provider },
     clock,
     lines,
     changed,
@@ -319,6 +313,28 @@ async function seed(control: ControlDb) {
   return context;
 }
 
+/** The test's own job lifecycle on the control DB, under the API's clock. */
+function harnessJobs(control: ControlDb, leaseMs: number, clock: r<Clock>) {
+  return createJobLifecycle(
+    control,
+    makeJobRegistry(1, leaseMs),
+    {
+      limits: {
+        maxQueuedJobs: 1000,
+        reapBatchSize: 100,
+        retryBaseMs: 1,
+        retryMaxMs: 1,
+        claimOffsetMax: 0,
+        enqueueBatchSize: 100,
+        migrationConcurrency: 2,
+      },
+      random: createSeededJobRandom(3),
+    },
+    clock,
+    createLogger({ service: "test", strict: true, sink: () => undefined }),
+  );
+}
+
 /**
  * One in-process API with a machine pool, a manual clock (leases expire only
  * when a test advances it), seeded users, and HTTPS sessions for devices.
@@ -336,27 +352,16 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       join(root, "tenants"),
       context.users.map((user) => user.userId),
     );
-    const api = await launch(fixture, root, options, llm);
+    const front = privateFront();
+    const api = await launch(fixture, root, options, llm, front);
     const ca = await tls("ca-cert.pem").text();
     const http = createAuthHttpClient(ca);
-    const jobs = createJobLifecycle(
-      fixture.control,
-      makeJobRegistry(1, options.workerLeaseMs),
-      {
-        limits: {
-          maxQueuedJobs: 1000,
-          reapBatchSize: 100,
-          retryBaseMs: 1,
-          retryMaxMs: 1,
-          claimOffsetMax: 0,
-          enqueueBatchSize: 100,
-          migrationConcurrency: 2,
-        },
-        random: createSeededJobRandom(3),
-      },
-      api.clock,
-      createLogger({ service: "test", strict: true, sink: () => undefined }),
-    );
+    const jobs = harnessJobs(fixture.control, options.workerLeaseMs, api.clock);
+    const previous = startPreviousRelease(front, fixture.control, options, {
+      ...api.shared,
+      clock: api.clock,
+      jobs,
+    });
     return {
       ...api,
       ...context,
@@ -368,6 +373,8 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       tenantsRoot: join(root, "tenants"),
       jobs,
       ca,
+      /** Worker calls through the private listener, in order, with the release that answered. */
+      privateCalls: front.calls,
       until: waiter(api.changed),
       /** A stream request with only these headers: no session cookie. */
       stream: (
@@ -391,6 +398,7 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
           killWorkers(join(root, "machines"));
           http.close();
           await api.runtime.shutdown();
+          await previous?.close();
         } finally {
           await llm.stop();
           rmSync(root, { recursive: true, force: true });

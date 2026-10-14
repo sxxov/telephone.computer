@@ -102,7 +102,9 @@ function commitBody(
  * `source_changed`: a message of the window was deleted or edited since it
  * was read; a history job retries from its checkpoint, any other job ends
  * and the device enqueues the window as it is now. `source_rejected`: the
- * edit is refused for good.
+ * edit is refused for good. `schema_migrating`: the tenant's migration did
+ * not land within the commit's wait (P3-12); the job fails retryable, and
+ * its retry is put back unspent at claim until the tenant has migrated.
  */
 export function commitStep(api: r<ApiClient>): PipelineStep {
   return {
@@ -126,6 +128,8 @@ export function commitStep(api: r<ApiClient>): PipelineStep {
         };
       if (answer.kind === "source_rejected")
         return { kind: "failed", code: answer.code, retryable: false };
+      if (answer.kind === "schema_migrating")
+        return { kind: "failed", code: "worker_error", retryable: true };
       state.committed = true;
       state.usage = usage;
       return { kind: "ok" };

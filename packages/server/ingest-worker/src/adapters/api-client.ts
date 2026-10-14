@@ -23,11 +23,18 @@ import {
 } from "@common/contracts/http/internal/source-status";
 import type { RejectedMemories } from "@common/contracts/memory";
 import { parseResponse } from "@common/contracts/parse-response";
+import { systemClock, type Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import { withFetchDeadline } from "@server/common/platform/fetch-deadline";
 import type { createLogger } from "@server/common/platform/logger";
 import { retry } from "@server/common/platform/retry";
 import { ArkErrors, type Type } from "arktype";
+import {
+  migrationWait,
+  waitOutMigration,
+  type MigrationWait,
+  type MigrationWaitPolicy,
+} from "./migration-wait";
 
 type Options = {
   baseUrl: string;
@@ -38,8 +45,16 @@ type Options = {
     retryAttempts: number;
     retryBaseMs: number;
     retryMaxMs: number;
+    /** How long a commit waits out its tenant's migration in all (P3-12). */
+    migrationWaitMs: number;
+    /** The wait between such commits when the API sends no Retry-After. */
+    migrationRetryMs: number;
   };
   logger: ReturnType<typeof createLogger>;
+  /** Times a commit's migration wait; the system clock when omitted. */
+  clock?: Clock;
+  /** Waits between a migrating tenant's commits; a timer when omitted. */
+  sleep?: MigrationWaitPolicy["sleep"];
 };
 type Summary = {
   processedCount?: number;
@@ -48,6 +63,11 @@ type Summary = {
   textTruncated?: number;
   rejected?: RejectedMemories;
 };
+type Send = (
+  path: string,
+  body: unknown,
+  signal: AbortSignal,
+) => Promise<Response>;
 
 /** Answers that carry a result body; anything else is a failure of the call. */
 const ANSWERED = new Set([200, 403, 409]);
@@ -58,14 +78,14 @@ function retryable(error: unknown): boolean {
   return !(error instanceof DOMException);
 }
 
-async function post(
+function post(
   request: (input: Request) => Promise<Response>,
   url: URL,
   capability: string,
   body: unknown,
   signal: AbortSignal,
-): Promise<unknown> {
-  const response = await request(
+): Promise<Response> {
+  return request(
     new Request(url, {
       method: "POST",
       headers: {
@@ -77,6 +97,10 @@ async function post(
       signal,
     }),
   );
+}
+
+/** A call's result body; any other answer is a failure of the call. */
+async function answered(response: Response): Promise<unknown> {
   if (response.status >= 500 || response.status === 429)
     throw new AppError("api_unavailable", {});
   if (response.status === 401) throw new AppError("api_unauthorized", {});
@@ -84,29 +108,32 @@ async function post(
   return response.json();
 }
 
-/** One job call: retried while the API is unreachable, its answer read with the route's schema. */
-function caller(
-  options: r<Options>,
-  send: (path: string, body: unknown, signal: AbortSignal) => Promise<unknown>,
-) {
-  return async function call<S extends Type<{ kind: string }>>(
+function parsed<S extends Type<{ kind: string }>>(
+  schema: S,
+  data: unknown,
+): S["infer"] {
+  const result = parseResponse(schema, data);
+  if (result instanceof ArkErrors || result.kind === "unsupported")
+    throw new AppError("api_invalid_response", {});
+  return result;
+}
+
+/** Job calls: each retried while the API is unreachable, its answer read with the route's schema. */
+function caller(options: r<Options>, send: Send) {
+  async function attempt<T>(
     path: string,
     body: unknown,
-    schema: S,
     signal: AbortSignal,
-  ): Promise<S["infer"]> {
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
     try {
-      const data = await retry(() => send(path, body, signal), {
+      return await retry(async () => read(await send(path, body, signal)), {
         attempts: options.policy.retryAttempts,
         baseMs: options.policy.retryBaseMs,
         maxMs: options.policy.retryMaxMs,
         isRetryable: retryable,
         signal,
       });
-      const parsed = parseResponse(schema, data);
-      if (parsed instanceof ArkErrors || parsed.kind === "unsupported")
-        throw new AppError("api_invalid_response", {});
-      return parsed;
     } catch (error) {
       options.logger.error("worker.api_failed", {
         jobId: options.jobId,
@@ -115,15 +142,37 @@ function caller(
       });
       throw error;
     }
+  }
+  return {
+    call: <S extends Type<{ kind: string }>>(
+      path: string,
+      body: unknown,
+      schema: S,
+      signal: AbortSignal,
+    ): Promise<S["infer"]> =>
+      attempt(path, body, signal, async (response) =>
+        parsed(schema, await answered(response)),
+      ),
+    /** One commit; a tenant mid-migration is an answer to wait out, any other 503 an outage to retry. */
+    commit: (body: r<CommitJob>, signal: AbortSignal) =>
+      attempt(
+        "commit",
+        body,
+        signal,
+        async (response): Promise<CommitJobResult | MigrationWait> =>
+          (await migrationWait(response)) ??
+          parsed(CommitJobResult, await answered(response)),
+      ),
   };
 }
+type Call = ReturnType<typeof caller>["call"];
 
 /**
  * Which of the window's source message revisions the owner's tenant already
  * holds (M3b), each answered in order. Ids only, never text; a read, so a
  * retry is safe.
  */
-function sourceStatusCall(call: ReturnType<typeof caller>) {
+function sourceStatusCall(call: Call) {
   return (
     leaseGeneration: number,
     messages: r<JobSourceStatusRequest["messages"]>,
@@ -155,13 +204,25 @@ function jobCaller(options: r<Options>) {
   );
 }
 
+/** How a commit waits for its tenant's migration: the policy's bound, the clock and timer given or the system's. */
+function migrationPolicy(options: r<Options>): MigrationWaitPolicy {
+  return {
+    waitMs: options.policy.migrationWaitMs,
+    retryMs: options.policy.migrationRetryMs,
+    clock: options.clock ?? systemClock,
+    ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+  };
+}
+
 /**
  * The worker's only network client: job calls on the API's private listener,
  * authenticated by the job capability. Calls carry ids, counts, codes and
  * vectors only, never message content.
  */
 export function createApiClient(options: r<Options>) {
-  const call = jobCaller(options);
+  const { call, commit } = jobCaller(options);
+  const waits = migrationPolicy(options);
+  const log = { logger: options.logger, jobId: options.jobId };
   return {
     claim: (signal: AbortSignal) => call("claim", {}, ClaimJobResult, signal),
     heartbeat: (leaseGeneration: number, signal: AbortSignal) =>
@@ -199,9 +260,14 @@ export function createApiClient(options: r<Options>) {
         LeaseResult,
         signal,
       ),
-    /** One window's results; a retry after a lost answer is safe, the receipt makes it a replay. */
+    /**
+     * One window's results; a retry after a lost answer is safe, the receipt
+     * makes it a replay. While the job's tenant migrates the commit waits
+     * the API's Retry-After and is sent again (P3-12); `schema_migrating`
+     * means `migrationWaitMs` was spent.
+     */
     commit: (body: r<CommitJob>, signal: AbortSignal) =>
-      call("commit", body, CommitJobResult, signal),
+      waitOutMigration(() => commit(body, signal), waits, log, signal),
     /** Fails the job with the attempt's usage so far; a retry after a lost answer finds the lease gone. */
     fail: (
       leaseGeneration: number,

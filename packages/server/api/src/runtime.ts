@@ -30,7 +30,11 @@ import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { controlHandlers } from "./jobs/control-handlers";
 import type { MailSender } from "./mail/smtp";
 import type { SentryReporter } from "./sentry";
-import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
+import {
+  GROUP_INVITATION_TTL_MS,
+  TENANT_MIGRATION_WAIT_MS,
+  UPLOAD_LOCK_TTL_MS,
+} from "./limits";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
 import { createPushRoutes } from "./routes/push-capability";
@@ -99,11 +103,27 @@ type AppJobs = Pick<
   | "release"
 >;
 
-/** The worker routes' needs beside owner tenant DBs and the embedding commits carry: the machine pool and the lease. */
+/**
+ * The worker routes' needs beside owner tenant DBs and the embedding commits
+ * carry: the machine pool, the lease, and how long a write waits for its
+ * tenant's migration.
+ */
 type WorkerSide = {
   pool: WorkerPool;
   leaseMs: number;
+  tenantMigrationWaitMs: number;
 };
+
+/** The worker side of the app, when the API runs a machine pool. */
+function workerSide(
+  pool: r<WorkerPool> | undefined,
+  leaseMs: number,
+  tenantMigrationWaitMs: number,
+): r<WorkerSide> | undefined {
+  return pool === undefined
+    ? undefined
+    : { pool, leaseMs, tenantMigrationWaitMs };
+}
 
 /** `/ready` pings the control DB (target §7). */
 function controlDbReadiness(db: ControlDb) {
@@ -218,6 +238,8 @@ export type ApiJobOptions = {
   machinePool: WorkerPool | undefined;
   /** Embeds memories for `embed_backfill`; commits must carry its model and width. */
   embedder: Embedder;
+  /** How long a job whose tenant write waits for the tenant's migration is put back. */
+  tenantMigrationWaitMs: number;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -323,6 +345,7 @@ export async function startApi(
   uploadLockTtlMs: number = UPLOAD_LOCK_TTL_MS,
   sentry?: r<SentryReporter>,
   machinePool?: r<WorkerPool>,
+  tenantMigrationWaitMs: number = TENANT_MIGRATION_WAIT_MS,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -346,6 +369,7 @@ export async function startApi(
       fleetPolicy,
       machinePool,
       embedder,
+      tenantMigrationWaitMs,
     });
     const app = createAuthenticatedApp(
       env,
@@ -361,9 +385,7 @@ export async function startApi(
       uploadLockTtlMs,
       running.pool,
       embedder,
-      machinePool === undefined
-        ? undefined
-        : { pool: machinePool, leaseMs: policy.workerLeaseMs },
+      workerSide(machinePool, policy.workerLeaseMs, tenantMigrationWaitMs),
       sentry,
     );
     const servers = listen(app, env);

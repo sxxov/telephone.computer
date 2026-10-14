@@ -87,8 +87,9 @@ export const FLEET_MIGRATION_POLICY = {
   enqueueBatchSize: FLEET_MIGRATION_ENQUEUE_BATCH_SIZE,
   canaryPercent: FLEET_MIGRATION_CANARY_PERCENT,
 };
-// A job whose tenant is behind the write schema waits this long before it is claimed again: one tenant's
-// migration is a few DDL statements, so it usually lands within one wait (P3-09).
+// A job whose tenant is behind the write schema waits this long before it is claimed again, and a worker's commit
+// to it is answered with this Retry-After: one tenant's migration is a few DDL statements, so it usually lands
+// within one wait (P3-09, P3-12).
 export const TENANT_MIGRATION_WAIT_MS = 5_000;
 
 export const CONTROL_RUNTIME_POLICY = {

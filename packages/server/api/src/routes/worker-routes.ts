@@ -18,7 +18,6 @@ import type { JobRouter } from "../adapters/fly-replay";
 import type { SchemaWait, TenantPool } from "../commit/tenant";
 import {
   APPLY_OUTBOX_PRIORITY,
-  TENANT_MIGRATION_WAIT_MS,
   GROUP_SEARCH_POLICY,
   HISTORY_POLICY,
   LIVE_WINDOW_PRIORITY,
@@ -126,6 +125,7 @@ function sourceChangeRoutes(
     tenants: TenantPool;
     capacityRetryAfterSeconds: number;
     requiredSchemaVersion: number;
+    tenantMigrationWaitMs: number;
   }>,
 ) {
   return createSourceChangeRoutes(
@@ -144,15 +144,22 @@ function sourceChangeRoutes(
       clock,
       logger,
       applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
-      schemaWait: schemaWait(jobs, worker.requiredSchemaVersion),
+      schemaWait: schemaWait(jobs, worker),
     },
     db,
   );
 }
 
 /** Writes to a tenant behind the write schema queue its migration to the fleet's target and wait. */
-function schemaWait(jobs: r<WorkerJobs>, targetVersion: number): SchemaWait {
-  return { jobs, targetVersion, retryAfterMs: TENANT_MIGRATION_WAIT_MS };
+function schemaWait(
+  jobs: r<WorkerJobs>,
+  worker: r<{ requiredSchemaVersion: number; tenantMigrationWaitMs: number }>,
+): SchemaWait {
+  return {
+    jobs,
+    targetVersion: worker.requiredSchemaVersion,
+    retryAfterMs: worker.tenantMigrationWaitMs,
+  };
 }
 
 /** The source status route (M3b): which revisions the lock holder's tenant already holds. */
@@ -221,6 +228,8 @@ export function createWorkerRoutes(
     requiredSchemaVersion: number;
     /** Where the commit route counts what extraction left out. */
     registry: ReturnType<typeof createRegistry>;
+    /** How long a write waits for its tenant's migration: a claim's requeue, a commit's Retry-After. */
+    tenantMigrationWaitMs: number;
   }>,
 ) {
   const { policy } = worker.pool;
@@ -264,7 +273,7 @@ export function createWorkerRoutes(
       {
         jobs,
         pool: worker.tenants,
-        schemaWait: schemaWait(jobs, worker.requiredSchemaVersion),
+        schemaWait: schemaWait(jobs, worker),
         applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
         embedding: worker.embedding,
         extractionMetrics: extractionMetrics(worker.registry),

@@ -18,7 +18,7 @@ const status = {
   stale_fence: 409,
   lost: 409,
   tenant_unavailable: 503,
-  // The tenant's migration is queued; the worker retries the commit under its lease.
+  // The tenant's migration is queued; the worker retries the commit under its lease after Retry-After.
   schema_migrating: 503,
   invalid_request: 400,
   source_changed: 409,
@@ -93,6 +93,12 @@ export function commitHandler(deps: r<InternalJobDeps>, control: ControlDb) {
       count: body.memories.length,
       durationMs: Math.round(performance.now() - started),
     });
+    // Whole seconds (RFC 9110): the worker waits this long, its lease renewed, before it commits again (P3-12).
+    if (outcome.kind === "schema_migrating")
+      context.header(
+        "Retry-After",
+        String(Math.ceil(deps.schemaWait.retryAfterMs / 1000)),
+      );
     return context.json(outcome, status[outcome.kind]);
   };
 }

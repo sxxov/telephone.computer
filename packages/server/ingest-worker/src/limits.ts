@@ -9,6 +9,15 @@ export const API_REQUEST_TIMEOUT_MS = 10_000;
 export const API_RETRY_ATTEMPTS = 4;
 export const API_RETRY_BASE_MS = 200;
 export const API_RETRY_MAX_MS = 2000;
+// A commit answered 503 `schema_migrating` (its tenant's migration is queued, P3-09) waits the API's Retry-After and
+// commits again while the heartbeat keeps the lease (P3-12). The window's model calls are already paid for, so a
+// wait holds only an idle machine and the device's socket. One tenant's migration usually lands within one wait, but
+// during a fleet rollout it may queue behind other tenants'; past this bound, a history job's time budget, the job
+// fails retryable, and its retry is put back unspent at claim until the tenant has migrated.
+export const COMMIT_MIGRATION_WAIT_MS = 10 * 60_000;
+// The wait between those commits when an answer carries no Retry-After of a second or more (an API before P3-12
+// sent none): the API's own wait for a tenant's migration.
+export const COMMIT_MIGRATION_RETRY_MS = 5000;
 // A failing job waits this long for its aborted steps to return before it sends `fail`: an aborted model or
 // API call returns at once with its reserved cost, so the bound only stops a stuck step from holding the failure.
 export const FAIL_DRAIN_MS = 2000;

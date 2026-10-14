@@ -9,7 +9,6 @@ import {
   APPLY_OUTBOX_BATCH_SIZE,
   APPLY_OUTBOX_PRIORITY,
   EMBED_BACKFILL_PAGE_SIZE,
-  TENANT_MIGRATION_WAIT_MS,
 } from "../limits";
 import type { ApiJobOptions } from "../runtime";
 import type { ControlHandler } from "../schedulers/control-jobs";
@@ -21,6 +20,17 @@ import { createProvisionTenantHandler } from "./provision-tenant";
 import { createSendEmailHandler } from "./send-email";
 import { createSourceDeleteHandler } from "./source-delete";
 
+/** What the handlers use of the API's job options. */
+type HandlerOptions = Pick<
+  ApiJobOptions,
+  | "logger"
+  | "sendMail"
+  | "provisioning"
+  | "range"
+  | "embedder"
+  | "tenantMigrationWaitMs"
+>;
+
 /** The control-job handlers the API replicas run, by kind. */
 export function controlHandlers(
   db: ControlDb,
@@ -28,19 +38,14 @@ export function controlHandlers(
   pool: ReturnType<typeof createTenantPool>,
   jobs: ReturnType<typeof createControlRuntime>["jobs"],
   fleet: r<ReturnType<typeof createTenantFleetQueries>>,
-  options: r<
-    Pick<
-      ApiJobOptions,
-      "logger" | "sendMail" | "provisioning" | "range" | "embedder"
-    >
-  >,
+  options: r<HandlerOptions>,
 ) {
   const migrate = pool.migrate.bind(pool);
   // Tenant writes behind the write schema queue the fleet migrator's job for the tenant and requeue (P3-09).
   const schemaWait: SchemaWait = {
     jobs,
     targetVersion: options.range.readerVersion,
-    retryAfterMs: TENANT_MIGRATION_WAIT_MS,
+    retryAfterMs: options.tenantMigrationWaitMs,
   };
   const migrateTenant = createMigrateTenantHandler(
     migrate,

@@ -21,6 +21,7 @@
     "./schedulers/*": "./src/schedulers/*.ts",
     "./routes/job-stream": "./src/routes/job-stream.ts",
     "./routes/history-plan": "./src/routes/history-plan.ts",
+    "./routes/worker-routes": "./src/routes/worker-routes.ts",
     "./commit/apply": "./src/commit/apply.ts",
     "./commit/fail": "./src/commit/fail.ts",
     "./commit/source-edit-invalidate": "./src/commit/source-edit-invalidate.ts",

@@ -12,6 +12,8 @@ import {
   API_RETRY_ATTEMPTS,
   API_RETRY_BASE_MS,
   API_RETRY_MAX_MS,
+  COMMIT_MIGRATION_RETRY_MS,
+  COMMIT_MIGRATION_WAIT_MS,
   HISTORY_JOB_TIME_BUDGET_MS,
 } from "./limits";
 import type { StepFactory } from "./pipeline";
@@ -51,6 +53,8 @@ export async function runWorkerProcess(
           retryAttempts: API_RETRY_ATTEMPTS,
           retryBaseMs: API_RETRY_BASE_MS,
           retryMaxMs: API_RETRY_MAX_MS,
+          migrationWaitMs: COMMIT_MIGRATION_WAIT_MS,
+          migrationRetryMs: COMMIT_MIGRATION_RETRY_MS,
         },
         logger,
       }),

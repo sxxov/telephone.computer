@@ -88,6 +88,8 @@ export function workerClient(api: Handles, jobId: string, token: string) {
       retryAttempts: 1,
       retryBaseMs: 1,
       retryMaxMs: 1,
+      migrationWaitMs: 0,
+      migrationRetryMs: 1,
     },
     logger: silent,
   });
