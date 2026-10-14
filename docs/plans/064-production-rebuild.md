@@ -75,7 +75,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-05b | Memory text search                                           | P3-05                             | haiku      | done | f41e8ed |
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | done | 0b93332 |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | doing |         |
-| P3-09 | Tenant write schema gate | P3-05b | orch | doing | |
+| P3-09 | Tenant write schema gate | P3-05b | orch | done | 416f97f |
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | doing | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |

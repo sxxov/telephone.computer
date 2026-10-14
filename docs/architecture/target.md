@@ -220,7 +220,7 @@ About fourteen tables, replacing legacy's forty-three. Ingest bookkeeping does n
 ### 5.3 Tenant connections and migrations
 
 - **`TenantPool`.** An LRU of libSQL clients keyed by tenant. It caches the database token until shortly before it expires. Reads use read-only tokens. The schema is checked once per (database, schema_version) when a client is opened, never per request. Handlers never call the Turso Platform API.
-- **Schema versions.** Each migration records `min_supported`, the lowest reader version that can read the schema after it. A reader with code version R that reads schemas from `oldestSchema` opens a database at schema S only when `oldestSchema ≤ S` and that database's `min_supported ≤ R` (C114). Migrations are expand/contract: add new structures, deploy readers that tolerate both versions, then remove the old ones in a later migration.
+- **Schema versions.** Each migration records `min_supported`, the lowest reader version that can read the schema after it. A reader with code version R that reads schemas from `oldestSchema` opens a database at schema S only when `oldestSchema ≤ S` and that database's `min_supported ≤ R` (C114). Migrations are expand/contract: add new structures, deploy readers that tolerate both versions, then remove the old ones in a later migration. Writes need the current schema: a write to a tenant below the writer version answers `schema_migrating` without opening a batch, the job is released or retried without spending an attempt, and that tenant's migration is enqueued (P3-09).
 - **Fleet migrator.** A scheduled job upgrades tenants with bounded concurrency and per-tenant receipts. It canaries about 1% first and resumes after a crash.
 
 ### 5.4 Commit (fenced, atomic, idempotent)

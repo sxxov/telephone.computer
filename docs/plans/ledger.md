@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-09 done — 2026-10-14
+
+- **Change:** `416f97f`: the tenant pool separates reads (`oldestSchema` on) from writes (`writerVersion`, re-read once in case another replica just migrated); a write below it answers `schema_migrating` without running work; claim releases the job with its attempt given back and a 5 s wait, commit answers 503, control jobs requeue, the edit report answers 503 `tenant_unavailable`, and each enqueues the fleet migrator's `migrate_tenant` job under its shared idempotency key. Flows whose reads name new columns (source changes, the backfill page) check the write schema first. Target §5.3 updated.
+- **Evidence:** a commit to a v1 tenant waits without a batch or attempt, the migration runs on another replica, then the commit lands at attempt 1; a `source_delete` requeues and runs after migration; claim e2e 503 then success. Gate (C116) on the rebased tree: 136 covering files, 769 pass (one support-only kill-point fix in `suggestion-commit-child.ts`, rerun clean); static checks pass.
+- **Notes:** on-demand migrations skip the fleet canary for tenants being written to; the worker gives up on a 503 commit after about 3 s (worker retry window, follow-up).
+
 ## M3 done — 2026-10-14
 
 - **Change:** `121044d`: Go `sync` package (durable `sync_queue` and `sync_chat`, upgrade 019; per-chat upload locks renewed across restarts; live windows after 10 s quiet, backlogs over 100 messages as history runs by day and timezone with bounded same-conversation overlap; chat registration; ticket-only job sockets honouring `queued`/`worker_starting` `Retry-After`; `next_window`/`window_unavailable`; attachments honouring `attachment_skipped`; context calls within budgets; edit (`revisionOrder`) and delete reports; history coverage; one status call and event); Meta login moved to the generated bridge with a step event (the 500 ms re-read is gone); the legacy upload path (`src/data/{ingest,context}.ts`, `paid_chat_*`, paid-upload bridge methods) and the tests of only that path deleted.
