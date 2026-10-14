@@ -77,6 +77,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | done | 508c2c4 |
 | P3-09 | Tenant write schema gate | P3-05b | orch | done | 416f97f |
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | done | ca24696 |
+| P3-11 | Usage accounting gaps | P2-12 | orch | todo | |
+| P3-12 | Worker commit waits out a migration | P3-09 | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
@@ -1942,6 +1944,36 @@ Steps:
 Acceptance: worker e2e where a suggestion uses a fetched earlier message and the call budget is respected; evals meet thresholds; the backfill test; the step 7 gate.
 
 Commit: `Let suggestion jobs ask the device for earlier messages`
+
+### P3-11 Usage accounting gaps
+
+Added by the orchestrator, 2026-10-14, from the P2-12 follow-ups. A funded call that failed still costs money: ai-provider.md keeps the reserved cost when usage is unknown.
+
+Files: `packages/server/api/src/jobs/embed-backfill.ts`, `packages/server/common/control-db/queries/history-status.ts`, `packages/server/common/control-db/queries/usage.ts`.
+
+Steps:
+
+1. **`embed_backfill`:** usage is recorded when the embed call fails (retryable or not) and when the tenant write after a successful embed fails. Each case is recorded once per lease generation, with the existing `max` upsert, so a retry does not double-count.
+2. **History cost:** history status `costMicros` adds the reserved cost of rows whose usage is unknown; `costKnown` stays as it is.
+
+Acceptance: db tests for an embed failure after a funded call, a tenant-write failure after a successful embed, and a history status with an unknown-usage row; the step 7 gate.
+
+Commit: `Record usage for failed embeddings and reserved history cost`
+
+### P3-12 Worker commit waits out a migration
+
+Added by the orchestrator, 2026-10-14, from the P3-09 notes. A commit to a tenant that is mid-migration answers 503 `schema_migrating`. The worker's API client gives up after about 3 s (`API_RETRY_ATTEMPTS` 4, at most 2 s apart), and that is shorter than a migration may take.
+
+Files: `packages/server/ingest-worker/src/**`, `packages/server/api/src/routes/internal/commit.ts` (only if it needs to send `Retry-After`).
+
+Steps:
+
+1. On a 503 `schema_migrating` from `commit`, the worker honours `Retry-After`. It keeps retrying, and heartbeating its lease, until the commit lands or a bound in `limits.ts` with a rationale is reached. If the lease is lost, it stops at once.
+2. Other 503s keep the existing retry policy.
+
+Acceptance: an e2e test where a tenant migration holds commits for longer than the old window. The job commits at attempt 1, without a duplicate batch. Use an injected clock or a short `Retry-After`, never wall-clock waits. The step 7 gate.
+
+Commit: `Wait out tenant migrations before a worker commit`
 
 ### P3-08 Cutover: delete `legacy/`
 
