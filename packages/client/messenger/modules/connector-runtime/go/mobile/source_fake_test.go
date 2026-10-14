@@ -30,7 +30,6 @@ func openFakeRuntime(t *testing.T, path string) (*Runtime, *fakeconnector.Networ
 	if !ok {
 		t.Fatalf("WhatsApp source = %T, want the fake", runtime.bridge.Network)
 	}
-	fake.PairingDelay = 0
 	return runtime, fake
 }
 
@@ -48,8 +47,12 @@ func nextLoginStep(t *testing.T, runtime *Runtime, attempt string) loginStatus {
 }
 
 // pairFake pairs as the app does and waits until the script is in the store.
-func pairFake(t *testing.T, runtime *Runtime) string {
+// The fake phone accepts the code only after the test has seen it: a login
+// reports its latest step, so a code accepted at once could be skipped.
+func pairFake(t *testing.T, runtime *Runtime, fake *fakeconnector.Network) string {
 	t.Helper()
+	accept := make(chan time.Time)
+	fake.After = func(time.Duration) <-chan time.Time { return accept }
 	encoded, err := runtime.StartWhatsAppPhoneLogin(runtime.connectionID, runtime.generation)
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +70,7 @@ func pairFake(t *testing.T, runtime *Runtime) string {
 	if status := nextLoginStep(t, runtime, started.AttemptID); status.Status != "pairing_code_ready" || status.PairingCode != fakeconnector.PairingCode {
 		t.Fatalf("code step = %+v", status)
 	}
+	close(accept)
 	linked := nextLoginStep(t, runtime, started.AttemptID)
 	if linked.Status != "linked" || linked.AccountID != "15550100001" {
 		t.Fatalf("final step = %+v", linked)
@@ -109,8 +113,8 @@ func TestFakeConnectorPairsAndServesTheScriptedChats(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, _ := openFakeRuntime(t, path)
-	accountID := pairFake(t, runtime)
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime, fake)
 	chats := listFakeChats(t, runtime)
 	want := []string{"Project Falcon", "Aisha Rahman", "Mum", "Badminton Club"}
 	if len(chats) != len(want) {
@@ -145,7 +149,7 @@ func TestFakeConnectorSendsOncePerCommandAndRestoresWithoutDuplicates(t *testing
 		t.Fatal(err)
 	}
 	runtime, fake := openFakeRuntime(t, path)
-	accountID := pairFake(t, runtime)
+	accountID := pairFake(t, runtime, fake)
 	chats := listFakeChats(t, runtime)
 	chat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
 	request := sendRequest(runtime, chat, map[string]any{"commandId": "command-fake", "text": "Booked for 12:30"})
@@ -179,8 +183,8 @@ func TestFakeConnectorPushPassShowsEachArrivalOnce(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, _ := openFakeRuntime(t, path)
-	pairFake(t, runtime)
+	runtime, fake := openFakeRuntime(t, path)
+	pairFake(t, runtime, fake)
 	armed, err := runtime.NotificationCursor()
 	if err != nil {
 		t.Fatal(err)

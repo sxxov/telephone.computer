@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
@@ -66,12 +65,10 @@ func (login *pairing) Wait(ctx context.Context) (*bridgev2.LoginStep, error) {
 	if login.phone == "" {
 		return nil, fmt.Errorf("fake pairing has no phone number")
 	}
-	timer := time.NewTimer(login.network.PairingDelay)
-	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case <-timer.C:
+	case <-login.network.After(login.network.PairingDelay):
 	}
 	saved, err := login.user.NewLogin(ctx, &database.UserLogin{
 		ID:         networkid.UserLoginID(login.phone),

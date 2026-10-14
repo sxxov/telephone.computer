@@ -49,6 +49,9 @@ type Network struct {
 	PairingDelay time.Duration
 	// Now is the clock pairings record.
 	Now func() time.Time
+	// After runs the pairing delay; a test holds the code on screen until it
+	// has seen it by answering with its own channel.
+	After func(time.Duration) <-chan time.Time
 
 	bridge    *bridgev2.Bridge
 	mu        sync.Mutex
@@ -59,7 +62,7 @@ var _ bridgev2.NetworkConnector = (*Network)(nil)
 
 // New returns a fake source whose pairing completes after pairingDelay.
 func New(pairingDelay time.Duration, now func() time.Time) *Network {
-	return &Network{PairingDelay: pairingDelay, Now: now}
+	return &Network{PairingDelay: pairingDelay, Now: now, After: time.After}
 }
 
 func (network *Network) Init(bridge *bridgev2.Bridge) {
