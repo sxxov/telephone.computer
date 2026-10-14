@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Docker build-check after the cutover — 2026-10-14
+
+- **Evidence:** at `4c712aa`, with Docker up again: `docker build --target` passes for `api` (547 MB), `ingest-worker` (398 MB) and `notification-relay` (402 MB). Each image, started with no environment and no network, loads its entrypoint's full module graph and exits 1 at env validation with only allowlisted fields (`api.startup_failed`, `worker.failed` then `worker.scratch_cleared` and `worker.exited`, `relay.startup_failed`). The check images were removed; the owner's Docker objects were untouched.
+
 ## P3-12 done — 2026-10-14
 
 - **Change:** `1d825f5`: a commit's 503 `schema_migrating` sends `Retry-After` in whole seconds; the worker treats it as an answer, waits it out through `platform/retry` with its heartbeat running, up to `COMMIT_MIGRATION_WAIT_MS` (10 min, a history job's budget; `COMMIT_MIGRATION_RETRY_MS` 5 s without a usable header), then fails `worker_error` retryable. A lost lease ends the wait at once; other 503s keep the 4-attempt policy. Logs `worker.commit_migration_wait` and `_exceeded`.

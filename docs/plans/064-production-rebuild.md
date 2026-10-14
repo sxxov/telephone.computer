@@ -100,7 +100,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
-- M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73); the Dockerfile's new `notification-relay` target and the updated install stages were not build-checked because the Docker daemon is not running.
+- M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73). (The Dockerfile's targets were build-checked on 2026-10-14; see the ledger.)
 - M0: punted by the owner (C117, 2026-10-13). Mobile work uses the iOS Simulator first; Android feasibility comes back later.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
