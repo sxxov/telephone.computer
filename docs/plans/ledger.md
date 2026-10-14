@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M5b done (Android emulator) — 2026-10-14
+
+- **Change:** `481da70`: a shared back-button subflow (iOS `BackButton`, Android "Navigate up"); the suggestions flow scrolls up to its target; the send flow gains an Android keyboard block; the fake pairing code stays up for 10 s, not 3 s (emulator taps take 3–4 s).
+- **Emulator evidence:** Maestro 2.11.0 on emulator-5554 (AVD `telephone-android-36`, Android 16, Google Play, arm64). Release APK of `481da70` (fake-connector AAR, arm64-v8a) against a fresh local stack: "7/7 Flows Passed in 5m 13s" (pair 53 s, timeline 9 s, search 24 s, send 37 s, paid-group 1 m 46 s, suggestions 44 s, memories 39 s). An earlier run also passed 7/7. All model calls went to the fake.
+- **Gate (C116):** 32 messenger files one by one, 161 pass, 0 failing; Go release `mobile` and tagged `^TestFakeConnector` pass; static checks pass. M5 is done for emulators; physical devices remain for the mobile track exit.
+- **Found (new card M2g):** the timeline shows raw sender ids, not names; one unexplained empty-phone pairing failure behind a generic message; the docked Android keyboard is untested because the emulator's touch counts as a stylus.
+
 ## P3-13 done — 2026-10-14
 
 - **Change:** `726cce2`: control migration 0011 adds `change_feeds` (per-user head) and `change_entries` (coalesced by kind and subject); `GET /v2/changes?after=&limit=` answers `changes` (items, cursor, more) or `reset`. Assignments, Select All registration, entitlements, membership and group creation write entries in the same batch as their change, two statements per change at any group size. The reaper sweeps entries past 30 days. Item kinds are open tokens, so older apps read new kinds as `reset`. Target §1, §2, §3 (change feed, change entry), §5.1 and §12 updated.

@@ -95,12 +95,13 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | done | 0eafef6 |
 | M4     | Notifications path (M4a relay, M4b Android with FCM now (C119), M4c iOS with M0b) | M0, M3                            | orch, user | doing |         |
-| M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | doing |         |
+| M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | done | 481da70 |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 | M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
 | M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
 | M7 | Change feed on the device (C120) | P3-13, M3c | orch | todo | |
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
+| M2g | App defects the Android flows found | M5b | orch | todo | |
 
 ## Blockers
 
@@ -2467,6 +2468,31 @@ Acceptance:
 - The step 7 gate.
 
 Commit: `Ring devices when their change feed moves`
+
+### M2g App defects the Android flows found
+
+Added by the orchestrator, 2026-10-14, from M5b's runs on the Android emulator.
+
+Files: `packages/client/messenger/src/**`, `packages/client/messenger/.maestro/*.yaml`.
+
+Steps:
+
+1. **Sender names:**
+   - Today the timeline labels senders by their raw source id (`MessageRow` renders `senderId`, for example `lid-201000000001`), even when the source provides a name.
+   - Fix: show the name from the read model, falling back to the phone number and only then to a short id.
+   - The flows assert a name.
+2. **Pairing errors:**
+   - Today `whatsapp-login.ts` shows "Enter a valid international phone number" for any `submitPhone` error, which hid the cause of one failed run (an empty phone field on a fresh install).
+   - Fix: map each failure kind to its own message; report unknown errors to Sentry without content.
+   - Find why the field was empty, if it reproduces.
+3. **Android keyboard:**
+   - The emulator's touch input counts as a stylus, so Gboard shows only a floating toolbar.
+   - On the test AVD only, turn off stylus handwriting so the full keyboard appears.
+   - The send flow then shows the composer staying above the docked keyboard on Android 16 edge-to-edge, and fixes it if not.
+
+Acceptance: unit tests for steps 1 and 2; all seven flows pass on the Android emulator with the new assertions; the step 7 gate.
+
+Commit: `Show sender names, explain pairing errors and check the Android keyboard`
 
 ### M6 Device data protection (C102)
 
