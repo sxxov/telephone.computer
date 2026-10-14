@@ -5,6 +5,7 @@ import type {
 import { FlashList } from "@shopify/flash-list";
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
+import type { BottomAnchor } from "../anchor";
 import type { Replies } from "../replies";
 import { senderLabel } from "../senders";
 import { MessageRow } from "./MessageRow";
@@ -28,6 +29,8 @@ export type TimelineProps = {
   onVisible: (newest: string, oldest: string) => void;
   actions?: (event: r<TimelineEvent>) => ReactNode;
   footer: ReactElement | null;
+  /** Keeps the newest rows in view as the list shrinks (the keyboard opens). */
+  anchor: BottomAnchor;
 };
 
 type StartProps = Pick<
@@ -85,11 +88,17 @@ function visibleRange(
 /**
  * A chat's messages, newest at the bottom. FlashList 2 has no `inverted`;
  * the list starts rendering from the bottom, keeps its position when older
- * pages arrive above, and reads the next older page near the top.
+ * pages arrive above, and reads the next older page near the top. Its
+ * anchor keeps the bottom edge in place as it shrinks, as an inverted
+ * list's is.
  */
 export function Timeline(props: r<TimelineProps>) {
   return (
     <FlashList
+      ref={props.anchor.attach}
+      onScroll={props.anchor.onScroll}
+      onLayout={props.anchor.onLayout}
+      onContentSizeChange={props.anchor.onContentSizeChange}
       data={props.events}
       keyExtractor={(event) => event.sequence}
       // Names arrive after the messages; a new map draws the rows again.

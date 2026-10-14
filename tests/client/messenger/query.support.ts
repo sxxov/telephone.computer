@@ -15,6 +15,10 @@ export type Observer = {
   getCurrentResult(): Result;
   fetchNextPage(): Promise<Result>;
 };
+/** A plain query's observer, as a screen's useQuery mounts it. */
+export type Watcher = {
+  getCurrentResult(): { status: Result["status"]; data?: unknown };
+};
 export type TestQueryClient = ReadModelCache & {
   clear(): void;
   fetchQuery(options: unknown): Promise<unknown>;
@@ -31,6 +35,10 @@ type ReactQuery = {
     client: TestQueryClient,
     options: unknown,
   ) => Observer;
+  QueryObserver: new (
+    client: TestQueryClient,
+    options: unknown,
+  ) => Watcher & Pick<Observer, "subscribe">;
   focusManager: FocusManager;
 };
 const tanstack = (await import(
@@ -60,6 +68,11 @@ export function queryHarness() {
     client: () => client,
     mount(options: unknown): Observer {
       const observer = new tanstack.InfiniteQueryObserver(client, options);
+      mounted.push(observer.subscribe(() => undefined));
+      return observer;
+    },
+    watch(options: unknown): Watcher {
+      const observer = new tanstack.QueryObserver(client, options);
       mounted.push(observer.subscribe(() => undefined));
       return observer;
     },

@@ -208,11 +208,11 @@ func (search *searcher) resolve(hit int64) (SearchMatch, bool, error) {
 		if err != nil {
 			return SearchMatch{}, false, err
 		}
-		labels, err := peerLabels(search.ctx, search.txn, search.query.Network, []chatName{name})
+		peers, err := readPeers(search.ctx, search.txn, search.query.Network, []chatName{name})
 		if err != nil {
 			return SearchMatch{}, false, err
 		}
-		title, _ = name.titled(labels)
+		title, _, _ = name.shown(peers)
 		search.titles[found.ChatKey] = title
 	}
 	found.Title = title

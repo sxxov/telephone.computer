@@ -109,8 +109,9 @@ export function messageSearchQuery(
 
 /**
  * The known profiles among a set of senders (at least one), a native page of
- * refs to a read; unknown senders are left out. Names rarely change: a set is
- * read again when it changes, or once the cache has let it go.
+ * refs to a read; unknown senders are left out. A set is read again when it
+ * changes, and on every change hint while a timeline shows it, so a rename
+ * shows (applyChange).
  */
 export function profilesQuery(
   readModel: ReadModel,

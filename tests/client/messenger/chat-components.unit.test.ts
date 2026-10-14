@@ -6,6 +6,7 @@ import {
   mergeChats,
   type ChatListRow,
 } from "../../../packages/client/messenger/src/features/chats/merge";
+import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
 import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
 import { chat, connection, message } from "./read-model.support";
 
@@ -196,6 +197,7 @@ function timeline(
       onRetry: () => undefined,
       onVisible: () => undefined,
       footer: null,
+      anchor: bottomAnchor(),
       ...overrides,
     }),
   );
@@ -322,5 +324,18 @@ test("dragging the timeline or tapping beside its buttons puts the keyboard away
   expect(element.props).toMatchObject({
     keyboardDismissMode: "on-drag",
     keyboardShouldPersistTaps: "handled",
+  });
+});
+
+test("the timeline hands its list and scroll events to its anchor", () => {
+  const anchor = bottomAnchor();
+  const { element } = timeline([message(1), message(2)], { anchor });
+  // The anchor keeps the newest rows above the composer as the keyboard
+  // opens (timeline-anchor.unit.test.ts).
+  expect(element.props).toMatchObject({
+    ref: anchor.attach,
+    onScroll: anchor.onScroll,
+    onLayout: anchor.onLayout,
+    onContentSizeChange: anchor.onContentSizeChange,
   });
 });

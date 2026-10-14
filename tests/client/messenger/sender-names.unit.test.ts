@@ -11,6 +11,7 @@ import {
   senderLabel,
   senderRefs,
 } from "../../../packages/client/messenger/src/features/conversation/senders";
+import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import { profilesQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
 import { queryHarness } from "./query.support";
@@ -122,4 +123,33 @@ test("a sender is named the way WhatsApp names people (C122)", () => {
   expect(label({})).toEqual({ text: "lid-…0001", note: null });
   expect(senderLabel(id, undefined).text).toBe("lid-…0001");
   expect(senderLabel("peer", undefined).text).toBe("peer");
+});
+
+test("a change hint reads the open timelines' sender names again, so a rename shows in every chat", async () => {
+  const fake = new FakeDevice();
+  fake.open.set("whatsapp", whatsapp);
+  const readModel = createReadModel(fake.native);
+  const aisha = "lid-201000000001";
+  fake.profiles.set(aisha, profile(aisha, { name: "Aisha Rahman" }));
+  // A group timeline on screen, and a set no screen shows any more.
+  const group = profilesQuery(readModel, whatsapp, [aisha, "lid-201000000002"]);
+  const shown = harness.watch(group);
+  await harness.client().fetchQuery(group);
+  await harness
+    .client()
+    .fetchQuery(profilesQuery(readModel, whatsapp, [aisha]));
+  expect(fake.callsFor("getProfiles")).toHaveLength(2);
+
+  // The user renames Aisha; the runtime hints her direct chat only (M2h).
+  fake.profiles.set(aisha, profile(aisha, { name: "Aisha R." }));
+  await applyChange(harness.client(), readModel, {
+    ...whatsapp,
+    chatKeys: [chatKeyOf(2)],
+    maxSequence: null,
+  });
+
+  // One read for the set on screen; the other is read when next shown.
+  expect(fake.callsFor("getProfiles")).toHaveLength(3);
+  const names = profilesBySender(shown.getCurrentResult().data as Profile[]);
+  expect(senderLabel(aisha, names.get(aisha)).text).toBe("Aisha R.");
 });

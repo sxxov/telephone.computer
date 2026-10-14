@@ -37,6 +37,35 @@ tags:
     above:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?"
 - assertNotVisible: "lid-.*"
+# With the keyboard open, the chat keeps its newest message in view above the composer; a drag on
+# the timeline puts the keyboard away.
+- tapOn: "Message.*"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "return"
+      - assertVisible:
+          text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+          above:
+            text: "Message.*"
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 45%
+      - assertNotVisible: "return"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Delete"
+      - assertVisible:
+          text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+          above:
+            text: "Message.*"
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 45%
+      - assertNotVisible: "Delete"
 # A direct chat is titled by the other person, as WhatsApp names them, which also labels their messages;
 # never by the conversation id.
 - runFlow: common/back.yaml

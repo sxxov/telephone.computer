@@ -20,6 +20,7 @@ import type { SuggestionScope } from "../../suggestions/api";
 import { RefineBar } from "../../suggestions/components/RefineBar";
 import { TargetSuggestions } from "../../suggestions/components/TargetSuggestions";
 import type { SuggestionTarget } from "../../suggestions/requests";
+import { bottomAnchor } from "../anchor";
 import { useReplyableTargets, useTimeline } from "../api";
 import type { ReplyableTarget } from "../replyable";
 import { MessageActions } from "./MessageActions";
@@ -109,6 +110,7 @@ export function Conversation(props: r<ConversationProps>) {
   const replyable = useReplyableTargets(groupId, chatKey, timeline.events);
   const scope = useSuggestionScope(props);
   const [wand, setWand] = useState<r<SuggestionTarget> | null>(null);
+  const [anchor] = useState(bottomAnchor);
   return (
     <View style={styles.root}>
       <Text style={styles.detail}>
@@ -128,6 +130,7 @@ export function Conversation(props: r<ConversationProps>) {
           onLoadOlder={timeline.loadOlder}
           onRetry={timeline.retry}
           onVisible={timeline.onVisible}
+          anchor={anchor}
           actions={(event: r<TimelineEvent>) => (
             <MessageActions
               event={event}

@@ -180,3 +180,55 @@ func TestGetProfilesMergesAPersonsJIDsAcrossAccounts(t *testing.T) {
 		t.Fatalf("hidden person: %+v", hidden)
 	}
 }
+
+// A direct chat shows the other person's avatar, as it shows their name; a
+// group, or a direct chat the user named, shows its own.
+func TestListChatsGivesDirectChatsTheOtherPersonsAvatar(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	fixture.whatsAppStore(t)
+	chats := []struct{ id, name, peer string }{
+		{"120363000000000101@g.us", "Project Falcon", ""}, {"201000000001@lid", "", "lid-201000000001"},
+		{"201000000004@lid", "Mum", "lid-201000000004"}, {"201000000003@lid", "", "lid-201000000003"},
+	}
+	for index, chat := range chats {
+		fixture.whatsAppPortal(t, chat.id, chat.name, chat.peer)
+		fixture.exec(t, `UPDATE portal SET avatar_mxc = ? WHERE id = ?`, "mxc://telephone.local/portal-"+chat.id, chat.id)
+		fixture.save(t, whatsAppMessage(chat.id, "m"+chat.id, "lid-201000000002", "hello", index))
+	}
+	for _, id := range []string{"lid-201000000001", "lid-201000000004", "lid-201000000003"} {
+		fixture.whatsAppGhost(t, id, "", `null`)
+	}
+	ghostAvatar := func(id, avatar string) {
+		fixture.exec(t, `UPDATE ghost SET avatar_mxc = ? WHERE id = ?`, avatar, id)
+	}
+	ghostAvatar("lid-201000000001", "mxc://telephone.local/aisha")
+	ghostAvatar("lid-201000000004", "mxc://telephone.local/siti")
+	expectAvatars := func(want map[string]string) {
+		t.Helper()
+		for _, chat := range listAllChats(t, fixture, "whatsapp", 2) {
+			got := "<none>"
+			if chat.Avatar != nil {
+				got = *chat.Avatar
+			}
+			if got != want[chat.ConversationID] {
+				t.Errorf("chat %s avatar = %q, want %q", chat.ConversationID, got, want[chat.ConversationID])
+			}
+		}
+	}
+	expectAvatars(map[string]string{
+		"120363000000000101@g.us": "mxc://telephone.local/portal-120363000000000101@g.us",
+		"201000000001@lid":        "mxc://telephone.local/aisha",
+		"201000000004@lid":        "mxc://telephone.local/portal-201000000004@lid",
+		// The person has no avatar; the chat has none of its own to show.
+		"201000000003@lid": "<none>",
+	})
+	// A new avatar shows at the next read, as a new name does.
+	ghostAvatar("lid-201000000001", "mxc://telephone.local/aisha-2")
+	ghostAvatar("lid-201000000003", "mxc://telephone.local/mei")
+	expectAvatars(map[string]string{
+		"120363000000000101@g.us": "mxc://telephone.local/portal-120363000000000101@g.us",
+		"201000000001@lid":        "mxc://telephone.local/aisha-2",
+		"201000000004@lid":        "mxc://telephone.local/portal-201000000004@lid",
+		"201000000003@lid":        "mxc://telephone.local/mei",
+	})
+}

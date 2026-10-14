@@ -11,10 +11,11 @@ import (
 
 // chatName is a chat's own name and avatar (nil when unknown) and, for a
 // direct chat without a name of its own, the other person, who titles it by
-// the label the app gives people (PersonLabel). That is the condition under
-// which bridgev2's PrivateChatPortalMeta would copy the person's name into
-// the portal, applied at read time instead: bridgev2 does not save that copy
-// when the person is renamed, and an unnamed person would leave it empty.
+// the label the app gives people (PersonLabel) and gives it their avatar.
+// That is the condition under which bridgev2's PrivateChatPortalMeta would
+// copy the person's name and avatar into the portal, applied at read time
+// instead: bridgev2 does not save that copy when the person is renamed, and
+// an unnamed person would leave it empty.
 type chatName struct {
 	title, avatar *string
 	peer          string
@@ -35,33 +36,41 @@ func readChatName(ctx context.Context, txn *sql.Tx, network, portalID, receiverI
 	return chatName{title: nullable(title), avatar: nullable(avatar), peer: peer}, nil
 }
 
-// peerLabels labels the other people of direct chats in one profile read.
-func peerLabels(ctx context.Context, txn *sql.Tx, network string, names []chatName) (map[string]Label, error) {
-	var peers []string
-	labels := map[string]Label{}
+// directPeer is how the other person of a direct chat shows it: by their
+// label and their avatar.
+type directPeer struct {
+	label  Label
+	avatar *string
+}
+
+// readPeers reads the other people of direct chats in one profile read.
+func readPeers(ctx context.Context, txn *sql.Tx, network string, names []chatName) (map[string]directPeer, error) {
+	var ids []string
+	peers := map[string]directPeer{}
 	for _, name := range names {
-		if _, seen := labels[name.peer]; name.peer != "" && !seen {
-			peers, labels[name.peer] = append(peers, name.peer), Label{}
+		if _, seen := peers[name.peer]; name.peer != "" && !seen {
+			ids, peers[name.peer] = append(ids, name.peer), directPeer{}
 		}
 	}
-	if len(peers) == 0 {
-		return labels, nil
+	if len(ids) == 0 {
+		return peers, nil
 	}
-	profiles, err := readProfiles(ctx, txn, network, peers)
+	profiles, err := readProfiles(ctx, txn, network, ids)
 	if err != nil {
 		return nil, err
 	}
-	for _, peer := range peers {
-		labels[peer] = PersonLabel(peer, profiles[peer])
+	for _, id := range ids {
+		peers[id] = directPeer{label: PersonLabel(id, profiles[id]), avatar: profiles[id].Avatar}
 	}
-	return labels, nil
+	return peers, nil
 }
 
-// titled is the chat's title in full and its lighter note, if any.
-func (name chatName) titled(labels map[string]Label) (*string, *string) {
+// shown is the chat's title in full, its lighter note, if any, and its
+// avatar: its own, or a direct chat's other person's.
+func (name chatName) shown(peers map[string]directPeer) (title, note, avatar *string) {
 	if name.peer == "" {
-		return name.title, nil
+		return name.title, nil, name.avatar
 	}
-	label := labels[name.peer]
-	return nullable(label.Text), nullable(label.Note)
+	other := peers[name.peer]
+	return nullable(other.label.Text), nullable(other.label.Note), other.avatar
 }

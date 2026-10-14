@@ -111,13 +111,13 @@ func ListChats(ctx context.Context, db *sql.DB, query ChatQuery) (Chats, error) 
 			}
 			names = append(names, rows[index].name)
 		}
-		labels, err := peerLabels(ctx, txn, query.Network, names)
+		peers, err := readPeers(ctx, txn, query.Network, names)
 		if err != nil {
 			return err
 		}
 		page.Chats = make([]Chat, 0, len(rows))
 		for _, row := range rows {
-			row.chat.Title, row.chat.TitleNote = row.name.titled(labels)
+			row.chat.Title, row.chat.TitleNote, row.chat.Avatar = row.name.shown(peers)
 			page.Chats = append(page.Chats, row.chat)
 		}
 		return nil
@@ -151,15 +151,14 @@ func orderChats(ctx context.Context, txn *sql.Tx, query ChatQuery, activity, aft
 	return chats, nil
 }
 
-// describeChat fills one page row: its name and avatar, its newest message
-// and its bounded unread count. ListChats titles direct chats after.
+// describeChat fills one page row: its name, its newest message and its
+// bounded unread count. ListChats titles chats and gives them avatars after.
 func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRow) error {
 	var err error
 	row.name, err = readChatName(ctx, txn, query.Network, row.identity.portalID, row.identity.receiverID)
 	if err != nil {
 		return err
 	}
-	row.chat.Avatar = row.name.avatar
 	if row.activity != "" {
 		sequence, err := strconv.ParseInt(row.activity[strings.IndexByte(row.activity, '/')+1:], 10, 64)
 		if err != nil {
