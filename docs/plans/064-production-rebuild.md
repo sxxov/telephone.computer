@@ -103,6 +103,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
 | M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | todo | |
+| M2i | Timeline polish the Android runs found | M2h | orch | todo | |
 
 ## Blockers
 
@@ -2514,6 +2515,22 @@ Acceptance:
 - The step 7 gate.
 
 Commit: `Title direct chats by the other person's name`
+
+### M2i Timeline polish the Android runs found
+
+Added by the orchestrator, 2026-10-15, from M2g and M2h.
+
+Files: `packages/client/messenger/src/features/conversation/**`, `CR/go/readmodel/**`.
+
+Steps:
+
+1. **Keyboard:** with the keyboard open, a chat keeps showing its newest messages above the composer. Today the list keeps its top offset and the newest messages sit under the composer. Check that the timeline is an inverted FlashList as target §10 says, and fix the anchoring.
+2. **Renames:** timeline sender labels refresh when a person's name changes, as direct chat titles already do (M2h).
+3. **Avatars:** a direct chat's avatar comes from the other person, as its title does.
+
+Acceptance: unit tests for each; the send and timeline flows assert the newest message is visible with the keyboard open; all seven flows pass on the Android emulator; the step 7 gate.
+
+Commit: `Keep the newest messages in view and follow renames in the timeline`
 
 ### M6 Device data protection (C102)
 
