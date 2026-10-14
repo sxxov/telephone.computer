@@ -102,6 +102,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M7 | Change feed on the device (C120) | P3-13, M3c | orch | todo | |
 | M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
 | M2g | App defects the Android flows found | M5b | orch | todo | |
+| M2h | Direct chat titles on real WhatsApp | M2g | orch | todo | |
 
 ## Blockers
 
@@ -2493,6 +2494,25 @@ Steps:
 Acceptance: unit tests for steps 1 and 2; all seven flows pass on the Android emulator with the new assertions; the step 7 gate.
 
 Commit: `Show sender names, explain pairing errors and check the Android keyboard`
+
+### M2h Direct chat titles on real WhatsApp
+
+Added by the orchestrator, 2026-10-14, from M2g. The connector's bridge config leaves `PrivateChatPortalMeta` off, so a direct chat's portal name does not follow the other person's ghost name, and the chat list may show a conversation id for real WhatsApp direct chats. The fake source names its chats, so the flows never showed it.
+
+Files: `CR/go/mobile/**` (bridge config), `CR/go/readmodel/**`, `CR/go/localmatrix/**`.
+
+Steps:
+
+1. A direct chat's title is the other person's name. If there is none, it is their phone, then a short id; the same rule as M2g's sender labels. Group titles are unchanged.
+2. Choose between turning on `PrivateChatPortalMeta` and deriving the title in the read model. Check what bridgev2 does at the pinned version for an unnamed ghost and for a name change.
+3. A name change on the source updates the title without a restart.
+
+Acceptance:
+- Go tests with portals and ghosts shaped like real WhatsApp ones: an unnamed direct portal, a named ghost, a ghost renamed later, a number-only ghost, and a group.
+- The timeline and chat-list flows still pass.
+- The step 7 gate.
+
+Commit: `Title direct chats by the other person's name`
 
 ### M6 Device data protection (C102)
 
