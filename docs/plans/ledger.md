@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M3b done — 2026-10-14
+
+- **Change:** `cda87cd`–`0eafef6`: `POST /v2/chats/{chatKey}/source-status` (lock holder only, ids and revisions in, committed or not out, up to `MAX_SOURCE_STATUS_MESSAGES` = 1,000, read through `TenantPool`) and a worker check that commits a fully uploaded window without a model call; the sync service records the answers (upgrade 020) and drops committed messages from planning; history coverage counts them. Separate fix: an upload lock is released on the server before it is dropped locally, and `Stop()` waits for in-flight releases (the server used to keep the lock ~30 s). Glossary row: committed source message.
+- **Evidence:** Go integration: device A uploads 5,000 messages, device B with the same history plus 30 new makes exactly one extraction call (1.14 s); M3's test still passes; the release test failed 3/3 before the fix and passed 5/5 after. Gate (C116): Go `-tags sqlite_fts5` sync/localmatrix/mobile pass; 154 covering TS files one by one, 780 pass; after the final rebase onto M4a, 42 covering files 216 pass, 0 failing; static checks pass.
+- **Known rare gaps (accepted):** an edit reported but never streamed by another device counts as committed; a partly overlapping window can re-extract the overlap if the other device commits after the check.
+
 ## M4a done (relay service) — 2026-10-14
 
 - **Change:** `cc28c91`: `@server/notification-relay` (Hono, its own libSQL registration store): registrations created with a 10-minute Ed25519 capability the API signs (`POST /v2/devices/push-capability`; the relay holds only the public key) and rotated or revoked with a manage token stored as a digest; source web push at `POST /push/:token` (aes128gcm and aesgcm); de-duplication by ciphertext digest (claim, sent, release, stale takeover); APNs (ES256 token, `node:http2`) and FCM HTTP v1 (service-account OAuth) senders forwarding ciphertext only, or a payload-free wake-up when too large; rejected tokens revoke the registration. Target §1/§11 updated; glossary rows added.

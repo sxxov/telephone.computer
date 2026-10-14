@@ -89,7 +89,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | doing |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
-| M3b | Multi-device upload de-duplication | M3 | orch | doing | |
+| M3b | Multi-device upload de-duplication | M3 | orch | done | 0eafef6 |
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
