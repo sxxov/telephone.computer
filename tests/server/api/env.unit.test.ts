@@ -2,6 +2,7 @@ import { AppVersion, Env } from "@server/api/env";
 import { type } from "arktype";
 import { describe, expect, test } from "bun:test";
 import { AUTH_TEST_ENV } from "../../support/auth-harness-env";
+import { capabilityKeys } from "../../support/relay-keys";
 
 const required = {
   ...AUTH_TEST_ENV,
@@ -260,6 +261,20 @@ describe("worker model endpoint", () => {
     expect(Env({ ...required, WORKER_LLM_BASE_URL: url })).toBeInstanceOf(
       type.errors,
     );
+  });
+});
+
+describe("API push capability key", () => {
+  test("accepts one line of base64 PKCS#8 DER for an Ed25519 key, or none", () => {
+    const signingKey = capabilityKeys().signingKey;
+    expect(
+      Env({ ...required, PUSH_CAPABILITY_SIGNING_KEY: signingKey }),
+    ).toMatchObject({ PUSH_CAPABILITY_SIGNING_KEY: signingKey });
+    expect(Env(required)).not.toHaveProperty("PUSH_CAPABILITY_SIGNING_KEY");
+    for (const value of ["", signingKey.slice(1), `${signingKey}\n`])
+      expect(
+        Env({ ...required, PUSH_CAPABILITY_SIGNING_KEY: value }),
+      ).toBeInstanceOf(type.errors);
   });
 });
 

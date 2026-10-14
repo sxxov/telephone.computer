@@ -33,6 +33,7 @@ import type { SentryReporter } from "./sentry";
 import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
+import { createPushRoutes } from "./routes/push-capability";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import { createMemoryRoutes } from "./routes/memory-routes";
@@ -167,6 +168,7 @@ function createAuthenticatedApp(
   app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
   app.public.route("/v2", createMeRoutes());
   app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
+  app.public.route("/v2/devices", createPushRoutes(env, clock, logger));
   app.public.route("/v2/chats", createChatsRoutes(db, clock, logger));
   app.public.route(
     "/v2/chats",

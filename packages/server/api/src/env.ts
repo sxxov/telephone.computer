@@ -89,6 +89,8 @@ const ImageDigest = SingleLine.narrow((value) =>
 const FlyAppName = type(/^[a-z0-9][a-z0-9-]{0,62}$/);
 const AbsolutePath = SingleLine.narrow((value) => isAbsolute(value));
 const CapabilitySecret = SingleLine.atLeastLength(CAPABILITY_SECRET_MIN_LENGTH);
+// An Ed25519 private key as one line of base64 PKCS#8 DER (48 bytes).
+const Ed25519PrivateKey = type(/^[A-Za-z0-9+/]{64}$/);
 const TenantProvider = type({
   TENANT_DB_PROVIDER: "'file'",
   TENANT_DB_FILE_ROOT: "string > 0",
@@ -158,6 +160,8 @@ export const Env = type(
     // Where workers call the model: OpenAI, or later an egress proxy that holds the key.
     WORKER_LLM_BASE_URL: WorkerLlmUrl.default(OPENAI_API_URL),
     "WORKER_LLM_API_KEY?": SMTPCredential,
+    // Signs push capabilities for the notification relay, which holds the public key; unset turns the route off.
+    "PUSH_CAPABILITY_SIGNING_KEY?": Ed25519PrivateKey,
   },
   "&",
   TenantProvider.and(WorkerMachines),

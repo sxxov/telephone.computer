@@ -71,6 +71,10 @@ export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Renew active uploads within thirty seconds while expired holders can be replaced.
 export const UPLOAD_LOCK_TTL_MS = 30000;
 
+// A push capability lets its device create notification relay registrations for ten minutes: long enough to
+// register every source account in one pass, short enough that a leaked one soon stops working.
+export const PUSH_CAPABILITY_TTL_MS = 10 * 60_000;
+
 // Bound tenant database DDL across every API replica, rather than per-process runners.
 const FLEET_MIGRATION_CONCURRENCY = 8;
 // Admit a page of durable work per sweep; subsequent sweeps retain saturated candidates.

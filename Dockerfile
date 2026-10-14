@@ -2,6 +2,8 @@
 # Build the API with: docker build --target api -t telephone-computer-api:local .
 # Build the ingest worker with:
 #   docker build --target ingest-worker -t telephone-computer-ingest-worker:local .
+# Build the notification relay with:
+#   docker build --target notification-relay -t telephone-computer-notification-relay:local .
 
 # oven/bun:1.4.2 (matches packageManager), pinned to its multi-arch index digest.
 FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895 AS base
@@ -19,6 +21,7 @@ COPY packages/server/common/package.json packages/server/common/
 COPY packages/server/api/package.json packages/server/api/
 # The root package depends on every server workspace, so a pruned install keeps their manifests.
 COPY packages/server/ingest-worker/package.json packages/server/ingest-worker/
+COPY packages/server/notification-relay/package.json packages/server/notification-relay/
 RUN bun install --frozen-lockfile --production --ignore-scripts --omit=peer
 
 FROM base AS api
@@ -44,6 +47,7 @@ COPY packages/common/contracts/package.json packages/common/contracts/
 COPY packages/server/common/package.json packages/server/common/
 COPY packages/server/api/package.json packages/server/api/
 COPY packages/server/ingest-worker/package.json packages/server/ingest-worker/
+COPY packages/server/notification-relay/package.json packages/server/notification-relay/
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter @server/ingest-worker
 
 # A worker holds one job's raw content and writes only to SCRATCH_DIR, which it
@@ -71,3 +75,30 @@ USER bun
 # The job port the machine manager passes as PORT (WORKER_JOB_PORT).
 EXPOSE 8080
 CMD ["bun", "packages/server/ingest-worker/src/main.ts"]
+
+# Install production dependencies for the relay's graph only: the relay,
+# @server/common and @common/contracts, as for the worker.
+FROM base AS notification-relay-deps
+COPY package.json bun.lock ./
+COPY patches ./patches
+COPY packages/common/contracts/package.json packages/common/contracts/
+COPY packages/server/common/package.json packages/server/common/
+COPY packages/server/api/package.json packages/server/api/
+COPY packages/server/ingest-worker/package.json packages/server/ingest-worker/
+COPY packages/server/notification-relay/package.json packages/server/notification-relay/
+RUN bun install --frozen-lockfile --production --ignore-scripts --filter @server/notification-relay
+
+# The relay holds push registrations and push-only credentials; payloads stay
+# in request memory and nothing is written but its registration database.
+FROM base AS notification-relay
+COPY --from=notification-relay-deps /app/node_modules ./node_modules
+COPY --from=notification-relay-deps /app/packages/common/contracts ./packages/common/contracts
+COPY --from=notification-relay-deps /app/packages/server/common ./packages/server/common
+COPY --from=notification-relay-deps /app/packages/server/notification-relay ./packages/server/notification-relay
+COPY package.json tsconfig.json tsconfig.base.json ./
+COPY packages/common/contracts ./packages/common/contracts
+COPY packages/server/common ./packages/server/common
+COPY packages/server/notification-relay ./packages/server/notification-relay
+USER bun
+EXPOSE 8080 8081
+CMD ["bun", "packages/server/notification-relay/src/main.ts"]

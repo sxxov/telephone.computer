@@ -119,7 +119,10 @@ function launch(
   };
 }
 
-export async function spawnUploadLocksApi(chatCount = 2) {
+export async function spawnUploadLocksApi(
+  chatCount = 2,
+  extraEnv: r<Record<string, string>> = {},
+) {
   const fixture = await makeControlDb();
   let api: ReturnType<typeof launch> | undefined;
   let client: ReturnType<typeof createAuthHttpClient> | undefined;
@@ -137,6 +140,7 @@ export async function spawnUploadLocksApi(chatCount = 2) {
       SHUTDOWN_GRACE_MS: "1000",
       CONTROL_DB_URL: fixture.url,
       TENANT_DB_FILE_ROOT: fileURLToPath(new URL("./tenants/", fixture.url)),
+      ...extraEnv,
     });
     api = launched;
     const ready = await launched.ready;

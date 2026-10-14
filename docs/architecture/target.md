@@ -138,6 +138,10 @@ Use these names in code. A new domain term needs a row here first.
 | search index | the device's FTS5 index of each message part's current text (its latest edit, else the original), tokenized as C105 sets and written in the same transaction as the message; messages stored before it existed are added by a bounded, resumable backfill, and a search reports `indexing` until that finishes | — |
 | memory search | an owner's search of one chat's active memories by typed text (`GET /v2/memories/search`, P3-05b): the API embeds the query, and the chat's full-text matches in `memory_fts` (tokenized as C105 sets, written with each memory in its commit batch) are fused with the vector ranking by reciprocal rank. The match names the chat, so only its index rows are read; memories committed before the index existed are added by `embed_backfill` | — |
 | outbox | the device's send commands still waiting for the connector runtime, kept with their drafts and delivered one at a time under their own ids when a connection opens, the app returns to the foreground or the connector reports a change | — |
+| push registration | one device's web push subscription for one source account, owned by the notification relay: the endpoint (`<relay>/push/<token>`) the device gave the source, its destination, and digests of its endpoint and manage tokens. The web push keys that decrypt the source's payload stay on the device (C21) | — |
+| push capability | an Ed25519-signed, expiring token over (user, device, expiry) that the API mints for a signed-in device (`POST /v2/devices/push-capability`); it lets the device create push registrations, and the relay holds only the public key | — |
+| destination | the APNs device token or FCM registration token one push registration forwards to | — |
+| push delivery | the relay's content-free record (registration, ciphertext digest, claim and send times) that keeps a repeated source push from reaching one destination twice inside `DELIVERY_DEDUPE_WINDOW_MS` | — |
 
 ## 4. Core flows
 

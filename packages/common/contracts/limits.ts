@@ -86,3 +86,12 @@ export const MAX_HISTORY_RUN_WINDOWS = 4096;
 export const MAX_HISTORY_JOB_WINDOWS = 64;
 // A history status page lists at most this many of a chat's runs, newest first; `next` pages on.
 export const HISTORY_STATUS_PAGE_MAX = 20;
+
+// Push registrations (M4a): the notification relay's device push tokens.
+// An APNs device token is 32 bytes today and Apple allows longer ones; 100 bytes in hex is the legacy binary
+// interface's bound, so a longer token is malformed.
+export const APNS_TOKEN_MAX_LENGTH = 200;
+// An FCM registration token is about 160 characters; 1,024 leaves room for format changes and still bounds the row.
+export const FCM_TOKEN_MAX_LENGTH = 1024;
+// A push capability is about 300 characters of base64url claims and signature; 1,024 bounds the header.
+export const PUSH_CAPABILITY_MAX_LENGTH = 1024;
