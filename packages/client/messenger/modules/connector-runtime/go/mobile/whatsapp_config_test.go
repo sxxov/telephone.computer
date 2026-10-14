@@ -30,6 +30,10 @@ func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
 		t.Fatalf("WhatsApp runtime configuration = %+v", config)
 	}
 
+	// Direct chats are titled at read time; ghost rows keep tel: identifiers.
+	if runtime.bridge.Config.PrivateChatPortalMeta || !runtime.bridge.Config.PhoneNumbersInProfile {
+		t.Fatal("WhatsApp bridge copies names into direct chats or drops phone numbers")
+	}
 	if runtime.bridge.Config.Backfill.Enabled || runtime.bridge.Config.Backfill.Queue.AnyEnabled() {
 		t.Fatal("WhatsApp bridge unexpectedly enabled backfill")
 	}

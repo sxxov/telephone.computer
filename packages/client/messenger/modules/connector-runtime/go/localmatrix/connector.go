@@ -48,6 +48,9 @@ func (connector *Connector) Start(ctx context.Context) error {
 	if err := connector.store.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("local connector store unavailable: %w", err)
 	}
+	if err := connector.indexDirectChatPeers(ctx); err != nil {
+		return err
+	}
 	connector.active.Store(true)
 	return nil
 }
@@ -60,8 +63,12 @@ func (connector *Connector) Stop() {
 	connector.active.Store(false)
 }
 
+// GetCapabilities claims extra profile metadata so that the bridge keeps each
+// source user's contact info (identifiers such as tel:+15550100002) in its
+// ghost row; without it bridgev2 drops them. The ghost row is the only copy:
+// SetExtraProfileMeta publishes nothing further.
 func (connector *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
-	return &bridgev2.MatrixCapabilities{}
+	return &bridgev2.MatrixCapabilities{ExtraProfileMeta: true}
 }
 
 func (connector *Connector) ParseGhostMXID(userID id.UserID) (networkid.UserID, bool) {
@@ -80,7 +87,7 @@ func (connector *Connector) ParseGhostMXID(userID id.UserID) (networkid.UserID, 
 }
 
 func (connector *Connector) FormatGhostMXID(userID networkid.UserID) id.UserID {
-	return id.UserID("@ghost_" + base64.RawURLEncoding.EncodeToString([]byte(userID)) + ":" + ServerName)
+	return GhostMXID(userID)
 }
 
 func (connector *Connector) GhostIntent(userID networkid.UserID) bridgev2.MatrixAPI {

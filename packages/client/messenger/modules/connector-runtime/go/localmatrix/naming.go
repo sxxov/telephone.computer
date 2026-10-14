@@ -1,6 +1,7 @@
 package localmatrix
 
 import (
+	"encoding/base64"
 	"strings"
 
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -14,6 +15,12 @@ const ServerName = "telephone.computer.local"
 const OwnerID id.UserID = "@owner:" + ServerName
 
 const botID id.UserID = "@bot:" + ServerName
+
+// GhostMXID is the local Matrix user of one source user: the local profile
+// the bridge publishes their name to is keyed by it.
+func GhostMXID(userID networkid.UserID) id.UserID {
+	return id.UserID("@ghost_" + base64.RawURLEncoding.EncodeToString([]byte(userID)) + ":" + ServerName)
+}
 
 const bridgeIDPrefix = "telephone-computer-"
 

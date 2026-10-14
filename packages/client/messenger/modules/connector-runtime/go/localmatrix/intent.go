@@ -199,7 +199,10 @@ func (intent *Intent) SetDisplayName(ctx context.Context, name string) error {
 		INSERT INTO local_profile(user_id, display_name) VALUES (?, ?)
 		ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name
 	`, intent.mxid, name)
-	return err
+	if err != nil {
+		return err
+	}
+	return intent.connector.notifyDirectChatsWith(ctx, intent.mxid)
 }
 
 func (intent *Intent) SetAvatarURL(ctx context.Context, avatarURL id.ContentURIString) error {
@@ -215,8 +218,10 @@ func (intent *Intent) SetAvatarURL(ctx context.Context, avatarURL id.ContentURIS
 	return err
 }
 
+// SetExtraProfileMeta has nothing to publish: the bridge's ghost row already
+// holds the contact info (see GetCapabilities).
 func (intent *Intent) SetExtraProfileMeta(ctx context.Context, data any) error {
-	return errors.New("arbitrary profile metadata is unavailable in the local adapter")
+	return nil
 }
 
 func (intent *Intent) SetProfile(ctx context.Context, data any) error {

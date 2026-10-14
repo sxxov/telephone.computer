@@ -141,15 +141,33 @@ func orderChats(ctx context.Context, txn *sql.Tx, query ChatQuery, activity, aft
 	return chats, nil
 }
 
-// portalProfile reads a chat's bridge title and avatar; nil when unknown.
+// portalProfile reads a chat's title and avatar; nil when unknown. A direct
+// chat without a name of its own is titled by the other person, by the rule
+// of the app's sender labels (personLabel). This is the condition under which
+// bridgev2's PrivateChatPortalMeta would copy the person's name into the
+// portal, applied at read time instead: that copy is not saved when the
+// person is renamed, and an unnamed person would leave the title empty.
 func portalProfile(ctx context.Context, txn *sql.Tx, network, portalID, receiverID string) (*string, *string, error) {
-	var title, avatar sql.NullString
-	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
-		localmatrix.BridgeID(network), portalID, receiverID).Scan(&title, &avatar)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var title, avatar, otherUser string
+	var direct bool
+	err := txn.QueryRowContext(ctx, `SELECT name, avatar_mxc, COALESCE(other_user_id, ''),
+			room_type = 'dm' AND NOT name_is_custom AND COALESCE(other_user_id, '') != ''
+		FROM portal WHERE bridge_id = ? AND id = ? AND receiver = ?`,
+		localmatrix.BridgeID(network), portalID, receiverID).Scan(&title, &avatar, &otherUser, &direct)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
 		return nil, nil, fmt.Errorf("read chat title: %w", err)
 	}
-	return nullable(title.String), nullable(avatar.String), nil
+	if direct {
+		profiles, err := readProfiles(ctx, txn, network, []string{otherUser})
+		if err != nil {
+			return nil, nil, err
+		}
+		title = personLabel(otherUser, profiles[otherUser])
+	}
+	return nullable(title), nullable(avatar), nil
 }
 
 // describeChat fills one page row: its bridge title and avatar, its newest

@@ -25,7 +25,8 @@ type readModelFixture struct {
 // Only the bridge columns the read model selects; the bridge owns the rest.
 const bridgeTablesForTest = `
 	CREATE TABLE portal (bridge_id TEXT NOT NULL, id TEXT NOT NULL, receiver TEXT NOT NULL,
-		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, room_type TEXT NOT NULL DEFAULT '',
+		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, other_user_id TEXT,
+		name_is_custom BOOLEAN NOT NULL DEFAULT false, room_type TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (bridge_id, id, receiver));
 	CREATE TABLE ghost (bridge_id TEXT NOT NULL, id TEXT NOT NULL,
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',

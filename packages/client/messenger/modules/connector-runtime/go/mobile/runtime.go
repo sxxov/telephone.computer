@@ -291,8 +291,10 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	}
 	bridge := bridgev2.NewBridge(
 		localmatrix.BridgeID(network), dbutilDB, zerolog.New(io.Discard),
+		// Direct chats are titled at read time (readmodel.portalProfile), so
+		// PrivateChatPortalMeta stays off; ghost rows keep tel: identifiers.
 		&bridgeconfig.BridgeConfig{
-			CommandPrefix: "!bridge", SplitPortals: true,
+			CommandPrefix: "!bridge", SplitPortals: true, PhoneNumbersInProfile: true,
 			Permissions: bridgeconfig.PermissionConfig{
 				string(localmatrix.OwnerID): &bridgeconfig.Permissions{
 					SendEvents: true, Login: true, DoublePuppet: true,
