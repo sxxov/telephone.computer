@@ -152,6 +152,10 @@ class ConnectorRuntimeModule : Module() {
                         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                         JSONObject().put("passcodeSet", keyguard.isDeviceSecure).toString()
                     }
+                    // The local database keeps expo-sqlite's default directory: the backup
+                    // rules (plugins/android-no-backup.cjs) already keep it out of cloud
+                    // backup and device transfer (C102), so there is nothing to prepare.
+                    "prepareLocalDatabaseDirectory" -> JSONObject().put("directory", JSONObject.NULL).toString()
                     else -> throw IllegalArgumentException("Unsupported platform call")
                 }
             }

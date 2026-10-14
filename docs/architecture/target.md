@@ -360,6 +360,7 @@ Protection is OS-level only, with the hardening checklist in plan 064 M6. There 
 
 - Keychain items are `AfterFirstUnlockThisDeviceOnly`. Android backups are off: `allowBackup="false"` and data extraction rules that exclude cloud backup and device transfer.
 - The connector directory holds the database, its `-wal` and `-shm` files and the attachment cache (`attachments/<network>`, emptied when the connector opens), so all of them share its protection class and backup exclusion.
+- On iOS the local DB and its `-wal` and `-shm` files live in their own Application Support directory (`local-database`), which the platform call `prepareLocalDatabaseDirectory` gives the same protection class and backup exclusion before the first open. Android keeps expo-sqlite's default directory, which the backup rules cover.
 - The app warns while the phone has no passcode. Logs and crash reports carry no message content.
 
 ## 11. Deployment

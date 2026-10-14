@@ -1,27 +1,22 @@
-import {
-  defaultDatabaseDirectory,
-  deleteDatabaseAsync,
-  openDatabaseAsync,
-} from "expo-sqlite";
+import * as ExpoSqlite from "expo-sqlite";
+import { appPlatform } from "../native/app";
+import { localDatabaseDriver } from "./driver";
 import { openLocalDatabase } from "./open";
-import type { SqliteConnection, SqliteDriver } from "./sqlite";
-
-const expoSqlite: SqliteDriver = {
-  open: (name: string) => openDatabaseAsync(name),
-  path: (name: string) => `${String(defaultDatabaseDirectory)}/${name}`,
-  remove: (name: string) => deleteDatabaseAsync(name),
-};
+import type { SqliteConnection } from "./sqlite";
 
 let opened: Promise<SqliteConnection> | undefined;
 
 /**
  * The process's one connection to the local database, opened and migrated on
- * first use. A failed open is not cached, so the next call tries again.
+ * first use in the directory the platform prepared for it. A failed
+ * preparation or open is not cached, so the next call tries again.
  */
 export function localDatabase(): Promise<SqliteConnection> {
-  opened ??= openLocalDatabase(expoSqlite).catch((error: unknown) => {
-    opened = undefined;
-    throw error;
-  });
+  opened ??= localDatabaseDriver(appPlatform, ExpoSqlite)
+    .then(openLocalDatabase)
+    .catch((error: unknown) => {
+      opened = undefined;
+      throw error;
+    });
   return opened;
 }

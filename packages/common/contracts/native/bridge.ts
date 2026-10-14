@@ -16,7 +16,8 @@ import {
   SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
 import {
-  ReadDeviceSecurityRequest,
+  EmptyPlatformRequest,
+  PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
 } from "./device";
 import {
@@ -122,8 +123,12 @@ export const nativeBridge = {
   },
   platform: {
     readDeviceSecurity: {
-      request: ReadDeviceSecurityRequest,
+      request: EmptyPlatformRequest,
       response: ReadDeviceSecurityResponse,
+    },
+    prepareLocalDatabaseDirectory: {
+      request: EmptyPlatformRequest,
+      response: PrepareLocalDatabaseDirectoryResponse,
     },
   },
   events: {

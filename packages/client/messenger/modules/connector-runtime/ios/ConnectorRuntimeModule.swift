@@ -187,6 +187,8 @@ public class ConnectorRuntimeModule: Module {
       switch method {
       case "readDeviceSecurity":
         return ConnectorRuntimeModule.deviceSecurity()
+      case "prepareLocalDatabaseDirectory":
+        return try LocalDatabaseDirectory.response()
       default:
         throw NSError(domain: "ConnectorRuntime", code: 8, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform call"])
       }

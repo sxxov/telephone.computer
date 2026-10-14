@@ -432,7 +432,10 @@ test("sync status and Meta step hints are parsed per event and invalid ones drop
 });
 
 test("platform calls round-trip through the native module without naming a network", async () => {
-  expect(Object.keys(nativeBridge.platform)).toEqual(["readDeviceSecurity"]);
+  expect(Object.keys(nativeBridge.platform)).toEqual([
+    "readDeviceSecurity",
+    "prepareLocalDatabaseDirectory",
+  ]);
   const calls: { method: string; request: unknown }[] = [];
   let reply = JSON.stringify({ passcodeSet: false });
   const platform = createPlatformBridge({

@@ -1,8 +1,28 @@
 {
-  "ReadDeviceSecurityRequest": {
+  "EmptyPlatformRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "additionalProperties": false
+  },
+  "PrepareLocalDatabaseDirectoryResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directory": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^/."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "directory"
+    ]
   },
   "ReadDeviceSecurityResponse": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
