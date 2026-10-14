@@ -87,7 +87,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2b    | Chats and timeline                                           | M2a, M1                           | haiku      | done | b705c10 |
 | M2c    | Composer, sending, drafts                                    | M2b                               | haiku      | done | 5367ebd |
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
-| M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
+| M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | doing |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | doing | |
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
