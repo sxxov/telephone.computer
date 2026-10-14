@@ -5,8 +5,8 @@ name: Mobile e2e
 # (build-mobile.sh --fake-connector) and the local backend from scripts/mobile-e2e-stack.ts (real API and
 # worker, fake model). Nothing here calls a paid service.
 #
-# Ready for when publication is authorized; nothing is pushed yet. Before the first run, set the repository
-# variable MAESTRO_VERSION to the exact Maestro CLI version the owner approved.
+# Ready for when publication is authorized; nothing is pushed yet. MAESTRO_VERSION is the Maestro CLI
+# version the owner installed for M5a (2026-10-14).
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ permissions:
 env:
   GOFLAGS: -mod=readonly
   GOMOBILE_VERSION: v0.0.0-20260908204917-8b95e45f8d3e
-  MAESTRO_VERSION: ${{ vars.MAESTRO_VERSION }}
+  MAESTRO_VERSION: 2.11.0
   CONTROL_PORT: "8787"
   EXPO_PUBLIC_CONTROL_URL: http://127.0.0.1:8787
   EXPO_PUBLIC_SENTRY_DSN_MESSENGER: ""
