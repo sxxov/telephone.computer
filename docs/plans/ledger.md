@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-11 done; P2-09 1,000,000-message run — 2026-10-14
+
+- **Change:** `2434598`: `embed_backfill` records usage when the embed call fails (retryable or not; unfunded 400/429 write a zero row) and when the tenant write after a successful embed fails. A retryable failure throws `RetryableFailure` (an `AppError` carrying the effects), and the runner writes them in its lease-guarded fail batch; a lost lease writes nothing. History status `costMicros` now adds the reserved cost of unknown-usage rows.
+- **Evidence:** `embed-backfill-usage.db` 2/0 (three funded attempts give three rows, one per lease generation; tenant-write failure keeps the embed's usage), `fail-usage.db` 4/0, `embed-backfill.db` 4/0; all three fail with the source changes stashed. Gate (C116) on the rebased tree: 62 covering files one by one, 337 pass, 0 failing; static checks pass.
+- **P2-09 step 3 completed:** `scenario-ingest.ts --messages 1000000` on a loaded host: 948 s (1,055 messages/s), 61,135 windows each committed once, peak 1,910/332/378 MB (driver/replica/worker; replica and worker flat from 100k), 126 worker→API calls, 435 control and 194 tenant round trips per 1k. Numbers added to the cost-model research note.
+
 ## M6a follow-up: app database out of iOS backups — 2026-10-14
 
 - **Change:** `465a1bc`: a `prepareLocalDatabaseDirectory` platform call. iOS creates `Application Support/local-database`, excluded from backup, class `completeUntilFirstUserAuthentication`, reapplied on every call. Android answers no directory and keeps the default, which M6a's rules already exclude. The app waits for it before the first open and passes it to expo-sqlite as a file URL, because a plain path keeps "Application Support" percent-encoded. The app is unpublished, so nothing is migrated.

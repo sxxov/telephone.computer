@@ -77,7 +77,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | done | 508c2c4 |
 | P3-09 | Tenant write schema gate | P3-05b | orch | done | 416f97f |
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | done | ca24696 |
-| P3-11 | Usage accounting gaps | P2-12 | orch | todo | |
+| P3-11 | Usage accounting gaps | P2-12 | orch | done | 2434598 |
 | P3-12 | Worker commit waits out a migration | P3-09 | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
