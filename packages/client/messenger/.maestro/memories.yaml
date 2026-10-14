@@ -10,7 +10,7 @@ tags:
     visible: ".*the client moved the review to Friday.*"
     timeout: 60000
 - assertVisible: "Memories, newest first"
-- tapOn: "Search this chat's memories"
+- tapOn: "Search this chat's memories.*"
 - inputText: "review"
 - pressKey: Enter
 - extendedWaitUntil:

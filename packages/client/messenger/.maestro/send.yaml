@@ -10,7 +10,7 @@ tags:
 - extendedWaitUntil:
     visible: "Can you book a table for four at 12:30\\?"
     timeout: 30000
-- tapOn: "Message"
+- tapOn: "Message.*"
 - inputText: "Booked for 12:30"
 - runFlow: common/home.yaml
 - tapOn: "Aisha Rahman, WhatsApp.*"

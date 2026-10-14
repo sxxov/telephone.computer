@@ -26,7 +26,7 @@ tags:
 - extendedWaitUntil:
     visible: "Enter your WhatsApp phone number in international format"
     timeout: 30000
-- tapOn: "WhatsApp phone number"
+- tapOn: "WhatsApp phone number.*"
 - inputText: "+15550100001"
 - tapOn: "Get pairing code"
 - extendedWaitUntil:

@@ -15,14 +15,14 @@ env:
     visible: "Sign in to create paid groups and use suggestions\\."
     timeout: 30000
 - tapOn: "Sign in"
-- tapOn: "Email"
+- tapOn: "Email.*"
 - inputText: ${E2E_EMAIL}
-- tapOn: "Password"
+- tapOn: "Password.*"
 - inputText: ${E2E_PASSWORD}
 - tapOn:
     text: "Sign in"
     below:
-      text: "Password"
+      text: "Password.*"
 # iOS offers to save the password.
 - runFlow:
     when:
@@ -32,7 +32,7 @@ env:
 - extendedWaitUntil:
     visible: ${E2E_EMAIL}
     timeout: 30000
-- tapOn: "New paid group name"
+- tapOn: "New paid group name.*"
 - inputText: "Falcon team"
 - tapOn: "Create paid group"
 # The group is active once the owner's tenant database is provisioned.
