@@ -79,8 +79,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-10 | Context calls in suggestion jobs | P3-06 | orch | done | ca24696 |
 | P3-11 | Usage accounting gaps | P2-12 | orch | done | 2434598 |
 | P3-12 | Worker commit waits out a migration | P3-09 | orch | done | 1d825f5 |
+| P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
-| M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
+| M0     | Android background notification feasibility (FCM)                    | —                                 | orch | todo |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
 | M1a | Go mobile test health | P1-00 | orch | done | eefe763 |
 | M1     | Native read model and generated bridge                       | M1a                               | orch       | done | da854f1 |
@@ -92,18 +93,20 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | done | b241091 |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
 | M3b | Multi-device upload de-duplication | M3 | orch | done | 0eafef6 |
-| M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
+| M4     | Notifications path (M4a relay, M4b Android with FCM now (C119), M4c iOS with M0b) | M0, M3                            | orch, user | doing |         |
 | M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | doing |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
 | M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
 | M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
+| M7 | Change feed on the device (C120) | P3-13, M3c | orch | todo | |
+| M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
 
 ## Blockers
 
 
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73). (The Dockerfile's targets were build-checked on 2026-10-14; see the ledger.)
-- M0: punted by the owner (C117, 2026-10-13). Mobile work uses the iOS Simulator first; Android feasibility comes back later.
+- M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).
@@ -1977,6 +1980,26 @@ Acceptance: an e2e test where a tenant migration holds commits for longer than t
 
 Commit: `Wait out tenant migrations before a worker commit`
 
+### P3-13 Device change feed on the server (C120)
+
+Added by the orchestrator, 2026-10-14 (C120). Server-side changes a device must act on reach it through one durable feed instead of per-feature timers. The device reads the feed (M7), and push only rings the doorbell (M4d).
+
+Files: `packages/server/common/control-db/**` (migration, queries), `packages/server/api/src/**`, `packages/common/contracts/http/changes.ts`, `docs/architecture/target.md` (§1, §3 glossary, §5, §12).
+
+Steps:
+
+1. **Feed table:** a control-DB table of change entries per user: entry id (monotonic per user), a key such as `group:<id>:chats`, `group:<id>:entitlement`, `group:<id>:members` or `device:<id>:revoked`, a kind and ids only. Writing the same key again replaces the older entry, so a burst coalesces to one. Retention is bounded in `limits.ts`; entries older than the bound are swept by a scheduled control job.
+2. **Writers:** the existing flows write feed entries in the same batch as their change, for every affected member: assignment added or removed (including Select All), entitlement changes, membership changes, group deletion, device revocation. Write in batches, not per row (AP-05). No group size cap (C19).
+3. **Read:** `GET /v2/changes?after=<cursor>&limit=`, strict contract, `parseResponse`-ready kinds: `changes` (entries and the next cursor), `reset` (the cursor predates retention, so the device refreshes everything once). Authorized once per request. Each response is bounded by `limit`.
+4. **Logs and metrics:** allowlisted fields only: counts, kinds, durations.
+
+Acceptance:
+- db tests: coalescing, a reader too far behind gets `reset`, and every writer above adds its entry in the same batch as its change.
+- An e2e through the real API with 2 replicas: a change made through one replica is read through the other.
+- The step 7 gate.
+
+Commit: `Record device changes in a per-user feed`
+
 ### P3-08 Cutover: delete `legacy/`
 
 Steps:
@@ -2299,7 +2322,7 @@ Files: `packages/server/notification-relay/**`, `packages/client/messenger/ios/N
 
 Until the Apple Developer Program exists (C112), build and test the APNs sender against a fake APNs server, and record Android physical-device evidence only. The iOS evidence step stays open and is recorded as a blocker.
 
-**Split (orchestrator, 2026-10-14):** M0 is punted (C117) and M0b waits for the Apple Developer Program (C112), but the relay service depends on neither. **M4a** is step 1 (the relay app with fake APNs and FCM servers, its unit tests and an e2e from a fake source push to a fake device token) and may land now. **M4b** is steps 2–4 and the physical-device evidence; it waits for M0/M0b. M4 is `done` only when both are. M4a landed at `cc28c91`; M4b also revokes a device's relay registrations when the API revokes the device, and needs the relay's public HTTPS endpoint and remote registration store (owner input, C73).
+**Split (orchestrator, 2026-10-14; revised for C119):** **M4b** is now the Android half of steps 3–4 on an Android emulator with real FCM: the device registers its FCM token with the relay, and an FCM data message starts the M0 foreground service, which opens the connector and posts the notification. Locally the relay runs on this Mac; a fake source push stands in for WhatsApp's until the relay has a public HTTPS endpoint (owner input, C73). M4b also revokes a device's relay registrations when the API revokes the device. **M4c** is step 2 (iOS) and the iOS evidence, after M0b. The earlier note follows. M0 is punted (C117) and M0b waits for the Apple Developer Program (C112), but the relay service depends on neither. **M4a** is step 1 (the relay app with fake APNs and FCM servers, its unit tests and an e2e from a fake source push to a fake device token) and may land now. **M4b** is steps 2–4 and the physical-device evidence; it waits for M0/M0b. M4 is `done` only when both are. M4a landed at `cc28c91`; M4b also revokes a device's relay registrations when the API revokes the device, and needs the relay's public HTTPS endpoint and remote registration store (owner input, C73).
 
 Steps:
 
@@ -2375,6 +2398,49 @@ Steps:
 Acceptance: a Go test where a parked chat syncs right after the hint, and a chat that is still unfunded parks again; TS tests that the hint fires after a settled change; the paid-group Maestro flow (iOS Simulator) assigns a previously parked chat and sees it sync without waiting; the step 7 gate.
 
 Commit: `Wake parked chats when a paid group changes`
+
+### M7 Change feed on the device (C120)
+
+Added by the orchestrator, 2026-10-14 (C120).
+
+Files: `packages/client/messenger/src/**`, `CR/go/sync/**`, `packages/common/contracts/native/sync.ts`.
+
+Steps:
+
+1. **Read the feed:** the app reads `GET /v2/changes` from its stored cursor at start, on return to the foreground (`AppState`), and when told to by a push (M4d). It keeps the cursor in the local DB and reads every page until it is caught up. On `reset` it refreshes everything once.
+2. **Apply each kind:**
+   - Chats or entitlement changed: send the M3c hint, which wakes parked chats, and invalidate the affected TanStack queries.
+   - Members changed: invalidate group queries.
+   - This device revoked: sign out locally.
+3. **Foreground refetch:** TanStack Query's `focusManager` follows `AppState`, so stale server data refetches on return to the foreground.
+4. **Safety net:** the sync service's `notEntitledRecheck` becomes one hour, with its rationale updated (C120).
+
+Acceptance:
+- Unit tests for the reader (paging, cursor persistence, `reset`) and each applier.
+- An e2e against the real API: another device assigns a chat, the feed read on foreground wakes the parked chat, and it syncs without waiting for the recheck.
+- The paid-group Maestro flow on the Android emulator.
+- The step 7 gate.
+
+Commit: `Read the change feed at start and on foreground`
+
+### M4d Push doorbell for the change feed (C120)
+
+Added by the orchestrator, 2026-10-14 (C120).
+
+Files: `packages/server/api/src/**`, `packages/server/notification-relay/**`, `packages/client/messenger/**` (Android first).
+
+Steps:
+
+1. When feed entries are written for a user, the API asks the relay, as a content-free control job, to send a payload-free wake-up to that user's registered devices. Bursts coalesce per user.
+2. On Android, the FCM data message makes the app read the feed (M7) without opening the UI. iOS follows with M4c.
+3. Pushes are best effort: a dropped push only delays a change until the next start or foreground.
+
+Acceptance:
+- An e2e from an assignment change to a fake FCM request carrying no payload.
+- An Android emulator run with real FCM: a change made through the API wakes a parked chat on the backgrounded app within seconds, with the time recorded in the ledger.
+- The step 7 gate.
+
+Commit: `Ring devices when their change feed moves`
 
 ### M6 Device data protection (C102)
 
