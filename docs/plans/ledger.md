@@ -1,5 +1,10 @@
 # Planning ledger
 
+## P3-12 done — 2026-10-14
+
+- **Change:** `1d825f5`: a commit's 503 `schema_migrating` sends `Retry-After` in whole seconds; the worker treats it as an answer, waits it out through `platform/retry` with its heartbeat running, up to `COMMIT_MIGRATION_WAIT_MS` (10 min, a history job's budget; `COMMIT_MIGRATION_RETRY_MS` 5 s without a usable header), then fails `worker_error` retryable. A lost lease ends the wait at once; other 503s keep the 4-attempt policy. Logs `worker.commit_migration_wait` and `_exceeded`.
+- **Evidence:** `commit-migration.e2e` 1/0 (a previous-release replica claims and fences a v1 tenant; the current release refuses 5 commits over more than 4 s, then the commit lands at attempt 1 with one receipt and no `already_committed`; the old client fails it with `api_unavailable`), `migration-wait.e2e` 5/0 on a manual clock. Gate (C116) on the rebased tree: 81 covering files one by one, 366 pass, 0 failing; static checks pass.
+
 ## P3-08 done — cutover — 2026-10-14
 
 - **Change:** `a17c30e`: `legacy/` deleted (269 files, −137,946 lines) with its workspace, build scripts and lint/tsconfig/knip/ignore exclusions. Also deleted: the terminal-binding protocol (no v2 importer, so nothing moved to `.lp2`); the v1-only contracts (`ingest`, `control`, `observed-work`, `ingest-lifecycle`, `suggestions`), instead of keeping test-only exports (AP-10); messenger `src/data/control.ts`; and the empty slow tier (`test:slow`, `test:all`, guard check 4, C108's wording in agents.md). agents.md §1, §4 and §9 and all 16 skills updated; target.md and anti-patterns.md legacy references put in past tense. `/v1/` grep in the app is empty.
