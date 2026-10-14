@@ -25,3 +25,6 @@ One row per paid run: live tests, evals and cost samples (C92). Append only.
 | 2026-10-13 | P2-06 | `bun run eval --task classify_replyability`, run `20261013T100600Z`, prompt `482619d629fe`, 115 cases with attribution (4 provider timeouts; superseded) | 115 | 4 calls with unknown usage at reserved cost | 0.028550 |
 | 2026-10-13 | P2-06 | `bun run eval --task classify_replyability --write-baseline`, run `20261013T100808Z`, prompt `482619d629fe` (115 cases) | 115 | usage known for all calls | 0.010538 |
 | 2026-10-13 | P2-06 | `bun run eval --task classify_replyability --legacy`, run `20261013T100902Z` (comparison, one call per target) | 303 (1 failed) | usage known for all completed calls | 0.013181 |
+| 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T041557Z` (111 cases with role-labelled cross-member cases) | 222 | usage known for all calls | 0.025226 |
+| 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T041841Z` (111 cases with role-labelled cross-member cases) | 222 | usage known for all calls | 0.023602 |
+| 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T042150Z` (111 cases with role-labelled cross-member cases, baseline rewritten, prompt `a5d677779ae1`) | 222 | usage known for all calls | 0.025188 |

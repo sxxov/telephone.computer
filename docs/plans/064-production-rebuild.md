@@ -76,6 +76,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | doing |         |
 | P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo |         |
 | P3-09 | Tenant write schema gate | P3-05b | orch | doing | |
+| P3-10 | Context calls in suggestion jobs | P3-06 | orch | todo | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
@@ -1923,6 +1924,22 @@ Steps:
 Acceptance: a db test where a v1 tenant gets a commit (503 `schema_migrating`, no attempt spent, migration enqueued), then succeeds after migration; reads of the v1 tenant still work; the step 7 gate.
 
 Commit: `Wait for the current tenant schema before writing`
+
+### P3-10 Context calls in suggestion jobs
+
+P3-06 did not let `generate_suggestion` ask the device for more messages during a `suggest` job (target §4.2 "can ask for more through context calls"): the tool ids and a budget for it did not exist and the evals could not test it. P3-06 also checked control migration 0010's canonical-chat backfill only by hand.
+
+Files: `packages/server/common/llm/{tasks.ts,prompts/generate_suggestion.md}`, `packages/server/ingest-worker/src/{pipeline/suggest.ts,context-calls.ts,limits.ts}`, `evals/**`, `tests/server/common/control-db/`.
+
+Steps:
+
+1. Give `generate_suggestion` the context tools (C32) through the gateway's tool loop and P2-02's `context-calls.ts`, with a per-target call budget in the worker's `limits.ts`; window jobs keep the window as context and may skip tools.
+2. Add eval cases where the target needs an earlier message outside the streamed context, graded on whether the answer used it, and rerun `generate_suggestion` to its thresholds (paid, C92).
+3. Add a db test for migration 0010's backfill: WhatsApp group chats get the shared canonical id, other chats keep their own key.
+
+Acceptance: worker e2e where a suggestion uses a fetched earlier message and the call budget is respected; evals meet thresholds; the backfill test; the step 7 gate.
+
+Commit: `Let suggestion jobs ask the device for earlier messages`
 
 ### P3-08 Cutover: delete `legacy/`
 
