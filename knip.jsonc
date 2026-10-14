@@ -28,6 +28,7 @@
         "scripts/mvcc-spike-remote.ts!",
         "scripts/eval.ts!",
         "scripts/scenario-ingest.ts!",
+        "scripts/mobile-e2e-stack.ts!",
       ],
       "project": ["scripts/**/*.ts!", "evals/**/*.ts!", "types/**/*.d.ts!"],
     },

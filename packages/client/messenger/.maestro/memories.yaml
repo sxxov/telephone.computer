@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+name: memories
+tags:
+  - e2e
+---
+# The chat's memories, then a memory search. The local stack's model writes one memory per window.
+- runFlow: common/open-falcon-in-group.yaml
+- tapOn: "This chat's memories"
+- extendedWaitUntil:
+    visible: ".*the client moved the review to Friday.*"
+    timeout: 60000
+- assertVisible: "Memories, newest first"
+- tapOn: "Search this chat's memories"
+- inputText: "review"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "All memories"
+    timeout: 30000
+- assertVisible: ".*the client moved the review to Friday.*"

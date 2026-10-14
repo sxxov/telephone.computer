@@ -1,0 +1,173 @@
+//go:build fakeconnector
+
+package mobile
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"telephone.computer/connector-runtime/fakeconnector"
+)
+
+// These run only in end-to-end builds: go test -tags "sqlite_fts5 fakeconnector" -run TestFakeConnector ./mobile
+
+func openFakeRuntime(t *testing.T, path string) (*Runtime, *fakeconnector.Network) {
+	t.Helper()
+	runtime, err := Open("whatsapp", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
+	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
+	if !ok {
+		t.Fatalf("WhatsApp source = %T, want the fake", runtime.bridge.Network)
+	}
+	fake.PairingDelay = 0
+	return runtime, fake
+}
+
+func nextLoginStep(t *testing.T, runtime *Runtime, attempt string) loginStatus {
+	t.Helper()
+	encoded, err := runtime.NextWhatsAppPhoneLoginStep(runtime.connectionID, runtime.generation, attempt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status loginStatus
+	if err := json.Unmarshal([]byte(encoded), &status); err != nil {
+		t.Fatal(err)
+	}
+	return status
+}
+
+// pairFake pairs as the app does and waits until the script is in the store.
+func pairFake(t *testing.T, runtime *Runtime) string {
+	t.Helper()
+	encoded, err := runtime.StartWhatsAppPhoneLogin(runtime.connectionID, runtime.generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var started loginStatus
+	if err := json.Unmarshal([]byte(encoded), &started); err != nil {
+		t.Fatal(err)
+	}
+	if status := nextLoginStep(t, runtime, started.AttemptID); status.Status != "phone_number_required" {
+		t.Fatalf("first step = %+v", status)
+	}
+	if err := runtime.SubmitWhatsAppPhoneNumber(runtime.connectionID, runtime.generation, started.AttemptID, "+15550100001"); err != nil {
+		t.Fatal(err)
+	}
+	if status := nextLoginStep(t, runtime, started.AttemptID); status.Status != "pairing_code_ready" || status.PairingCode != fakeconnector.PairingCode {
+		t.Fatalf("code step = %+v", status)
+	}
+	linked := nextLoginStep(t, runtime, started.AttemptID)
+	if linked.Status != "linked" || linked.AccountID != "15550100001" {
+		t.Fatalf("final step = %+v", linked)
+	}
+	awaitReplay(t, runtime, linked.AccountID)
+	return linked.AccountID
+}
+
+func awaitReplay(t *testing.T, runtime *Runtime, accountID string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	login := runtime.bridge.GetCachedUserLoginByID(networkid.UserLoginID(accountID))
+	if login == nil {
+		t.Fatalf("fake login %s not restored", accountID)
+	}
+	replayer, ok := login.Client.(interface{ Replayed(context.Context) error })
+	if !ok {
+		t.Fatalf("fake login client = %T", login.Client)
+	}
+	if err := replayer.Replayed(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func listFakeChats(t *testing.T, runtime *Runtime) []chatSummary {
+	t.Helper()
+	request, _ := json.Marshal(listChatsRequest{ConnectionID: runtime.connectionID, Generation: runtime.generation, Network: "whatsapp", Limit: 50})
+	return callSend[listChatsResponse](t, runtime, "listChats", string(request)).Chats
+}
+
+func readFakeTimeline(t *testing.T, runtime *Runtime, chatKey string) []timelineEvent {
+	t.Helper()
+	request, _ := json.Marshal(readTimelineRequest{ConnectionID: runtime.connectionID, Generation: runtime.generation, Network: "whatsapp", ChatKey: chatKey, Limit: 50})
+	return callSend[readTimelineResponse](t, runtime, "readTimeline", string(request)).Events
+}
+
+func TestFakeConnectorPairsAndServesTheScriptedChats(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, _ := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime)
+	chats := listFakeChats(t, runtime)
+	want := []string{"Project Falcon", "Aisha Rahman", "Mum", "Badminton Club"}
+	if len(chats) != len(want) {
+		t.Fatalf("chats = %d, want %d", len(chats), len(want))
+	}
+	for index, title := range want {
+		if chats[index].Title == nil || *chats[index].Title != title || chats[index].AccountID != accountID {
+			t.Fatalf("chat %d = %+v, want %q", index, chats[index], title)
+		}
+	}
+	// Newest first: the Malay question, the Chinese one, the reply, its question.
+	events := readFakeTimeline(t, runtime, chats[0].ChatKey)
+	if len(events) != 7 || events[3].Text != "Who can send the lychee deck to the client before 3pm?" {
+		t.Fatalf("Project Falcon timeline = %+v", events)
+	}
+	if reply := events[2].ReplyTo; reply == nil || reply.MessageID != events[3].MessageID {
+		t.Fatalf("the reply does not link its question: %+v", events[2])
+	}
+	if events[4].SenderID != accountID || events[3].SenderID != "lid-201000000002" {
+		t.Fatalf("senders = %q, %q", events[4].SenderID, events[3].SenderID)
+	}
+	search, _ := json.Marshal(searchMessagesRequest{ConnectionID: runtime.connectionID, Generation: runtime.generation, Network: "whatsapp", Query: "lychee"})
+	found := callSend[searchMessagesResponse](t, runtime, "searchMessages", string(search))
+	if len(found.Matches) != 1 || found.Matches[0].ChatKey != chats[0].ChatKey {
+		t.Fatalf("search lychee = %+v", found)
+	}
+}
+
+func TestFakeConnectorSendsOncePerCommandAndRestoresWithoutDuplicates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime)
+	chats := listFakeChats(t, runtime)
+	chat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
+	request := sendRequest(runtime, chat, map[string]any{"commandId": "command-fake", "text": "Booked for 12:30"})
+	for range 2 {
+		sent := callSend[sendMessageResponse](t, runtime, "sendMessage", request)
+		if sent.Outcome != "saved" || sent.Record == nil || sent.Record.Status != "source_confirmed" ||
+			sent.Record.Text == nil || *sent.Record.Text != "Booked for 12:30" {
+			t.Fatalf("send = %+v", sent)
+		}
+	}
+	if delivered := fake.Delivered(); len(delivered) != 1 || delivered[0].Text != "Booked for 12:30" || delivered[0].ConversationID != chat.ConversationID {
+		t.Fatalf("delivered = %+v", delivered)
+	}
+	unknown := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: "209999999999@lid"}
+	if refused := callSend[sendMessageResponse](t, runtime, "sendMessage", sendRequest(runtime, unknown, map[string]any{"commandId": "command-unknown", "text": "hi"})); refused.Outcome != "refused" {
+		t.Fatalf("send to a chat the source lacks = %+v", refused)
+	}
+	before := len(readFakeTimeline(t, runtime, chats[0].ChatKey))
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, _ := openFakeRuntime(t, path)
+	awaitReplay(t, reopened, accountID)
+	if after := len(readFakeTimeline(t, reopened, listFakeChats(t, reopened)[0].ChatKey)); after != before {
+		t.Fatalf("reconnect changed the timeline: %d events, was %d", after, before)
+	}
+}

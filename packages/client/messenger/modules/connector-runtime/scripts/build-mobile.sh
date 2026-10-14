@@ -1,6 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Builds the Go connector runtime for the app: the iOS xcframework and the
+# Android AAR (arm64 phones and the x86_64 emulator) under .build/connector.
+#
+#   build-mobile.sh [--platform ios|android|all] [--fake-connector]
+#
+# --fake-connector builds an end-to-end binary: WhatsApp is replaced by the
+# scripted fake source (go/fakeconnector, M5). Never ship it; a release build
+# runs this script without the flag, which overwrites the same outputs.
+
+usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector]"
+platform="all"
+fake=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --platform)
+      platform="${2:-}"
+      shift 2
+      ;;
+    --fake-connector)
+      fake="fakeconnector"
+      shift
+      ;;
+    *)
+      echo "$usage" >&2
+      exit 2
+      ;;
+  esac
+done
+if [[ "$platform" != "ios" && "$platform" != "android" && "$platform" != "all" ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../../../../.." && pwd)"
 go_dir="$script_dir/../go"
@@ -10,7 +43,7 @@ if [[ "$(go version)" != *"go1.27.1"* ]]; then
   echo "Go 1.27.1 is required for the pinned connectors" >&2
   exit 1
 fi
-if [[ -z "${ANDROID_HOME:-}" || -z "${ANDROID_NDK_HOME:-}" ]]; then
+if [[ "$platform" != "ios" && ( -z "${ANDROID_HOME:-}" || -z "${ANDROID_NDK_HOME:-}" ) ]]; then
   echo "ANDROID_HOME and ANDROID_NDK_HOME must point to the installed Android SDK and NDK" >&2
   exit 1
 fi
@@ -22,14 +55,23 @@ tags="sqlite_fts5"
 mkdir -p "$output"
 cd "$go_dir"
 go test -tags "$tags" ./...
-gomobile bind -tags "$tags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
-gomobile bind -tags "$tags" -target=android/arm64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
-ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
+if [[ -n "$fake" ]]; then
+  tags="$tags $fake"
+  go test -tags "$tags" -run '^TestFakeConnector' ./fakeconnector ./mobile
+  echo "Building the end-to-end connector runtime: WhatsApp is the fake source" >&2
+fi
 
-maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"
-mkdir -p "$maven"
-cp "$output/ConnectorRuntime.aar" "$maven/connector-runtime-go-0.1.0.aar"
-cat > "$maven/connector-runtime-go-0.1.0.pom" <<'POM'
+if [[ "$platform" != "android" ]]; then
+  gomobile bind -tags "$tags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
+  ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
+fi
+
+if [[ "$platform" != "ios" ]]; then
+  gomobile bind -tags "$tags" -target=android/arm64,android/amd64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
+  maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"
+  mkdir -p "$maven"
+  cp "$output/ConnectorRuntime.aar" "$maven/connector-runtime-go-0.1.0.aar"
+  cat > "$maven/connector-runtime-go-0.1.0.pom" <<'POM'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -39,3 +81,4 @@ cat > "$maven/connector-runtime-go-0.1.0.pom" <<'POM'
   <packaging>aar</packaging>
 </project>
 POM
+fi

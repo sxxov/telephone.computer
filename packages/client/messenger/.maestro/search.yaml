@@ -1,0 +1,31 @@
+appId: ${APP_ID}
+name: search
+tags:
+  - e2e
+---
+# Device message search finds a message and opens its chat.
+- runFlow: common/home.yaml
+- tapOn: "Search"
+- tapOn: "Search messages"
+- inputText: "lychee"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Project Falcon, WhatsApp.*"
+    timeout: 30000
+- tapOn: "Project Falcon, WhatsApp.*"
+- extendedWaitUntil:
+    visible: ".*lychee deck to the client.*"
+    timeout: 30000
+# Short Chinese queries use the index (C105). Maestro types only ASCII on Android.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - runFlow: common/home.yaml
+      - tapOn: "Search"
+      - tapOn: "Search messages"
+      - inputText: "会议"
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "Project Falcon, WhatsApp.*"
+          timeout: 30000

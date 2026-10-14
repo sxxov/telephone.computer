@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+name: timeline
+tags:
+  - e2e
+---
+# A group timeline in order, with a quoted reply and Chinese and Malay messages.
+- runFlow: common/home.yaml
+- tapOn: "Project Falcon, WhatsApp.*"
+- extendedWaitUntil:
+    visible: ".*lychee deck to the client before 3pm.*"
+    timeout: 30000
+- assertVisible: "Reply to: Who can send the lychee deck.*"
+- assertVisible: "I can send the first half after lunch"
+- assertVisible: "明天的会议几点开始？"
+- assertVisible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertVisible:
+    text: "I can send the first half after lunch"
+    below:
+      text: ".*lychee deck to the client before 3pm.*"

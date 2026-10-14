@@ -200,6 +200,11 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	var whatsAppSource *nativeWhatsAppConnector
 	switch network {
 	case "whatsapp":
+		// End-to-end builds pair with a scripted source instead (M5);
+		// release builds have none.
+		if source = endToEndSource(); source != nil {
+			break
+		}
 		whatsAppSource = newNativeWhatsAppConnector()
 		whatsAppSource.Config.DisplaynameTemplate = `{{or .BusinessName .PushName .Phone .RedactedPhone "Unknown user"}} (WA)`
 		whatsAppSource.Config.OSName = "Telephone Computer"

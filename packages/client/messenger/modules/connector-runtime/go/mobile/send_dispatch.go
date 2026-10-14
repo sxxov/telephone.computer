@@ -48,7 +48,7 @@ func (runtime *Runtime) nativeSendMessage(request sendMessageRequest) (sendMessa
 			reply.RevisionID = *request.ReplyTo.RevisionID
 		}
 	}
-	view, err := runtime.sendLocal(request.ConnectionID, request.Generation, chat, request.CommandID, request.Text, reply)
+	view, err := runtime.dispatchSend(request.ConnectionID, request.Generation, chat, request.CommandID, request.Text, reply)
 	switch {
 	case errors.Is(err, errSendUnavailable):
 		return sendMessageResponse{Outcome: "unavailable"}, nil

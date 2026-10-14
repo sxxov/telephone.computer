@@ -1,0 +1,204 @@
+//go:build fakeconnector
+
+package fakeconnector
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"go.mau.fi/util/ptr"
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/bridgev2/status"
+	"maunium.net/go/mautrix/event"
+)
+
+// client is one paired login. Connect replays the script into the bridge;
+// the bridge drops messages it already has, so a reconnect adds nothing.
+type client struct {
+	network  *Network
+	login    *bridgev2.UserLogin
+	pairedAt time.Time
+
+	mu     sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
+	err    error
+}
+
+var _ bridgev2.NetworkAPI = (*client)(nil)
+
+func newClient(network *Network, login *bridgev2.UserLogin, pairedAt time.Time) *client {
+	return &client{network: network, login: login, pairedAt: pairedAt}
+}
+
+func (source *client) Connect(context.Context) {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	if source.done != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(source.network.bridge.BackgroundCtx)
+	source.cancel, source.done = cancel, make(chan struct{})
+	source.login.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
+	go func() {
+		err := source.replay(ctx)
+		source.mu.Lock()
+		source.err = err
+		close(source.done)
+		source.mu.Unlock()
+	}()
+}
+
+// Replayed waits until Connect has put every scripted message into the
+// bridge and reports the first failure.
+func (source *client) Replayed(ctx context.Context) error {
+	source.mu.Lock()
+	done := source.done
+	source.mu.Unlock()
+	if done == nil {
+		return errors.New("fake source is not connected")
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-done:
+	}
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	return source.err
+}
+
+func (source *client) Disconnect() {
+	source.mu.Lock()
+	cancel, done := source.cancel, source.done
+	source.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+}
+
+func (source *client) IsLoggedIn() bool { return true }
+
+func (source *client) LogoutRemote(context.Context) { source.Disconnect() }
+
+func (source *client) IsThisUser(_ context.Context, userID networkid.UserID) bool {
+	return userID == networkid.UserID(source.login.ID)
+}
+
+func (source *client) GetChatInfo(_ context.Context, portal *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
+	item, ok := scriptChat(portal.ID)
+	if !ok {
+		return nil, errors.New("the fake source has no such chat")
+	}
+	return source.chatInfo(item), nil
+}
+
+func (source *client) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
+	who, ok := scriptPerson(ghost.ID)
+	if !ok {
+		return nil, nil
+	}
+	return &bridgev2.UserInfo{Name: ptr.Ptr(who.name)}, nil
+}
+
+func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
+	return &event.RoomFeatures{}
+}
+
+// HandleMatrixMessage is never the send path: the runtime sends through its
+// own durable command (Network.Deliver).
+func (source *client) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+	return nil, errors.New("the fake source takes sends only through the runtime")
+}
+
+func (source *client) chatInfo(item chat) *bridgev2.ChatInfo {
+	members := bridgev2.ChatMemberMap{}
+	members.Set(bridgev2.ChatMember{
+		EventSender: bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(source.login.ID), SenderLogin: source.login.ID},
+		Membership:  event.MembershipJoin,
+	})
+	for _, who := range item.people {
+		members.Set(bridgev2.ChatMember{
+			EventSender: bridgev2.EventSender{Sender: who.id},
+			Membership:  event.MembershipJoin,
+			UserInfo:    &bridgev2.UserInfo{Name: ptr.Ptr(who.name)},
+		})
+	}
+	info := &bridgev2.ChatInfo{
+		Type:    ptr.Ptr(item.roomType()),
+		Members: &bridgev2.ChatMemberList{IsFull: true, MemberMap: members},
+	}
+	if item.direct {
+		info.Members.OtherUserID = item.people[0].id
+	}
+	info.Name = ptr.Ptr(item.name)
+	return info
+}
+
+func (source *client) sender(from person) bridgev2.EventSender {
+	if from.id == me {
+		return bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(source.login.ID), SenderLogin: source.login.ID}
+	}
+	return bridgev2.EventSender{Sender: from.id}
+}
+
+// replay queues each chat, then its messages in order. The bridge handles
+// each queued event before QueueRemoteEvent returns.
+func (source *client) replay(ctx context.Context) error {
+	for chatIndex, item := range script {
+		key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
+		last := item.lines[len(item.lines)-1].at(source.pairedAt)
+		if err := source.queue(ctx, &simplevent.ChatResync{
+			EventMeta: simplevent.EventMeta{Type: bridgev2.RemoteEventChatResync, PortalKey: key, CreatePortal: true, Timestamp: last},
+			ChatInfo:  source.chatInfo(item), LatestMessageTS: last,
+		}); err != nil {
+			return err
+		}
+		for index, entry := range item.lines {
+			if err := source.queue(ctx, source.message(chatIndex+1, item, index+1, entry, key)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (source *client) message(chatIndex int, item chat, index int, entry line, key networkid.PortalKey) bridgev2.RemoteEvent {
+	var replyTo *networkid.MessageOptionalPartID
+	if entry.replyTo > 0 {
+		replyTo = &networkid.MessageOptionalPartID{MessageID: messageID(chatIndex, item, entry.replyTo, source.login.ID)}
+	}
+	return &simplevent.Message[string]{
+		EventMeta: simplevent.EventMeta{
+			Type: bridgev2.RemoteEventMessage, PortalKey: key, CreatePortal: true,
+			Sender: source.sender(entry.from), Timestamp: entry.at(source.pairedAt),
+		},
+		ID:   messageID(chatIndex, item, index, source.login.ID),
+		Data: entry.text,
+		ConvertMessageFunc: func(context.Context, *bridgev2.Portal, bridgev2.MatrixAPI, string) (*bridgev2.ConvertedMessage, error) {
+			return &bridgev2.ConvertedMessage{
+				ReplyTo: replyTo,
+				Parts: []*bridgev2.ConvertedMessagePart{{
+					Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: entry.text},
+				}},
+			}, nil
+		},
+	}
+}
+
+func (source *client) queue(ctx context.Context, evt bridgev2.RemoteEvent) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result := source.login.QueueRemoteEvent(evt)
+	if !result.Success {
+		return fmt.Errorf("fake source event %s not handled: %w", evt.GetType(), result.Error)
+	}
+	return nil
+}

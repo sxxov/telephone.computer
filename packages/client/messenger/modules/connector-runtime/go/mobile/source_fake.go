@@ -1,0 +1,127 @@
+//go:build fakeconnector
+
+package mobile
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/bridgev2/networkid"
+
+	"telephone.computer/connector-runtime/fakeconnector"
+	"telephone.computer/connector-runtime/localmatrix"
+)
+
+// End-to-end builds (build tag fakeconnector, M5) open WhatsApp as the
+// scripted fake source: the app pairs, reads, syncs and sends as with
+// WhatsApp, with no network. Release builds never set the tag (AP-09).
+
+// fakePairingDelay keeps the pairing code on screen long enough for a UI
+// flow to see it.
+const fakePairingDelay = 3 * time.Second
+
+func endToEndSource() bridgev2.NetworkConnector {
+	return fakeconnector.New(fakePairingDelay, time.Now)
+}
+
+func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (localmatrix.SendView, error) {
+	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
+	if !ok {
+		return runtime.sendLocal(connectionID, generation, chat, commandID, text, replyTo)
+	}
+	return runtime.sendFake(fake, connectionID, generation, chat, localmatrix.SendCommand{
+		Network: chat.Network, AccountID: chat.AccountID, PortalID: chat.ConversationID,
+		CommandID: commandID, Text: text,
+	}, replyTo)
+}
+
+// sendFake keeps the real send's durable steps (claim under the link epoch,
+// dispatch marker, outcome) and hands the text to the fake source.
+func (runtime *Runtime) sendFake(fake *fakeconnector.Network, connectionID, generation string, chat chatRef, command localmatrix.SendCommand, replyTo *sourceRef) (localmatrix.SendView, error) {
+	runtime.mu.Lock()
+	if runtime.closed || runtime.network != "whatsapp" || chat.Network != runtime.network ||
+		connectionID != runtime.connectionID || generation != runtime.generation {
+		runtime.mu.Unlock()
+		return localmatrix.SendView{}, errors.New("stale or foreign send handle")
+	}
+	runtime.sendActive.Add(1)
+	runtime.mu.Unlock()
+	defer runtime.sendActive.Done()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := runtime.requireLinkedAccount(ctx, chat.AccountID); err != nil {
+		return localmatrix.SendView{}, errors.Join(errSendUnavailable, err)
+	}
+	epoch, err := runtime.fakeSendScope(ctx, chat, replyTo)
+	if err != nil {
+		return localmatrix.SendView{}, err
+	}
+	if replyTo != nil {
+		command.ReplyToMessageID, command.ReplyToPartID = replyTo.MessageID, replyTo.PartID
+	}
+	random := make([]byte, 9)
+	if _, err := rand.Read(random); err != nil {
+		return localmatrix.SendView{}, err
+	}
+	rawID := "3EB0" + strings.ToUpper(hex.EncodeToString(random))
+	saved, newClaim, err := runtime.store.ClaimLinkedSend(ctx, command, rawID, database.NetworkTxnMXIDPrefix+rawID, epoch)
+	if err != nil {
+		return localmatrix.SendView{}, err
+	}
+	if newClaim {
+		if _, err := runtime.store.BeginSendDispatch(ctx, chat.AccountID, command.CommandID, saved.SourceTransactionID); err != nil {
+			return localmatrix.SendView{}, err
+		}
+		next := localmatrix.SendSourceConfirmed
+		if fake.Deliver(fakeconnector.Delivered{
+			AccountID: chat.AccountID, ConversationID: chat.ConversationID,
+			TransactionID: saved.SourceTransactionID, Text: command.Text, ReplyTo: command.ReplyToMessageID,
+		}) != nil {
+			next = localmatrix.SendOutcomeUnknown
+		}
+		if _, err := runtime.store.SetLinkedSendStatus(ctx, saved, epoch, next, true); err != nil {
+			return localmatrix.SendView{}, errors.New("send outcome requires recovery")
+		}
+	}
+	return runtime.savedSend(ctx, chat, command.CommandID)
+}
+
+// fakeSendScope checks the chat and reply target as the real send does and
+// returns the account's link epoch.
+func (runtime *Runtime) fakeSendScope(ctx context.Context, chat chatRef, replyTo *sourceRef) (string, error) {
+	key := networkid.PortalKey{ID: networkid.PortalID(chat.ConversationID), Receiver: networkid.UserLoginID(chat.AccountID)}
+	portal, err := runtime.bridge.DB.Portal.GetByKey(ctx, key)
+	if err != nil {
+		return "", fmt.Errorf("read send portal: %w", err)
+	}
+	if portal == nil || portal.MXID != runtime.bridge.Matrix.GenerateDeterministicRoomID(key) {
+		return "", refused("send portal unavailable")
+	}
+	if replyTo != nil {
+		reply, err := runtime.store.ReadReplyTarget(ctx, runtime.bridge.DB, chat.Network, chat.AccountID, chat.ConversationID, replyTo.MessageID, replyTo.PartID, replyTo.RevisionID)
+		if err != nil {
+			return "", fmt.Errorf("read reply target: %w", err)
+		}
+		if reply == nil {
+			return "", refused("reply target changed or unavailable")
+		}
+	}
+	var epoch string
+	err = runtime.db.QueryRowContext(ctx, `SELECT epoch FROM local_account_lineage WHERE network='whatsapp' AND account_id=? AND owner_id=? AND connection_id=? AND bridge_id='`+localmatrix.WhatsAppBridgeID+`'`,
+		chat.AccountID, localmatrix.OwnerID, runtime.connectionID).Scan(&epoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", refused("send lineage unavailable")
+	}
+	if err != nil {
+		return "", fmt.Errorf("read send lineage: %w", err)
+	}
+	return epoch, nil
+}

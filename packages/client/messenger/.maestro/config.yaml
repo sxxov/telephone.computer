@@ -1,0 +1,21 @@
+# The app's end-to-end flows (plan064 M5). They run in this order against one install of an end-to-end
+# build: the connector runtime built with `build-mobile.sh --fake-connector` (WhatsApp is the scripted fake
+# source, go/fakeconnector) and EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:8787, with the local backend from
+# `bun --no-env-file scripts/mobile-e2e-stack.ts` running.
+#
+#   maestro test -e APP_ID=<bundle id or package of the e2e build> packages/client/messenger/.maestro
+#
+# APP_ID has no default on purpose: the first flow clears the app's data, so it must name the e2e build,
+# never an install holding real chats.
+flows:
+  - "*"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - pair
+    - timeline
+    - search
+    - send
+    - paid-group
+    - suggestions
+    - memories

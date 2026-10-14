@@ -30,6 +30,8 @@ const config = {
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).
     "./plugins/android-no-backup.cjs",
+    // Android: an end-to-end build may reach a local API over HTTP on loopback (M5).
+    "./plugins/android-loopback-http.cjs",
   ],
 } satisfies ExpoConfig;
 

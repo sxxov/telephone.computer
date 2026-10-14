@@ -1,0 +1,52 @@
+appId: ${APP_ID}
+name: pair
+tags:
+  - e2e
+---
+# A fresh install links WhatsApp with a phone code. The fake source shows TEST-1234 and accepts it by
+# itself after 3 s, then serves its four chats.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - clearKeychain
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Chats"
+    timeout: 30000
+- tapOn: "Connections"
+- extendedWaitUntil:
+    visible: "Link WhatsApp with a phone code"
+    timeout: 30000
+- tapOn: "Link WhatsApp with a phone code"
+- extendedWaitUntil:
+    visible: "Enter your WhatsApp phone number in international format"
+    timeout: 30000
+- tapOn: "WhatsApp phone number"
+- inputText: "+15550100001"
+- tapOn: "Get pairing code"
+- extendedWaitUntil:
+    visible: "TEST-1234"
+    timeout: 30000
+- assertVisible: "Enter this code in WhatsApp linked devices"
+- extendedWaitUntil:
+    visible: "WhatsApp account saved on this device"
+    timeout: 30000
+- runFlow: common/home.yaml
+- extendedWaitUntil:
+    visible: "Project Falcon, WhatsApp.*"
+    timeout: 30000
+# Newest chat first.
+- assertVisible:
+    text: "Aisha Rahman, WhatsApp.*"
+    below:
+      text: "Project Falcon, WhatsApp.*"
+- assertVisible:
+    text: "Mum, WhatsApp.*"
+    below:
+      text: "Aisha Rahman, WhatsApp.*"
+- assertVisible:
+    text: "Badminton Club, WhatsApp.*"
+    below:
+      text: "Mum, WhatsApp.*"
