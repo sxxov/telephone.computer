@@ -105,6 +105,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | todo | |
+| M3e | Data race in the sync stream session | M3 | orch | todo | |
 
 ## Blockers
 
@@ -2559,6 +2560,19 @@ Acceptance:
 - The step 7 gate.
 
 Commit: `Serve avatars and media from the source on demand`
+
+### M3e Data race in the sync stream session
+
+Added by the orchestrator, 2026-10-15, from M4b. `go test -race` reports a data race in `CR/go/sync/session.go` (`streamSession.send`) during `TestAHistoryRunLeavesOutUploadedMessagesAndCountsThemProcessed`. It is on main as it stands.
+
+Steps:
+
+1. Find and fix the race, without sleeps or loosened asserts.
+2. Run `-race` over the `sync` package (and `localmatrix`, if touched) as part of this card's gate, with the integration tag where those tests use it.
+
+Acceptance: `go test -race -count=20` on the affected tests passes; the step 7 gate.
+
+Commit: `Fix the data race in the sync stream session`
 
 ### M6 Device data protection (C102)
 
