@@ -83,7 +83,8 @@ func (s *Service) markAllDirty() error {
 
 // planChat plans one chat's unplanned observations: a backlog larger than a
 // live window becomes a history run, anything less a live window once it is
-// due. A chat no paid group funded is not planned until it may be asked again.
+// due. A chat no paid group funded is planned again when it may be asked
+// again: at its recheck, or at once when the app's hint unparks it.
 func (s *Service) planChat(ctx context.Context, key string) error {
 	local, found, err := localmatrix.ReadLocalChat(ctx, s.cfg.Readers, key)
 	if err != nil || !found || local.Network != s.cfg.Network {
@@ -104,6 +105,7 @@ func (s *Service) planChat(ctx context.Context, key string) error {
 	}
 	now := s.clock.Now()
 	if current.EligibleAfter > millis(now) {
+		s.markDirty(key, time.UnixMilli(current.EligibleAfter))
 		return nil
 	}
 	rows, err := localmatrix.ReadChatRows(ctx, s.cfg.Readers, local.ChatScope, current.PlannedThrough, head, readPage)

@@ -22,9 +22,11 @@ export const ReadSyncStatusRequest = type({
 export type ReadSyncStatusRequest = typeof ReadSyncStatusRequest.infer;
 
 /**
- * The app's hint that this phone's registration committed: a sync service
- * halted on `device_unregistered` runs again at once, without polling. It
- * answers the status after the hint; any other state is left as it is.
+ * The app's hint that a selection change on this phone settled, without
+ * polling: a sync service halted on `device_unregistered` runs again, and
+ * the chats it parked as `notEntitled` are asked about again at once; the
+ * API still decides, so a chat still unfunded parks again. It answers the
+ * status after the hint; any other halt is left as it is.
  */
 export const ResumeSyncRequest = type({
   "+": "reject",
@@ -37,7 +39,8 @@ export type ResumeSyncRequest = typeof ResumeSyncRequest.infer;
  * to sync, `historyRuns` of them history imports; `failed` items gave up
  * after their bounded attempts; `synced` items finished. `locksHeld` chats
  * this phone streams now and `waitingForLock` chats another of the user's
- * devices streams (C53); `notEntitled` chats no paid group funds.
+ * devices streams (C53); `notEntitled` chats no paid group funds, asked
+ * about again after a recheck interval or at once on `resumeSync`.
  */
 export const ReadSyncStatusResponse = type({
   state: SyncState,

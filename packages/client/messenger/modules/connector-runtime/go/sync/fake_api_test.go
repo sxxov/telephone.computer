@@ -149,6 +149,12 @@ type fakeAPI struct {
 	// request the device abandons meanwhile is never applied.
 	releaseGate    chan struct{}
 	releaseStarted chan struct{}
+	// staleNotEntitled, when set, holds the next lock request until it is
+	// closed, then answers not_entitled whatever the chat's state: an answer
+	// decided before a change the test makes meanwhile. lockStarted is
+	// signalled as that request arrives.
+	staleNotEntitled chan struct{}
+	lockStarted      chan struct{}
 }
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
@@ -192,6 +198,9 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if r.Method == http.MethodPost && len(parts) == 4 && parts[3] == "upload-lock" && f.answeredStale(w, r) {
+		return
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
@@ -215,6 +224,28 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.answer(w, 404, map[string]any{"kind": "not_found"})
 	}
+}
+
+// answeredStale answers a lock request held by staleNotEntitled.
+func (f *fakeAPI) answeredStale(w http.ResponseWriter, r *http.Request) bool {
+	f.mu.Lock()
+	stale := f.staleNotEntitled
+	f.staleNotEntitled = nil
+	f.mu.Unlock()
+	if stale == nil {
+		return false
+	}
+	signal(f.lockStarted)
+	select {
+	case <-stale:
+	case <-r.Context().Done():
+		return true
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
+	f.answer(w, 403, map[string]any{"kind": "not_entitled"})
+	return true
 }
 
 func decodeDescriptor(body map[string]any) descriptor {

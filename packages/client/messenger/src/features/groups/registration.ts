@@ -119,10 +119,11 @@ async function registerChats(
 }
 
 /**
- * Registers the chats a change names, then applies the change. When it
- * registered chats, and so this phone, `registered` runs once the change
- * settles: a sync service waiting for this phone to register then finds the
- * chats already assigned, not unfunded.
+ * Registers the chats a change names, then applies the change. `settled`
+ * runs once the change settles, whatever its answer: the sync services then
+ * ask about the chats it may have funded at once (M3c), and a service
+ * waiting for this phone to register finds the chats already assigned, not
+ * unfunded (M2f). A change refused at registration changed nothing.
  */
 export async function changeRegisteredSelection(
   client: ApiClient,
@@ -130,13 +131,13 @@ export async function changeRegisteredSelection(
   change: r<SelectionChange>,
   chats: readonly r<ChatIdentity>[],
   installationId: InstallationId,
-  registered: () => void,
+  settled: () => void,
 ) {
   const outcome = await registerChats(client, chats, installationId);
   if (outcome !== "registered") return outcome;
   try {
     return await changeSelection(client, groupId, change);
   } finally {
-    if (chats.length > 0) registered();
+    settled();
   }
 }

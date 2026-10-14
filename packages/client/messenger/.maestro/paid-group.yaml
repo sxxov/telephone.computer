@@ -7,7 +7,9 @@ env:
   E2E_EMAIL: e2e@telephone.test
   E2E_PASSWORD: e2e-password-1
 ---
-# Sign in, create a paid group and share every chat with Select All; the sync service then uploads them.
+# Sign in, create a paid group and share one chat. That registers this phone, so the halted sync service
+# uploads the chat and parks the three no paid group funds. Adding a parked chat then syncs it at once,
+# without waiting for the fifteen-minute recheck, and Select All shares the other two the same way.
 - runFlow: common/home.yaml
 - tapOn: "Connections"
 - tapOn: "Account and paid groups"
@@ -46,6 +48,52 @@ env:
 - extendedWaitUntil:
     visible: "Active\\."
     timeout: 120000
+- extendedWaitUntil:
+    visible: "Only the chosen chats are shared\\..*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Mum in this group"
+    direction: DOWN
+- tapOn: "Mum in this group"
+# The change registered this phone and told the halted sync service: it uploads Mum and parks the rest.
+- tapOn:
+    id: "BackButton"
+- tapOn:
+    id: "BackButton"
+- extendedWaitUntil:
+    visible: "WhatsApp sync: 3 to sync · 3 not in a paid group"
+    timeout: 180000
+# Add a parked chat: the settled change wakes it, so it syncs well within the fifteen-minute recheck,
+# while the two chats still unfunded park again.
+- tapOn: "Account and paid groups"
+- scrollUntilVisible:
+    element:
+      text: "Falcon team · .*"
+    direction: DOWN
+- tapOn: "Falcon team · .*"
+- extendedWaitUntil:
+    visible: "Only the chosen chats are shared\\..*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Project Falcon in this group"
+    direction: DOWN
+- tapOn: "Project Falcon in this group"
+- tapOn:
+    id: "BackButton"
+- tapOn:
+    id: "BackButton"
+- extendedWaitUntil:
+    visible: "WhatsApp sync: 2 to sync · 2 not in a paid group"
+    timeout: 60000
+# Select All covers the last two parked chats.
+- tapOn: "Account and paid groups"
+- scrollUntilVisible:
+    element:
+      text: "Falcon team · .*"
+    direction: DOWN
+- tapOn: "Falcon team · .*"
 - scrollUntilVisible:
     element:
       text: "Select all chats, including new ones"
@@ -54,12 +102,10 @@ env:
 - extendedWaitUntil:
     visible: "Select All: every chat on this phone is shared.*"
     timeout: 60000
-# Select All registered this phone, which tells the halted sync service: it uploads at once, with no
-# restart.
 - tapOn:
     id: "BackButton"
 - tapOn:
     id: "BackButton"
 - extendedWaitUntil:
-    visible: "WhatsApp sync: up to date.*"
-    timeout: 180000
+    visible: "WhatsApp sync: up to date"
+    timeout: 60000

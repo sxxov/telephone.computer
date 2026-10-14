@@ -181,7 +181,7 @@ func syncStatusResponse(status devicesync.Status) syncStatus {
 // syncStatusAfter runs act on the connection's sync service, then reads its
 // status; a connection whose service is not running reads as stopped.
 func (runtime *Runtime) syncStatusAfter(network, connectionID, generation string,
-	act func(*devicesync.Service)) (syncStatus, error) {
+	act func(*devicesync.Service) error) (syncStatus, error) {
 	if network != runtime.network || connectionID != runtime.connectionID ||
 		generation != runtime.generation || runtime.readsClosed.Load() {
 		return syncStatus{}, errors.New("stale or foreign local connector handle")
@@ -192,7 +192,9 @@ func (runtime *Runtime) syncStatusAfter(network, connectionID, generation string
 	if service == nil {
 		return syncStatus{State: "stopped"}, nil
 	}
-	act(service)
+	if err := act(service); err != nil {
+		return syncStatus{}, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer cancel()
 	status, err := service.Status(ctx)
@@ -204,11 +206,12 @@ func (runtime *Runtime) syncStatusAfter(network, connectionID, generation string
 
 func (runtime *Runtime) nativeReadSyncStatus(request readSyncStatusRequest) (syncStatus, error) {
 	return runtime.syncStatusAfter(request.Network, request.ConnectionID, request.Generation,
-		func(*devicesync.Service) {})
+		func(*devicesync.Service) error { return nil })
 }
 
-// nativeResumeSync passes on the app's hint that this phone's registration
-// committed: a service halted on an unregistered device runs again (M2f).
+// nativeResumeSync passes on the app's hint that a selection change on this
+// phone settled: a service halted on an unregistered device runs again
+// (M2f), and chats parked as unfunded are asked again at once (M3c).
 func (runtime *Runtime) nativeResumeSync(request resumeSyncRequest) (syncStatus, error) {
 	return runtime.syncStatusAfter(request.Network, request.ConnectionID, request.Generation,
 		(*devicesync.Service).Resume)

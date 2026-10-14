@@ -11,7 +11,7 @@ import { subscribeSyncStatusChange } from "../../native/bridge";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
-import { registrationHints, resumeSync } from "./resume";
+import { resumeSync, selectionHints } from "./resume";
 import { syncedConnections } from "./status";
 
 const syncKeys = {
@@ -28,8 +28,8 @@ const syncKeys = {
  * Keeps the Go sync service running for each connection with a linked
  * account while an account is signed in, and stops it on sign-out. The
  * service does the uploading; the app only starts it (target §10) and tells
- * it when this phone registers. A start with an unchanged session is a
- * no-op in Go.
+ * it when a selection change on this phone settles. A start with an
+ * unchanged session is a no-op in Go.
  */
 export function useDeviceSync(
   accounts: readonly r<LinkedLocalAccount>[],
@@ -39,7 +39,7 @@ export function useDeviceSync(
   const connections = useMemo(() => syncedConnections(accounts), [accounts]);
   useEffect(
     () =>
-      registrationHints.subscribe(() => {
+      selectionHints.subscribe(() => {
         void resumeSync(bridge, connections, (error: unknown) =>
           Sentry.captureException(error),
         );

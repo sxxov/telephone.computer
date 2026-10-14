@@ -29,6 +29,9 @@ type outcome struct {
 	kind  outcomeKind
 	after time.Duration
 	code  string
+	// hints is the service's hint count before the API was asked, which a
+	// not_entitled answer is parked against.
+	hints uint64
 }
 
 func done() outcome { return outcome{kind: outcomeDone} }
@@ -53,6 +56,7 @@ func (s *Service) process(current *item) {
 		s.settle(current, s.failure(err, "chat_state"))
 		return
 	}
+	hints := s.hintCount()
 	lock, err := s.locks.ensure(ctx, state)
 	if err != nil {
 		s.settle(current, s.failure(err, "upload_lock"))
@@ -64,7 +68,7 @@ func (s *Service) process(current *item) {
 		s.postpone(current, lock.Due)
 		return
 	case lockNotEntitled:
-		s.settle(current, outcome{kind: outcomeNotEntitled})
+		s.settle(current, outcome{kind: outcomeNotEntitled, hints: hints})
 		return
 	case lockUnknownChat:
 		_ = s.chats.setRegistered(ctx, []string{state.Key}, false)
@@ -80,6 +84,7 @@ func (s *Service) process(current *item) {
 	if lock.Ctx.Err() != nil && ctx.Err() == nil && result.kind != outcomeDone {
 		result = outcome{kind: outcomeLockLost}
 	}
+	result.hints = hints
 	s.settle(current, result)
 }
 
@@ -135,10 +140,7 @@ func (s *Service) settle(current *item, result outcome) {
 		s.log("sync.item_failed", Fields{"kind": string(current.Kind), "code": result.code})
 		s.recordError(result.code)
 	case outcomeNotEntitled:
-		recheck := now.Add(notEntitledRecheck)
-		err = errors.Join(s.chats.setEligibleAfter(ctx, current.ChatKey, recheck),
-			s.queue.postponeChat(ctx, current.ChatKey, recheck))
-		s.log("sync.not_entitled", Fields{"chatKey": current.ChatKey})
+		err = s.park(ctx, current.ChatKey, now, result.hints)
 	case outcomeLockLost:
 		err = s.queue.postpone(ctx, current.ID, now.Add(retryBase))
 	default:

@@ -56,8 +56,9 @@ const retryMax = 10 * time.Minute
 const maxAttempts = 12
 
 // notEntitledRecheck: after the API answers not_entitled for a chat, the
-// service asks again after fifteen minutes or at its next start, so a chat
-// assigned to a paid group starts syncing soon without asking per message.
+// service asks again after fifteen minutes, so a chat assigned to a paid
+// group on another device or by another member starts syncing soon without
+// asking per message. A change on this phone asks again at once (M3c).
 const notEntitledRecheck = 15 * time.Minute
 
 // streamAttempts bounds the ticket and connect retries of one job stream,

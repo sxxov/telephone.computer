@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { LocalConnection } from "@common/contracts/connector";
 import {
-  registrationHints,
+  selectionHints,
   resumeSync,
 } from "../../../packages/client/messenger/src/features/sync/resume";
 import {
@@ -55,7 +55,7 @@ test("a committed registration wakes the sync service of every linked connection
   const bridge = createNativeBridge(fake.native);
   const reported: unknown[] = [];
   const hinted: Promise<void>[] = [];
-  const stop = registrationHints.subscribe(() => {
+  const stop = selectionHints.subscribe(() => {
     hinted.push(
       resumeSync(bridge, [linked("instagram"), linked("whatsapp")], (error) =>
         reported.push(error),
@@ -64,7 +64,7 @@ test("a committed registration wakes the sync service of every linked connection
   });
   // Nothing asks the services anything until a registration commits.
   expect(fake.calls).toEqual([]);
-  registrationHints.emit();
+  selectionHints.emit();
   await Promise.all(hinted);
   expect(fake.calls).toEqual([
     {
@@ -82,7 +82,7 @@ test("a committed registration wakes the sync service of every linked connection
   expect(reported).toHaveLength(1);
 
   stop();
-  registrationHints.emit();
+  selectionHints.emit();
   expect(hinted).toHaveLength(1);
   expect(fake.calls).toHaveLength(2);
 });

@@ -125,6 +125,8 @@ function scriptedApi(
     deviceRequired: boolean;
     wrongKey?: boolean;
     revoked?: boolean;
+    /** How the group answers a change; it applies it by default. */
+    group?: "conflict" | "unavailable";
   }>,
 ) {
   const sent: { method: string; path: string; body: unknown }[] = [];
@@ -145,6 +147,10 @@ function scriptedApi(
         },
       );
     }
+    if (path.startsWith("/v2/groups/") && options.group === "conflict")
+      return Response.json({ kind: "conflict" }, { status: 409 });
+    if (path.startsWith("/v2/groups/") && options.group === "unavailable")
+      return new Response("busy", { status: 503 });
     if (path.startsWith("/v2/groups/"))
       return Response.json({ kind: "changed", accessEpoch: 2 });
     if (!device)
@@ -262,4 +268,43 @@ test("a change registers its chats a page at a time, registering this phone once
     ),
   ).toBe("device_revoked");
   expect(hints).toEqual([6]);
+});
+
+test("every change that passes registration tells the sync once it settles, whatever the answer", async () => {
+  const installation = async () => "phone-installation";
+  const selectAll = {
+    kind: "mode",
+    mode: "all",
+    expectedAccessEpoch: 1,
+  } as const;
+  const changes: { group?: "conflict" | "unavailable" }[] = [
+    {},
+    { group: "conflict" },
+    { group: "unavailable" },
+  ];
+  const answers: unknown[] = [];
+  for (const options of changes) {
+    const api = scriptedApi({ deviceRequired: false, ...options });
+    // The requests sent when the hint ran.
+    const hints: string[][] = [];
+    const run = changeRegisteredSelection(
+      api.client,
+      "group-1",
+      selectAll,
+      // Select All funds chats this phone has not loaded too: the parked ones
+      // the sync service holds are asked about again.
+      [],
+      installation,
+      () => {
+        hints.push(
+          api.sent.map((request) => `${request.method} ${request.path}`),
+        );
+      },
+    );
+    answers.push(await run.catch((error: unknown) => error));
+    expect(hints).toEqual([["PATCH /v2/groups/group-1/selection"]]);
+  }
+  expect(answers[0]).toBe("changed");
+  expect(answers[1]).toBe("conflict");
+  expect(answers[2]).toBeInstanceOf(ApiError);
 });

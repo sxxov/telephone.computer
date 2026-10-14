@@ -91,6 +91,10 @@ type Service struct {
 	status statusState
 	// jobs are the jobs the app asked the service to stream.
 	jobs targetJobs
+	// parking orders parking a chat against the app's hints (parking.go);
+	// hints counts those hints.
+	parking stdsync.Mutex
+	hints   uint64
 }
 
 func validConfig(cfg Config) error {
@@ -216,22 +220,31 @@ func (s *Service) halt(kind string) {
 	}
 }
 
-// Resume is the app's hint that this phone's registration committed: a
-// service halted on an unregistered device takes work again at once. The
-// other halts end only with a new start (a new session or a newer app).
-func (s *Service) Resume() {
+// Resume is the app's hint that a selection change on this phone settled
+// (M2f, M3c): the phone is registered, and chats may be newly funded. A
+// service halted on an unregistered device takes work again, and the chats
+// parked because no paid group funded them are asked about again at once.
+// The other halts end only with a new start (a new session or a newer app).
+func (s *Service) Resume() error {
 	s.mu.Lock()
 	resumed := s.status.state == "device_unregistered"
 	if resumed {
 		s.status.state = "running"
 	}
 	s.mu.Unlock()
-	if !resumed {
-		return
+	if resumed {
+		s.log("sync.resumed", Fields{"kind": "device_registered"})
 	}
-	s.log("sync.resumed", Fields{"kind": "device_registered"})
-	s.wakeAllLanes()
-	s.changed()
+	unparked, err := s.unpark(s.ctx)
+	if err != nil {
+		s.recordError("queue_write")
+	}
+	if resumed || unparked > 0 || err != nil {
+		signal(s.wakePlanner)
+		s.wakeAllLanes()
+		s.changed()
+	}
+	return err
 }
 
 func (s *Service) halted() bool {

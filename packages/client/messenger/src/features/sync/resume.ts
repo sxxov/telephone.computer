@@ -6,12 +6,13 @@ type Listener = () => void;
 const listeners = new Set<Listener>();
 
 /**
- * Hints that this phone's registration committed. A sync service halts on
- * `device_unregistered` until the phone registers; the hint wakes it at
- * once, with no restart and no polling (M2f). The sync of every linked
- * connection listens.
+ * Hints that a selection change on this phone settled: it registered this
+ * phone and may fund chats. A sync service halted on `device_unregistered`
+ * runs again (M2f), and chats it parked because no paid group funded them
+ * are asked about again (M3c), at once, with no restart and no polling. The
+ * sync of every linked connection listens.
  */
-export const registrationHints = {
+export const selectionHints = {
   emit: () => {
     for (const listener of listeners) listener();
   },
@@ -24,9 +25,9 @@ export const registrationHints = {
 };
 
 /**
- * Passes the hint to each connection's sync service; a service in any state
- * but `device_unregistered` is left as it is. A failed hint is reported and
- * leaves the others unaffected.
+ * Passes the hint to each connection's sync service, which lifts only the
+ * `device_unregistered` halt and its unfunded chats' parking. A failed hint
+ * is reported and leaves the others unaffected.
  */
 export async function resumeSync(
   bridge: NativeBridge,
