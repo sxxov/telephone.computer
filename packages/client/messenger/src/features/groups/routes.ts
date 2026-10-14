@@ -3,6 +3,7 @@ import {
   ChangeMemberRole,
   CreateGroup,
   CreateGroupResult,
+  DeleteGroupResult,
   InviteMember,
   InviteMemberResult,
   JoinGroup,
@@ -65,6 +66,9 @@ export const groupRoutes = {
       ListGroupsResult,
     ),
   create: route("POST", "/v2/groups", CreateGroup, CreateGroupResult),
+  /** The owner deletes the group for every member (P3-14). */
+  remove: (groupId: string) =>
+    route("DELETE", groupPath(groupId), null, DeleteGroupResult),
   join: route("POST", "/v2/groups/join", JoinGroup, JoinGroupResult),
   selection: (groupId: string, cursor: r<SelectionCursor> | null) =>
     route(

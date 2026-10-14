@@ -37,6 +37,7 @@ export function readGroupScope(
       "entitlements.active",
     ])
     .where("groups.id", "=", groupId)
+    .where("groups.deleted_at", "is", null)
     .executeTakeFirst();
 }
 
@@ -233,7 +234,8 @@ function memberRows(
         )
         .select("groups.access_epoch")
         .where("groups.id", "=", groupId)
-        .where("groups.status", "!=", "expired"),
+        .where("groups.status", "!=", "expired")
+        .where("groups.deleted_at", "is", null),
     )
     .selectFrom("scope")
     .leftJoin("group_members as member", (join) =>

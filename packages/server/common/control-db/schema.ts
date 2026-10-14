@@ -99,6 +99,10 @@ export interface ControlSchema {
     owner_tenant_id: string;
     access_epoch: Generated<number>;
     created_at: number;
+    /** When the owner deleted the group; every read treats a deleted group as gone. */
+    deleted_at: number | null;
+    /** When disposal removed the deleted group's last dependent row. */
+    disposed_at: number | null;
   };
   group_members: {
     group_id: string;

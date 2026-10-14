@@ -113,6 +113,7 @@ function registrationStatements(
       kind: "group_chats",
       recipients: sql`SELECT member.tenant_id AS user_id, member.group_id AS subject_id
         FROM group_assignments AS assignment
+        JOIN groups ON groups.id = assignment.group_id AND groups.deleted_at IS NULL
         JOIN group_members AS member ON member.group_id = assignment.group_id
         WHERE assignment.owner_tenant_id = ${actor.userId} AND assignment.mode = 'select_all'`,
       when: CHANGED,

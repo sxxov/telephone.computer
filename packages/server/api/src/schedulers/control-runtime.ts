@@ -1,5 +1,6 @@
 import type { ControlDb } from "@server/common/control-db/client";
 import { sweepChanges } from "@server/common/control-db/queries/changes";
+import { disposeDeletedGroups } from "@server/common/control-db/queries/group-deletion";
 import { createJobQueries } from "@server/common/control-db/queries/jobs";
 import {
   createKindRegistry,
@@ -18,6 +19,7 @@ import {
   APPLY_OUTBOX_PRIORITY,
   CHANGE_FEED_RETENTION_MS,
   CHANGE_FEED_SWEEP_BATCH_SIZE,
+  GROUP_DISPOSAL_BATCH_SIZE,
   INVALIDATION_MARKER_LEASES,
   OUTBOX_REPAIR_BATCH_SIZE,
   OUTBOX_STRANDED_AFTER_MS,
@@ -141,6 +143,12 @@ class ControlRuntime {
             before: now - CHANGE_FEED_RETENTION_MS,
             limit: CHANGE_FEED_SWEEP_BATCH_SIZE,
           },
+          signal,
+        ),
+      disposeGroups: (now, signal) =>
+        disposeDeletedGroups(
+          this.#db,
+          { now, limit: GROUP_DISPOSAL_BATCH_SIZE },
           signal,
         ),
     });

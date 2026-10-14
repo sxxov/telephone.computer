@@ -23,6 +23,7 @@ import {
 } from "./queries";
 import { changeRegisteredSelection, type ChatIdentity } from "./registration";
 import {
+  deleteGroup,
   inviteMember,
   joinGroup,
   leaveGroup,
@@ -35,6 +36,7 @@ import {
 import { readSelection, type SelectionChange } from "./selection";
 
 type MembershipChange = Awaited<ReturnType<typeof leaveGroup>>;
+type Deletion = Awaited<ReturnType<typeof deleteGroup>>;
 
 /** A signed-in account: paid groups belong to it. */
 export type ReadyAccount = { readonly api: AppApi; readonly userId: string };
@@ -249,6 +251,12 @@ export function useInvite(account: ReadyAccount, groupId: string) {
 export function useRevokeInvite(account: ReadyAccount, groupId: string) {
   return useAccountMutation(account, (invitationId: string) =>
     revokeInvitation(account.api.client, groupId, invitationId),
+  );
+}
+
+export function useDeleteGroup(account: ReadyAccount, groupId: string) {
+  return useAccountMutation<void, Deletion>(account, () =>
+    deleteGroup(account.api.client, groupId),
   );
 }
 

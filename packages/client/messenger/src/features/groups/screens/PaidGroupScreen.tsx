@@ -14,6 +14,7 @@ import {
   type ReadyAccount,
 } from "../api";
 import { ChatToggle } from "../components/ChatToggle";
+import { DeleteGroup } from "../components/DeleteGroup";
 import { Members } from "../components/Members";
 import { SelectionHeader } from "../components/SelectionHeader";
 import type { GroupItem } from "../requests";
@@ -92,6 +93,9 @@ function PaidGroup(props: r<{ account: ReadyAccount; groupId: string }>) {
       <GroupStatus group={group} settled={settled} />
       {group !== null && <SharedMemoriesLink groupId={props.groupId} />}
       {group !== null && <Members account={props.account} group={group} />}
+      {group?.role === "owner" && (
+        <DeleteGroup account={props.account} group={group} />
+      )}
       <SelectionHeader
         read={selection.read}
         failed={selection.failed}

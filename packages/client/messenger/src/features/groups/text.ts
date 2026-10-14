@@ -60,6 +60,20 @@ export function changeText(
   }
 }
 
+/** The question asked before the owner deletes a paid group. */
+export function deleteQuestion(name: string): string {
+  return `Delete “${name}” for every member? They lose its shared memories and suggestions. Everyone's own memories stay.`;
+}
+
+/** The answer to deleting a group, in words; "" when it is gone. */
+export function deleteText(
+  kind: "deleted" | "existing" | "not_authorized" | undefined,
+): string {
+  return kind === "not_authorized"
+    ? "Only the group's owner can delete it."
+    : "";
+}
+
 /** The answer to a member change, in words; "" when it was applied. */
 export function memberChangeText(
   kind: "changed" | "existing" | "not_authorized",

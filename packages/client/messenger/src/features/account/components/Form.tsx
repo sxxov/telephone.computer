@@ -96,6 +96,43 @@ export function Action({
   );
 }
 
+/**
+ * An action that asks before it runs: the first press shows the question with
+ * a confirm and a cancel action. The caller holds whether it is asking, so
+ * this stays render-only.
+ */
+export function ConfirmAction({
+  label,
+  question,
+  confirmLabel,
+  asking,
+  disabled = false,
+  onAsk,
+  onCancel,
+  onConfirm,
+}: r<{
+  label: string;
+  question: string;
+  confirmLabel: string;
+  asking: boolean;
+  disabled?: boolean;
+  onAsk: () => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}>) {
+  if (!asking)
+    return <Action quiet label={label} disabled={disabled} onPress={onAsk} />;
+  return (
+    <>
+      <Text accessibilityLiveRegion="polite" style={styles.status}>
+        {question}
+      </Text>
+      <Action label={confirmLabel} disabled={disabled} onPress={onConfirm} />
+      <Action quiet label="Cancel" onPress={onCancel} />
+    </>
+  );
+}
+
 export function Status({ text }: r<{ text: string }>) {
   if (text === "") return null;
   return (

@@ -12,14 +12,15 @@ type Row = {
   chat_keys: string | null;
 };
 
-/** The group is active and entitled, and the actor is one of its members. */
+/** The group is active, entitled and not deleted, and the actor is one of its members. */
 export function scope(groupId: string, actor: string) {
   return sql`SELECT groups.access_epoch FROM groups
     JOIN entitlements ON entitlements.group_id = groups.id
       AND entitlements.active = 1
     JOIN group_members AS actor ON actor.group_id = groups.id
       AND actor.tenant_id = ${actor}
-    WHERE groups.id = ${groupId} AND groups.status = 'active'`;
+    WHERE groups.id = ${groupId} AND groups.status = 'active'
+      AND groups.deleted_at IS NULL`;
 }
 
 /**

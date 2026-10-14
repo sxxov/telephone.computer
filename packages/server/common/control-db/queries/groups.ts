@@ -12,6 +12,7 @@ import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import { CHANGED, changeStatements, groupRecipients } from "./changes";
+import { deleteGroup } from "./group-deletion";
 import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
 import { createMembershipQueries, listGroupMembers } from "./group-members";
 import {
@@ -87,6 +88,8 @@ export function createGroupQueries(
       revokeInvite(control, actor, groupId, invitationId, clock.now(), signal),
     listMembers: (actor: string, groupId: string, page: r<MembersPage>) =>
       listGroupMembers(control, actor, groupId, page, policy),
+    delete: (actor: string, groupId: string, signal: AbortSignal) =>
+      deleteGroup(control, actor, groupId, clock.now(), signal),
     ...createMembershipQueries(control, clock),
   };
 }
@@ -107,6 +110,7 @@ async function listGroups(
       "groups.access_epoch as accessEpoch",
     ])
     .where("group_members.tenant_id", "=", actor)
+    .where("groups.deleted_at", "is", null)
     .orderBy("groups.id")
     .limit(input.limit + 1);
   if (input.after !== undefined)

@@ -190,6 +190,18 @@ export const MembershipChangeResult = type({
   accessEpoch: SafeNonnegativeRevision,
 }).or({ "+": "reject", kind: "'not_authorized'" });
 export type MembershipChangeResult = typeof MembershipChangeResult.infer;
+
+/**
+ * `DELETE /v2/groups/{groupId}`, the owner only: `deleted` ends the group for
+ * every member at once, and its server state is then disposed of; `existing`
+ * means the owner already deleted it. Owner memories are never touched.
+ */
+export const DeleteGroupResult = type({ "+": "reject", kind: "'deleted'" })
+  // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
+  .or({ "+": "reject", kind: "'existing'" })
+  .or({ "+": "reject", kind: "'not_authorized'" });
+export type DeleteGroupResult = typeof DeleteGroupResult.infer;
+
 export const AssignmentChangeResult = type({
   "+": "reject",
   kind: "'changed' | 'existing'",

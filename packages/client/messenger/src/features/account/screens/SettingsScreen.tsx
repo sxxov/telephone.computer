@@ -5,6 +5,7 @@ import type { AppApi } from "../../../api/app";
 import { PaidGroupsSection } from "../../groups/components/PaidGroupsSection";
 import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useAccount, useSignOut } from "../api";
+import { Devices } from "../components/Devices";
 import { Action, FormScreen, Status } from "../components/Form";
 
 function SignedIn({
@@ -17,6 +18,7 @@ function SignedIn({
     <>
       <Text>{email}</Text>
       <PaidGroupsSection account={{ api, userId }} />
+      <Devices account={{ api, userId }} />
       <Action
         label="Sign out"
         disabled={signOut.isPending}

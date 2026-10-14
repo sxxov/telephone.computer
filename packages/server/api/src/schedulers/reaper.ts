@@ -1,3 +1,4 @@
+import type { DisposalBatch } from "@server/common/control-db/queries/group-deletion";
 import type { createJobQueries } from "@server/common/control-db/queries/jobs";
 import { JOB_CLASSES } from "@server/common/jobs/kinds";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
@@ -21,6 +22,11 @@ type ReaperOptions = {
   ) => Promise<{ requeued: number; swept: number }>;
   /** Change feed retention each sweep (C120): deletes a batch of expired entries, returns how many. */
   readonly sweepChanges?: (now: number, signal: AbortSignal) => Promise<number>;
+  /** Deleted-group disposal each sweep (P3-14): removes one bounded batch of the oldest deleted group's rows. */
+  readonly disposeGroups?: (
+    now: number,
+    signal: AbortSignal,
+  ) => Promise<DisposalBatch | null>;
 };
 
 class JobReaper {
@@ -31,6 +37,7 @@ class JobReaper {
   readonly #expired;
   readonly #repaired;
   readonly #changesSwept;
+  readonly #groupRowsDisposed;
   #running: Promise<void> | undefined;
   #stopped = false;
   readonly #tick = () => {
@@ -58,6 +65,9 @@ class JobReaper {
     ]);
     for (const kind of ["requeued", "swept"]) this.#repaired.inc(0, { kind });
     this.#changesSwept = options.registry.counter("change_entries_swept_total");
+    this.#groupRowsDisposed = options.registry.counter(
+      "group_rows_disposed_total",
+    );
     for (const kind of Object.keys(JOB_CLASSES)) {
       this.#queued.set(0, { kind });
       this.#leased.set(0, { kind });
@@ -90,6 +100,7 @@ class JobReaper {
       this.#expired.inc(entry.count, { kind: entry.kind });
     await this.#repair(now);
     await this.#sweepChanges(now);
+    await this.#disposeGroups(now);
     const rows = await this.#options.statistics(now);
     for (const kind of Object.keys(JOB_CLASSES)) {
       const row = rows.find((entry) => entry.kind === kind);
@@ -115,6 +126,21 @@ class JobReaper {
     if (swept === 0) return;
     this.#changesSwept.inc(swept);
     this.#options.logger.info("changes.swept", { count: swept });
+  }
+
+  async #disposeGroups(now: number): Promise<void> {
+    const batch = await this.#options.disposeGroups?.(
+      now,
+      this.#options.signal,
+    );
+    if (batch === undefined || batch === null) return;
+    this.#groupRowsDisposed.inc(batch.removed);
+    this.#options.logger.info("group.disposal", {
+      groupId: batch.groupId,
+      count: batch.removed,
+    });
+    if (batch.disposed)
+      this.#options.logger.info("group.disposed", { groupId: batch.groupId });
   }
 
   async stop(): Promise<void> {

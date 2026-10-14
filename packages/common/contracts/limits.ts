@@ -10,6 +10,10 @@ export const MEMORY_SEARCH_QUERY_MAX_LENGTH = 256;
 // about 150 paid groups fits one default page; entries carry ids only, so the largest page is a few tens of KiB.
 export const CHANGE_PAGE_DEFAULT = 500;
 export const CHANGE_PAGE_MAX = 1000;
+// One page of a user's devices: a person has a few phones, so one page lists them all, and the cursor pages on
+// without capping how many installations an account has.
+export const DEVICE_PAGE_DEFAULT = 50;
+export const DEVICE_PAGE_MAX = 100;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
 // Keep invitation recipients within the existing durable authentication-email bound.

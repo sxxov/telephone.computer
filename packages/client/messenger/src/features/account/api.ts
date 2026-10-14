@@ -7,19 +7,34 @@ import type {
   SignUpEmail,
 } from "@common/contracts/http/auth";
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { AppApi } from "../../api/app";
 import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
+import {
+  readDevicesPage,
+  revokeDevice,
+  type Device,
+  type DevicesPage,
+} from "./devices";
 
 export const accountKeys = {
   all: ["account"] as const,
   me: ["account", "me"] as const,
+  devices: (userId: string) => ["account", "devices", userId] as const,
+};
+
+/** A signed-in account on this phone. */
+export type SignedInAccount = {
+  readonly api: AppApi;
+  readonly userId: string;
 };
 
 export type Account =
@@ -112,6 +127,47 @@ export const useRequestPasswordReset = () =>
   useAuthMutation<RequestPasswordReset>(routes.requestPasswordReset, false);
 export const useResetPassword = () =>
   useAuthMutation<ResetPassword>(routes.resetPassword, false);
+
+/** The account's devices that are not revoked, a page at a time. */
+export function useDevices(account: r<SignedInAccount>) {
+  const query = useInfiniteQuery({
+    queryKey: accountKeys.devices(account.userId),
+    queryFn: ({ pageParam, signal }) =>
+      readDevicesPage(account.api.client, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<DevicesPage>) => last.next,
+  });
+  const items = useMemo(
+    () => query.data?.pages.flatMap((page: r<DevicesPage>) => page.items) ?? [],
+    [query.data],
+  );
+  return {
+    items: items as readonly Device[],
+    pending: query.isPending,
+    error: query.error,
+    hasMore: query.hasNextPage,
+    loadingMore: query.isFetchingNextPage,
+    loadMore: () => void query.fetchNextPage(),
+    retry: () => void query.refetch(),
+  };
+}
+
+/**
+ * Revokes one of the account's devices. Revoking this phone ends its session
+ * on the server, so it forgets the session here as signing out does.
+ */
+export function useRevokeDevice(account: r<SignedInAccount>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (device: r<Device>) => {
+      const outcome = await revokeDevice(account.api.client, device.deviceId);
+      if (device.current && outcome === "revoked")
+        await account.api.cookies.clear();
+      return outcome;
+    },
+    onSettled: () => refreshAccount(queryClient),
+  });
+}
 
 /** Signs out on the API, then forgets the session on this device either way. */
 export function useSignOut() {

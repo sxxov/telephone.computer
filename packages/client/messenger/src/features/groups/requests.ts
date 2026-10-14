@@ -2,6 +2,7 @@ import type {
   AssignmentChangeResult,
   CreateGroup,
   CreateGroupResult,
+  DeleteGroupResult,
   InviteMember,
   InviteMemberResult,
   JoinGroupResult,
@@ -169,6 +170,14 @@ export async function revokeInvitation(
       undefined,
     )
   ).kind;
+}
+
+/** Deletes a paid group; only its owner may. */
+export async function deleteGroup(
+  client: ApiClient,
+  groupId: string,
+): Promise<DeleteGroupResult["kind"]> {
+  return (await call(client, groupRoutes.remove(groupId), undefined)).kind;
 }
 
 export async function leaveGroup(

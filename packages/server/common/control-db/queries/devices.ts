@@ -1,12 +1,16 @@
 import type {
+  DevicesPage,
+  ListDevicesResult,
   RegisterDevice,
   RegisterDeviceResult,
+  RevokeDeviceResult,
 } from "@common/contracts/http/devices";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { CHANGED, changeStatements } from "./changes";
 
 export function createDeviceQueries(control: ControlDb, clock: Clock) {
   return {
@@ -33,7 +37,84 @@ export function createDeviceQueries(control: ControlDb, clock: Clock) {
       signal: AbortSignal,
     ): Promise<RegisterDeviceResult> =>
       registerDevice(control, clock, userId, sessionId, input, signal),
+    list: (userId: string, current: string | null, page: r<DevicesPage>) =>
+      listDevices(control, userId, current, page),
+    revoke: (
+      userId: string,
+      deviceId: string,
+      signal: AbortSignal,
+    ): Promise<Exclude<RevokeDeviceResult, { kind: "unauthenticated" }>> =>
+      revokeDevice(control, clock, userId, deviceId, signal),
   };
+}
+
+/** One page of the user's devices that are not revoked, oldest first (ids are UUIDv7). */
+async function listDevices(
+  control: ControlDb,
+  userId: string,
+  current: string | null,
+  page: r<DevicesPage>,
+): Promise<Extract<ListDevicesResult, { kind: "devices" }>> {
+  let query = control.db
+    .selectFrom("devices")
+    .select(["id", "created_at"])
+    .where("user_id", "=", userId)
+    .where("revoked_at", "is", null)
+    .orderBy("id")
+    .limit(page.limit + 1);
+  if (page.after !== undefined) query = query.where("id", ">", page.after);
+  const rows = await query.execute();
+  const items = rows.slice(0, page.limit).map((row) => ({
+    deviceId: row.id,
+    createdAt: row.created_at,
+    current: row.id === current,
+  }));
+  return {
+    kind: "devices",
+    items,
+    next: rows.length > page.limit ? items.at(-1)!.deviceId : null,
+  };
+}
+
+/**
+ * Revokes one of the user's devices in one batch: it gets `revoked_at`, its
+ * sessions end (so its next request answers as signed out), its upload locks
+ * expire as a release would expire them (generations keep counting), its
+ * unused stream tickets go, and the user's feed gets a `device_revoked`
+ * entry exactly when the revocation happened (C120). A repeat changes
+ * nothing.
+ */
+async function revokeDevice(
+  control: ControlDb,
+  clock: Clock,
+  userId: string,
+  deviceId: string,
+  signal: AbortSignal,
+): Promise<Exclude<RevokeDeviceResult, { kind: "unauthenticated" }>> {
+  return control.withWriteRetry(async () => {
+    const now = clock.now();
+    const revoked = sql<boolean>`EXISTS (SELECT 1 FROM devices
+      WHERE id = ${deviceId} AND user_id = ${userId} AND revoked_at IS NOT NULL)`;
+    const results = await control.batch([
+      sql`UPDATE devices SET revoked_at = ${now}
+        WHERE id = ${deviceId} AND user_id = ${userId} AND revoked_at IS NULL`,
+      ...changeStatements({
+        kind: "device_revoked",
+        recipients: sql`SELECT ${userId} AS user_id, ${deviceId} AS subject_id`,
+        when: CHANGED,
+        now,
+      }),
+      sql`DELETE FROM session WHERE "userId" = ${userId} AND device_id = ${deviceId} AND ${revoked}`,
+      sql`UPDATE upload_locks SET expires_at = ${now}
+        WHERE tenant_id = ${userId} AND device_id = ${deviceId} AND expires_at > ${now} AND ${revoked}`,
+      sql`DELETE FROM stream_tickets WHERE device_id = ${deviceId} AND used_at IS NULL AND ${revoked}`,
+      sql`SELECT ${revoked} AS revoked`,
+    ]);
+    if (results[0]!.rowsAffected > 0) return { kind: "revoked" };
+    return results.at(-1)!.rows[0]?.revoked
+      ? { kind: "existing" }
+      : { kind: "unknown_device" };
+  }, signal);
 }
 
 async function registerDevice(

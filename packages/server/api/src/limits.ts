@@ -73,6 +73,9 @@ export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHANGE_FEED_RETENTION_MS = 30 * 24 * 60 * 60_000;
 // Entries past retention the reaper deletes per sweep; later sweeps continue.
 export const CHANGE_FEED_SWEEP_BATCH_SIZE = 500;
+// Rows of a deleted group's server state each reaper sweep removes per table (memberships, assignments, invitations,
+// suggestion cache rows, their dependencies), so the write stays short at any group size (C19); later sweeps continue.
+export const GROUP_DISPOSAL_BATCH_SIZE = 500;
 
 // Renew active uploads within thirty seconds while expired holders can be replaced.
 export const UPLOAD_LOCK_TTL_MS = 30000;
