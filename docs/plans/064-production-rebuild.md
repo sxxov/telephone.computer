@@ -74,9 +74,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-05  | Cross-member sharing and memory browsing                     | P3-03, P3-04                      | orch       | done | 675ca9d |
 | P3-05b | Memory text search                                           | P3-05                             | haiku      | done | f41e8ed |
 | P3-06  | Suggestion cache and outbox invalidation                     | P2-06, P2-07, P3-03, P3-04, P3-05 | orch       | done | 0b93332 |
-| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | todo |         |
+| P3-07  | Refinement (magic wand)                                      | P3-06, P2-03                      | haiku      | doing |         |
 | P3-09 | Tenant write schema gate | P3-05b | orch | doing | |
-| P3-10 | Context calls in suggestion jobs | P3-06 | orch | todo | |
+| P3-10 | Context calls in suggestion jobs | P3-06 | orch | doing | |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | todo    |         |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch, user | blocked |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |
@@ -89,7 +89,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2d    | Connections, groups, selection                               | M2b, P1-04                        | haiku      | done | 1f6e2be |
 | M2e    | Suggestions, refinement, memory browsing                     | M2c, M2d, M3, P3-05, P3-07        | orch       | todo    |         |
 | M3     | Go sync service on the v2 API                                | M1, P2-07, P2-08                  | orch       | done | 121044d |
-| M3b | Multi-device upload de-duplication | M3 | orch | todo | |
+| M3b | Multi-device upload de-duplication | M3 | orch | doing | |
 | M4     | Notifications path                                           | M0, M3                            | orch, user | todo    |         |
 | M5     | Android bring-up and mobile e2e                              | M2e, M3                           | orch       | todo    |         |
 | M6     | Device data protection hardening (C102)                      | M4                                | haiku      | todo    |         |
