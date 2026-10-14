@@ -95,7 +95,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M4     | Notifications path (M4a relay service, M4b device integration) | M0, M3                            | orch, user | doing |         |
 | M5     | Android bring-up and mobile e2e (M5a iOS now, M5b Android emulator with M0) | M2e, M3                           | orch       | doing |         |
 | M6     | Device data protection hardening (C102; M6a now, App Group with M4b) | M4                                | haiku      | doing |         |
-| M2f | App defects the e2e flows found | M5a | orch | todo | |
+| M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
+| M3c | Wake parked chats when a paid group's chats change | M2f | orch | todo | |
 
 ## Blockers
 
@@ -2359,6 +2360,21 @@ Steps:
 Acceptance: unit or e2e tests for both fixes through public interfaces; all seven Maestro flows pass without the workarounds on a build of the committed tree, with the run output in the ledger; the step 7 gate.
 
 Commit: `Resume sync after registration and keep the composer above the keyboard`
+
+### M3c Wake parked chats when a paid group's chats change
+
+Added by the orchestrator, 2026-10-14, from M2f. When a lock answers `not_entitled` (no paid group funds the chat), the sync service parks the chat for `notEntitledRecheck` (15 minutes): it sets `setEligibleAfter` and `postponeChat` in `CR/go/sync/items.go`. When this phone then assigns that chat to a paid group, or Select All covers it, the chat still waits out the 15 minutes.
+
+Files: `CR/go/sync/**`, `CR/go/mobile/sync.go`, `packages/common/contracts/native/sync.ts`, `packages/client/messenger/src/features/{groups,sync}/**`.
+
+Steps:
+
+1. When a selection or assignment change on this phone settles, the app tells the sync service through M2f's hint path (generated bridge, no polling). The service clears the parking on chats it parked as `not_entitled`, so they are tried again at once. The server stays the authority: a chat that is still not funded parks again.
+2. A change made on another device or by another member still waits for the recheck interval; record that in the card's ledger line.
+
+Acceptance: a Go test where a parked chat syncs right after the hint, and a chat that is still unfunded parks again; TS tests that the hint fires after a settled change; the paid-group Maestro flow (iOS Simulator) assigns a previously parked chat and sees it sync without waiting; the step 7 gate.
+
+Commit: `Wake parked chats when a paid group changes`
 
 ### M6 Device data protection (C102)
 

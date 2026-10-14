@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M2f done — 2026-10-14
+
+- **Change:** `7566fed`–`9f730f2`: a halted `device_unregistered` sync service resumes on the app's hint (generated `resumeSync`; Go `Service.Resume` lifts only that halt and wakes the lanes), sent once a selection change that registered chats settles, without polling. `ConversationScreen` keeps the composer above the keyboard (`KeyboardAvoidingView`, header offset), and the timeline dismisses the keyboard on drag and tap. The flows' workarounds (app restart, reopening the chat) are removed.
+- **Simulator evidence:** Maestro 2.11.0, iOS 26.5, Release `.m2acheck` build of `7566fed`, fresh local stack: "7/7 Flows Passed in 2m 17s" (pair 24 s, timeline 6 s, search 19 s, send 16 s with the keyboard open, paid-group 32 s with no restart, suggestions 28 s, memories 12 s). No paid calls; the owner's app was not touched.
+- **Gate (C116):** on the rebased tree 55 covering files one by one, 257 pass, 0 failing; Go `sync` and `mobile` pass, tagged `^TestFakeConnector` pass; static checks, gen:native and snapshots pass. Android keyboard not run (M5b).
+- **Follow-up card M3c:** chats parked `not_entitled` still wait 15 minutes after this phone adds them to a paid group.
+
 ## Full CI after the cutover (owner-approved run) — 2026-10-14
 
 - **Evidence (ci):** `bun run ci` at `c7ef817` exits 0 in 180 s: guard, format:check, lint, typecheck, typecheck:mobile and knip pass; unit 113 files 696 pass, Go (`localmatrix`, `mobile`, `readmodel`, `searchtext`, `sync`) ok, db 54 files 331 pass, e2e 70 files 246 pass; 0 failing. That is 1,273 tests, against 1,439 at P1-12 before the legacy tests were deleted. The owner approved this run (2026-10-14); C116 still governs per-card gates.
