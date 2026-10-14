@@ -1,5 +1,10 @@
 # Planning ledger
 
+## M3e done — 2026-10-15
+
+- **Change:** `b2b0d43`: `streamSession.streamed` is an `atomic.Int64`. Each `next_window` request streams on its own goroutine, and the worker asks for the next window as soon as it receives `window_end`, so two increments had no happens-before edge and could lose a count.
+- **Evidence:** reproduced 3/3 before the fix. After it, `go test -race -tags sqlite_fts5 -count=20 ./sync` passes (37 tests × 20), and so do `-race` with `integration` (40 pass) and my `-race -count=3` rerun on the merged tree; static checks pass.
+
 ## M2i done — 2026-10-15
 
 - **Change:** `0566942`:

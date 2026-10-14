@@ -105,7 +105,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | todo | |
-| M3e | Data race in the sync stream session | M3 | orch | todo | |
+| M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
 
