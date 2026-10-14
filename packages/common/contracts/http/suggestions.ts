@@ -65,8 +65,11 @@ export const ReadSuggestionResult = type({
   },
 })
   .or({ "+": "reject", kind: "'pending'", jobId: JobId })
-  .or({
-    "+": "reject",
-    kind: "'not_replyable' | 'not_processed' | 'not_authorized' | 'unknown_chat' | 'device_registration_required' | 'capacity_exhausted'",
-  });
+  // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
+  .or({ "+": "reject", kind: "'not_replyable'" })
+  .or({ "+": "reject", kind: "'not_processed'" })
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'unknown_chat'" })
+  .or({ "+": "reject", kind: "'device_registration_required'" })
+  .or({ "+": "reject", kind: "'capacity_exhausted'" });
 export type ReadSuggestionResult = typeof ReadSuggestionResult.infer;
