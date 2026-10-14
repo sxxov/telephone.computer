@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M0 code landed; measurements blocked on the FCM send permission — 2026-10-14
+
+- **Change:** `b2a47f3`–`609c34f`: an FCM receiver starts a `shortService` (per-build `TELEPHONE_PUSH_WORK`, expedited WorkManager fallback) that opens the network's shared Go runtime, waits for the source's offline sync (≤45 s) and posts the newest unread messages (≤24 messages, 8 chats, 6 lines); the app registers its FCM token with the relay (`EXPO_PUBLIC_RELAY_URL`, tunnel-ready) and gives the source its endpoint; the relay logs Google's allowlisted refusal reason. Research note `2026-10-14T22-49-42.android-background-notification-feasibility.md`; glossary rows push pass, notification cursor.
+- **Evidence:** emulator: Firebase starts from the owner's `google-services.json`, a token is issued, one relay registration is made; the relay's FCM send gets 403 `IAM_PERMISSION_DENIED` (owner step in Blockers). A pairing race in the test helper, present on main too, is fixed with an injected timer (50/50 sequential, 60/60 parallel). Gate (C116) on the rebased tree: 69 covering files, 320 pass; Go `mobile`, `readmodel`, `notify` and tagged `^TestFakeConnector` pass; static checks pass.
+- **Pending:** the timing table and go/no-go once FCM accepts sends.
+
 ## P3-14 done — 2026-10-14
 
 - **Change:** `674fc8b`–`b51a4bd`: `GET /v2/devices`, `DELETE /v2/devices/{id}` and `DELETE /v2/groups/{id}` (owner). A revocation sets `revoked_at` and, in the same batch, writes `device_revoked`, deletes the device's sessions, expires its upload locks and drops unused stream tickets. A group deletion tombstones the group (`deleted_at`, `access_epoch` bump, entitlement inactive) and writes `group_members`/`group_chats` entries for every member in one batch. The reaper's `disposeDeletedGroups` then removes dependencies, cache rows, assignments, invitations and memberships, at most 500 rows per table per sweep, and erases the group name. Owner memories are never touched. Migration 0012. App: Settings device list with revoke, owner "Delete this group", both confirmed.
