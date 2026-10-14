@@ -80,7 +80,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-11 | Usage accounting gaps | P2-12 | orch | done | 2434598 |
 | P3-12 | Worker commit waits out a migration | P3-09 | orch | done | 1d825f5 |
 | P3-13 | Device change feed on the server (C120) | P1-04, P1-08 | orch | done | 726cce2 |
-| P3-14 | Device revocation and group deletion | P3-13 | orch | todo | |
+| P3-14 | Device revocation and group deletion | P3-13 | orch | done | 674fc8b |
 | P3-08  | Cutover: delete `legacy/`                                    | P3-05, P3-07, P2-09, M3, M2e      | orch       | done | a17c30e |
 | M0     | Android background notification feasibility (FCM)                    | —                                 | orch | todo |         |
 | M0b | iOS notification extension feasibility | M0 | orch, user | blocked | |

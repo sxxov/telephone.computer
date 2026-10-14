@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P3-14 done — 2026-10-14
+
+- **Change:** `674fc8b`–`b51a4bd`: `GET /v2/devices`, `DELETE /v2/devices/{id}` and `DELETE /v2/groups/{id}` (owner). A revocation sets `revoked_at` and, in the same batch, writes `device_revoked`, deletes the device's sessions, expires its upload locks and drops unused stream tickets. A group deletion tombstones the group (`deleted_at`, `access_epoch` bump, entitlement inactive) and writes `group_members`/`group_chats` entries for every member in one batch. The reaper's `disposeDeletedGroups` then removes dependencies, cache rows, assignments, invitations and memberships, at most 500 rows per table per sweep, and erases the group name. Owner memories are never touched. Migration 0012. App: Settings device list with revoke, owner "Delete this group", both confirmed.
+- **Orchestrator decisions:** a phone that learns it was revoked (it revoked itself, or registration answers `device_revoked`) forgets its installation id and registers fresh; a bare 401 does not, because it may only be session expiry. A disposed group's name becomes "(deleted)". The pilot grant stays consumed.
+- **Evidence:** db and e2e tests: a revoked device gets 401 and the feed shows `device_revoked`; re-sign-in registers a new device; a 50-member group disposes in 3 batches and the owner's 120 memories survive. Gate (C116) on the rebased tree: 189 covering files one by one, 956 pass, 0 failing; static checks pass.
+- **Gap:** relay push registrations of a revoked device stay until M4b.
+
 ## M5b done (Android emulator) — 2026-10-14
 
 - **Change:** `481da70`: a shared back-button subflow (iOS `BackButton`, Android "Navigate up"); the suggestions flow scrolls up to its target; the send flow gains an Android keyboard block; the fake pairing code stays up for 10 s, not 3 s (emulator taps take 3–4 s).
