@@ -154,7 +154,8 @@ func TestAChatFundedElsewhereSyncsWhatArrivedWhileParkedAtItsRecheck(t *testing.
 	api.mu.Lock()
 	api.notEntitled[testChat.Key()] = false
 	api.mu.Unlock()
-	advanceUntil(t, clock, 5*time.Second, func() bool { return itemsIn(t, db, "done") == 2 && service.locks.count() == 0 })
+	// A step of a 180th of the recheck reaches it in as many steps whatever its length.
+	advanceUntil(t, clock, notEntitledRecheck/180, func() bool { return itemsIn(t, db, "done") == 2 && service.locks.count() == 0 })
 	if waited := clock.Now().Sub(start); waited < notEntitledRecheck {
 		t.Fatalf("synced after %v, before the recheck", waited)
 	}

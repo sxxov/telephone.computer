@@ -220,11 +220,13 @@ func (s *Service) halt(kind string) {
 	}
 }
 
-// Resume is the app's hint that a selection change on this phone settled
-// (M2f, M3c): the phone is registered, and chats may be newly funded. A
-// service halted on an unregistered device takes work again, and the chats
-// parked because no paid group funded them are asked about again at once.
-// The other halts end only with a new start (a new session or a newer app).
+// Resume is the app's hint that chats may be newly funded: a selection
+// change on this phone settled (M2f, M3c), so the phone is registered, or
+// the change feed reported a group's chats or entitlement changed elsewhere
+// (C120, M7). A service halted on an unregistered device takes work again,
+// and the chats parked because no paid group funded them are asked about
+// again at once. The other halts end only with a new start (a new session
+// or a newer app).
 func (s *Service) Resume() error {
 	s.mu.Lock()
 	resumed := s.status.state == "device_unregistered"

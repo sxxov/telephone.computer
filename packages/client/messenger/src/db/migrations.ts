@@ -139,5 +139,25 @@ const adoptLegacyTables: Migration = async (db, driver, commit) => {
   }
 };
 
+/**
+ * Migration 2: where this phone stands in each account's change feed (C120):
+ * the cursor the API last returned, per API origin and account.
+ */
+const addChangeFeedCursors: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`CREATE TABLE change_feed_cursors (
+      control_origin TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      cursor TEXT NOT NULL,
+      PRIMARY KEY (control_origin, owner_id),
+      CHECK (length(control_origin) > 0),
+      CHECK (length(owner_id) > 0),
+      CHECK (length(cursor) BETWEEN 1 AND 16)
+    );`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
-export const migrations: readonly Migration[] = [adoptLegacyTables];
+export const migrations: readonly Migration[] = [
+  adoptLegacyTables,
+  addChangeFeedCursors,
+];

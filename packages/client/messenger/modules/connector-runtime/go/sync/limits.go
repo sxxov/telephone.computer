@@ -56,10 +56,13 @@ const retryMax = 10 * time.Minute
 const maxAttempts = 12
 
 // notEntitledRecheck: after the API answers not_entitled for a chat, the
-// service asks again after fifteen minutes, so a chat assigned to a paid
-// group on another device or by another member starts syncing soon without
-// asking per message. A change on this phone asks again at once (M3c).
-const notEntitledRecheck = 15 * time.Minute
+// service asks again after an hour. It is a safety net only (C120): a change
+// on this phone asks again at once (M3c), and one made on another device or
+// by another member reaches this phone through the change feed, read at
+// start, on return to the foreground and when a push rings (M7). The hour
+// bounds how long a missed read or a dropped push can hold a funded chat
+// back, at one lock request an hour per unfunded chat.
+const notEntitledRecheck = time.Hour
 
 // streamAttempts bounds the ticket and connect retries of one job stream,
 // each after the server's Retry-After (at most 60 s): two hours behind a

@@ -19,6 +19,13 @@ const ADOPTED = [
   "pending_chat_selection",
   "pending_group_creation",
 ];
+// Every table of the current schema, and its version.
+const TABLES = [
+  ...ADOPTED,
+  "change_feed_cursors",
+  "pending_file_removals",
+].sort();
+const CURRENT_VERSION = 2;
 
 // The definitions the four legacy modules created in telephone-local.db.
 const LEGACY_SCHEMA = `
@@ -119,13 +126,11 @@ function writeLegacyFile(): void {
   rmSync(source);
 }
 
-test("migration 1 builds the schema in an empty database and leaves no legacy file", async () => {
+test("the migrations build the schema in an empty database and leave no legacy file", async () => {
   const db = await open();
-  expect(await version(db)).toBe(1);
-  expect(await tables(db)).toEqual(
-    [...ADOPTED, "pending_file_removals"].sort(),
-  );
-  for (const table of [...ADOPTED, "pending_file_removals"])
+  expect(await version(db)).toBe(CURRENT_VERSION);
+  expect(await tables(db)).toEqual(TABLES);
+  for (const table of TABLES)
     expect(await rows(db, `SELECT * FROM ${table}`)).toEqual([]);
   expect(legacyFiles()).toEqual([]);
   expect(files().every((name: string) => name.startsWith(LOCAL_DB_FILE))).toBe(
@@ -136,7 +141,7 @@ test("migration 1 builds the schema in an empty database and leaves no legacy fi
 test("migration 1 moves every legacy row, including unflushed WAL rows, then deletes the file", async () => {
   writeLegacyFile();
   const db = await open();
-  expect(await version(db)).toBe(1);
+  expect(await version(db)).toBe(CURRENT_VERSION);
   expect(
     await rows(db, "SELECT owner_id, id, name FROM local_chat_filters"),
   ).toEqual([
@@ -175,7 +180,7 @@ test("reopening keeps the rows and applies no migration twice", async () => {
   await close(first);
   writeLegacyFile();
   const second = await open();
-  expect(await version(second)).toBe(1);
+  expect(await version(second)).toBe(CURRENT_VERSION);
   expect(
     await rows(second, "SELECT id FROM local_chat_filters ORDER BY id"),
   ).toEqual([{ id: "filter-a" }, { id: "filter-b" }, { id: "filter-c" }]);
@@ -211,7 +216,23 @@ test("a database written by a newer app keeps its version and opens", async () =
   await close(first);
   const second = await open();
   expect(await version(second)).toBe(7);
-  expect(await tables(second)).toEqual(
-    [...ADOPTED, "pending_file_removals"].sort(),
+  expect(await tables(second)).toEqual(TABLES);
+});
+
+test("migration 2 adds the change feed cursors to a database from before it", async () => {
+  const first = await open();
+  await first.runAsync(
+    "INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Kept', '2026-10-04')",
   );
+  // The database as migration 1 left it.
+  await first.execAsync(
+    "DROP TABLE change_feed_cursors; PRAGMA user_version = 1;",
+  );
+  await close(first);
+  const second = await open();
+  expect(await version(second)).toBe(CURRENT_VERSION);
+  expect(await tables(second)).toEqual(TABLES);
+  expect(await rows(second, "SELECT name FROM local_chat_filters")).toEqual([
+    { name: "Kept" },
+  ]);
 });

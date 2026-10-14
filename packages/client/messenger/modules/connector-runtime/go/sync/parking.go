@@ -9,9 +9,10 @@ import (
 
 // Parking: a chat no paid group funds is set aside until notEntitledRecheck
 // (C46), so the service does not ask the API about it per message. The
-// app's hint that a selection change on this phone settled (Resume) ends
-// every parking at once (M3c). The API still decides: a chat still unfunded
-// parks again on its next answer.
+// app's hint (Resume) ends every parking at once: it comes when a selection
+// change on this phone settles (M3c) and when the change feed reports a
+// group's chats or entitlement changed elsewhere (C120, M7). The API still
+// decides: a chat still unfunded parks again on its next answer.
 
 // hintCount is how many hints the service has had; process reads it before
 // asking the API, so park can tell whether a hint crossed the request.

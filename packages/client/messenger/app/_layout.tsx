@@ -10,6 +10,7 @@ import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
 import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
+import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
@@ -76,6 +77,13 @@ function DeviceSync() {
   return null;
 }
 
+// The account's change feed is read at start and on return to the foreground
+// (C120): changes made on other devices or by other members reach this phone.
+function ChangeFeed() {
+  useChangeFeed();
+  return null;
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
@@ -87,6 +95,7 @@ function RootLayout() {
             <ReadModelChanges />
             <OutboxDelivery />
             <DeviceSync />
+            <ChangeFeed />
             <Stack
               screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
             >

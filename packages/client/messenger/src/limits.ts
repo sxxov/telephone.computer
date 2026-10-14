@@ -16,3 +16,7 @@ export const SEARCH_SCREEN_ROWS = 20;
 // it anew: scrolling back and forth reads it once, and a target whose job
 // failed asks for a new job at most once a minute unless the person retries.
 export const SUGGESTION_STALE_MS = 60_000;
+// One change feed page is a single read on the API; one still unanswered after
+// 15 s is stalled (React Native's fetch on Android waits forever), so the read
+// stops and the next start, return to the foreground or push reads again.
+export const CHANGE_FEED_PAGE_TIMEOUT_MS = 15_000;

@@ -16,12 +16,19 @@ export type Observer = {
   fetchNextPage(): Promise<Result>;
 };
 export type TestQueryClient = ReadModelCache & { clear(): void };
+type FocusManager = {
+  setEventListener(
+    setup: (setFocused: (focused?: boolean) => void) => () => void,
+  ): void;
+  isFocused(): boolean;
+};
 type ReactQuery = {
   QueryClient: new (config: unknown) => TestQueryClient;
   InfiniteQueryObserver: new (
     client: TestQueryClient,
     options: unknown,
   ) => Observer;
+  focusManager: FocusManager;
 };
 const tanstack = (await import(
   realpathSync(
@@ -36,6 +43,9 @@ const tanstack = (await import(
     ),
   )
 )) as ReactQuery;
+
+/** TanStack's one focus manager, which the app points at AppState. */
+export const focusManager = tanstack.focusManager;
 
 /** A query client per test, with observers mounted the way screens mount them. */
 export function queryHarness() {

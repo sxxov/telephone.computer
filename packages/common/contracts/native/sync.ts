@@ -22,11 +22,13 @@ export const ReadSyncStatusRequest = type({
 export type ReadSyncStatusRequest = typeof ReadSyncStatusRequest.infer;
 
 /**
- * The app's hint that a selection change on this phone settled, without
- * polling: a sync service halted on `device_unregistered` runs again, and
- * the chats it parked as `notEntitled` are asked about again at once; the
- * API still decides, so a chat still unfunded parks again. It answers the
- * status after the hint; any other halt is left as it is.
+ * The app's hint, without polling, that paid groups may fund different
+ * chats: a selection change on this phone settled, or the change feed
+ * reported a group's chats or entitlement changed elsewhere (C120). A sync
+ * service halted on `device_unregistered` runs again, and the chats it
+ * parked as `notEntitled` are asked about again at once; the API still
+ * decides, so a chat still unfunded parks again. It answers the status
+ * after the hint; any other halt is left as it is.
  */
 export const ResumeSyncRequest = type({
   "+": "reject",
@@ -40,7 +42,7 @@ export type ResumeSyncRequest = typeof ResumeSyncRequest.infer;
  * after their bounded attempts; `synced` items finished. `locksHeld` chats
  * this phone streams now and `waitingForLock` chats another of the user's
  * devices streams (C53); `notEntitled` chats no paid group funds, asked
- * about again after a recheck interval or at once on `resumeSync`.
+ * about again at once on `resumeSync` or after an hour's recheck.
  */
 export const ReadSyncStatusResponse = type({
   state: SyncState,
