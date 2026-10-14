@@ -47,6 +47,7 @@
     "./tenant-db/schema": "./tenant-db/schema.ts",
     "./tenant-db/migrate": "./tenant-db/migrate.ts",
     "./tenant-db/limits": "./tenant-db/limits.ts",
+    "./tenant-db/search-text": "./tenant-db/search-text.ts",
     "./tenant-db/queries/statements": "./tenant-db/queries/statements.ts",
     "./tenant-db/queries/fences": "./tenant-db/queries/fences.ts",
     "./tenant-db/queries/receipts": "./tenant-db/queries/receipts.ts",

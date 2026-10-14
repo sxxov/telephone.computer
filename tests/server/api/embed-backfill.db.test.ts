@@ -287,3 +287,69 @@ test("a job for a retired model ends without embedding, and provider failures ar
     await cleanup();
   }
 });
+
+test("memories committed before the text index existed get their full-text rows, with a model call only for missing vectors", async () => {
+  const { tenant, control, cleanup } = await makeBackfill();
+  try {
+    const indexed = syntheticMemories("t-vector", 150);
+    const bare = syntheticMemories("u-bare", 10);
+    await tenant.write(async (_db, client) => {
+      await seedMemories(client, [...indexed, ...bare]);
+      await runTenantBatch(client, [
+        ...indexMemoryVectors(
+          indexed.map((memory) => ({
+            memoryId: memory.id,
+            model: MODEL,
+            dims: DIMS,
+            embedding: vectorBytes(
+              Float32Array.from(syntheticVector(memory.content, DIMS)),
+            ),
+          })),
+        ),
+        // As a version 3 writer left them: no full-text rows (the delete trigger also drops their index entries).
+        {
+          sql: "DELETE FROM memory_fts_rows WHERE memory_id < 't-vector-000120' OR memory_id LIKE 'u-bare-%'",
+          args: [],
+        },
+      ]);
+    });
+    const matching = () =>
+      tenant.read(async (_db, client) => {
+        const found = await client.execute(
+          `SELECT COUNT(*) AS count FROM memory_fts WHERE memory_fts MATCH 'body : ("cafe"*)'`,
+        );
+        return Number(found.rows[0]!["count"]);
+      });
+    expect(await matching()).toBe(30);
+    const calls: string[][] = [];
+    const handler = handlerOf(
+      tenant,
+      control,
+      fakeEmbedder(DIMS, (texts) => calls.push([...texts])),
+    );
+    const results = await runToEnd(handler, control);
+    expect(results.map((result) => result.kind)).toEqual(["yield", "complete"]);
+    expect(results.at(-1)).toMatchObject({
+      resultSummary: { tenantId: "tenant-1", processedCount: 130 },
+    });
+    // The first page needed text only, so only the second page's bare memories were embedded.
+    expect(calls).toHaveLength(1);
+    expect(embeddedIds(calls).sort()).toEqual(bare.map((m) => m.id));
+    expect(await matching()).toBe(160);
+    expect(await vectorRows(tenant)).toHaveLength(160);
+    // Nothing is left, and a repeat writes no second row.
+    expect((await runToEnd(handler, control)).map((r) => r.kind)).toEqual([
+      "complete",
+    ]);
+    expect(
+      await tenant.read((db) =>
+        db
+          .selectFrom("memory_fts_rows")
+          .select((eb) => eb.fn.countAll<number>().as("count"))
+          .executeTakeFirstOrThrow(),
+      ),
+    ).toEqual({ count: 160 });
+  } finally {
+    await cleanup();
+  }
+});

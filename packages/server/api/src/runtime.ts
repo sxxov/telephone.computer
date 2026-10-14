@@ -33,10 +33,9 @@ import type { SentryReporter } from "./sentry";
 import { GROUP_INVITATION_TTL_MS, UPLOAD_LOCK_TTL_MS } from "./limits";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
-import { createGroupMemoryRoutes } from "./routes/group-memories";
 import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
-import { createMemoriesRoutes } from "./routes/memories";
+import { createMemoryRoutes } from "./routes/memory-routes";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
 import type { TenantPool } from "./commit/tenant";
 import { createWorkerRoutes, type WorkerPool } from "./routes/worker-routes";
@@ -98,11 +97,10 @@ type AppJobs = Pick<
   | "yield"
 >;
 
-/** The worker routes' needs beside owner tenant DBs: the machine pool, the lease and the embedding commits carry. */
+/** The worker routes' needs beside owner tenant DBs and the embedding commits carry: the machine pool and the lease. */
 type WorkerSide = {
   pool: WorkerPool;
   leaseMs: number;
-  embedding: Embedder["embedding"];
 };
 
 /** `/ready` pings the control DB (target §7). */
@@ -133,6 +131,7 @@ function createAuthenticatedApp(
   groupPolicy: r<GroupPolicy>,
   uploadLockTtlMs: number,
   tenants: TenantPool,
+  embedder: Embedder,
   worker: r<WorkerSide> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
@@ -155,6 +154,7 @@ function createAuthenticatedApp(
       ? undefined
       : createWorkerRoutes(db, clock, logger, jobs, {
           ...worker,
+          embedding: embedder.embedding,
           tenants,
           capacityRetryAfterSeconds: groupPolicy.capacityRetryAfterSeconds,
           requiredSchemaVersion: groupPolicy.requiredSchemaVersion,
@@ -185,12 +185,8 @@ function createAuthenticatedApp(
     ),
   );
   app.public.route(
-    "/v2/memories",
-    createMemoriesRoutes(db, tenants, logger, groupPolicy),
-  );
-  app.public.route(
-    "/v2/groups",
-    createGroupMemoryRoutes(db, tenants, logger, groupPolicy),
+    "/v2",
+    createMemoryRoutes(db, tenants, embedder, clock, logger, groupPolicy),
   );
   if (workerRoutes !== undefined) {
     app.public.route("/v2/chats", workerRoutes.windows);
@@ -358,13 +354,10 @@ export async function startApi(
       },
       uploadLockTtlMs,
       running.pool,
+      embedder,
       machinePool === undefined
         ? undefined
-        : {
-            pool: machinePool,
-            leaseMs: policy.workerLeaseMs,
-            embedding: embedder.embedding,
-          },
+        : { pool: machinePool, leaseMs: policy.workerLeaseMs },
       sentry,
     );
     const servers = listen(app, env);

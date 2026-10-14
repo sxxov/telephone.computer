@@ -3,6 +3,7 @@ import { LibsqlError, type Client } from "@libsql/client";
 import { baselineStatements } from "./migrations/0001-baseline";
 import { sourceChangeStatements } from "./migrations/0002-source-changes";
 import { revisionOrderStatements } from "./migrations/0003-revision-order";
+import { memoryTextSearchStatements } from "./migrations/0004-memory-text-search";
 
 export interface TenantMigration {
   version: number;
@@ -27,6 +28,8 @@ export function tenantMigrations(
     { version: 2, minSupported: 1, statements: sourceChangeStatements },
     // Expand-only: a new nullable column and a stricter trigger; version 1 and 2 readers still open it.
     { version: 3, minSupported: 1, statements: revisionOrderStatements },
+    // Expand-only: replaces a full-text table no reader version ever used, and adds its content rows.
+    { version: 4, minSupported: 1, statements: memoryTextSearchStatements },
   ];
 }
 

@@ -4,6 +4,7 @@ import {
   GROUP_PAGE_MAX,
   MEMORY_PAGE_DEFAULT,
   MEMORY_PAGE_MAX,
+  MEMORY_SEARCH_QUERY_MAX_LENGTH,
 } from "../limits";
 import {
   CanonicalUtcInstant,
@@ -92,6 +93,20 @@ export const OwnerMemoriesPage = type({
 });
 export type OwnerMemoriesPage = typeof OwnerMemoriesPage.infer;
 
+/**
+ * `GET /v2/memories/search?q=&chatKey=&limit=`: the caller's active memories
+ * of one chat that best match typed text, by meaning and by its words (C105).
+ */
+export const MemorySearchQuery = type({
+  "+": "reject",
+  q: type("string")
+    .atLeastLength(1)
+    .atMostLength(MEMORY_SEARCH_QUERY_MAX_LENGTH),
+  chatKey: ChatKey,
+  limit: PageLimit(MEMORY_PAGE_MAX).default(String(MEMORY_PAGE_DEFAULT)),
+});
+export type MemorySearchQuery = typeof MemorySearchQuery.infer;
+
 /** `GET /v2/groups/{groupId}/assignments?cursor=&limit=`: the chats members share, newest first. */
 export const SharedAssignmentsPage = type({
   "+": "reject",
@@ -139,9 +154,8 @@ const MemoryShape = {
   ...MemoryHistory,
 } as const;
 
-/** The owner's own memory, with its speaker and subject refs (`sender_ref` digests of the chat). */
-const OwnerMemory = type({
-  ...MemoryShape,
+/** The owner's view of a memory: its speaker and subject refs (`sender_ref` digests of the chat) and citations' revisions. */
+const OwnerFields = {
   speakerRef: OpaqueId.or("null"),
   subjectRef: OpaqueId.or("null"),
   citations: type({
@@ -152,6 +166,20 @@ const OwnerMemory = type({
   })
     .array()
     .atMostLength(MAX_MEMORY_SOURCE_REFS),
+} as const;
+
+/** The owner's own memory, with its speaker and subject refs. */
+const OwnerMemory = type({ ...MemoryShape, ...OwnerFields });
+
+/** A memory a search found: active, so it carries no history. */
+const FoundMemory = type({
+  "+": "reject",
+  id: OpaqueId,
+  /** Derived memory text, never a raw message. */
+  text: MemoryContent,
+  sourceStartAt: CanonicalUtcInstant,
+  sourceEndAt: CanonicalUtcInstant,
+  ...OwnerFields,
 });
 
 /**
@@ -179,6 +207,20 @@ export const OwnerMemoriesResult = type({
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or(Unauthenticated);
 export type OwnerMemoriesResult = typeof OwnerMemoriesResult.infer;
+
+/**
+ * The best matches first. A query with nothing to search for (only
+ * punctuation or symbols) finds nothing; `search_unavailable` means the query
+ * could not be embedded just now, and the client may ask again.
+ */
+export const MemorySearchResult = type({
+  "+": "reject",
+  kind: "'memories'",
+  items: FoundMemory.array().atMostLength(MEMORY_PAGE_MAX),
+})
+  .or({ "+": "reject", kind: "'tenant_unavailable' | 'search_unavailable'" })
+  .or(Unauthenticated);
+export type MemorySearchResult = typeof MemorySearchResult.infer;
 
 /** A chat or Select All one member shares with the group; its chats are never named to others. */
 export const SharedAssignmentsResult = type({

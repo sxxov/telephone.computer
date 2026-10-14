@@ -87,6 +87,10 @@ export async function makeTenantDb(
   }
 }
 
+/** The newest tenant schema version, which commits and memory writes need. */
+export const LATEST_TENANT_SCHEMA =
+  tenantMigrations(EMBEDDING_DIMS).at(-1)!.version;
+
 /** Creates and migrates file tenant DBs under `root`, as provisioning would. */
 export async function migrateFileTenants(
   root: string,
@@ -109,7 +113,7 @@ export async function migrateFileTenants(
     for (const tenantId of tenantIds)
       await pool.migrate(
         tenantId,
-        tenantMigrations(EMBEDDING_DIMS).at(-1)!.version,
+        LATEST_TENANT_SCHEMA,
         AbortSignal.timeout(15_000),
       );
   } finally {

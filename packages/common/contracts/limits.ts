@@ -4,6 +4,8 @@ export const GROUP_PAGE_MAX = 100;
 // One page of memories is about two screens of memory rows; callers page on with the cursor, so no chat is capped.
 export const MEMORY_PAGE_DEFAULT = 50;
 export const MEMORY_PAGE_MAX = 100;
+// A memory search is the words a person types into one line, as in message search (C105).
+export const MEMORY_SEARCH_QUERY_MAX_LENGTH = 256;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
 // Keep invitation recipients within the existing durable authentication-email bound.

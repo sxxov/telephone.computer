@@ -222,6 +222,178 @@
     ],
     "additionalProperties": false
   },
+  "MemorySearchQuery": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "q": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "50"
+      }
+    },
+    "required": [
+      "chatKey",
+      "q"
+    ],
+    "additionalProperties": false
+  },
+  "MemorySearchResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "citations": {
+                  "type": "array",
+                  "maxItems": 100,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "sentAt": {
+                        "type": "string",
+                        "x-unjsonifiable": [
+                          "predicate"
+                        ]
+                      },
+                      "sourceMessageId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "revision",
+                      "sentAt",
+                      "sourceMessageId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "sourceEndAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "sourceStartAt": {
+                  "type": "string",
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                },
+                "speakerRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "subjectRef": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 8192,
+                  "x-unjsonifiable": [
+                    "predicate"
+                  ]
+                }
+              },
+              "required": [
+                "citations",
+                "id",
+                "sourceEndAt",
+                "sourceStartAt",
+                "speakerRef",
+                "subjectRef",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "memories"
+          }
+        },
+        "required": [
+          "items",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "search_unavailable",
+              "tenant_unavailable"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "OwnerMemoriesPage": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

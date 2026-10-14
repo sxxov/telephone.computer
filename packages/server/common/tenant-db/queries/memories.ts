@@ -1,3 +1,4 @@
+import { indexMemoryText } from "./memory-index";
 import { insertRows, placeholders, type TenantStatement } from "./statements";
 
 export type MemoryRow = {
@@ -14,7 +15,10 @@ export type MemoryRow = {
   createdAt: number;
 };
 
-/** New memories, immutable from here on, and their rows in the active projection. */
+/**
+ * New memories, immutable from here on, their rows in the active projection
+ * and their full-text index rows (C105), so no memory is written unindexed.
+ */
 export function insertMemories(
   memories: readonly r<MemoryRow>[],
 ): TenantStatement[] {
@@ -39,6 +43,13 @@ export function insertMemories(
     ...insertRows(
       "INSERT INTO memory_active (memory_id)",
       memories.map((memory) => [memory.id]),
+    ),
+    ...indexMemoryText(
+      memories.map((memory) => ({
+        memoryId: memory.id,
+        chatKey: memory.chatKey,
+        content: memory.content,
+      })),
     ),
   ];
 }

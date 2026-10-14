@@ -52,6 +52,8 @@ test("the batch opens with the guard at the claimed fence and the receipt, and e
     "source_messages",
     "memories",
     "memory_active",
+    // Each memory's full-text row, in the same batch (C105).
+    "memory_fts_rows",
     "memory_vectors",
     "memory_citations",
     "calendar_entries",

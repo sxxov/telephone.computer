@@ -1,5 +1,10 @@
 import type { TenantSchema } from "@server/common/tenant-db/schema";
-import { sql, type Kysely } from "kysely";
+import {
+  chatMatch,
+  parseQuery,
+  type SearchPlan,
+} from "@server/common/tenant-db/search-text";
+import { sql, type Kysely, type RawBuilder } from "kysely";
 
 /** One owner search: the chats to search and the query embedding. */
 export type OwnerSearch = {
@@ -10,12 +15,21 @@ export type OwnerSearch = {
   /** The model the vector comes from; memories indexed with another model are not compared. */
   model: string;
   k: number;
+  /**
+   * Text the user typed into the app's memory search, never a worker's
+   * (target §6.2). Its full-text matches (C105) are fused with the vector
+   * ranking, and `score` becomes the fused score.
+   */
+  text?: string;
 };
 /** The caller's limits (target §12: libraries take them as parameters). */
 export type OwnerSearchPolicy = {
   /** At most this many active memories in the chats: rank them all exactly. */
   exactMaxRows: number;
-  /** Above it: rank `k × overfetch` approximate neighbours, then filter to the chats. */
+  /**
+   * Above it: rank `k × overfetch` approximate neighbours, then filter to the
+   * chats. A text search fuses the top `k × overfetch` of each ranking.
+   */
   overfetch: number;
 };
 type OwnerMemoryCitation = {
@@ -41,7 +55,10 @@ type OwnerMemoryHit = {
   subjectRef: string | null;
   sourceStartAt: string;
   sourceEndAt: string;
-  /** Cosine similarity to the query, in [-1, 1]. */
+  /**
+   * Cosine similarity to the query, in [-1, 1]; for a text search, the
+   * reciprocal rank fusion of its vector and full-text ranks.
+   */
   score: number;
   citations: OwnerMemoryCitation[];
   calendar: CalendarHead[];
@@ -49,11 +66,14 @@ type OwnerMemoryHit = {
 /**
  * How much of the chats the ranking saw: `exact` compared every active,
  * indexed memory; `approximate` ranked the in-scope share of the nearest
- * neighbours. `candidates` is the number of memories ranked.
+ * neighbours. `candidates` is the number of memories ranked. A text search
+ * also counts `textMatches`, the chats' full-text index rows that matched,
+ * before inactive memories and failed exact checks are dropped.
  */
 type OwnerSearchCoverage = {
   method: "exact" | "approximate";
   candidates: number;
+  textMatches?: number;
 };
 export type OwnerSearchResult = {
   hits: OwnerMemoryHit[];
@@ -63,8 +83,9 @@ export type OwnerSearchResult = {
 type Row = {
   method: "exact" | "approximate";
   candidates: number;
+  text_matches: number | null;
   memory_id: string | null;
-  distance: number | null;
+  score: number | null;
   chat_key: string | null;
   content: string | null;
   speaker_ref: string | null;
@@ -123,37 +144,28 @@ function hitOf(row: r<Row>): OwnerMemoryHit | undefined {
     subjectRef: row.subject_ref,
     sourceStartAt: row.source_start_at!,
     sourceEndAt: row.source_end_at!,
-    score: 1 - row.distance!,
+    score: row.score!,
     citations: citationsOf(row.citations),
     calendar: calendarOf(row.calendar),
   };
 }
 
-/**
- * The top `k` active memories of the owner's chats nearest to the query
- * vector, with their citations and current calendar entries, in one
- * statement (target §6.2). When the chats hold at most `exactMaxRows` active
- * memories, every one of them is ranked by exact cosine distance; otherwise
- * `vector_top_k` supplies `k × overfetch` neighbours from the tenant's index,
- * which are re-ranked exactly after keeping only the chats' active memories. Superseded and
- * invalidated memories are absent from `memory_active`, so they never appear.
- *
- * Text search (P3-05b) adds a full-text candidate set beside `candidates`
- * and fuses the two rankings; this statement is the vector side of it.
- */
-export async function searchOwnerMemories(
-  db: Kysely<TenantSchema>,
+// Reciprocal rank fusion's constant (Cormack, Clarke and Büttcher, SIGIR 2009):
+// a memory at rank r of a ranking adds 1 / (60 + r), so no single ranking's
+// top places dominate the fused order.
+const FUSION_RANK_OFFSET = 60;
+
+/** The vector ranking: every active memory of the chats, or the index's neighbours among them. */
+function vectorCandidates(
   search: r<OwnerSearch>,
   policy: r<OwnerSearchPolicy>,
-): Promise<OwnerSearchResult> {
-  checked(search, policy);
+) {
   // libSQL binds the bytes as a BLOB without writing them.
   const vector = search.vector as Uint8Array;
   const chats = JSON.stringify(search.chatKeys);
   const max = policy.exactMaxRows;
   // Constant WHERE terms run once before their loop, so only one branch scans.
-  const result = await sql<Row>`WITH
-    scope AS (
+  return sql`scope AS (
       SELECT memory.id AS memory_id FROM memories AS memory
       JOIN memory_active AS active ON active.memory_id = memory.id
       WHERE memory.chat_key IN (SELECT value FROM json_each(${chats}))
@@ -177,15 +189,107 @@ export async function searchOwnerMemories(
       JOIN memories AS memory ON memory.id = vector.memory_id
       WHERE NOT (SELECT yes FROM small) AND vector.model = ${search.model}
         AND memory.chat_key IN (SELECT value FROM json_each(${chats}))
+    )`;
+}
+
+/**
+ * The full-text ranking (C105). The match names the chats, so the index
+ * yields only their rows (`text_index`, counted as `textMatches`); each is
+ * then read by key, kept if active and, for a Chinese run of three or more
+ * characters, if its text holds the run (`instr()` on matched rows only).
+ */
+function textRanking(
+  plan: r<SearchPlan>,
+  chatKeys: readonly string[],
+  depth: number,
+) {
+  // A query with nothing to search for matches nothing (C105).
+  const index =
+    plan.match === "" || chatKeys.length === 0
+      ? sql`SELECT NULL AS text_row, NULL AS relevance WHERE false`
+      : sql`SELECT rowid AS text_row, bm25(memory_fts, 0.0, 1.0) AS relevance
+          FROM memory_fts WHERE memory_fts MATCH ${chatMatch(plan, chatKeys)}`;
+  const confirm = sql.join(
+    plan.confirm.map((run) => sql`AND instr(memory.content, ${run}) > 0`),
+    sql` `,
+  );
+  return sql`text_index AS MATERIALIZED (${index}),
+    text_hits AS (
+      SELECT text.memory_id,
+        ROW_NUMBER() OVER (ORDER BY hit.relevance, text.memory_id) AS position
+      FROM text_index AS hit
+      JOIN memory_fts_rows AS text ON text.id = hit.text_row
+      JOIN memory_active AS active ON active.memory_id = text.memory_id
+      JOIN memories AS memory ON memory.id = text.memory_id
+      WHERE true ${confirm}
+      ORDER BY position LIMIT ${depth}
+    )`;
+}
+
+/**
+ * `top`: the `k` best memories with their score and order. Without text, the
+ * nearest by cosine distance; with text, the reciprocal rank fusion of each
+ * ranking's top `depth`.
+ */
+function topOf(
+  search: r<OwnerSearch>,
+  plan: r<SearchPlan> | undefined,
+  depth: number,
+): RawBuilder<unknown> {
+  if (plan === undefined)
+    return sql`top AS (
+      SELECT memory_id, 1 - distance AS score,
+        ROW_NUMBER() OVER (ORDER BY distance, memory_id) AS position
+      FROM candidates ORDER BY position LIMIT ${search.k}
+    )`;
+  return sql`${textRanking(plan, search.chatKeys, depth)},
+    vector_hits AS (
+      SELECT memory_id, ROW_NUMBER() OVER (ORDER BY distance, memory_id) AS position
+      FROM candidates ORDER BY position LIMIT ${depth}
+    ),
+    fused AS (
+      SELECT memory_id, SUM(1.0 / (${FUSION_RANK_OFFSET} + position)) AS score
+      FROM (SELECT memory_id, position FROM vector_hits
+        UNION ALL SELECT memory_id, position FROM text_hits)
+      GROUP BY memory_id
     ),
     top AS (
-      SELECT memory_id, distance FROM candidates
-      ORDER BY distance, memory_id LIMIT ${search.k}
-    )
+      SELECT memory_id, score,
+        ROW_NUMBER() OVER (ORDER BY score DESC, memory_id) AS position
+      FROM fused ORDER BY position LIMIT ${search.k}
+    )`;
+}
+
+/**
+ * The top `k` active memories of the owner's chats nearest to the query
+ * vector, with their citations and current calendar entries, in one
+ * statement (target §6.2). When the chats hold at most `exactMaxRows` active
+ * memories, every one of them is ranked by exact cosine distance; otherwise
+ * `vector_top_k` supplies `k × overfetch` neighbours from the tenant's index,
+ * which are re-ranked exactly after keeping only the chats' active memories. Superseded and
+ * invalidated memories are absent from `memory_active`, so they never appear.
+ *
+ * With `text`, the chats' full-text matches are ranked by BM25 beside the
+ * vectors, and the top `k × overfetch` of each ranking are fused by
+ * reciprocal rank; a memory either ranking finds may be a hit. No part of the
+ * statement reads more than the chats' rows.
+ */
+export async function searchOwnerMemories(
+  db: Kysely<TenantSchema>,
+  search: r<OwnerSearch>,
+  policy: r<OwnerSearchPolicy>,
+): Promise<OwnerSearchResult> {
+  checked(search, policy);
+  const plan = search.text === undefined ? undefined : parseQuery(search.text);
+  const textMatches =
+    plan === undefined ? sql`NULL` : sql`(SELECT COUNT(*) FROM text_index)`;
+  const result = await sql<Row>`WITH ${vectorCandidates(search, policy)},
+    ${topOf(search, plan, search.k * policy.overfetch)}
     SELECT
       CASE WHEN (SELECT yes FROM small) THEN 'exact' ELSE 'approximate' END AS method,
       (SELECT COUNT(*) FROM candidates) AS candidates,
-      top.memory_id, top.distance, memory.chat_key, memory.content,
+      ${textMatches} AS text_matches,
+      top.memory_id, top.score, memory.chat_key, memory.content,
       memory.speaker_ref, memory.subject_ref,
       memory.source_start_at, memory.source_end_at,
       (SELECT json_group_array(json_array(
@@ -203,11 +307,14 @@ export async function searchOwnerMemories(
     FROM (SELECT 1) AS coverage
     LEFT JOIN top ON 1
     LEFT JOIN memories AS memory ON memory.id = top.memory_id
-    ORDER BY top.distance, top.memory_id`.execute(db);
+    ORDER BY top.position`.execute(db);
   const first = result.rows[0];
   if (first === undefined) throw new TypeError("Owner search returns a row");
-  return {
-    hits: result.rows.flatMap((row) => hitOf(row) ?? []),
-    coverage: { method: first.method, candidates: Number(first.candidates) },
+  const coverage: OwnerSearchCoverage = {
+    method: first.method,
+    candidates: Number(first.candidates),
   };
+  if (first.text_matches !== null)
+    coverage.textMatches = Number(first.text_matches);
+  return { hits: result.rows.flatMap((row) => hitOf(row) ?? []), coverage };
 }

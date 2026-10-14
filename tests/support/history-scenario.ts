@@ -19,6 +19,7 @@ import {
 } from "./history-fixture";
 import { makeJobFixture } from "./job-fixture";
 import { makeTempDir } from "./tmp";
+import { LATEST_TENANT_SCHEMA } from "./tenant-db-fixture";
 
 export type HistoryScenarioInput = {
   tenants: number;
@@ -91,7 +92,7 @@ async function seed(
 ) {
   const signal = AbortSignal.timeout(120_000);
   for (const tenantId of new Set(chats.map((chat) => chat.tenantId)))
-    await pool.migrate(tenantId, 1, signal);
+    await pool.migrate(tenantId, LATEST_TENANT_SCHEMA, signal);
   await fixture.control.run(
     fixture.control.db.insertInto("chats").values(
       chats.map((chat, index) => ({

@@ -9,10 +9,14 @@ import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import {
+  indexMemoryText,
   indexMemoryVectors,
   readUnindexedMemories,
 } from "@server/common/tenant-db/queries/memory-index";
-import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
+import {
+  runTenantBatch,
+  type TenantStatement,
+} from "@server/common/tenant-db/queries/statements";
 import type { TenantPool } from "../commit/tenant";
 import type { ControlHandler } from "../schedulers/control-jobs";
 
@@ -24,7 +28,13 @@ type EmbedBackfillDeps = {
   /** Memories embedded per gateway call and written per tenant batch. */
   pageSize: number;
 };
-type Page = readonly r<{ id: string; content: string }>[];
+type Page = readonly r<{
+  id: string;
+  chatKey: string;
+  content: string;
+  needsVector: number;
+  needsText: number;
+}>[];
 
 /**
  * The page's usage, recorded with the claim's progress (target §1: callers
@@ -64,8 +74,8 @@ function usageEffects(
   );
 }
 
-/** Embeds one page through the gateway and writes its vectors in one tenant batch. */
-async function indexPage(
+/** Embeds the page's memories that lack a current vector, in one gateway call; none when all have one. */
+async function embedPage(
   deps: r<EmbedBackfillDeps>,
   control: ControlDb,
   job: r<Job>,
@@ -73,12 +83,15 @@ async function indexPage(
   page: Page,
   signal: AbortSignal,
 ): Promise<
-  | { kind: "written"; effects: JobEffects }
+  | { kind: "embedded"; statements: TenantStatement[]; effects: JobEffects }
   | { kind: "failed"; errorCode: string }
 > {
+  const missing = page.filter((memory) => memory.needsVector === 1);
+  if (missing.length === 0)
+    return { kind: "embedded", statements: [], effects: [] };
   const { model, dims } = deps.embedder.embedding;
   const embedded = await deps.embedder.embed(
-    page.map((memory) => memory.content),
+    missing.map((memory) => memory.content),
     {
       tenantId,
       // One logical request per lease; the gateway never resends a funded one.
@@ -91,32 +104,67 @@ async function indexPage(
     if (embedded.retryable) throw new AppError("embed_failed", {});
     return { kind: "failed", errorCode: `embed_${embedded.kind}` };
   }
-  const statements = indexMemoryVectors(
-    page.map((memory, index) => ({
-      memoryId: memory.id,
-      model,
-      dims,
-      embedding: vectorBytes(embedded.value[index]!),
-    })),
-  );
-  const written = await deps.pool.write(tenantId, signal, (_db, client) =>
-    runTenantBatch(client, statements),
-  );
-  if (written.kind !== "ready")
-    throw new AppError("tenant_schema_unsupported", {});
   return {
-    kind: "written",
+    kind: "embedded",
+    statements: indexMemoryVectors(
+      missing.map((memory, index) => ({
+        memoryId: memory.id,
+        model,
+        dims,
+        embedding: vectorBytes(embedded.value[index]!),
+      })),
+    ),
     effects: usageEffects(deps, control, job, tenantId, embedded.usage),
   };
 }
 
 /**
+ * Indexes one page: the full-text rows of memories without one (local work,
+ * no model call) and the vectors of memories without a current one, written
+ * in one tenant batch.
+ */
+async function indexPage(
+  deps: r<EmbedBackfillDeps>,
+  control: ControlDb,
+  job: r<Job>,
+  tenantId: string,
+  page: Page,
+  signal: AbortSignal,
+): Promise<
+  | { kind: "written"; effects: JobEffects }
+  | { kind: "failed"; errorCode: string }
+> {
+  const vectors = await embedPage(deps, control, job, tenantId, page, signal);
+  if (vectors.kind === "failed") return vectors;
+  const statements = [
+    ...indexMemoryText(
+      page
+        .filter((memory) => memory.needsText === 1)
+        .map((memory) => ({
+          memoryId: memory.id,
+          chatKey: memory.chatKey,
+          content: memory.content,
+        })),
+    ),
+    ...vectors.statements,
+  ];
+  const written = await deps.pool.write(tenantId, signal, (_db, client) =>
+    runTenantBatch(client, statements),
+  );
+  if (written.kind !== "ready")
+    throw new AppError("tenant_schema_unsupported", {});
+  return { kind: "written", effects: vectors.effects };
+}
+
+/**
  * `embed_backfill` (target §5.2, ai-provider.md: reindex separately from
- * memory history): embeds one page of the tenant's active memories that have
- * no vector for the current model, writes the page in one tenant batch, then
- * yields with the page's last id as progress, or completes after a short page.
- * A crash before the yield repeats the read, which skips the memories already
- * written, so every memory is embedded once per model.
+ * memory history) fills both retrieval indexes: it reads one page of the
+ * tenant's active memories that have no vector for the current model or no
+ * full-text row (P3-05b), embeds the former, indexes the latter's text, writes
+ * the page in one tenant batch, then yields with the page's last id as
+ * progress, or completes after a short page. A crash before the yield repeats
+ * the read, which skips the memories already written, so every memory is
+ * embedded once per model and its text indexed once.
  */
 export function createEmbedBackfillHandler(
   deps: r<EmbedBackfillDeps>,

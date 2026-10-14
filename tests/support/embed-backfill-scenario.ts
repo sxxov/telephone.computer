@@ -13,6 +13,7 @@ import { EmbedReplicas, type EmbedKill } from "./embed-backfill-replicas";
 import { makeJobFixture } from "./job-fixture";
 import { seedMemories, syntheticMemories } from "./memory-seed";
 import { makeTempDir } from "./tmp";
+import { LATEST_TENANT_SCHEMA } from "./tenant-db-fixture";
 
 export type EmbedScenarioInput = {
   tenants: number;
@@ -79,7 +80,7 @@ async function seedTenants(
   const signal = AbortSignal.timeout(120_000);
   const ids: string[] = [];
   for (const tenantId of tenantIds) {
-    await pool.migrate(tenantId, 1, signal);
+    await pool.migrate(tenantId, LATEST_TENANT_SCHEMA, signal);
     const memories = syntheticMemories(`m-${tenantId}`, memoriesPerTenant);
     const written = await pool.write(tenantId, signal, (_db, client) =>
       seedMemories(client, memories),

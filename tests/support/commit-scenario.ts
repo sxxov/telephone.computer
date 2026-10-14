@@ -14,6 +14,7 @@ import { extractionKeyOf } from "./commit-results";
 import { CommitReplicas, type ReplicaPlan } from "./commit-replicas";
 import { createSeededJobRandom, makeJobFixture } from "./job-fixture";
 import { makeTempDir } from "./tmp";
+import { LATEST_TENANT_SCHEMA } from "./tenant-db-fixture";
 
 export type CommitScenarioInput = {
   windows: number;
@@ -65,7 +66,7 @@ async function seedTenants(
   const signal = AbortSignal.timeout(120_000);
   const rows = [];
   for (let tenant = 0; tenant < input.tenants; tenant++) {
-    await pool.migrate(`tenant-${tenant}`, 1, signal);
+    await pool.migrate(`tenant-${tenant}`, LATEST_TENANT_SCHEMA, signal);
     for (let chat = 0; chat < input.chatsPerTenant; chat++)
       rows.push({
         id: `chat-${tenant}-${chat}`,

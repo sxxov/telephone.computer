@@ -68,9 +68,18 @@ export interface TenantSchema {
       ArrayBuffer | Uint8Array
     >;
   };
-  memory_fts: {
+  /** Each memory's index text (`indexText`) and chat, under the full-text index's row id. */
+  memory_fts_rows: {
+    id: ColumnType<number, number | undefined, never>;
     memory_id: string;
-    content: string;
+    chat_key: string;
+    body: string;
+  };
+  /** The FTS5 index over `memory_fts_rows` (external content); written by its insert trigger. */
+  memory_fts: {
+    rowid: number;
+    chat_key: string;
+    body: string;
   };
   processing_receipts: {
     extraction_key: string;
