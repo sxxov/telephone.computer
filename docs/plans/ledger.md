@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M2e done — 2026-10-14
+
+- **Change:** `b241091`: a suggestion slot under each replyable target (replies first, then 2–3 options; tapping fills the composer, nothing is sent; "Try again" with no automatic retry, a read reused for 60 s), a "Refine draft" panel bound to the target (stale draft revisions keep the typed text), and memory browsing (own list with search, supersession links and invalidation reasons; group "Shared memories" per assignment, restarting on "Access changed"). Go `streamJob`/`readJobStream` serve the device's `suggest` and `refine` jobs from the local read model (target window of at most 9 events; at most 64 job outcomes and 4 streams in memory; refinement text never stored). `http/memories.ts` and `ListReplyableResult` now have one branch per kind (AP-11). Glossary rows: target job, target window.
+- **Evidence:** Go `-tags sqlite_fts5` sync, mobile and localmatrix pass (new target-job tests also under `-race`). Gate (C116) on the rebased tree: 99 covering files one by one, 478 pass, 0 failing; static checks, gen:native and contract snapshots pass.
+- **Simulator check:** needs chats on the simulator, so it runs as M5a's Maestro flows on the fake connector (orchestrator decision).
+
 ## M6a done — 2026-10-14
 
 - **Change:** `103a48f`: iOS keychain items after first unlock, this device only (`src/auth/keychain.ts`; the installation id moved class too); Android `allowBackup=false` and data extraction rules excluding every domain (`plugins/android-no-backup.cjs`); a generated `platform` bridge section (`callPlatform`) answering `readDeviceSecurity` with LAContext and KeyguardManager, shown as a passcode notice on Settings and Connections; Go attachments go to `<connector dir>/attachments/<network>` (0700, emptied at Open) instead of the OS temp directory; the sync log keeps allowlisted fields with id-shaped values (`sync.JSONLog`). Fix: Sentry `beforeSend` drops hint attachments, which bypassed the event scrub. Glossary row: platform call.
