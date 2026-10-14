@@ -69,7 +69,8 @@ const streamAttempts = 120
 // queue instead of holding a lane.
 const requestTimeout = 15 * time.Second
 
-// releaseTimeout bounds releasing a lock while the service stops.
+// releaseTimeout bounds one lock release, which a stopping service waits
+// for: past it the lock is left to expire on the server, a lease at most.
 const releaseTimeout = 2 * time.Second
 
 // readPage bounds one read of a chat's observations while planning.

@@ -52,15 +52,19 @@ type heldLock struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	done       chan struct{}
+	// releasing: a release of this lock is in flight.
+	releasing bool
 }
 
 type locks struct {
-	mu    stdsync.Mutex
-	held  map[string]*heldLock
-	api   *apiClient
-	chats chats
-	clock Clock
-	log   Logger
+	mu   stdsync.Mutex
+	held map[string]*heldLock
+	// releases counts the releases in flight, which Stop waits for.
+	releases stdsync.WaitGroup
+	api      *apiClient
+	chats    chats
+	clock    Clock
+	log      Logger
 	// changed tells the status a lock was won or lost.
 	changed func()
 	// base ends every renewal when the service stops.
@@ -181,21 +185,37 @@ func (l *locks) drop(key string, held *heldLock) {
 }
 
 // release gives a held lock back, so another device may take the chat now.
-func (l *locks) release(ctx context.Context, key string) error {
+// The renewal stops first; the DELETE runs under its own deadline, not the
+// service's context, so a service stopping meanwhile does not cut it off;
+// and the lock stays held here until the API answered or the deadline
+// passed. A release that fails leaves the lock to expire on the server.
+func (l *locks) release(key string) error {
 	l.mu.Lock()
 	held := l.held[key]
-	l.mu.Unlock()
-	if held == nil {
+	if held == nil || held.releasing {
+		l.mu.Unlock()
 		return nil
 	}
-	l.drop(key, held)
+	held.releasing = true
+	l.releases.Add(1)
+	l.mu.Unlock()
+	defer l.releases.Done()
+	held.cancel()
 	<-held.done
+	ctx, cancel := context.WithTimeout(context.Background(), releaseTimeout)
+	defer cancel()
 	result, err := l.api.lock(ctx, http.MethodDelete, key, held.generation)
+	l.drop(key, held)
 	if err != nil {
 		return err
 	}
 	l.log("sync.lock_released", Fields{"chatKey": key, "kind": result.Kind})
 	return l.chats.setLock(ctx, key, 0, 0)
+}
+
+// wait returns once no release is in flight.
+func (l *locks) wait() {
+	l.releases.Wait()
 }
 
 // count is how many chats' locks the service holds.

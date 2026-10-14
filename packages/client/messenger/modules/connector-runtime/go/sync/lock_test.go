@@ -2,7 +2,10 @@ package sync
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"slices"
+	stdsync "sync"
 	"testing"
 	"time"
 )
@@ -129,5 +132,51 @@ func waitUntil(t *testing.T, condition func() bool) {
 			t.Fatal("condition not met in time")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestStoppingRightAfterAnItemStillReleasesItsLockOnTheServer(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	api.releaseGate, api.releaseStarted = make(chan struct{}), make(chan struct{}, 1)
+	var logged stdsync.Mutex
+	events := []string{}
+	cfg := testConfig(db, api, clock)
+	cfg.Log = func(event string, fields Fields) {
+		logged.Lock()
+		events = append(events, event+":"+fmt.Sprint(fields["kind"]))
+		logged.Unlock()
+	}
+	service, _ := startTestService(t, cfg, store)
+	select {
+	case <-api.releaseStarted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the item's lock release never reached the API")
+	}
+	// The item is done and its release is in flight; the service stops now.
+	stopped := make(chan struct{})
+	go func() {
+		service.Stop()
+		close(stopped)
+	}()
+	waitUntil(t, func() bool { return service.ctx.Err() != nil })
+	close(api.releaseGate)
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop did not return")
+	}
+	api.mu.Lock()
+	held := api.holds(testChat.Key())
+	api.mu.Unlock()
+	logged.Lock()
+	released := slices.Contains(events, "sync.lock_released:ok")
+	logged.Unlock()
+	saved, _, err := service.chats.read(context.Background(), testChat.Key())
+	if held || !released || err != nil || saved.LockGeneration != 0 {
+		t.Fatalf("after Stop: held on the server %v, release answered %v, recorded generation %d (%v); events %v",
+			held, released, saved.LockGeneration, err, events)
 	}
 }

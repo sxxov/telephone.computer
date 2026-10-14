@@ -140,6 +140,11 @@ type fakeAPI struct {
 	asked int
 	// histories holds each history run request's body.
 	histories []map[string]any
+	// releaseGate, when set, holds every lock release until it is closed;
+	// releaseStarted is signalled as each one arrives. A release whose
+	// request the device abandons meanwhile is never applied.
+	releaseGate    chan struct{}
+	releaseStarted chan struct{}
 }
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
@@ -174,6 +179,14 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Cookie") != "session=token" {
 		f.answer(w, 401, map[string]any{"kind": "unauthenticated"})
 		return
+	}
+	if r.Method == http.MethodDelete && len(parts) == 4 && parts[3] == "upload-lock" && f.releaseGate != nil {
+		signal(f.releaseStarted)
+		select {
+		case <-f.releaseGate:
+		case <-r.Context().Done():
+			return
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

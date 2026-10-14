@@ -13,21 +13,16 @@ import (
 // Run with: go test -tags 'sqlite_fts5 integration' -run TestASecondDevice -v ./sync/
 
 // inProcessDevice is a device's sync service on its own database, with its
-// status hints and a signal for each lock release the API answered.
+// status hints.
 type inProcessDevice struct {
-	service  *Service
-	hints    chan struct{}
-	released chan struct{}
+	service *Service
+	hints   chan struct{}
 }
 
 func startInProcess(t *testing.T, path string, owner *session) *inProcessDevice {
 	t.Helper()
-	device := &inProcessDevice{hints: make(chan struct{}, 1), released: make(chan struct{}, 1)}
-	cfg := deviceConfig(openDevice(t, path), owner.api.origin, owner.cookie, func(event string, _ Fields) {
-		if event == "sync.lock_released" {
-			signal(device.released)
-		}
-	})
+	device := &inProcessDevice{hints: make(chan struct{}, 1)}
+	cfg := deviceConfig(openDevice(t, path), owner.api.origin, owner.cookie, nil)
 	cfg.OnStatus = func() { signal(device.hints) }
 	service, err := Start(cfg)
 	if err != nil {
@@ -38,19 +33,14 @@ func startInProcess(t *testing.T, path string, owner *session) *inProcessDevice 
 	return device
 }
 
-// awaitIdle waits until the service finished its items and the API took its
-// lock back, so another device may take the chat at once.
+// awaitIdle waits until the service finished its items and gave its locks
+// back: a lock counts as held until the API answered its release.
 func (device *inProcessDevice) awaitIdle(t *testing.T, synced int64) {
 	t.Helper()
 	awaitStatusWithin(t, device.hints, 5*time.Minute, func() bool {
 		status, _ := device.service.Status(context.Background())
 		return status.Synced == synced && status.Queued == 0 && status.LocksHeld == 0
 	})
-	select {
-	case <-device.released:
-	case <-time.After(time.Minute):
-		t.Fatal("the lock release did not reach the API")
-	}
 }
 
 // historyRuns lists the chat's runs, newest first.

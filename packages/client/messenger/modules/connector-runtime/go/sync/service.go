@@ -149,17 +149,17 @@ func Start(cfg Config) (*Service, error) {
 }
 
 // Stop ends the service and gives back the upload locks it holds, so
-// another device may take those chats at once.
+// another device may take those chats at once. A release already in flight
+// is waited for, not cancelled.
 func (s *Service) Stop() {
 	s.cancel()
 	s.workers.Wait()
 	for _, key := range s.locks.keys() {
-		ctx, cancel := context.WithTimeout(context.Background(), releaseTimeout)
-		if err := s.locks.release(ctx, key); err != nil {
+		if err := s.locks.release(key); err != nil {
 			s.log("sync.lock_release_failed", Fields{"chatKey": key})
 		}
-		cancel()
 	}
+	s.locks.wait()
 	s.mu.Lock()
 	s.status.state = "stopped"
 	s.mu.Unlock()

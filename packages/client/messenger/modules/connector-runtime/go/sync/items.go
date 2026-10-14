@@ -164,7 +164,7 @@ func (s *Service) releaseIdle(current *item) {
 	if err != nil || pending {
 		return
 	}
-	if err := s.locks.release(s.ctx, current.ChatKey); err != nil {
+	if err := s.locks.release(current.ChatKey); err != nil {
 		s.log("sync.lock_release_failed", Fields{"chatKey": current.ChatKey})
 	}
 }
