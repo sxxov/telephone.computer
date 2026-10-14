@@ -28,3 +28,4 @@ One row per paid run: live tests, evals and cost samples (C92). Append only.
 | 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T041557Z` (111 cases with role-labelled cross-member cases) | 222 | usage known for all calls | 0.025226 |
 | 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T041841Z` (111 cases with role-labelled cross-member cases) | 222 | usage known for all calls | 0.023602 |
 | 2026-10-14 | P3-06 | `bun run eval --task generate_suggestion`, run `20261014T042150Z` (111 cases with role-labelled cross-member cases, baseline rewritten, prompt `a5d677779ae1`) | 222 | usage known for all calls | 0.025188 |
+| 2026-10-14 | P2-09 | Live ingest sample: 200 windows (3,280 synthetic messages, 10 chats, en/zh/ms/code-switched) through the real model | 783 (201 extract, 200 classify, 382 embed) | usage known for all calls | 0.144754 |

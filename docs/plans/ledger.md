@@ -1,5 +1,12 @@
 # Planning ledger
 
+## P2-09 done — Phase 2 exit evidence — 2026-10-14
+
+- **Scenario (Phase 2 exit):** `history-import.scenario` `ingest-50000`: 50,000 synthetic messages, 3,441 windows, 87 jobs, 110 seeded worker kills and 4 API kills, 94.4 s; every window committed exactly once, no cap hit, no job failed; 226 boots each on a recreated machine (fresh boot id, scratch marker gone); no message text in any log or database file.
+- **Cost model:** `docs/research/2026-10-14T12-21-23.ingest-cost-model.md`: about US$0.05 per 1,000 messages (measured US$0.044 in model tokens; extraction 0.0261, replyability 0.0177, embeddings 0.00035), about 9 MB stored per 1,000. Live sample US$0.144754 (usage.md). Scale runs at 100,000 messages: 124–200 s, peak 911/303/368 MB (driver/replica/worker), 152 worker→API calls and 231–239 tenant round trips per 1,000. The 1,000,000-message run needs about 10 GB free and was not run.
+- **Defects fixed (`cc0d4d7`):** history starts could fill `MAX_QUEUED_JOBS` and refuse live windows (now `LIVE_QUEUE_SHARE` 0.2 stays free; target §4.5/§12 updated); a history job killed after its run's last commit waited forever.
+- **Gate (C116):** on the rebased tree 48 covering files one by one, 320 pass, 0 failing; static checks pass; scenarios history-import, commit, machine-manager, two-replicas, group-search and fleet-migrator pass one at a time.
+
 ## P3-06 done — 2026-10-14
 
 - **Change:** `0b93332`: a WhatsApp group chat gets one canonical chat across accounts (control migration 0010, `@g.us`), used by target keys, commits and the replyable listing (C40); window jobs generate options for their funding group's newest replyable targets (one call per target, P3-05 context), a read miss enqueues a `suggest` job with the reader as actor, and the cache write is the conditional upsert (current epoch, no invalidated dependency, larger generation wins); `GET /v2/groups/{g}/suggestions/{targetKey}` answers `ready`/`pending`/`not_replyable`/`not_processed` in one query (pending history counts as not processed); `apply_outbox` completed, the reaper re-enqueues marked tenants and sweeps old markers; a commit with outbox rows re-marks the tenant (closes a pre-existing race).
