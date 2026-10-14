@@ -1,6 +1,7 @@
-import type {
-  LocalConnection,
-  WhatsAppLoginStatus,
+import {
+  WhatsAppPhoneNumber,
+  type LocalConnection,
+  type WhatsAppLoginStatus,
 } from "@common/contracts/connector";
 
 /** The connector calls the WhatsApp phone-code login needs (U17). */
@@ -37,6 +38,23 @@ const idle: WhatsAppLoginState = {
 
 type Attempt = { connection: LocalConnection; attemptId: string };
 
+/** What the screen says when a typed phone number does not go through. */
+const PHONE_MESSAGES = {
+  empty: "Enter your WhatsApp phone number",
+  format:
+    "Enter the number as + and digits only, with the country code, for example +60123456789",
+  // The runtime takes a number only while its attempt waits for one; the
+  // attempt may have ended, or the connector closed, since it asked.
+  refused:
+    "WhatsApp pairing is no longer waiting for a number. Cancel and start again",
+} as const;
+
+/** Why a number cannot be sent, before the runtime sees it; null if it can. */
+function phoneProblem(number: string): string | null {
+  if (number === "") return PHONE_MESSAGES.empty;
+  return WhatsAppPhoneNumber.allows(number) ? null : PHONE_MESSAGES.format;
+}
+
 /**
  * One login attempt at a time, outside any screen's lifetime, so leaving the
  * Connections screen does not lose a pairing code that is on display.
@@ -44,13 +62,20 @@ type Attempt = { connection: LocalConnection; attemptId: string };
 export class WhatsAppLogin {
   readonly #runtime: r<WhatsAppLoginRuntime>;
   readonly #onLinked: () => void;
+  // Reports an error the attempt did not expect; Sentry keeps no content (C111).
+  readonly #report: (error: unknown) => void;
   readonly #listeners = new Set<() => void>();
   #state: WhatsAppLoginState = idle;
   #attempt: Attempt | null = null;
 
-  constructor(runtime: r<WhatsAppLoginRuntime>, onLinked: () => void) {
+  constructor(
+    runtime: r<WhatsAppLoginRuntime>,
+    onLinked: () => void,
+    report: (error: unknown) => void,
+  ) {
     this.#runtime = runtime;
     this.#onLinked = onLinked;
+    this.#report = report;
   }
 
   readonly getState = (): WhatsAppLoginState => this.#state;
@@ -78,7 +103,10 @@ export class WhatsAppLogin {
     try {
       step = await this.#runtime.next(current.connection, current.attemptId);
     } catch (error) {
-      if (this.#attempt === current) this.#end("WhatsApp pairing failed");
+      if (this.#attempt === current) {
+        this.#report(error);
+        this.#end("WhatsApp pairing failed");
+      }
       if (!(error instanceof Error)) throw error;
       return;
     }
@@ -119,30 +147,48 @@ export class WhatsAppLogin {
       await this.#observe(current);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
+      this.#report(error);
       this.#set({ message: "WhatsApp pairing could not start" });
     } finally {
       this.#set({ busy: false });
     }
   }
 
-  async submitPhone(phoneNumber: string): Promise<void> {
-    const current = this.#attempt;
-    if (current === null) return;
-    this.#set({ busy: true });
+  // Sends the number; false when the runtime refused it or the attempt ended.
+  async #send(current: r<Attempt>, number: string): Promise<boolean> {
     try {
       await this.#runtime.submitPhone(
         current.connection,
         current.attemptId,
-        phoneNumber.trim(),
+        number,
       );
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      if (this.#attempt !== current) return false;
+      this.#report(error);
+      this.#set({ message: PHONE_MESSAGES.refused });
+      return false;
+    }
+    return this.#attempt === current;
+  }
+
+  async submitPhone(phoneNumber: string): Promise<void> {
+    const current = this.#attempt;
+    if (current === null) return;
+    const number = phoneNumber.trim();
+    const problem = phoneProblem(number);
+    if (problem !== null) {
+      this.#set({ message: problem });
+      return;
+    }
+    this.#set({ busy: true });
+    try {
+      if (!(await this.#send(current, number))) return;
       this.#set({
         phoneRequired: false,
         message: "Requesting WhatsApp pairing code",
       });
       await this.#observe(current);
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
-      this.#set({ message: "Enter a valid international phone number" });
     } finally {
       this.#set({ busy: false });
     }

@@ -7,6 +7,8 @@ export type MessageRowProps = {
   event: TimelineEvent;
   /** The loaded message this one replies to; undefined when not loaded. */
   quote: TimelineEvent | undefined;
+  /** Who sent it, as the timeline names them. */
+  sender: string;
   mine: boolean;
   now: number;
   actions: ReactNode;
@@ -26,7 +28,7 @@ export function MessageRow(props: r<MessageRowProps>) {
       <View style={[styles.bubble, props.mine && styles.bubbleMine]}>
         {!props.mine && (
           <Text numberOfLines={1} style={styles.sender}>
-            {event.senderId}
+            {props.sender}
           </Text>
         )}
         {event.replyTo !== null && (

@@ -167,6 +167,7 @@ function timeline(
     Timeline({
       events,
       replies: indexReplies(events),
+      senders: new Map(),
       ownId: "account",
       now: Date.parse("2026-10-13T12:00:00Z"),
       loading: false,
@@ -208,6 +209,48 @@ test("the timeline opens at the newest message and reads older pages from the to
   expect(row(1)).not.toContain("peer");
   expect(row(2)).toContain("Reply to: text 1");
   expect(row(3)).toContain("Reply to an earlier message");
+});
+
+test("the timeline names each sender from their profile, else by number or a short id", () => {
+  const events = [
+    message(1, { senderId: "lid-201000000001" }),
+    message(2, { senderId: "60123456789" }),
+    message(3, { senderId: "lid-201000000009" }),
+    message(4, { senderId: "account" }),
+  ];
+  const senders = new Map([
+    [
+      "lid-201000000001",
+      {
+        userId: "lid-201000000001",
+        displayName: "Aisha Rahman",
+        phone: null,
+        avatar: null,
+      },
+    ],
+    [
+      "60123456789",
+      {
+        userId: "60123456789",
+        displayName: null,
+        phone: "+60123456789",
+        avatar: null,
+      },
+    ],
+  ]);
+  const { element } = timeline(events, { senders });
+  // Names arrive after the rows; a new map draws them again.
+  expect(element.props.extraData).toBe(senders);
+  const renderItem = element.props.renderItem as (info: unknown) => unknown;
+  const row = (index: number) =>
+    text(render(renderItem({ item: events[index], index })));
+  expect(row(0)).toContain("Aisha Rahman");
+  expect(row(0)).not.toContain("lid-201000000001");
+  expect(row(1)).toContain("+60123456789");
+  expect(row(2)).toContain("lid-…0009");
+  expect(row(2)).not.toContain("lid-201000000009");
+  // The user's own messages carry no sender line.
+  expect(row(3)).not.toContain("account");
 });
 
 test("the timeline reports the newest and oldest rows on screen", () => {

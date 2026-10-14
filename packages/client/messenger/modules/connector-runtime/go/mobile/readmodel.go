@@ -150,7 +150,7 @@ func (runtime *Runtime) nativeGetProfiles(request getProfilesRequest) (getProfil
 	}
 	response := getProfilesResponse{Profiles: make([]profile, 0, len(profiles))}
 	for _, item := range profiles {
-		response.Profiles = append(response.Profiles, profile{UserID: item.UserID, DisplayName: item.DisplayName, Avatar: item.Avatar})
+		response.Profiles = append(response.Profiles, profile{UserID: item.UserID, DisplayName: item.DisplayName, Phone: item.Phone, Avatar: item.Avatar})
 	}
 	return response, nil
 }

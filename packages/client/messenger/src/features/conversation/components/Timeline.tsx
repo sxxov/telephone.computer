@@ -1,14 +1,20 @@
-import type { TimelineEvent } from "@common/contracts/native/read-model";
+import type {
+  Profile,
+  TimelineEvent,
+} from "@common/contracts/native/read-model";
 import { FlashList } from "@shopify/flash-list";
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import type { Replies } from "../replies";
+import { senderLabel } from "../senders";
 import { MessageRow } from "./MessageRow";
 
 export type TimelineProps = {
   /** Oldest first; the list opens at the newest, at the bottom. */
   events: readonly TimelineEvent[];
   replies: Replies;
+  /** The senders' profiles by sender id; a sender not in it shows a fallback. */
+  senders: ReadonlyMap<string, r<Profile>>;
   /** Messages from this account are the user's own. */
   ownId: string;
   now: number;
@@ -86,10 +92,13 @@ export function Timeline(props: r<TimelineProps>) {
     <FlashList
       data={props.events}
       keyExtractor={(event) => event.sequence}
+      // Names arrive after the messages; a new map draws the rows again.
+      extraData={props.senders}
       renderItem={({ item }) => (
         <MessageRow
           event={item}
           quote={props.replies.targetOf.get(item.sequence)}
+          sender={senderLabel(item.senderId, props.senders.get(item.senderId))}
           mine={item.senderId === props.ownId}
           now={props.now}
           actions={props.actions?.(item) ?? null}

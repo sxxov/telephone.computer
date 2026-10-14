@@ -86,6 +86,11 @@ func TestNativeCallRoundTripsEveryReadMethod(t *testing.T) {
 		Identifiers: []string{}, Metadata: runtime.bridge.Network.GetDBMetaTypes().Ghost()}); err != nil {
 		t.Fatal(err)
 	}
+	// The bridge stores identifiers as JSON; a source user known only by number has no name yet.
+	if err := runtime.bridge.DB.Ghost.Insert(ctx, &database.Ghost{BridgeID: runtime.bridge.ID, ID: "caller",
+		Identifiers: []string{"mailto:caller@example.test", "tel:+15550100002"}, Metadata: runtime.bridge.Network.GetDBMetaTypes().Ghost()}); err != nil {
+		t.Fatal(err)
+	}
 	key := networkid.PortalKey{ID: "thread-a", Receiver: "account"}
 	if err := runtime.bridge.DB.Portal.Insert(ctx, &database.Portal{BridgeID: runtime.bridge.ID, PortalKey: key,
 		Name: "Thread A", RoomType: database.RoomTypeDM, Metadata: runtime.bridge.Network.GetDBMetaTypes().Portal()}); err != nil {
@@ -114,10 +119,13 @@ func TestNativeCallRoundTripsEveryReadMethod(t *testing.T) {
 		t.Fatalf("second timeline page: %+v", older)
 	}
 
-	profiles := callNative[getProfilesResponse](t, runtime, "getProfiles", nativeRequest(t, runtime, map[string]any{"refs": []string{"nobody", "peer"}}))
-	if len(profiles.Profiles) != 1 || profiles.Profiles[0].UserID != "peer" || profiles.Profiles[0].DisplayName == nil ||
-		*profiles.Profiles[0].DisplayName != "Peer" || profiles.Profiles[0].Avatar != nil {
+	profiles := callNative[getProfilesResponse](t, runtime, "getProfiles", nativeRequest(t, runtime, map[string]any{"refs": []string{"nobody", "peer", "caller"}}))
+	if len(profiles.Profiles) != 2 || profiles.Profiles[0].UserID != "peer" || profiles.Profiles[0].DisplayName == nil ||
+		*profiles.Profiles[0].DisplayName != "Peer" || profiles.Profiles[0].Phone != nil || profiles.Profiles[0].Avatar != nil {
 		t.Fatalf("profiles: %+v", profiles)
+	}
+	if caller := profiles.Profiles[1]; caller.UserID != "caller" || caller.DisplayName != nil || caller.Phone == nil || *caller.Phone != "+15550100002" {
+		t.Fatalf("a number-only profile: %+v", caller)
 	}
 }
 

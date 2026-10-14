@@ -176,6 +176,27 @@ func TestGetProfilesReturnsKnownRefsInRequestOrder(t *testing.T) {
 	if profiles[1].UserID != "alice" || profiles[1].DisplayName == nil || *profiles[1].DisplayName != "Alice" || profiles[1].Avatar == nil {
 		t.Fatalf("profile: %+v", profiles[1])
 	}
+	if profiles[0].Phone != nil || profiles[1].Phone != nil {
+		t.Fatalf("a profile without a tel: identifier has a phone: %+v", profiles)
+	}
+}
+
+func TestGetProfilesReadsThePhoneFromTheFirstTelIdentifier(t *testing.T) {
+	fixture := openReadModelFixture(t)
+	fixture.exec(t, `INSERT INTO ghost(bridge_id,id,name,avatar_mxc,identifiers) VALUES (?,?,?,?,?),(?,?,?,?,?),(?,?,?,?,?)`,
+		localmatrix.WhatsAppBridgeID, "60123456789", "", "", `["whatsapp:60123456789","tel:+60123456789","tel:+60000000000"]`,
+		localmatrix.WhatsAppBridgeID, "lid-1", "Aisha", "", `[]`,
+		localmatrix.WhatsAppBridgeID, "bot", "", "", `[42,"tel"]`)
+	profiles, err := GetProfiles(fixture.ctx, fixture.readers, "whatsapp", []string{"60123456789", "lid-1", "bot"})
+	if err != nil || len(profiles) != 3 {
+		t.Fatalf("profiles: %+v, %v", profiles, err)
+	}
+	if number := profiles[0]; number.DisplayName != nil || number.Phone == nil || *number.Phone != "+60123456789" {
+		t.Fatalf("a number-only profile: %+v", number)
+	}
+	if profiles[1].Phone != nil || profiles[2].Phone != nil {
+		t.Fatalf("a profile without a tel: identifier has a phone: %+v", profiles[1:])
+	}
 	if _, err := GetProfiles(fixture.ctx, fixture.readers, "whatsapp", nil); !errors.Is(err, ErrInvalidQuery) {
 		t.Fatalf("empty refs returned %v", err)
 	}

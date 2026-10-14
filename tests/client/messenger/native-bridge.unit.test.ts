@@ -76,7 +76,14 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
   getProfiles: {
     request: { ...connection, refs: ["peer"] },
     response: {
-      profiles: [{ userId: "peer", displayName: "Peer", avatar: null }],
+      profiles: [
+        {
+          userId: "peer",
+          displayName: "Peer",
+          phone: "+15550100002",
+          avatar: null,
+        },
+      ],
     },
   },
   sendMessage: {

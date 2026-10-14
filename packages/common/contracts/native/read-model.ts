@@ -68,9 +68,11 @@ export const ChatSummary = type({
 });
 export type ChatSummary = typeof ChatSummary.infer;
 
+/** A source user as the device knows them; `phone` is international, with +. */
 export const Profile = type({
   userId: OpaqueId,
   displayName: type("string").or("null"),
+  phone: type("string").or("null"),
   avatar: type("string").or("null"),
 });
 export type Profile = typeof Profile.infer;

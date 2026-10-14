@@ -3,7 +3,7 @@ name: timeline
 tags:
   - e2e
 ---
-# A group timeline in order, with a quoted reply and Chinese and Malay messages.
+# A group timeline in order, with its senders' names, a quoted reply and Chinese and Malay messages.
 - runFlow: common/home.yaml
 - tapOn: "Project Falcon, WhatsApp.*"
 - extendedWaitUntil:
@@ -17,3 +17,21 @@ tags:
     text: "I can send the first half after lunch"
     below:
       text: ".*lychee deck to the client before 3pm.*"
+# Senders show by the name the source gave, never by their source id (lid-…). The names are read
+# after the messages.
+- extendedWaitUntil:
+    visible: "Aisha Rahman"
+    timeout: 10000
+- assertVisible:
+    text: "Aisha Rahman"
+    above:
+      text: "I can send the first half after lunch"
+- assertVisible:
+    text: "Mei Ling"
+    below:
+      text: "I can send the first half after lunch"
+- assertVisible:
+    text: "Ben Tan"
+    above:
+      text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertNotVisible: "lid-.*"

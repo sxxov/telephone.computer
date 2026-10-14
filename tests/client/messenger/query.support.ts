@@ -15,7 +15,10 @@ export type Observer = {
   getCurrentResult(): Result;
   fetchNextPage(): Promise<Result>;
 };
-export type TestQueryClient = ReadModelCache & { clear(): void };
+export type TestQueryClient = ReadModelCache & {
+  clear(): void;
+  fetchQuery(options: unknown): Promise<unknown>;
+};
 type FocusManager = {
   setEventListener(
     setup: (setFocused: (focused?: boolean) => void) => () => void,

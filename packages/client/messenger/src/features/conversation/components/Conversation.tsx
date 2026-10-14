@@ -77,6 +77,20 @@ function slotFor(props: r<SlotProps>) {
   );
 }
 
+/** The paid group view's suggestion scope for this chat; null outside one. */
+function useSuggestionScope(
+  props: r<ConversationProps>,
+): SuggestionScope | null {
+  const { account, chat, chatKey, groupId } = props;
+  return useMemo(
+    () =>
+      groupId === null
+        ? null
+        : { groupId, chatKey, connection: account.connection, chat },
+    [groupId, chatKey, account.connection, chat],
+  );
+}
+
 /** One chat's timeline, unsent sends and composer. */
 export function Conversation(props: r<ConversationProps>) {
   const { account, chat, chatKey, groupId } = props;
@@ -93,13 +107,7 @@ export function Conversation(props: r<ConversationProps>) {
     [sends.data],
   );
   const replyable = useReplyableTargets(groupId, chatKey, timeline.events);
-  const scope = useMemo(
-    () =>
-      groupId === null
-        ? null
-        : { groupId, chatKey, connection: account.connection, chat },
-    [groupId, chatKey, account.connection, chat],
-  );
+  const scope = useSuggestionScope(props);
   const [wand, setWand] = useState<r<SuggestionTarget> | null>(null);
   return (
     <View style={styles.root}>
@@ -110,6 +118,7 @@ export function Conversation(props: r<ConversationProps>) {
         <Timeline
           events={timeline.events}
           replies={timeline.replies}
+          senders={timeline.senders}
           ownId={account.accountId}
           now={Date.now()}
           loading={timeline.loading}

@@ -28,6 +28,8 @@ tags:
     timeout: 30000
 - tapOn: "WhatsApp phone number.*"
 - inputText: "+15550100001"
+# The number is in the field before it is sent; an empty field fails here, not as a pairing error.
+- assertVisible: "\\+15550100001"
 - tapOn: "Get pairing code"
 - extendedWaitUntil:
     visible: "TEST-1234"

@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { useSyncExternalStore } from "react";
 import { queryClient } from "../../api/query";
 import {
@@ -20,6 +21,7 @@ export const whatsAppLogin = new WhatsAppLogin(
   },
   () =>
     void queryClient.invalidateQueries({ queryKey: connectionKeys.accounts }),
+  (error: unknown) => Sentry.captureException(error),
 );
 
 export function useWhatsAppLogin() {

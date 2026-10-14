@@ -10,10 +10,12 @@ import (
 	"telephone.computer/connector-runtime/localmatrix"
 )
 
-// Profile is the bridge's profile for one source user.
+// Profile is the bridge's profile for one source user. Phone is the first
+// tel: identifier the source gave, without the scheme.
 type Profile struct {
 	UserID      string
 	DisplayName *string
+	Phone       *string
 	Avatar      *string
 }
 
@@ -38,18 +40,21 @@ func GetProfiles(ctx context.Context, db *sql.DB, network string, refs []string)
 	}
 	found := make(map[string]Profile, len(unique))
 	err := readTx(ctx, db, func(txn *sql.Tx) error {
-		rows, err := txn.QueryContext(ctx, `SELECT id, name, avatar_mxc FROM ghost WHERE bridge_id = ? AND id IN (?`+
+		rows, err := txn.QueryContext(ctx, `SELECT g.id, g.name, g.avatar_mxc,
+			COALESCE((SELECT substr(i.value, 5) FROM json_each(g.identifiers) AS i
+				WHERE i.type = 'text' AND i.value LIKE 'tel:%' ORDER BY i.key LIMIT 1), '')
+			FROM ghost AS g WHERE g.bridge_id = ? AND g.id IN (?`+
 			strings.Repeat(", ?", len(unique)-1)+`)`, args...)
 		if err != nil {
 			return fmt.Errorf("read source profiles: %w", err)
 		}
 		for rows.Next() {
 			var profile Profile
-			var name, avatar string
-			if err := rows.Scan(&profile.UserID, &name, &avatar); err != nil {
+			var name, avatar, phone string
+			if err := rows.Scan(&profile.UserID, &name, &avatar, &phone); err != nil {
 				return errors.Join(fmt.Errorf("scan source profile: %w", err), rows.Close())
 			}
-			profile.DisplayName, profile.Avatar = nullable(name), nullable(avatar)
+			profile.DisplayName, profile.Phone, profile.Avatar = nullable(name), nullable(phone), nullable(avatar)
 			found[profile.UserID] = profile
 		}
 		return errors.Join(rows.Err(), rows.Close())

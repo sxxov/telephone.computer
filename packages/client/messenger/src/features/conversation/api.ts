@@ -1,6 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type {
   ChatSummary,
+  Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
 import { ChatKey } from "@common/contracts/primitives";
@@ -8,13 +9,21 @@ import { SourceNetwork, type CanonicalChatRef } from "@common/contracts/source";
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
-import { timelineQuery } from "../../native/queries";
-import { unopenedConnection } from "../../native/read-model";
+import {
+  profilesQuery,
+  timelineQuery,
+  type TimelinePage,
+} from "../../native/queries";
+import {
+  unopenedConnection,
+  type ReadConnection,
+} from "../../native/read-model";
 import {
   revalidateTimelinePage,
   staleOnScreen,
@@ -30,11 +39,14 @@ import {
   type ReplyablePage,
   type ReplyableTarget,
 } from "./replyable";
+import { profilesBySender, senderRefs } from "./senders";
 import { timelineEvents } from "./timeline";
 
 export type Timeline = {
   readonly events: readonly r<TimelineEvent>[];
   readonly replies: Replies;
+  /** The loaded senders' profiles by sender id. */
+  readonly senders: ReadonlyMap<string, r<Profile>>;
   readonly loading: boolean;
   readonly failed: boolean;
   readonly hasOlder: boolean;
@@ -44,6 +56,29 @@ export type Timeline = {
   /** The newest and oldest sequences on screen. */
   onVisible(newest: string, oldest: string): void;
 };
+
+/**
+ * The profiles of the loaded pages' senders. A new sender reads the set
+ * again, a native page of refs to a read; the names already read stay up
+ * until the new ones arrive.
+ */
+function useSenders(
+  connection: r<ReadConnection> | null,
+  pages: readonly r<TimelinePage>[] | undefined,
+): ReadonlyMap<string, r<Profile>> {
+  const readModel = useReadModel();
+  const refs = useMemo(() => senderRefs(pages ?? []), [pages]);
+  const query = useQuery({
+    ...profilesQuery(
+      readModel,
+      connection ?? unopenedConnection("whatsapp"),
+      refs,
+    ),
+    enabled: connection !== null && refs.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  return useMemo(() => profilesBySender(query.data ?? []), [query.data]);
+}
 
 /**
  * One chat's messages from the read model, older pages read on demand. A
@@ -68,6 +103,7 @@ export function useTimeline(
     [query.data],
   );
   const replies = useMemo(() => indexReplies(events), [events]);
+  const senders = useSenders(connection, query.data?.pages);
   const onScreen = useRef<{ newest: string; oldest: string } | null>(null);
   const revalidate = useCallback(() => {
     const range = onScreen.current;
@@ -91,6 +127,7 @@ export function useTimeline(
   return {
     events,
     replies,
+    senders,
     loading: query.isPending,
     failed: query.isError,
     hasOlder: query.hasNextPage,

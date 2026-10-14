@@ -231,6 +231,16 @@
                 }
               ]
             },
+            "phone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "userId": {
               "type": "string",
               "maxLength": 256,
@@ -240,6 +250,7 @@
           "required": [
             "avatar",
             "displayName",
+            "phone",
             "userId"
           ]
         }
@@ -571,6 +582,16 @@
           }
         ]
       },
+      "phone": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "userId": {
         "type": "string",
         "maxLength": 256,
@@ -580,6 +601,7 @@
     "required": [
       "avatar",
       "displayName",
+      "phone",
       "userId"
     ]
   },

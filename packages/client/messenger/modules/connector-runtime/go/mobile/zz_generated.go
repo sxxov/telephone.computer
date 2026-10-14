@@ -630,6 +630,7 @@ func validateMetaLoginStepChange(value metaLoginStepChange) bool {
 type profile struct {
 	Avatar      *string `json:"avatar"`
 	DisplayName *string `json:"displayName"`
+	Phone       *string `json:"phone"`
 	UserID      string  `json:"userId"`
 }
 

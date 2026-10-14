@@ -1,10 +1,19 @@
-import { NATIVE_PAGE_MAX } from "@common/contracts/limits";
+import {
+  NATIVE_PAGE_MAX,
+  NATIVE_PROFILE_REFS_MAX,
+} from "@common/contracts/limits";
 import type {
+  GetProfilesResponse,
   ListChatsResponse,
+  Profile,
   ReadTimelineResponse,
 } from "@common/contracts/native/read-model";
 import type { SearchMessagesResponse } from "@common/contracts/native/search";
-import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { CHAT_PAGE } from "../limits";
 import {
   readModelKeys,
@@ -94,6 +103,37 @@ export function messageSearchQuery(
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<SearchMessagesResponse>) => last.nextCursor,
     // Results stay as found; a change marks them stale for the next search.
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The known profiles among a set of senders (at least one), a native page of
+ * refs to a read; unknown senders are left out. Names rarely change: a set is
+ * read again when it changes, or once the cache has let it go.
+ */
+export function profilesQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  refs: readonly string[],
+) {
+  return queryOptions({
+    queryKey: readModelKeys.profiles(connection, refs),
+    queryFn: async (): Promise<readonly Profile[]> => {
+      const reads: Promise<GetProfilesResponse>[] = [];
+      for (let start = 0; start < refs.length; start += NATIVE_PROFILE_REFS_MAX)
+        reads.push(
+          readModel.bridge.getProfiles({
+            network: connection.network,
+            connectionId: connection.connectionId,
+            generation: connection.generation,
+            refs: refs.slice(start, start + NATIVE_PROFILE_REFS_MAX),
+          }),
+        );
+      return (await Promise.all(reads)).flatMap(
+        (read: r<GetProfilesResponse>) => read.profiles,
+      );
+    },
     staleTime: Infinity,
   });
 }

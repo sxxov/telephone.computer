@@ -1,5 +1,6 @@
 import type {
   ChatSummary,
+  Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
 import type { SourceNetwork } from "@common/contracts/source";
@@ -86,6 +87,8 @@ export class FakeDevice {
   readonly open = new Map<SourceNetwork, Connection>();
   readonly chats = new Map<SourceNetwork, ChatSummary[]>();
   readonly timelines = new Map<string, TimelineEvent[]>();
+  /** Source users the runtime knows, by user id. */
+  readonly profiles = new Map<string, Profile>();
   /** Matches per search page, and index entries one search read examines. */
   searchPage = 2;
   searchScanMax = 4;
@@ -107,6 +110,8 @@ export class FakeDevice {
         return JSON.stringify(
           this.#searchMessages(network as SourceNetwork, parsed),
         );
+      if (method === "getProfiles")
+        return JSON.stringify(this.#getProfiles(parsed));
       return JSON.stringify(
         method === "listChats"
           ? this.#listChats(network as SourceNetwork, parsed)
@@ -224,6 +229,17 @@ export class FakeDevice {
           ? last.event.sequence
           : null,
       indexing: this.searchIndexing,
+    };
+  }
+
+  // Like the runtime's: the known refs, each once, in the order first asked.
+  #getProfiles(request: r<Record<string, unknown>>) {
+    const refs = [...new Set(request.refs as readonly string[])];
+    return {
+      profiles: refs.flatMap((ref: string) => {
+        const profile = this.profiles.get(ref);
+        return profile === undefined ? [] : [profile];
+      }),
     };
   }
 

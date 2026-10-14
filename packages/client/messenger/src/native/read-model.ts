@@ -79,6 +79,16 @@ export const readModelKeys = {
       chatKey,
       query,
     ] as const,
+  /** The profiles of a set of senders, sorted and without repeats. */
+  profiles: (connection: r<ReadConnection>, refs: readonly string[]) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "profiles",
+      refs,
+    ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

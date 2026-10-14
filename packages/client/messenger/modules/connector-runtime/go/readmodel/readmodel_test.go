@@ -28,7 +28,8 @@ const bridgeTablesForTest = `
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, room_type TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (bridge_id, id, receiver));
 	CREATE TABLE ghost (bridge_id TEXT NOT NULL, id TEXT NOT NULL,
-		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, PRIMARY KEY (bridge_id, id));`
+		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',
+		PRIMARY KEY (bridge_id, id));`
 
 func openReadModelFixture(t testing.TB) readModelFixture {
 	t.Helper()
