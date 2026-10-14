@@ -4,13 +4,16 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { useEffect, useMemo } from "react";
+import { AppState, Platform } from "react-native";
 import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import { appApi } from "../../api/app";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
+import { scheduleBackgroundSync } from "./background";
 import { resumeSync, selectionHints } from "./resume";
 import { syncedConnections } from "./status";
 
@@ -46,6 +49,17 @@ export function useDeviceSync(
       }),
     [bridge, connections],
   );
+  // Work left when the app goes to the background drains in a background job (Android, M4b).
+  useEffect(() => {
+    if (Platform.OS !== "android" || userId === null) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      void scheduleBackgroundSync(appPlatform, connections, (error: unknown) =>
+        Sentry.captureException(error),
+      );
+    });
+    return () => subscription.remove();
+  }, [connections, userId]);
   useEffect(() => {
     if (appApi === null) return;
     const origin = appApi.origin;

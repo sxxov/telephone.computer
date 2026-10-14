@@ -96,6 +96,14 @@ class ConnectorRuntimeModule : Module() {
                         PushState.setPreviews(context, JSONObject(request).getBoolean("previews"))
                         JSONObject().put("previews", PushState.previews(context)).toString()
                     }
+                    // The app went to the background: a job drains the sync work left (M4b).
+                    "scheduleBackgroundSync" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        val network = JSONObject(request).getString("network")
+                        val pending = ConnectorRuntimes.active(network)?.runtime?.syncPending() == true
+                        if (pending) BackgroundSync.schedule(context, network)
+                        JSONObject().put("scheduled", pending).toString()
+                    }
                     else -> throw IllegalArgumentException("Unsupported platform call")
                 }
             }
@@ -119,13 +127,10 @@ class ConnectorRuntimeModule : Module() {
             AsyncFunction("startSync") { network: String, origin: String, appVersion: String ->
                 val runtime = activeRuntime(network)
                 val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
-                val session = checkNotNull(StoredSession.read(context, origin)) { "No API session is stored" }
-                val config = JSONObject()
-                    .put("origin", origin)
-                    .put("appVersion", appVersion)
-                    .put("timezone", java.util.TimeZone.getDefault().id)
-                    .put("session", session)
-                runtime.startSync(config.toString())
+                val config = checkNotNull(BackgroundSync.config(context, origin, appVersion)) { "No API session is stored" }
+                // A background run starts the service the same way, without JavaScript (M4b).
+                BackgroundSync.remember(context, origin, appVersion)
+                runtime.startSync(config)
             }
 
             AsyncFunction("stopSync") { network: String ->

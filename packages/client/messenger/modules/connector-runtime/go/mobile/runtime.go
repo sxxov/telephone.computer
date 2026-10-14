@@ -67,6 +67,8 @@ type Runtime struct {
 	// source; a first push pass shows only what arrived after it.
 	openedSequence int64
 	pushWatch      pushWatch
+	// drainStops ends background sync drains (background_sync.go).
+	drainStops pushWatch
 }
 
 const maxPageBytes = 1_000_000

@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	backgroundSyncBudgetMs   = 480000
 	chatRegistrationMax      = 100
 	maxContextCallBytes      = 16384
 	maxContextCallMs         = 5000

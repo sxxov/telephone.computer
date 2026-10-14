@@ -70,6 +70,35 @@
       "token"
     ]
   },
+  "ScheduleBackgroundSyncRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ScheduleBackgroundSyncResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "scheduled": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "scheduled"
+    ]
+  },
   "SetNotificationFocusRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

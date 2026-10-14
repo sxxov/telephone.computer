@@ -95,6 +95,10 @@ type Service struct {
 	// hints counts those hints.
 	parking stdsync.Mutex
 	hints   uint64
+	// busy counts planning passes and items in progress, under mu; activity
+	// wakes drains (drain.go).
+	busy     int
+	activity activity
 }
 
 func validConfig(cfg Config) error {
@@ -148,6 +152,9 @@ func Start(cfg Config) (*Service, error) {
 	service.locks = &locks{held: map[string]*heldLock{}, api: service.api, chats: service.chats, clock: cfg.Clock,
 		log: cfg.Log, changed: service.changed, base: ctx}
 	service.status.state = "running"
+	// The planner's first scan of every chat counts as work, so a drain
+	// started with the service waits for it.
+	service.busy = 1
 	service.workers.Add(3)
 	go service.planLoop()
 	go service.laneLoop(liveLane, service.wakeLanes[0])
@@ -183,6 +190,7 @@ func (s *Service) Notify(chatKey string) {
 		s.dirty[chatKey] = time.Time{}
 	}
 	s.mu.Unlock()
+	s.activity.notify()
 	signal(s.wakePlanner)
 }
 
@@ -216,6 +224,7 @@ func (s *Service) halt(kind string) {
 	s.mu.Unlock()
 	if changed {
 		s.log("sync.halted", Fields{"kind": kind})
+		s.activity.notify()
 		s.changed()
 	}
 }
@@ -286,6 +295,8 @@ func (s *Service) laneLoop(kinds lane, wake chan struct{}) {
 			s.sleepUntil(wake, due)
 			continue
 		}
+		s.working()
 		s.process(next)
+		s.done()
 	}
 }

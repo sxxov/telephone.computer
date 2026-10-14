@@ -31,6 +31,7 @@ internal object PushNotifier {
     private const val FETCHING = "fetching"
     private const val CHAT_NOTIFICATION = 1
     const val FETCHING_NOTIFICATION = 2
+    const val SYNCING_NOTIFICATION = 3
     // As many lines as Go's notify.MaxPerChat sends; Android's messaging style shows about this many.
     private const val MAX_LINES = 6
     // The app's deep link scheme, written by plugins/android-push.cjs from app.config.ts.
@@ -60,13 +61,24 @@ internal object PushNotifier {
             .build()
     }
 
+    /** A background sync run's own notification, before Android 12 only (M4b). */
+    fun syncing(context: Context): Notification {
+        channels(context)
+        return NotificationCompat.Builder(context, FETCHING)
+            .setSmallIcon(context.applicationInfo.icon)
+            .setContentTitle("Syncing chats")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .build()
+    }
+
     private fun canPost(context: Context): Boolean =
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     /** Whether the app is on screen: a running foreground service alone does not count. */
-    private fun inForeground(): Boolean {
+    fun inForeground(): Boolean {
         val state = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(state)
         return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND

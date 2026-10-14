@@ -106,6 +106,11 @@ export const MAX_EMBEDDING_DIMS = 1536;
 // History runs (P2-08, target §4.4): a device-planned sequence of one chat's history windows.
 // One run fits a 1 MiB request (about 120 bytes per window); a longer history is planned as several runs.
 export const MAX_HISTORY_RUN_WINDOWS = 4096;
+
+// Background sync (plan064 M4b): one WorkManager run of the device's sync service drains its queue for at most this
+// long, then stops it and gives back its upload locks. WorkManager stops work at ten minutes; eight leaves room to
+// open the connector before and to release the locks after.
+export const BACKGROUND_SYNC_BUDGET_MS = 8 * 60_000;
 // One history job covers at most 64 consecutive windows (target §5.1); its claim names them all.
 export const MAX_HISTORY_JOB_WINDOWS = 64;
 // A history status page lists at most this many of a chat's runs, newest first; `next` pages on.

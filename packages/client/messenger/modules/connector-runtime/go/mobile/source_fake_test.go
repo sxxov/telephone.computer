@@ -260,3 +260,52 @@ func TestFakeConnectorPushPassShowsEachArrivalOnce(t *testing.T) {
 		t.Fatal("a closed runtime ran a pass")
 	}
 }
+
+func TestFakeConnectorAnswersATaggedSendOnTheOpenConnection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime, fake)
+	armed, err := runtime.NotificationCursor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replied := make(chan error, 2)
+	fake.Replied = func(err error) { replied <- err }
+	now := make(chan time.Time)
+	fake.ReplyAfter = func(time.Duration) <-chan time.Time { return now }
+	chats := listFakeChats(t, runtime)
+	aishaChat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
+	send := func(command, text string) {
+		sent := callSend[sendMessageResponse](t, runtime, "sendMessage",
+			sendRequest(runtime, aishaChat, map[string]any{"commandId": command, "text": text}))
+		if sent.Outcome != "saved" {
+			t.Fatalf("send %q = %+v", text, sent)
+		}
+	}
+	send("command-plain", "See you at 12:30")
+	send("command-tagged", "Are we still on? "+fakeconnector.ReplyTag)
+	// Only the tagged send is answered, after its delay.
+	close(now)
+	select {
+	case err := <-replied:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the tagged send was not answered")
+	}
+	select {
+	case err := <-replied:
+		t.Fatalf("an untagged send was answered: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	encoded, err := runtime.ReadNewNotifications(armed)
+	live := decodeBatch(t, encoded, err)
+	if len(live.Chats) != 1 || live.Chats[0].Title != "Aisha Rahman" || len(live.Chats[0].Lines) != 1 ||
+		live.Chats[0].Lines[0].Text != fakeconnector.ReplyText || live.Chats[0].Lines[0].Sender != "Aisha Rahman" {
+		t.Fatalf("live pass after the reply = %+v", live)
+	}
+}

@@ -1,4 +1,5 @@
 import {
+  BACKGROUND_SYNC_BUDGET_MS,
   CHAT_REGISTRATION_MAX,
   MAX_CONTEXT_CALL_BYTES,
   MAX_CONTEXT_CALL_MS,
@@ -25,6 +26,8 @@ import {
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
   ReadPushTokenResponse,
+  ScheduleBackgroundSyncRequest,
+  ScheduleBackgroundSyncResponse,
   SetNotificationFocusRequest,
   SetNotificationFocusResponse,
   SetNotificationSettingsRequest,
@@ -173,6 +176,10 @@ export const nativeBridge = {
       request: SetNotificationSettingsRequest,
       response: NotificationSettings,
     },
+    scheduleBackgroundSync: {
+      request: ScheduleBackgroundSyncRequest,
+      response: ScheduleBackgroundSyncResponse,
+    },
   },
   events: {
     onReadModelChange: LocalChange,
@@ -203,6 +210,7 @@ export const nativeBridge = {
     timelineEvent: TimelineEvent,
   },
   constants: {
+    backgroundSyncBudgetMs: BACKGROUND_SYNC_BUDGET_MS,
     chatRegistrationMax: CHAT_REGISTRATION_MAX,
     maxContextCallBytes: MAX_CONTEXT_CALL_BYTES,
     maxContextCallMs: MAX_CONTEXT_CALL_MS,

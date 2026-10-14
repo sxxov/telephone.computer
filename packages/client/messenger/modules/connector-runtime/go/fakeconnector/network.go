@@ -53,6 +53,10 @@ type Network struct {
 	// After runs the pairing delay; a test holds the code on screen until it
 	// has seen it by answering with its own channel.
 	After func(time.Duration) <-chan time.Time
+	// ReplyAfter runs the delay before a tagged send's reply (reply.go).
+	ReplyAfter func(time.Duration) <-chan time.Time
+	// Replied, when set, hears each reply's outcome.
+	Replied func(error)
 
 	bridge    *bridgev2.Bridge
 	mu        sync.Mutex
@@ -65,7 +69,7 @@ var _ bridgev2.NetworkConnector = (*Network)(nil)
 
 // New returns a fake source whose pairing completes after pairingDelay.
 func New(pairingDelay time.Duration, now func() time.Time) *Network {
-	return &Network{PairingDelay: pairingDelay, Now: now, After: time.After}
+	return &Network{PairingDelay: pairingDelay, Now: now, After: time.After, ReplyAfter: time.After}
 }
 
 func (network *Network) Init(bridge *bridgev2.Bridge) {
@@ -131,6 +135,9 @@ func (network *Network) Deliver(sent Delivered) error {
 		network.delivered = network.delivered[1:]
 	}
 	network.delivered = append(network.delivered, sent)
+	if tagged(sent.Text) {
+		go network.replyLater(sent)
+	}
 	return nil
 }
 

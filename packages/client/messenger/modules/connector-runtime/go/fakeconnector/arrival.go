@@ -39,19 +39,25 @@ func (network *Network) Arrive(ctx context.Context) error {
 }
 
 func (source *client) arrive(ctx context.Context, stamp time.Time) error {
-	item := script[1] // Aisha Rahman's direct chat
+	return source.incoming(ctx, script[1], aisha, ArrivalText, "3EB1", stamp) // Aisha Rahman's direct chat
+}
+
+// incoming queues one new message from `from` in the chat, as the source
+// hands a connected device a message. Its id comes from the clock, so it is
+// never a duplicate of an earlier one.
+func (source *client) incoming(ctx context.Context, item chat, from person, text, idPrefix string, stamp time.Time) error {
 	key := networkid.PortalKey{ID: item.id, Receiver: source.login.ID}
-	id := networkid.MessageID(fmt.Sprintf("%s:%s:3EB1%018X", item.id, senderJID(aisha, source.login.ID), uint64(stamp.UnixNano())))
+	id := networkid.MessageID(fmt.Sprintf("%s:%s:%s%018X", item.id, senderJID(from, source.login.ID), idPrefix, uint64(stamp.UnixNano())))
 	return source.queue(ctx, &simplevent.Message[string]{
 		EventMeta: simplevent.EventMeta{
 			Type: bridgev2.RemoteEventMessage, PortalKey: key, CreatePortal: true,
-			Sender: source.sender(aisha), Timestamp: stamp.Truncate(time.Second),
+			Sender: source.sender(from), Timestamp: stamp.Truncate(time.Second),
 		},
 		ID:   id,
-		Data: ArrivalText,
+		Data: text,
 		ConvertMessageFunc: func(context.Context, *bridgev2.Portal, bridgev2.MatrixAPI, string) (*bridgev2.ConvertedMessage, error) {
 			return &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
-				Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: ArrivalText},
+				Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: text},
 			}}}, nil
 		},
 	})

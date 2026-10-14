@@ -76,6 +76,9 @@ internal object ConnectorRuntimes {
         }
     }
 
+    /** Whether the app's UI holds `network`'s runtime: then the app owns its sync service. */
+    fun heldByUi(network: String): Boolean = synchronized(lock(network)) { slots[network]?.uiHeld == true }
+
     /** The open runtime of `network`, if any; reads never wait for an open. */
     fun active(network: String): Handle? = slots[network]?.handle
 

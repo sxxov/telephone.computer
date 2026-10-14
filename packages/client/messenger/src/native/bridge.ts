@@ -6,6 +6,8 @@ import {
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
   ReadPushTokenResponse,
+  ScheduleBackgroundSyncRequest,
+  ScheduleBackgroundSyncResponse,
   SetNotificationFocusRequest,
   SetNotificationFocusResponse,
   SetNotificationSettingsRequest,
@@ -307,6 +309,13 @@ const setNotificationSettingsMethod = (native: PlatformBridgeModule) =>
     SetNotificationSettingsRequest,
     NotificationSettings,
   );
+const scheduleBackgroundSyncMethod = (native: PlatformBridgeModule) =>
+  platformMethod(
+    native,
+    "scheduleBackgroundSync",
+    ScheduleBackgroundSyncRequest,
+    ScheduleBackgroundSyncResponse,
+  );
 
 /** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
@@ -342,6 +351,7 @@ export function createPlatformBridge(native: PlatformBridgeModule) {
     setNotificationFocus: setNotificationFocusMethod(native),
     readNotificationSettings: readNotificationSettingsMethod(native),
     setNotificationSettings: setNotificationSettingsMethod(native),
+    scheduleBackgroundSync: scheduleBackgroundSyncMethod(native),
   };
 }
 

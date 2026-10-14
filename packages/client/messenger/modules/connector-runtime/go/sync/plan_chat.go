@@ -21,20 +21,28 @@ func (s *Service) planLoop() {
 	if err := s.markAllDirty(); err != nil {
 		s.recordError("plan_scan")
 	}
+	s.done()
 	for s.ctx.Err() == nil {
 		keys, due := s.takeDue(s.clock.Now())
-		for _, key := range keys {
-			if s.ctx.Err() != nil {
-				return
-			}
-			if err := s.planChat(s.ctx, key); err != nil && s.ctx.Err() == nil {
-				s.log("sync.plan_failed", Fields{"chatKey": key})
-				s.recordError("plan")
-				s.markDirty(key, s.clock.Now().Add(retryBase))
-			}
-		}
 		if len(keys) == 0 {
 			s.sleepUntil(s.wakePlanner, due)
+			continue
+		}
+		s.planChats(keys)
+		s.done()
+	}
+}
+
+// planChats plans each taken chat; takeDue counted the pass as work.
+func (s *Service) planChats(keys []string) {
+	for _, key := range keys {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if err := s.planChat(s.ctx, key); err != nil && s.ctx.Err() == nil {
+			s.log("sync.plan_failed", Fields{"chatKey": key})
+			s.recordError("plan")
+			s.markDirty(key, s.clock.Now().Add(retryBase))
 		}
 	}
 }
@@ -48,6 +56,8 @@ func (s *Service) markDirty(key string, at time.Time) {
 }
 
 // takeDue removes and returns the chats due at now, and the next due time.
+// Taking any counts as work until the pass is done, so a drain never sees
+// the chats gone before their plans are written.
 func (s *Service) takeDue(now time.Time) ([]string, time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -60,6 +70,9 @@ func (s *Service) takeDue(now time.Time) ([]string, time.Time) {
 		} else if due.IsZero() || at.Before(due) {
 			due = at
 		}
+	}
+	if len(keys) > 0 {
+		s.busy++
 	}
 	return keys, due
 }

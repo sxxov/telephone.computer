@@ -96,3 +96,20 @@ export const SetNotificationSettingsRequest = type({
 });
 export type SetNotificationSettingsRequest =
   typeof SetNotificationSettingsRequest.infer;
+
+/**
+ * The app went to the background (M4b): when the network's sync service has
+ * work due within the background budget, a background job drains it, so a
+ * window still waiting reaches its group without the app open.
+ */
+export const ScheduleBackgroundSyncRequest = type({
+  "+": "reject",
+  network: SourceNetwork,
+});
+export type ScheduleBackgroundSyncRequest =
+  typeof ScheduleBackgroundSyncRequest.infer;
+
+/** Whether a background job was scheduled: false when nothing waits. */
+export const ScheduleBackgroundSyncResponse = type({ scheduled: "boolean" });
+export type ScheduleBackgroundSyncResponse =
+  typeof ScheduleBackgroundSyncResponse.infer;

@@ -13,6 +13,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
+import computer.telephone.connectors.BackgroundSync
 import computer.telephone.connectors.ConnectorRuntimes
 import org.json.JSONObject
 
@@ -55,6 +56,8 @@ internal object PushWork {
                 ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
             }
         }
+        // What the source delivered goes on to its groups in the background (M4b).
+        BackgroundSync.schedule(context, network)
     }
 
     /**
@@ -78,6 +81,8 @@ internal object PushWork {
                 PushState.setCursor(context, network, connectionId, batch.getString("cursor"))
                 if (batch.getJSONArray("chats").length() > 0) {
                     Log.i(TAG, "push.notified network=$network host=live posted=$posted more=${batch.getBoolean("more")}")
+                    // In the background the process may be frozen before the window syncs, so a job runs it (M4b).
+                    if (!PushNotifier.inForeground()) BackgroundSync.schedule(context, network)
                 }
             } finally {
                 ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
