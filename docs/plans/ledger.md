@@ -1,5 +1,9 @@
 # Planning ledger
 
+## Full CI after the cutover (owner-approved run) — 2026-10-14
+
+- **Evidence (ci):** `bun run ci` at `c7ef817` exits 0 in 180 s: guard, format:check, lint, typecheck, typecheck:mobile and knip pass; unit 113 files 696 pass, Go (`localmatrix`, `mobile`, `readmodel`, `searchtext`, `sync`) ok, db 54 files 331 pass, e2e 70 files 246 pass; 0 failing. That is 1,273 tests, against 1,439 at P1-12 before the legacy tests were deleted. The owner approved this run (2026-10-14); C116 still governs per-card gates.
+
 ## M5a done (iOS) — 2026-10-14
 
 - **Change:** `a42b67f`–`3fda5cb`: a `fakeconnector`-tagged Go source standing in for WhatsApp (pairing code, 4 scripted chats in English, Chinese and Malay, sends through the real durable claim; release builds never compile it); `build-mobile.sh --platform --fake-connector` and `android/amd64`; config plugins for Android loopback-only cleartext (only when the control URL is loopback HTTP) and `buildArchs`; `scripts/mobile-e2e-stack.ts` (real `main.ts` and worker, fake model; paid groups from `pilot_grants`); seven Maestro flows; `.github/workflows/mobile.yml` with Maestro pinned to 2.11.0 (not pushed).
