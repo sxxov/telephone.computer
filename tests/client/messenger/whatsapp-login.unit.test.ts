@@ -1,67 +1,10 @@
 import { expect, test } from "bun:test";
-import type {
-  LocalConnection,
-  WhatsAppLoginStatus,
-} from "@common/contracts/connector";
+import type { WhatsAppLoginStatus } from "@common/contracts/connector";
 import {
-  WhatsAppLogin,
   type WhatsAppLoginRuntime,
   type WhatsAppLoginState,
 } from "../../../packages/client/messenger/src/features/connections/whatsapp-login";
-
-const connection: LocalConnection = {
-  version: 1,
-  network: "whatsapp",
-  connectionId: "connection-a",
-  generation: "generation-a",
-};
-
-// A runtime whose login steps are answered one by one by the test; a
-// `refusal` makes the native phone submission fail with it.
-function scriptedRuntime(
-  steps: readonly (WhatsAppLoginStatus | Error)[],
-  refusal: Error | null = null,
-) {
-  const calls: string[] = [];
-  let next = 0;
-  const runtime: WhatsAppLoginRuntime = {
-    open: async () => connection,
-    start: async () => {
-      calls.push("start");
-      return { attemptId: "attempt-a" };
-    },
-    next: async () => {
-      calls.push("next");
-      const step = steps[next++];
-      if (step === undefined) throw new Error("No scripted step");
-      if (step instanceof Error) throw step;
-      return step;
-    },
-    submitPhone: async (
-      _connection: r<LocalConnection>,
-      _attemptId: string,
-      phoneNumber: string,
-    ) => {
-      calls.push(`phone ${phoneNumber}`);
-      if (refusal !== null) throw refusal;
-    },
-    cancel: async () => {
-      calls.push("cancel");
-    },
-  };
-  return { runtime, calls };
-}
-
-const base = { version: 1, attemptId: "attempt-a" } as const;
-
-/** A login whose unexpected errors the test collects. */
-function loginWith(runtime: r<WhatsAppLoginRuntime>, onLinked = () => {}) {
-  const reported: unknown[] = [];
-  const login = new WhatsAppLogin(runtime, onLinked, (error: unknown) =>
-    reported.push(error),
-  );
-  return { login, reported };
-}
+import { base, loginWith, scriptedRuntime } from "./whatsapp-login.support";
 
 test("phone number, pairing code and link complete one attempt and refresh accounts", async () => {
   const { runtime, calls } = scriptedRuntime([

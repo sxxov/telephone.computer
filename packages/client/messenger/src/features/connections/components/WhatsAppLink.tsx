@@ -51,9 +51,15 @@ export function WhatsAppLink({
         </>
       )}
       {login.pairingCode !== "" && (
-        <Text selectable style={styles.code}>
-          {login.pairingCode}
-        </Text>
+        <>
+          <Text selectable style={styles.code}>
+            {login.pairingCode}
+          </Text>
+          <Action
+            label="Open WhatsApp"
+            onPress={() => void whatsAppLogin.openWhatsApp()}
+          />
+        </>
       )}
       {login.active && (
         <Action

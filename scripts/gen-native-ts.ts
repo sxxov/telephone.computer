@@ -30,12 +30,26 @@ function eventSubscriber(event: string): string {
   return `subscribe${event.slice(2)}`;
 }
 
+/**
+ * The identifier a contract module's namespace import is bound to:
+ * `native/meta-login` becomes `metaLogin`. Namespace imports keep the generated
+ * file under the source size bound however many schemas the bridge names.
+ */
+function namespaceOf(schema: r<SchemaExport>): string {
+  const file = schema.module.slice(schema.module.lastIndexOf("/") + 1);
+  return file.replace(/-([a-z])/g, (_match, letter: string) =>
+    letter.toUpperCase(),
+  );
+}
+
+function ref(schema: r<SchemaExport>): string {
+  return `${namespaceOf(schema)}.${schema.name}`;
+}
+
 function imports(bridge: r<TsBridge>): string[] {
-  const modules = new Map<string, Set<string>>();
+  const modules = new Map<string, string>();
   const add = (schema: r<SchemaExport>): void => {
-    const names = modules.get(schema.module) ?? new Set<string>();
-    names.add(schema.name);
-    modules.set(schema.module, names);
+    modules.set(schema.module, namespaceOf(schema));
   };
   for (const method of [...bridge.methods, ...bridge.platform]) {
     add(method.request);
@@ -45,8 +59,8 @@ function imports(bridge: r<TsBridge>): string[] {
   return [...modules.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(
-      ([module, names]) =>
-        `import { ${[...names].sort().join(", ")} } from "@common/contracts/${module}";`,
+      ([module, namespace]) =>
+        `import * as ${namespace} from "@common/contracts/${module}";`,
     );
 }
 
@@ -137,7 +151,7 @@ function ${prefix}${String(chunks.length + 1)}(native: ${module}) {
     .slice(start, start + METHODS_PER_FACTORY)
     .map(
       (method) => `
-    ${method.name}: call(${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name}),`,
+    ${method.name}: call(${JSON.stringify(method.name)}, ${ref(method.request)}, ${ref(method.response)}),`,
     )
     .join("")}
   };
@@ -160,10 +174,10 @@ export function generateTs(bridge: r<TsBridge>): string {
 /** Delivers each valid native ${event.name} payload; invalid hints are dropped. */
 export function ${eventSubscriber(event.name)}(
   native: NativeBridgeModule,
-  listener: r<(payload: r<${event.payload.name}>) => void>,
+  listener: r<(payload: r<${ref(event.payload)}>) => void>,
 ): { remove(): void } {
   return native.addListener(${JSON.stringify(event.name)}, (event) => {
-    const payload = parseResponse(${event.payload.name}, parseJson(event.change));
+    const payload = parseResponse(${ref(event.payload)}, parseJson(event.change));
     if (!(payload instanceof ArkErrors) && !isUnsupported(payload)) listener(payload);
   });
 }`,

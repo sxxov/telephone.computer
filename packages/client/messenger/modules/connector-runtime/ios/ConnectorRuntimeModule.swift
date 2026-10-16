@@ -183,12 +183,15 @@ public class ConnectorRuntimeModule: Module {
 
     // Generated platform calls (src/native/bridge.ts): answered here, with no
     // connector open, so they take no network.
-    AsyncFunction("callPlatform") { (method: String, request: String) throws -> String in
+    AsyncFunction("callPlatform") { (method: String, request: String) async throws -> String in
       switch method {
       case "readDeviceSecurity":
         return ConnectorRuntimeModule.deviceSecurity()
       case "prepareLocalDatabaseDirectory":
         return try LocalDatabaseDirectory.response()
+      // The WhatsApp pairing code in a Live Activity while the person is in WhatsApp (M11).
+      case "showPairingCode", "endPairingCode", "openWhatsApp":
+        return try await PairingCodePlatform.call(method, request)
       default:
         throw NSError(domain: "ConnectorRuntime", code: 8, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform call"])
       }

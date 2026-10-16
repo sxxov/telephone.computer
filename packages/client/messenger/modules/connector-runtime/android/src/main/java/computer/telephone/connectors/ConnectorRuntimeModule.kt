@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import computer.telephone.connectors.pairing.PairingCodeDisplay
 import computer.telephone.connectors.push.LiveNotifications
 import computer.telephone.connectors.push.PushNotifier
 import computer.telephone.connectors.push.PushState
@@ -27,6 +28,11 @@ class ConnectorRuntimeModule : Module() {
             Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onMetaLoginStep", "onMediaChange")
 
             Function("version") { Mobile.version() }
+
+            // A WhatsApp pairing code issued while the app leaves the screen stays in view in a
+            // notification, and the app coming back ends that (M11).
+            OnActivityEntersBackground { appContext.reactContext?.let { PairingCodeDisplay.appLeft(it) } }
+            OnActivityEntersForeground { appContext.reactContext?.let { PairingCodeDisplay.appReturned(it) } }
 
             // Opens the network's connector for the UI, or joins the one push work opened.
             AsyncFunction("open") { network: String ->
@@ -103,6 +109,11 @@ class ConnectorRuntimeModule : Module() {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
                         PushState.setPreviews(context, JSONObject(request).getBoolean("previews"))
                         JSONObject().put("previews", PushState.previews(context)).toString()
+                    }
+                    // The WhatsApp pairing code in view while the person is in WhatsApp (M11).
+                    "showPairingCode", "endPairingCode", "openWhatsApp" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        PairingCodeDisplay.call(context, appContext.currentActivity, method, request)
                     }
                     // The app went to the background: a job drains the sync work left (M4b).
                     "scheduleBackgroundSync" -> {

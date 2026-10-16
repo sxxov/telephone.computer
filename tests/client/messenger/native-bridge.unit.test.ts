@@ -628,6 +628,9 @@ test("platform calls round-trip through the native module without naming a netwo
     "readNotificationSettings",
     "setNotificationSettings",
     "scheduleBackgroundSync",
+    "showPairingCode",
+    "endPairingCode",
+    "openWhatsApp",
   ]);
   const calls: { method: string; request: unknown }[] = [];
   let reply = JSON.stringify({ passcodeSet: false });

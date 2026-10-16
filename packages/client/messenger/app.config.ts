@@ -20,6 +20,10 @@ function googleIosUrlScheme(clientId: string | undefined): string {
   return `${GOOGLE_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_IOS_SUFFIX.length)}`;
 }
 
+// iOS 26 is the product floor (AGENTS.md section 6); the Live Activity's widget
+// extension is built for the same version as the app.
+const IOS_DEPLOYMENT_TARGET = "26.0";
+
 const config = {
   name: "telephone.computer",
   slug: "telephone-computer",
@@ -39,7 +43,7 @@ const config = {
     [
       "expo-build-properties",
       {
-        ios: { deploymentTarget: "26.0" },
+        ios: { deploymentTarget: IOS_DEPLOYMENT_TARGET },
         android: {
           // The Go connector runtime is bound for these ABIs only (build-mobile.sh):
           // phones and the x86_64 emulator.
@@ -93,6 +97,14 @@ const config = {
         isIosBackgroundLocationEnabled: false,
       },
     ],
+    // The WhatsApp pairing code outside the app (M11, C127). iOS: a Live
+    // Activity in a widget extension target. Android: WhatsApp's package
+    // visibility; the picture-in-picture activity is in the connector module.
+    [
+      "./plugins/ios-pairing-live-activity.cjs",
+      { deploymentTarget: IOS_DEPLOYMENT_TARGET },
+    ],
+    "./plugins/android-whatsapp-queries.cjs",
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).

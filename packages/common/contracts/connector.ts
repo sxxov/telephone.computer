@@ -157,6 +157,11 @@ export const LocalRecentEventPage = type({
 
 export type LocalRecentEventPage = typeof LocalRecentEventPage.infer;
 
+/** WhatsApp's phone pairing code: 8 characters shown as two groups of 4. */
+export const WhatsAppPairingCode = type("string").matching(
+  /^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$/,
+);
+
 export const WhatsAppLoginStatus = type({
   "+": "reject",
   version: "1",
@@ -174,9 +179,7 @@ export const WhatsAppLoginStatus = type({
     version: "1",
     attemptId: OpaqueId,
     status: "'pairing_code_ready'",
-    pairingCode: type("string").matching(
-      /^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$/,
-    ),
+    pairingCode: WhatsAppPairingCode,
   })
   .or({
     "+": "reject",

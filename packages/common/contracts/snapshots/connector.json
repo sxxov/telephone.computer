@@ -1811,6 +1811,11 @@
       }
     ]
   },
+  "WhatsAppPairingCode": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "pattern": "^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$"
+  },
   "WhatsAppPhoneNumber": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "string",

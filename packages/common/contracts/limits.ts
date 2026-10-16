@@ -152,3 +152,9 @@ export const PUSH_ENDPOINT_MAX_LENGTH = 2048;
 // One request names at most two full history windows (500 messages each); at the longest ids (two
 // 256-character opaque ids) 1,000 pairs are about 540 KB, inside the 1 MiB request body.
 export const MAX_SOURCE_STATUS_MESSAGES = 1000;
+
+// The WhatsApp pairing code on the phone's other screens (M11). WhatsApp does not publish how long a phone
+// pairing code lives (whatsmeow lists it as unknown), so this is a display bound only: the Live Activity and the
+// Android window count down to it, and the connector's own timeout failure is what ends them. Three minutes
+// matches the owner's mock-up; a code that dies earlier is ended at once by that failure.
+export const WHATSAPP_PAIRING_CODE_DISPLAY_MS = 180_000;

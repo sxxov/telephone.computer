@@ -8,6 +8,7 @@ import {
   startWhatsAppPhoneLogin,
   submitWhatsAppPhoneNumber,
 } from "../../connectors/runtime";
+import { appPlatform } from "../../native/app";
 import { connectionKeys } from "./keys";
 import { WhatsAppLogin } from "./whatsapp-login";
 
@@ -22,6 +23,13 @@ export const whatsAppLogin = new WhatsAppLogin(
   () =>
     void queryClient.invalidateQueries({ queryKey: connectionKeys.accounts }),
   (error: unknown) => Sentry.captureException(error),
+  // The code outside the app while the person is in WhatsApp (M11).
+  {
+    show: appPlatform.showPairingCode,
+    end: appPlatform.endPairingCode,
+    openWhatsApp: () => appPlatform.openWhatsApp({}),
+  },
+  Date.now,
 );
 
 export function useWhatsAppLogin() {

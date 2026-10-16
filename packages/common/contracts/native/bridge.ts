@@ -66,6 +66,13 @@ import {
   SubmitMetaLoginStepRequest,
 } from "./meta-login";
 import {
+  EndPairingCodeRequest,
+  EndPairingCodeResponse,
+  OpenWhatsAppResponse,
+  ShowPairingCodeRequest,
+  ShowPairingCodeResponse,
+} from "./pairing";
+import {
   ChatSummary,
   GetProfilesRequest,
   GetProfilesResponse,
@@ -225,6 +232,18 @@ export const nativeBridge = {
     scheduleBackgroundSync: {
       request: ScheduleBackgroundSyncRequest,
       response: ScheduleBackgroundSyncResponse,
+    },
+    showPairingCode: {
+      request: ShowPairingCodeRequest,
+      response: ShowPairingCodeResponse,
+    },
+    endPairingCode: {
+      request: EndPairingCodeRequest,
+      response: EndPairingCodeResponse,
+    },
+    openWhatsApp: {
+      request: EmptyPlatformRequest,
+      response: OpenWhatsAppResponse,
     },
   },
   events: {

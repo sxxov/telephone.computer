@@ -3,6 +3,13 @@ import {
   type LocalConnection,
   type WhatsAppLoginStatus,
 } from "@common/contracts/connector";
+import { WHATSAPP_PAIRING_CODE_DISPLAY_MS } from "@common/contracts/limits";
+import type {
+  EndPairingCodeRequest,
+  OpenWhatsAppResponse,
+  PairingEndReason,
+  ShowPairingCodeRequest,
+} from "@common/contracts/native/pairing";
 
 /** The connector calls the WhatsApp phone-code login needs (U17). */
 export interface WhatsAppLoginRuntime {
@@ -18,6 +25,18 @@ export interface WhatsAppLoginRuntime {
     phoneNumber: string,
   ): Promise<void>;
   cancel(connection: r<LocalConnection>, attemptId: string): Promise<void>;
+}
+
+/**
+ * The platform calls that keep the code in view while the person is in
+ * WhatsApp (M11): a Live Activity on iOS, a picture-in-picture window or a
+ * notification on Android. Their answers are not read here, and a display
+ * that fails never fails the login.
+ */
+export interface PairingCodeDisplay {
+  show(request: r<ShowPairingCodeRequest>): Promise<unknown>;
+  end(request: r<EndPairingCodeRequest>): Promise<unknown>;
+  openWhatsApp(): Promise<OpenWhatsAppResponse>;
 }
 
 export type WhatsAppLoginState = {
@@ -67,18 +86,30 @@ export class WhatsAppLogin {
   readonly #onLinked: () => void;
   // Reports an error the attempt did not expect; Sentry keeps no content (C111).
   readonly #report: (error: unknown) => void;
+  readonly #display: r<PairingCodeDisplay>;
+  readonly #now: () => number;
   readonly #listeners = new Set<() => void>();
   #state: WhatsAppLoginState = idle;
   #attempt: Attempt | null = null;
+  // The code on the platform display, kept here only to tell a re-issued code
+  // from a repeated one and to end the display once. Never logged.
+  #shownCode: string | null = null;
+  // Display calls run one after another, so a code ended right after it was
+  // shown is never shown after the end.
+  #displayCalls: Promise<void> = Promise.resolve();
 
   constructor(
     runtime: r<WhatsAppLoginRuntime>,
     onLinked: () => void,
     report: (error: unknown) => void,
+    display: r<PairingCodeDisplay>,
+    now: () => number,
   ) {
     this.#runtime = runtime;
     this.#onLinked = onLinked;
     this.#report = report;
+    this.#display = display;
+    this.#now = now;
   }
 
   readonly getState = (): WhatsAppLoginState => this.#state;
@@ -95,9 +126,36 @@ export class WhatsAppLogin {
     for (const listener of this.#listeners) listener();
   }
 
-  #end(message: string): void {
+  // Ends the attempt, and the code on the platform display with it.
+  #end(message: string, reason: PairingEndReason): void {
     this.#attempt = null;
+    this.#hideCode(reason);
     this.#set({ ...idle, message });
+  }
+
+  #enqueueDisplay(call: () => Promise<unknown>): void {
+    this.#displayCalls = this.#displayCalls.then(async () => {
+      try {
+        await call();
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        this.#report(error);
+      }
+    });
+  }
+
+  // A code the display already shows is not shown again: its countdown would restart.
+  #showCode(code: string): void {
+    if (this.#shownCode === code) return;
+    this.#shownCode = code;
+    const expiresAt = this.#now() + WHATSAPP_PAIRING_CODE_DISPLAY_MS;
+    this.#enqueueDisplay(() => this.#display.show({ code, expiresAt }));
+  }
+
+  #hideCode(reason: PairingEndReason): void {
+    if (this.#shownCode === null) return;
+    this.#shownCode = null;
+    this.#enqueueDisplay(() => this.#display.end({ reason }));
   }
 
   // Each native step call waits for this attempt's next login step.
@@ -108,7 +166,7 @@ export class WhatsAppLogin {
     } catch (error) {
       if (this.#attempt === current) {
         this.#report(error);
-        this.#end("WhatsApp pairing failed");
+        this.#end("WhatsApp pairing failed", "failed");
       }
       if (!(error instanceof Error)) throw error;
       return;
@@ -128,13 +186,18 @@ export class WhatsAppLogin {
           pairingCode: step.pairingCode,
           message: "Enter this code in WhatsApp linked devices",
         });
+        this.#showCode(step.pairingCode);
         return this.#observe(current);
       case "linked":
-        this.#end("WhatsApp account linked");
+        this.#end("WhatsApp account linked", "linked");
         this.#onLinked();
         return;
       case "failed":
-        this.#end(`WhatsApp pairing failed: ${step.code}`);
+        // The source closing the login after its time is the code expiring.
+        this.#end(
+          `WhatsApp pairing failed: ${step.code}`,
+          step.code === "source_timeout" ? "expired" : "failed",
+        );
         return;
     }
   }
@@ -210,12 +273,29 @@ export class WhatsAppLogin {
   async cancel(): Promise<void> {
     const current = this.#attempt;
     if (current === null) return;
-    this.#end("WhatsApp pairing cancelled");
+    this.#end("WhatsApp pairing cancelled", "cancelled");
     try {
       await this.#runtime.cancel(current.connection, current.attemptId);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       this.#set({ message: "WhatsApp pairing ended" });
+    }
+  }
+
+  /**
+   * Opens WhatsApp itself, after the code is on the platform display, so the
+   * code is in view when WhatsApp comes to the front.
+   */
+  async openWhatsApp(): Promise<void> {
+    await this.#displayCalls;
+    try {
+      const { opened } = await this.#display.openWhatsApp();
+      if (!opened)
+        this.#set({ message: "WhatsApp is not installed on this phone" });
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      this.#report(error);
+      this.#set({ message: "WhatsApp could not be opened" });
     }
   }
 }

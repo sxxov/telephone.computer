@@ -1,0 +1,90 @@
+{
+  "EndPairingCodeRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "reason": {
+        "enum": [
+          "cancelled",
+          "expired",
+          "failed",
+          "linked"
+        ]
+      }
+    },
+    "required": [
+      "reason"
+    ],
+    "additionalProperties": false
+  },
+  "EndPairingCodeResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ended": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "ended"
+    ]
+  },
+  "OpenWhatsAppResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "opened": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "opened"
+    ]
+  },
+  "PairingEndReason": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "cancelled",
+      "expired",
+      "failed",
+      "linked"
+    ]
+  },
+  "ShowPairingCodeRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "code": {
+        "type": "string",
+        "pattern": "^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$"
+      },
+      "expiresAt": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "code",
+      "expiresAt"
+    ],
+    "additionalProperties": false
+  },
+  "ShowPairingCodeResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "presentation": {
+        "enum": [
+          "live_activity",
+          "none",
+          "notification",
+          "picture_in_picture"
+        ]
+      }
+    },
+    "required": [
+      "presentation"
+    ]
+  }
+}
