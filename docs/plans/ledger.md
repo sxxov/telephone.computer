@@ -1,5 +1,16 @@
 # Planning ledger
 
+## P3-18 done — 2026-10-17
+
+- **Change:** `d0aec6aa`:
+  - `POST /v2/memories/remember` (owner only; control migration 0018 `remember_requests`, ids and status only) and `GET /v2/memories/remember[/{id}]`.
+  - The device reads pending requests at start and on `resumeSync` (no polling), uploads that window first, and posts `/windows` with `rememberRequestId`. Priority 0; live windows move to 1.
+  - The worker passes a remember hint to extraction (AP-18 prompt): memories about that message only, none for small talk. The commit ends the request with the memory or `nothing_to_remember`.
+  - App: `features/memories/remember.ts`. A per-chat lock mutex fixes a two-lane upload-lock race.
+- **Evals (owner-approved, US$0.094 of the US$3 cap, 4 runs in usage.md):** extract_window 175 cases, remember 98% and created 98% (floors 0.85), old metrics hold; generate_suggestion 135 cases, recall search 0.917, used 0.917, judge 0.938 (floors 0.85/0.8/0.75).
+- **Gate (C116):** on the tree rebased over M12: 115 TS files one by one (730 pass); Go `sync`, `mobile` and `localmatrix` pass; static checks pass; no bridge drift. One Go test flaked once under load (passed 25 times alone).
+- **Follow-ups:** already-remembered messages (P3-20); a proper device queue kind (M13).
+
 ## M12 done — 2026-10-17
 
 - **Change:** `20cfe791`:

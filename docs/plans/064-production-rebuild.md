@@ -112,7 +112,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | done | 342db6b |
 | P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | done | 60caa52 |
 | P3-17 | Memory actions for the final UI | P3-16 | orch | done | 129cd4b6 |
-| P3-18 | Remember this | P3-17 | orch, user | todo | |
+| P3-18 | Remember this | P3-17 | orch, user | done | d0aec6aa |
 | M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | done | 1b0b1af |
 | UI-01 | Final UI foundation | P3-16 | orch | done | b34b807 |
 | UI-02 | Chats and the workspace carousel | UI-01 | orch | done | 2a07225f |
@@ -2356,7 +2356,8 @@ Steps:
 1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add the group member count for the conversation header (UI-03 shows it only when known). Add a muted-chat count, and mute state per chat.
 2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
 3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
-4. **From UI-05:** a native message lookup by id (Sources pages the timeline today) and a local recent-searches table (session-only today).
+4. **From P3-18:** add a `remember` kind to the device `sync_queue` CHECK (a localmatrix upgrade) and drop the `remember:`-prefixed `window` rows mapping in `queue.go`.
+5. **From UI-05:** a native message lookup by id (Sources pages the timeline today) and a local recent-searches table (session-only today).
 5. **From M12:** show `useAccountStatuses`/`accountNotice` (waiting, restricted, needs primary phone) on the Settings linked-app rows and the Chats notices.
 6. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
 
@@ -2372,7 +2373,7 @@ Files: `packages/server/api/src/**` (memory search and reads), `packages/server/
 
 Steps:
 1. One memory search across all the caller's chats plus memories shared through their Spaces. Bounded fan-out over members as P3-17 does, ranked, paginated, with coverage reported. Each result carries the owner's display name, the chat, the Space and supersession links.
-2. `GET /v2/memories/{id}` with citations, authorized like reads. Also return each memory's text, owner name and Space in the `POST /v2/memories/by-sources` items (P3-17 returns ids only), so UI-03's sparkle popover can drop its owner-list scan (`useOwnedTexts`, `MEMORY_TEXT_SCAN_MAX`).
+2. `GET /v2/memories/{id}` with citations, authorized like reads. A remember request for a message that already has a valid memory returns that memory (`already_remembered`) instead of making a second one (P3-18 makes a second one today). Also return each memory's text, owner name and Space in the `POST /v2/memories/by-sources` items (P3-17 returns ids only), so UI-03's sparkle popover can drop its owner-list scan (`useOwnedTexts`, `MEMORY_TEXT_SCAN_MAX`).
 3. Switch UI-05's Search and Sources to these, dropping the 12-chat fan-out and the cache-only Sources lookup.
 
 Acceptance: db and e2e tests for authorization (own, shared, outsider), ranking, pagination and coverage; the step 7 gate.
