@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Link Instagram</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-primary { background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }
+.edge-top { position: absolute; top: 0; left: 0; right: 0; height: 112px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0.94) 0%, rgba(242,242,247,0.7) 60%, rgba(242,242,247,0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); }
+.edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.9) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); }
+@keyframes ftueRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes ftuePop { 0% { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes ftueFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.rise { animation: ftueRise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pop { animation: ftuePop 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.float { animation: ftueFloat 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rise, .pop, .float { animation: none; } }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(300px 300px at 100% 12%, rgba(193,53,111,0.15), rgba(193,53,111,0) 70%), radial-gradient(300px 300px at 0% 50%, rgba(11,111,120,0.09), rgba(11,111,120,0) 70%)"></div>
+
+  <!-- Intro and sheet share the screen behind; the linked state replaces it -->
+  <sc-if value="{{ showIntro }}" hint-placeholder-val="{{ true }}">
+    <div>
+      <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 120px 20px 130px">
+        <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Link Instagram</h1>
+        <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">You sign in on Instagram's own page, in a secure window, then come back here.</p>
+
+        <!-- The hand-off, in three short rows -->
+        <div style="margin-top: 24px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <div style="display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px">
+            <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; background: #DDF0F1; color: #0B6F78"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5z" /></svg></span>
+            <div style="flex: 1; min-width: 0">
+              <div style="font-size: 17px; line-height: 22px; color: #000000">You sign in on Instagram</div>
+              <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">It opens in a secure window on this phone.</div>
+            </div>
+          </div>
+          <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px">
+            <span aria-hidden="true" style="position: absolute; left: 66px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; background: #DDF0F1; color: #0B6F78"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.8v5.4c0 4.2-2.9 7.8-7 9.3-4.1-1.5-7-5.1-7-9.3V5.8z" /><path d="m8.8 12 2.4 2.4 4-4.4" /></svg></span>
+            <div style="flex: 1; min-width: 0">
+              <div style="font-size: 17px; line-height: 22px; color: #000000">Your login stays with Instagram</div>
+              <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Only a sign-in token stays on this phone.</div>
+            </div>
+          </div>
+          <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 16px">
+            <span aria-hidden="true" style="position: absolute; left: 66px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; background: #DDF0F1; color: #0B6F78"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.8" /><path d="M11 18.5h2" /></svg></span>
+            <div style="flex: 1; min-width: 0">
+              <div style="font-size: 17px; line-height: 22px; color: #000000">Chats stay on this phone</div>
+              <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Only memories you choose to share ever leave it.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div aria-hidden="true" class="edge-top"></div>
+      <div aria-hidden="true" class="edge-bottom"></div>
+
+      <a href="FTUE04.dc.html" aria-label="Back" class="glass" style="position: absolute; top: 54px; left: 20px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </a>
+
+      <sc-if value="{{ isIntro }}" hint-placeholder-val="{{ true }}">
+        <button type="button" onClick="{{ openSheet }}" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue with Instagram</button>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- The secure sign-in window, drawn as a native glass sheet -->
+  <sc-if value="{{ showSheet }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15,20,25,0.32)"></div>
+      <div class="glass-dark rise" role="dialog" aria-label="Link Instagram" style="position: absolute; left: 0; right: 0; bottom: 0; top: 120px; border-radius: 30px 30px 0 0; overflow: hidden">
+        <!-- Header: address capsule and close -->
+        <div style="position: absolute; top: 16px; left: 20px; right: 20px; height: 44px; display: flex; align-items: center; justify-content: center">
+          <span class="glass" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 18px; font-size: 15px; line-height: 20px; color: #000000"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></svg>instagram.com</span>
+        </div>
+        <button type="button" onClick="{{ closeSheet }}" class="glass" aria-label="Close" style="position: absolute; top: 16px; right: 20px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 22px; color: #000000">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+        </button>
+
+        <div class="noscroll" style="position: absolute; top: 76px; left: 0; right: 0; bottom: 0; overflow-y: auto; padding: 8px 20px 150px">
+          <div style="display: flex; flex-direction: column; align-items: center; text-align: center">
+            <span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; background: #C1356F"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.9" cy="7.1" r="0.5" /></svg></span>
+            <h2 style="margin: 12px 0 0; font-size: 22px; line-height: 28px; font-weight: 700; color: #000000">Link your Instagram account</h2>
+            <p style="margin: 4px 0 0; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.72)">telephone.computer is asking to link this account.</p>
+          </div>
+
+          <!-- The account already signed in on this phone -->
+          <div style="margin-top: 24px; border-radius: 18px; background: rgba(120,120,128,0.12); overflow: hidden">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 16px">
+              <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 15px; line-height: 20px; font-weight: 600">AR</span>
+              <div style="flex: 1; min-width: 0">
+                <div style="font-size: 17px; line-height: 22px; color: #000000">@aisha.r</div>
+                <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Signed in on this phone</div>
+              </div>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Selected" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.8 2.8L16 9.5" /></svg>
+            </div>
+          </div>
+
+          <h3 style="margin: 24px 0 0; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">telephone.computer will be able to</h3>
+          <div style="margin-top: 8px; border-radius: 18px; background: rgba(120,120,128,0.12); overflow: hidden">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 16px; font-size: 17px; line-height: 22px; color: #000000">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m5.5 12.5 4.2 4.2 8.8-9.4" /></svg>
+              <span>Read your messages, on this phone</span>
+            </div>
+            <div style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 12px 16px; font-size: 17px; line-height: 22px; color: #000000">
+              <span aria-hidden="true" style="position: absolute; left: 48px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m5.5 12.5 4.2 4.2 8.8-9.4" /></svg>
+              <span>Send a message only when you tap Send</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scroll-edge fade inside the sheet -->
+        <div aria-hidden="true" class="edge-bottom" style="background: linear-gradient(to bottom, rgba(250,251,252,0) 0%, rgba(250,251,252,0.92) 100%)"></div>
+
+        <!-- The sign-in page's own button, in Instagram's colour -->
+        <button type="button" onClick="{{ finishSignIn }}" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; background: rgba(193,53,111,0.96); color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue as aisha.r</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Linked -->
+  <sc-if value="{{ showLinked }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 120px 20px 190px">
+        <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Instagram linked</h1>
+        <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">Your Instagram chats will start showing up in a moment.</p>
+
+        <!-- Illustration box -->
+        <div aria-hidden="true" style="position: relative; width: 350px; height: 280px; margin: 32px auto 0">
+          <span style="position: absolute; left: 40px; top: 5px; width: 270px; height: 270px; border-radius: 50%; background: rgba(193,53,111,0.05)"></span>
+          <span style="position: absolute; left: 75px; top: 40px; width: 200px; height: 200px; border-radius: 50%; background: rgba(193,53,111,0.07)"></span>
+          <span style="position: absolute; left: 107px; top: 72px; width: 136px; height: 136px; border-radius: 50%; background: rgba(193,53,111,0.09)"></span>
+          <div class="pop" style="position: absolute; left: 127px; top: 92px; width: 96px; height: 96px">
+            <span style="display: flex; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 26px; background: #C1356F"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.9" cy="7.1" r="0.5" /></svg></span>
+            <span style="position: absolute; right: -10px; bottom: -10px; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 4px solid #F2F2F7; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4" /></svg></span>
+          </div>
+          <svg class="float" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 262px; top: 56px; opacity: 0.6"><path d="M12 3l2.1 6.4L20.5 12l-6.4 2.6L12 21l-2.1-6.4L3.5 12l6.4-2.6z" /></svg>
+          <svg class="float" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 68px; top: 210px; opacity: 0.45; animation-delay: -2s"><path d="M12 3l2.1 6.4L20.5 12l-6.4 2.6L12 21l-2.1-6.4L3.5 12l6.4-2.6z" /></svg>
+          <span style="position: absolute; left: 76px; top: 52px; width: 10px; height: 10px; border-radius: 50%; background: #168A4A; opacity: 0.5"></span>
+          <span style="position: absolute; left: 282px; top: 186px; width: 12px; height: 12px; border-radius: 50%; background: #0A6CF0; opacity: 0.45"></span>
+          <span style="position: absolute; left: 50px; top: 140px; width: 8px; height: 8px; border-radius: 4px; background: #0B6F78; opacity: 0.45"></span>
+          <span style="position: absolute; left: 236px; top: 244px; width: 16px; height: 8px; border-radius: 4px; background: #C1356F; opacity: 0.4; transform: rotate(-24deg)"></span>
+        </div>
+
+        <div class="glass rise" style="display: flex; align-items: center; gap: 14px; height: 64px; margin-top: 24px; padding: 0 16px; border-radius: 22px">
+          <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: #C1356F"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.9" cy="7.1" r="0.5" /></svg></span>
+          <div style="flex: 1; min-width: 0">
+            <div style="font-size: 17px; line-height: 22px; color: #000000">Instagram</div>
+            <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">@aisha.r</div>
+          </div>
+          <span style="flex: none; display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.72)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.8 2.8L16 9.5" /></svg>Linked</span>
+        </div>
+      </div>
+
+      <div aria-hidden="true" class="edge-top"></div>
+      <div aria-hidden="true" class="edge-bottom" style="height: 160px"></div>
+
+      <!-- Secondary glass capsule stacked 8px above the primary -->
+      <a href="FTUE04.dc.html" class="glass" style="position: absolute; left: 16px; right: 16px; bottom: 102px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; color: #0B6F78; font-size: 17px; line-height: 22px; font-weight: 600">Link another app</a>
+      <a href="FTUE08.dc.html" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"step":{"editor":"enum","options":["intro","sheet","linked"],"default":"intro"}}'>
+class Component extends DCLogic {
+  normStep(v) {
+    let n = v;
+    if (n && typeof n === 'object') {
+      n = n.value !== undefined ? n.value : n.default;
+    }
+    return n === 'sheet' || n === 'linked' ? n : 'intro';
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const tweak = this.normStep(p.step);
+    // A tap inside the screen overrides the tweak until the tweak itself changes.
+    const local = s.local;
+    const step = local && local.from === tweak ? local.step : tweak;
+    const go = (name) => () => this.setState({ local: { from: tweak, step: name } });
+    return {
+      // The sheet rises over the intro, so the intro stays drawn behind it.
+      showIntro: step === 'intro' || step === 'sheet',
+      isIntro: step === 'intro',
+      showSheet: step === 'sheet',
+      showLinked: step === 'linked',
+      openSheet: go('sheet'),
+      closeSheet: go('intro'),
+      finishSignIn: go('linked')
+    };
+  }
+}
+</script>
+</body>
+</html>

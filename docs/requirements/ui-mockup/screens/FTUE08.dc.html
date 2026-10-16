@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Importing your history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-primary { background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }
+.edge-top { position: absolute; top: 0; left: 0; right: 0; height: 112px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0.94) 0%, rgba(242,242,247,0.7) 60%, rgba(242,242,247,0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); }
+.edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.9) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); }
+progress.bar { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin-top: 8px; border: 0; border-radius: 3px; overflow: hidden; background: rgba(120,120,128,0.16); color: #0B6F78; }
+progress.bar::-webkit-progress-bar { background: rgba(120,120,128,0.16); border-radius: 3px; }
+progress.bar::-webkit-progress-value { background: #0B6F78; border-radius: 3px; }
+progress.bar::-moz-progress-bar { background: #0B6F78; border-radius: 3px; }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(300px 300px at 50% 30%, rgba(11,111,120,0.16), rgba(11,111,120,0) 72%), radial-gradient(280px 280px at 0% 56%, rgba(22,138,74,0.07), rgba(22,138,74,0) 70%), radial-gradient(280px 280px at 100% 62%, rgba(10,108,240,0.07), rgba(10,108,240,0) 70%)"></div>
+
+  <!-- Scrolling content: margins 20px, title at y=120, ring 24px below the subtitle -->
+  <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 120px 20px 130px">
+
+    <sc-if value="{{ notDone }}" hint-placeholder-val="{{ true }}">
+      <div>
+        <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Importing Chats</h1>
+        <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">Newest chats first. You can start using the app while this runs.</p>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">History imported</h1>
+        <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">Everything we found is imported. New messages arrive as they come.</p>
+      </div>
+    </sc-if>
+
+    <!-- Overall coverage: found, imported -->
+    <!-- Tap the ring to watch the import move on: just started, part-way, finished -->
+    <button type="button" onClick="{{ nextStage }}" aria-label="{{ ringLabel }}" style="display: block; position: relative; width: 120px; height: 120px; margin: 24px auto 0; padding: 0; border: 0; border-radius: 60px; background: transparent; color: #000000">
+      <sc-if value="{{ isS1 }}" hint-placeholder-val="{{ false }}"><svg width="120" height="120" viewBox="0 0 120 120" fill="none" aria-hidden="true" style="position: absolute; left: 0; top: 0"><circle cx="60" cy="60" r="50" stroke="rgba(120,120,128,0.16)" stroke-width="10"></circle><circle cx="60" cy="60" r="50" stroke="#0B6F78" stroke-width="10" stroke-linecap="round" stroke-dasharray="12.6 314.2" transform="rotate(-90 60 60)"></circle></svg></sc-if>
+      <sc-if value="{{ isS2 }}" hint-placeholder-val="{{ true }}"><svg width="120" height="120" viewBox="0 0 120 120" fill="none" aria-hidden="true" style="position: absolute; left: 0; top: 0"><circle cx="60" cy="60" r="50" stroke="rgba(120,120,128,0.16)" stroke-width="10"></circle><circle cx="60" cy="60" r="50" stroke="#0B6F78" stroke-width="10" stroke-linecap="round" stroke-dasharray="234.4 314.2" transform="rotate(-90 60 60)"></circle></svg></sc-if>
+      <sc-if value="{{ isDone }}" hint-placeholder-val="{{ false }}"><svg width="120" height="120" viewBox="0 0 120 120" fill="none" aria-hidden="true" style="position: absolute; left: 0; top: 0"><circle cx="60" cy="60" r="50" stroke="rgba(120,120,128,0.16)" stroke-width="10"></circle><circle cx="60" cy="60" r="50" stroke="#0B6F78" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.2 314.2" transform="rotate(-90 60 60)"></circle></svg></sc-if>
+      <span style="position: absolute; left: 0; top: 0; width: 120px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center">
+        <span style="display: block; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000; font-variant-numeric: tabular-nums">{{ ring.big }}</span>
+        <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">{{ ring.small }}</span>
+      </span>
+    </button>
+
+    <!-- Progress per app: inset grouped list -->
+    <div style="margin-top: 24px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+
+      <div style="display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px">
+        <div aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 11px; background: #168A4A">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4.2A8.5 8.5 0 1 1 8.3 18.8L4 20z"></path><path d="M9.4 8.9c.1 2.6 2.1 4.6 4.7 4.7l.9-1.1-1.6-.8-.6.6a3.4 3.4 0 0 1-1.6-1.6l.6-.6-.8-1.6-1.6.4z"></path></svg>
+        </div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px">
+            <span style="font-size: 17px; line-height: 22px; color: #000000">WhatsApp</span>
+            <sc-if value="{{ wa.done }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Done"><circle cx="12" cy="12" r="9"></circle><path d="m8 12.3 2.8 2.8L16 9.5"></path></svg></sc-if>
+            <sc-if value="{{ wa.working }}" hint-placeholder-val="{{ true }}"><span style="font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.72); font-variant-numeric: tabular-nums">{{ wa.right }}</span></sc-if>
+          </div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">{{ wa.status }}</div>
+          <progress class="bar" max="100" value="{{ wa.pct }}" aria-label="WhatsApp import progress"></progress>
+        </div>
+      </div>
+
+      <div style="position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px">
+        <span aria-hidden="true" style="position: absolute; left: 74px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <div aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 11px; background: #C1356F">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"></rect><circle cx="12" cy="12" r="3.6"></circle><circle cx="16.9" cy="7.1" r="0.5"></circle></svg>
+        </div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px">
+            <span style="font-size: 17px; line-height: 22px; color: #000000">Instagram</span>
+            <sc-if value="{{ ig.done }}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Done"><circle cx="12" cy="12" r="9"></circle><path d="m8 12.3 2.8 2.8L16 9.5"></path></svg></sc-if>
+            <sc-if value="{{ ig.working }}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.72); font-variant-numeric: tabular-nums">{{ ig.right }}</span></sc-if>
+          </div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">{{ ig.status }}</div>
+          <progress class="bar" max="100" value="{{ ig.pct }}" aria-label="Instagram import progress"></progress>
+        </div>
+      </div>
+
+      <div style="position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px">
+        <span aria-hidden="true" style="position: absolute; left: 74px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <div aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 11px; background: #0A6CF0">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="M7.3 13.4l3.1-3.3 2.3 2 3.8-3.2"></path></svg>
+        </div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px">
+            <span style="font-size: 17px; line-height: 22px; color: #000000">Messenger</span>
+            <sc-if value="{{ ms.done }}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Done"><circle cx="12" cy="12" r="9"></circle><path d="m8 12.3 2.8 2.8L16 9.5"></path></svg></sc-if>
+            <sc-if value="{{ ms.working }}" hint-placeholder-val="{{ true }}"><span style="font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.72); font-variant-numeric: tabular-nums">{{ ms.right }}</span></sc-if>
+          </div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">{{ ms.status }}</div>
+          <progress class="bar" max="100" value="{{ ms.pct }}" aria-label="Messenger import progress"></progress>
+        </div>
+      </div>
+    </div>
+
+    <p style="display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path></svg>
+      <span>Your chats are read on this phone. Memories appear as they are found.</span>
+    </p>
+  </div>
+
+  <!-- Scroll-edge effects -->
+  <div aria-hidden="true" class="edge-top"></div>
+  <div aria-hidden="true" class="edge-bottom"></div>
+
+  <!-- Primary action: the import keeps going in the background -->
+  <a href="FTUE09.dc.html" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"stage":{"editor":"enum","options":["1","2","3"],"default":"2"}}'>
+class Component extends DCLogic {
+  normStage(v) {
+    let n = v;
+    if (n && typeof n === 'object') {
+      n = n.value !== undefined ? n.value : n.default;
+    }
+    n = parseInt(n, 10);
+    return n === 1 || n === 3 ? n : 2;
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    // Stage 1 has just started, stage 2 is part-way through, stage 3 is finished.
+    // A tap on the ring overrides the tweak until the tweak itself changes.
+    const tweak = this.normStage(p.stage);
+    const local = s.local;
+    const stage = local && local.from === tweak ? local.stage : tweak;
+    const rows = {
+      1: {
+        wa: { status: 'Looking for chats, 36 found so far', pct: 4, right: 'Starting', done: false },
+        ig: { status: 'Waiting to start', pct: 0, right: 'Waiting', done: false },
+        ms: { status: 'Waiting to start', pct: 0, right: 'Waiting', done: false },
+        ring: { big: '0', small: 'of 36 so far' }
+      },
+      2: {
+        wa: { status: 'Found 128 chats · imported 94', pct: 73, right: '73%', done: false },
+        ig: { status: 'Found 36 chats · imported 36', pct: 100, right: '100%', done: true },
+        ms: { status: 'Found 21 chats · imported 8', pct: 38, right: '38%', done: false },
+        ring: { big: '138', small: 'of 185 chats' }
+      },
+      3: {
+        wa: { status: 'Found 128 chats · imported 128', pct: 100, right: '100%', done: true },
+        ig: { status: 'Found 36 chats · imported 36', pct: 100, right: '100%', done: true },
+        ms: { status: 'Found 21 chats · imported 21', pct: 100, right: '100%', done: true },
+        ring: { big: '185', small: 'of 185 chats' }
+      }
+    };
+    const r = rows[stage];
+    const row = (d) => ({ status: d.status, pct: d.pct, right: d.right, done: d.done, working: !d.done });
+    return {
+      isS1: stage === 1,
+      isS2: stage === 2,
+      isDone: stage === 3,
+      notDone: stage !== 3,
+      wa: row(r.wa),
+      ig: row(r.ig),
+      ms: row(r.ms),
+      ring: r.ring,
+      ringLabel: 'Imported ' + r.ring.big + ' ' + r.ring.small + '. Tap to see the next stage',
+      nextStage: () => this.setState({ local: { from: tweak, stage: stage === 3 ? 1 : stage + 1 } })
+    };
+  }
+}
+</script>
+</body>
+</html>

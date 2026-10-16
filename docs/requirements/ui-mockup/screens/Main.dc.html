@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chats</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button{font-family:inherit;cursor:pointer}
+.glass{background:rgba(236,236,241,0.72);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,0.7);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9)}
+.glass-dark{background:rgba(250,251,252,0.82);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,0.7);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9)}
+.noscroll{scrollbar-width:none}.noscroll::-webkit-scrollbar{display:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #FFFFFF; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Scrolling list: full height so rows pass under the top glass and the bottom inset. The lists are full-bleed on the white page: rows keep a 16px inner inset, separators start at 80px. -->
+  <div class="noscroll" style="position:absolute;top:0;left:0;right:0;bottom:0;overflow-y:auto;overflow-x:hidden;padding:110px 0 64px;box-sizing:border-box">
+
+    <!-- Carousel: native iOS tabs. All the same size, 28px bold; the selected tab is black, the others secondary label. No underline. Unread badges sit at each tab's top-right. The row starts at the 20px margin and scrolls edge to edge; the glass plus at the end adds a workspace. -->
+    <div class="noscroll" role="tablist" aria-label="Chat views" style="display:flex;align-items:center;gap:36px;height:44px;overflow-x:auto;overflow-y:hidden;padding:0 20px;box-sizing:border-box;scroll-snap-type:x proximity;scroll-padding-left:20px">
+
+      <div style="flex:none;scroll-snap-align:start">
+        <sc-if value="{{ isAll }}" hint-placeholder-val="{{ true }}">
+          <button type="button" role="tab" aria-selected="true" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:#000000">
+            All
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">9</span>
+          </button>
+        </sc-if>
+        <sc-if value="{{ notAll }}" hint-placeholder-val="{{ false }}">
+          <button type="button" role="tab" aria-selected="false" onClick="{{ pickAll }}" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:rgba(60,60,67,0.60)">
+            All
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">9</span>
+          </button>
+        </sc-if>
+      </div>
+
+      <div style="flex:none;scroll-snap-align:start">
+        <sc-if value="{{ isFamily }}" hint-placeholder-val="{{ false }}">
+          <button type="button" role="tab" aria-selected="true" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:#000000">
+            Family
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">7</span>
+          </button>
+        </sc-if>
+        <sc-if value="{{ notFamily }}" hint-placeholder-val="{{ true }}">
+          <button type="button" role="tab" aria-selected="false" onClick="{{ pickFamily }}" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:rgba(60,60,67,0.60)">
+            Family
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">7</span>
+          </button>
+        </sc-if>
+      </div>
+
+      <div style="flex:none;scroll-snap-align:start">
+        <sc-if value="{{ isWork }}" hint-placeholder-val="{{ false }}">
+          <button type="button" role="tab" aria-selected="true" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:#000000">
+            Work
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">1</span>
+          </button>
+        </sc-if>
+        <sc-if value="{{ notWork }}" hint-placeholder-val="{{ true }}">
+          <button type="button" role="tab" aria-selected="false" onClick="{{ pickWork }}" style="position:relative;display:block;height:44px;box-sizing:border-box;padding:5px 0;border:0;background:transparent;font-size:28px;line-height:34px;font-weight:700;white-space:nowrap;color:rgba(60,60,67,0.60)">
+            Work
+            <span style="position:absolute;top:2px;right:-18px;min-width:16px;height:16px;box-sizing:border-box;padding:0 4px;border-radius:8px;background:#0B6F78;color:#FFFFFF;font-size:11px;line-height:16px;font-weight:600;text-align:center">1</span>
+          </button>
+        </sc-if>
+      </div>
+
+      <a href="NewWorkspace0.dc.html" class="glass" aria-label="New workspace" style="position:relative;flex:none;width:32px;height:32px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#0B6F78">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        <span aria-hidden="true" style="position:absolute;top:-6px;right:-6px;bottom:-6px;left:-6px"></span>
+      </a>
+
+    </div>
+
+    <!-- Search capsule: system fill, 16px margins. Opens the search sheet -->
+    <a href="Search.dc.html" style="display:flex;align-items:center;gap:8px;margin:12px 16px 16px;height:44px;box-sizing:border-box;padding:0 16px;border-radius:22px;background:rgba(120,120,128,0.12);color:rgba(60,60,67,0.60);font-size:17px;line-height:22px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+      <span>Search messages and memories</span>
+    </a>
+
+    <!-- All: every chat, newest first -->
+    <sc-if value="{{ isAll }}" hint-placeholder-val="{{ true }}">
+      <div>
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">M
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Mum</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">9:41</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">Jom makan tonight? Dad's buying satay</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">2</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <a href="Conversation.dc.html" style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#F6E7DC;color:#7A3E14;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">TF
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Tan family</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">9:12</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="color:#000000">Wei Jie:</span> 明天几点到？</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">5</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </a>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E3F1E6;color:#1F5A2E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">PN
+            <span role="img" aria-label="Instagram" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#C1356F;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"></rect><circle cx="12" cy="12" r="3.6"></circle><circle cx="17" cy="7" r="0.7"></circle></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Priya Nair</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">9:02</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">That café was so good, sending pics</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">1</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#EFE5F5;color:#5A2D78;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">BS
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Badminton Sat</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">8:47</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="color:#000000">Daniel:</span> Court 3 booked, 8am ok?</span>
+              
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#F5E9E9;color:#7A2323;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">Q4
+            <span role="img" aria-label="Messenger" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#0A6CF0;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l3-1.7c.8.2 1.6.3 2.4.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="M7.7 13.3l3-3.2 2 2 3.6-3.3"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Office — Q4 launch</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">Yesterday</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="color:#000000">Mei Lin:</span> Deck v3 uploaded</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">1</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E6EEF0;color:#21505A;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">WJ
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Wei Jie Tan</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Yesterday</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">OK la, see you at 8</span>
+              
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">H
+            <span role="img" aria-label="Messenger" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#0A6CF0;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l3-1.7c.8.2 1.6.3 2.4.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="M7.7 13.3l3-3.2 2 2 3.6-3.3"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Hafiz</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Tue</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">Can pass me the charger tomorrow?</span>
+              
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#F6E7DC;color:#7A3E14;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">SL
+            <span role="img" aria-label="Instagram" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#C1356F;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"></rect><circle cx="12" cy="12" r="3.6"></circle><circle cx="17" cy="7" r="0.7"></circle></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Sarah Lim</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Mon</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="display:flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"></path></svg>Photo</span></span>
+              
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E3F1E6;color:#1F5A2E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">ER
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Landlord — Encik Rahim</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Sun</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">Rent reminder for November</span>
+              
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </sc-if>
+
+    <!-- Family workspace: 3 chats -->
+    <sc-if value="{{ isFamily }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">M
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Mum</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">9:41</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">Jom makan tonight? Dad's buying satay</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">2</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <a href="Conversation.dc.html" style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#F6E7DC;color:#7A3E14;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">TF
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Tan family</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">9:12</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="color:#000000">Wei Jie:</span> 明天几点到？</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">5</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </a>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E6EEF0;color:#21505A;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">WJ
+            <span role="img" aria-label="WhatsApp" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#168A4A;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"></path><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Wei Jie Tan</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Yesterday</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">OK la, see you at 8</span>
+              
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </sc-if>
+
+    <!-- Work workspace: 2 chats -->
+    <sc-if value="{{ isWork }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#F5E9E9;color:#7A2323;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">Q4
+            <span role="img" aria-label="Messenger" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#0A6CF0;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l3-1.7c.8.2 1.6.3 2.4.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="M7.7 13.3l3-3.2 2 2 3.6-3.3"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Office — Q4 launch</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:#0B6F78">Yesterday</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)"><span style="color:#000000">Mei Lin:</span> Deck v3 uploaded</span>
+              <span style="flex:none;min-width:22px;height:22px;box-sizing:border-box;padding:0 7px;border-radius:11px;background:#0B6F78;color:#FFFFFF;font-size:13px;line-height:22px;font-weight:600;text-align:center">1</span>
+            </div>
+          </div>
+          <span aria-hidden="true" style="position:absolute;left:80px;right:0;bottom:0;height:1px;background:rgba(60,60,67,0.18)"></span>
+        </div>
+
+        <div style="position:relative;display:flex;gap:12px;height:76px;box-sizing:border-box;padding:12px 16px 0;color:#000000">
+          <div style="position:relative;flex:none;width:52px;height:52px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:22px;font-weight:600">H
+            <span role="img" aria-label="Messenger" style="position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border:2px solid #FFFFFF;border-radius:50%;background:#0A6CF0;display:flex;align-items:center;justify-content:center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l3-1.7c.8.2 1.6.3 2.4.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="M7.7 13.3l3-3.2 2 2 3.6-3.3"></path></svg></span>
+          </div>
+          <div style="flex:1;min-width:0;padding-top:4px">
+            <div style="display:flex;align-items:baseline;gap:8px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:21px;font-weight:600">Hafiz</span>
+              <span style="flex:none;font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">Tue</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:2px;min-height:22px">
+              <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px;color:rgba(60,60,67,0.60)">Can pass me the charger tomorrow?</span>
+              
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </sc-if>
+
+  </div>
+
+  <!-- Soft scrim under the floating buttons: rows blur away beneath it as they scroll -->
+  <div aria-hidden="true" style="position:absolute;top:0;left:0;right:0;height:112px;pointer-events:none;background:linear-gradient(to bottom,rgba(255,255,255,0.94) 0%,rgba(255,255,255,0.78) 55%,rgba(255,255,255,0) 100%);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent 100%);mask-image:linear-gradient(to bottom,#000 55%,transparent 100%)"></div>
+
+  <!-- Soft scrim over the bottom inset -->
+  
+
+  <!-- Floating glass controls: your avatar opens Settings; Compose on the right -->
+  <a href="Settings.dc.html" class="glass" aria-label="Settings" style="position:absolute;top:58px;left:16px;width:44px;height:44px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center">
+    <span style="width:34px;height:34px;border-radius:50%;background:#E6EEF0;color:#21505A;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">AR</span>
+  </a>
+  <button type="button" class="glass" aria-label="Compose" style="position:absolute;top:58px;right:16px;width:44px;height:44px;box-sizing:border-box;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;color:#000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"></path><path d="M18.2 3.8a1.9 1.9 0 0 1 2.7 2.7L12.5 15 9 15.8l.8-3.5z"></path></svg>
+  </button>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    // The selected carousel tab decides which list shows: all, family or work.
+    const tab = s.tab === "family" || s.tab === "work" ? s.tab : "all";
+    return {
+      isAll: tab === "all",
+      isFamily: tab === "family",
+      isWork: tab === "work",
+      notAll: tab !== "all",
+      notFamily: tab !== "family",
+      notWork: tab !== "work",
+      pickAll: () => this.setState({ tab: "all" }),
+      pickFamily: () => this.setState({ tab: "family" }),
+      pickWork: () => this.setState({ tab: "work" })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Link WhatsApp</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+input::placeholder{color:rgba(60,60,67,0.60);opacity:1}
+input{caret-color:#0B6F78}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-primary { background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }
+.edge-top { position: absolute; top: 0; left: 0; right: 0; height: 112px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0.94) 0%, rgba(242,242,247,0.7) 60%, rgba(242,242,247,0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); }
+.edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.9) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(300px 300px at 100% 12%, rgba(22,138,74,0.16), rgba(22,138,74,0) 70%), radial-gradient(300px 300px at 0% 50%, rgba(11,111,120,0.09), rgba(11,111,120,0) 70%)"></div>
+
+  <!-- Scrolling content: margins 20px, title at y=120, list 24px below the subtitle -->
+  <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 120px 20px 130px">
+
+    <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Link WhatsApp</h1>
+    <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">It takes about a minute. You will switch to WhatsApp for one step, then come right back.</p>
+
+    <!-- Overview: the 3 stages. Stage 1 is the current one. -->
+    <ol style="list-style: none; margin: 24px 0 0; padding: 0; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <li aria-current="step" style="display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: #0B6F78; color: #FFFFFF; font-size: 15px; line-height: 20px; font-weight: 600">1</span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: #000000">Your number</div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Tell us which WhatsApp number to link.</div>
+        </div>
+        <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: #DDF0F1; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.6" /><path d="M10.5 18.5h3" /></svg>
+        </span>
+      </li>
+      <li style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 54px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: rgba(120,120,128,0.12); color: #000000; font-size: 15px; line-height: 20px; font-weight: 600">2</span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: #000000">Open WhatsApp</div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">We show you exactly where to tap.</div>
+        </div>
+        <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: #DDF0F1; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="9" width="11.5" height="11.5" rx="3.2" /><path d="M10.5 13.5 20 4M14.5 4H20v5.5" /></svg>
+        </span>
+      </li>
+      <li style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 54px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; background: rgba(120,120,128,0.12); color: #000000; font-size: 15px; line-height: 20px; font-weight: 600">3</span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: #000000">Enter the code</div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Type the 8-character code we give you.</div>
+        </div>
+        <span aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: #DDF0F1; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="7" width="18.4" height="10" rx="3" /><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="2.6" /></svg>
+        </span>
+      </li>
+    </ol>
+
+    <!-- Stage 1: the number -->
+    <h2 style="margin: 24px 0 0; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Your WhatsApp number</h2>
+
+    <div style="margin-top: 8px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <button type="button" aria-label="Country code, Malaysia plus 60, change" style="display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+        <span style="flex: 1; min-width: 0">Country code</span>
+        <span style="flex: none; color: rgba(60,60,67,0.72)">Malaysia +60</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.45)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4" /></svg>
+      </button>
+      <div style="position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <label for="wa-phone" style="flex: none; width: 124px; font-size: 17px; line-height: 22px; color: #000000">Phone number</label>
+        <input id="wa-phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="12-345 6789" value="{{ phone }}" onInput="{{ onPhone }}" style="flex: 1; min-width: 0; height: 52px; padding: 0; border: 0; outline: none; background: transparent; text-align: right; font-size: 17px; line-height: 22px; color: #000000">
+      </div>
+    </div>
+
+    <p style="display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></svg>
+      <span>We only use your number to get your link code from WhatsApp. We never message your contacts.</span>
+    </p>
+  </div>
+
+  <!-- Scroll-edge effects -->
+  <div aria-hidden="true" class="edge-top"></div>
+  <div aria-hidden="true" class="edge-bottom"></div>
+
+  <!-- Top bar (44px at y=54): back to Link your chat apps -->
+  <a href="FTUE04.dc.html" aria-label="Back" class="glass" style="position: absolute; top: 54px; left: 20px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+  </a>
+
+  <!-- Primary action: needs a number -->
+  <sc-if value="{{ phoneReady }}" hint-placeholder-val="{{ true }}">
+    <a href="FTUE05b.dc.html" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+  </sc-if>
+  <sc-if value="{{ phoneEmpty }}" hint-placeholder-val="{{ false }}">
+    <button type="button" disabled aria-disabled="true" class="glass" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; color: rgba(60,60,67,0.60); font-size: 17px; line-height: 22px; font-weight: 600; cursor: default">Continue</button>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const phone = typeof s.phone === 'string' ? s.phone : '12-345 6789';
+    const phoneReady = /\d/.test(phone);
+    return {
+      phone: phone,
+      phoneReady: phoneReady,
+      phoneEmpty: !phoneReady,
+      onPhone: (e) => this.setState({ phone: e && e.target && typeof e.target.value === 'string' ? e.target.value : '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

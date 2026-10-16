@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Code in the Dynamic Island</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+a:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-primary { background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- The other app: a neutral placeholder of blurred grey list rows. WhatsApp's real interface is never drawn. -->
+  <div aria-hidden="true" style="position: absolute; top: 244px; left: -16px; right: -16px; bottom: -16px; overflow: hidden; filter: blur(6px)">
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 150px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 230px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 30px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 110px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 190px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 36px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 170px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 210px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 28px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 130px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 240px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 32px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 160px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 200px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 34px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 120px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 220px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 30px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 180px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 180px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 36px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 36px">
+      <span style="flex: none; width: 52px; height: 52px; border-radius: 26px; background: #D9D9DE"></span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 10px"><span style="display: block; width: 140px; height: 14px; border-radius: 7px; background: #D9D9DE"></span><span style="display: block; width: 235px; height: 12px; border-radius: 6px; background: #E4E4E9"></span></div>
+      <span style="flex: none; width: 28px; height: 10px; border-radius: 5px; background: #E4E4E9"></span>
+    </div>
+  </div>
+
+  <!-- The other app's header label -->
+  <div style="position: absolute; top: 214px; left: 20px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.85)">WhatsApp (other app)</div>
+
+  <!-- Live Activity, Dynamic Island in its expanded state. Tapping it returns to the app. -->
+  <a href="FTUE05c.dc.html" aria-label="Back to telephone.computer. Link code K7Q2-9XMB" style="position: absolute; top: 11px; left: 10px; width: 370px; height: 152px; display: flex; flex-direction: column; padding: 0 24px 11px; border-radius: 44px; background: #000000; color: #FFFFFF">
+    <div style="flex: none; display: flex; align-items: center; justify-content: space-between; height: 38px">
+      <span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #0B6F78"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.6" /><path d="M10.5 18.5h3" /></svg></span>
+      <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(255,255,255,0.72)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>2:41</span>
+    </div>
+    <div style="text-align: center; font-size: 13px; line-height: 18px; font-weight: 600; color: rgba(255,255,255,0.72)">telephone.computer</div>
+    <div style="margin-top: 2px; text-align: center; white-space: nowrap; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 34px; line-height: 41px; font-weight: 600; color: #FFFFFF">K7Q2-9XMB</div>
+    <div style="margin-top: 4px; text-align: center; font-size: 13px; line-height: 18px; color: rgba(255,255,255,0.88)">WhatsApp › Linked devices ›<br>Link with phone number instead</div>
+  </a>
+
+  <!-- Note under the island -->
+  <div style="position: absolute; top: 171px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.85)">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V6M6.5 11.500 12 6l5.500 5.500" /></svg>
+    <span>Tap to go back to telephone.computer</span>
+  </div>
+
+  <!-- Lock Screen and banner style of the same Live Activity -->
+  <div style="position: absolute; top: 470px; left: 20px; right: 20px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.85)">On phones without the Dynamic Island</div>
+  <div class="glass" style="position: absolute; top: 496px; left: 16px; right: 16px; padding: 16px; border-radius: 26px">
+    <div style="display: flex; align-items: center; justify-content: space-between; height: 24px">
+      <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; font-weight: 600; color: #000000">
+        <span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #0B6F78"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.6" /><path d="M10.5 18.5h3" /></svg></span>
+        telephone.computer
+      </span>
+      <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.78)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>Expires in 2:41</span>
+    </div>
+    <div style="margin-top: 8px; text-align: center; white-space: nowrap; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 34px; line-height: 41px; font-weight: 600; color: #000000">K7Q2-9XMB</div>
+    <div style="margin-top: 4px; text-align: center; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.78)">WhatsApp › Linked devices ›<br>Link with phone number instead</div>
+    <a href="FTUE05c.dc.html" class="glass-primary" style="display: flex; align-items: center; justify-content: center; height: 44px; margin-top: 12px; border-radius: 22px; color: #FFFFFF; font-size: 15px; line-height: 20px; font-weight: 600">Back to telephone.computer</a>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

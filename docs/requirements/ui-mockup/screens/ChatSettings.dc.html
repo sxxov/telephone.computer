@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.scroll{overflow-y:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <div class="scroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 110px 16px 60px">
+
+    <!-- Header: the chat's avatar, name, network badge and member count, then four glass actions -->
+    <div style="display: flex; flex-direction: column; align-items: center; text-align: center">
+      <div style="display: flex; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 34px; line-height: 41px; font-weight: 600">TF</div>
+      <h1 style="margin: 12px 0 0; font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Tan family</h1>
+      <div style="margin-top: 4px; display: flex; align-items: center; gap: 6px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">
+        <span role="img" aria-label="WhatsApp" style="flex: none; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #168A4A"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+        <span>6 members</span>
+      </div>
+    </div>
+
+    <div style="margin-top: 20px; display: flex; justify-content: center; gap: 6px">
+      <a href="ChatSearch.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; padding: 0; border: 0; background: transparent; color: #000000">
+        <span class="glass" style="display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 28px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"></circle><path d="m15 15 4.5 4.5"></path></svg></span>
+        <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #000000">Search</span>
+      </a>
+      <sc-if value="{{ notMuted }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ toggleMute }}" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; padding: 0; border: 0; background: transparent; color: #000000">
+          <span class="glass" style="display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 28px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 9-5.2M18 11v5.5l1.5 1.5h-15L6 16.5"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path><path d="M4 4l16 16"></path></svg></span>
+          <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #000000">Notifcations</span>
+        </button>
+      </sc-if>
+      <sc-if value="{{ muted }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ toggleMute }}" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; padding: 0; border: 0; background: transparent; color: #000000">
+          <span style="display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 28px; background: #0B6F78; color: #FFFFFF"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5z"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path></svg></span>
+          <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #000000">Unmute</span>
+        </button>
+      </sc-if>
+      
+      <button onClick="{{ openApp }}" aria-label="Open Tan family in WhatsApp" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 80px; padding: 0; border: 0; background: transparent; color: #000000">
+        <span class="glass" style="display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 28px; gap: 3px"><span role="img" aria-label="WhatsApp" style="flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: #168A4A"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span></span>
+        <span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #000000">Open in app</span>
+      </button>
+    </div>
+
+    <div style="margin-top: 28px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #E6EEF0; color: #21505A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5h14M5 11h14M5 15.5h9"></path></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: #000000">Group description</div>
+          <div style="font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Sunday lunch, clinic runs and family news.</div>
+        </div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: 0"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+    </div>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div role="img" aria-label="Four recent photos" style="display: flex; gap: 4px; padding: 10px 10px 8px">
+        <span style="flex: 1; min-width: 0; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border-radius: 8px 6px 6px 6px; background: #D9E0E6; color: #4A5661"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"></path></svg></span>
+        <span style="flex: 1; min-width: 0; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #E4ECF7; color: #24456E"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"></path></svg></span>
+        <span style="flex: 1; min-width: 0; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #F6E7DC; color: #7A3E14"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"></path></svg></span>
+        <span style="flex: 1; min-width: 0; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; border-radius: 6px 8px 6px 6px; background: #E3F1E6; color: #1F5A2E"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"></path></svg></span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #E6EEF0; color: #21505A"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M4 17l4.5-4.5 3.5 3.5 3-3 5 5"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Media, links and docs</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">248</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #F5E9E9; color: #7A2323"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.8l2.5 5.1 5.6.8-4.05 3.95.95 5.55L12 16.6l-5 2.6.95-5.55L3.9 9.7l5.6-.8z"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Starred messages</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">3</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+    </div>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <a href="ChatSearch.dc.html" style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px; color: #000000">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(11,111,120,0.12); color: #0B6F78"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"></path><path d="M19 16v3.5M17.2 17.8h3.6"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Memories</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">{{ memCount }}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </a>
+      <sc-if value="{{ notCleared }}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative">
+          <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+          <button onClick="{{ askClear }}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left">
+            <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,59,48,0.12); color: #FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 11v5M13.5 11v5"></path></svg></span>
+            <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #FF3B30">Clear all memories</span>
+          </button>
+        </div>
+      </sc-if>
+    </div>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #EFE5F5; color: #5A2D78"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5"></rect><path d="M7.5 6h9"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Workspace</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">{{ wsValue }}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <sc-if value="{{ notRemoved }}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative">
+          <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+          <button onClick="{{ askRemove }}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left">
+            <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,59,48,0.12); color: #FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5"></rect><path d="M7.5 6h9"></path><path d="M9 14h6"></path></svg></span>
+            <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #FF3B30">Remove from workspace</span>
+          </button>
+        </div>
+      </sc-if>
+    </div>
+    <sc-if value="{{ notRemoved }}" hint-placeholder-val="{{ true }}">
+      <p style="margin: 8px 4px 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Memories from this chat stop being shared with Family members.</p>
+    </sc-if>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #F6E7DC; color: #7A3E14"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5z"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Notifications</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">{{ notifValue }}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 8px 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #F6E7DC; color: #7A3E14"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 9-5.2M18 11v5.5l1.5 1.5h-15L6 16.5"></path><path d="M10 20.5a2 2 0 0 0 4 0"></path><path d="M4 4l16 16"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Mute</span>
+        <div style="flex: none">
+          <sc-if value="{{ muted }}" hint-placeholder-val="{{ false }}">
+            <button role="switch" aria-checked="true" aria-label="Mute this chat" onClick="{{ toggleMute }}" style="display: block; position: relative; width: 51px; height: 44px; padding: 0; border: 0; background: transparent">
+                <span style="position: absolute; top: 6.5px; left: 0; width: 51px; height: 31px; border-radius: 16px; background: #0B6F78"></span>
+                <span style="position: absolute; top: 8.5px; left: 22px; width: 27px; height: 27px; border-radius: 14px; background: #FFFFFF"></span>
+              </button>
+          </sc-if>
+          <sc-if value="{{ notMuted }}" hint-placeholder-val="{{ true }}">
+            <button role="switch" aria-checked="false" aria-label="Mute this chat" onClick="{{ toggleMute }}" style="display: block; position: relative; width: 51px; height: 44px; padding: 0; border: 0; background: transparent">
+                <span style="position: absolute; top: 6.5px; left: 0; width: 51px; height: 31px; border-radius: 16px; background: rgba(120,120,128,0.32)"></span>
+                <span style="position: absolute; top: 8.5px; left: 2px; width: 27px; height: 27px; border-radius: 14px; background: #FFFFFF"></span>
+              </button>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #E3F1E6; color: #1F5A2E"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5"></circle><path d="M12 9v4l2.5 1.5M9.5 3.5h5"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Disappearing messages</span>
+        <span style="flex: none; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">Off</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 16px">
+        <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #E3F1E6; color: #1F5A2E"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: #000000">Encryption</div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Messages are end-to-end encrypted</div>
+        </div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <div aria-disabled="true" style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 16px">
+        <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(120,120,128,0.12); color: rgba(60,60,67,0.6)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h9M18 8h1M5 16h1M10 16h9"></path><circle cx="16" cy="8" r="2"></circle><circle cx="8" cy="16" r="2"></circle></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">Group permissions</div>
+          <div style="font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Only admins can change this. Mum is an admin.</div>
+        </div>
+      </div>
+    </div>
+    <h2 style="margin: 28px 4px 8px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Members</h2>
+    <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <div style="display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: rgba(11,111,120,0.12); color: #0B6F78"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-.8.8"></path><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l.8-.8"></path></svg></span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #0B6F78">Invite via link</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-left: -6px"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 15px; line-height: 20px; font-weight: 600">M</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Mum</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Admin</span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #EFE5F5; color: #5A2D78; font-size: 15px; line-height: 20px; font-weight: 600">WJ</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Wei Jie</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Member</span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 15px; line-height: 20px; font-weight: 600">AG</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Auntie Grace</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Member</span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F5E9E9; color: #7A2323; font-size: 15px; line-height: 20px; font-weight: 600">D</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Daniel</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Member</span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E6EEF0; color: #21505A; font-size: 15px; line-height: 20px; font-weight: 600">US</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">Uncle Seng</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Member</span>
+      </div>
+      <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 16px">
+        <span aria-hidden="true" style="position: absolute; left: 70px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 15px; line-height: 20px; font-weight: 600">AR</span>
+        <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #000000">You</span>
+        <span style="flex: none; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6)">Member</span>
+      </div>
+      <div style="position: relative">
+        <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+        <button style="display: flex; align-items: center; justify-content: space-between; width: 100%; height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #0B6F78">
+          <span>View all</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+        </button>
+      </div>
+    </div>
+    <div style="margin-top: 20px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+      <sc-if value="{{ notExited }}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative">
+          <button onClick="{{ askExit }}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left">
+            <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,59,48,0.12); color: #FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10"></path><path d="M14.5 8l4 4-4 4M18.5 12H9.5"></path></svg></span>
+            <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #FF3B30">Exit group</span>
+          </button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ exited }}" hint-placeholder-val="{{ false }}">
+        <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+          <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(120,120,128,0.12); color: rgba(60,60,67,0.6)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+          <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">You left this group</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{ notReported }}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative">
+          <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+          <button onClick="{{ askReport }}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: transparent; text-align: left">
+            <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(255,59,48,0.12); color: #FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5l8.5 14.5h-17z"></path><path d="M12 10.5v3.5"></path><path d="M12 16.6v.1"></path></svg></span>
+            <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: #FF3B30">Report group</span>
+          </button>
+        </div>
+      </sc-if>
+      <sc-if value="{{ reported }}" hint-placeholder-val="{{ false }}">
+        <div style="position: relative; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 16px">
+          <span aria-hidden="true" style="position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+          <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: rgba(120,120,128,0.12); color: rgba(60,60,67,0.6)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+          <span style="flex: 1; min-width: 0; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">Report sent to WhatsApp</span>
+        </div>
+      </sc-if>
+    </div>
+    <p style="margin: 8px 4px 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Options follow what WhatsApp supports for this chat.</p>
+  </div>
+
+  <!-- Soft fade so scrolled rows stay clear of the floating back button -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; height: 104px; background: linear-gradient(to bottom, #F2F2F7 55%, rgba(242,242,247,0)); pointer-events: none; z-index: 5"></div>
+
+  <!-- Floating glass back button -->
+  <a href="Conversation.dc.html" class="glass" aria-label="Back to Tan family" style="position: absolute; top: 58px; left: 16px; z-index: 10; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+  </a>
+
+  <!-- Open in app: a glass toast through state -->
+  <sc-if value="{{ opening }}" hint-placeholder-val="{{ false }}">
+    <div role="status" class="glass" style="position: absolute; left: 16px; right: 16px; bottom: 42px; z-index: 15; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 4px 0 14px; border-radius: 26px">
+      <span role="img" aria-label="WhatsApp" style="flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #168A4A"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+      <span style="flex: 1; min-width: 0; font-size: 15px; line-height: 20px; color: #000000">Opening in WhatsApp</span>
+      <button aria-label="Dismiss" onClick="{{ closeOpening }}" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #000000"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg></button>
+    </div>
+  </sc-if>
+
+  <!-- Clear all memories?: a native-style glass alert -->
+  <sc-if value="{{ confirmingClear }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <button aria-label="Cancel" onClick="{{ cancelConfirm }}" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(0,0,0,0.32)"></button>
+      <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; align-items: center; justify-content: center; pointer-events: none">
+        <div role="alertdialog" aria-modal="true" aria-label="Clear all memories?" class="glass-dark" style="width: 270px; overflow: hidden; border-radius: 26px; pointer-events: auto">
+          <div style="padding: 22px 20px 20px; text-align: center">
+            <div style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Clear all memories?</div>
+            <div style="margin-top: 4px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">The 12 memories from Tan family will no longer be used for suggestions.</div>
+          </div>
+          <div style="position: relative; display: flex">
+            <span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button onClick="{{ cancelConfirm }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px">Cancel</button>
+            <button onClick="{{ confirmClear }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #FF3B30; font-size: 17px; line-height: 22px; font-weight: 600">Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Remove from workspace?: a native-style glass alert -->
+  <sc-if value="{{ confirmingRemove }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <button aria-label="Cancel" onClick="{{ cancelConfirm }}" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(0,0,0,0.32)"></button>
+      <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; align-items: center; justify-content: center; pointer-events: none">
+        <div role="alertdialog" aria-modal="true" aria-label="Remove from workspace?" class="glass-dark" style="width: 270px; overflow: hidden; border-radius: 26px; pointer-events: auto">
+          <div style="padding: 22px 20px 20px; text-align: center">
+            <div style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Remove from workspace?</div>
+            <div style="margin-top: 4px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Memories from this chat stop being shared with Family members.</div>
+          </div>
+          <div style="position: relative; display: flex">
+            <span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button onClick="{{ cancelConfirm }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px">Cancel</button>
+            <button onClick="{{ confirmRemove }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #FF3B30; font-size: 17px; line-height: 22px; font-weight: 600">Remove</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Exit Tan family?: a native-style glass alert -->
+  <sc-if value="{{ confirmingExit }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <button aria-label="Cancel" onClick="{{ cancelConfirm }}" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(0,0,0,0.32)"></button>
+      <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; align-items: center; justify-content: center; pointer-events: none">
+        <div role="alertdialog" aria-modal="true" aria-label="Exit Tan family?" class="glass-dark" style="width: 270px; overflow: hidden; border-radius: 26px; pointer-events: auto">
+          <div style="padding: 22px 20px 20px; text-align: center">
+            <div style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Exit Tan family?</div>
+            <div style="margin-top: 4px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">You will leave this group on WhatsApp and stop receiving its messages.</div>
+          </div>
+          <div style="position: relative; display: flex">
+            <span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button onClick="{{ cancelConfirm }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px">Cancel</button>
+            <button onClick="{{ confirmExit }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #FF3B30; font-size: 17px; line-height: 22px; font-weight: 600">Exit</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- Report this group?: a native-style glass alert -->
+  <sc-if value="{{ confirmingReport }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <button aria-label="Cancel" onClick="{{ cancelConfirm }}" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 20; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(0,0,0,0.32)"></button>
+      <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; align-items: center; justify-content: center; pointer-events: none">
+        <div role="alertdialog" aria-modal="true" aria-label="Report this group?" class="glass-dark" style="width: 270px; overflow: hidden; border-radius: 26px; pointer-events: auto">
+          <div style="padding: 22px 20px 20px; text-align: center">
+            <div style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Report this group?</div>
+            <div style="margin-top: 4px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">The report goes to WhatsApp. Nobody in the group is told.</div>
+          </div>
+          <div style="position: relative; display: flex">
+            <span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <span aria-hidden="true" style="position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button onClick="{{ cancelConfirm }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px">Cancel</button>
+            <button onClick="{{ confirmReport }}" style="flex: 1; height: 48px; padding: 0; border: 0; background: transparent; color: #FF3B30; font-size: 17px; line-height: 22px; font-weight: 600">Report</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const muted = !!s.muted;
+    const cleared = !!s.cleared;
+    const removed = !!s.removed;
+    const exited = !!s.exited;
+    const reported = !!s.reported;
+    const opening = !!s.opening;
+    return {
+      muted: muted,
+      notMuted: !muted,
+      toggleMute: () => this.setState({ muted: !muted }),
+      notifValue: muted ? 'Muted' : 'On',
+      memCount: cleared ? '0' : '12',
+      notCleared: !cleared,
+      wsValue: removed ? 'None' : 'Family',
+      notRemoved: !removed,
+      exited: exited,
+      notExited: !exited,
+      reported: reported,
+      notReported: !reported,
+      opening: opening,
+      openApp: () => this.setState({ opening: !opening }),
+      closeOpening: () => this.setState({ opening: false }),
+      confirmingClear: s.confirm === 'clear',
+      confirmingRemove: s.confirm === 'remove',
+      confirmingExit: s.confirm === 'exit',
+      confirmingReport: s.confirm === 'report',
+      askClear: () => this.setState({ confirm: 'clear' }),
+      askRemove: () => this.setState({ confirm: 'remove' }),
+      askExit: () => this.setState({ confirm: 'exit' }),
+      askReport: () => this.setState({ confirm: 'report' }),
+      cancelConfirm: () => this.setState({ confirm: '' }),
+      confirmClear: () => this.setState({ confirm: '', cleared: true }),
+      confirmRemove: () => this.setState({ confirm: '', removed: true }),
+      confirmExit: () => this.setState({ confirm: '', exited: true }),
+      confirmReport: () => this.setState({ confirm: '', reported: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

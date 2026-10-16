@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New workspace — Choose chats</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+input::placeholder{color:rgba(60,60,67,0.60);opacity:1}
+input[type="search"]{-webkit-appearance:none;appearance:none}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.field:focus-within{outline:3px solid rgba(11,111,120,0.28);outline-offset:0}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(260px 260px at 100% 10%, rgba(11,111,120,0.14), rgba(11,111,120,0) 70%), radial-gradient(300px 300px at 0% 74%, rgba(10,108,240,0.07), rgba(10,108,240,0) 70%)"></div>
+
+  <!-- Page column: pinned title, progress and selected strip, then the scrolling list -->
+  <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; padding-top: 110px">
+
+    <div style="flex: none">
+      <!-- Step title: plain large text -->
+      <h1 style="margin: 0 20px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Choose Chats</h1>
+
+      <!-- Progress -->
+      <div style="display: flex; align-items: center; gap: 12px; margin: 8px 20px 0">
+        <div aria-hidden="true" style="flex: 1; display: flex; gap: 6px">
+          <span style="flex: 1; height: 4px; border-radius: 2px; background: #0B6F78"></span>
+          <span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(120,120,128,0.20)"></span>
+          <span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(120,120,128,0.20)"></span>
+          <span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(120,120,128,0.20)"></span>
+        </div>
+        <p style="flex: none; margin: 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Step 1 of 4</p>
+      </div>
+
+      <!-- Selected chats -->
+      <sc-if value="{{ hasAny }}" hint-placeholder-val="{{ true }}">
+        <div class="noscroll" style="display: flex; gap: 8px; margin-top: 12px; padding: 0 16px; overflow-x: auto; overflow-y: hidden">
+
+          <sc-if value="{{ c0 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t0 }}" aria-label="Remove Badminton Sat" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #EFE5F5; color: #5A2D78; font-size: 18px; line-height: 24px; font-weight: 600">BS</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Badminton</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c1 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t1 }}" aria-label="Remove Hafiz" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 18px; line-height: 24px; font-weight: 600">H</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Hafiz</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c2 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t2 }}" aria-label="Remove Landlord — Encik Rahim" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 18px; line-height: 24px; font-weight: 600">ER</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Landlord</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c3 }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ t3 }}" aria-label="Remove Mum" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 18px; line-height: 24px; font-weight: 600">M</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Mum</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c4 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t4 }}" aria-label="Remove Office — Q4 launch" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #F5E9E9; color: #7A2323; font-size: 18px; line-height: 24px; font-weight: 600">OQ</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Office</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c5 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t5 }}" aria-label="Remove Priya Nair" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 18px; line-height: 24px; font-weight: 600">PN</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Priya</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c6 }}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{ t6 }}" aria-label="Remove Sarah Lim" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 18px; line-height: 24px; font-weight: 600">SL</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Sarah</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c7 }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ t7 }}" aria-label="Remove Tan family" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 18px; line-height: 24px; font-weight: 600">TF</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Tan family</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ c8 }}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{ t8 }}" aria-label="Remove Wei Jie Tan" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 64px; padding: 0; border: 0; background: transparent; color: #000000">
+              <span style="position: relative; display: block; width: 52px; height: 52px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E6EEF0; color: #21505A; font-size: 18px; line-height: 24px; font-weight: 600">WJ</span>
+                <span style="position: absolute; right: -6px; bottom: -6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #F2F2F7; background: #3C3C43"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></span>
+              </span>
+              <span style="display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: #000000">Wei Jie</span>
+            </button>
+          </sc-if>
+
+        </div>
+      </sc-if>
+      <sc-if value="{{ noneSel }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 12px 20px 0; height: 74px; display: flex; align-items: center; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.60)">No chats selected yet. Pick at least one to continue.</p>
+      </sc-if>
+    </div>
+
+    <!-- Scrolling list, sorted by name and grouped under letters -->
+    <div id="chat-list" class="noscroll" style="position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-top: 8px; padding: 8px 32px 130px 16px">
+
+      <!-- Search chats -->
+      <label class="field" style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 22px; background: rgba(120,120,128,0.12)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.60)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+        <input type="search" aria-label="Search chats" placeholder="Search chats" autocomplete="off" onInput="{{ onQuery }}" style="flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; outline: none; background: transparent; font-size: 17px; line-height: 22px; color: #000000">
+      </label>
+
+      <!-- Select all chats -->
+      <div style="margin-top: 12px; border-radius: 18px; background: #FFFFFF; overflow: hidden">
+        <button onClick="{{ toggleAll }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+          <span style="flex: 1; min-width: 0; display: block">
+            <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Select all chats</span>
+            <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Includes chats you link later</span>
+          </span>
+          <sc-if value="{{ allOn }}" hint-placeholder-val="{{ false }}">
+            <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+          </sc-if>
+          <sc-if value="{{ allOff }}" hint-placeholder-val="{{ true }}">
+            <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+          </sc-if>
+        </button>
+      </div>
+
+      <!-- B: Badminton Sat -->
+      <sc-if value="{{ v0 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-B" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">B</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t0 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #EFE5F5; color: #5A2D78; font-size: 15px; line-height: 20px; font-weight: 600">BS</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Badminton Sat</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">WhatsApp group</span>
+            </span>
+            <sc-if value="{{ c0 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n0 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- H: Hafiz -->
+      <sc-if value="{{ v1 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-H" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">H</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t1 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 15px; line-height: 20px; font-weight: 600">H</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #0A6CF0"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9V20l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="m7.5 13.2 3-3.2 2 2 3.5-3"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Hafiz</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Messenger</span>
+            </span>
+            <sc-if value="{{ c1 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n1 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- L: Landlord — Encik Rahim -->
+      <sc-if value="{{ v2 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-L" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">L</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t2 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 15px; line-height: 20px; font-weight: 600">ER</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Landlord — Encik Rahim</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">WhatsApp</span>
+            </span>
+            <sc-if value="{{ c2 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n2 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- M: Mum -->
+      <sc-if value="{{ v3 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-M" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">M</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t3 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 15px; line-height: 20px; font-weight: 600">M</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Mum</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">WhatsApp</span>
+            </span>
+            <sc-if value="{{ c3 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n3 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- O: Office — Q4 launch -->
+      <sc-if value="{{ v4 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-O" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">O</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t4 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F5E9E9; color: #7A2323; font-size: 15px; line-height: 20px; font-weight: 600">OQ</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #0A6CF0"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9V20l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z"></path><path d="m7.5 13.2 3-3.2 2 2 3.5-3"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Office — Q4 launch</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Messenger group</span>
+            </span>
+            <sc-if value="{{ c4 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n4 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- P: Priya Nair -->
+      <sc-if value="{{ v5 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-P" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">P</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t5 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 15px; line-height: 20px; font-weight: 600">PN</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #C1356F"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="4.5"></rect><circle cx="12" cy="12" r="3.3"></circle><path d="M16.6 7.4h.01"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Priya Nair</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Instagram</span>
+            </span>
+            <sc-if value="{{ c5 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n5 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- S: Sarah Lim -->
+      <sc-if value="{{ v6 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-S" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">S</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t6 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 15px; line-height: 20px; font-weight: 600">SL</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #C1356F"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="4.5" width="15" height="15" rx="4.5"></rect><circle cx="12" cy="12" r="3.3"></circle><path d="M16.6 7.4h.01"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Sarah Lim</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Instagram</span>
+            </span>
+            <sc-if value="{{ c6 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n6 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- T: Tan family -->
+      <sc-if value="{{ v7 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-T" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">T</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t7 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 15px; line-height: 20px; font-weight: 600">TF</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Tan family</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">WhatsApp group</span>
+            </span>
+            <sc-if value="{{ c7 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n7 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <!-- W: Wei Jie Tan -->
+      <sc-if value="{{ v8 }}" hint-placeholder-val="{{ true }}">
+        <h2 id="sec-W" style="margin: 16px 0 6px 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">W</h2>
+        <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+          <button onClick="{{ t8 }}" style="display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; background: transparent; text-align: left; color: #000000">
+            <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+              <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E6EEF0; color: #21505A; font-size: 15px; line-height: 20px; font-weight: 600">WJ</span>
+              <span style="position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF; background: #168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z"></path><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z"></path></svg></span>
+            </span>
+            <span style="flex: 1; min-width: 0; display: block">
+              <span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Wei Jie Tan</span>
+              <span style="display: block; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">WhatsApp</span>
+            </span>
+            <sc-if value="{{ c8 }}" hint-placeholder-val="{{ true }}">
+              <span style="display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #0B6F78; color: #FFFFFF"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.5 4.2 4.2 8.8-9.4"></path></svg><span class="sr">Selected</span></span>
+            </sc-if>
+            <sc-if value="{{ n8 }}" hint-placeholder-val="{{ false }}">
+              <span style="display: block; flex: none; width: 24px; height: 24px; border: 2px solid rgba(60,60,67,0.60); border-radius: 50%"><span class="sr">Not selected</span></span>
+            </sc-if>
+          </button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 24px 0 0; text-align: center; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.60)">No chats match your search.</p>
+      </sc-if>
+
+    </div>
+  </div>
+
+  <!-- A–Z index: jumps through the list -->
+  <div role="navigation" aria-label="Jump to letter" style="position: absolute; top: 282px; right: 2px; width: 28px; display: flex; flex-direction: column; align-items: center">
+    <sc-for list="{{ letters }}" as="l" hint-placeholder-count="27">
+      <button type="button" onClick="{{ l.go }}" style="display: block; width: 28px; height: 15px; padding: 0; border: 0; background: transparent; text-align: center; font-size: 11px; line-height: 15px; font-weight: 600; color: #0B6F78">{{ l.ch }}</button>
+    </sc-for>
+  </div>
+
+  <!-- Glass back button: step 1 returns to the welcome -->
+  <a href="NewWorkspace0.dc.html" aria-label="Back" class="glass" style="position: absolute; top: 58px; left: 16px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+  </a>
+
+  <!-- iOS 26 scroll-edge effect: soft fade and blur behind the primary action -->
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.7) 50%, #F2F2F7 100%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%); mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%)"></div>
+
+  <!-- Primary action: the prominent tinted Liquid Glass capsule itself -->
+  <sc-if value="{{ canGo }}" hint-placeholder-val="{{ true }}">
+    <a href="NewWorkspace2.dc.html" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.20); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5); color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+  </sc-if>
+  <sc-if value="{{ cannotGo }}" hint-placeholder-val="{{ false }}">
+    <button disabled="" aria-disabled="true" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; background: rgba(120,120,128,0.16); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.40); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); color: rgba(60,60,67,0.60); font-size: 17px; line-height: 22px; font-weight: 600; cursor: default">Continue</button>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    // Rows are sorted by name: Badminton Sat, Hafiz, Landlord, Mum, Office, Priya, Sarah, Tan family, Wei Jie Tan
+    const sel = s.sel || [false, false, false, true, false, false, false, true, true];
+    const q = (s.q || '').trim().toLowerCase();
+    const haystack = [
+      'badminton sat whatsapp group',
+      'hafiz messenger',
+      'landlord — encik rahim whatsapp',
+      'mum whatsapp',
+      'office — q4 launch messenger group',
+      'priya nair instagram',
+      'sarah lim instagram',
+      'tan family whatsapp group',
+      'wei jie tan whatsapp'
+    ];
+    const visible = haystack.map((h) => q === '' || h.indexOf(q) !== -1);
+    const anySel = sel.some((v) => v);
+    const toggleRow = (i) => () => {
+      const cur = (this.state && this.state.sel) || sel;
+      const next = cur.slice();
+      next[i] = !next[i];
+      this.setState({ sel: next, all: false });
+    };
+    const present = ['B', 'H', 'L', 'M', 'O', 'P', 'S', 'T', 'W'];
+    const jump = (ch) => (e) => {
+      const node = e && e.currentTarget;
+      if (!node || !node.getRootNode) return;
+      const root = node.getRootNode();
+      if (!root || !root.getElementById) return;
+      const list = root.getElementById('chat-list');
+      if (!list) return;
+      const ahead = present.filter((l) => ch !== '#' && l >= ch);
+      const target = ahead.length ? ahead[0] : present[present.length - 1];
+      const header = root.getElementById('sec-' + target);
+      if (header) list.scrollTo({ top: Math.max(0, header.offsetTop - 8), behavior: 'smooth' });
+    };
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').map((ch) => ({ ch: ch, go: jump(ch) }));
+    const out = {
+      letters: letters,
+      hasAny: anySel,
+      noneSel: !anySel,
+      canGo: anySel,
+      cannotGo: !anySel,
+      allOn: !!s.all,
+      allOff: !s.all,
+      noMatch: !visible.some((v) => v),
+      onQuery: (e) => this.setState({ q: e.target.value }),
+      toggleAll: () => {
+        const on = !(this.state && this.state.all);
+        this.setState({ all: on, sel: sel.map(() => on) });
+      }
+    };
+    for (let i = 0; i < 9; i++) {
+      out['c' + i] = sel[i];
+      out['n' + i] = !sel[i];
+      out['v' + i] = visible[i];
+      out['t' + i] = toggleRow(i);
+    }
+    return out;
+  }
+}
+</script>
+</body>
+</html>

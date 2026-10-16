@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+input{caret-color:#0B6F78}
+input::placeholder{color:rgba(60,60,67,0.6);opacity:1}
+input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none}
+.scroll{overflow-y:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 8px 28px rgba(15,20,25,0.10); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 8px 28px rgba(15,20,25,0.10); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Main, dimmed behind the sheet: avatar and compose, small text tabs, the add-workspace circle, the search capsule -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1">
+    <div class="glass" style="position: absolute; top: 58px; left: 16px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; font-size: 15px; line-height: 20px; font-weight: 600; color: #24456E">AR</div>
+    <div class="glass" style="position: absolute; top: 58px; right: 16px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5H8a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-4" /><path d="M17.5 4.5l2 2L11 15l-3 1 1-3z" /></svg>
+    </div>
+    <div style="position: absolute; top: 110px; left: 0; right: 0; display: flex; align-items: center; gap: 28px; height: 44px; padding: 0 20px; white-space: nowrap">
+      <span style="position: relative; display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">All<span style="position: absolute; left: 0; right: 0; bottom: -8px; height: 3px; border-radius: 2px; background: #0B6F78"></span></span>
+      <span style="position: relative; display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: rgba(60,60,67,0.6)">Family<span style="position: absolute; top: -9px; right: -14px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #0B6F78; color: #FFFFFF; font-size: 11px; line-height: 13px; font-weight: 600">5</span></span>
+      <span style="position: relative; display: block; font-size: 17px; line-height: 22px; font-weight: 600; color: rgba(60,60,67,0.6)">Work<span style="position: absolute; top: -9px; right: -14px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #0B6F78; color: #FFFFFF; font-size: 11px; line-height: 13px; font-weight: 600">2</span></span>
+      <span class="glass" style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 16px; color: #000000"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg></span>
+    </div>
+    <div class="glass" style="position: absolute; top: 164px; left: 16px; right: 16px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 22px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.6)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4.5 4.5" /></svg>
+      <span>Search messages and memories</span>
+    </div>
+    <div style="position: absolute; top: 224px; left: 0; right: 0">
+      <div style="display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 16px">
+        <span style="position: relative; display: block; flex: none; width: 52px; height: 52px"><span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 18px; line-height: 22px; font-weight: 600">M</span><span style="position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"></span></span>
+        <span style="flex: 1; min-width: 0; display: block"><span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Mum</span><span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Jom makan tonight? Dad's buying satay</span></span>
+        <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">9:41</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 16px">
+        <span style="position: relative; display: block; flex: none; width: 52px; height: 52px"><span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 18px; line-height: 22px; font-weight: 600">TF</span><span style="position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"></span></span>
+        <span style="flex: 1; min-width: 0; display: block"><span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Tan family</span><span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Wei Jie: Can someone pick up Ah Ma</span></span>
+        <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">9:12</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; height: 76px; padding: 0 16px">
+        <span style="position: relative; display: block; flex: none; width: 52px; height: 52px"><span style="display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; background: #F5E9E9; color: #7A2323; font-size: 18px; line-height: 22px; font-weight: 600">PN</span><span style="position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #C1356F; box-shadow: 0 0 0 2px #FFFFFF"></span></span>
+        <span style="flex: 1; min-width: 0; display: block"><span style="display: block; font-size: 16px; line-height: 21px; font-weight: 600">Priya Nair</span><span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">That café was so good, sending pics</span></span>
+        <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">9:02</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dimmer: tapping it closes search -->
+  <a href="Main.dc.html" aria-label="Close search" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 2; background: rgba(0,0,0,0.32)"></a>
+
+  <!-- Search sheet -->
+  <div class="glass-dark" style="position: absolute; top: 60px; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; flex-direction: column; border-radius: 30px 30px 0 0; overflow: hidden">
+    <span aria-hidden="true" style="position: absolute; top: 6px; left: 50%; margin-left: -18px; width: 36px; height: 5px; border-radius: 3px; background: rgba(60,60,67,0.3)"></span>
+
+    <!-- Field and close, then the scope tabs and the sort circle -->
+    <div style="flex: none; display: flex; flex-direction: column; gap: 4px; padding: 18px 16px 0">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 0 0 14px; border-radius: 22px; background: rgba(120,120,128,0.12)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4.5 4.5" /></svg>
+          <div style="flex: 1; min-width: 0; padding-right: 8px">
+            <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ true }}">
+              <input type="search" value="clinic" aria-label="Search messages and memories" autocomplete="off" style="display: block; width: 100%; height: 44px; padding: 0; border: 0; background: transparent; outline: none; font-size: 17px; line-height: 22px; color: #000000">
+            </sc-if>
+            <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+              <input type="search" placeholder="Search messages and memories" aria-label="Search messages and memories" autocomplete="off" style="display: block; width: 100%; height: 44px; padding: 0; border: 0; background: transparent; outline: none; font-size: 17px; line-height: 22px; color: #000000">
+            </sc-if>
+          </div>
+          <div style="flex: none; display: flex">
+            <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ true }}">
+              <button aria-label="Clear search" onClick="{{ clearQ }}" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="rgba(60,60,67,0.6)" /><path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" /></svg>
+              </button>
+            </sc-if>
+          </div>
+        </div>
+        <a href="Main.dc.html" class="glass" aria-label="Close search" style="flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+        </a>
+      </div>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px">
+        <div role="tablist" aria-label="Search scope" style="display: flex; align-items: center; margin-left: -4px">
+          <sc-if value="{{ scopeAll }}" hint-placeholder-val="{{ true }}">
+            <button role="tab" aria-selected="true" style="position: relative; display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px; font-weight: 600">All<span aria-hidden="true" style="position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 2px; background: #0B6F78"></span></button>
+          </sc-if>
+          <sc-if value="{{ scopeAllOff }}" hint-placeholder-val="{{ false }}">
+            <button role="tab" aria-selected="false" onClick="{{ pickAll }}" style="display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: rgba(60,60,67,0.6); font-size: 17px; line-height: 22px">All</button>
+          </sc-if>
+          <sc-if value="{{ scopeMessages }}" hint-placeholder-val="{{ false }}">
+            <button role="tab" aria-selected="true" style="position: relative; display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px; font-weight: 600">Messages<span aria-hidden="true" style="position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 2px; background: #0B6F78"></span></button>
+          </sc-if>
+          <sc-if value="{{ scopeMessagesOff }}" hint-placeholder-val="{{ true }}">
+            <button role="tab" aria-selected="false" onClick="{{ pickMessages }}" style="display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: rgba(60,60,67,0.6); font-size: 17px; line-height: 22px">Messages</button>
+          </sc-if>
+          <sc-if value="{{ scopeMemories }}" hint-placeholder-val="{{ false }}">
+            <button role="tab" aria-selected="true" style="position: relative; display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: #0B6F78; font-size: 17px; line-height: 22px; font-weight: 600">Memories<span aria-hidden="true" style="position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 2px; background: #0B6F78"></span></button>
+          </sc-if>
+          <sc-if value="{{ scopeMemoriesOff }}" hint-placeholder-val="{{ true }}">
+            <button role="tab" aria-selected="false" onClick="{{ pickMemories }}" style="display: block; height: 44px; padding: 0 12px; border: 0; background: transparent; color: rgba(60,60,67,0.6); font-size: 17px; line-height: 22px">Memories</button>
+          </sc-if>
+        </div>
+        <button class="glass" aria-haspopup="menu" aria-label="Sort results" aria-expanded="{{ menuExpanded }}" onClick="{{ toggleMenu }}" style="flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 18px; color: #000000">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div class="scroll" style="flex: 1; min-height: 0; padding: 16px 16px 60px">
+
+      <!-- Recent searches (empty query): 12px more above, 10px more below, taller rows with space between them -->
+      <sc-if value="{{ recSection }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 12px 0 34px">
+          <h2 style="margin: 0 0 16px; padding: 0 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Recent searches</h2>
+          <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+            <button onClick="{{ restoreQ }}" style="display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+              <span>clinic</span>
+            </button>
+            <div style="position: relative">
+              <span aria-hidden="true" style="position: absolute; left: 48px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+              <button onClick="{{ restoreQ }}" style="display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+                <span>satay</span>
+              </button>
+            </div>
+            <div style="position: relative">
+              <span aria-hidden="true" style="position: absolute; left: 48px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+              <button onClick="{{ restoreQ }}" style="display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+                <span>Court 3</span>
+              </button>
+            </div>
+            <sc-if value="{{ moreRecs }}" hint-placeholder-val="{{ false }}">
+              <div>
+                <div style="position: relative">
+                  <span aria-hidden="true" style="position: absolute; left: 48px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <button onClick="{{ restoreQ }}" style="display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+                    <span>Deck v3</span>
+                  </button>
+                </div>
+                <div style="position: relative">
+                  <span aria-hidden="true" style="position: absolute; left: 48px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <button onClick="{{ restoreQ }}" style="display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.6)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.2 2" /></svg>
+                    <span>rent reminder</span>
+                  </button>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ viewAllRecs }}" hint-placeholder-val="{{ false }}">
+              <div style="position: relative">
+                <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                <button onClick="{{ viewAllMessages }}" style="display: flex; align-items: center; justify-content: space-between; width: 100%; height: 58px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #0B6F78">
+                  <span>View all recent searches…</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
+                </button>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- Messages on this phone -->
+      <sc-if value="{{ msgSection }}" hint-placeholder-val="{{ true }}">
+        <div style="padding-bottom: 24px">
+          <h2 style="margin: 0 0 8px; padding: 0 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Messages on this phone</h2>
+          <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+
+            <!-- Tan family -->
+            <a href="Conversation.dc.html" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; color: #000000">
+              <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F6E7DC; color: #7A3E14; font-size: 15px; line-height: 20px; font-weight: 600">TF</span>
+                <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+              </span>
+              <span style="flex: 1; min-width: 0; display: block">
+                <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                  <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Tan family</span>
+                  <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">9:12</span>
+                </span>
+                <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Wei Jie: Can someone pick up Ah Ma from the <strong style="font-weight: 700; color: #000000">clinic</strong> at 11?</span>
+              </span>
+            </a>
+
+            <!-- Mum -->
+            <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px">
+              <span aria-hidden="true" style="position: absolute; left: 68px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+              <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E4ECF7; color: #24456E; font-size: 15px; line-height: 20px; font-weight: 600">M</span>
+                <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+              </span>
+              <span style="flex: 1; min-width: 0; display: block">
+                <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                  <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Mum</span>
+                  <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Wed</span>
+                </span>
+                <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><strong style="font-weight: 700; color: #000000">clinic</strong> says bring the appointment card</span>
+              </span>
+            </div>
+
+            <!-- Hafiz -->
+            <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px">
+              <span aria-hidden="true" style="position: absolute; left: 68px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+              <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E3F1E6; color: #1F5A2E; font-size: 15px; line-height: 20px; font-weight: 600">H</span>
+                <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #0A6CF0; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9V20l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z" /><path d="m7.5 13.2 3-3.2 2 2 3.5-3" /></svg></span>
+              </span>
+              <span style="flex: 1; min-width: 0; display: block">
+                <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                  <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Hafiz</span>
+                  <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Tue</span>
+                </span>
+                <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Near the <strong style="font-weight: 700; color: #000000">clinic</strong> carpark, can pass you the charger</span>
+              </span>
+            </div>
+
+            <!-- More results, shown in the Messages scope -->
+            <sc-if value="{{ moreMsgs }}" hint-placeholder-val="{{ false }}">
+              <div>
+                <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px">
+                  <span aria-hidden="true" style="position: absolute; left: 68px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                    <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #EFE5F5; color: #5A2D78; font-size: 15px; line-height: 20px; font-weight: 600">WJ</span>
+                    <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                  </span>
+                  <span style="flex: 1; min-width: 0; display: block">
+                    <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                      <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Wei Jie Tan</span>
+                      <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Mon</span>
+                    </span>
+                    <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Ah Ma's <strong style="font-weight: 700; color: #000000">clinic</strong> appointment moved to 11, ok?</span>
+                  </span>
+                </div>
+                <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px">
+                  <span aria-hidden="true" style="position: absolute; left: 68px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                    <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #F5E9E9; color: #7A2323; font-size: 15px; line-height: 20px; font-weight: 600">PN</span>
+                    <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #C1356F; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.9" cy="7.1" r="0.5" /></svg></span>
+                  </span>
+                  <span style="flex: 1; min-width: 0; display: block">
+                    <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                      <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Priya Nair</span>
+                      <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">8 Oct</span>
+                    </span>
+                    <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">The vet <strong style="font-weight: 700; color: #000000">clinic</strong> near the café is open till 9</span>
+                  </span>
+                </div>
+                <div style="position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px">
+                  <span aria-hidden="true" style="position: absolute; left: 68px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <span style="position: relative; display: block; flex: none; width: 40px; height: 40px">
+                    <span style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #E6EEF0; color: #21505A; font-size: 15px; line-height: 20px; font-weight: 600">BS</span>
+                    <span style="position: absolute; right: -3px; bottom: -3px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                  </span>
+                  <span style="flex: 1; min-width: 0; display: block">
+                    <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+                      <span style="font-size: 16px; line-height: 21px; font-weight: 600; color: #000000">Badminton Sat</span>
+                      <span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">3 Oct</span>
+                    </span>
+                    <span style="display: block; margin-top: 2px; font-size: 15px; line-height: 20px; color: rgba(60,60,67,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Daniel: Physio <strong style="font-weight: 700; color: #000000">clinic</strong> is next to the court</span>
+                  </span>
+                </div>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ viewAllMsgs }}" hint-placeholder-val="{{ true }}">
+              <div style="position: relative">
+                <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                <button onClick="{{ viewAllMessages }}" style="display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #0B6F78">
+                  <span>View all messages…</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
+                </button>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- Memories -->
+      <sc-if value="{{ memSection }}" hint-placeholder-val="{{ true }}">
+        <div style="padding-bottom: 24px">
+          <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ true }}">
+            <h2 style="display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 0 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" /><path d="M19 16v3.5M17.2 17.8h3.6" /></svg><span>Memories</span></h2>
+          </sc-if>
+          <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+            <h2 style="display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 0 4px; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" /><path d="M19 16v3.5M17.2 17.8h3.6" /></svg><span>Newest memories</span></h2>
+          </sc-if>
+          <div style="border-radius: 18px; background: #FFFFFF; overflow: hidden">
+
+            <!-- Empty query only: the newest memory -->
+            <sc-if value="{{ memA }}" hint-placeholder-val="{{ false }}">
+              <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+                <span style="display: block; font-size: 16px; line-height: 22px; color: #000000">Family lunch moved to Auntie Grace's from November</span>
+                <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                  <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(11,111,120,0.12); color: #0B6F78; font-size: 13px; line-height: 18px; font-weight: 600">Yours</span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                    <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                    Tan family · 14 Oct
+                  </span>
+                </span>
+                <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                  <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                    Family workspace
+                  </span>
+                  <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+                </span>
+              </div>
+            </sc-if>
+
+            <!-- Ah Ma's clinic check-up, yours -->
+            <div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+              <div>
+                <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+                  <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                </sc-if>
+                <sc-if value="{{ hasQuery }}" hint-placeholder-val="{{ true }}">
+                  <span style="display: block; font-size: 16px; line-height: 22px; color: #000000">Ah Ma's <strong style="font-weight: 700">clinic</strong> check-up is every second Saturday at Klinik Desa Damansara</span>
+                </sc-if>
+                <sc-if value="{{ isEmpty }}" hint-placeholder-val="{{ false }}">
+                  <span style="display: block; font-size: 16px; line-height: 22px; color: #000000">Ah Ma's clinic check-up is every second Saturday at Klinik Desa Damansara</span>
+                </sc-if>
+              </div>
+              <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(11,111,120,0.12); color: #0B6F78; font-size: 13px; line-height: 18px; font-weight: 600">Yours</span>
+                <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                  <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                  Tan family · 12 Oct
+                </span>
+              </span>
+              <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                  Family workspace
+                </span>
+                <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+              </span>
+            </div>
+
+            <!-- Query only: shared by Mei -->
+            <sc-if value="{{ memC }}" hint-placeholder-val="{{ true }}">
+              <div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+                <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                <span style="display: block; font-size: 16px; line-height: 22px; color: #000000">Ah Ma's <strong style="font-weight: 700">clinic</strong> needs her appointment card at every visit</span>
+                <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                  <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(120,120,128,0.12); color: #000000; font-size: 13px; line-height: 18px; font-weight: 600">Shared by Mei</span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                    <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                    Tan family · 8 Oct
+                  </span>
+                </span>
+                <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                  <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                    Family workspace
+                  </span>
+                  <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+                </span>
+              </div>
+            </sc-if>
+
+            <!-- Empty query, Memories scope: shared by Mei about Wei Jie -->
+            <sc-if value="{{ memDE }}" hint-placeholder-val="{{ false }}">
+              <div>
+                <div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+                  <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <span style="display: block; font-size: 16px; line-height: 22px; color: #000000">Wei Jie is vegetarian on the 1st and 15th of the lunar month</span>
+                  <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                    <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(120,120,128,0.12); color: #000000; font-size: 13px; line-height: 18px; font-weight: 600">Shared by Mei</span>
+                    <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                      <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                      Wei Jie Tan · 3 Oct
+                    </span>
+                  </span>
+                  <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                    <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                      Family workspace
+                    </span>
+                    <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+                  </span>
+                </div>
+                <div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+                  <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                  <span style="display: block; font-size: 16px; line-height: 22px; color: rgba(60,60,67,0.6); text-decoration: line-through">Family lunch is at Mum's place on Sundays</span>
+                  <span style="display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 6v5a3 3 0 0 0 3 3h11" /><path d="m15 10 4 4-4 4" /></svg>
+                    <span>Replaced by “Family lunch moved to Auntie Grace's from November”</span>
+                  </span>
+                  <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                    <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(11,111,120,0.12); color: #0B6F78; font-size: 13px; line-height: 18px; font-weight: 600">Yours</span>
+                    <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                      <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                      Tan family · 21 Sep
+                    </span>
+                  </span>
+                  <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                    <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                      Family workspace
+                    </span>
+                    <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+                  </span>
+                </div>
+              </div>
+            </sc-if>
+
+            <!-- Query, Memories scope: an older, replaced memory -->
+            <sc-if value="{{ memF }}" hint-placeholder-val="{{ false }}">
+              <div style="position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 4px">
+                <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                <span style="display: block; font-size: 16px; line-height: 22px; color: rgba(60,60,67,0.6); text-decoration: line-through">Ah Ma's clinic check-up is every Saturday morning</span>
+                <span style="display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M5 6v5a3 3 0 0 0 3 3h11" /><path d="m15 10 4 4-4 4" /></svg>
+                  <span>Replaced by “Ah Ma's clinic check-up is every second Saturday at Klinik Desa Damansara”</span>
+                </span>
+                <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                  <span style="display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; background: rgba(11,111,120,0.12); color: #0B6F78; font-size: 13px; line-height: 18px; font-weight: 600">Yours</span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 12px; background: rgba(120,120,128,0.12); font-size: 13px; line-height: 18px; color: #000000">
+                    <span style="display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: #168A4A; box-shadow: 0 0 0 2px #FFFFFF"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" /><path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" /></svg></span>
+                    Tan family · 20 Sep
+                  </span>
+                </span>
+                <span style="display: flex; align-items: center; justify-content: space-between; height: 32px">
+                  <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="16" height="10" rx="2.5" /><path d="M7.5 6h9" /></svg>
+                    Family workspace
+                  </span>
+                  <a href="Sources.dc.html" style="display: flex; align-items: center; gap: 2px; height: 44px; margin: -6px -8px; padding: 0 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #0B6F78">2 sources<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg></a>
+                </span>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{ viewAllMems }}" hint-placeholder-val="{{ true }}">
+              <div style="position: relative">
+                <span aria-hidden="true" style="position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+                <button onClick="{{ viewAllMemories }}" style="display: flex; align-items: center; justify-content: space-between; width: 100%; height: 48px; padding: 0 16px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #0B6F78">
+                  <span>View all memories…</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" /></svg>
+                </button>
+              </div>
+            </sc-if>
+          </div>
+          <p style="margin: 8px 4px 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.6)">Shared memories never include other members' messages.</p>
+        </div>
+      </sc-if>
+
+    </div>
+
+    <!-- Sort menu: a native-style glass pull-down from the sort circle -->
+    <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+      <div>
+        <button aria-label="Close sort menu" onClick="{{ closeMenu }}" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 5; width: 100%; height: 100%; padding: 0; border: 0; background: transparent"></button>
+        <div role="menu" aria-label="Sort by" class="glass-dark" style="position: absolute; top: 112px; right: 16px; z-index: 6; width: 224px; padding: 4px 0; border-radius: 18px; overflow: hidden">
+          <button role="menuitemradio" aria-checked="{{ sortRelStr }}" onClick="{{ pickRel }}" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 16px 0 14px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+            <span style="display: block; flex: none; width: 20px; height: 20px">
+              <sc-if value="{{ sortRel }}" hint-placeholder-val="{{ true }}">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              </sc-if>
+            </span>
+            <span>Relevance</span>
+          </button>
+          <div style="position: relative">
+            <span aria-hidden="true" style="position: absolute; left: 42px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button role="menuitemradio" aria-checked="{{ sortNewStr }}" onClick="{{ pickNew }}" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 16px 0 14px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+              <span style="display: block; flex: none; width: 20px; height: 20px">
+                <sc-if value="{{ sortNew }}" hint-placeholder-val="{{ false }}">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                </sc-if>
+              </span>
+              <span>Newest first</span>
+            </button>
+          </div>
+          <div style="position: relative">
+            <span aria-hidden="true" style="position: absolute; left: 42px; right: 0; top: 0; height: 1px; background: rgba(60,60,67,0.18)"></span>
+            <button role="menuitemradio" aria-checked="{{ sortOldStr }}" onClick="{{ pickOld }}" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 16px 0 14px; border: 0; background: transparent; text-align: left; font-size: 17px; line-height: 22px; color: #000000">
+              <span style="display: block; flex: none; width: 20px; height: 20px">
+                <sc-if value="{{ sortOld }}" hint-placeholder-val="{{ false }}">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                </sc-if>
+              </span>
+              <span>Oldest first</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"empty":{"editor":"boolean","default":false}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const propEmpty = !!p.empty;
+    const lq = s.q;
+    // A tap on Clear or a recent search overrides the tweak until the tweak changes.
+    const empty = lq && lq.from === propEmpty ? !!lq.empty : propEmpty;
+    const scope = s.scope === 'messages' || s.scope === 'memories' ? s.scope : 'all';
+    const sort = s.sort === 'newest' || s.sort === 'oldest' ? s.sort : 'relevance';
+    const all = scope === 'all';
+    const msgs = scope === 'messages';
+    const mems = scope === 'memories';
+    const setScope = (v) => () => this.setState({ scope: v, menu: false });
+    const setSort = (v) => () => this.setState({ sort: v, menu: false });
+    const setEmpty = (v) => () => this.setState({ q: { from: propEmpty, empty: v }, menu: false });
+    return {
+      hasQuery: !empty,
+      isEmpty: empty,
+      clearQ: setEmpty(true),
+      restoreQ: setEmpty(false),
+      scopeAll: all,
+      scopeAllOff: !all,
+      scopeMessages: msgs,
+      scopeMessagesOff: !msgs,
+      scopeMemories: mems,
+      scopeMemoriesOff: !mems,
+      pickAll: setScope('all'),
+      pickMessages: setScope('messages'),
+      pickMemories: setScope('memories'),
+      viewAllMessages: setScope('messages'),
+      viewAllMemories: setScope('memories'),
+      recSection: empty && !mems,
+      moreRecs: empty && msgs,
+      viewAllRecs: empty && all,
+      msgSection: !empty && !mems,
+      moreMsgs: !empty && msgs,
+      viewAllMsgs: !empty && all,
+      memSection: !msgs,
+      memA: empty && !msgs,
+      memC: !empty && !msgs,
+      memDE: empty && mems,
+      memF: !empty && mems,
+      viewAllMems: all,
+      menuOpen: !!s.menu,
+      menuExpanded: s.menu ? 'true' : 'false',
+      sortRel: sort === 'relevance',
+      sortNew: sort === 'newest',
+      sortOld: sort === 'oldest',
+      sortRelStr: sort === 'relevance' ? 'true' : 'false',
+      sortNewStr: sort === 'newest' ? 'true' : 'false',
+      sortOldStr: sort === 'oldest' ? 'true' : 'false',
+      toggleMenu: () => this.setState({ menu: !s.menu }),
+      closeMenu: () => this.setState({ menu: false }),
+      pickRel: setSort('relevance'),
+      pickNew: setSort('newest'),
+      pickOld: setSort('oldest')
+    };
+  }
+}
+</script>
+</body>
+</html>

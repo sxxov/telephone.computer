@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-primary { background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45); }
+.edge-top { position: absolute; top: 0; left: 0; right: 0; height: 112px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0.94) 0%, rgba(242,242,247,0.7) 60%, rgba(242,242,247,0) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); mask-image: linear-gradient(to bottom, #000 50%, transparent 100%); }
+.edge-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.9) 100%); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); mask-image: linear-gradient(to bottom, transparent 0%, #000 55%); }
+@keyframes ftueRise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes ftuePop { 0% { opacity: 0; transform: scale(0.92); } 100% { opacity: 1; transform: scale(1); } }
+.rise { animation: ftueRise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pop { animation: ftuePop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .rise, .pop { animation: none; } }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(300px 300px at 100% 30%, rgba(11,111,120,0.16), rgba(11,111,120,0) 70%), radial-gradient(300px 300px at 0% 42%, rgba(22,138,74,0.09), rgba(22,138,74,0) 70%), radial-gradient(280px 280px at 80% 56%, rgba(193,53,111,0.07), rgba(193,53,111,0) 70%)"></div>
+
+  <!-- Scrolling content: margins 20px, title at y=120, list 24px below the subtitle -->
+  <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 120px 20px 190px">
+
+    <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Get a Nudge</h1>
+    <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">We tell you when a message needs a reply, so nothing gets missed. Nothing else.</p>
+
+    <!-- What a notification will look like (decorative) -->
+    <div aria-hidden="true" style="display: flex; flex-direction: column; gap: 12px; margin-top: 24px">
+
+      <div class="glass rise" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-radius: 22px; animation-delay: 0.05s">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: #168A4A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4.2A8.5 8.5 0 1 1 8.3 18.8L4 20z"></path><path d="M9.4 8.9c.1 2.6 2.1 4.6 4.7 4.7l.9-1.1-1.6-.8-.6.6a3.4 3.4 0 0 1-1.6-1.6l.6-.6-.8-1.6-1.6.4z"></path></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 15px; line-height: 20px; font-weight: 600; color: #000000">Mum</span><span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">now</span></div>
+          <div style="font-size: 15px; line-height: 20px; color: #000000">Jom makan tonight? Dad's buying satay</div>
+        </div>
+      </div>
+
+      <div class="glass rise" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-radius: 22px; animation-delay: 0.15s">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: #C1356F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"></rect><circle cx="12" cy="12" r="3.6"></circle><circle cx="16.9" cy="7.1" r="0.5"></circle></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 15px; line-height: 20px; font-weight: 600; color: #000000">Priya Nair</span><span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">2m ago</span></div>
+          <div style="font-size: 15px; line-height: 20px; color: #000000">That café was so good, sending pics</div>
+        </div>
+      </div>
+
+      <div class="glass rise" style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-radius: 22px; animation-delay: 0.25s">
+        <span style="flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(145deg, #0B6F78, #17909A)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-6l-4.5 3.5V17H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 5z"></path><path d="M12 7.8l.9 2.6 2.6.9-2.6.9L12 14.8l-.9-2.6-2.6-.9 2.6-.9z"></path></svg></span>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 15px; line-height: 20px; font-weight: 600; color: #000000">Needs a reply</span><span style="flex: none; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">9:12</span></div>
+          <div style="font-size: 15px; line-height: 20px; color: #000000">Wei Jie asked about Ah Ma's clinic. 3 suggested replies are ready.</div>
+        </div>
+      </div>
+    </div>
+
+    <p style="display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="5" y="10.5" width="14" height="10" rx="2.5"></rect><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path></svg>
+      <span>Sender names and message previews show on this phone only. You can turn them off in Settings.</span>
+    </p>
+  </div>
+
+  <!-- Scroll-edge effects -->
+  <div aria-hidden="true" class="edge-top"></div>
+  <div aria-hidden="true" class="edge-bottom" style="height: 160px"></div>
+
+  <!-- Top bar (44px at y=54): back to the import -->
+  <a href="FTUE08.dc.html" aria-label="Back" class="glass" style="position: absolute; top: 54px; left: 20px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+  </a>
+
+  <!-- Secondary glass capsule stacked 8px above the primary; ask first, in our own words -->
+  <a href="FTUE10.dc.html" class="glass" style="position: absolute; left: 16px; right: 16px; bottom: 102px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; color: #0B6F78; font-size: 17px; line-height: 22px; font-weight: 600">Not now</a>
+  <button type="button" onClick="{{ openPrompt }}" class="glass-primary" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Turn on notifications</button>
+
+  <!-- The system permission prompt, drawn as a stand-in -->
+  <sc-if value="{{ promptOpen }}" hint-placeholder-val="{{ false }}">
+    <div>
+      <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15,20,25,0.34)"></div>
+      <div class="glass-dark pop" role="alertdialog" aria-label="Notification permission" style="position: absolute; top: 270px; left: 50%; margin-left: -140px; width: 280px; padding: 20px 16px 16px; border-radius: 30px; text-align: center">
+        <div style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">"telephone.computer" Would Like to Send You Notifications</div>
+        <div style="margin-top: 8px; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">Notifications may include alerts, sounds and icon badges. These can be configured in Settings.</div>
+        <div style="display: flex; gap: 8px; margin-top: 16px">
+          <a href="FTUE10.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 22px; background: rgba(120,120,128,0.16); color: #000000; font-size: 17px; line-height: 22px">Don't Allow</a>
+          <a href="FTUE10.dc.html" class="glass-primary" style="flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 22px; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Allow</a>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"prompt":{"editor":"boolean","default":false}}'>
+class Component extends DCLogic {
+  asFlag(v) {
+    let n = v;
+    if (n && typeof n === 'object') {
+      n = n.value !== undefined ? n.value : n.default;
+    }
+    return n === true || n === 'true';
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    const tweak = this.asFlag(p.prompt);
+    // A tap inside the screen overrides the tweak until the tweak itself changes.
+    const local = s.local;
+    const open = local && local.from === tweak ? !!local.open : tweak;
+    return {
+      promptOpen: open,
+      openPrompt: () => this.setState({ local: { from: tweak, open: true } })
+    };
+  }
+}
+</script>
+</body>
+</html>

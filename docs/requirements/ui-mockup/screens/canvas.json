@@ -1,0 +1,348 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "AndroidChats.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Android chats",
+      "w": 390,
+      "x": 470,
+      "y": 4976
+    },
+    "ChatSearch.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Search in chat",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    "ChatSettings.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Chat settings",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "Conversation.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Conversation",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "FTUE01.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "01 · Welcome",
+      "w": 390,
+      "x": 0,
+      "y": 3732
+    },
+    "FTUE02.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "02 · How it works",
+      "w": 390,
+      "x": 470,
+      "y": 3732
+    },
+    "FTUE03.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "03 · About you",
+      "w": 390,
+      "x": 940,
+      "y": 3732
+    },
+    "FTUE04.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "04 · Link your chat apps",
+      "w": 390,
+      "x": 1410,
+      "y": 3732
+    },
+    "FTUE05.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "05 · Link WhatsApp",
+      "w": 390,
+      "x": 1880,
+      "y": 3732
+    },
+    "FTUE06.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "06 · Link Instagram",
+      "w": 390,
+      "x": 4230,
+      "y": 3732
+    },
+    "FTUE07.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "07 · Link Messenger",
+      "w": 390,
+      "x": 4700,
+      "y": 3732
+    },
+    "FTUE08.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "08 · Importing history",
+      "w": 390,
+      "x": 5170,
+      "y": 3732
+    },
+    "FTUE09.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "09 · Notifications",
+      "w": 390,
+      "x": 5640,
+      "y": 3732
+    },
+    "FTUE10.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "10 · First workspace",
+      "w": 390,
+      "x": 6110,
+      "y": 3732
+    },
+    "FTUE11.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "11 · You're all set",
+      "w": 390,
+      "x": 6580,
+      "y": 3732
+    },
+    "LongPress.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Long-press",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Chats",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "NewWorkspace0.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "New workspace · welcome",
+      "w": 390,
+      "x": 0,
+      "y": 2488
+    },
+    "NewWorkspace1.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "1 · Choose chats",
+      "w": 390,
+      "x": 470,
+      "y": 2488
+    },
+    "NewWorkspace2.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "2 · Details",
+      "w": 390,
+      "x": 940,
+      "y": 2488
+    },
+    "NewWorkspace3.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "3 · Invite",
+      "w": 390,
+      "x": 1410,
+      "y": 2488
+    },
+    "NewWorkspace4.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "4 · Subscription",
+      "w": 390,
+      "x": 1880,
+      "y": 2488
+    },
+    "Plans.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "All plans",
+      "w": 390,
+      "x": 2350,
+      "y": 2488
+    },
+    "Search.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Search",
+      "w": 390,
+      "x": 940,
+      "y": 1244
+    },
+    "Settings.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Settings",
+      "w": 390,
+      "x": 0,
+      "y": 4976
+    },
+    "Sources.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Memory sources",
+      "w": 390,
+      "x": 1410,
+      "y": 1244
+    },
+    "Suggestions.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Reply",
+      "w": 390,
+      "x": 0,
+      "y": 1244
+    },
+    "SuggestionsCollapsed.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "title": "Reply, collapsed",
+      "w": 390,
+      "x": 470,
+      "y": 1244
+    },
+    "FTUE05b.dc.html": {
+      "w": 390,
+      "h": 844,
+      "is_interactive": true,
+      "y": 3732,
+      "x": 2350,
+      "title": "05b · Before you switch"
+    },
+    "FTUE05c.dc.html": {
+      "w": 390,
+      "h": 844,
+      "is_interactive": true,
+      "y": 3732,
+      "x": 2820,
+      "title": "05c · Link code"
+    },
+    "FTUE05d.dc.html": {
+      "w": 390,
+      "h": 844,
+      "is_interactive": true,
+      "y": 3732,
+      "x": 3290,
+      "title": "05d · Code in the Dynamic Island"
+    },
+    "FTUE05e.dc.html": {
+      "w": 390,
+      "h": 844,
+      "is_interactive": true,
+      "y": 3732,
+      "x": 3760,
+      "title": "05e · Code in Android PiP"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-10-16T11:30:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "r0": {
+      "kind": "title1",
+      "maxW": 2270,
+      "text": "Messenger",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "r1244": {
+      "kind": "title1",
+      "maxW": 1800,
+      "text": "Reply and search",
+      "w": 240,
+      "x": 0,
+      "y": 944
+    },
+    "r2488": {
+      "kind": "title1",
+      "maxW": 2740,
+      "text": "New workspace",
+      "w": 240,
+      "x": 0,
+      "y": 2188
+    },
+    "r3732": {
+      "kind": "title1",
+      "maxW": 6970,
+      "text": "First run",
+      "w": 240,
+      "x": 0,
+      "y": 3432
+    },
+    "r4976": {
+      "kind": "title1",
+      "maxW": 860,
+      "text": "Settings and Android",
+      "w": 240,
+      "x": 0,
+      "y": 4676
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Conversation.dc.html",
+    "LongPress.dc.html",
+    "ChatSettings.dc.html",
+    "ChatSearch.dc.html",
+    "Suggestions.dc.html",
+    "SuggestionsCollapsed.dc.html",
+    "Search.dc.html",
+    "Sources.dc.html",
+    "NewWorkspace0.dc.html",
+    "NewWorkspace1.dc.html",
+    "NewWorkspace2.dc.html",
+    "NewWorkspace3.dc.html",
+    "NewWorkspace4.dc.html",
+    "Plans.dc.html",
+    "Settings.dc.html",
+    "AndroidChats.dc.html",
+    "FTUE01.dc.html",
+    "FTUE02.dc.html",
+    "FTUE03.dc.html",
+    "FTUE04.dc.html",
+    "FTUE05.dc.html",
+    "FTUE05b.dc.html",
+    "FTUE05c.dc.html",
+    "FTUE05d.dc.html",
+    "FTUE05e.dc.html",
+    "FTUE06.dc.html",
+    "FTUE07.dc.html",
+    "FTUE08.dc.html",
+    "FTUE09.dc.html",
+    "FTUE10.dc.html",
+    "FTUE11.dc.html"
+  ],
+  "pages": [],
+  "title": "telephone.computer app UI"
+}

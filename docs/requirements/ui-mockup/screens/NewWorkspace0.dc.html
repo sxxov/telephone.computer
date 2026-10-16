@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New workspace — Welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(320px 320px at 50% 22%, rgba(11,111,120,0.20), rgba(11,111,120,0) 72%), radial-gradient(280px 280px at 100% 66%, rgba(10,108,240,0.08), rgba(10,108,240,0) 70%), radial-gradient(300px 300px at 0% 86%, rgba(11,111,120,0.10), rgba(11,111,120,0) 70%)"></div>
+
+  <!-- Welcome content -->
+  <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 106px 16px 0">
+
+    <!-- Illustration: overlapping chat bubbles, network badges and a sparkle -->
+    <svg width="358" height="262" viewBox="0 0 358 262" aria-hidden="true" style="display: block">
+      <defs>
+        <radialGradient id="nw0-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="#0B6F78" stop-opacity="0.22" />
+          <stop offset="1" stop-color="#0B6F78" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="179" cy="128" r="124" fill="url(#nw0-glow)" />
+
+      <!-- Incoming bubble -->
+      <g fill="#FFFFFF">
+        <rect x="24" y="40" width="186" height="88" rx="28" />
+        <path d="M36 112 L28 146 L66 126 Z" />
+      </g>
+      <circle cx="58" cy="84" r="18" fill="#E4ECF7" />
+      <text x="58" y="90" text-anchor="middle" font-size="16" font-weight="600" fill="#24456E" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif">M</text>
+      <rect x="86" y="68" width="100" height="10" rx="5" fill="rgba(60,60,67,0.18)" />
+      <rect x="86" y="88" width="76" height="10" rx="5" fill="rgba(60,60,67,0.18)" />
+
+      <!-- Outgoing bubble with a suggestion chip -->
+      <g fill="#0B6F78">
+        <rect x="112" y="112" width="222" height="96" rx="28" />
+        <path d="M300 194 L338 228 L262 208 Z" />
+      </g>
+      <rect x="140" y="134" width="132" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.92" />
+      <rect x="140" y="154" width="96" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.92" />
+      <rect x="140" y="176" width="104" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.22" />
+      <path transform="translate(155 186) scale(0.4)" d="M0 -22 Q2 -2 22 0 Q2 2 0 22 Q-2 2 -22 0 Q-2 -2 0 -22 Z" fill="#FFFFFF" />
+      <rect x="168" y="183" width="64" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.85" />
+
+      <!-- Sparkles: the memory -->
+      <circle cx="294" cy="60" r="40" fill="#0B6F78" fill-opacity="0.12" />
+      <path transform="translate(294 60)" d="M0 -22 Q2 -2 22 0 Q2 2 0 22 Q-2 2 -22 0 Q-2 -2 0 -22 Z" fill="#0B6F78" />
+      <path transform="translate(332 92) scale(0.5)" d="M0 -22 Q2 -2 22 0 Q2 2 0 22 Q-2 2 -22 0 Q-2 -2 0 -22 Z" fill="#17909A" />
+      <path transform="translate(256 26) scale(0.4)" d="M0 -22 Q2 -2 22 0 Q2 2 0 22 Q-2 2 -22 0 Q-2 -2 0 -22 Z" fill="#17909A" />
+
+      <!-- Network badges: WhatsApp, Instagram, Messenger -->
+      <circle cx="40" cy="214" r="17" fill="#168A4A" stroke="#FFFFFF" stroke-width="3" />
+      <g transform="translate(40 214) scale(0.72) translate(-12 -12)" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 20l1.2-4.1A8.5 8.5 0 1 1 8.2 19L4 20z" />
+        <path d="M9.5 9c0 2.8 2.7 5.5 5.5 5.5l1-1.4-1.8-1-.8.8c-.8-.3-1.7-1.1-2-2l.8-.8-1-1.8z" />
+      </g>
+      <circle cx="66" cy="214" r="17" fill="#C1356F" stroke="#FFFFFF" stroke-width="3" />
+      <g transform="translate(66 214) scale(0.72) translate(-12 -12)" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4.5" y="4.5" width="15" height="15" rx="4.5" />
+        <circle cx="12" cy="12" r="3.3" />
+        <path d="M16.6 7.4h.01" />
+      </g>
+      <circle cx="92" cy="214" r="17" fill="#0A6CF0" stroke="#FFFFFF" stroke-width="3" />
+      <g transform="translate(92 214) scale(0.72) translate(-12 -12)" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9V20l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z" />
+        <path d="m7.5 13.2 3-3.2 2 2 3.5-3" />
+      </g>
+    </svg>
+
+    <!-- Title -->
+    <h1 style="margin: 16px 4px 0; text-align: center; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Create a workspace</h1>
+
+    <!-- Benefits -->
+    <div style="display: flex; flex-direction: column; gap: 22px; margin: 28px 8px 0">
+
+      <div style="display: flex; align-items: center; gap: 16px">
+        <span class="glass" aria-hidden="true" style="display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19c.4-3.2 2.6-5 5.5-5s5.1 1.8 5.5 5" /><path d="M15.6 5.6a3.2 3.2 0 0 1 0 5.8" /><path d="M17.5 14.4c1.7.6 2.7 2.2 3 4.6" /></svg>
+        </span>
+        <p style="flex: 1; min-width: 0; margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Share memories with family or teammates</p>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 16px">
+        <span class="glass" aria-hidden="true" style="display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9V20l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z" /><path d="M12 8.2c.2 1.4 1 2.2 2.4 2.4-1.4.2-2.2 1-2.4 2.4-.2-1.4-1-2.2-2.4-2.4 1.4-.2 2.2-1 2.4-2.4z" /></svg>
+        </span>
+        <p style="flex: 1; min-width: 0; margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Better reply suggestions from what your workspace knows</p>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 16px">
+        <span class="glass" aria-hidden="true" style="display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 22px; color: #0B6F78">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3" /><rect x="9.6" y="11.6" width="4.8" height="4.2" rx="1.1" /><path d="M10.5 11.6v-1a1.5 1.5 0 0 1 3 0v1" /></svg>
+        </span>
+        <p style="flex: 1; min-width: 0; margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">Your messages stay on your phone</p>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Glass close button -->
+  <a href="Main.dc.html" aria-label="Close" class="glass" style="position: absolute; top: 58px; right: 16px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+  </a>
+
+  <!-- iOS 26 scroll-edge effect: soft fade and blur behind the primary action -->
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.7) 50%, #F2F2F7 100%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%); mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%)"></div>
+
+  <!-- Primary action: the prominent tinted Liquid Glass capsule itself -->
+  <a href="NewWorkspace1.dc.html" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.20); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5); color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

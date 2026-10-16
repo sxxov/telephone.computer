@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Message long-press</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button{font-family:inherit;cursor:pointer}
+.glass{background:rgba(255,255,255,0.68);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,0.7);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9)}
+.glass-dark{background:rgba(250,251,252,0.82);-webkit-backdrop-filter:blur(24px) saturate(1.8);backdrop-filter:blur(24px) saturate(1.8);border:1px solid rgba(255,255,255,0.7);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9)}
+.noscroll{scrollbar-width:none}.noscroll::-webkit-scrollbar{display:none}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:-2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Behind: the same conversation, which the overlay below blurs and dims. Wei Jie's message is not here: it is lifted into the focus layer. -->
+  <div aria-hidden="true" style="position:absolute;top:0;left:0;right:0;bottom:0;overflow:hidden">
+    <div style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column-reverse">
+      <div style="flex:none;display:flex;flex-direction:column;gap:8px;padding:136px 16px 96px;box-sizing:border-box">
+
+        <div style="align-self:center;font-size:13px;line-height:18px;font-weight:600;color:rgba(60,60,67,0.60)">Today</div>
+
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <div style="flex:none;width:36px;height:36px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">WJ</div>
+          <div style="max-width:304px;box-sizing:border-box;padding:9px 13px;border-radius:18px 18px 18px 6px;background:#FFFFFF">
+            <div style="font-size:13px;line-height:18px;font-weight:600;color:#24456E">Wei Jie</div>
+            <div style="display:flex;align-items:flex-end;gap:8px">
+              <span style="font-size:17px;line-height:22px">明天几点到？</span>
+              <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(60,60,67,0.60)">8:41</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <div style="flex:none;width:36px;height:36px;border-radius:50%;background:#F6E7DC;color:#7A3E14;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">M</div>
+          <div style="max-width:304px;box-sizing:border-box;padding:9px 13px;border-radius:18px 18px 18px 6px;background:#FFFFFF">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;height:18px"><span style="font-size:13px;line-height:18px;font-weight:600;color:#7A3E14">Mum</span><span aria-hidden="true" style="flex:none;display:flex;align-items:center;color:#0B6F78"><svg width="14" height="14" viewBox="3 3 18 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/></svg></span></div>
+            <div style="display:flex;align-items:flex-end;gap:8px">
+              <span style="font-size:17px;line-height:22px">Lunch at 12, bring the durian</span>
+              <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(60,60,67,0.60)">8:44</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <div style="flex:none;width:36px;height:36px;border-radius:50%;background:#E3F1E6;color:#1F5A2E;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">AG</div>
+          <div style="width:304px;box-sizing:border-box;padding:3px;border-radius:18px 18px 18px 6px;background:#FFFFFF">
+            <div style="padding:4px 10px 5px;font-size:13px;line-height:18px;font-weight:600;color:#1F5A2E">Auntie Grace</div>
+            <div style="position:relative;width:100%;aspect-ratio:4 / 3;border-radius:8px 8px 15px 3px;background:#D9E0E6;display:flex;align-items:center;justify-content:center;color:rgba(60,60,67,0.60)">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>
+              <span style="position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:8px;background:rgba(0,0,0,0.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#FFFFFF;font-size:11px;line-height:13px;font-weight:600">8:46</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+          <div style="max-width:304px;box-sizing:border-box;padding:9px 13px;border-radius:18px 18px 6px 18px;background:#0B6F78;color:#FFFFFF">
+            <div style="display:flex;align-items:flex-end;gap:8px">
+              <span style="font-size:17px;line-height:22px">I'll reach around 11:30</span>
+              <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(255,255,255,0.88)">8:47</span>
+            </div>
+          </div>
+          <div style="max-width:304px;box-sizing:border-box;padding:9px 13px;border-radius:18px 6px 6px 18px;background:#0B6F78;color:#FFFFFF">
+            <div style="display:flex;align-items:flex-end;gap:8px">
+              <span style="font-size:17px;line-height:22px">Ok I'll bring kuih too</span>
+              <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(255,255,255,0.88)">8:55</span>
+            </div>
+          </div>
+          <div style="max-width:304px;box-sizing:border-box;padding:9px 13px;border-radius:18px 6px 18px 18px;background:#0B6F78;color:#FFFFFF">
+            <div style="display:flex;align-items:flex-end;gap:8px">
+              <span style="font-size:17px;line-height:22px">Ah Ma's appointment card</span>
+              <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(255,255,255,0.88)">8:56</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Top controls and composer, as in the conversation (they blur with the rest) -->
+    <div class="glass" style="position:absolute;top:58px;left:16px;width:44px;height:44px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#000000">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+    </div>
+    <div style="position:absolute;top:58px;left:76px;right:76px;display:flex;flex-direction:column;align-items:center;gap:4px">
+      <div style="width:36px;height:36px;border-radius:50%;background:#F6E7DC;color:#7A3E14;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">TF</div>
+      <div class="glass" style="height:28px;box-sizing:border-box;padding:0 12px;border-radius:14px;display:flex;align-items:center;gap:6px;white-space:nowrap">
+        <span style="font-size:15px;line-height:20px;font-weight:600;color:#000000">Tan family</span>
+        <span style="display:flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#168A4A"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5l1.3-4.6A8.5 8.5 0 1 1 8.2 19.3z"/><path d="M9.3 9.2c.4 2.1 2.2 3.9 4.3 4.3l1.1-1.3-1.9-1-.9.7c-.8-.4-1.4-1-1.8-1.8l.7-.9-1-1.9z"/></svg></span>
+        <span style="font-size:13px;line-height:18px;color:rgba(60,60,67,0.60)">6 members</span>
+      </div>
+    </div>
+    <div class="glass" style="position:absolute;top:58px;right:16px;width:44px;height:44px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#000000">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4.5 4.5"/></svg>
+    </div>
+    <div style="position:absolute;left:12px;right:12px;bottom:34px;display:flex;align-items:center;gap:8px">
+      <div class="glass" style="flex:none;width:44px;height:44px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#000000">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </div>
+      <div class="glass" style="flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:22px;display:flex;align-items:center;padding-left:16px;font-size:17px;line-height:22px;color:rgba(60,60,67,0.60)"><span style="flex:1">Message</span><span style="flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#0B6F78"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20L12 12"/><path d="M13 7.6l.9 2.5 2.5.9-2.5.9-.9 2.5-.9-2.5-2.5-.9 2.5-.9z"/><path d="M19 3.3l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/><path d="M19.5 13.8l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/><path d="M6.5 5.1l.4 1 1 .4-1 .4-.4 1-.4-1-1-.4 1-.4z"/></svg></span></div>
+      <div class="glass" style="flex:none;width:44px;height:44px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;color:rgba(60,60,67,0.30)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Blur and dim. This is a real long-press, so the timeline blurs. Tapping anywhere outside the lifted layer goes back to the conversation. -->
+  <a href="Conversation.dc.html" aria-label="Close menu and return to the conversation" style="position:absolute;top:0;left:0;right:0;bottom:0;z-index:1;background:rgba(15,20,25,0.34);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"></a>
+
+  <!-- Focus layer: reactions, the lifted bubble, the action menu and the "Memories" menu section.
+       The layer ignores taps itself, so empty space still reaches the overlay; its controls take taps. -->
+  <div style="position:absolute;top:108px;left:16px;right:16px;z-index:2;display:flex;flex-direction:column;gap:12px;pointer-events:none">
+
+    <!-- Reactions: 6 common ones, drawn as glyphs -->
+    <div class="glass" role="group" aria-label="Reactions" style="pointer-events:auto;align-self:flex-start;margin-left:44px;height:52px;box-sizing:border-box;padding:0 5px;border-radius:26px;display:flex;align-items:center">
+      <a href="Conversation.dc.html" aria-label="Love" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>
+      </a>
+      <a href="Conversation.dc.html" aria-label="Thumbs up" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="10.5" width="4" height="9" rx="1.2"/><path d="M7.5 10.5l3.3-6.3a1.4 1.4 0 0 1 2.6.9L12.7 9.5h5a2 2 0 0 1 2 2.3l-1 6a2.5 2.5 0 0 1-2.5 2.1H7.5"/></svg>
+      </a>
+      <a href="Conversation.dc.html" aria-label="Laugh" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.8v.01M15 9.8v.01"/><path d="M8.2 13.4h7.6a3.8 3.8 0 0 1-7.6 0z"/></svg>
+      </a>
+      <a href="Conversation.dc.html" aria-label="Surprised" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.8v.01M15 9.8v.01"/><circle cx="12" cy="15.4" r="1.8"/></svg>
+      </a>
+      <a href="Conversation.dc.html" aria-label="Sad" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.8v.01M15 9.8v.01"/><path d="M8.8 16.2c.9-1.3 2-1.9 3.2-1.9s2.3.6 3.2 1.9"/></svg>
+      </a>
+      <a href="Conversation.dc.html" aria-label="Emphasise" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#000000">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5v9M8.5 18.4v.1M15.5 5v9M15.5 18.4v.1"/></svg>
+      </a>
+    </div>
+
+    <!-- The pressed bubble: Wei Jie's message, lifted and slightly enlarged. Its 2 memories show as overlapping sparkles inside the bubble, top-right, on the name line. -->
+    <div style="display:flex;align-items:flex-end;gap:8px;transform:scale(1.04);transform-origin:0 100%">
+      <div style="flex:none;width:36px;height:36px;border-radius:50%;background:#E4ECF7;color:#24456E;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:18px;font-weight:600">WJ</div>
+      <div style="max-width:296px;box-sizing:border-box;padding:9px 13px;border-radius:18px 18px 18px 6px;background:#FFFFFF">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;height:18px"><span style="font-size:13px;line-height:18px;font-weight:600;color:#24456E">Wei Jie</span><a href="Sources.dc.html" aria-label="2 memories drawn from this message. Show sources" style="pointer-events:auto;flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-13px -12px -13px 0;color:#0B6F78"><svg width="20" height="14" viewBox="3 3 26 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/><path transform="translate(8 0)" fill="#FFFFFF" d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/></svg></a></div>
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <span style="font-size:17px;line-height:22px">Can someone pick up Ah Ma from the clinic at 11?</span>
+          <span style="flex:none;padding-bottom:3px;font-size:11px;line-height:13px;color:rgba(60,60,67,0.60)">9:12</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action menu: glass, one row per action, glyph at the trailing side -->
+    <div role="menu" aria-label="Message actions" class="glass-dark" style="pointer-events:auto;margin-left:44px;box-sizing:border-box;border-radius:22px;overflow:hidden;padding:4px 0">
+
+      <a href="Suggestions.dc.html" role="menuitem" style="display:flex;align-items:center;gap:12px;height:44px;box-sizing:border-box;padding:0 16px;font-size:17px;line-height:22px;color:#000000">
+        <span style="flex:1">Reply</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 7L4.5 12l5 5"/><path d="M4.5 12H14a6 6 0 0 1 6 6v1"/></svg>
+      </a>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+
+      <button type="button" role="menuitem" style="display:flex;align-items:center;gap:12px;width:100%;height:44px;box-sizing:border-box;padding:0 16px;border:0;background:transparent;font-size:17px;line-height:22px;color:#000000;text-align:left">
+        <span style="flex:1">Forward</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 7l5 5-5 5"/><path d="M19.5 12H10a6 6 0 0 0-6 6v1"/></svg>
+      </button>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+
+      <button type="button" role="menuitem" style="display:flex;align-items:center;gap:12px;width:100%;height:44px;box-sizing:border-box;padding:0 16px;border:0;background:transparent;font-size:17px;line-height:22px;color:#000000;text-align:left">
+        <span style="flex:1">Copy</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg>
+      </button>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+
+      <button type="button" role="menuitem" style="display:flex;align-items:center;gap:12px;width:100%;height:44px;box-sizing:border-box;padding:0 16px;border:0;background:transparent;font-size:17px;line-height:22px;color:#000000;text-align:left">
+        <span style="flex:1">Message info</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/></svg>
+      </button>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+
+      <!-- Remember this: asks the app to make a memory from this message. The row turns into its own confirmation, through state. -->
+      <sc-if value="{{ notSaved }}" hint-placeholder-val="{{ true }}">
+        <button type="button" role="menuitem" onClick="{{ remember }}" style="display:flex;align-items:center;gap:12px;width:100%;height:44px;box-sizing:border-box;padding:0 16px;border:0;background:transparent;font-size:17px;line-height:22px;font-weight:600;color:#0B6F78;text-align:left">
+          <span style="flex:1">Remember this</span>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M19 16v3.5M17.2 17.8h3.6"/></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ saved }}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="display:flex;align-items:center;gap:6px;height:44px;box-sizing:border-box;padding:0 4px 0 16px;font-size:15px;line-height:20px;color:#000000">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Saved to Family memories</span>
+          <span aria-hidden="true" style="flex:none;color:rgba(60,60,67,0.60)">·</span>
+          <button type="button" onClick="{{ undo }}" style="flex:none;height:44px;padding:0 12px;border:0;background:transparent;font-size:15px;line-height:20px;font-weight:600;color:#0B6F78">Undo</button>
+        </div>
+      </sc-if>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+
+      <button type="button" role="menuitem" style="display:flex;align-items:center;gap:12px;width:100%;height:44px;box-sizing:border-box;padding:0 16px;border:0;background:transparent;font-size:17px;line-height:22px;color:#FF3B30;text-align:left">
+        <span style="flex:1">Delete for me</span>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"/><path d="M9.5 7V5.2a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7"/><path d="M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+      </button>
+
+    </div>
+
+    <!-- Memories: an iOS menu section. A separate glass group, 8px under the action menu (the layer's 12px gap minus 4px),
+         with a small 13px secondary title. Each row is one line with an owner chip and a chevron, and opens Sources. -->
+    <section aria-label="Memories" class="glass-dark" style="pointer-events:auto;margin-left:44px;margin-top:-4px;box-sizing:border-box;border-radius:22px;overflow:hidden;padding:4px 0">
+      <h2 style="margin:0;padding:6px 16px 2px;font-size:13px;line-height:18px;font-weight:400;color:rgba(60,60,67,0.60)">Memories</h2>
+
+      <a href="Sources.dc.html" aria-label="Memory: Ah Ma's clinic check-up is every second Saturday at Klinik Desa Damansara. Yours. Show sources" style="display:flex;align-items:center;gap:8px;min-height:48px;box-sizing:border-box;padding:0 12px 0 16px;color:#000000">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px">Ah Ma's clinic check-up is every second Saturday at Klinik Desa Damansara</span>
+        <span style="flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:rgba(11,111,120,0.12);color:#0B6F78;font-size:13px;line-height:18px;font-weight:600">Yours</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.60)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+      </a>
+      <div aria-hidden="true" style="height:1px;margin:0 16px;background:rgba(60,60,67,0.18)"></div>
+      <a href="Sources.dc.html" aria-label="Memory: Daniel lives near Klinik Desa Damansara. Shared by Mei. Show sources" style="display:flex;align-items:center;gap:8px;min-height:48px;box-sizing:border-box;padding:0 12px 0 16px;color:#000000">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;line-height:20px">Daniel lives near Klinik Desa Damansara</span>
+        <span style="flex:none;display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;background:rgba(120,120,128,0.12);color:#000000;font-size:13px;line-height:18px;font-weight:600">Shared by Mei</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(60,60,67,0.60)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+      </a>
+    </section>
+
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844},"saved":{"editor":"boolean","default":false}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const p = this.props || {};
+    // The tweak sets the starting state. Tapping Remember this or Undo overrides it until the tweak is flipped again.
+    const base = !!p.saved;
+    const saved = s.ovFor === base && typeof s.ov === "boolean" ? s.ov : base;
+    const set = (value) => this.setState({ ov: value, ovFor: base });
+    return {
+      saved: saved,
+      notSaved: !saved,
+      // Remember this asks the app to make a memory from this message. A real build would queue the extraction here.
+      remember: () => set(true),
+      undo: () => set(false)
+    };
+  }
+}
+</script>
+</body>
+</html>

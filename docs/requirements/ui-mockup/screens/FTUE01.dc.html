@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First run — Welcome</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+@keyframes ftueFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes ftueRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.float { animation: ftueFloat 6s ease-in-out infinite; }
+.rise { animation: ftueRise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .float, .rise { animation: none; } }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(300px 300px at 100% 24%, rgba(11,111,120,0.18), rgba(11,111,120,0) 70%), radial-gradient(280px 280px at 0% 36%, rgba(22,138,74,0.09), rgba(22,138,74,0) 70%), radial-gradient(300px 300px at 100% 50%, rgba(193,53,111,0.08), rgba(193,53,111,0) 70%), radial-gradient(300px 300px at 0% 56%, rgba(10,108,240,0.09), rgba(10,108,240,0) 70%)"></div>
+
+  <!-- Top bar (44px at y=54): the app name sits here, there is nothing to go back to -->
+  <div style="position: absolute; top: 54px; left: 20px; right: 20px; height: 44px; display: flex; align-items: center; gap: 10px">
+    <span aria-hidden="true" style="display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(145deg, #0B6F78, #17909A); color: #FFFFFF">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-6l-4.5 3.5V17H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 5z" /><path d="M12 7.8l.9 2.6 2.6.9-2.6.9L12 14.8l-.9-2.6-2.6-.9 2.6-.9z" /></svg>
+    </span>
+    <span style="font-size: 17px; line-height: 22px; font-weight: 600; color: #000000">telephone.computer</span>
+  </div>
+
+  <!-- Content column: title at y=120, subtitle 12px below, 280px illustration 32px below that -->
+  <div class="rise" style="position: absolute; top: 120px; left: 20px; right: 20px">
+    <h1 style="margin: 0; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">All your chats</h1>
+    <p style="margin: 12px 0 0; min-height: 44px; font-size: 17px; line-height: 22px; color: rgba(60,60,67,0.72)">Together in one place, with a memory that helps you reply.</p>
+
+    <!-- Illustration box: overlapping chat bubbles from the three apps, plus a sparkle (decorative) -->
+    <div aria-hidden="true" style="position: relative; width: 350px; height: 280px; margin: 32px auto 0">
+
+      <!-- WhatsApp message -->
+      <div class="float" style="position: absolute; left: 0; top: 0; width: 230px; height: 70px; animation-delay: -1s">
+        <div class="glass" style="position: absolute; left: 24px; top: 10px; width: 188px; height: 56px; padding: 17px 16px; border-radius: 18px 18px 18px 6px; font-size: 17px; line-height: 22px; white-space: nowrap; color: #000000">Jom makan tonight?</div>
+        <span style="position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 3px solid #F2F2F7; border-radius: 50%; background: #168A4A"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.3-4.2A8.5 8.5 0 1 1 8.3 18.8L4 20z" /><path d="M9.4 8.9c.1 2.6 2.1 4.6 4.7 4.7l.9-1.1-1.6-.8-.6.6a3.4 3.4 0 0 1-1.6-1.6l.6-.6-.8-1.6-1.6.4z" /></svg></span>
+      </div>
+
+      <!-- Instagram message -->
+      <div class="float" style="position: absolute; left: 112px; top: 60px; width: 238px; height: 74px; animation-delay: -3s">
+        <div class="glass" style="position: absolute; left: 0; top: 18px; width: 224px; height: 56px; padding: 17px 16px; border-radius: 18px 18px 18px 6px; font-size: 17px; line-height: 22px; white-space: nowrap; color: #000000">That café was so good!</div>
+        <span style="position: absolute; left: 194px; top: 0; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 3px solid #F2F2F7; border-radius: 50%; background: #C1356F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.9" cy="7.1" r="0.5" /></svg></span>
+      </div>
+
+      <!-- Messenger message -->
+      <div class="float" style="position: absolute; left: 0; top: 124px; width: 230px; height: 90px; animation-delay: -5s">
+        <div class="glass" style="position: absolute; left: 32px; top: 22px; width: 184px; height: 56px; padding: 17px 16px; border-radius: 18px 18px 18px 6px; font-size: 17px; line-height: 22px; white-space: nowrap; color: #000000">Charger tomorrow?</div>
+        <span style="position: absolute; left: 8px; top: 46px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 3px solid #F2F2F7; border-radius: 50%; background: #0A6CF0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 2.4 1.2 4.5 3.1 5.9v3.4l2.9-1.6c.8.2 1.6.3 2.5.3 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5z" /><path d="M7.3 13.4l3.1-3.3 2.3 2 3.8-3.2" /></svg></span>
+      </div>
+
+      <!-- Your reply, with the memory sparkle -->
+      <div class="float" style="position: absolute; left: 96px; top: 196px; width: 254px; height: 84px; animation-delay: -2s">
+        <div style="position: absolute; left: 0; top: 20px; width: 240px; height: 56px; padding: 17px 16px; border-radius: 18px 18px 6px 18px; background: #0B6F78; font-size: 17px; line-height: 22px; white-space: nowrap; color: #FFFFFF">Okay lah, see you at 8</div>
+        <span style="position: absolute; left: 206px; top: 0; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: 3px solid #F2F2F7; border-radius: 50%; background: linear-gradient(145deg, #0B6F78, #17909A); color: #FFFFFF"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 6.4L20.5 12l-6.4 2.6L12 21l-2.1-6.4L3.5 12l6.4-2.6z" /></svg></span>
+      </div>
+
+      <!-- Small sparkles -->
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 252px; top: 14px; opacity: 0.45"><path d="M12 3l2.1 6.4L20.5 12l-6.4 2.6L12 21l-2.1-6.4L3.5 12l6.4-2.6z" /></svg>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 48px; top: 244px; opacity: 0.4"><path d="M12 3l2.1 6.4L20.5 12l-6.4 2.6L12 21l-2.1-6.4L3.5 12l6.4-2.6z" /></svg>
+    </div>
+  </div>
+
+  <!-- Terms note, 12px above the sign-in buttons -->
+  <p style="position: absolute; left: 20px; right: 20px; bottom: 166px; margin: 0; text-align: center; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.72)">By continuing you agree to the <span style="color: #0B6F78">Terms of Service</span> and <span style="color: #0B6F78">Privacy Policy</span>.</p>
+
+  <!-- Sign in: Apple and Google only. Both cover new and returning people. -->
+  <a href="FTUE02.dc.html" style="position: absolute; left: 16px; right: 16px; bottom: 102px; display: flex; align-items: center; justify-content: center; gap: 10px; height: 52px; border-radius: 26px; background: #000000; color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">
+    <span aria-hidden="true" style="display: block; width: 18px; height: 18px; border-radius: 5px; background: rgba(255,255,255,0.92)"></span>
+    <span>Continue with Apple</span>
+  </a>
+  <a href="FTUE02.dc.html" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; gap: 10px; height: 52px; border: 1px solid rgba(60,60,67,0.18); border-radius: 26px; background: #FFFFFF; color: #000000; font-size: 17px; line-height: 22px; font-weight: 600">
+    <span aria-hidden="true" style="display: block; width: 18px; height: 18px; border-radius: 5px; background: rgba(120,120,128,0.36)"></span>
+    <span>Continue with Google</span>
+  </a>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

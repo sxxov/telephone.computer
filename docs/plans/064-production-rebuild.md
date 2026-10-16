@@ -111,6 +111,19 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | done | 421997a |
 | M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | done | 342db6b |
 | P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | done | 60caa52 |
+| P3-17 | Memory actions for the final UI | P3-16 | orch | todo | |
+| P3-18 | Remember this | P3-17 | orch, user | todo | |
+| M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | todo | |
+| UI-01 | Final UI foundation | P3-16 | orch | todo | |
+| UI-02 | Chats and the workspace carousel | UI-01 | orch | todo | |
+| UI-03 | Conversation | UI-01, P3-17 | orch | todo | |
+| UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
+| UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | todo | |
+| UI-06 | Chat settings | UI-03 | orch | todo | |
+| UI-07 | New workspace flow and plans | UI-02 | orch | todo | |
+| UI-08 | First run | UI-01, M11 | orch | todo | |
+| UI-09 | Settings | UI-01 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2057,6 +2070,226 @@ Acceptance: `bun run ci` is green and the three scenarios pass.
 Commit: `Remove the v1 backend`
 
 ---
+
+## Final UI track (C127)
+
+Added by the orchestrator, 2026-10-17, after the owner approved mock-up v5. **Read [ui.md](../requirements/ui.md) and the screen files in `docs/requirements/ui-mockup/screens/` before any UI card.** The screens are the layout source of truth; ui.md holds the rules.
+
+Rules for every UI card:
+- Build from the UI-01 primitives only, with no one-off styling. iOS uses native Liquid Glass (`expo-glass-effect`) and native controls where `@expo/ui` has them. Android uses Material 3 / Material You (`@expo/ui` Jetpack Compose components, or views drawn from the UI-01 M3 tokens).
+- Behaviour comes from the existing feature hooks and APIs. Do not change server behaviour in a UI card; a missing capability belongs to its server card.
+- Tests: unit tests through components and hooks. No emulator, simulator or Maestro until UI-10 (C124).
+- Every screen meets ui.md's accessibility rules: labels, 44pt targets, large text and reduced transparency.
+
+### P3-17 Memory actions for the final UI
+
+Files: `packages/server/api/src/**`, `packages/server/common/{control-db,tenant-db,memory}/**`, `packages/common/contracts/http/**`, `packages/client/messenger/src/features/memories/**` (API hooks only).
+
+Steps:
+1. **Memories for messages:** `POST /v2/memories/by-sources` takes up to `limits.ts` source message refs. It returns, per ref, the count and ids of the valid memories citing it, under the same authorization as memory reads: the owner's memories, plus memories shared through a workspace the caller belongs to.
+2. **Delete one memory:** the owner only. It invalidates the memory with reason `user_deleted` and invalidates the caches that depend on it, through the existing invalidation machinery (M-invariants: immutable memories, invalidation, no hard delete of history).
+3. **Clear a chat's memories:** the owner only. It invalidates every valid memory citing that chat, as a content-free control job in bounded batches.
+4. TanStack hooks for all three in `features/memories`.
+
+Acceptance: db and e2e tests for authorization (owner, workspace member, outsider), invalidation propagation to dependent caches, and 2,000 memories cleared in bounded batches; the step 7 gate.
+
+Commit: `Add memory actions for the final UI`
+
+### P3-18 Remember this
+
+Files: `packages/server/{api,ingest-worker}/**`, `packages/server/common/{jobs,memory,llm}/**`, `CR/go/sync/**`, `packages/common/contracts/**`, `evals/**`.
+
+Steps:
+1. `POST /v2/memories/remember { chatRef, messageRef }` records a request. The device's sync service uploads that message's window with priority, and a remember hint asks the extractor to produce a memory citing that message (C22: content reaches the server only inside the worker job).
+2. A finished request reports the new memory id; the app shows it under the message.
+3. **Eval:** add cases for the remember hint and pass `bun run eval` thresholds (AP-18). The paid eval run needs the owner's approval in chat (C92); record it in usage.md.
+
+Acceptance: an e2e from the request to a memory citing the message, with a fake model; the eval thresholds; the step 7 gate.
+
+Commit: `Remember a message on request`
+
+### M11 Pairing code in a Live Activity and an Android PiP window
+
+Files: `packages/client/messenger/ios/**` (via config plugin), `packages/client/messenger/modules/connector-runtime/android/**`, `packages/client/messenger/app.config.ts`, `packages/common/contracts/native/**`.
+
+Steps:
+1. **iOS:** an ActivityKit Live Activity, a widget extension added by a config plugin and started in the foreground when the code is issued. It shows the code and one step line in the Dynamic Island (compact, minimal and expanded) and on the Lock Screen, and ends on linked, expiry or cancel. No PiP (research 2026-10-16T23-22-19).
+2. **Android:** a text-only pairing activity with `supportsPictureInPicture`, auto-entering PiP when the user leaves for WhatsApp (API 31+), with an aspect ratio within 1:2.39–2.39:1. No buttons inside, since PiP takes no touch input. A notification is the fallback.
+3. Generated platform calls start and end both. Never log the code or put it in a URL.
+
+Acceptance: unit tests for the platform-call contract and the state machine (issued → linked, expired, cancelled); the config plugin output; device runs at UI-10.
+
+Commit: `Show the pairing code while the user is in WhatsApp`
+
+### UI-01 Final UI foundation
+
+Files: `packages/client/messenger/src/ui/**` (new), `packages/client/messenger/app/_layout.tsx`, `packages/client/messenger/package.json`.
+
+Steps:
+1. **Tokens from ui.md:** the iOS system colours with the teal tint and the Android M3 tonal palette; the type scale (34/28/22/17/15/13/11); spacing; concentric radius helpers; no shadows. Expose them through one `useTheme()` that picks the platform.
+2. **Primitives:** `GlassSurface` (expo-glass-effect on iOS 26, with Reduce Transparency honoured; a tonal surface on Android), `PrimaryButton` (the prominent glass capsule on iOS, the M3 filled button on Android), `GlassIconButton`, `SecondaryButton`, `ListGroup`/`ListRow` (inset grouped, no borders), `SectionHeader` (sentence case), `BottomSheet` (max-height, inner scroll), `ScrollEdge` (the bottom fade), `TabCarousel` (iOS 28pt text tabs with corner badges; M3 scrollable tabs on Android), `Badge`, `Avatar`, `NetworkBadge`, `Sparkle`, and `Icon` (expo-symbols on iOS, Material Symbols on Android).
+3. **Navigation shell:** expo-router stack without tabs. Floating top controls, glass on iOS and an M3 top app bar on Android.
+4. Add exact versions of `@expo/ui` and `expo-symbols` (the Expo 57 bundled versions).
+
+Acceptance: unit tests for theme selection, radius maths, the reduced-transparency fallback and each primitive's accessibility props; the step 7 gate.
+
+Commit: `Add the final UI foundation`
+
+### UI-02 Chats and the workspace carousel
+
+Files: `packages/client/messenger/app/{index,chats/index}.tsx`, `src/features/{chats,groups}/**`.
+
+Steps:
+1. The Chats screen from `Main.dc.html` / `AndroidChats.dc.html`:
+   - avatar → Settings; Compose;
+   - the tab carousel All plus workspaces, with unread badges and a final "+" → new workspace;
+   - the search capsule → Search;
+   - a full-bleed list with network badges.
+2. Remove the free local groups (C125): local filters, their DB tables (migration) and screens. All Chats stays.
+3. "Workspace" in all UI copy.
+
+Acceptance: unit tests for the carousel switching, the unread badge counts and the removal migration; the step 7 gate.
+
+Commit: `Rebuild the chats screen with the workspace carousel`
+
+### UI-03 Conversation
+
+Files: `app/chats/[chatKey].tsx`, `src/features/{conversation,composer,media}/**`.
+
+Steps:
+1. The header from `Conversation.dc.html`: the avatar above a title capsule → chat settings; search → chat search.
+2. Bubbles:
+   - stacked bubbles with concentric corners;
+   - full-width media with the time pill;
+   - sender names;
+   - the memory sparkle inside the bubble, top-right on the name line (P3-17 by-sources, fetched for visible rows only).
+3. The inline suggestion card, aligned with the incoming side: the first suggestion beams into the composer, and the faded second one opens the reply sheet.
+4. The composer: attach (photo, file, location from M8), field, wand, send. No mic. The U05 send states.
+
+Acceptance: unit tests for corner selection, sparkle counts, the beam to the composer and the send-state rendering; the step 7 gate.
+
+Commit: `Rebuild the conversation screen`
+
+### UI-04 Reply sheet and long-press menu
+
+Files: `src/features/{suggestions,conversation}/**`.
+
+Steps:
+1. The reply sheet from `Suggestions.dc.html`:
+   - the lifted message above it;
+   - max 55% height;
+   - "already replied" first;
+   - suggestions with memory-source chips;
+   - the refine wand;
+   - no blur.
+2. The collapsed strip from `SuggestionsCollapsed.dc.html`: 2 lines, sparkle plus count.
+3. The long-press menu from `LongPress.dc.html`: reactions, Reply, Forward, Copy, Message info, Remember this (P3-18), Delete for me, and a "Memories" section.
+
+Acceptance: unit tests for sheet state transitions, collapse on scroll, composer filling (never auto-send) and the Remember this request state; the step 7 gate.
+
+Commit: `Rebuild the reply sheet and long-press menu`
+
+### UI-05 Search, chat search and memory sources
+
+Files: `app/search/**`, `src/features/{search,memories}/**`.
+
+Steps:
+1. The search sheet from `Search.dc.html`: scope tabs, the sort menu, "View all" rows, recent searches, and memory results with owner and source chips.
+2. Chat search (`ChatSearch.dc.html`) with the chat scope token.
+3. Sources (`Sources.dc.html`), with delete for the user's own memory (P3-17).
+
+Acceptance: unit tests for scope and sort, View all switching, chat scoping and delete confirmation; the step 7 gate.
+
+Commit: `Rebuild search and memory sources`
+
+### UI-06 Chat settings
+
+Files: `app/chats/[chatKey]/settings.tsx` (new), `src/features/chat-settings/**` (new).
+
+Steps:
+1. `ChatSettings.dc.html`:
+   - the header with Open in app (open the source app; open the chat directly where the network has a documented link);
+   - media, links and docs from the local read model;
+   - the memories count and Clear all memories (P3-17);
+   - workspace and Remove from workspace (existing assignment API);
+   - notifications and mute;
+   - members.
+2. Show only the source features the connector reports as supported; hide the rest.
+
+Acceptance: unit tests for capability-gated rows and the confirmations; the step 7 gate.
+
+Commit: `Add chat settings`
+
+### UI-07 New workspace flow and plans
+
+Files: `app/groups/new/**` (new routes), `src/features/groups/**`.
+
+Steps:
+1. Steps 0–4 from `NewWorkspace0–4.dc.html`:
+   - the welcome;
+   - choose chats with the A–Z index and Select all;
+   - details with name and icon;
+   - invite, with Skip in the top bar;
+   - subscription.
+2. All plans (`Plans.dc.html`), with placeholders. Billing is deferred (C62); Subscribe runs the existing pilot-grant creation.
+
+Acceptance: unit tests for step navigation, selection with Select all, and creation through the existing operation; the step 7 gate.
+
+Commit: `Rebuild the new workspace flow`
+
+### UI-08 First run
+
+Files: `app/(auth)/**`, `app/onboarding/**` (new), `src/features/{auth,connections,sync}/**`.
+
+Steps:
+1. FTUE01–11 and 05b–e from the screens:
+   - Apple and Google sign-in (P3-16);
+   - how it works;
+   - about you;
+   - link your chat apps ("+ Link");
+   - WhatsApp linking in stages, with the M11 Live Activity / PiP;
+   - Instagram and Messenger linking;
+   - importing history (M10 coverage);
+   - notification permission;
+   - first workspace;
+   - done.
+2. The strict FTUE grid and type scale.
+
+Acceptance: unit tests for the flow state machine, the WhatsApp stages (number → code → waiting → linked, expiry, new code) and the permission step; the step 7 gate.
+
+Commit: `Rebuild the first run`
+
+### UI-09 Settings
+
+Files: `app/settings/**`, `src/features/{account,connections,push}/**` (screens only).
+
+Steps:
+1. `Settings.dc.html`:
+   - the profile ("Signed in with Apple/Google");
+   - linked apps with unlink (M10);
+   - devices with revoke;
+   - the notification preview switch (per device, C123);
+   - workspaces;
+   - cached media with Clear (M10);
+   - Delete account confirmed with the provider (P3-16).
+
+Acceptance: unit tests for each row's action and its confirmation; the step 7 gate.
+
+Commit: `Rebuild settings`
+
+### UI-10 Final UI flows and milestone device run
+
+Steps:
+1. Rewrite the Maestro flows once against the final UI: sign-in via the fake provider in the e2e stack, linking with the fake source, chats, conversation, reply, search, workspace creation and settings.
+2. The milestone run, on the Android emulator and the iOS Simulator (or the devices the owner provides):
+   - the flows;
+   - M4b/M4d/M9 notification timings;
+   - M11 on device;
+   - the owner's real-WhatsApp tunnel run (C121) and the Meta account checks.
+
+Acceptance: the flows pass on both platforms 3 times in a row, with the output in the ledger; the owner steps recorded.
+
+Commit: `Rewrite the mobile flows for the final UI`
 
 ## Mobile track
 

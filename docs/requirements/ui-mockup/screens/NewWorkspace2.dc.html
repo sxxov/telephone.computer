@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New workspace — Workspace details</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+a{color:#0B6F78;text-decoration:none}a:hover{color:#08555c}
+button,input{font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+input::placeholder{color:rgba(60,60,67,0.60);opacity:1}
+a:focus-visible,button:focus-visible{outline:2px solid #0B6F78;outline-offset:2px}
+.field:focus-within{outline:3px solid rgba(11,111,120,0.28);outline-offset:0}
+.noscroll{scrollbar-width:none}
+.noscroll::-webkit-scrollbar{display:none}
+.glass { background: rgba(255,255,255,0.68); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+.glass-dark { background: rgba(250,251,252,0.82); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.7); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F2F2F7; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; color: #000000">
+
+  <!-- Ambient tint behind the glass (decorative) -->
+  <div aria-hidden="true" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(260px 260px at 100% 10%, rgba(11,111,120,0.14), rgba(11,111,120,0) 70%), radial-gradient(300px 300px at 0% 74%, rgba(10,108,240,0.07), rgba(10,108,240,0) 70%)"></div>
+
+  <!-- Scrolling content -->
+  <div class="noscroll" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 110px 0 130px">
+
+    <!-- Step title: plain large text -->
+    <h1 style="margin: 0 20px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: 0.2px; color: #000000">Workspace Details</h1>
+
+    <!-- Progress -->
+    <div style="display: flex; align-items: center; gap: 12px; margin: 8px 20px 0">
+      <div aria-hidden="true" style="flex: 1; display: flex; gap: 6px">
+        <span style="flex: 1; height: 4px; border-radius: 2px; background: #0B6F78"></span>
+        <span style="flex: 1; height: 4px; border-radius: 2px; background: #0B6F78"></span>
+        <span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(120,120,128,0.20)"></span>
+        <span style="flex: 1; height: 4px; border-radius: 2px; background: rgba(120,120,128,0.20)"></span>
+      </div>
+      <p style="flex: none; margin: 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Step 2 of 4</p>
+    </div>
+
+    <!-- Icon picker -->
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 28px">
+      <sc-if value="{{ iconOff }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ toggleIcon }}" aria-label="Choose workspace icon" class="glass" style="display: flex; align-items: center; justify-content: center; width: 112px; height: 112px; padding: 0; border-radius: 56px; color: #0B6F78">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9a2.5 2.5 0 0 1 2.5-2.5h1.2c.6 0 1.1-.3 1.4-.8l.6-1c.3-.5.8-.8 1.4-.8h1.8c.6 0 1.1.3 1.4.8l.6 1c.3.5.8.8 1.4.8h1.2A2.5 2.5 0 0 1 20 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5V9z"></path><circle cx="12" cy="13" r="3.6"></circle></svg>
+        </button>
+      </sc-if>
+      <sc-if value="{{ iconOn }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ toggleIcon }}" aria-label="Workspace icon chosen. Tap to remove" style="position: relative; display: flex; align-items: center; justify-content: center; width: 112px; height: 112px; padding: 0; border: 0; border-radius: 56px; background: linear-gradient(145deg, #0B6F78, #17909A); color: #FFFFFF; font-size: 48px; line-height: 56px; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255,255,255,0.35)">
+          <span>{{ initial }}</span>
+          <span class="glass" style="position: absolute; right: -2px; bottom: -2px; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 18px; color: #000000"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9a2.5 2.5 0 0 1 2.5-2.5h1.2c.6 0 1.1-.3 1.4-.8l.6-1c.3-.5.8-.8 1.4-.8h1.8c.6 0 1.1.3 1.4.8l.6 1c.3.5.8.8 1.4.8h1.2A2.5 2.5 0 0 1 20 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5V9z"></path><circle cx="12" cy="13" r="3.6"></circle></svg></span>
+        </button>
+      </sc-if>
+      <sc-if value="{{ iconOff }}" hint-placeholder-val="{{ true }}">
+        <button onClick="{{ toggleIcon }}" style="min-height: 44px; padding: 0 16px; border: 0; background: transparent; font-size: 17px; line-height: 22px; color: #0B6F78">Add icon</button>
+      </sc-if>
+      <sc-if value="{{ iconOn }}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{ toggleIcon }}" style="min-height: 44px; padding: 0 16px; border: 0; background: transparent; font-size: 17px; line-height: 22px; color: #0B6F78">Remove icon</button>
+      </sc-if>
+    </div>
+
+    <!-- Workspace name -->
+    <div style="margin: 16px 16px 0">
+      <label for="workspace-name" style="display: block; padding: 0 4px 8px; font-size: 15px; line-height: 20px; font-weight: 600; color: #000000">Workspace name</label>
+      <div class="field" style="display: flex; align-items: center; height: 52px; padding: 0 16px; border-radius: 18px; background: #FFFFFF">
+        <input id="workspace-name" type="text" value="Family" placeholder="e.g. Family" autocomplete="off" onInput="{{ onName }}" style="flex: 1; min-width: 0; height: 52px; padding: 0; border: 0; outline: none; background: transparent; font-size: 17px; line-height: 22px; color: #000000">
+      </div>
+      <p style="margin: 8px 4px 0; font-size: 13px; line-height: 18px; color: rgba(60,60,67,0.60)">Members see this name. You can change it any time.</p>
+    </div>
+
+    <!-- What is shared -->
+    <div class="glass" style="display: flex; align-items: flex-start; gap: 12px; margin: 24px 16px 0; padding: 16px; border-radius: 18px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B6F78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5"></path><path d="M12 7.6v.01"></path></svg>
+      <p style="margin: 0; font-size: 15px; line-height: 20px; color: #000000">Memories from the chats you add are shared with the members you invite. Raw messages never leave your phone.</p>
+    </div>
+
+  </div>
+
+  <!-- Glass back button: returns to step 1 -->
+  <a href="NewWorkspace1.dc.html" aria-label="Back" class="glass" style="position: absolute; top: 58px; left: 16px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; color: #000000">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+  </a>
+
+  <!-- iOS 26 scroll-edge effect: soft fade and blur behind the primary action -->
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 90px; pointer-events: none; background: linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.7) 50%, #F2F2F7 100%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%); mask-image: linear-gradient(to bottom, transparent 0%, #000000 60%)"></div>
+
+  <!-- Primary action: the prominent tinted Liquid Glass capsule itself -->
+  <sc-if value="{{ canGo }}" hint-placeholder-val="{{ true }}">
+    <a href="NewWorkspace3.dc.html" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 26px; background: rgba(11,111,120,0.88); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.20); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5); color: #FFFFFF; font-size: 17px; line-height: 22px; font-weight: 600">Continue</a>
+  </sc-if>
+  <sc-if value="{{ cannotGo }}" hint-placeholder-val="{{ false }}">
+    <button disabled="" aria-disabled="true" style="position: absolute; left: 16px; right: 16px; bottom: 42px; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0; border-radius: 26px; background: rgba(120,120,128,0.16); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); border: 1px solid rgba(255,255,255,0.40); box-shadow: inset 0 1px 0 rgba(255,255,255,0.6); color: rgba(60,60,67,0.60); font-size: 17px; line-height: 22px; font-weight: 600; cursor: default">Continue</button>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const name = typeof s.name === 'string' ? s.name : 'Family';
+    const iconOn = !!s.icon;
+    const hasName = name.trim().length > 0;
+    return {
+      canGo: hasName,
+      cannotGo: !hasName,
+      iconOn: iconOn,
+      iconOff: !iconOn,
+      initial: (name.trim().charAt(0) || 'W').toUpperCase(),
+      onName: (e) => this.setState({ name: e.target.value }),
+      toggleIcon: () => this.setState({ icon: !(this.state && this.state.icon) })
+    };
+  }
+}
+</script>
+</body>
+</html>
