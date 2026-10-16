@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M9 done (code; real-account proof deferred, C124) — 2026-10-16
+
+- **Change:** `421997a`. mautrix-meta v0.2609.0 offers web push to a companion: Instagram registers `web_vapid` (`instameow/misc.go`), and Messenger uses the messenger-lite flow (`messagix/facebook.go`); both use `aesgcm`, which the relay already forwards. The runtime registers the relay endpoint when a Meta account reaches CONNECTED, because the clients are created lazily. A Meta push pass waits for CONNECTED plus a 3 s quiet window (`metaQuiet`) through a new `ObserveBridgeStatus` hook, and a logged-out or failed account does not hold it. The relay, Kotlin and TS paths were already network-agnostic.
+- **Evidence:** Go tests with a stand-in Meta client and mautrix-meta's own login types and bridge-state sends; a mutation check fails without the connection wait. A relay e2e covers Meta-shaped aesgcm+VAPID pushes. Gate (C116): Go `mobile` 142, `localmatrix` 130, `notify`, `readmodel`, `sync` and the fakeconnector tests pass; 17 TS files, 73 pass; static checks pass.
+- **Deferred (C124):** whether Instagram and Facebook accept the relay URL, real pushes and timing, tuning `metaQuiet`, and whether encrypted Messenger chats push at all.
+
 ## M8 done — 2026-10-16
 
 - **Change:** `8c5bc18`: a generated `sendAttachment` call sends one photo, video, audio, file or location. It reads the file once, after the command is claimed (32 MiB, 120 s), and holds the bytes only in memory under a one-time handle that mautrix's own conversion downloads. The send is gated by the chat's room features before anything is saved (Meta refuses locations), and the echo reconciles by command id as text does. Device migration 022 adds media name, size and duration. The composer has Photo, File and Location (expo-image-picker 57.0.20, expo-document-picker 57.0.3, expo-location 57.0.21, when-in-use location only).
