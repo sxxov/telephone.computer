@@ -1,5 +1,15 @@
 # Planning ledger
 
+## M15 done (code; real-account sends at UI-10) — 2026-10-17
+
+- **Change:** `5bca949d`:
+  - `sendMeta` runs mautrix-meta's own `HandleMatrixMessage` (`ToMeta`/`ToInstagram`, upload, E2EE branch). It keeps the durable claim, dispatch marker, M12 gate and room-features check, and adds a CONNECTED pre-check and text limits (Instagram 1000, Messenger 20000).
+  - Echo binding by Meta message id, in either order (localmatrix upgrade 24 adds `local_send_outbox.source_message_id`).
+  - A new native `readSendCapability` (`canSend`, `canReply`, `attachmentKinds`) replaces the WhatsApp-only rule in the composer, attach menu, Reply and the reply sheet. Messenger sign-in stays gated.
+  - Sends on Messenger: text, reply, image with caption, video, audio, file. On Instagram: text, reply, image (no caption), video, audio. No location on either.
+- **Evidence:** Go tests drive `ToMeta`/`ToInstagram` through a stand-in client (text, reply, PNG upload, echo before and after, refusals, unconnected, failure classes, 429 policy, M12 gate); a mutation that disables echo binding fails them; `-race` is clean. On the tree rebased over P3-19: 136 TS files one by one (1016 pass); static checks pass; no bridge drift.
+- **Open (UI-10):** real Meta sends, echo ids, encrypted chats, rate limits. Replying in a Messenger request chat accepts the request (upstream behaviour).
+
 ## P3-19 done (fakes; real store accounts are owner inputs) — 2026-10-17
 
 - **Change:** `5b3ed678`:
