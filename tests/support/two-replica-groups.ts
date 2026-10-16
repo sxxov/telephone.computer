@@ -87,7 +87,7 @@ export async function createGroups(
   kill: PhaseKill,
 ) {
   const groups: ClusterGroup[] = [];
-  await driver.phase(plans, kill, async (plan, killAt) => {
+  await driver.phase(plans, kill, async (plan, killAt, armed) => {
     const groupId = await driver.write(
       {
         name: "create_group",
@@ -98,6 +98,7 @@ export async function createGroups(
               name: plan.name,
             },
             ...(point === undefined ? {} : { killAt: point }),
+            ...(armed === undefined ? {} : { prefer: armed }),
           }),
         accept: async (response) => {
           const result = await readContract(

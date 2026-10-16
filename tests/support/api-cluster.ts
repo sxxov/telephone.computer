@@ -98,12 +98,16 @@ export class ApiCluster {
     }
   }
 
-  #pick(slot?: number): ClusterReplica {
+  // A named slot must be up. A preferred slot is used while it is up; once it is down the client
+  // alternates again, as a client does when the replica it was using dies.
+  #pick(slot?: number, prefer?: number): ClusterReplica {
     if (slot !== undefined) {
       const replica = this.#replicas[slot];
       if (replica?.alive !== true) throw new Error(`Replica ${slot} is down`);
       return replica;
     }
+    const preferred = prefer === undefined ? undefined : this.#replicas[prefer];
+    if (preferred?.alive === true) return preferred;
     for (let attempt = 0; attempt < this.#replicas.length; attempt++) {
       const replica = this.#replicas[this.#turn++ % this.#replicas.length]!;
       if (replica.alive) return replica;
@@ -113,8 +117,13 @@ export class ApiCluster {
 
   // The client alternates replicas on every request, unless it names one; a transport failure
   // counts as lost only when the driver killed that replica while the request was in flight.
-  async send(path: string, init: r<RequestInit>, slot?: number): Promise<Sent> {
-    const replica = this.#pick(slot);
+  async send(
+    path: string,
+    init: r<RequestInit>,
+    slot?: number,
+    prefer?: number,
+  ): Promise<Sent> {
+    const replica = this.#pick(slot, prefer);
     let response: Response;
     try {
       // Bun's fetch reads the init without writing it.
@@ -142,6 +151,7 @@ export class ApiCluster {
         method?: Method;
         killAt?: number;
         slot?: number;
+        prefer?: number;
       }> = {},
     ): Promise<Sent> => {
       const headers: Record<string, string> = {
@@ -169,6 +179,7 @@ export class ApiCluster {
             : { body: JSON.stringify(options.body) }),
         },
         options.slot,
+        options.prefer,
       );
       if (sent.kind === "response")
         for (const header of sent.response.headers.getSetCookie()) {
@@ -178,6 +189,14 @@ export class ApiCluster {
         }
       return sent;
     };
+  }
+
+  // Arms one replica to die inside the next tenant provisioning it runs; the replica is returned so
+  // the driver can send it the requests that queue that work.
+  async armProvision(point: "provision_before" | "provision_after") {
+    const replica = this.#pick();
+    await replica.command({ kind: "arm_provision", point });
+    return replica;
   }
 
   async tick(now: number) {

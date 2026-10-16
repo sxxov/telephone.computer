@@ -6,7 +6,9 @@ export const KILL_POINT_HEADER = "x-test-kill-point";
 export const REPLICA_HEADER = "x-test-replica-pid";
 
 const Id = type("number.integer >= 0");
-export const KillPoint = type("'received' | 'statement' | 'handled'");
+export const KillPoint = type(
+  "'received' | 'statement' | 'handled' | 'provision_before' | 'provision_after'",
+);
 export type KillPoint = typeof KillPoint.infer;
 
 export const ClusterReplicaOptions = type({
@@ -23,6 +25,11 @@ export const ClusterCommand = type({
   kind: "'tick'",
   id: Id,
   now: "number.integer >= 0",
+}).or({
+  "+": "reject",
+  kind: "'arm_provision'",
+  id: Id,
+  point: "'provision_before' | 'provision_after'",
 });
 export type ClusterCommand = typeof ClusterCommand.infer;
 

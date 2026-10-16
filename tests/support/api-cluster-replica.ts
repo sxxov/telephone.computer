@@ -98,7 +98,7 @@ export async function runClusterReplica() {
       retryMaxMs: 100,
       random: createSeededJobRandom(input.seed),
     },
-    () => createFileTenantDbProvider(root),
+    async () => faults.provider(await createFileTenantDbProvider(root)),
     { kind: "file" },
     tenantMigrations(EMBEDDING_DIMS),
     { oldestSchema: 1, readerVersion: 1 },
@@ -108,10 +108,13 @@ export async function runClusterReplica() {
   );
   process.on("message", (message: unknown) => {
     const command = ClusterCommand.assert(message);
-    clock.set(command.now);
-    // The marker orders this tick before the claim it triggers in the log stream.
-    logger.info("cluster.tick", { count: command.id });
-    ticks.dispatchEvent(new Event("tick"));
+    if (command.kind === "arm_provision") faults.armProvision(command.point);
+    else {
+      clock.set(command.now);
+      // The marker orders this tick before the claim it triggers in the log stream.
+      logger.info("cluster.tick", { count: command.id });
+      ticks.dispatchEvent(new Event("tick"));
+    }
     sendClusterEvent({ event: "done", id: command.id });
   });
   process.once("SIGTERM", () => {

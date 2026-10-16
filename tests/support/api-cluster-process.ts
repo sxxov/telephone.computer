@@ -14,7 +14,9 @@ const LogLine = type({
   "jobId?": "string",
   "count?": "number",
 });
-type Command = Omit<ClusterCommand, "id">;
+type Command =
+  | Omit<Extract<ClusterCommand, { kind: "tick" }>, "id">
+  | Omit<Extract<ClusterCommand, { kind: "arm_provision" }>, "id">;
 type ReplicaHooks = {
   paused: (replica: r<ClusterReplica>, point: KillPoint, calls: number) => void;
 };
@@ -146,7 +148,8 @@ export class ClusterReplica {
     const done = Promise.withResolvers<void>();
     this.#pending.set(id, done);
     const claimed = Promise.withResolvers<void>();
-    this.#claims.set(id, claimed);
+    if (command.kind === "tick") this.#claims.set(id, claimed);
+    else claimed.resolve();
     this.#child.send({ ...command, id });
     await Promise.all([done.promise, claimed.promise]);
   }

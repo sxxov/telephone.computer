@@ -18,8 +18,12 @@ export type WriteOperation<T> = {
   accept: (response: Response) => Promise<T>;
   probe: () => Promise<Outcome<T>>;
 };
-// A number pins the request kill point instead of drawing it from the seed.
-export type PhaseKill = "request" | number | undefined;
+// A number pins the request kill point instead of drawing it from the seed. "provision" arms a replica to die
+// inside the next tenant provisioning it runs, before or after its database is resolved (drawn from the seed,
+// or pinned by naming the point), and sends the phase's requests to it while it is up.
+export type ProvisionKill = "provision_before" | "provision_after";
+export type PhaseKill =
+  "request" | "provision" | ProvisionKill | number | undefined;
 type Counters = {
   acknowledged: number;
   lost: number;
@@ -88,25 +92,42 @@ export class LoadDriver {
     const request = kill === "request" || typeof kill === "number";
     const target = request ? Math.floor(this.#random() * length) : -1;
     const drawn = Math.floor(this.#random() * KILL_POINTS);
-    return { target, killAt: typeof kill === "number" ? kill : drawn };
+    const job: ProvisionKill =
+      kill === "provision_before" || kill === "provision_after"
+        ? kill
+        : this.#random() < 0.5
+          ? "provision_before"
+          : "provision_after";
+    return { target, killAt: typeof kill === "number" ? kill : drawn, job };
   }
 
-  // Runs one phase with bounded concurrency. One seeded operation carries the kill point; the
-  // replica that reaches it is killed and restarted afterwards.
+  // Runs one phase with bounded concurrency. One seeded operation carries the kill point, or a
+  // replica is armed to die inside its next provisioning job (`slot` names it, so its requests queue
+  // that work); the replica that dies is restarted afterwards and its leased jobs expire and run again.
   async phase<T>(
     items: readonly T[],
     kill: PhaseKill,
-    run: r<(item: T, killAt: number | undefined) => Promise<void>>,
+    run: r<
+      (
+        item: T,
+        killAt: number | undefined,
+        slot: number | undefined,
+      ) => Promise<void>
+    >,
   ) {
     if (items.length === 0) throw new Error("A phase needs operations");
     const plan = this.#plan(kill, items.length);
     const kills = this.cluster.kills.length;
+    const armed =
+      typeof kill === "string" && kill.startsWith("provision")
+        ? await this.cluster.armProvision(plan.job)
+        : undefined;
     let next = 0;
     const worker = async () => {
       while (next < items.length) {
         const index = next++;
         const killAt = index === plan.target ? plan.killAt : undefined;
-        await run(items[index]!, killAt);
+        await run(items[index]!, killAt, armed?.slot);
       }
     };
     await Promise.all(Array.from({ length: PHASE_CONCURRENCY }, worker));

@@ -138,10 +138,14 @@ async function assertJobs(
       completions.set(id, (completions.get(id) ?? 0) + 1);
     }
   expect([...completions.values()].every((count) => count === 1)).toBe(true);
-  return {
-    jobs: jobs.length,
-    retriedJobs: jobs.filter((job) => job.attempt > 1).length,
-  };
+  // A job runs a second time only because a replica died holding its lease: the lease expired and a live
+  // replica's reaper requeued it.
+  const killedClaims = new Set(
+    cluster.retired.flatMap((replica) => [...replica.claimed]),
+  );
+  const retried = jobs.filter((job) => job.attempt > 1);
+  expect(retried.every((job) => killedClaims.has(job.id))).toBe(true);
+  return { jobs: jobs.length, retriedJobs: retried.length };
 }
 
 // No device was granted a chat's lock while another device's grant was unexpired.

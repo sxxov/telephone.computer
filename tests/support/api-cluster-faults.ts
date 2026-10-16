@@ -1,5 +1,6 @@
 import type { ControlDb } from "@server/common/control-db/client";
 import type { ControlSchema } from "@server/common/control-db/schema";
+import type { TenantDbProvider } from "@server/common/tenant-db/provider";
 import type { Kysely, KyselyPlugin } from "kysely";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
@@ -9,12 +10,14 @@ import {
 } from "./api-cluster-events";
 
 type RequestPoint = { at: number; calls: number; done: boolean };
+type ProvisionPoint = "provision_before" | "provision_after";
 
-// Seeded kill points pause one tagged request until the driver sends SIGKILL.
+// Seeded kill points pause one tagged request, or the next tenant provisioning, until the driver sends SIGKILL.
 class ReplicaFaults {
   readonly #requests = new AsyncLocalStorage<RequestPoint>();
   readonly #onPause: r<(point: KillPoint, calls: number) => void>;
   readonly #halted = Promise.withResolvers<never>();
+  #provision: ProvisionPoint | undefined;
   #paused = false;
 
   constructor(onPause: r<(point: KillPoint, calls: number) => void>) {
@@ -64,6 +67,25 @@ class ReplicaFaults {
     // The handler finished every write; only the response is lost.
     await response.arrayBuffer();
     return this.#pause("handled", point.calls);
+  }
+
+  armProvision(point: ProvisionPoint) {
+    this.#provision = point;
+  }
+
+  // A provision_tenant job reaches its tenant database through the provider: the armed replica dies there,
+  // holding the job's lease, just before the database is resolved or just after.
+  provider(inner: r<TenantDbProvider>): TenantDbProvider {
+    return {
+      resolve: async (tenantId, access) => {
+        const point = this.#provision;
+        this.#provision = undefined;
+        if (point === "provision_before") await this.#pause(point, 0);
+        const connection = await inner.resolve(tenantId, access);
+        if (point === "provision_after") await this.#pause(point, 0);
+        return connection;
+      },
+    };
   }
 
   control(inner: ControlDb): ControlDb {
