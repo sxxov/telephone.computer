@@ -43,6 +43,9 @@ await mock.module(resolved("react-native"), () => ({
   Text: "Text",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
+  Modal: "Modal",
+  KeyboardAvoidingView: "KeyboardAvoidingView",
+  TextInput: "TextInput",
   StyleSheet: {
     create: (styles: unknown) => styles,
     hairlineWidth: 1,

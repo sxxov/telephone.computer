@@ -131,7 +131,7 @@ function RootLayout() {
               <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
               <Stack.Screen
                 name="settings/index"
-                options={{ title: "Account" }}
+                options={{ headerShown: false, title: "Settings" }}
               />
               <Stack.Screen
                 name="(auth)/sign-in"

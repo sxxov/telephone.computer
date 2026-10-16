@@ -1,93 +1,72 @@
 import { useRouter } from "expo-router";
-import { Text } from "react-native";
-import { useApi } from "../../../api/context";
-import type { AppApi } from "../../../api/app";
-import { PaidGroupsSection } from "../../groups/components/PaidGroupsSection";
-import { NotificationSettings } from "../../push/components/NotificationSettings";
-import { PasscodeNotice } from "../../security/components/PasscodeNotice";
-import { useAccount, useSignOut } from "../api";
-import { DeleteAccount } from "../components/DeleteAccount";
-import { Devices } from "../components/Devices";
-import { Action, FormScreen, Status } from "../components/Form";
-import { Storage } from "../components/Storage";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text } from "../../../ui/components/Text";
+import { ScreenHeader, useHeaderInset } from "../../../ui/shell/ScreenHeader";
+import { useTheme } from "../../../ui/theme/useTheme";
+import { useLinkedAccounts } from "../../connections/api";
+import {
+  DevicesSection,
+  PrivacySection,
+  ProfileSection,
+} from "../components/settings/AccountSections";
+import {
+  ChatAppsSection,
+  NotificationsSection,
+  StorageSection,
+} from "../components/settings/PhoneSections";
+import { SpacesSection } from "../components/settings/SpacesSection";
 
-function SignedIn({
-  api,
-  email,
-  userId,
-}: r<{ api: AppApi; email: string; userId: string }>) {
-  const signOut = useSignOut();
-  return (
-    <>
-      <Text>{email}</Text>
-      <PaidGroupsSection account={{ api, userId }} />
-      <Devices account={{ api, userId }} />
-      <Action
-        label="Sign out"
-        disabled={signOut.isPending}
-        onPress={() => signOut.mutate()}
-      />
-      <Status
-        text={
-          signOut.isError
-            ? "Could not reach the account service; this phone is signed out."
-            : ""
-        }
-      />
-      <DeleteAccount account={{ api, userId }} />
-    </>
-  );
-}
-
-function AccountSection({ api }: r<{ api: AppApi }>) {
-  const router = useRouter();
-  const account = useAccount();
-  if (account.isError)
-    return (
-      <>
-        <Status text="Could not load your account." />
-        <Action label="Try again" onPress={() => void account.refetch()} />
-      </>
-    );
-  const state = account.data;
-  if (state === undefined) return <Status text="Checking your account…" />;
-  switch (state.kind) {
-    case "signed_in":
-      return <SignedIn api={api} email={state.email} userId={state.userId} />;
-    case "upgrade_required":
-      return (
-        <Action
-          label="Update the app to use your account"
-          onPress={() =>
-            router.push({
-              pathname: "/update",
-              params: { minVersion: state.minVersion },
-            })
-          }
-        />
-      );
-    case "signed_out":
-      return (
-        <>
-          <Text>Sign in to create paid groups and use suggestions.</Text>
-          <Action label="Sign in" onPress={() => router.push("/sign-in")} />
-        </>
-      );
-  }
-}
-
+/**
+ * Settings (ui.md 3.10): the account, the apps linked on this phone, the
+ * devices, notifications, Spaces, storage and privacy, as grouped lists under
+ * a large title on iOS and a top app bar on Android.
+ */
 export function SettingsScreen() {
-  const api = useApi();
+  const theme = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const top = useHeaderInset();
+  const linked = useLinkedAccounts();
+  const ios = theme.platform === "ios";
   return (
-    <FormScreen title="Account">
-      <PasscodeNotice />
-      <NotificationSettings />
-      <Storage />
-      {api === null ? (
-        <Text>Account features are not set up in this build.</Text>
-      ) : (
-        <AccountSection api={api} />
-      )}
-    </FormScreen>
+    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: top,
+          paddingHorizontal: theme.space.lg,
+          paddingBottom: insets.bottom + theme.space.xxxl,
+        }}
+      >
+        {ios && (
+          <View
+            style={{
+              paddingHorizontal: theme.space.xs,
+              paddingBottom: theme.space.xl,
+            }}
+          >
+            <Text role="largeTitle" header>
+              Settings
+            </Text>
+          </View>
+        )}
+        <ProfileSection />
+        <ChatAppsSection linked={linked} />
+        <DevicesSection />
+        <NotificationsSection />
+        <SpacesSection />
+        <StorageSection linked={linked} />
+        <PrivacySection />
+      </ScrollView>
+      <ScreenHeader
+        {...(ios ? {} : { title: "Settings" })}
+        leading={{
+          label: "Back to chats",
+          icon: "back",
+          onPress: () =>
+            router.canGoBack() ? router.back() : router.replace("/chats"),
+        }}
+      />
+    </View>
   );
 }

@@ -20,7 +20,7 @@ import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
-import { confirmAndDeleteAccount } from "./deletion";
+import { confirmAndDeleteAccount, type DeleteOutcome } from "./deletion";
 import {
   readDevicesPage,
   revokeDevice,
@@ -82,6 +82,22 @@ export function useAccount() {
     queryFn: ({ signal }) => readAccount(configured(api).client, signal),
     enabled: api !== null,
   });
+}
+
+/**
+ * The signed-in account, or null while it is unknown or there is none. The
+ * object is the same until the user or the API changes, so hooks that take
+ * it do not start over on every render.
+ */
+export function useSignedInAccount(): SignedInAccount | null {
+  const api = useApi();
+  const account = useAccount();
+  const userId =
+    account.data?.kind === "signed_in" ? account.data.userId : null;
+  return useMemo(
+    () => (api === null || userId === null ? null : { api, userId }),
+    [api, userId],
+  );
 }
 
 async function refreshAccount(queryClient: QueryClient): Promise<void> {
@@ -151,9 +167,14 @@ export function useRevokeDevice(account: r<SignedInAccount>) {
  * Deletes the account after the user confirmed with their provider: Apple or
  * Google asks again, and the fresh identity token goes to the server (C126).
  * Once the server deleted the account, this phone forgets its session and
- * installation id and drops what the app cached for it (P3-15).
+ * installation id and drops what the app cached for it (P3-15). `onOutcome`
+ * hears each answer even after the screen that asked has gone: once the
+ * account is deleted, the screens read it again and leave the signed-in view.
  */
-export function useDeleteAccount(account: r<SignedInAccount>) {
+export function useDeleteAccount(
+  account: r<SignedInAccount>,
+  onOutcome?: (outcome: DeleteOutcome) => void,
+) {
   const queryClient = useQueryClient();
   const { bridge } = useReadModel();
   return useMutation({
@@ -179,6 +200,7 @@ export function useDeleteAccount(account: r<SignedInAccount>) {
             report: (error: unknown) => Sentry.captureException(error),
           }),
       }),
+    onSuccess: (outcome: DeleteOutcome) => onOutcome?.(outcome),
     onSettled: () => refreshAccount(queryClient),
   });
 }

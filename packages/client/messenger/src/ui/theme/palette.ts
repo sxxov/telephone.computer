@@ -38,6 +38,8 @@ export type Colors = {
   warning: string;
   disabledFill: string;
   disabledLabel: string;
+  /** The dim behind a confirmation or a modal sheet. */
+  scrim: string;
   bubbleIn: string;
   onBubbleIn: string;
   bubbleOut: string;
@@ -74,6 +76,7 @@ export const IOS_COLORS: Colors = {
   warning: "#8F5400",
   disabledFill: "rgba(120,120,128,0.16)",
   disabledLabel: "rgba(60,60,67,0.60)",
+  scrim: "rgba(0,0,0,0.32)",
   bubbleIn: "#FFFFFF",
   onBubbleIn: "#000000",
   bubbleOut: "#0B6F78",
@@ -103,6 +106,7 @@ export const ANDROID_COLORS: Colors = {
   warning: "#8F5400",
   disabledFill: "rgba(23,29,30,0.12)",
   disabledLabel: "rgba(23,29,30,0.38)",
+  scrim: "rgba(0,0,0,0.32)",
   bubbleIn: "#E9EFF0",
   onBubbleIn: "#171D1E",
   bubbleOut: "#006971",

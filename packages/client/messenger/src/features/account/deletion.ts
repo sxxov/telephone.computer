@@ -145,10 +145,12 @@ export async function confirmAndDeleteAccount(
   }
 }
 
-/** The question asked before the account is deleted: what is erased, and that it cannot be undone. */
-export function deletionQuestion(): string {
-  return "Delete your account? Every phone is signed out. Your memories, suggestions and account data are erased from our servers, and the paid groups you own are deleted for all their members. You leave the groups you joined, and everyone else keeps their own memories. This cannot be undone.";
-}
+/** The confirmation's title before the account is deleted. */
+export const DELETION_TITLE = "Delete account?";
+
+/** What the deletion erases, and that it cannot be undone, in the confirmation. */
+export const DELETION_MESSAGE =
+  "Your account and the memories you own will be erased. This can't be undone.";
 
 /** The answer to a deletion, in words; "" when it went through. */
 export function deletionText(outcome: DeleteOutcome | undefined): string {

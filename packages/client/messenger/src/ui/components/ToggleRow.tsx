@@ -1,4 +1,5 @@
 import { Host, Switch } from "@expo/ui";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/useTheme";
 
@@ -8,6 +9,8 @@ export type ToggleRowProps = {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
+  /** An icon tile, as on a ListRow. */
+  leading?: ReactNode;
 };
 
 /**
@@ -21,22 +24,27 @@ export function ToggleRow(props: r<ToggleRowProps>) {
     <View
       style={{
         minHeight: theme.size.row,
-        justifyContent: "center",
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.platform === "ios" ? 14 : theme.space.lg,
         paddingHorizontal: theme.space.lg,
       }}
     >
-      <Host
-        matchContents={{ vertical: true }}
-        colorScheme="light"
-        seedColor={theme.colors.tint}
-      >
-        <Switch
-          label={props.label}
-          value={props.value}
-          onValueChange={props.onValueChange}
-          disabled={props.disabled === true}
-        />
-      </Host>
+      {props.leading}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Host
+          matchContents={{ vertical: true }}
+          colorScheme="light"
+          seedColor={theme.colors.tint}
+        >
+          <Switch
+            label={props.label}
+            value={props.value}
+            onValueChange={props.onValueChange}
+            disabled={props.disabled === true}
+          />
+        </Host>
+      </View>
     </View>
   );
 }

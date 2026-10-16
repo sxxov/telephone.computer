@@ -135,20 +135,27 @@ export function deviceName(
     : `Phone added ${date(device.createdAt)}`;
 }
 
-/** The question asked before a device is revoked. */
-export function revokeQuestion(device: r<Device>): string {
+/** The confirmation's title before a device is revoked: "Revoke this phone?". */
+export function revokeTitle(
+  device: r<Device>,
+  date: (ms: number) => string,
+): string {
   return device.current
-    ? "Revoke this phone? It is signed out and stops sharing chats with paid groups."
-    : "Revoke this device? It is signed out and stops sharing chats with paid groups.";
+    ? "Revoke this phone?"
+    : `Revoke the phone added ${date(device.createdAt)}?`;
 }
 
-/** The answer to a revocation, in words; "" when the device is gone from the list. */
+/** What revoking a device does, in the confirmation. */
+export const REVOKE_MESSAGE = "It will be signed out of your account.";
+
+/** The answer to a revocation, in words; "" when nothing needs saying. */
 export function revokeText(outcome: RevokeOutcome | undefined): string {
   switch (outcome) {
     case undefined:
+      return "";
     case "revoked":
     case "existing":
-      return "";
+      return "That phone is signed out.";
     case "unknown_device":
       return "This device is not on your account any more.";
     case "signed_out":

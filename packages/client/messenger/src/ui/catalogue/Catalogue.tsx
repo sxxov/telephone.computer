@@ -7,11 +7,13 @@ import { BottomSheet } from "../components/BottomSheet";
 import { GlassIconButton } from "../components/GlassIconButton";
 import { GlassSurface } from "../components/GlassSurface";
 import { Icon } from "../components/Icon";
+import { IconTile } from "../components/IconTile";
 import { ListGroup } from "../components/ListGroup";
 import { ListRow } from "../components/ListRow";
 import { Logo } from "../components/Logo";
 import { NetworkBadge } from "../components/NetworkBadge";
 import { PrimaryButton } from "../components/PrimaryButton";
+import { RowAction } from "../components/RowAction";
 import { SectionHeader } from "../components/SectionHeader";
 import { SecondaryButton } from "../components/SecondaryButton";
 import { Sparkle } from "../components/Sparkle";
@@ -159,15 +161,38 @@ function Rows(props: r<Pick<CatalogueProps, "toggled" | "onToggle">>) {
         subtitle="+60 12-345 6789"
         value="Linked"
         chevron
+        leading={<IconTile icon="whatsapp" tone={{ network: "whatsapp" }} />}
         onPress={NOTHING}
       />
-      <ListRow title="Notifications" value="On" chevron onPress={NOTHING} />
+      <ListRow
+        title="This phone"
+        chip="This device"
+        leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
+      />
+      <ListRow
+        title="Phone added 4 Oct 2026"
+        leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
+        trailing={<RowAction label="Revoke" destructive onPress={NOTHING} />}
+      />
       <ToggleRow
         label="Show sender and message preview"
         value={props.toggled}
         onValueChange={props.onToggle}
+        leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
       />
-      <ListRow title="Delete account" destructive onPress={NOTHING} />
+      <ListRow
+        tinted
+        title="Link a chat app"
+        chevron
+        leading={<IconTile icon="add" tone="tint" />}
+        onPress={NOTHING}
+      />
+      <ListRow
+        destructive
+        title="Delete account"
+        leading={<IconTile icon="trash" tone="destructive" />}
+        onPress={NOTHING}
+      />
     </ListGroup>
   );
 }

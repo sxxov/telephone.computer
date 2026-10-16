@@ -7,7 +7,8 @@ import type { NativeSignIn } from "../../../packages/client/messenger/src/auth/p
 import {
   confirmAndDeleteAccount,
   deletionErrorText,
-  deletionQuestion,
+  DELETION_MESSAGE,
+  DELETION_TITLE,
   deletionText,
   type DeleteOutcome,
 } from "../../../packages/client/messenger/src/features/account/deletion";
@@ -254,17 +255,11 @@ test("a native prompt that fails unexpectedly fails the deletion without sending
   expect(forgotten).toEqual([]);
 });
 
-test("the question names what is erased and what stays", () => {
-  const question = deletionQuestion();
-  for (const named of [
-    "memories",
-    "suggestions",
-    "account data",
-    "paid groups you own",
-    "everyone else keeps their own memories",
-    "cannot be undone",
-  ])
-    expect(question).toContain(named);
+test("the confirmation names what is erased and that it cannot be undone", () => {
+  expect(DELETION_TITLE).toBe("Delete account?");
+  expect(DELETION_MESSAGE).toBe(
+    "Your account and the memories you own will be erased. This can't be undone.",
+  );
   expect(deletionText(undefined)).toBe("");
   expect(deletionText("deleted")).toBe("");
 });

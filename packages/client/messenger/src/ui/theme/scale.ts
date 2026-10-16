@@ -127,6 +127,11 @@ export type Sizes = {
   /** One-line and two-line list rows. */
   row: number;
   rowTall: number;
+  /** A row that leads with a person or a profile: the chat row's height. */
+  rowProminent: number;
+  /** The icon tile that leads a row, and the glyph inside it. */
+  iconTile: number;
+  iconTileGlyph: number;
   /** Where a list's separator starts, by what leads the row. */
   inset: { none: number; icon: number; app: number; avatar: number };
   /** Network badge and its offset past the avatar's corner. */
@@ -149,6 +154,9 @@ export const IOS_SIZES: Sizes = {
   button: 52,
   row: 60,
   rowTall: 64,
+  rowProminent: 76,
+  iconTile: 30,
+  iconTileGlyph: 18,
   inset: { none: 16, icon: 60, app: 74, avatar: 80 },
   networkBadge: 16,
   networkBadgeOffset: -4,
@@ -165,6 +173,9 @@ export const ANDROID_SIZES: Sizes = {
   button: 40,
   row: 56,
   rowTall: 72,
+  rowProminent: 80,
+  iconTile: 40,
+  iconTileGlyph: 22,
   inset: { none: 16, icon: 16, app: 16, avatar: 16 },
   networkBadge: 16,
   networkBadgeOffset: -2,

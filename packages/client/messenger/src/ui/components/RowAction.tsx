@@ -1,0 +1,50 @@
+import { Pressable } from "react-native";
+import { HIT_TARGET } from "../theme/scale";
+import type { ColorRole } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
+import { pressFeedback } from "./press";
+import { Text } from "./Text";
+
+export type RowActionProps = {
+  /** The visible word: "Revoke", "Clear". */
+  label: string;
+  onPress: () => void;
+  /** What a screen reader says, when the word alone is not enough: "Revoke iPhone 17". */
+  accessibilityLabel?: string;
+  destructive?: boolean;
+  disabled?: boolean;
+};
+
+/**
+ * A text button at the end of a list row (small button, 15 pt semibold): it
+ * takes its own touches, so the row around it is not pressable. It is 44 pt
+ * high, and its width follows the word.
+ */
+export function RowAction(props: r<RowActionProps>) {
+  const theme = useTheme();
+  const disabled = props.disabled === true;
+  const color: ColorRole = disabled
+    ? "disabledLabel"
+    : props.destructive === true
+      ? "destructive"
+      : "tint";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={props.onPress}
+      {...pressFeedback(theme, {
+        height: HIT_TARGET,
+        paddingHorizontal: theme.space.md,
+        alignItems: "center",
+        justifyContent: "center",
+      })}
+    >
+      <Text role="callout" strong color={color} numberOfLines={1}>
+        {props.label}
+      </Text>
+    </Pressable>
+  );
+}

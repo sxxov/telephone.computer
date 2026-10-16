@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { Badge } from "./Badge";
 import { Icon } from "./Icon";
 import { pressFeedback } from "./press";
 import { Text } from "./Text";
@@ -8,6 +10,8 @@ import { Text } from "./Text";
 export type ListRowProps = {
   title: string;
   subtitle?: string;
+  /** A short tinted label on the subtitle line, such as "This device". */
+  chip?: string;
   /** A short value on the trailing side, such as "On" or "12". */
   value?: string;
   /** An icon tile or an avatar. */
@@ -16,6 +20,10 @@ export type ListRowProps = {
   trailing?: ReactNode;
   chevron?: boolean;
   destructive?: boolean;
+  /** An action in the tint colour, such as "Link a chat app". */
+  tinted?: boolean;
+  /** A person or profile row: a semibold title over a 15 pt subtitle, as tall as a chat row. */
+  prominent?: boolean;
   disabled?: boolean;
   /** Without it the row is plain information. */
   onPress?: () => void;
@@ -24,14 +32,26 @@ export type ListRowProps = {
   accessibilityHint?: string;
 };
 
+function titleColor(props: r<ListRowProps>): ColorRole {
+  if (props.disabled === true) return "disabledLabel";
+  if (props.destructive === true) return "destructive";
+  return props.tinted === true ? "tint" : "label";
+}
+
+function minHeight(theme: r<Theme>, props: r<ListRowProps>): number {
+  if (props.prominent === true) return theme.size.rowProminent;
+  const twoLines = props.subtitle !== undefined || props.chip !== undefined;
+  return twoLines ? theme.size.rowTall : theme.size.row;
+}
+
 /** A row in a ListGroup. It draws no background or border of its own. */
 export function ListRow(props: r<ListRowProps>) {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const disabled = props.disabled === true;
+  const prominent = props.prominent === true;
   const box = {
-    minHeight:
-      props.subtitle === undefined ? theme.size.row : theme.size.rowTall,
+    minHeight: minHeight(theme, props),
     flexDirection: "row",
     alignItems: "center",
     gap: ios ? 14 : theme.space.lg,
@@ -40,29 +60,23 @@ export function ListRow(props: r<ListRowProps>) {
   } as const;
   const label =
     props.accessibilityLabel ??
-    [props.title, props.subtitle, props.value]
+    [props.title, props.subtitle, props.chip, props.value]
       .filter((part: string | undefined) => part !== undefined)
       .join(", ");
   const content = (
     <>
       {props.leading}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text
-          role="body"
-          color={
-            disabled
-              ? "disabledLabel"
-              : props.destructive === true
-                ? "destructive"
-                : "label"
-          }
-        >
+        <Text role={prominent ? "headline" : "body"} color={titleColor(props)}>
           {props.title}
         </Text>
         {props.subtitle !== undefined && (
-          <Text role="caption" color="labelSecondary">
+          <Text role={prominent ? "callout" : "caption"} color="labelSecondary">
             {props.subtitle}
           </Text>
+        )}
+        {props.chip !== undefined && (
+          <Badge label={props.chip} layout={{ alignSelf: "flex-start" }} />
         )}
       </View>
       {props.value !== undefined && (
