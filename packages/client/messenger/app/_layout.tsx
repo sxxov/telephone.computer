@@ -138,18 +138,6 @@ function RootLayout() {
                 name="(auth)/sign-in"
                 options={{ title: "Sign in" }}
               />
-              <Stack.Screen
-                name="(auth)/sign-up"
-                options={{ title: "Create account" }}
-              />
-              <Stack.Screen
-                name="(auth)/verify"
-                options={{ title: "Verify" }}
-              />
-              <Stack.Screen
-                name="(auth)/reset-password"
-                options={{ title: "Reset password" }}
-              />
               <Stack.Screen name="update" options={{ title: "Update" }} />
             </Stack>
           </SafeAreaProvider>

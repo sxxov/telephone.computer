@@ -29,15 +29,21 @@ async function assertAccounts(control: ControlDb, state: r<ScenarioState>) {
   expect(
     users.map((row) => `${row.id}/${row.email}/${row.emailVerified}`).sort(),
   ).toEqual(state.users.map((user) => `${user.userId}/${user.email}/1`).sort());
+  // Each user has exactly one account, at the provider it signed in with: none was created twice
+  // or left without its user, and no password account exists.
   const accounts = await control.db
     .selectFrom("account")
-    .select("userId")
-    .where("providerId", "=", "credential")
+    .select(["userId", "providerId", "accountId"])
     .execute();
-  expect(new Set(accounts.map((row) => row.userId)).size).toBe(
-    state.users.length,
+  expect(
+    accounts
+      .map((row) => `${row.userId}/${row.providerId}/${row.accountId}`)
+      .sort(),
+  ).toEqual(
+    state.users
+      .map((user) => `${user.userId}/${user.provider}/${user.subject}`)
+      .sort(),
   );
-  expect(accounts).toHaveLength(state.users.length);
   const tenants = await control.db
     .selectFrom("tenants")
     .select(["user_id", "state"])
@@ -101,34 +107,28 @@ async function assertGroups(
 }
 
 // Every job reached `succeeded` once: none is left queued or leased by a killed replica, no
-// logical job has a second row, and no job logged two successful completions.
+// logical job has a second row, and no job logged two successful completions. Signing in queues
+// nothing (C126); a tenant is provisioned by one job, enqueued when its user created or joined
+// its first group, so each user in a group has exactly one provision_tenant job and no other
+// job exists.
 async function assertJobs(
   control: ControlDb,
   state: r<ScenarioState>,
-  driver: r<LoadDriver>,
   cluster: r<ApiCluster>,
 ) {
   const jobs = await control.db
     .selectFrom("jobs")
-    .select(["id", "kind", "state", "attempt"])
+    .select(["id", "kind", "state", "attempt", "tenant_id"])
     .execute();
   expect(jobs.filter((job) => job.state !== "succeeded")).toEqual([]);
-  const mail = jobs.filter((job) => job.kind === "send_email");
-  const provision = jobs.filter((job) => job.kind === "provision_tenant");
-  // A missing job means an operation happened partly: its writes committed without its mail.
-  if (mail.length < driver.expectedMailJobs)
-    throw new Error(
-      `${driver.expectedMailJobs - mail.length} mail-producing operations committed without their send_email job`,
-    );
-  expect(mail.length).toBeLessThanOrEqual(
-    driver.expectedMailJobs + driver.uncertainMailJobs,
+  expect(jobs.filter((job) => job.kind !== "provision_tenant")).toEqual([]);
+  const grouped = new Set(
+    state.groups.flatMap((group) => [
+      group.owner.userId,
+      ...group.members.map((member) => member.userId),
+    ]),
   );
-  expect(provision).toHaveLength(state.users.length);
-  expect(mail.length + provision.length).toBe(jobs.length);
-  const retries = mail.reduce((sum, job) => sum + job.attempt - 1, 0);
-  const captured = cluster.mailbox.mail.length;
-  expect(captured).toBeGreaterThanOrEqual(mail.length);
-  expect(captured - mail.length).toBeLessThanOrEqual(retries);
+  expect(jobs.map((job) => job.tenant_id).sort()).toEqual([...grouped].sort());
   const completions = new Map<string, number>();
   for (const replica of [...cluster.retired, ...cluster.replicas])
     for (const line of replica.lines) {
@@ -140,10 +140,7 @@ async function assertJobs(
   expect([...completions.values()].every((count) => count === 1)).toBe(true);
   return {
     jobs: jobs.length,
-    mailJobs: mail.length,
-    provisionJobs: provision.length,
     retriedJobs: jobs.filter((job) => job.attempt > 1).length,
-    capturedMail: captured,
   };
 }
 
@@ -192,5 +189,5 @@ export async function assertTwoReplicaState(
   await assertAccounts(control, state);
   await assertGroups(control, state, driver);
   await assertLocks(control, state);
-  return assertJobs(control, state, driver, driver.cluster);
+  return assertJobs(control, state, driver.cluster);
 }

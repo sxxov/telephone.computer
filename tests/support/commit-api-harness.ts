@@ -17,6 +17,7 @@ import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { KILL_POINT_HEADER } from "./api-cluster-events";
 import { createReplicaFaults } from "./api-cluster-faults";
 import {
@@ -211,9 +212,7 @@ export async function runCommitApi() {
   const runtime = await startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     systemClock,
     startJobTicks,
     listen(faults, input.kill, logger),

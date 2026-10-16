@@ -15,6 +15,7 @@ import { groupDeletionMigration } from "./migrations/0012-group-deletion";
 import { pushRevocationMigration } from "./migrations/0013-push-revocation";
 import { feedDoorbellMigration } from "./migrations/0014-feed-doorbell";
 import { accountDeletionMigration } from "./migrations/0015-account-deletion";
+import { authNoncesMigration } from "./migrations/0016-auth-nonces";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -41,6 +42,7 @@ export async function migrateControlDb(
         "0013-push-revocation": pushRevocationMigration,
         "0014-feed-doorbell": feedDoorbellMigration,
         "0015-account-deletion": accountDeletionMigration,
+        "0016-auth-nonces": authNoncesMigration,
       }),
     },
   });

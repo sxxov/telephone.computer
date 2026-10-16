@@ -12,6 +12,7 @@ import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { createTursoTenantDbProvider } from "@server/common/tenant-db/turso-provider";
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { AUTH_TEST_ENV } from "./auth-harness-env";
 import { createManualClock } from "./clock";
 import { FAKE_TURSO_CONFIG } from "./turso-platform-fixture";
@@ -85,9 +86,7 @@ const platform = createTursoPlatform(
 const runtime = await startApi(
   env,
   logger,
-  async (_payload, signal) => {
-    signal.throwIfAborted();
-  },
+  FAKE_ID_TOKENS,
   clock,
   () => ({ events: ticks, stop: () => {} }),
   listen,

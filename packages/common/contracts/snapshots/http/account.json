@@ -3,20 +3,45 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "password": {
+      "idToken": {
+        "type": "string",
+        "maxLength": 8192,
+        "minLength": 1
+      },
+      "nonce": {
         "type": "string",
         "maxLength": 128,
-        "minLength": 1
+        "minLength": 16
+      },
+      "provider": {
+        "enum": [
+          "apple",
+          "google"
+        ]
       }
     },
     "required": [
-      "password"
+      "idToken",
+      "nonce",
+      "provider"
     ],
     "additionalProperties": false
   },
   "DeleteAccountResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "confirmation_refused"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
       {
         "type": "object",
         "properties": {
@@ -34,18 +59,6 @@
         "properties": {
           "kind": {
             "const": "existing"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "additionalProperties": false
-      },
-      {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "const": "password_incorrect"
           }
         },
         "required": [

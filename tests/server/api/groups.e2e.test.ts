@@ -8,7 +8,7 @@ import { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
 import { expect, test } from "bun:test";
 import { createFiftyMemberGroup } from "../../support/groups-api";
-import { GROUP_PASSWORD, seedGroupCache } from "../../support/groups-fixture";
+import { seedGroupCache } from "../../support/groups-fixture";
 import { runGroupCallers } from "../../support/groups-process";
 import {
   exerciseGroupMembership,
@@ -86,7 +86,6 @@ test("a fifty-member paid group orders two hundred concurrent HTTP assignment wr
       {
         origin: api.origin,
         email: api.users[0]!.email,
-        password: GROUP_PASSWORD,
         groupId,
         chats: api.chats,
       },
@@ -184,10 +183,8 @@ test("a fifty-member paid group orders two hundred concurrent HTTP assignment wr
     );
     await exerciseGroupBoundaries(api.requests[0]!, groupId, api.lines);
     expect(
-      api.lines.some(
-        (line) =>
-          line.includes(GROUP_PASSWORD) ||
-          api.users.some((user) => line.includes(user.email)),
+      api.lines.some((line) =>
+        api.users.some((user) => line.includes(user.email)),
       ),
     ).toBe(false);
   } finally {

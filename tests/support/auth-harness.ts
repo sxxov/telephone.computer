@@ -1,6 +1,5 @@
 import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
-import type { MailSender } from "@server/api/mail/smtp";
 import { startApi } from "@server/api/runtime";
 import type { startServers } from "@server/api/server";
 import { openControlDb } from "@server/common/control-db/client";
@@ -8,7 +7,6 @@ import { errorFields } from "@server/common/platform/errors";
 import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
-import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import {
   AuthHarnessCommand,
@@ -16,14 +14,8 @@ import {
 } from "./auth-harness-events";
 import { createManualClock } from "./clock";
 import { fakeEmbedder } from "./embedder-fake";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 
-const input = type({
-  failures: "number.integer >= 0",
-  capacity: "number.integer > 0",
-}).assert({
-  failures: Number(process.argv[2]),
-  capacity: Number(process.argv[3]),
-});
 function send(event: r<AuthHarnessEvent>) {
   if (process.send === undefined) throw new Error("Auth harness requires IPC");
   process.send(event);
@@ -71,17 +63,10 @@ const listen: typeof startServers = (app, settings) => {
     },
   };
 };
-let attempts = 0;
-const sendMail: MailSender = async (payload, signal) => {
-  signal.throwIfAborted();
-  attempts++;
-  if (attempts <= input.failures) throw new Error("Synthetic mail failure");
-  send({ event: "mail", payload });
-};
 const runtime = await startApi(
   env,
   logger,
-  sendMail,
+  FAKE_ID_TOKENS,
   clock,
   () => ({ events: ticks, stop: () => {} }),
   listen,
@@ -92,7 +77,7 @@ const runtime = await startApi(
     workerLeaseMs: 1000,
     concurrency: 1,
     sweepMs: 1,
-    maxQueuedJobs: input.capacity,
+    maxQueuedJobs: 100,
     reapBatchSize: 10,
     retryBaseMs: 10,
     retryMaxMs: 100,

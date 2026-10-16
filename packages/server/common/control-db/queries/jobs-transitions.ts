@@ -66,7 +66,6 @@ export async function completeJob(
       lease_owner: null,
       lease_expires_at: null,
       updated_at: input.now,
-      payload: sql<string>`CASE WHEN kind = 'send_email' THEN '{}' ELSE payload END`,
     })
     .where(liveLease(input));
   const result = await runLeaseBatch(control, input, input.effects, update);
@@ -89,7 +88,6 @@ export async function failJob(
       lease_owner: null,
       lease_expires_at: null,
       updated_at: input.now,
-      payload: sql<string>`CASE WHEN kind = 'send_email' AND (${final}) THEN '{}' ELSE payload END`,
     })
     .where(liveLease(input));
   const result = await runLeaseBatch(control, input, input.effects, update);

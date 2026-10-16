@@ -29,7 +29,7 @@ type FieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  kind?: "email" | "password" | "new_password" | "name";
+  kind?: "email" | "name";
 };
 
 const fieldKinds: Record<NonNullable<FieldProps["kind"]>, TextInputProps> = {
@@ -38,18 +38,6 @@ const fieldKinds: Record<NonNullable<FieldProps["kind"]>, TextInputProps> = {
     autoComplete: "email",
     keyboardType: "email-address",
     textContentType: "emailAddress",
-  },
-  password: {
-    autoCapitalize: "none",
-    autoComplete: "current-password",
-    secureTextEntry: true,
-    textContentType: "password",
-  },
-  new_password: {
-    autoCapitalize: "none",
-    autoComplete: "new-password",
-    secureTextEntry: true,
-    textContentType: "newPassword",
   },
   name: { autoCapitalize: "words", autoComplete: "name" },
 };

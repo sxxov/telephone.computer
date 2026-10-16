@@ -32,8 +32,6 @@ export async function reapJobs(
       lease_expires_at: null,
       run_after: input.now,
       updated_at: input.now,
-      payload: sql<string>`CASE WHEN kind = 'send_email' AND attempt >= max_attempts
-      THEN '{}' ELSE payload END`,
     })
     .where("id", "in", expired)
     .where("state", "=", "leased")

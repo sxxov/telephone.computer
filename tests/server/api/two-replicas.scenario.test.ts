@@ -15,9 +15,9 @@ test("two-replicas-50: replicas sharing one control DB keep every acknowledged w
     lockUsers: 10,
     lockChatsPerUser: 5,
     kills: {
-      // A mail job, then every control-DB call of the sign-up transaction and its mail job.
-      signUp: ["mail", 0, 1, 2, 3, 4, 5, 6],
-      verify: "request",
+      // Every step of a new user's first sign-in with a provider's token, from before its handler (0)
+      // to the lost response (7), including both inserts of the account transaction (4 and 5).
+      signUp: [0, 1, 2, 3, 4, 5, 6, 7],
       createGroup: "request",
       join: "request",
       assign: "request",
@@ -28,7 +28,8 @@ test("two-replicas-50: replicas sharing one control DB keep every acknowledged w
   expect(result.groups).toBe(10);
   expect(result.assignments).toBe(500);
   expect(result.contendedLocks).toBe(50);
-  expect(result.jobs).toBeGreaterThanOrEqual(200);
-  expect(result.kills).toHaveLength(13);
+  // Signing in queues nothing: the jobs are the 50 members' tenant provisionings, each run once.
+  expect(result.jobs).toBe(50);
+  expect(result.kills).toHaveLength(12);
   expect(result.durationMs).toBeLessThan(180_000);
 }, 180_000);

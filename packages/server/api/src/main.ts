@@ -25,6 +25,7 @@ import {
   createTursoPlatform,
   TURSO_PLATFORM_API_URL,
 } from "./adapters/turso-platform";
+import { createRemoteKeys } from "./auth/id-token";
 import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { Env } from "./env";
 import {
@@ -34,16 +35,10 @@ import {
   FLY_MACHINES_POLICY,
   LOCAL_ROUTER_CONNECT_TIMEOUT_MS,
   MACHINE_POOL_POLICY,
-  SMTP_CONNECTION_TIMEOUT_MS,
-  SMTP_DNS_TIMEOUT_MS,
-  SMTP_GREETING_TIMEOUT_MS,
-  SMTP_SEND_DEADLINE_MS,
-  SMTP_SOCKET_TIMEOUT_MS,
   STREAM_RETRY_POLICY,
   TURSO_PLATFORM_POLICY,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
-import { createSMTPMailSender, createSMTPTransport } from "./mail/smtp";
 import { startApi } from "./runtime";
 import type { WorkerPool } from "./routes/worker-routes";
 import { startJobTicks } from "./schedulers/ticks";
@@ -131,29 +126,16 @@ try {
       );
     provisioning = { kind: "turso", platform, group: env.TURSO_GROUP };
   }
-  const sendMail = createSMTPMailSender(
-    {
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      mode: env.SMTP_TLS_MODE,
-      user: env.SMTP_USER,
-      password: env.SMTP_PASSWORD,
-      from: env.AUTH_EMAIL_FROM,
-    },
-    createSMTPTransport,
-    {
-      connectionMs: SMTP_CONNECTION_TIMEOUT_MS,
-      greetingMs: SMTP_GREETING_TIMEOUT_MS,
-      dnsMs: SMTP_DNS_TIMEOUT_MS,
-      socketMs: SMTP_SOCKET_TIMEOUT_MS,
-    },
-    SMTP_SEND_DEADLINE_MS,
-    logger,
-  );
   const runtime = await startApi(
     env,
     logger,
-    sendMail,
+    {
+      keys: createRemoteKeys({
+        apple: env.APPLE_JWKS_URL,
+        google: env.GOOGLE_JWKS_URL,
+      }),
+      clock: systemClock,
+    },
     systemClock,
     startJobTicks,
     startServers,

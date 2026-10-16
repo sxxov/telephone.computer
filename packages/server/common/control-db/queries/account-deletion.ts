@@ -9,17 +9,37 @@ import { changeStatements } from "./changes";
 /** The tombstone's email: not an address, so no sign-in or invitation can name it. */
 const TOMBSTONE_EMAIL_PREFIX = "deleted:";
 
+/**
+ * Whether the provider's subject is one of the user's linked sign-in accounts: the pair a sign-in with that
+ * provider records (P3-16). A deletion is confirmed only with the subject the signed-in user signed in with.
+ */
+export async function hasProviderAccount(
+  control: ControlDb,
+  userId: string,
+  provider: string,
+  subject: string,
+): Promise<boolean> {
+  const row = await control.db
+    .selectFrom("account")
+    .select("id")
+    .where("userId", "=", userId)
+    .where("providerId", "=", provider)
+    .where("accountId", "=", subject)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 /** How many confirmations of a deletion a user may attempt, and how long they are refused after the last. */
 type AttemptPolicy = { maxAttempts: number; lockMs: number };
 
 /**
  * Takes one attempt to confirm the user's account deletion, before the
- * password is checked, in one statement: it counts the attempt and, when it is
+ * identity token is checked, in one statement: it counts the attempt and, when it is
  * the last the window allows, starts the lock, but only while no lock is
  * running, so replicas and restarts share the count and cannot race past the
  * limit. A lock that has run out starts a new window. A successful deletion
  * resets the count with the tombstone. Attempts, not failures, are counted:
- * the only attempt that does not end in a wrong password deletes the account.
+ * the only attempt that is not refused deletes the account.
  */
 export async function takeDeletionAttempt(
   control: ControlDb,
@@ -60,8 +80,8 @@ export async function takeDeletionAttempt(
  * every other group, each of which advances its access epoch so its cached
  * suggestions stop being served, and their assignments go; each remaining
  * member's feed gets `group_members` and `group_chats` entries; queued jobs
- * are cancelled; invitations and mail to their address, their password and
- * their reset tokens go; and the user row becomes a tombstone with no name or
+ * are cancelled; invitations to their address and their linked sign-in
+ * accounts go; and the user row becomes a tombstone with no name or
  * email. Everything else the user's id names (their database, chats, history,
  * cache rows, usage) is erased by the erasure sweep from `deleted_at` on
  * (`account-erasure.ts`). A repeat changes nothing.
@@ -106,9 +126,6 @@ export async function deleteAccount(
       sql`DELETE FROM group_invitations WHERE ${live} AND (consumed_by = ${userId}
         OR (invited_by = ${userId} AND consumed_at IS NULL)
         OR lower(email) = lower(${email}))`,
-      // A leased mail job is in flight; its row is plain data afterwards and is left to the runner.
-      sql`DELETE FROM jobs WHERE kind = 'send_email' AND state <> 'leased' AND ${live}
-        AND json_extract(payload, '$.to') = ${email}`,
       sql`DELETE FROM verification WHERE ${live}
         AND (identifier = ${email} OR value = ${userId})`,
       sql`DELETE FROM account WHERE "userId" = ${userId} AND ${live}`,

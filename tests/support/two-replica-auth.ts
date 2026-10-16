@@ -1,215 +1,156 @@
 import { Me } from "@common/contracts/http/me";
 import { parseResponse } from "@common/contracts/parse-response";
+import type { ControlDb } from "@server/common/control-db/client";
 import { type } from "arktype";
-import type { ApiCluster } from "./api-cluster";
+import type { ApiCluster, Sent } from "./api-cluster";
+import { signInBody, type FakeUser } from "./fake-provider";
 import {
   delivered,
   expectStatus,
   readJson,
   unexpectedLoss,
   type LoadDriver,
+  type Outcome,
   type PhaseKill,
 } from "./two-replica-ops";
 
-export const CLUSTER_PASSWORD = "synthetic-cluster-password";
+const SIGN_IN_PATH = "/api/auth/sign-in/social";
 
-export type ClusterAccount = {
+type SessionRequest = ReturnType<ApiCluster["session"]>;
+// A person at Apple or Google (alternating by index) with their own session on the cluster.
+export type ClusterAccount = FakeUser & {
   index: number;
-  email: string;
-  request: ReturnType<ApiCluster["session"]>;
+  request: SessionRequest;
 };
 export type ClusterUser = ClusterAccount & { userId: string };
 
 export function makeAccounts(cluster: r<ApiCluster>, count: number) {
   return Array.from({ length: count }, (_, index): ClusterAccount => ({
     index,
+    provider: index % 2 === 0 ? "apple" : "google",
+    subject: `cluster-subject-${index}`,
     email: `cluster-user-${index}@example.test`,
     request: cluster.session(),
   }));
 }
 
-// Signing in reads the account through a replica: 403 means it exists unverified (and sends
-// another verification mail), 200 means it is verified, 401 means it does not exist.
-async function signInStatus(
-  account: r<ClusterAccount>,
-  request: r<ClusterAccount["request"]>,
-) {
-  const response = delivered(
-    await request("/api/auth/sign-in/email", {
-      body: { email: account.email, password: CLUSTER_PASSWORD },
-    }),
-    "sign-in probe",
-  );
-  await response.arrayBuffer();
-  return response.status;
-}
-
-// Asks for one more verification mail, so the replica armed to die in its next mail job
-// gets one, and waits until that mail is delivered or a replica is killed.
-function nudgeMail(driver: r<LoadDriver>, account: r<ClusterAccount>) {
-  return async (kills: number) => {
-    const mailbox = driver.cluster.mailbox;
-    const seen = mailbox.count(account.email);
-    const sent = await account.request("/api/auth/send-verification-email", {
-      body: { email: account.email },
-    });
-    if (sent.kind === "lost") {
-      driver.allowUncertainMailJob();
-      return;
-    }
-    await expectStatus(sent.response, 200, "resend_verification");
-    driver.expectMailJobs(1);
-    await Promise.race([
-      driver.cluster.killed(kills + 1),
-      mailbox.until(() => mailbox.count(account.email) > seen),
-    ]);
-  };
-}
-
-export async function signUp(
-  driver: r<LoadDriver>,
-  accounts: r<ClusterAccount[]>,
-  kill: PhaseKill,
-) {
-  const nudge = nudgeMail(driver, accounts[0]!);
-  await driver.phase(
-    accounts,
-    kill,
-    async (account, killAt) => {
-      await driver.write(
-        {
-          name: "sign_up",
-          send: (point) =>
-            account.request("/api/auth/sign-up/email", {
-              body: {
-                email: account.email,
-                password: CLUSTER_PASSWORD,
-                name: "Synthetic cluster user",
-              },
-              ...(point === undefined ? {} : { killAt: point }),
-            }),
-          accept: async (response) => {
-            await expectStatus(response, 200, "sign_up");
-            driver.expectMailJobs(1);
-          },
-          probe: async () => {
-            const status = await signInStatus(
-              account,
-              driver.cluster.session(),
-            );
-            if (status === 401) return { kind: "not_happened" };
-            if (status !== 403) throw new Error(`Sign-up probe got ${status}`);
-            // The sign-up and the probe's sign-in each queued a verification mail.
-            driver.expectMailJobs(2);
-            return { kind: "happened", value: undefined };
-          },
-        },
-        killAt,
-      );
-    },
-    { nudge },
-  );
-}
-
-// An unverified sign-in is refused and queues another verification mail; then the user asks
-// for one more. Neither phase plans a kill.
-export async function requestVerification(
-  driver: r<LoadDriver>,
-  accounts: r<ClusterAccount[]>,
-) {
-  await driver.phase(accounts, undefined, async (account) => {
-    await driver.write({
-      name: "sign_in_unverified",
-      send: () =>
-        account.request("/api/auth/sign-in/email", {
-          body: { email: account.email, password: CLUSTER_PASSWORD },
-        }),
-      accept: async (response) => {
-        await expectStatus(response, 403, "sign_in_unverified");
-        driver.expectMailJobs(1);
-      },
-      probe: unexpectedLoss("sign_in_unverified"),
-    });
-    await driver.write({
-      name: "resend_verification",
-      send: () =>
-        account.request("/api/auth/send-verification-email", {
-          body: { email: account.email },
-        }),
-      accept: async (response) => {
-        await expectStatus(response, 200, "resend_verification");
-        driver.expectMailJobs(1);
-      },
-      probe: unexpectedLoss("resend_verification"),
-    });
+// Signs the person in with a token the provider mints now. Every attempt carries a fresh
+// token: a nonce is single-use, and a lost or killed attempt may or may not have taken it.
+export async function providerSignIn(
+  request: r<SessionRequest>,
+  user: r<FakeUser>,
+  options: r<{ killAt?: number; slot?: number }> = {},
+): Promise<Sent> {
+  return request(SIGN_IN_PATH, {
+    body: await signInBody(user),
+    ...options,
   });
 }
 
-export async function verify(
+// Reads the control DB, never the API, so a probe cannot create anything. The user and its
+// provider account commit together: an account row means the sign-in happened, and a user
+// without one would be a transaction that committed partly.
+async function signedUp(
+  control: ControlDb,
+  account: r<ClusterAccount>,
+): Promise<Outcome<void>> {
+  const row = await control.db
+    .selectFrom("account")
+    .select("userId")
+    .where("providerId", "=", account.provider)
+    .where("accountId", "=", account.subject)
+    .executeTakeFirst();
+  if (row !== undefined) return { kind: "happened", value: undefined };
+  const user = await control.db
+    .selectFrom("user")
+    .select("id")
+    .where("email", "=", account.email)
+    .executeTakeFirst();
+  if (user !== undefined)
+    throw new Error("A sign-up committed a user without its provider account");
+  return { kind: "not_happened" };
+}
+
+// The first sign-in of each account creates its user. The kill hits one account's request at
+// its seeded point, and the batches of one run kill at different points of the account
+// transaction. Returns the replica that handled each account's last attempt.
+export async function signUp(
   driver: r<LoadDriver>,
+  control: ControlDb,
   accounts: r<ClusterAccount[]>,
   kill: PhaseKill,
 ) {
+  const handled = new Map<number, number>();
   await driver.phase(accounts, kill, async (account, killAt) => {
-    const mailbox = driver.cluster.mailbox;
-    await mailbox.until(() => mailbox.count(account.email) > 0);
-    const mail = mailbox.mail.find(
-      (candidate) => candidate.to === account.email,
-    );
-    if (mail?.template !== "verify_email")
-      throw new Error("Expected a verification mail");
-    const link = new URL(mail.url);
     await driver.write(
       {
-        name: "verify_email",
-        send: (point) =>
-          account.request(`${link.pathname}${link.search}`, {
+        name: "sign_up",
+        send: async (point) => {
+          const sent = await providerSignIn(account.request, account, {
             ...(point === undefined ? {} : { killAt: point }),
-          }),
+          });
+          handled.set(account.index, sent.slot);
+          return sent;
+        },
         accept: async (response) => {
-          await expectStatus(response, 302, "verify_email");
+          await expectStatus(response, 200, "sign_up");
         },
-        probe: async () => {
-          const status = await signInStatus(account, account.request);
-          if (status === 200) return { kind: "happened", value: undefined };
-          if (status !== 403) throw new Error(`Verify probe got ${status}`);
-          driver.expectMailJobs(1);
-          return { kind: "not_happened" };
-        },
+        probe: () => signedUp(control, account),
       },
       killAt,
     );
   });
+  return handled;
 }
 
+// Every account signs in again from a new session on the replica that did not create it, and
+// reads itself through the one that did: the user, its session and its single-use nonce all
+// live in the control DB. Replaying that sign-in's token on the first replica is refused.
+// No kill is planned: a pinned replica must stay up.
 export async function signIn(
   driver: r<LoadDriver>,
   accounts: r<ClusterAccount[]>,
+  handled: r<ReadonlyMap<number, number>>,
 ) {
   const users: ClusterUser[] = [];
   await driver.phase(accounts, undefined, async (account) => {
+    const home = handled.get(account.index);
+    if (home === undefined) throw new Error("An account never signed up");
+    const away = (home + 1) % driver.cluster.replicas.length;
+    const request = driver.cluster.session();
+    let body: Awaited<ReturnType<typeof signInBody>> | undefined;
     await driver.write({
       name: "sign_in",
-      send: () =>
-        account.request("/api/auth/sign-in/email", {
-          body: { email: account.email, password: CLUSTER_PASSWORD },
-        }),
+      send: async () => {
+        body = await signInBody(account);
+        return request(SIGN_IN_PATH, { body, slot: away });
+      },
       accept: async (response) => {
         await expectStatus(response, 200, "sign_in");
       },
       probe: unexpectedLoss("sign_in"),
     });
+    const replay = await driver.cluster.session()(SIGN_IN_PATH, {
+      body: body!,
+      slot: home,
+    });
+    await expectStatus(delivered(replay, "sign_in_replay"), 401, "replay");
     const me = parseResponse(
       Me,
       await readJson(
-        delivered(await account.request("/v2/me"), "me"),
+        delivered(await request("/v2/me", { slot: home }), "me"),
         200,
         "me",
       ),
     );
-    if (me instanceof type.errors || "kind" in me || !me.emailVerified)
-      throw new Error("A verified user could not read itself");
-    users.push({ ...account, userId: me.userId });
+    if (
+      me instanceof type.errors ||
+      "kind" in me ||
+      !me.emailVerified ||
+      me.email !== account.email
+    )
+      throw new Error("A signed-in user could not read itself");
+    users.push({ ...account, request, userId: me.userId });
   });
   return users.sort((left, right) => left.index - right.index);
 }

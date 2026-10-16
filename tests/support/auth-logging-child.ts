@@ -1,10 +1,9 @@
-import { createControlAuth } from "@server/api/auth/auth";
 import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createLogger } from "@server/common/platform/logger";
 import assert from "node:assert/strict";
 import { SqliteQueryCompiler } from "kysely";
-import { AUTH_TEST_ENV } from "./auth-harness-env";
+import { createFakeProviderAuth, signInRequest } from "./fake-provider";
 import { makeControlDb } from "./control-db-fixture";
 
 const credentialMarker = "seeded-auth-credential-marker";
@@ -40,20 +39,12 @@ try {
     withWriteRetry: fixture.control.withWriteRetry.bind(fixture.control),
     close: fixture.control.close.bind(fixture.control),
   };
-  const auth = createControlAuth(
-    control,
-    { baseURL, secret: AUTH_TEST_ENV.AUTH_SECRET },
-    () => Promise.resolve(),
-    logger,
-  );
+  const auth = createFakeProviderAuth(control, baseURL, logger);
   const unexpected = await auth.handler(
-    new Request(`${baseURL}/api/auth/sign-in/email`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: "person@example.test",
-        password: "synthetic-password",
-      }),
+    await signInRequest(baseURL, {
+      provider: "google",
+      subject: "subject-1",
+      email: "person@example.test",
     }),
   );
   assert.equal(unexpected.status, 500);
@@ -77,19 +68,12 @@ try {
     bytes: 0,
     count: faults,
   });
-  const expectedAuth = createControlAuth(
-    fixture.control,
-    { baseURL, secret: AUTH_TEST_ENV.AUTH_SECRET },
-    () => Promise.resolve(),
-    logger,
-  );
+  const expectedAuth = createFakeProviderAuth(fixture.control, baseURL, logger);
   const expected = await expectedAuth.handler(
-    new Request(`${baseURL}/api/auth/sign-in/email`, {
+    new Request(`${baseURL}/api/auth/sign-in/social`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: "person@example.test",
-      }),
+      body: JSON.stringify({ idToken: { token: "x", nonce: "y" } }),
     }),
   );
   assert.equal(expected.status, 400);

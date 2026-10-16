@@ -111,11 +111,7 @@ async function seedState(
       VALUES ('queued-job', 'embed_backfill', ${user}, 'queued-key', 0, 3, ${now}, ${now}, ${now}, '{}'),
         ('leased-job', 'apply_outbox', ${user}, 'leased-key', 0, 3, ${now}, ${now}, ${now}, '{}'),
         ('done-job', 'migrate_tenant', ${user}, 'done-key', 0, 3, ${now}, ${now}, ${now}, '{}'),
-        ('other-job', 'embed_backfill', ${other}, 'other-key', 0, 3, ${now}, ${now}, ${now}, '{}'),
-        ('mail-job', 'send_email', NULL, 'mail-key', 0, 3, ${now}, ${now}, ${now},
-          ${JSON.stringify({ template: "verify_email", to: EMAIL, url: "https://example.test/v" })}),
-        ('other-mail-job', 'send_email', NULL, 'other-mail-key', 0, 3, ${now}, ${now}, ${now},
-          ${JSON.stringify({ template: "verify_email", to: "other@example.test", url: "https://example.test/v" })})`,
+        ('other-job', 'embed_backfill', ${other}, 'other-key', 0, 3, ${now}, ${now}, ${now}, '{}')`,
     sql`UPDATE jobs SET state = 'leased', lease_owner = 'worker', lease_expires_at = ${now + 60_000}
       WHERE id = 'leased-job'`,
     sql`UPDATE jobs SET state = 'succeeded' WHERE id = 'done-job'`,
@@ -223,7 +219,6 @@ test("deleting an account ends its devices, deletes its groups, leaves the other
     });
     expect(await count(control, `account WHERE "userId" = '${user}'`)).toBe(0);
     expect(await count(control, `verification`)).toBe(1);
-    expect(await count(control, `jobs WHERE kind = 'send_email'`)).toBe(1);
     // Every session of the user ended and each device is revoked; other users' sessions stay.
     expect(await count(control, `session WHERE "userId" = '${user}'`)).toBe(0);
     expect(await count(control, `session WHERE "userId" = '${other}'`)).toBe(3);

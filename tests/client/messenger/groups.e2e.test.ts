@@ -61,8 +61,9 @@ import {
 } from "@server/common/control-db/queries/replyable-targets";
 import { spawnAuthApi } from "../../support/auth-harness-process";
 import { createAuthHttpClient } from "../../support/auth-http-client";
+import { signInBody } from "../../support/fake-provider";
 import {
-  GROUP_PASSWORD,
+  groupUser,
   seedFutureGroupChat,
   seedGroupChats,
   seedGroupGrant,
@@ -135,10 +136,10 @@ async function signIn(index: number) {
   );
   const client = appClient(cookies, httpsFetch);
   const user = users[index]!;
-  const result = await client.call(routes.signIn, {
-    email: user.email,
-    password: GROUP_PASSWORD,
-  });
+  const result = await client.call(
+    routes.signInSocial,
+    await signInBody(groupUser(user.email)),
+  );
   expect(result).toMatchObject({ kind: "response", status: 200 });
   return { client, cookies, user };
 }

@@ -3,337 +3,299 @@ import { Me } from "@common/contracts/http/me";
 import { parseResponse } from "@common/contracts/parse-response";
 import { type } from "arktype";
 import { expect, test } from "bun:test";
-import { createJobLifecycle } from "@server/common/jobs/lifecycle";
-import { createManualClock } from "../../support/clock";
-import { seedControlDb } from "../../support/control-db-fixture";
-import { makeJobRegistry } from "../../support/job-fixture";
 import { spawnAuthApi } from "../../support/auth-harness-process";
+import {
+  mintIdToken,
+  sha256Hex,
+  signInAs,
+  signInBody,
+  type FakeUser,
+  type MintOptions,
+} from "../../support/fake-provider";
 
-const email = "person@example.test";
-const password = "synthetic-original-password";
-const changedPassword = "synthetic-changed-password";
+const apple: FakeUser = {
+  provider: "apple",
+  subject: "apple-subject-1",
+  email: "person@example.test",
+};
+// The same person at Google: the same verified email, another provider's subject.
+const google: FakeUser = {
+  provider: "google",
+  subject: "google-subject-1",
+  email: "person@example.test",
+};
 
 async function readMe(response: Response) {
   const parsed = parseResponse(Me, await response.json());
   if (parsed instanceof type.errors || "kind" in parsed)
     throw new Error("Invalid Me response");
-  return {
-    userId: parsed.userId,
-    email: parsed.email,
-    emailVerified: parsed.emailVerified,
-  };
+  return parsed;
 }
 
-test("HTTPS auth verifies signup mail, refuses unverified signin and protects me through signout", async () => {
+async function status(response: Response) {
+  await response.arrayBuffer();
+  return response.status;
+}
+
+test("signing in with Apple creates the user, a later sign-in reuses it, and sign-out ends the session", async () => {
   const api = await spawnAuthApi();
   try {
     expect((await api.request("/v2/me")).status).toBe(401);
     expect((await api.request("/v2/missing")).status).toBe(401);
-    expect(
-      (
-        await api.request("/api/auth/sign-up/email", {
-          email,
-          password,
-          name: "Synthetic person",
-        })
-      ).status,
-    ).toBe(200);
-    const first = await api.nextMail();
-    await api.waitForLog("job.complete", 1);
-    const jobs = await api.control.db.selectFrom("jobs").selectAll().execute();
-    expect(jobs.length).toBe(1);
-    expect(jobs[0]?.kind).toBe("send_email");
-    expect(jobs[0]?.state).toBe("succeeded");
-    expect(jobs[0]?.payload).toBe("{}");
-    expect(first.template).toBe("verify_email");
-    expect(first.to === email).toBe(true);
-    expect(new URL(first.url).origin === api.origin).toBe(true);
-    expect(
-      (await api.request("/api/auth/sign-in/email", { email, password }))
-        .status,
-    ).toBe(403);
-    expect((await api.nextMail()).template).toBe("verify_email");
-    await api.waitForLog("job.complete", 2);
-    expect((await api.request(first.url)).status).toBe(302);
-    expect(
-      (await api.request("/api/auth/sign-in/email", { email, password }))
-        .status,
-    ).toBe(200);
-    const meResponse = await api.request("/v2/me");
-    expect(meResponse.status).toBe(200);
-    const me = await readMe(meResponse);
-    expect(me.userId.length > 0).toBe(true);
-    expect(me.email === email).toBe(true);
+    expect(await status(await signInAs(api.request, apple))).toBe(200);
+    const me = await readMe(await api.request("/v2/me"));
+    expect(me.email === apple.email).toBe(true);
     expect(me.emailVerified).toBe(true);
+    const accounts = await api.control.db
+      .selectFrom("account")
+      .select(["providerId", "accountId", "userId"])
+      .execute();
+    expect(accounts).toEqual([
+      { providerId: "apple", accountId: apple.subject, userId: me.userId },
+    ]);
+    // Another phone signs in with a fresh token of the same Apple account: the same user, no second one.
+    const second = api.newSession();
+    expect(await status(await signInAs(second, apple))).toBe(200);
+    expect((await readMe(await second("/v2/me"))).userId).toBe(me.userId);
+    expect(
+      await api.control.db.selectFrom("user").select("id").execute(),
+    ).toHaveLength(1);
+    expect(
+      (await api.control.db.selectFrom("session").select("id").execute())
+        .length,
+    ).toBe(2);
     expect((await api.request("/api/auth/sign-out", {})).status).toBe(200);
     const denied = await api.request("/v2/me");
     expect(denied.status).toBe(401);
     expect(parseResponse(Unauthenticated, await denied.json())).toEqual({
       kind: "unauthenticated",
     });
-    expect(
-      api.lines.some(
-        (line) =>
-          line.includes(email) ||
-          line.includes(password) ||
-          line.includes(first.url),
-      ),
-    ).toBe(false);
+    expect((await second("/v2/me")).status).toBe(200);
   } finally {
     await api.cleanup();
   }
 });
 
-test("a failed mail transport retries with injected backoff and clears payload at final failure", async () => {
-  const api = await spawnAuthApi({ failures: 3 });
-  try {
-    expect(
-      (
-        await api.request("/api/auth/sign-up/email", {
-          email,
-          password,
-          name: "Synthetic person",
-        })
-      ).status,
-    ).toBe(200);
-    await api.waitForLog("job.fail", 1);
-    const first = await api.control.db
-      .selectFrom("jobs")
-      .selectAll()
-      .executeTakeFirstOrThrow();
-    expect(first.attempt).toBe(1);
-    expect(first.state).toBe("queued");
-    expect(first.run_after).toBe(1005);
-    api.advance(5);
-    await api.waitForLog("job.fail", 2);
-    const second = await api.control.db
-      .selectFrom("jobs")
-      .selectAll()
-      .executeTakeFirstOrThrow();
-    expect(second.id).toBe(first.id);
-    expect(second.attempt).toBe(2);
-    expect(second.run_after).toBe(1015);
-    api.advance(10);
-    await api.waitForLog("job.fail", 3);
-    const final = await api.control.db
-      .selectFrom("jobs")
-      .selectAll()
-      .executeTakeFirstOrThrow();
-    expect(final.id).toBe(first.id);
-    expect(final.state).toBe("failed_final");
-    expect(final.attempt).toBe(final.max_attempts);
-    expect(final.payload).toBe("{}");
-    expect(
-      await api.control.db.selectFrom("jobs").select("id").execute(),
-    ).toHaveLength(1);
-    expect(
-      api.lines.filter((line) =>
-        line.includes('"event":"job.control_handler_failed"'),
-      ),
-    ).toHaveLength(3);
-    expect(
-      api.lines.some(
-        (line) =>
-          line.includes(email) ||
-          line.includes(password) ||
-          line.includes("Synthetic mail failure"),
-      ),
-    ).toBe(false);
-  } finally {
-    await api.cleanup();
-  }
-});
-
-test("a durable email enqueue failure surfaces before a successful auth acknowledgement", async () => {
-  const api = await spawnAuthApi({ capacity: 1 });
-  const refusedEmail = "refused-person@example.test";
-  try {
-    await seedControlDb(api.control);
-    // An unverified account whose verification mail went out before the queue filled.
-    expect(
-      (
-        await api.request("/api/auth/sign-up/email", {
-          email,
-          password,
-          name: "Synthetic person",
-        })
-      ).status,
-    ).toBe(200);
-    await api.nextMail();
-    await api.waitForLog("job.complete", 1);
-    const jobs = createJobLifecycle(
-      api.control,
-      makeJobRegistry(),
-      {
-        limits: {
-          maxQueuedJobs: 1,
-          reapBatchSize: 10,
-          retryBaseMs: 10,
-          retryMaxMs: 100,
-          claimOffsetMax: 0,
-          enqueueBatchSize: 100,
-          migrationConcurrency: 8,
-        },
-        random: () => 0.5,
-      },
-      createManualClock(1000),
-      api.logger,
-    );
-    expect(
-      (
-        await jobs.enqueue(
-          {
-            kind: "apply_outbox",
-            payload: { tenantId: "owner-1" },
-            idempotencyKey: "occupied-auth-queue",
-            priority: 0,
-          },
-          new AbortController().signal,
-        )
-      ).kind,
-    ).toBe("enqueued");
-    // The verification job commits with the account or not at all.
-    expect(
-      (
-        await api.request("/api/auth/sign-up/email", {
-          email: refusedEmail,
-          password,
-          name: "Synthetic person",
-        })
-      ).status,
-    ).toBe(500);
-    expect(
-      await api.control.db
-        .selectFrom("user")
-        .select("id")
-        .where("email", "=", refusedEmail)
-        .execute(),
-    ).toEqual([]);
-    expect(
-      (await api.request("/api/auth/sign-in/email", { email, password }))
-        .status,
-    ).toBe(500);
-    expect(
-      (
-        await api.request("/api/auth/request-password-reset", {
-          email,
-          redirectTo: `${api.origin}/reset-complete`,
-        })
-      ).status,
-    ).toBe(500);
-    const remaining = await api.control.db
-      .selectFrom("jobs")
-      .select(["kind", "state"])
-      .where("state", "!=", "succeeded")
-      .execute();
-    expect(remaining).toEqual([{ kind: "apply_outbox", state: "queued" }]);
-    expect(
-      api.lines.some((line) => line.includes('"event":"http.unhandled_error"')),
-    ).toBe(true);
-    expect(
-      api.lines.some(
-        (line) =>
-          line.includes(email) ||
-          line.includes(refusedEmail) ||
-          line.includes(password) ||
-          line.includes("/reset-complete"),
-      ),
-    ).toBe(false);
-  } finally {
-    await api.cleanup();
-  }
-});
-
-test("HTTPS password reset consumes the captured link and revokes multiple existing sessions", async () => {
+test("signing in with Google reuses its user, and its verified email links the other provider to the same user once", async () => {
   const api = await spawnAuthApi();
   try {
+    expect(await status(await signInAs(api.request, google))).toBe(200);
+    const user = (await readMe(await api.request("/v2/me"))).userId;
+    // The same verified email at Apple links to the user Google created.
+    const other = api.newSession();
+    expect(await status(await signInAs(other, apple))).toBe(200);
+    expect((await readMe(await other("/v2/me"))).userId).toBe(user);
+    // Each provider again reuses its own account; no further account or user appears.
+    for (const person of [apple, google, apple])
+      expect(await status(await signInAs(api.newSession(), person))).toBe(200);
     expect(
-      (
-        await api.request("/api/auth/sign-up/email", {
-          email,
-          password,
-          name: "Synthetic person",
-        })
-      ).status,
-    ).toBe(200);
-    const verification = await api.nextMail();
-    await api.waitForLog("job.complete", 1);
-    expect((await api.request(verification.url)).status).toBe(302);
-    const second = api.newSession();
+      await api.control.db
+        .selectFrom("account")
+        .select(["providerId", "accountId"])
+        .where("userId", "=", user)
+        .orderBy("providerId")
+        .execute(),
+    ).toEqual([
+      { providerId: "apple", accountId: apple.subject },
+      { providerId: "google", accountId: google.subject },
+    ]);
     expect(
-      (await api.request("/api/auth/sign-in/email", { email, password }))
-        .status,
-    ).toBe(200);
-    expect(
-      (await second("/api/auth/sign-in/email", { email, password })).status,
-    ).toBe(200);
-    expect((await api.request("/v2/me")).status).toBe(200);
-    expect((await second("/v2/me")).status).toBe(200);
-    expect(
-      (await api.control.db.selectFrom("session").select("id").execute())
-        .length >= 2,
-    ).toBe(true);
-    expect(
-      (
-        await api.request("/api/auth/request-password-reset", {
-          email,
-          redirectTo: `${api.origin}/reset-complete`,
-        })
-      ).status,
-    ).toBe(200);
-    const mail = await api.nextMail();
-    await api.waitForLog("job.complete", 2);
-    expect(mail.template).toBe("reset_password");
-    expect(mail.to === email).toBe(true);
-    expect(new URL(mail.url).origin === api.origin).toBe(true);
-    const replay = await api.request(mail.url);
-    expect(replay.status).toBe(302);
-    const location = replay.headers.get("Location");
-    if (location === null) throw new Error("Reset link did not redirect");
-    const token = new URL(location).searchParams.get("token");
-    if (token === null) throw new Error("Reset link did not provide a token");
-    expect(
-      (
-        await api.request("/api/auth/reset-password", {
-          token,
-          newPassword: changedPassword,
-        })
-      ).status,
-    ).toBe(200);
-    expect((await api.request("/v2/me")).status).toBe(401);
-    expect((await second("/v2/me")).status).toBe(401);
-    expect(
-      await api.control.db.selectFrom("session").select("id").execute(),
-    ).toHaveLength(0);
-    expect(
-      (
-        await api.request("/api/auth/reset-password", {
-          token,
-          newPassword: changedPassword,
-        })
-      ).status,
-    ).toBe(400);
-    expect(
-      (
-        await api.request("/api/auth/sign-in/email", {
-          email,
-          password: changedPassword,
-        })
-      ).status,
-    ).toBe(200);
-    expect((await readMe(await api.request("/v2/me"))).emailVerified).toBe(
-      true,
+      await api.control.db.selectFrom("user").select("id").execute(),
+    ).toHaveLength(1);
+    // Another person's email stays another user.
+    const stranger: FakeUser = {
+      provider: "google",
+      subject: "google-subject-2",
+      email: "stranger@example.test",
+    };
+    const third = api.newSession();
+    expect(await status(await signInAs(third, stranger))).toBe(200);
+    expect((await readMe(await third("/v2/me"))).userId === user).toBe(false);
+  } finally {
+    await api.cleanup();
+  }
+});
+
+const refusals: readonly [string, MintOptions, string][] = [
+  ["a wrong audience", { audience: "someone-else.example" }, "wrong_claims"],
+  ["a wrong issuer", { issuer: "https://evil.example" }, "wrong_claims"],
+  ["an expired token", { lifetimeS: -60 }, "expired"],
+  [
+    "a token issued ten minutes ago",
+    { issuedAtMs: Date.now() - 600_000 },
+    "expired",
+  ],
+  [
+    "a token dated ten minutes ahead",
+    { issuedAtMs: Date.now() + 600_000 },
+    "expired",
+  ],
+  [
+    "a bad nonce",
+    { claimedNonce: "another-nonce-the-app-did-not-send" },
+    "nonce_mismatch",
+  ],
+];
+
+for (const [name, options, code] of refusals)
+  test(`sign-in refuses ${name} and creates nothing`, async () => {
+    const api = await spawnAuthApi();
+    try {
+      const response = await signInAs(api.request, apple, options);
+      expect(await status(response)).toBe(401);
+      expect((await api.request("/v2/me")).status).toBe(401);
+      expect(
+        await api.control.db.selectFrom("user").select("id").execute(),
+      ).toEqual([]);
+      expect(
+        api.lines.some(
+          (line) =>
+            line.includes('"event":"auth.id_token_refused"') &&
+            line.includes(`"code":"${code}"`) &&
+            line.includes('"kind":"apple"'),
+        ),
+      ).toBe(true);
+    } finally {
+      await api.cleanup();
+    }
+  });
+
+test("sign-in refuses a replayed nonce, a forged signature, a token without a nonce and another provider's token", async () => {
+  const api = await spawnAuthApi();
+  try {
+    const body = await signInBody(apple);
+    expect((await api.request("/api/auth/sign-in/social", body)).status).toBe(
+      200,
     );
+    // The same token and nonce again, from a phone that never signed in: the nonce was used.
+    const other = api.newSession();
+    expect(await status(await other("/api/auth/sign-in/social", body))).toBe(
+      401,
+    );
+    expect((await other("/v2/me")).status).toBe(401);
+    // A token whose payload names another subject but keeps the signature of this one.
+    const fresh = await mintIdToken(apple);
+    const [header, , signature] = fresh.token.split(".");
+    const forgedPayload = Buffer.from(
+      JSON.stringify({ sub: "someone-else", aud: "x", iss: "x" }),
+    ).toString("base64url");
     expect(
-      api.lines.some(
-        (line) =>
-          line.includes(email) ||
-          line.includes(password) ||
-          line.includes(changedPassword) ||
-          line.includes(mail.url) ||
-          line.includes(token),
+      await status(
+        await other("/api/auth/sign-in/social", {
+          provider: "apple",
+          idToken: {
+            token: `${header}.${forgedPayload}.${signature}`,
+            nonce: fresh.nonce,
+          },
+        }),
       ),
-    ).toBe(false);
+    ).toBe(401);
+    // A token signed for Google presented as Apple's: its audience is Google's client id.
+    const wrongProvider = await mintIdToken({ ...apple, provider: "google" });
+    expect(
+      await status(
+        await other("/api/auth/sign-in/social", {
+          provider: "apple",
+          idToken: {
+            token: wrongProvider.token,
+            nonce: wrongProvider.nonce,
+          },
+        }),
+      ),
+    ).toBe(401);
+    // The library accepts a body without a nonce; the API does not.
+    const bare = await mintIdToken(apple);
+    expect(
+      await status(
+        await other("/api/auth/sign-in/social", {
+          provider: "apple",
+          idToken: { token: bare.token },
+        }),
+      ),
+    ).toBe(401);
+    // A client that hashes the nonce before asking the provider sends the unhashed one: accepted.
+    const nonce = "a-nonce-of-more-than-sixteen-characters";
+    const hashed = await mintIdToken(apple, {
+      nonce,
+      claimedNonce: sha256Hex(nonce),
+    });
+    expect(
+      await status(
+        await other("/api/auth/sign-in/social", {
+          provider: "apple",
+          idToken: { token: hashed.token, nonce },
+        }),
+      ),
+    ).toBe(200);
+    expect(
+      await api.control.db.selectFrom("user").select("id").execute(),
+    ).toHaveLength(1);
+  } finally {
+    await api.cleanup();
+  }
+});
+
+test("the email and password routes and every other library route answer 404", async () => {
+  const api = await spawnAuthApi();
+  try {
+    const email = "person@example.test";
+    for (const [path, body] of [
+      [
+        "/api/auth/sign-up/email",
+        { email, password: "x-y-z-12345", name: "N" },
+      ],
+      ["/api/auth/sign-in/email", { email, password: "x-y-z-12345" }],
+      ["/api/auth/send-verification-email", { email }],
+      ["/api/auth/request-password-reset", { email, redirectTo: "/x" }],
+      ["/api/auth/reset-password", { token: "t", newPassword: "x-y-z-12345" }],
+      ["/api/auth/change-password", { newPassword: "x", currentPassword: "y" }],
+      ["/api/auth/link-social", { provider: "google" }],
+    ] as const)
+      expect(await status(await api.request(path, body))).toBe(404);
+    for (const path of [
+      "/api/auth/verify-email?token=t",
+      "/api/auth/list-sessions",
+      "/api/auth/reset-password/t",
+      "/api/auth/",
+    ])
+      expect(await status(await api.request(path))).toBe(404);
+    // What the app calls stays: the session read answers without a session.
+    expect((await api.request("/api/auth/get-session")).status).toBe(200);
+  } finally {
+    await api.cleanup();
+  }
+});
+
+test("no log line carries an email, a subject, an identity token or a nonce", async () => {
+  const api = await spawnAuthApi();
+  try {
+    const good = await mintIdToken(apple);
+    expect(
+      (
+        await api.request("/api/auth/sign-in/social", {
+          provider: "apple",
+          idToken: { token: good.token, nonce: good.nonce },
+        })
+      ).status,
+    ).toBe(200);
+    const bad = await mintIdToken(google, { audience: "wrong" });
+    expect(
+      await status(
+        await api.request("/api/auth/sign-in/social", {
+          provider: "google",
+          idToken: { token: bad.token, nonce: bad.nonce },
+        }),
+      ),
+    ).toBe(401);
+    for (const secret of [
+      apple.email,
+      apple.subject,
+      good.token,
+      good.nonce,
+      bad.token,
+      bad.nonce,
+    ])
+      expect(api.lines.some((line) => line.includes(secret))).toBe(false);
   } finally {
     await api.cleanup();
   }

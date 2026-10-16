@@ -9,6 +9,7 @@ import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { AUTH_TEST_ENV } from "../../../support/auth-harness-env";
+import { FAKE_ID_TOKENS } from "../../../support/fake-provider";
 import { createManualClock } from "../../../support/clock";
 import { makeTempDir } from "../../../support/tmp";
 import { fakeEmbedder } from "../../../support/embedder-fake";
@@ -96,10 +97,7 @@ async function startStalledApi(controlDbUrl: string, directory: string) {
   const runtime = await startApi(
     env,
     logs.logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-      throw new Error("Unexpected fixture mail");
-    },
+    FAKE_ID_TOKENS,
     createManualClock(1000),
     () => ({ events: new EventTarget(), stop: () => {} }),
     (app, settings) => {

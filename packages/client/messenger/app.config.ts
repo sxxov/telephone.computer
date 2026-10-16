@@ -1,6 +1,25 @@
 import { withSentry } from "@sentry/react-native/expo.js";
 import type { ExpoConfig } from "expo/config";
 
+// Google's native sign-in returns to the iOS client id written backwards, as a
+// URL scheme (C126). The client ids are public identifiers, not secrets; unset
+// means the build has no Google sign-in, and the plugin still gets a scheme
+// nothing returns to, because it also adds the library's CocoaPods settings.
+const GOOGLE_IOS_SUFFIX = ".apps.googleusercontent.com";
+const GOOGLE_SCHEME_PREFIX = "com.googleusercontent.apps.";
+function googleIosUrlScheme(clientId: string | undefined): string {
+  if (clientId === undefined || clientId === "")
+    return `${GOOGLE_SCHEME_PREFIX}not-configured`;
+  if (
+    !clientId.endsWith(GOOGLE_IOS_SUFFIX) ||
+    clientId.length === GOOGLE_IOS_SUFFIX.length
+  )
+    throw new Error(
+      `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID must look like <id>${GOOGLE_IOS_SUFFIX}`,
+    );
+  return `${GOOGLE_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_IOS_SUFFIX.length)}`;
+}
+
 const config = {
   name: "telephone.computer",
   slug: "telephone-computer",
@@ -11,6 +30,8 @@ const config = {
   ios: {
     supportsTablet: false,
     bundleIdentifier: "computer.telephone.messenger",
+    // Sign in with Apple (C126): the capability EAS enables for the app id.
+    usesAppleSignIn: true,
   },
   android: { package: "computer.telephone.messenger" },
   plugins: [
@@ -43,6 +64,20 @@ const config = {
       },
     ],
     "expo-document-picker",
+    // Sign in with Apple (iOS only): adds its entitlement. The Apple
+    // Developer account enables the capability for the app id (C126).
+    "expo-apple-authentication",
+    // Sign in with Google: the iOS URL scheme from the iOS client id. The
+    // Android side needs the web client id at run time and the app's SHA-1
+    // registered in Google Cloud; neither is in a tracked file.
+    [
+      "react-native-nitro-google-signin",
+      {
+        iosUrlScheme: googleIosUrlScheme(
+          process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+        ),
+      },
+    ],
     // Sending where you are asks for location only while the app is open,
     // and never in the background.
     [

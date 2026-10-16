@@ -4,7 +4,8 @@ import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
-import { GROUP_PASSWORD } from "./groups-fixture";
+import { signInAs } from "./fake-provider";
+import { groupUser } from "./groups-fixture";
 import {
   UploadLocksCommand,
   sendUploadLocksEvent,
@@ -20,10 +21,7 @@ const ca = await Bun.file(
 ).text();
 const client = createAuthHttpClient(ca);
 const request = createAuthRequest(origin, client.request);
-const signin = await request("/api/auth/sign-in/email", {
-  email,
-  password: GROUP_PASSWORD,
-});
+const signin = await signInAs(request, groupUser(email));
 if (signin.status !== 200) throw new Error("Caller signin failed");
 await signin.arrayBuffer();
 const registered = await request("/v2/devices", { installationId });

@@ -1,90 +1,60 @@
 import { createClient } from "@libsql/client";
-import { createControlAuth } from "@server/api/auth/auth";
-import { createAuthEmailJobs } from "@server/api/auth/email-jobs";
+import type { createControlAuth } from "@server/api/auth/auth";
 import {
   openControlDb,
   type ControlDb,
 } from "@server/common/control-db/client";
 import type { ControlSchema } from "@server/common/control-db/schema";
-import { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import { createLogger } from "@server/common/platform/logger";
 import { expect, test } from "bun:test";
-import { type } from "arktype";
 import type { Transaction } from "kysely";
-import { AUTH_TEST_ENV } from "../../support/auth-harness-env";
 import {
-  createSeededJobRandom,
-  makeJobFixture,
-  makeJobRegistry,
-} from "../../support/job-fixture";
+  createFakeProviderAuth,
+  signInRequest,
+  type FakeUser,
+} from "../../support/fake-provider";
+import { makeJobFixture } from "../../support/job-fixture";
 
 const baseURL = "https://auth-write-retry.invalid";
-const SIGN_UPS = 16;
-const MailPayload = type({ to: "string" });
+const SIGN_INS = 16;
 
 type Fixture = Awaited<ReturnType<typeof makeJobFixture>>;
 
-function signUp(auth: r<ReturnType<typeof createControlAuth>>, index: number) {
-  return auth.handler(
-    new Request(`${baseURL}/api/auth/sign-up/email`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: `person-${index}@example.test`,
-        password: "synthetic-original-password",
-        name: "Synthetic person",
-      }),
-    }),
-  );
+function person(index: number): FakeUser {
+  return {
+    provider: index % 2 === 0 ? "apple" : "google",
+    subject: `subject-${index}`,
+    email: `person-${index}@example.test`,
+  };
 }
 
-// One API replica: its own control DB client, opened as the API opens it, and job lifecycle.
+async function signIn(
+  auth: r<ReturnType<typeof createControlAuth>>,
+  index: number,
+) {
+  return auth.handler(await signInRequest(baseURL, person(index)));
+}
+
+// One API replica: its own control DB client, opened as the API opens it.
 async function openReplica(
-  fixture: r<Pick<Fixture, "url" | "clock" | "logger">>,
-  seed: number,
-  onEnqueued: r<() => void>,
+  fixture: r<Pick<Fixture, "url" | "logger">>,
   wrap: r<(control: ControlDb) => ControlDb> = (control) => control,
 ) {
   const control = await openControlDb({
     url: fixture.url,
     logger: fixture.logger,
   });
-  const jobs = createJobLifecycle(
-    control,
-    makeJobRegistry(),
-    {
-      limits: {
-        maxQueuedJobs: 5000,
-        reapBatchSize: 100,
-        retryBaseMs: 5,
-        retryMaxMs: 100,
-        claimOffsetMax: 0,
-        enqueueBatchSize: 100,
-        migrationConcurrency: 8,
-      },
-      random: createSeededJobRandom(seed),
-      onEnqueued,
-    },
-    fixture.clock,
-    fixture.logger,
-  );
-  const wrapped = wrap(control);
-  const auth = createControlAuth(
-    wrapped,
-    { baseURL, secret: AUTH_TEST_ENV.AUTH_SECRET },
-    createAuthEmailJobs(wrapped, jobs),
-    fixture.logger,
-  );
+  const auth = createFakeProviderAuth(wrap(control), baseURL, fixture.logger);
   return { control, auth };
 }
 
-async function mailedAddresses(control: ControlDb) {
+async function emails(control: ControlDb) {
   const rows = await control.db
-    .selectFrom("jobs")
-    .select("payload")
-    .where("kind", "=", "send_email")
+    .selectFrom("user")
+    .select("email")
+    .where("email", "like", "person-%")
     .execute();
-  return rows.map((row) => MailPayload.assert(JSON.parse(row.payload)).to);
+  return rows.map((row) => row.email).sort();
 }
 
 function retries(lines: readonly string[]) {
@@ -92,45 +62,41 @@ function retries(lines: readonly string[]) {
     .length;
 }
 
-test("16 concurrent sign-ups through two replicas on one file all commit, each with one email job", async () => {
+test("16 concurrent first sign-ins through two replicas on one file all commit, each creating one user and one account", async () => {
   const fixture = await makeJobFixture();
-  let notified = 0;
-  const notify = () => {
-    notified++;
-  };
-  const replicas = [
-    await openReplica(fixture, 1, notify),
-    await openReplica(fixture, 2, notify),
-  ];
+  const replicas = [await openReplica(fixture), await openReplica(fixture)];
   try {
     const started = performance.now();
     const responses = await Promise.all(
-      Array.from({ length: SIGN_UPS }, (_, index) =>
-        signUp(replicas[index % 2]!.auth, index),
+      Array.from({ length: SIGN_INS }, (_, index) =>
+        signIn(replicas[index % 2]!.auth, index),
       ),
     );
     const durationMs = performance.now() - started;
     expect(responses.map((response) => response.status)).toEqual(
-      Array.from({ length: SIGN_UPS }, () => 200),
+      Array.from({ length: SIGN_INS }, () => 200),
     );
-    const expected = Array.from(
-      { length: SIGN_UPS },
-      (_, index) => `person-${index}@example.test`,
-    ).sort();
-    const users = await fixture.control.db
-      .selectFrom("user")
-      .select("email")
-      .where("email", "like", "person-%")
+    expect(await emails(fixture.control)).toEqual(
+      Array.from(
+        { length: SIGN_INS },
+        (_, index) => `person-${index}@example.test`,
+      ).sort(),
+    );
+    const accounts = await fixture.control.db
+      .selectFrom("account")
+      .select("accountId")
       .execute();
-    expect(users.map((user) => user.email).sort()).toEqual(expected);
-    expect((await mailedAddresses(fixture.control)).sort()).toEqual(expected);
-    // Each committed attempt notified its job once; no rolled-back attempt did.
-    expect(notified).toBe(SIGN_UPS);
-    // The replicas contended for the write lock, so transactions were retried.
-    expect(retries(fixture.lines)).toBeGreaterThan(0);
+    expect(accounts.map((row) => row.accountId).sort()).toEqual(
+      Array.from({ length: SIGN_INS }, (_, index) => `subject-${index}`).sort(),
+    );
+    const nonces = await fixture.control.db
+      .selectFrom("auth_nonces")
+      .select("nonce_digest")
+      .execute();
+    expect(nonces).toHaveLength(SIGN_INS);
     createLogger({ service: "test", strict: true }).info(
       "auth.contention_completed",
-      { count: SIGN_UPS, attempt: retries(fixture.lines), durationMs },
+      { count: SIGN_INS, attempt: retries(fixture.lines), durationMs },
     );
   } finally {
     for (const replica of replicas) await replica.control.close();
@@ -138,7 +104,28 @@ test("16 concurrent sign-ups through two replicas on one file all commit, each w
   }
 });
 
-test("a sign-up behind another writer's lock retries without blocking the event loop", async () => {
+// A control DB whose first batch (the nonce taken before anything else is written) reports itself done
+// and then waits for the test to take the write lock, so the sign-in's transaction finds it held.
+function lockAfterNonce(
+  taken: r<ReturnType<typeof Promise.withResolvers<void>>>,
+  locked: Promise<void>,
+) {
+  return (inner: ControlDb): ControlDb => ({
+    db: inner.db,
+    run: (query) => inner.run(query),
+    batch: async (queries) => {
+      const results = await inner.batch(queries);
+      taken.resolve();
+      await locked;
+      return results;
+    },
+    withWriteRetry: (fn, signal, options) =>
+      inner.withWriteRetry(fn, signal, options),
+    close: () => inner.close(),
+  });
+}
+
+test("a sign-in behind another writer's lock retries without blocking the event loop", async () => {
   const retried = Promise.withResolvers<void>();
   let seen = 0;
   const fixture = await makeJobFixture({
@@ -148,26 +135,32 @@ test("a sign-up behind another writer's lock retries without blocking the event 
     },
   });
   const locker = createClient({ url: fixture.url });
-  const replica = await openReplica(fixture, 1, () => {});
+  const taken = Promise.withResolvers<void>();
+  const locked = Promise.withResolvers<void>();
+  const replica = await openReplica(
+    fixture,
+    lockAfterNonce(taken, locked.promise),
+  );
   try {
+    const response = signIn(replica.auth, 0);
+    await taken.promise;
     await locker.execute("BEGIN IMMEDIATE");
-    const response = signUp(replica.auth, 0);
+    locked.resolve();
     // A native lock wait would hold this process until it timed out; the retries arrive while
     // the lock is still held, and this process then releases it.
     await retried.promise;
     await locker.execute("COMMIT");
     expect((await response).status).toBe(200);
-    expect(await mailedAddresses(fixture.control)).toEqual([
-      "person-0@example.test",
-    ]);
+    expect(await emails(fixture.control)).toEqual(["person-0@example.test"]);
   } finally {
+    locked.resolve();
     locker.close();
     await replica.control.close();
     await fixture.cleanup();
   }
 });
 
-// The first commit fails busy after Better Auth's callback queued its after-commit hooks.
+// The first commit fails busy after Better Auth's callback created the user and its account.
 function failFirstCommit(inner: ControlDb): ControlDb {
   let failures = 1;
   const db = new Proxy(inner.db, {
@@ -200,23 +193,18 @@ function failFirstCommit(inner: ControlDb): ControlDb {
   };
 }
 
-test("only the committed attempt's after-commit hooks run", async () => {
+test("a commit that fails busy rolls the whole sign-in back and the retry creates one user and one account", async () => {
   const fixture = await makeJobFixture();
-  let notified = 0;
-  const replica = await openReplica(
-    fixture,
-    1,
-    () => {
-      notified++;
-    },
-    failFirstCommit,
-  );
+  const replica = await openReplica(fixture, failFirstCommit);
   try {
-    expect((await signUp(replica.auth, 0)).status).toBe(200);
-    expect(await mailedAddresses(fixture.control)).toEqual([
-      "person-0@example.test",
-    ]);
-    expect(notified).toBe(1);
+    expect((await signIn(replica.auth, 0)).status).toBe(200);
+    expect(await emails(fixture.control)).toEqual(["person-0@example.test"]);
+    expect(
+      await fixture.control.db.selectFrom("account").select("id").execute(),
+    ).toHaveLength(1);
+    expect(
+      await fixture.control.db.selectFrom("session").select("id").execute(),
+    ).toHaveLength(1);
     expect(retries(fixture.lines)).toBe(1);
   } finally {
     await replica.control.close();

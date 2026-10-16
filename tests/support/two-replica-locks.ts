@@ -4,7 +4,7 @@ import {
   ReleaseUploadLockResult,
   RenewUploadLockResult,
 } from "@common/contracts/http/upload-locks";
-import { CLUSTER_PASSWORD, type ClusterUser } from "./two-replica-auth";
+import { providerSignIn, type ClusterUser } from "./two-replica-auth";
 import {
   delivered,
   expectStatus,
@@ -50,7 +50,8 @@ async function register(device: r<ClusterUser["request"]>, id: string) {
   return result.deviceId;
 }
 
-// Each lock user signs in on a second installation; both sessions register a device.
+// Each lock user signs in on a second installation, with a fresh token of the same provider account; both
+// sessions register a device.
 export async function registerDevices(
   driver: r<LoadDriver>,
   users: readonly ClusterUser[],
@@ -60,10 +61,7 @@ export async function registerDevices(
     const second = driver.cluster.session();
     await driver.write({
       name: "sign_in_second_device",
-      send: () =>
-        second("/api/auth/sign-in/email", {
-          body: { email: user.email, password: CLUSTER_PASSWORD },
-        }),
+      send: () => providerSignIn(second, user),
       accept: async (response) => {
         await expectStatus(response, 200, "sign_in_second_device");
       },

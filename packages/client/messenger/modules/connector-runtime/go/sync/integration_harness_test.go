@@ -150,6 +150,7 @@ type apiProcess struct {
 	tenants    string
 	machines   string
 	cmd        *exec.Cmd
+	provider   *fakeProvider
 }
 
 func freePort(t *testing.T) int {
@@ -178,6 +179,7 @@ func startAPI(t *testing.T, llm *fakeLLM) *apiProcess {
 		t.Skip("bun is not on PATH")
 	}
 	api := &apiProcess{t: t, root: repositoryRoot(t), dir: t.TempDir()}
+	api.provider = startFakeProvider(t, api.root)
 	port, private := freePort(t), freePort(t)
 	api.origin = fmt.Sprintf("http://127.0.0.1:%d", port)
 	api.authOrigin = fmt.Sprintf("https://127.0.0.1:%d", port)
@@ -195,8 +197,8 @@ func startAPI(t *testing.T, llm *fakeLLM) *apiProcess {
 		"PRIVATE_HOST=127.0.0.1", "MIN_APP_VERSION=1.2.3", "SHUTDOWN_GRACE_MS=2000",
 		"CONTROL_DB_URL=file://" + api.controlDB, "TENANT_DB_PROVIDER=file", "TENANT_DB_FILE_ROOT=" + api.tenants,
 		"AUTH_BASE_URL=" + api.authOrigin, "AUTH_SECRET=synthetic-auth-secret-for-local-tests-only",
-		"SMTP_HOST=127.0.0.1", "SMTP_PORT=465", "SMTP_TLS_MODE=implicit_tls", "SMTP_USER=synthetic-user",
-		"SMTP_PASSWORD=synthetic-password", "AUTH_EMAIL_FROM=auth@example.test", "OPENAI_API_KEY=synthetic-openai-key",
+		"APPLE_CLIENT_IDS=" + fakeAppleClientID, "APPLE_JWKS_URL=" + api.provider.server.URL + "/keys",
+		"OPENAI_API_KEY=synthetic-openai-key",
 		"WORKER_MACHINES=local", "LOCAL_MACHINES_ROOT=" + api.machines,
 		"LOCAL_WORKER_ENTRYPOINT=" + filepath.Join(api.root, "packages/server/ingest-worker/src/main.ts"),
 		fmt.Sprintf("API_PRIVATE_URL=http://127.0.0.1:%d", private),
@@ -315,19 +317,10 @@ func (api *apiProcess) request(cookie, method, path string, body any) (int, map[
 	return response.StatusCode, answer, response.Header
 }
 
-// signUp creates a verified user and returns its email.
-func (api *apiProcess) signUp(email string) {
-	status, answer, _ := api.request("", http.MethodPost, "/api/auth/sign-up/email",
-		map[string]any{"email": email, "password": "synthetic-password-1", "name": "Sync test"})
-	if status != 200 {
-		api.t.Fatalf("sign up = %d %v", status, answer)
-	}
-	api.exec(`UPDATE "user" SET "emailVerified" = 1 WHERE email = ?`, email)
-}
-
+// signIn signs the email's user in with a fresh fake Apple token; the first sign-in creates the user.
 func (api *apiProcess) signIn(email string) *session {
-	status, answer, header := api.request("", http.MethodPost, "/api/auth/sign-in/email",
-		map[string]any{"email": email, "password": "synthetic-password-1"})
+	status, answer, header := api.request("", http.MethodPost, "/api/auth/sign-in/social",
+		api.provider.signInBody(api.t, email))
 	if status != 200 {
 		api.t.Fatalf("sign in = %d %v", status, answer)
 	}

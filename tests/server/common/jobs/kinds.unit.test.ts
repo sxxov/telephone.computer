@@ -11,11 +11,6 @@ import { makeJobRegistry } from "../../../support/job-fixture";
 
 const digest = "a".repeat(64);
 const payloads = {
-  send_email: {
-    template: "verify_email",
-    to: "owner@example.test",
-    url: "https://example.test/verify",
-  },
   provision_tenant: { tenantId: "tenant-1" },
   migrate_tenant: { tenantId: "tenant-1", targetVersion: 2 },
   apply_outbox: { tenantId: "tenant-1" },
@@ -193,19 +188,6 @@ test("history ranges and numeric fields reject unsafe, negative and reversed wor
   expect(
     definition("refine").payload({ ...payloads.refine, draftRevision: -1 }),
   ).toBeInstanceOf(type.errors);
-});
-
-test("send_email admits only bounded HTTPS email work", () => {
-  for (const update of [
-    { to: "invalid" },
-    { to: `${"a".repeat(255)}@example.test` },
-    { url: "http://example.test/verify" },
-    { url: `https://example.test/${"a".repeat(2048)}` },
-    { template: "arbitrary" },
-  ])
-    expect(
-      definition("send_email").payload({ ...payloads.send_email, ...update }),
-    ).toBeInstanceOf(type.errors);
 });
 
 test("progress and summaries reject content and require exact history checkpoints", () => {

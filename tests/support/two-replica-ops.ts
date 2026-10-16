@@ -7,8 +7,6 @@ import { createSeededJobRandom } from "./job-fixture";
 const PHASE_CONCURRENCY = 8;
 // Bounds the sends of one operation: the first, and repeats after a lost response.
 const MAX_SENDS = 12;
-// Extra mail requests that give the armed replica a mail job before the phase gives up.
-const MAX_NUDGES = 20;
 // Kill points 0..5: 0 pauses before the handler, 1..4 at that control-DB call, beyond them after it.
 const KILL_POINTS = 6;
 
@@ -21,26 +19,18 @@ export type WriteOperation<T> = {
   probe: () => Promise<Outcome<T>>;
 };
 // A number pins the request kill point instead of drawing it from the seed.
-export type PhaseKill = "request" | "mail" | number | undefined;
+export type PhaseKill = "request" | number | undefined;
 type Counters = {
   acknowledged: number;
   lost: number;
   happened: number;
   repeated: number;
 };
-type PhaseOptions = {
-  nudge?: (kills: number) => Promise<void>;
-};
-type MailPoint = "mail_before" | "mail_after";
 
 export class LoadDriver {
   readonly cluster: r<ApiCluster>;
   readonly #counters = new Map<string, Counters>();
   readonly #random: () => number;
-  // Mail jobs that happened: acknowledged sends, lost sends found to have happened, and probes.
-  #expectedMailJobs = 0;
-  // Extra mail requests whose responses were lost; each may or may not have queued a job.
-  #uncertainMailJobs = 0;
 
   constructor(cluster: r<ApiCluster>, seed: number) {
     this.cluster = cluster;
@@ -49,22 +39,6 @@ export class LoadDriver {
 
   get counters(): ReadonlyMap<string, r<Counters>> {
     return this.#counters;
-  }
-
-  get expectedMailJobs(): number {
-    return this.#expectedMailJobs;
-  }
-
-  get uncertainMailJobs(): number {
-    return this.#uncertainMailJobs;
-  }
-
-  expectMailJobs(count: number) {
-    this.#expectedMailJobs += count;
-  }
-
-  allowUncertainMailJob() {
-    this.#uncertainMailJobs += 1;
   }
 
   #count(name: string): Counters {
@@ -114,34 +88,19 @@ export class LoadDriver {
     const request = kill === "request" || typeof kill === "number";
     const target = request ? Math.floor(this.#random() * length) : -1;
     const drawn = Math.floor(this.#random() * KILL_POINTS);
-    const mail: MailPoint = this.#random() < 0.5 ? "mail_before" : "mail_after";
-    return { target, killAt: typeof kill === "number" ? kill : drawn, mail };
+    return { target, killAt: typeof kill === "number" ? kill : drawn };
   }
 
-  // The armed replica dies inside its next mail job; more mail is requested until it has one.
-  async #awaitMailKill(
-    kills: number,
-    nudge: r<PhaseOptions["nudge"]> | undefined,
-  ) {
-    for (let attempt = 0; this.cluster.kills.length === kills; attempt++) {
-      if (nudge === undefined || attempt === MAX_NUDGES)
-        throw new Error("The replica armed to die in a mail job sent none");
-      await nudge(kills);
-    }
-  }
-
-  // Runs one phase with bounded concurrency. A seeded operation carries the kill point, or a
-  // replica is armed to die inside its next mail job; killed replicas restart afterwards.
+  // Runs one phase with bounded concurrency. One seeded operation carries the kill point; the
+  // replica that reaches it is killed and restarted afterwards.
   async phase<T>(
     items: readonly T[],
     kill: PhaseKill,
     run: r<(item: T, killAt: number | undefined) => Promise<void>>,
-    options: r<PhaseOptions> = {},
   ) {
     if (items.length === 0) throw new Error("A phase needs operations");
     const plan = this.#plan(kill, items.length);
     const kills = this.cluster.kills.length;
-    if (kill === "mail") await this.cluster.armMail(plan.mail);
     let next = 0;
     const worker = async () => {
       while (next < items.length) {
@@ -151,7 +110,6 @@ export class LoadDriver {
       }
     };
     await Promise.all(Array.from({ length: PHASE_CONCURRENCY }, worker));
-    if (kill === "mail") await this.#awaitMailKill(kills, options.nudge);
     if (kill !== undefined) await this.cluster.killed(kills + 1);
     if (this.cluster.kills.length !== kills + (kill === undefined ? 0 : 1))
       throw new Error("A phase killed an unexpected number of replicas");

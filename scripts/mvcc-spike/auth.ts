@@ -1,64 +1,61 @@
 import assert from "node:assert/strict";
-import { createControlAuth, type ControlAuth } from "@server/api/auth/auth";
+import type { ControlAuth } from "@server/api/auth/auth";
 import type { ControlDb } from "@server/common/control-db/client";
+import type { ControlSchema } from "@server/common/control-db/schema";
 import type { createLogger } from "@server/common/platform/logger";
-import { sql } from "kysely";
-import { AUTH_TEST_ENV } from "../../tests/support/auth-harness-env";
+import { sql, type Transaction } from "kysely";
+import {
+  createFakeProviderAuth,
+  signInRequest,
+} from "../../tests/support/fake-provider";
 import {
   MVCC_AUTH_BASE_URL,
   MVCC_AUTH_SUCCESS_EMAIL,
   MVCC_AUTH_FAILURE_EMAIL,
-  MVCC_AUTH_PASSWORD,
 } from "./limits";
 
-function postAuth(
-  auth: r<ControlAuth>,
-  path: string,
-  body: r<Record<string, string>>,
-  signal: AbortSignal,
-) {
-  return auth.handler(
-    new Request(`${MVCC_AUTH_BASE_URL}/api/auth/${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    }),
-  );
+const SUCCESS = {
+  provider: "apple",
+  subject: "mvcc-success-subject",
+  email: MVCC_AUTH_SUCCESS_EMAIL,
+} as const;
+const FAILURE = {
+  provider: "apple",
+  subject: "mvcc-failure-subject",
+  email: MVCC_AUTH_FAILURE_EMAIL,
+} as const;
+
+// A control DB whose Better Auth transactions fail after their statements ran, so a sign-in must roll back whole.
+function failingCommit(inner: ControlDb): ControlDb {
+  const db = new Proxy(inner.db, {
+    get: (target, property) => {
+      if (property === "transaction")
+        return () => ({
+          execute: async <T>(
+            callback: r<(trx: Transaction<ControlSchema>) => Promise<T>>,
+          ) =>
+            target.transaction().execute(async (trx) => {
+              await callback(trx);
+              throw new Error("Synthetic commit failure");
+            }) as Promise<T>,
+        });
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return {
+    db,
+    run: (query) => inner.run(query),
+    batch: (queries) => inner.batch(queries),
+    withWriteRetry: (fn, signal, options) =>
+      inner.withWriteRetry(fn, signal, options),
+    close: () => inner.close(),
+  };
 }
 
-async function verifiedSignup(
-  auth: r<ControlAuth>,
-  mail: r<readonly { url: string; template: string }[]>,
-  signal: AbortSignal,
-) {
-  const signup = await postAuth(
-    auth,
-    "sign-up/email",
-    {
-      email: MVCC_AUTH_SUCCESS_EMAIL,
-      password: MVCC_AUTH_PASSWORD,
-      name: "Synthetic spike user",
-    },
-    signal,
-  );
-  await signup.body?.cancel();
-  assert.equal(signup.status, 200);
-  assert.equal(mail.length, 1);
-  assert.equal(mail[0]!.template, "verify_email");
-  const verification = await auth.handler(
-    new Request(mail[0]!.url, { signal }),
-  );
-  await verification.body?.cancel();
-  assert.equal(verification.status, 302);
-  const signin = await postAuth(
-    auth,
-    "sign-in/email",
-    {
-      email: MVCC_AUTH_SUCCESS_EMAIL,
-      password: MVCC_AUTH_PASSWORD,
-    },
-    signal,
+async function providerSignIn(auth: r<ControlAuth>, signal: AbortSignal) {
+  const signin = await auth.handler(
+    await signInRequest(MVCC_AUTH_BASE_URL, SUCCESS),
   );
   const cookie = signin.headers
     .getSetCookie()
@@ -70,8 +67,6 @@ async function verifiedSignup(
   assert.equal(session.session?.email, MVCC_AUTH_SUCCESS_EMAIL);
   assert.equal(session.session?.emailVerified, true);
   return {
-    signupStatus: signup.status,
-    verificationStatus: verification.status,
     signinStatus: signin.status,
     sessionVerified: session.session?.emailVerified,
   };
@@ -82,17 +77,8 @@ export async function runBetterAuthCompatibility(
   logger: r<ReturnType<typeof createLogger>>,
   signal: AbortSignal,
 ) {
-  const mail: { url: string; template: string }[] = [];
-  const auth = createControlAuth(
-    control,
-    { baseURL: MVCC_AUTH_BASE_URL, secret: AUTH_TEST_ENV.AUTH_SECRET },
-    (email) => {
-      mail.push({ url: email.url, template: email.template });
-      return Promise.resolve();
-    },
-    logger,
-  );
-  const verified = await verifiedSignup(auth, mail, signal);
+  const auth = createFakeProviderAuth(control, MVCC_AUTH_BASE_URL, logger);
+  const signedIn = await providerSignIn(auth, signal);
   const beforeUsers = await control.db
     .selectFrom("user")
     .select("id")
@@ -101,17 +87,14 @@ export async function runBetterAuthCompatibility(
     .selectFrom("account")
     .select("id")
     .execute();
-  const beforeMail = mail.length;
 
-  const rejected = await postAuth(
-    auth,
-    "sign-up/email",
-    {
-      email: MVCC_AUTH_FAILURE_EMAIL,
-      password: MVCC_AUTH_PASSWORD,
-      name: "Synthetic rejected user",
-    },
-    signal,
+  const failing = createFakeProviderAuth(
+    failingCommit(control),
+    MVCC_AUTH_BASE_URL,
+    logger,
+  );
+  const rejected = await failing.handler(
+    await signInRequest(MVCC_AUTH_BASE_URL, FAILURE),
   );
   await rejected.body?.cancel();
   assert.equal(rejected.status, 500);
@@ -122,19 +105,17 @@ export async function runBetterAuthCompatibility(
     .execute();
   assert.equal(afterUsers.length, beforeUsers.length);
   assert.equal(afterAccounts.length, beforeAccounts.length);
-  assert.equal(mail.length, beforeMail);
   return {
-    ...verified,
+    ...signedIn,
     rejectedStatus: rejected.status,
     persistedUserDelta: afterUsers.length - beforeUsers.length,
     persistedAccountDelta: afterAccounts.length - beforeAccounts.length,
-    rejectedMailDelta: mail.length - beforeMail,
   };
 }
 
 export async function prepareAuthSchema(control: ControlDb) {
   await control.batch([
-    sql`CREATE UNIQUE INDEX spike_auth_credential ON account("providerId") WHERE "providerId" = 'credential'`,
+    sql`CREATE UNIQUE INDEX spike_auth_provider_account ON account("providerId", "accountId")`,
   ]);
   return { schemaIndexes: 1 };
 }

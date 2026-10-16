@@ -8,14 +8,13 @@
     "./limits": "./src/limits.ts",
     "./runtime": "./src/runtime.ts",
     "./auth/auth": "./src/auth/auth.ts",
-    "./auth/email-jobs": "./src/auth/email-jobs.ts",
+    "./auth/id-token": "./src/auth/id-token.ts",
     "./auth/push-capability": "./src/auth/push-capability.ts",
     "./adapters/turso-platform": "./src/adapters/turso-platform.ts",
     "./adapters/fly-machines": "./src/adapters/fly-machines.ts",
     "./adapters/local-machines": "./src/adapters/local-machines.ts",
     "./adapters/fly-replay": "./src/adapters/fly-replay.ts",
     "./adapters/local-router": "./src/adapters/local-router.ts",
-    "./mail/smtp": "./src/mail/smtp.ts",
     "./sentry": "./src/sentry.ts",
     "./server": "./src/server.ts",
     "./schedulers/*": "./src/schedulers/*.ts",
@@ -41,7 +40,7 @@
     "arktype": "2.2.5",
     "better-auth": "1.7.6",
     "hono": "4.13.13",
-    "kysely": "0.28.17",
-    "nodemailer": "10.0.12"
+    "jose": "6.2.12",
+    "kysely": "0.28.17"
   }
 }

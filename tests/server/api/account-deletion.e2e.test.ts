@@ -8,6 +8,7 @@ import {
   ListGroupsResult,
   ListMembersResult,
 } from "@common/contracts/http/groups";
+import { Me } from "@common/contracts/http/me";
 import { OwnerMemoriesResult } from "@common/contracts/http/memories";
 import { parseResponse } from "@common/contracts/parse-response";
 import type { ControlDb } from "@server/common/control-db/client";
@@ -18,15 +19,17 @@ import { type, type Type } from "arktype";
 import { expect, test } from "bun:test";
 import { sql } from "kysely";
 import { existsSync } from "node:fs";
-import { GROUP_PASSWORD } from "../../support/groups-fixture";
+import { confirmationBody } from "../../support/fake-provider";
+import { groupUser } from "../../support/groups-fixture";
 import { chatHistory, seedHistory } from "../../support/memory-history";
 import { openFileTenants } from "../../support/owner-memories";
 import { fakeMachines, startWorkerApi } from "../../support/worker-api";
 
 // Account deletion through the real API (P3-15): a user with 2 devices, 2 owned groups (one with another
-// member), a membership in another user's group and 200 memories confirms with their password. Sign-in
-// then fails, the groups are disposed, the tenant database is gone, and everyone else's groups, members and
-// memories are untouched; a second run changes nothing.
+// member), a membership in another user's group and 200 memories confirms with a fresh token of their
+// provider account (P3-16). Their sessions end, a new sign-in with that account starts an empty user, the groups
+// are disposed, the tenant database is gone, and everyone else's groups, members and memories are untouched;
+// a second run changes nothing.
 const MEMORIES = 200;
 const OTHER_MEMORIES = 50;
 
@@ -176,36 +179,74 @@ test("a confirmed account deletion signs the user out everywhere and erases thei
     );
     if (outsiderFeed.kind !== "reset") throw new Error(outsiderFeed.kind);
 
-    // A wrong password and a malformed request change nothing.
+    // A token of another user's account, one issued six minutes ago, a nonce a refused attempt already used,
+    // another provider's account and a malformed request change nothing.
+    const mine = groupUser(api.users[0]!.email);
+    const refused = { kind: "confirmation_refused" } as const;
+    const theirs = await confirmationBody(groupUser(api.users[1]!.email));
     expect(
       await answer(
-        await phone("/v2/me", { password: "not-the-password" }, "DELETE"),
+        await phone("/v2/me", theirs, "DELETE"),
         DeleteAccountResult,
         403,
       ),
-    ).toEqual({ kind: "password_incorrect" });
+    ).toEqual(refused);
+    // The same token is the member's own, but its nonce went with the first attempt.
     expect(
       await answer(
-        await phone("/v2/me", { password: "" }, "DELETE"),
+        await member("/v2/me", theirs, "DELETE"),
+        DeleteAccountResult,
+        403,
+      ),
+    ).toEqual(refused);
+    const stale = await confirmationBody(mine, {
+      issuedAtMs: Date.now() - 6 * 60_000,
+    });
+    expect(
+      await answer(
+        await phone("/v2/me", stale, "DELETE"),
+        DeleteAccountResult,
+        403,
+      ),
+    ).toEqual(refused);
+    // The same subject string at the other provider is not the account the user signed in with.
+    expect(
+      await answer(
+        await phone(
+          "/v2/me",
+          await confirmationBody({ ...mine, provider: "apple" }),
+          "DELETE",
+        ),
+        DeleteAccountResult,
+        403,
+      ),
+    ).toEqual(refused);
+    expect(
+      await answer(
+        await phone("/v2/me", { provider: "google", idToken: "" }, "DELETE"),
         InvalidAccountRequest,
         400,
       ),
     ).toEqual({ kind: "invalid_request" });
     expect((await phone("/v2/me")).status).toBe(200);
+    expect((await member("/v2/me")).status).toBe(200);
     expect((await userRow(api.control, user)).deleted_at).toBeNull();
 
     expect(
       await answer(
-        await phone("/v2/me", { password: GROUP_PASSWORD }, "DELETE"),
+        await phone("/v2/me", await confirmationBody(mine), "DELETE"),
         DeleteAccountResult,
         200,
       ),
     ).toEqual({ kind: "deleted" });
 
-    // Every device and session of the user is signed out, and signing in again fails.
+    // Every device and session of the user is signed out. Their provider account is gone, so signing in with it
+    // again starts a new, empty user rather than reaching the tombstone.
     for (const session of [phone, tablet])
       expect((await session("/v2/me")).status).toBe(401);
-    await expect(api.session(0)).rejects.toThrow("Worker API sign-in failed");
+    const again = await api.session(0);
+    const returned = await answer(await again("/v2/me"), Me, 200);
+    expect(returned.userId === user).toBe(false);
     // The tombstone keeps the id and holds no name or email.
     expect(await userRow(api.control, user)).toMatchObject({
       email: `deleted:${user}`,
@@ -285,7 +326,7 @@ test("a confirmed account deletion signs the user out everywhere and erases thei
     // and the erasure finished once.
     expect(
       await answer(
-        await phone("/v2/me", { password: GROUP_PASSWORD }, "DELETE"),
+        await phone("/v2/me", await confirmationBody(mine), "DELETE"),
         // A signed-out request answers `unauthenticated`.
         type({ kind: "'unauthenticated'" }),
         401,
@@ -312,7 +353,7 @@ test("a confirmed account deletion signs the user out everywhere and erases thei
   }
 }, 60_000);
 
-test("five wrong passwords lock deletion for fifteen minutes, even for the right one, and then it works", async () => {
+test("five refused confirmations lock deletion for fifteen minutes, even for the right token, and then it works", async () => {
   const api = await startWorkerApi({
     machines: fakeMachines,
     workerLeaseMs: 60_000,
@@ -321,14 +362,24 @@ test("five wrong passwords lock deletion for fifteen minutes, even for the right
   try {
     const phone = await api.session(0);
     const user = api.users[0]!.userId;
-    const wrong = () =>
-      phone("/v2/me", { password: "not-the-password" }, "DELETE");
+    // A fresh token each time: another user's account is refused, the user's own is the right one.
+    const wrong = async () =>
+      phone(
+        "/v2/me",
+        await confirmationBody(groupUser(api.users[1]!.email)),
+        "DELETE",
+      );
     for (let attempt = 1; attempt <= 5; attempt += 1)
       expect(await answer(await wrong(), DeleteAccountResult, 403)).toEqual({
-        kind: "password_incorrect",
+        kind: "confirmation_refused",
       });
     // The sixth is refused whatever it carries, with the wait in the body and in Retry-After.
-    const right = () => phone("/v2/me", { password: GROUP_PASSWORD }, "DELETE");
+    const right = async () =>
+      phone(
+        "/v2/me",
+        await confirmationBody(groupUser(api.users[0]!.email)),
+        "DELETE",
+      );
     const locked = await right();
     expect(locked.headers.get("Retry-After")).toBe("900");
     expect(await answer(locked, DeleteAccountResult, 429)).toEqual({
@@ -340,7 +391,7 @@ test("five wrong passwords lock deletion for fifteen minutes, even for the right
     );
     expect((await phone("/v2/me")).status).toBe(200);
     expect((await userRow(api.control, user)).deleted_at).toBeNull();
-    // One second short of the window, still locked; at its end the right password deletes the account.
+    // One second short of the window, still locked; at its end the right token deletes the account.
     api.clock.advance(15 * 60_000 - 1000);
     expect(await answer(await right(), DeleteAccountResult, 429)).toEqual({
       kind: "too_many_attempts",

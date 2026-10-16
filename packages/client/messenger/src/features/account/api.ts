@@ -1,11 +1,4 @@
-import type {
-  AuthResult,
-  RequestPasswordReset,
-  ResetPassword,
-  SendVerificationEmail,
-  SignInEmail,
-  SignUpEmail,
-} from "@common/contracts/http/auth";
+import type { AuthProvider } from "@common/contracts/http/auth";
 import type { LocalConnection } from "@common/contracts/connector";
 import * as Sentry from "@sentry/react-native";
 import {
@@ -17,22 +10,24 @@ import {
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { AppApi } from "../../api/app";
-import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
+import { ApiError, type ApiClient } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
+import { nativeSignIn } from "../../auth/native-providers";
 import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
 import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
-import { deleteAccount } from "./deletion";
+import { confirmAndDeleteAccount } from "./deletion";
 import {
   readDevicesPage,
   revokeDevice,
   type Device,
   type DevicesPage,
 } from "./devices";
+import { signInWithProvider, submitAuth } from "./sign-in";
 
 export const accountKeys = {
   all: ["account"] as const,
@@ -75,24 +70,6 @@ async function readAccount(
   }
 }
 
-export type AuthOutcome = { kind: "done" } | { kind: "failed"; code: string };
-
-/** One /api/auth form submission; a failure carries the library's code. */
-async function submitAuth<Req>(
-  client: ApiClient,
-  route: ApiRoute<Req, typeof AuthResult>,
-  body: r<Req>,
-): Promise<AuthOutcome> {
-  const result = await client.call(route, body);
-  if (result.kind !== "response") return { kind: "failed", code: result.kind };
-  return result.status === 200
-    ? { kind: "done" }
-    : {
-        kind: "failed",
-        code: result.body.code ?? `status_${String(result.status)}`,
-      };
-}
-
 function configured(api: AppApi | null): AppApi {
   if (api === null) throw new Error("No API is configured for this build");
   return api;
@@ -111,31 +88,23 @@ async function refreshAccount(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: accountKeys.all });
 }
 
-function useAuthMutation<Req>(
-  route: ApiRoute<Req, typeof AuthResult>,
-  refresh: boolean,
-) {
+/**
+ * Signs in with Apple or Google (C126): the native prompt returns an identity
+ * token, the API checks it and sets the session cookie, and the account is read
+ * again. An unexpected error from the native prompt is reported and thrown.
+ */
+export function useSignInWithProvider() {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: r<Req>) =>
-      submitAuth(configured(api).client, route, body),
+    mutationFn: (provider: AuthProvider) =>
+      signInWithProvider(configured(api).client, provider, nativeSignIn),
     onSuccess: async (outcome) => {
-      if (refresh && outcome.kind === "done") await refreshAccount(queryClient);
+      if (outcome.kind === "done") await refreshAccount(queryClient);
     },
+    onError: (error: unknown) => Sentry.captureException(error),
   });
 }
-
-export const useSignIn = () =>
-  useAuthMutation<SignInEmail>(routes.signIn, true);
-export const useSignUp = () =>
-  useAuthMutation<SignUpEmail>(routes.signUp, false);
-export const useSendVerification = () =>
-  useAuthMutation<SendVerificationEmail>(routes.sendVerification, false);
-export const useRequestPasswordReset = () =>
-  useAuthMutation<RequestPasswordReset>(routes.requestPasswordReset, false);
-export const useResetPassword = () =>
-  useAuthMutation<ResetPassword>(routes.resetPassword, false);
 
 /** The account's devices that are not revoked, a page at a time. */
 export function useDevices(account: r<SignedInAccount>) {
@@ -179,16 +148,17 @@ export function useRevokeDevice(account: r<SignedInAccount>) {
 }
 
 /**
- * Deletes the account after the user confirmed with their password. Once the
- * server did, this phone forgets its session and installation id and drops what
- * the app cached for the account (P3-15).
+ * Deletes the account after the user confirmed with their provider: Apple or
+ * Google asks again, and the fresh identity token goes to the server (C126).
+ * Once the server deleted the account, this phone forgets its session and
+ * installation id and drops what the app cached for it (P3-15).
  */
 export function useDeleteAccount(account: r<SignedInAccount>) {
   const queryClient = useQueryClient();
   const { bridge } = useReadModel();
   return useMutation({
-    mutationFn: (password: string) =>
-      deleteAccount(account.api.client, password, {
+    mutationFn: (provider: AuthProvider) =>
+      confirmAndDeleteAccount(account.api.client, provider, nativeSignIn, {
         forgetSession: () => account.api.cookies.clear(),
         forgetInstallation: forgetInstallationId,
         eraseDatabase: async () => {

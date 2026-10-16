@@ -49,9 +49,7 @@ test("unexpected auth errors return empty 500 and never print credentials to eit
     expect(
       logs.some(
         (log) =>
-          log.event === "auth.library" &&
-          log.code === "library_error" &&
-          log.errorClass === "Error",
+          log.event === "auth.library" && log.code === "library_redirect",
       ),
     ).toBe(true);
     expect(logs.find((log) => log.kind === "unexpected")).toMatchObject({

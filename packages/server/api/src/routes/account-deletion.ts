@@ -1,3 +1,4 @@
+import type { AuthProvider } from "@common/contracts/http/auth";
 import {
   DeleteAccount,
   type DeleteAccountResult,
@@ -20,15 +21,17 @@ const invalidRequest: r<InvalidAccountRequest> = { kind: "invalid_request" };
 const status = {
   deleted: 200,
   existing: 200,
-  password_incorrect: 403,
+  confirmation_refused: 403,
   too_many_attempts: 429,
   unauthenticated: 401,
 } satisfies Record<DeleteAccountResult["kind"], ContentfulStatusCode>;
 
-/** Whether the password is the signed-in user's, as the auth boundary reads it. */
-type VerifyPassword = (
-  headers: Headers,
-  password: string,
+/** Whether the identity token is a fresh one of the signed-in user's provider account, as the auth boundary checks it. */
+type ConfirmAccount = (
+  userId: string,
+  provider: AuthProvider,
+  token: string,
+  nonce: string,
   signal: AbortSignal,
 ) => Promise<boolean>;
 
@@ -62,15 +65,16 @@ async function readConfirmation(
 }
 
 /**
- * `DELETE /v2/me` (P3-15): the signed-in user deletes their account, confirming
- * with their password in the same request. A wrong password changes nothing.
+ * `DELETE /v2/me` (P3-15, C126): the signed-in user deletes their account, confirming
+ * with a fresh identity token of their provider account in the same request. A refused
+ * token changes nothing.
  * The erasure of what the account's id names continues in the sweep.
  */
 export function createAccountDeletionRoutes(
   control: ControlDb,
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
-  verifyPassword: r<VerifyPassword>,
+  confirm: r<ConfirmAccount>,
   policy: r<typeof ACCOUNT_DELETION_POLICY> = ACCOUNT_DELETION_POLICY,
 ) {
   const routes = new Hono<ApiEnvironment>();
@@ -78,9 +82,9 @@ export function createAccountDeletionRoutes(
     const input = await readConfirmation(context);
     if (input === null)
       return accountResult(context, logger, invalidRequest, 400);
-    const { signal, headers } = context.req.raw;
+    const { signal } = context.req.raw;
     const { userId } = context.get("actor");
-    // Counted before the password is checked, so a guess costs an attempt whatever it answers.
+    // Counted before the token is checked, so a try costs an attempt whatever it answers.
     const attempt = await takeDeletionAttempt(
       control,
       userId,
@@ -100,12 +104,20 @@ export function createAccountDeletionRoutes(
         status.too_many_attempts,
       );
     }
-    if (!(await verifyPassword(headers, input.password, signal)))
+    if (
+      !(await confirm(
+        userId,
+        input.provider,
+        input.idToken,
+        input.nonce,
+        signal,
+      ))
+    )
       return accountResult(
         context,
         logger,
-        { kind: "password_incorrect" },
-        status.password_incorrect,
+        { kind: "confirmation_refused" },
+        status.confirmation_refused,
       );
     const result = await deleteAccount(control, userId, clock.now(), signal);
     return accountResult(context, logger, result, status[result.kind]);

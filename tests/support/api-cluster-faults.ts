@@ -1,4 +1,3 @@
-import type { MailSender } from "@server/api/mail/smtp";
 import type { ControlDb } from "@server/common/control-db/client";
 import type { ControlSchema } from "@server/common/control-db/schema";
 import type { Kysely, KyselyPlugin } from "kysely";
@@ -10,14 +9,12 @@ import {
 } from "./api-cluster-events";
 
 type RequestPoint = { at: number; calls: number; done: boolean };
-type MailPoint = "mail_before" | "mail_after";
 
-// Seeded kill points pause one tagged request, or the next mail, until the driver sends SIGKILL.
+// Seeded kill points pause one tagged request until the driver sends SIGKILL.
 class ReplicaFaults {
   readonly #requests = new AsyncLocalStorage<RequestPoint>();
   readonly #onPause: r<(point: KillPoint, calls: number) => void>;
   readonly #halted = Promise.withResolvers<never>();
-  #mail: MailPoint | undefined;
   #paused = false;
 
   constructor(onPause: r<(point: KillPoint, calls: number) => void>) {
@@ -67,20 +64,6 @@ class ReplicaFaults {
     // The handler finished every write; only the response is lost.
     await response.arrayBuffer();
     return this.#pause("handled", point.calls);
-  }
-
-  armMail(point: MailPoint) {
-    this.#mail = point;
-  }
-
-  mail(deliver: r<MailSender>): MailSender {
-    return async (payload, signal) => {
-      const point = this.#mail;
-      this.#mail = undefined;
-      if (point === "mail_before") await this.#pause(point, 0);
-      await deliver(payload, signal);
-      if (point === "mail_after") await this.#pause(point, 0);
-    };
   }
 
   control(inner: ControlDb): ControlDb {

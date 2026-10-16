@@ -1,16 +1,17 @@
 import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createGroupQueries } from "@server/common/control-db/queries/groups";
-import { hashPassword } from "better-auth/crypto";
 import { createManualClock } from "./clock";
 import { makeControlDb } from "./control-db-fixture";
+import type { FakeUser } from "./fake-provider";
 import { makeGroupProvisioning } from "./group-provisioning";
 
-export const GROUP_PASSWORD = "synthetic-group-member-password";
-const credentialHash = hashPassword(GROUP_PASSWORD);
+/** A seeded user as their sign-in provider knows them: signing in with its fake token reaches the seeded user. */
+export function groupUser(email: string): FakeUser {
+  return { provider: "google", subject: `subject:${email}`, email };
+}
 
 export async function seedGroupUsers(control: ControlDb, count: number) {
-  const password = await credentialHash;
   const now = new Date().toISOString();
   const users = Array.from({ length: count }, (_, index) => ({
     userId: `group-user-${index}`,
@@ -30,11 +31,11 @@ export async function seedGroupUsers(control: ControlDb, count: number) {
             updatedAt: now,
           }),
           control.db.insertInto("account").values({
-            id: `credential-${user.userId}`,
-            accountId: user.userId,
-            providerId: "credential",
+            id: `google-${user.userId}`,
+            accountId: groupUser(user.email).subject,
+            providerId: "google",
             userId: user.userId,
-            password,
+            password: null,
             accessToken: null,
             refreshToken: null,
             idToken: null,

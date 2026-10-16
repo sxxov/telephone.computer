@@ -8,6 +8,7 @@ import {
 
 const tables = [
   "account",
+  "auth_nonces",
   "change_entries",
   "change_feeds",
   "chat_progress",
@@ -51,7 +52,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(15);
+    expect(await migrateControlDb(fixture.control.db)).toBe(16);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -79,6 +80,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0013-push-revocation",
       "0014-feed-doorbell",
       "0015-account-deletion",
+      "0016-auth-nonces",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

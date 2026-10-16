@@ -17,8 +17,9 @@ import { requestGroup } from "../../../packages/client/messenger/src/features/gr
 import { entriesOf } from "../../support/change-feed";
 import { spawnAuthApi } from "../../support/auth-harness-process";
 import { createAuthHttpClient } from "../../support/auth-http-client";
+import { signInBody } from "../../support/fake-provider";
 import {
-  GROUP_PASSWORD,
+  groupUser,
   seedGroupGrant,
   seedGroupUsers,
 } from "../../support/groups-fixture";
@@ -116,10 +117,10 @@ function phone(name: string) {
       forgetInstallation: installation.forget,
     },
     signIn: async () => {
-      const result = await client.call(routes.signIn, {
-        email: users[0]!.email,
-        password: GROUP_PASSWORD,
-      });
+      const result = await client.call(
+        routes.signInSocial,
+        await signInBody(groupUser(users[0]!.email)),
+      );
       expect(result).toMatchObject({ kind: "response", status: 200 });
     },
   };

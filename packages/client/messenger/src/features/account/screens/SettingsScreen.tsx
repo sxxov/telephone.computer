@@ -71,11 +71,6 @@ function AccountSection({ api }: r<{ api: AppApi }>) {
         <>
           <Text>Sign in to create paid groups and use suggestions.</Text>
           <Action label="Sign in" onPress={() => router.push("/sign-in")} />
-          <Action
-            quiet
-            label="Create an account"
-            onPress={() => router.push("/sign-up")}
-          />
         </>
       );
   }

@@ -1,4 +1,3 @@
-import type { SendEmailPayload } from "@server/common/jobs/kinds";
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import {
@@ -15,11 +14,8 @@ const LogLine = type({
   "jobId?": "string",
   "count?": "number",
 });
-type Command =
-  | Omit<Extract<ClusterCommand, { kind: "tick" }>, "id">
-  | Omit<Extract<ClusterCommand, { kind: "arm_mail" }>, "id">;
+type Command = Omit<ClusterCommand, "id">;
 type ReplicaHooks = {
-  mail: (payload: r<SendEmailPayload>) => void;
   paused: (replica: r<ClusterReplica>, point: KillPoint, calls: number) => void;
 };
 export type ReplicaOptions = {
@@ -113,12 +109,7 @@ export class ClusterReplica {
     else if (event.event === "done") {
       this.#pending.get(event.id)?.resolve();
       this.#pending.delete(event.id);
-    } else if (event.event === "paused")
-      hooks.paused(this, event.point, event.calls);
-    else {
-      hooks.mail(event.payload);
-      this.#child.send({ kind: "mail_ack", id: event.id });
-    }
+    } else hooks.paused(this, event.point, event.calls);
   }
 
   #log(line: string) {
@@ -155,8 +146,7 @@ export class ClusterReplica {
     const done = Promise.withResolvers<void>();
     this.#pending.set(id, done);
     const claimed = Promise.withResolvers<void>();
-    if (command.kind === "tick") this.#claims.set(id, claimed);
-    else claimed.resolve();
+    this.#claims.set(id, claimed);
     this.#child.send({ ...command, id });
     await Promise.all([done.promise, claimed.promise]);
   }

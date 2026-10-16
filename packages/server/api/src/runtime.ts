@@ -29,12 +29,12 @@ import { createTenantEraser } from "./adapters/tenant-eraser";
 import { ApiRuntime } from "./api-runtime";
 import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
-import { createControlAuth } from "./auth/auth";
-import { createAuthEmailJobs } from "./auth/email-jobs";
+import type { ControlAuth } from "./auth/auth";
+import { createApiAuth } from "./auth/api-auth";
+import type { IdTokenSource } from "./auth/id-token";
 import type { Env } from "./env";
 import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { controlHandlers } from "./jobs/control-handlers";
-import type { MailSender } from "./mail/smtp";
 import type { SentryReporter } from "./sentry";
 import {
   GROUP_INVITATION_TTL_MS,
@@ -120,27 +120,13 @@ type GroupPolicy = {
   capacityRetryAfterSeconds: number;
 };
 
-/** Better Auth on the control DB, sending its mail through control jobs. */
-function controlAuth(
-  env: r<Env>,
-  db: ControlDb,
-  jobs: r<AppJobs>,
-  logger: r<ReturnType<typeof createLogger>>,
-) {
-  return createControlAuth(
-    db,
-    { baseURL: env.AUTH_BASE_URL, secret: env.AUTH_SECRET },
-    createAuthEmailJobs(db, jobs),
-    logger,
-  );
-}
-
 function createAuthenticatedApp(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
   db: ControlDb,
   clock: Clock,
+  auth: r<ControlAuth>,
   jobs: r<AppJobs>,
   groupPolicy: r<GroupPolicy>,
   uploadLockTtlMs: number,
@@ -149,7 +135,6 @@ function createAuthenticatedApp(
   worker: r<WorkerSide> | undefined,
   sentry: r<SentryReporter> | undefined,
 ) {
-  const auth = controlAuth(env, db, jobs, logger);
   const app = createApp({
     env,
     logger,
@@ -176,7 +161,7 @@ function createAuthenticatedApp(
   app.public.route("/v2", createMeRoutes());
   app.public.route(
     "/v2",
-    createAccountDeletionRoutes(db, clock, logger, auth.verifyPassword),
+    createAccountDeletionRoutes(db, clock, logger, auth.confirm),
   );
   app.public.route("/v2", createChangesRoutes(db, logger, registry));
   app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
@@ -219,7 +204,6 @@ function createAuthenticatedApp(
 
 export type ApiJobOptions = {
   logger: ReturnType<typeof createLogger>;
-  sendMail: MailSender;
   startTicks: typeof startJobTicks;
   policy: ControlRuntimePolicy;
   provider: TenantDbProvider;
@@ -327,7 +311,7 @@ async function startApiJobs(
 export async function startApi(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
-  sendMail: r<MailSender>,
+  idTokens: r<IdTokenSource>,
   clock: Clock,
   startTicks: r<typeof startJobTicks>,
   listen: r<typeof startServers>,
@@ -356,7 +340,6 @@ export async function startApi(
     const registry = createRegistry();
     running = await startApiJobs(db, clock, registry, {
       logger,
-      sendMail,
       startTicks,
       policy,
       provider: await providerFactory(db),
@@ -376,6 +359,7 @@ export async function startApi(
       registry,
       db,
       clock,
+      createApiAuth(env, db, clock, idTokens, logger),
       running.jobs,
       {
         requiredSchemaVersion: range.readerVersion,

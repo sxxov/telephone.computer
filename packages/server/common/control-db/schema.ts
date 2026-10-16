@@ -163,7 +163,6 @@ export interface ControlSchema {
   jobs: {
     id: string;
     kind:
-      | "send_email"
       | "provision_tenant"
       | "migrate_tenant"
       | "apply_outbox"
@@ -319,6 +318,11 @@ export interface ControlSchema {
     /** The group or device the entry names. */
     subject_id: string;
     seq: number;
+    created_at: number;
+  };
+  auth_nonces: {
+    nonce_digest: string;
+    expires_at: number;
     created_at: number;
   };
   stream_tickets: {

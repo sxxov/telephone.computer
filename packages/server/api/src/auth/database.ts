@@ -14,7 +14,6 @@ import {
   type QueryResult,
   type Transaction,
 } from "kysely";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { AUTH_TRANSACTION_RETRY } from "../limits";
 
 type HookContexts = Awaited<
@@ -24,13 +23,6 @@ type PendingHooks = NonNullable<
   ReturnType<HookContexts["getStore"]>
 >["pendingHooks"];
 type Callback<T> = r<(trx: Transaction<ControlSchema>) => Promise<T>>;
-
-// One attempt of a Better Auth transaction. A mail sent inside it is written on its
-// transaction, and a mail failure that Better Auth swallows still rolls it back.
-export type AuthAttempt = {
-  transaction: Transaction<ControlSchema>;
-  failure: { cause: unknown } | null;
-};
 
 // Better Auth's statements outside a transaction each commit alone, so a busy one changed
 // nothing and runs again through the control DB's write retry.
@@ -104,7 +96,6 @@ export class AuthDatabase {
   readonly db: Kysely<ControlSchema>;
   readonly #control: ControlDb;
   readonly #signal: r<() => AbortSignal>;
-  readonly #attempts = new AsyncLocalStorage<wr<AuthAttempt>>();
 
   constructor(control: ControlDb, signal: r<() => AbortSignal>) {
     this.#control = control;
@@ -128,11 +119,6 @@ export class AuthDatabase {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-  }
-
-  // The transaction attempt whose callback is running, if any.
-  get attempt(): wr<AuthAttempt> | undefined {
-    return this.#attempts.getStore();
   }
 
   // On a busy or conflict error the attempt rolls back and Better Auth's callback runs again
@@ -165,20 +151,7 @@ export class AuthDatabase {
       const result = await this.#control.db
         .transaction()
         .execute(async (trx) => {
-          const attempt: wr<AuthAttempt> = {
-            transaction: trx.withPlugin(capture),
-            failure: null,
-          };
-          const value = await this.#attempts.run(attempt, () =>
-            callback(attempt.transaction),
-          );
-          // Better Auth logs and swallows a failed mail send; the account must not commit
-          // without its verification job.
-          if (attempt.failure !== null)
-            throw new AppError("auth_email_enqueue_failed", {
-              cause: attempt.failure.cause,
-            });
-          return value;
+          return callback(trx.withPlugin(capture));
         });
       committed = true;
       return result;

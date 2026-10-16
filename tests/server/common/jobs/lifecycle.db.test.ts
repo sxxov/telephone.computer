@@ -313,65 +313,6 @@ test("seeded full jitter grows to its cap and the claim-counted maximum is final
   }
 });
 
-test("email completion, nonretryable failure and exhausted expiry clear sensitive payloads", async () => {
-  const fixture = await makeJobFixture({ maxAttempts: 1 });
-  try {
-    for (const outcome of ["failed", "succeeded", "expired"] as const) {
-      const result = await fixture.jobs.enqueue(
-        {
-          kind: "send_email",
-          idempotencyKey: outcome,
-          priority: 1,
-          payload: {
-            template: "verify_email",
-            to: "person@example.test",
-            url: "https://example.test/verify/token",
-          },
-        },
-        fixture.signal,
-      );
-      if (result.kind === "capacity_exhausted")
-        throw new Error("Fixture queue is full");
-      const job = await fixture.jobs.claim(
-        { kinds: ["send_email"], owner: "runner-1", leaseMs: 100 },
-        fixture.signal,
-      );
-      if (job === null) throw new Error("Email is not claimable");
-      if (outcome === "failed")
-        await fixture.jobs.fail(
-          { ...lease(job), retryable: false, errorCode: "address_rejected" },
-          fixture.signal,
-        );
-      else if (outcome === "succeeded")
-        await fixture.jobs.complete(
-          { ...lease(job), resultSummary: { processedCount: 1 } },
-          fixture.signal,
-        );
-      else {
-        fixture.clock.advance(100);
-        expect(
-          (await fixture.jobs.reap(fixture.clock.now(), fixture.signal))
-            .failedFinal,
-        ).toBe(1);
-      }
-      expect(
-        await fixture.control.db
-          .selectFrom("jobs")
-          .select(["state", "payload"])
-          .where("id", "=", result.jobId)
-          .executeTakeFirstOrThrow(),
-      ).toEqual({
-        state: outcome === "succeeded" ? "succeeded" : "failed_final",
-        payload: "{}",
-      });
-    }
-    expect(fixture.lines.join("")).not.toContain("person@example.test");
-    expect(fixture.lines.join("")).not.toContain("verify/token");
-  } finally {
-    await fixture.cleanup();
-  }
-});
-
 test("worker claims require assignment, exclude simultaneous chat fences and let history yield", async () => {
   const fixture = await makeJobFixture();
   try {

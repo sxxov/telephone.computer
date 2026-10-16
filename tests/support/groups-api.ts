@@ -6,8 +6,9 @@ import {
 import { parseResponse } from "@common/contracts/parse-response";
 import { type } from "arktype";
 import { spawnAuthApi } from "./auth-harness-process";
+import { signInAs } from "./fake-provider";
 import {
-  GROUP_PASSWORD,
+  groupUser,
   seedGroupChats,
   seedGroupGrant,
   seedGroupUsers,
@@ -20,10 +21,10 @@ export async function createFiftyMemberGroup() {
     const requests = users.map(() => api.newSession());
     const signedIn = await Promise.all(
       users.map(async (user, index) => {
-        const response = await requests[index]!("/api/auth/sign-in/email", {
-          email: user.email,
-          password: GROUP_PASSWORD,
-        });
+        const response = await signInAs(
+          requests[index]!,
+          groupUser(user.email),
+        );
         await response.arrayBuffer();
         return response;
       }),

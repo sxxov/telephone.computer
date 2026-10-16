@@ -14,11 +14,19 @@ const required = {
   TENANT_DB_FILE_ROOT: "tenant-test-root",
 };
 
+// What AUTH_TEST_ENV parses to: the client ids become lists, and the key sets take the providers' own URLs.
+const parsedAuth = {
+  ...AUTH_TEST_ENV,
+  APPLE_CLIENT_IDS: [AUTH_TEST_ENV.APPLE_CLIENT_IDS],
+  GOOGLE_CLIENT_IDS: [AUTH_TEST_ENV.GOOGLE_CLIENT_IDS],
+  APPLE_JWKS_URL: "https://appleid.apple.com/auth/keys",
+  GOOGLE_JWKS_URL: "https://www.googleapis.com/oauth2/v3/certs",
+};
+
 describe("API environment", () => {
   test("parses required settings and applies private-listener and body defaults", () => {
     expect(Env(required)).toEqual({
-      ...AUTH_TEST_ENV,
-      SMTP_PORT: 465,
+      ...parsedAuth,
       PORT: 0,
       PRIVATE_PORT: 0,
       PRIVATE_HOST: "127.0.0.1",
@@ -42,8 +50,7 @@ describe("API environment", () => {
         BODY_LIMIT_BYTES: "32",
       }),
     ).toEqual({
-      ...AUTH_TEST_ENV,
-      SMTP_PORT: 465,
+      ...parsedAuth,
       PORT: 65535,
       PRIVATE_PORT: 8081,
       PRIVATE_HOST: "localhost",
@@ -95,12 +102,6 @@ describe("API environment", () => {
     "TENANT_DB_FILE_ROOT",
     "AUTH_BASE_URL",
     "AUTH_SECRET",
-    "SMTP_HOST",
-    "SMTP_PORT",
-    "SMTP_TLS_MODE",
-    "SMTP_USER",
-    "SMTP_PASSWORD",
-    "AUTH_EMAIL_FROM",
   ])("requires %s", (key) => {
     const input = Object.fromEntries(
       Object.entries(required).filter(([name]) => name !== key),
@@ -166,21 +167,75 @@ describe("API environment", () => {
     }
   });
 
-  test.each([
-    { SMTP_HOST: "mail host" },
-    { SMTP_HOST: "localhost\n" },
-    { SMTP_USER: "synthetic\0user" },
-    { SMTP_USER: "synthetic\ruser" },
-    { SMTP_PASSWORD: "synthetic\npassword" },
-    { SMTP_PASSWORD: "synthetic\0password" },
-    { SMTP_PORT: "0" },
-    { SMTP_TLS_MODE: "plaintext" },
-    { AUTH_BASE_URL: "http://localhost" },
-    { AUTH_SECRET: "short" },
-    { AUTH_EMAIL_FROM: "first@example.test, second@example.test" },
-    { AUTH_EMAIL_FROM: "auth@example.test\r\nBcc: second@example.test" },
-  ])("rejects unsafe auth or SMTP settings %#", (settings) => {
-    expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
+  test.each([{ AUTH_BASE_URL: "http://localhost" }, { AUTH_SECRET: "short" }])(
+    "rejects unsafe auth settings %#",
+    (settings) => {
+      expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
+    },
+  );
+
+  test("client ids are lists, empty by default, which leaves the provider off", () => {
+    const withoutIds = Object.fromEntries(
+      Object.entries(required).filter(
+        ([name]) => !["APPLE_CLIENT_IDS", "GOOGLE_CLIENT_IDS"].includes(name),
+      ),
+    );
+    expect(Env.assert(withoutIds)).toMatchObject({
+      APPLE_CLIENT_IDS: [],
+      GOOGLE_CLIENT_IDS: [],
+    });
+    expect(
+      Env.assert({ ...required, APPLE_CLIENT_IDS: "", GOOGLE_CLIENT_IDS: "" }),
+    ).toMatchObject({ APPLE_CLIENT_IDS: [], GOOGLE_CLIENT_IDS: [] });
+    expect(
+      Env.assert({
+        ...required,
+        GOOGLE_CLIENT_IDS:
+          "web.apps.googleusercontent.com,ios.apps.googleusercontent.com",
+      }),
+    ).toMatchObject({
+      GOOGLE_CLIENT_IDS: [
+        "web.apps.googleusercontent.com",
+        "ios.apps.googleusercontent.com",
+      ],
+    });
+  });
+
+  test.each(["a,,b", ",a", "a,", " a", "a b", "a\nb", "x".repeat(257)])(
+    "rejects client ids %j",
+    (ids) => {
+      expect(Env({ ...required, APPLE_CLIENT_IDS: ids })).toBeInstanceOf(
+        type.errors,
+      );
+      expect(Env({ ...required, GOOGLE_CLIENT_IDS: ids })).toBeInstanceOf(
+        type.errors,
+      );
+    },
+  );
+
+  test("key set URLs are HTTPS, or plain HTTP on this machine for a local run", () => {
+    for (const url of [
+      "https://keys.example/jwks",
+      "http://127.0.0.1:8123/keys",
+      "http://localhost:8123/keys",
+    ])
+      expect(
+        Env.assert({ ...required, APPLE_JWKS_URL: url, GOOGLE_JWKS_URL: url }),
+      ).toMatchObject({ APPLE_JWKS_URL: url, GOOGLE_JWKS_URL: url });
+    for (const url of [
+      "http://keys.example/jwks",
+      "https://user:pass@keys.example/jwks",
+      "ftp://keys.example/jwks",
+      "not a url",
+      "",
+    ]) {
+      expect(Env({ ...required, APPLE_JWKS_URL: url })).toBeInstanceOf(
+        type.errors,
+      );
+      expect(Env({ ...required, GOOGLE_JWKS_URL: url })).toBeInstanceOf(
+        type.errors,
+      );
+    }
   });
 
   test("accepts an optional or empty Sentry DSN and a named environment", () => {
@@ -214,12 +269,6 @@ describe("API environment", () => {
     { SENTRY_ENVIRONMENT: "x".repeat(65) },
   ])("rejects invalid Sentry setting %#", (settings) => {
     expect(Env({ ...required, ...settings })).toBeInstanceOf(type.errors);
-  });
-
-  test("preserves a single display-name From mailbox", () => {
-    const from = "Synthetic Sender <auth@example.test>";
-    const parsed = Env.assert({ ...required, AUTH_EMAIL_FROM: from });
-    expect(parsed.AUTH_EMAIL_FROM === from).toBe(true);
   });
 });
 

@@ -46,24 +46,35 @@ const JOB_REAP_BATCH_SIZE = 100;
 // Spread competing control claimers across the target architecture's first nine candidates.
 const JOB_CLAIM_MAX_OFFSET = 8;
 
-// Bound one authentication email attempt, including SMTP connection setup.
-export const SMTP_SEND_DEADLINE_MS = 30000;
 // Meet Better Auth's minimum signing secret length before startup.
 export const AUTH_SECRET_MIN_LENGTH = 32;
-// Fail unavailable SMTP connection setup promptly within the email attempt.
-export const SMTP_CONNECTION_TIMEOUT_MS = 10000;
-// Bound waiting for the SMTP server greeting within the email attempt.
-export const SMTP_GREETING_TIMEOUT_MS = 10000;
-// Bound SMTP hostname resolution within the email attempt.
-export const SMTP_DNS_TIMEOUT_MS = 10000;
-// Bound one stalled SMTP socket operation; the total attempt deadline still applies.
-export const SMTP_SOCKET_TIMEOUT_MS = 30000;
-// Better Auth holds the control DB write lock across its sign-up password hash (about 50 ms),
-// so a sign-up can wait behind every concurrent one. Its BEGIN never waits natively; full
-// jitter capped at 100 ms over 100 attempts waits about 5 s in total (at most about 10 s),
-// as long as a local statement's native wait. 16 concurrent sign-ups through two local
-// replicas needed at most 18 attempts.
+// Better Auth's own statements run inside one control DB transaction per sign-in; its BEGIN never waits
+// natively, so full jitter capped at 100 ms over 100 attempts waits about 5 s in total (at most about 10 s),
+// as long as a local statement's native wait. The password hash that once held the write lock is gone, so
+// this is a ceiling, not a measured need.
 export const AUTH_TRANSACTION_RETRY = { attempts: 100, baseMs: 5, maxMs: 100 };
+// A provider's identity token is accepted for five minutes after the provider issued it: the native prompt
+// returns it at once and an account deletion is confirmed by a prompt the user answers now (C126), while
+// Apple's and Google's own tokens last an hour or more, long enough to be worth stealing.
+export const AUTH_ID_TOKEN_MAX_AGE_S = 300;
+// Clock skew allowed between a provider and this replica when checking the token's issue and expiry times.
+export const AUTH_ID_TOKEN_CLOCK_TOLERANCE_S = 30;
+// A nonce is remembered for as long as a token carrying it can still be accepted: the maximum age plus the
+// tolerance on each side (the token may be dated ahead, and may be checked behind), so a replay never outlives
+// the record of its first use.
+export const AUTH_NONCE_TTL_MS =
+  (AUTH_ID_TOKEN_MAX_AGE_S + 2 * AUTH_ID_TOKEN_CLOCK_TOLERANCE_S) * 1000;
+// Expired nonces each sign-in purges. A take adds one row, so purging more than one per take keeps the table
+// at the live nonces; twenty also drains a burst once it expires.
+export const AUTH_NONCE_PURGE_BATCH = 20;
+// Bound a fetch of a provider's signing keys; a slow provider fails the sign-in with a 500 the app retries.
+export const AUTH_JWKS_TIMEOUT_MS = 5000;
+// After a token names a key the cached set lacks, the set is fetched again at most this often, so forged
+// key ids cannot make this replica call the provider on every request.
+export const AUTH_JWKS_COOLDOWN_MS = 30_000;
+// Providers rotate keys over days and publish the new key before using it; an hour-old copy is current
+// enough and spares most sign-ins a fetch. This is a cache: a restart or another replica fetches its own.
+export const AUTH_JWKS_CACHE_MS = 60 * 60_000;
 
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
 export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -77,10 +88,11 @@ export const CHANGE_FEED_SWEEP_BATCH_SIZE = 500;
 // suggestion cache rows, their dependencies), so the write stays short at any group size (C19); later sweeps continue.
 export const GROUP_DISPOSAL_BATCH_SIZE = 500;
 // Confirming an account deletion allows this many attempts in a window, and then refuses further ones, whatever
-// password they carry, for the lock time: enough for typos, too few for a stolen session to guess the password.
+// token they carry, for the lock time: enough for a cancelled or mistimed prompt, too few for a stolen session to
+// keep trying tokens.
 export const ACCOUNT_DELETION_POLICY = {
   maxAttempts: 5,
-  // Fifteen minutes slows guessing to a handful per hour, and a person who forgot their password can reset it meanwhile.
+  // Fifteen minutes slows a stolen session to a handful of attempts per hour.
   lockMs: 15 * 60_000,
 };
 // Rows of a deleted account's server state each erasure sweep removes per table (chats, history runs, feed entries,

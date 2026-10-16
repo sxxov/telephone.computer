@@ -11,6 +11,7 @@ import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
 import { appendFileSync } from "node:fs";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { fakeEmbedder } from "./embedder-fake";
 import { createSeededJobRandom } from "./job-fixture";
 
@@ -91,9 +92,7 @@ export async function runEmbedApi() {
   const runtime = await startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     systemClock,
     startJobTicks,
     listen,

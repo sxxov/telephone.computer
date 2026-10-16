@@ -14,6 +14,7 @@ import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
 import { sql } from "kysely";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { AUTH_TEST_ENV } from "./auth-harness-env";
 import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
@@ -89,9 +90,7 @@ async function startRecoveryRuntime(
   return startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     createManualClock(1000),
     () => ({ events: ticks, stop: () => {} }),
     listen,

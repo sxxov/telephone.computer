@@ -182,7 +182,6 @@ func requireRead(t *testing.T, app *feedApp, reads int, kinds []string) {
 func TestAnAssignmentOnAnotherDeviceWakesAParkedChatWhenTheAppReturnsToTheForeground(t *testing.T) {
 	llm := startFakeLLM(t)
 	api := startAPI(t, llm)
-	api.signUp("owner@example.test")
 	a, b := api.signIn("owner@example.test"), api.signIn("owner@example.test")
 	a.must(http.MethodPost, "/v2/devices", map[string]any{"installationId": "installation-a"}, "registered")
 	b.must(http.MethodPost, "/v2/devices", map[string]any{"installationId": "installation-b"}, "registered")

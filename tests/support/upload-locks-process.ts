@@ -7,7 +7,8 @@ import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
 import { makeControlDb } from "./control-db-fixture";
 import { seedDevicesContext } from "./devices-fixture";
-import { GROUP_PASSWORD } from "./groups-fixture";
+import { signInAs } from "./fake-provider";
+import { groupUser } from "./groups-fixture";
 import {
   UploadLocksEvent,
   type UploadLocksCommand,
@@ -208,10 +209,10 @@ function makeApiFixture(
     anonymous: createAuthRequest(origin, http.request),
     session: async (userIndex = 0) => {
       const request = createAuthRequest(origin, http.request);
-      const response = await request("/api/auth/sign-in/email", {
-        email: context.users[userIndex]!.email,
-        password: GROUP_PASSWORD,
-      });
+      const response = await signInAs(
+        request,
+        groupUser(context.users[userIndex]!.email),
+      );
       if (response.status !== 200)
         throw new Error("Upload-lock fixture signin failed");
       await response.arrayBuffer();

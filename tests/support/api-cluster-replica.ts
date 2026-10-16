@@ -1,6 +1,5 @@
 import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import { Env } from "@server/api/env";
-import type { MailSender } from "@server/api/mail/smtp";
 import { startApi } from "@server/api/runtime";
 import type { startServers } from "@server/api/server";
 import { openControlDb } from "@server/common/control-db/client";
@@ -18,36 +17,9 @@ import { createReplicaFaults } from "./api-cluster-faults";
 import { createManualClock } from "./clock";
 import { createSeededJobRandom } from "./job-fixture";
 import { fakeEmbedder } from "./embedder-fake";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 
 type Faults = ReturnType<typeof createReplicaFaults>;
-
-// The driver acknowledges each captured mail, as an SMTP server answers 250 before a send resolves.
-function createMailbox() {
-  const pending = new Map<number, () => void>();
-  let sequence = 0;
-  const deliver: MailSender = async (payload, signal) => {
-    signal.throwIfAborted();
-    const id = sequence++;
-    const acknowledged = Promise.withResolvers<void>();
-    pending.set(id, acknowledged.resolve);
-    const abort = () => acknowledged.reject(signal.reason);
-    signal.addEventListener("abort", abort, { once: true });
-    sendClusterEvent({ event: "mail", id, payload });
-    try {
-      await acknowledged.promise;
-    } finally {
-      signal.removeEventListener("abort", abort);
-      pending.delete(id);
-    }
-  };
-  return {
-    deliver,
-    acknowledge: (id: number) => {
-      pending.get(id)?.();
-      pending.delete(id);
-    },
-  };
-}
 
 // Like the other API harnesses, the listeners bind 127.0.0.1 exactly: a wildcard listener
 // on a shared machine can be shadowed by another process bound to the same loopback port.
@@ -101,12 +73,11 @@ export async function runClusterReplica() {
   const faults = createReplicaFaults((point, calls) =>
     sendClusterEvent({ event: "paused", point, calls }),
   );
-  const mailbox = createMailbox();
   let port: number | undefined;
   const runtime = await startApi(
     env,
     logger,
-    faults.mail(mailbox.deliver),
+    FAKE_ID_TOKENS,
     clock,
     () => ({ events: ticks, stop: () => {} }),
     listenWithFaults(faults, logger, (bound) => {
@@ -137,17 +108,10 @@ export async function runClusterReplica() {
   );
   process.on("message", (message: unknown) => {
     const command = ClusterCommand.assert(message);
-    if (command.kind === "mail_ack") {
-      mailbox.acknowledge(command.id);
-      return;
-    }
-    if (command.kind === "arm_mail") faults.armMail(command.point);
-    else {
-      clock.set(command.now);
-      // The marker orders this tick before the claim it triggers in the log stream.
-      logger.info("cluster.tick", { count: command.id });
-      ticks.dispatchEvent(new Event("tick"));
-    }
+    clock.set(command.now);
+    // The marker orders this tick before the claim it triggers in the log stream.
+    logger.info("cluster.tick", { count: command.id });
+    ticks.dispatchEvent(new Event("tick"));
     sendClusterEvent({ event: "done", id: command.id });
   });
   process.once("SIGTERM", () => {

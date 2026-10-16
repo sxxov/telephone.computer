@@ -14,6 +14,7 @@ import {
   type TenantDbProvider,
 } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { readLines } from "./api-process";
 import { createManualClock } from "./clock";
 import { createSeededJobRandom } from "./job-fixture";
@@ -123,9 +124,7 @@ function startFleetApi(
   return startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     clock,
     () => ({ events: ticks, stop: stopTicks }),
     listenOnLoopback(logger),

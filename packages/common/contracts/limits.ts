@@ -88,13 +88,15 @@ export const MAX_CONTEXT_RESULT_BYTES = 80 * 1024;
 // A device answers a context call within five seconds, or the model is told the call timed out.
 export const MAX_CONTEXT_CALL_MS = 5000;
 
-// Better Auth's default password bounds, which the API keeps (P1-03).
-export const AUTH_PASSWORD_MIN_LENGTH = 8;
-export const AUTH_PASSWORD_MAX_LENGTH = 128;
-// A sign-up display name fits on one line, like a group name.
+// A sign-in display name fits on one line, like a group name.
 export const AUTH_NAME_MAX_LENGTH = 120;
-// Callback and reset links name an app route, far below this bound.
-export const AUTH_LINK_MAX_LENGTH = 2048;
+// A provider's identity token is a signed JWT of well under 4 KiB (Apple and Google carry a few claims);
+// 8 KiB leaves room for a longer address or name without admitting an unbounded body.
+export const AUTH_ID_TOKEN_MAX_LENGTH = 8192;
+// The app draws the nonce from 32 random bytes (43 base64url characters); 16 is the least that is hard to guess,
+// and 128 bounds what the server hashes and stores.
+export const AUTH_NONCE_MIN_LENGTH = 16;
+export const AUTH_NONCE_MAX_LENGTH = 128;
 
 // Worker commits (P2-04, target §5.4): one window's derived results, sent once to the API.
 // A window's extraction returns at most 128 memories; 128 × 8 KiB of content stays well inside the 4 MiB commit body.

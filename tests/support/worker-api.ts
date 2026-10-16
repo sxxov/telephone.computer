@@ -30,6 +30,7 @@ import {
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { AUTH_TEST_ENV } from "./auth-harness-env";
 import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
@@ -37,7 +38,8 @@ import { killWorkers } from "./commit-scenario";
 import { createManualClock } from "./clock";
 import { makeControlDb } from "./control-db-fixture";
 import { seedDevicesContext } from "./devices-fixture";
-import { GROUP_PASSWORD } from "./groups-fixture";
+import { signInAs } from "./fake-provider";
+import { groupUser } from "./groups-fixture";
 import { createSeededJobRandom, makeJobRegistry } from "./job-fixture";
 import {
   CAPABILITY_SECRET,
@@ -269,9 +271,7 @@ async function launch(
   const runtime = await startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     clock,
     startJobTicks,
     listen,
@@ -384,10 +384,10 @@ export async function startWorkerApi(options: r<WorkerApiOptions>) {
       ) => streamAnswer(http.request, api.origin, jobId, headers, search),
       session: async (userIndex = 0) => {
         const request = createAuthRequest(api.origin, http.request);
-        const response = await request("/api/auth/sign-in/email", {
-          email: context.users[userIndex]!.email,
-          password: GROUP_PASSWORD,
-        });
+        const response = await signInAs(
+          request,
+          groupUser(context.users[userIndex]!.email),
+        );
         if (response.status !== 200)
           throw new Error("Worker API sign-in failed");
         await response.arrayBuffer();

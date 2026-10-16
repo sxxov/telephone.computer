@@ -213,7 +213,6 @@ func countReceipts(t *testing.T, api *apiProcess, userID string) (int, int) {
 // paidOwner signs one user in twice, as two phones, registers both devices,
 // and assigns the test chat to a paid group the user owns.
 func paidOwner(t *testing.T, api *apiProcess) (*session, *session) {
-	api.signUp("owner@example.test")
 	a, b := api.signIn("owner@example.test"), api.signIn("owner@example.test")
 	a.must(http.MethodPost, "/v2/devices", map[string]any{"installationId": "installation-a"}, "registered")
 	b.must(http.MethodPost, "/v2/devices", map[string]any{"installationId": "installation-b"}, "registered")

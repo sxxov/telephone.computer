@@ -3,7 +3,8 @@ import { parseResponse } from "@common/contracts/parse-response";
 import { type } from "arktype";
 import { expect, test } from "bun:test";
 import { makeAuthRecoveryApi } from "../../support/auth-recovery-api";
-import { GROUP_PASSWORD } from "../../support/groups-fixture";
+import { signInAs } from "../../support/fake-provider";
+import { groupUser } from "../../support/groups-fixture";
 
 test("HTTPS auth keeps its handler and session through separate native control recoveries", async () => {
   const api = await makeAuthRecoveryApi();
@@ -14,14 +15,7 @@ test("HTTPS auth keeps its handler and session through separate native control r
       replaced: true,
       epoch: 1,
     });
-    expect(
-      (
-        await api.request("/api/auth/sign-in/email", {
-          email,
-          password: GROUP_PASSWORD,
-        })
-      ).status,
-    ).toBe(200);
+    expect((await signInAs(api.request, groupUser(email))).status).toBe(200);
     expect(await api.recover()).toEqual({
       attempts: 2,
       replaced: true,
@@ -46,11 +40,7 @@ test("HTTPS auth keeps its handler and session through separate native control r
     expect(
       api.lines.filter((line) => line.includes('"event":"auth.library"')),
     ).toEqual([]);
-    expect(
-      api.lines.some(
-        (line) => line.includes(email) || line.includes(GROUP_PASSWORD),
-      ),
-    ).toBe(false);
+    expect(api.lines.some((line) => line.includes(email))).toBe(false);
   } finally {
     await api.cleanup();
   }

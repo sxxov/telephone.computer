@@ -17,18 +17,12 @@ import { createApplyOutboxHandler } from "./apply-outbox";
 import { createEmbedBackfillHandler } from "./embed-backfill";
 import { createMigrateTenantHandler } from "./migrate-tenant";
 import { createProvisionTenantHandler } from "./provision-tenant";
-import { createSendEmailHandler } from "./send-email";
 import { createSourceDeleteHandler } from "./source-delete";
 
 /** What the handlers use of the API's job options. */
 type HandlerOptions = Pick<
   ApiJobOptions,
-  | "logger"
-  | "sendMail"
-  | "provisioning"
-  | "range"
-  | "embedder"
-  | "tenantMigrationWaitMs"
+  "logger" | "provisioning" | "range" | "embedder" | "tenantMigrationWaitMs"
 >;
 
 /** The control-job handlers the API replicas run, by kind. */
@@ -97,7 +91,6 @@ export function controlHandlers(
     db,
   );
   return new Map<ControlKind, ControlHandler>([
-    ["send_email", createSendEmailHandler(options.sendMail)],
     ["migrate_tenant", migrateTenant],
     ["provision_tenant", provisionTenant],
     ["apply_outbox", applyOutbox],

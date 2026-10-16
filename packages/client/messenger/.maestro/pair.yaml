@@ -15,7 +15,7 @@ tags:
     timeout: 30000
 - runFlow:
     when:
-      visible: "Forgot password\\?"
+      visible: "telephone.computer"
     commands:
       - runFlow: common/home.yaml
 - tapOn: "Connections"

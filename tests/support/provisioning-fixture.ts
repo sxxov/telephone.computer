@@ -2,11 +2,8 @@ import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { fileURLToPath } from "node:url";
 import { makeControlDb } from "./control-db-fixture";
-import {
-  GROUP_PASSWORD,
-  seedGroupUsers,
-  seedGroupGrant,
-} from "./groups-fixture";
+import { signInAs } from "./fake-provider";
+import { groupUser, seedGroupUsers, seedGroupGrant } from "./groups-fixture";
 import { spawnProvisioningApi } from "./provisioning-process";
 import { makeTursoPlatformFixture } from "./turso-platform-fixture";
 import { makeGroupProvisioning } from "./group-provisioning";
@@ -63,10 +60,10 @@ export async function makeProvisioningFixture(capacity = 100, maxAttempts = 5) {
         index = 0,
       ) => {
         const request = newSession();
-        const response = await request("/api/auth/sign-in/email", {
-          email: users[index]!.email,
-          password: GROUP_PASSWORD,
-        });
+        const response = await signInAs(
+          request,
+          groupUser(users[index]!.email),
+        );
         await response.arrayBuffer();
         if (response.status !== 200)
           throw new Error("Provisioning fixture sign-in failed");

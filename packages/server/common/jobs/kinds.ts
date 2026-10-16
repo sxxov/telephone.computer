@@ -3,14 +3,9 @@ import { RejectedMemories } from "@common/contracts/memory";
 import { ChatKey } from "@common/contracts/primitives";
 import { OpaqueId } from "@common/contracts/source";
 import { type } from "arktype";
-import {
-  JOB_EMAIL_MAX_LENGTH,
-  JOB_TOKEN_MAX_LENGTH,
-  JOB_URL_MAX_LENGTH,
-} from "./limits";
+import { JOB_TOKEN_MAX_LENGTH } from "./limits";
 
 export const JOB_CLASSES = {
-  send_email: "control",
   provision_tenant: "control",
   migrate_tenant: "control",
   apply_outbox: "control",
@@ -24,7 +19,7 @@ export const JOB_CLASSES = {
 } as const;
 
 export const JobKind = type(
-  "'send_email' | 'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
+  "'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
 );
 export type JobKind = typeof JobKind.infer;
 export type ControlKind = {
@@ -43,7 +38,6 @@ const Policy = type({
 });
 const Policies = type({
   "+": "reject",
-  send_email: Policy,
   provision_tenant: Policy,
   migrate_tenant: Policy,
   apply_outbox: Policy,
@@ -107,16 +101,6 @@ const ResultSummary = type({
   "suggestedCount?": Count,
   "suggestionShortfall?": Count,
 });
-export const SendEmailPayload = type({
-  "+": "reject",
-  template: "'verify_email' | 'reset_password'",
-  to: type("string.email").atMostLength(JOB_EMAIL_MAX_LENGTH),
-  url: type("string.url")
-    .atMostLength(JOB_URL_MAX_LENGTH)
-    .narrow((url) => new URL(url).protocol === "https:"),
-});
-export type SendEmailPayload = typeof SendEmailPayload.infer;
-
 export const MigrateTenantPayload = type({
   "+": "reject",
   tenantId: JobToken,
@@ -241,7 +225,6 @@ export const RefinePayload = type({
 });
 
 const Payloads = {
-  send_email: SendEmailPayload,
   provision_tenant: ProvisionTenantPayload,
   migrate_tenant: MigrateTenantPayload,
   apply_outbox: ApplyOutboxPayload,
@@ -289,7 +272,6 @@ export function createKindRegistry(
     };
   }
   return new Map<JobKind, JobKindSpec>([
-    ["send_email", entry("send_email")],
     ["provision_tenant", entry("provision_tenant")],
     ["migrate_tenant", entry("migrate_tenant")],
     ["apply_outbox", entry("apply_outbox")],

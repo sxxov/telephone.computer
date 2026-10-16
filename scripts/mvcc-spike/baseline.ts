@@ -221,7 +221,7 @@ async function baselineIndexMetadata(control: ControlDb) {
 async function baselineIdempotency(control: ControlDb) {
   const insert = (id: string, state: string) => sql`INSERT INTO jobs
     (id, kind, idempotency_key, state, priority, max_attempts, run_after, created_at, updated_at)
-    VALUES (${id}, 'send_email', 'same-work', ${state}, 0, 8, 1, 1, 1)`;
+    VALUES (${id}, 'embed_backfill', 'same-work', ${state}, 0, 8, 1, 1, 1)`;
   await control.run(insert("job-1", "succeeded"));
   const duplicate = await expectConstraint(
     control,

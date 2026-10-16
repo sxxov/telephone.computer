@@ -24,7 +24,6 @@ export const MVCC_AUTH_BASE_URL = "https://mvcc-spike.invalid";
 export const MVCC_AUTH_SUCCESS_EMAIL = "mvcc-success@example.invalid";
 export const MVCC_AUTH_FAILURE_EMAIL = "mvcc-failure@example.invalid";
 // This public test-only password satisfies Better Auth's minimum password length.
-export const MVCC_AUTH_PASSWORD = "synthetic-mvcc-spike-password";
 // Preserve useful native causes while bounding error reports even for recursive exceptions.
 export const MVCC_ERROR_CAUSE_DEPTH = 8;
 // Match the existing bounded public-job fixture policy for both compared engines.

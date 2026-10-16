@@ -72,6 +72,15 @@ function json(status: number, body: unknown, setCookie?: string): Response {
   });
 }
 
+// A native sign-in's identity token and the nonce the app asked the provider to put in it (C126).
+const social = {
+  provider: "apple",
+  idToken: {
+    token: "synthetic.identity.token",
+    nonce: "synthetic-nonce-of-43-characters-0123456789ab",
+  },
+} as const;
+
 const me = {
   userId: "user-a",
   email: "person@example.test",
@@ -83,10 +92,7 @@ test("a call sends the stored session cookie and the app version, and keeps refr
     () => json(200, { token: "synthetic.token", user: {} }, SESSION),
     () => json(200, { ...me, future: "ignored" }),
   ]);
-  const signIn = await api.client.call(routes.signIn, {
-    email: "person@example.test",
-    password: "synthetic-password",
-  });
+  const signIn = await api.client.call(routes.signInSocial, social);
   // Undeclared keys pass through untyped (target §8); callers copy fields.
   expect<unknown>(signIn).toEqual({
     kind: "response",
@@ -100,7 +106,7 @@ test("a call sends the stored session cookie and the app version, and keeps refr
     body: { ...me, future: "ignored" },
   });
   expect(api.sent.map((item: r<Sent>) => item.url)).toEqual([
-    `${ORIGIN}/api/auth/sign-in/email`,
+    `${ORIGIN}/api/auth/sign-in/social`,
     `${ORIGIN}/v2/me`,
   ]);
   expect(api.sent[0]?.init.headers.Cookie).toBeUndefined();
@@ -122,10 +128,7 @@ test("401 unauthenticated ends a session that was sent, once, and maps to sign-i
     () => json(401, { kind: "unauthenticated" }),
     () => json(401, { kind: "unauthenticated" }),
   ]);
-  await api.client.call(routes.signIn, {
-    email: "person@example.test",
-    password: "x",
-  });
+  await api.client.call(routes.signInSocial, social);
   expect(await api.client.call(routes.me, undefined)).toEqual({
     kind: "unauthenticated",
   });
@@ -139,19 +142,14 @@ test("401 unauthenticated ends a session that was sent, once, and maps to sign-i
   expect(api.events).toHaveLength(1);
 });
 
-test("a library 401 (wrong password) reaches the route instead of ending the session", async () => {
+test("a library 401 (a refused identity token) reaches the route instead of ending the session", async () => {
   const api = harness([
-    () => json(401, { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid" }),
+    () => json(401, { code: "INVALID_TOKEN", message: "Invalid token" }),
   ]);
-  expect<unknown>(
-    await api.client.call(routes.signIn, {
-      email: "person@example.test",
-      password: "x",
-    }),
-  ).toEqual({
+  expect<unknown>(await api.client.call(routes.signInSocial, social)).toEqual({
     kind: "response",
     status: 401,
-    body: { code: "INVALID_EMAIL_OR_PASSWORD", message: "Invalid" },
+    body: { code: "INVALID_TOKEN", message: "Invalid token" },
   });
   expect(api.events).toEqual([]);
 });
@@ -202,11 +200,7 @@ test("requests are strict and unusable answers throw", async () => {
     () => new Response("not json", { status: 200 }),
   ]);
   await expect(
-    api.client.call(routes.signIn, {
-      email: "person@example.test",
-      password: "x",
-      extra: 1,
-    }),
+    api.client.call(routes.signInSocial, { ...social, extra: 1 }),
   ).rejects.toMatchObject({ code: "invalid_request" });
   expect(api.sent).toHaveLength(0);
   const failure = api.client.call(routes.me, undefined);
@@ -234,10 +228,7 @@ test("sign-out's expired cookie removes the stored session", async () => {
         "better-auth.session_token=; Max-Age=0; Path=/",
       ),
   ]);
-  await api.client.call(routes.signIn, {
-    email: "person@example.test",
-    password: "x",
-  });
+  await api.client.call(routes.signInSocial, social);
   expect(api.store.items.size).toBe(1);
   await api.client.call(routes.signOut, {});
   expect(api.store.items.size).toBe(0);

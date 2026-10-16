@@ -1,14 +1,13 @@
 import { ChangesResult } from "@common/contracts/http/changes";
 import { AssignmentChangeResult } from "@common/contracts/http/groups";
 import { CHANGE_FEED_RETENTION_MS } from "@server/api/limits";
+import type { ControlDb } from "@server/common/control-db/client";
 import { expect, test } from "bun:test";
 import { startApiCluster } from "../../support/api-cluster";
 import {
   makeAccounts,
-  requestVerification,
   signIn,
   signUp,
-  verify,
   type ClusterUser,
 } from "../../support/two-replica-auth";
 import {
@@ -56,14 +55,13 @@ async function changeChat(
 
 async function setUp(
   cluster: Parameters<typeof makeAccounts>[0],
+  control: ControlDb,
   seed: number,
 ) {
   const driver = new LoadDriver(cluster, seed);
   const accounts = makeAccounts(cluster, 2);
-  await signUp(driver, accounts, undefined);
-  await requestVerification(driver, accounts);
-  await verify(driver, accounts, undefined);
-  return { driver, users: await signIn(driver, accounts) };
+  const handled = await signUp(driver, control, accounts, undefined);
+  return { driver, users: await signIn(driver, accounts, handled) };
 }
 
 test("a change made through one API replica is read through the other, and an old cursor resets after retention", async () => {
@@ -74,7 +72,7 @@ test("a change made through one API replica is read through the other, and an ol
     lockTtlMs: 1000,
   });
   try {
-    const { driver, users } = await setUp(cluster, 13);
+    const { driver, users } = await setUp(cluster, control, 13);
     const plans = planGroups(driver, users, [2]);
     const chats = await seedGroupInputs(control, users, plans, 2);
     const [group] = await createGroups(driver, plans, undefined);

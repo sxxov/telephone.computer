@@ -1,43 +1,41 @@
 import { useState } from "react";
 import { useDeleteAccount, type SignedInAccount } from "../api";
 import { deletionErrorText, deletionQuestion, deletionText } from "../deletion";
-import { ConfirmAction, Field, Status } from "./Form";
+import { Action, Status } from "./Form";
+import { ProviderActions } from "./ProviderActions";
 
 /**
  * The account's deletion (messenger.md Settings): the question names what is
- * erased, and the user confirms with their password.
+ * erased, and the user confirms by signing in again with Apple or Google (C126).
+ * A cancelled prompt changes nothing.
  */
 export function DeleteAccount({ account }: r<{ account: SignedInAccount }>) {
   const remove = useDeleteAccount(account);
   const [asking, setAsking] = useState(false);
-  const [password, setPassword] = useState("");
   return (
     <>
-      {asking && (
-        <Field
-          label="Password"
-          kind="password"
-          value={password}
-          onChange={setPassword}
+      {asking ? (
+        <>
+          <Status text={deletionQuestion()} />
+          <Status text="Confirm with the provider you signed in with, and your account and data are deleted." />
+          <ProviderActions
+            verb="Confirm"
+            disabled={remove.isPending}
+            onPress={(provider) => {
+              setAsking(false);
+              remove.mutate(provider);
+            }}
+          />
+          <Action quiet label="Cancel" onPress={() => setAsking(false)} />
+        </>
+      ) : (
+        <Action
+          quiet
+          label="Delete account"
+          disabled={remove.isPending}
+          onPress={() => setAsking(true)}
         />
       )}
-      <ConfirmAction
-        label="Delete account"
-        question={deletionQuestion()}
-        confirmLabel="Delete account and erase my data"
-        asking={asking}
-        disabled={remove.isPending || (asking && password === "")}
-        onAsk={() => setAsking(true)}
-        onCancel={() => {
-          setAsking(false);
-          setPassword("");
-        }}
-        onConfirm={() => {
-          setAsking(false);
-          remove.mutate(password);
-          setPassword("");
-        }}
-      />
       <Status
         text={
           remove.isError

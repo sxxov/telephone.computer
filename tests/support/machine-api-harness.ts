@@ -13,6 +13,7 @@ import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { type } from "arktype";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { createFileClock } from "./file-clock";
 import { createSeededJobRandom } from "./job-fixture";
 import {
@@ -97,9 +98,7 @@ export async function runMachineApi() {
   const runtime = await startApi(
     env,
     logger,
-    async (_payload, signal) => {
-      signal.throwIfAborted();
-    },
+    FAKE_ID_TOKENS,
     clock,
     startJobTicks,
     startServers,

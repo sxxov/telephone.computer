@@ -12,6 +12,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { readLines } from "../tests/support/api-process";
+import {
+  serveFakeJwks,
+  signInBody,
+  type FakeUser,
+} from "../tests/support/fake-provider";
 import { capabilityKeys } from "../tests/support/relay-keys";
 import {
   startFakeLlm,
@@ -24,20 +29,22 @@ import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 // The local backend the app's end-to-end flows run against (M5, packages/client/messenger/.maestro):
 //   bun --no-env-file scripts/mobile-e2e-stack.ts [--port 8787] [--root <dir>] [--keep]
 // It runs the real API (main.ts) with local worker machines running the real ingest worker, a fake model on
-// loopback for the workers and for the API (tests/support/openai-redirect.ts), and one signed-up, verified
-// user holding two pilot grants, so the app can create paid groups. Build the app with
+// loopback for the workers and for the API (tests/support/openai-redirect.ts), and one user, signed in through a
+// fake Apple (tests/support/fake-provider.ts: the stack serves its public key set on loopback as APPLE_JWKS_URL),
+// holding two pilot grants, so the app can create paid groups. The app's native sign-in prompts cannot be driven,
+// so a flow that needs a signed-in app starts from a session the stack hands out (C126). Build the app with
 // EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> (on an Android emulator, `adb reverse tcp:<port> tcp:<port>`).
 // Nothing calls a paid service. The databases and the API log live under --root (TEST_TMP) and are deleted
-// when it stops (Ctrl-C or SIGTERM) unless --keep. The flows sign in as the user below.
+// when it stops (Ctrl-C or SIGTERM) unless --keep.
 // --relay also runs the notification relay on <port>+3 and the fake source's push server (tests/support/mobile-e2e-push.ts,
 // plan064 M0); build the app with EXPO_PUBLIC_RELAY_URL=http://127.0.0.1:<port>+3 and reverse both ports.
 // --relay-origin names the relay's public HTTPS origin (a Cloudflare quick tunnel to <port>+3); the default
 // is an unreachable placeholder, which local source pushes never use.
 
-const USER = {
+const USER: FakeUser = {
+  provider: "apple",
+  subject: "e2e-apple-subject",
   email: "e2e@telephone.test",
-  password: "e2e-password-1",
-  name: "E2E user",
 };
 const PILOT_GRANTS = 2;
 // The app's version (app.config.ts); older builds are told to update.
@@ -97,7 +104,7 @@ const questionsReplyable: ReplyabilityAnswer = (input) => ({
   })),
 });
 
-function apiEnv(root: string, port: number, llmUrl: string) {
+function apiEnv(root: string, port: number, llmUrl: string, jwksUrl: string) {
   return {
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
@@ -113,13 +120,9 @@ function apiEnv(root: string, port: number, llmUrl: string) {
     // The app sends its own origin (expo-origin), so the auth origin is only a well-formed HTTPS origin.
     AUTH_BASE_URL: `https://127.0.0.1:${port}`,
     AUTH_SECRET: "mobile-e2e-auth-secret-for-local-runs-only",
-    // Nothing listens there: verification mail fails and the user is verified in the database instead.
-    SMTP_HOST: "127.0.0.1",
-    SMTP_PORT: "465",
-    SMTP_TLS_MODE: "implicit_tls",
-    SMTP_USER: "e2e-user",
-    SMTP_PASSWORD: "e2e-password",
-    AUTH_EMAIL_FROM: "auth@example.test",
+    // The fake Apple: tokens issued to the app's bundle id, signed by the key the stack serves.
+    APPLE_CLIENT_IDS: "computer.telephone.messenger",
+    APPLE_JWKS_URL: jwksUrl,
     OPENAI_API_KEY: "e2e-openai-key",
     OPENAI_REDIRECT_URL: llmUrl,
     WORKER_MACHINES: "local",
@@ -181,24 +184,23 @@ async function startApi(env: r<Record<string, string>>, root: string) {
   return child;
 }
 
-/** Signs the e2e user up, marks the email verified and grants two paid groups. */
+/** Signs the e2e user in through the fake Apple, which creates it, and grants two paid groups. */
 async function seedUser(origin: string, controlDb: string) {
-  const response = await fetch(`${origin}/api/auth/sign-up/email`, {
+  const response = await fetch(`${origin}/api/auth/sign-in/social`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       [APP_VERSION_HEADER]: MIN_APP_VERSION,
     },
-    body: JSON.stringify(USER),
+    body: JSON.stringify(await signInBody(USER)),
   });
   const body = (await response.json()) as { user?: { id?: string } };
   const userId = body.user?.id;
   if (!response.ok || userId === undefined)
-    throw new Error(`sign-up failed: ${response.status}`);
+    throw new Error(`sign-in failed: ${response.status}`);
   const db = new Database(controlDb);
   try {
     db.run("PRAGMA busy_timeout = 10000");
-    db.run(`UPDATE "user" SET "emailVerified" = 1 WHERE id = ?`, [userId]);
     for (let grant = 1; grant <= PILOT_GRANTS; grant++)
       db.run(
         "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
@@ -246,9 +248,10 @@ for (const dir of ["tenants", "machines"])
   mkdirSync(join(root, dir), { recursive: true });
 const llm = startFakeLlm(firstMessageMemory, questionsReplyable);
 const keys = capabilityKeys();
+const jwks = serveFakeJwks();
 const relayPort = settings.port + 3;
 const env = {
-  ...apiEnv(root, settings.port, llm.baseUrl),
+  ...apiEnv(root, settings.port, llm.baseUrl, jwks.url),
   // The API tells the relay on this machine when it revokes a device (M4b).
   ...(settings.relay
     ? {
@@ -299,6 +302,7 @@ const apiStopped = await Promise.race([
 if (!apiStopped) api.kill("SIGKILL");
 killWorkers(join(root, "machines"));
 await llm.stop();
+await jwks.stop();
 const calls: Record<string, number> = {};
 for (const call of llm.calls) calls[call.task] = (calls[call.task] ?? 0) + 1;
 console.log(JSON.stringify({ event: "mobile_e2e.stopped", modelCalls: calls }));

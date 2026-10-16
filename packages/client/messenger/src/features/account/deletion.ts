@@ -2,11 +2,16 @@ import {
   DeleteAccount,
   DeleteAccountResult,
 } from "@common/contracts/http/account";
+import type { AuthProvider } from "@common/contracts/http/auth";
 import type { SourceNetwork } from "@common/contracts/source";
 import { ApiError, type ApiClient } from "../../api/client";
 import { route } from "../../api/routes";
+import type { NativeSignIn } from "../../auth/providers";
 
-/** DELETE /v2/me: the account's deletion, confirmed with its password (P3-15). */
+/**
+ * DELETE /v2/me: the account's deletion (P3-15), confirmed with a fresh
+ * identity token of the provider the user signed in with (C126).
+ */
 const deleteRoute = route(
   "DELETE",
   "/v2/me",
@@ -18,13 +23,24 @@ const deleteRoute = route(
  * What deleting the account answered; `signed_out` when this phone's session
  * had already ended, and `deleted_unerased` when the account is gone but a step
  * of erasing this phone failed: a linked source or the app's local database.
+ * `confirmation_cancelled` and `confirmation_unavailable` mean the provider's
+ * prompt never produced a token, so nothing was sent.
  */
 export type DeleteOutcome =
   | "deleted"
   | "deleted_unerased"
-  | "password_incorrect"
+  | "confirmation_refused"
+  | "confirmation_cancelled"
+  | "confirmation_unavailable"
   | "too_many_attempts"
   | "signed_out";
+
+/** The provider's fresh identity token that confirms the deletion, with the nonce it carries. */
+type DeleteConfirmation = {
+  readonly provider: AuthProvider;
+  readonly idToken: string;
+  readonly nonce: string;
+};
 
 /** A deletion this phone's session could not make because the app is too old; the API events handle it. */
 class DeletionUpgradeError extends Error {
@@ -57,23 +73,23 @@ export type LocalForgetting = {
 };
 
 /**
- * Deletes the signed-in account after the user confirmed with their password.
+ * Deletes the signed-in account after the user confirmed with their provider.
  * Once the server deleted it, this phone forgets its session and installation
  * id, the connector runtime logs every linked source out and erases its
  * sessions, keys and local database, the app's own local database is deleted,
  * and what the app cached is dropped (M10). A failed step does not stop the
- * others. A wrong password forgets and erases nothing.
+ * others. A refused confirmation forgets and erases nothing.
  */
-export async function deleteAccount(
+async function deleteAccount(
   client: ApiClient,
-  password: string,
+  confirmation: r<DeleteConfirmation>,
   local: r<LocalForgetting>,
 ): Promise<DeleteOutcome> {
-  const result = await client.call(deleteRoute, { password });
+  const result = await client.call(deleteRoute, confirmation);
   switch (result.kind) {
     case "response":
       switch (result.body.kind) {
-        case "password_incorrect":
+        case "confirmation_refused":
         case "too_many_attempts":
           return result.body.kind;
         case "unauthenticated":
@@ -103,6 +119,32 @@ export async function deleteAccount(
   }
 }
 
+/**
+ * Asks the provider the user taps to confirm again with a fresh identity token
+ * (a new nonce each time), then deletes the account with it. A cancelled prompt
+ * sends nothing.
+ */
+export async function confirmAndDeleteAccount(
+  client: ApiClient,
+  provider: AuthProvider,
+  nativeSignIn: NativeSignIn,
+  local: r<LocalForgetting>,
+): Promise<DeleteOutcome> {
+  const native = await nativeSignIn(provider);
+  switch (native.kind) {
+    case "cancelled":
+      return "confirmation_cancelled";
+    case "unavailable":
+      return "confirmation_unavailable";
+    case "token":
+      return deleteAccount(
+        client,
+        { provider, idToken: native.token, nonce: native.nonce },
+        local,
+      );
+  }
+}
+
 /** The question asked before the account is deleted: what is erased, and that it cannot be undone. */
 export function deletionQuestion(): string {
   return "Delete your account? Every phone is signed out. Your memories, suggestions and account data are erased from our servers, and the paid groups you own are deleted for all their members. You leave the groups you joined, and everyone else keeps their own memories. This cannot be undone.";
@@ -116,10 +158,14 @@ export function deletionText(outcome: DeleteOutcome | undefined): string {
       return "";
     case "deleted_unerased":
       return "Your account is deleted, but not everything it left on this phone could be erased: linked chats, drafts or filters. Clear this app's data in your phone's settings to remove them.";
-    case "password_incorrect":
-      return "That is not your password. Nothing was deleted.";
+    case "confirmation_refused":
+      return "That sign-in was not the account you signed in with, or it was too old. Nothing was deleted. Confirm with the provider you signed in with.";
+    case "confirmation_cancelled":
+      return "Not confirmed. Nothing was deleted.";
+    case "confirmation_unavailable":
+      return "That sign-in is not available on this phone. Nothing was deleted.";
     case "too_many_attempts":
-      return "Too many wrong passwords. Nothing was deleted. Try again later.";
+      return "Too many refused confirmations. Nothing was deleted. Try again later.";
     case "signed_out":
       return "Your session ended. Sign in again to delete your account.";
   }
@@ -130,6 +176,6 @@ export function deletionErrorText(error: unknown): string {
   if (error instanceof DeletionUpgradeError)
     return "Update the app to delete your account.";
   if (error instanceof ApiError && error.code === "invalid_request")
-    return "Enter your password to delete your account.";
+    return "That sign-in could not be used to confirm. Nothing was deleted. Try again.";
   return "Could not reach the account service. Nothing was deleted. Try again.";
 }

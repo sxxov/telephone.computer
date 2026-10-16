@@ -8,6 +8,7 @@ import { createLogger } from "@server/common/platform/logger";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
 import { createFileTenantDbProvider } from "@server/common/tenant-db/provider";
 import { fileURLToPath } from "node:url";
+import { FAKE_ID_TOKENS } from "./fake-provider";
 import { createManualClock } from "./clock";
 import {
   UploadLocksCommand,
@@ -62,10 +63,7 @@ const listen: typeof startServers = (app, settings) => {
 const runtime = await startApi(
   env,
   logger,
-  async (_payload, signal) => {
-    signal.throwIfAborted();
-    throw new Error("Unexpected fixture mail");
-  },
+  FAKE_ID_TOKENS,
   clock,
   () => ({ events: ticks, stop: () => {} }),
   listen,

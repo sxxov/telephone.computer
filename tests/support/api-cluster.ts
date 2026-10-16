@@ -1,7 +1,6 @@
 import { APP_VERSION_HEADER } from "@common/contracts/http/app-version";
 import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
-import type { SendEmailPayload } from "@server/common/jobs/kinds";
 import { fileURLToPath } from "node:url";
 import {
   KILL_POINT_HEADER,
@@ -23,35 +22,7 @@ export type Sent =
 type Body = r<Record<string, unknown>>;
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-class Mailbox {
-  readonly mail: SendEmailPayload[] = [];
-  readonly #changed = new EventTarget();
-
-  add(payload: r<SendEmailPayload>) {
-    this.mail.push({ ...payload });
-    this.#changed.dispatchEvent(new Event("mail"));
-  }
-
-  count(to: string): number {
-    return this.mail.filter((mail) => mail.to === to).length;
-  }
-
-  // Resolves once the mail captured from either replica's job runner satisfies `ready`.
-  until(ready: r<() => boolean>): Promise<void> {
-    if (ready()) return Promise.resolve();
-    const result = Promise.withResolvers<void>();
-    const check = () => {
-      if (!ready()) return;
-      this.#changed.removeEventListener("mail", check);
-      result.resolve();
-    };
-    this.#changed.addEventListener("mail", check);
-    return result.promise;
-  }
-}
-
 export class ApiCluster {
-  readonly mailbox = new Mailbox();
   readonly kills: KillRecord[] = [];
   readonly retired: ClusterReplica[] = [];
   readonly #replicas: ClusterReplica[] = [];
@@ -86,7 +57,6 @@ export class ApiCluster {
         seed: this.#options.seed * 100 + this.#spawned++,
       },
       {
-        mail: (payload) => this.mailbox.add(payload),
         paused: (paused, point, calls) => {
           if (!paused.alive) throw new Error("A killed replica paused again");
           this.kills.push({ slot: paused.slot, point, calls });
@@ -208,12 +178,6 @@ export class ApiCluster {
         }
       return sent;
     };
-  }
-
-  async armMail(point: "mail_before" | "mail_after") {
-    const replica = this.#pick();
-    await replica.command({ kind: "arm_mail", point });
-    return replica;
   }
 
   async tick(now: number) {

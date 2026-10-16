@@ -1,12 +1,8 @@
 import {
   AuthResult,
   AuthSession,
-  RequestPasswordReset,
-  ResetPassword,
-  SendVerificationEmail,
-  SignInEmail,
+  SignInSocial,
   SignOut,
-  SignUpEmail,
 } from "@common/contracts/http/auth";
 import { Me } from "@common/contracts/http/me";
 import { PushCapabilityResult } from "@common/contracts/http/push";
@@ -31,24 +27,11 @@ export function route<Req, Res extends Type>(
 export const routes = {
   me: route("GET", "/v2/me", null, Me),
   session: route("GET", "/api/auth/get-session", null, AuthSession),
-  signUp: route("POST", "/api/auth/sign-up/email", SignUpEmail, AuthResult),
-  signIn: route("POST", "/api/auth/sign-in/email", SignInEmail, AuthResult),
-  sendVerification: route(
+  /** Signs in with the identity token a native Apple or Google sign-in returned (C126). */
+  signInSocial: route(
     "POST",
-    "/api/auth/send-verification-email",
-    SendVerificationEmail,
-    AuthResult,
-  ),
-  requestPasswordReset: route(
-    "POST",
-    "/api/auth/request-password-reset",
-    RequestPasswordReset,
-    AuthResult,
-  ),
-  resetPassword: route(
-    "POST",
-    "/api/auth/reset-password",
-    ResetPassword,
+    "/api/auth/sign-in/social",
+    SignInSocial,
     AuthResult,
   ),
   signOut: route("POST", "/api/auth/sign-out", SignOut, AuthResult),

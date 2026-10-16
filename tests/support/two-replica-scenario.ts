@@ -1,13 +1,7 @@
 import { createLogger } from "@server/common/platform/logger";
 import { startApiCluster, type KillRecord } from "./api-cluster";
 import { assertTwoReplicaState } from "./two-replica-assertions";
-import {
-  makeAccounts,
-  requestVerification,
-  signIn,
-  signUp,
-  verify,
-} from "./two-replica-auth";
+import { makeAccounts, signIn, signUp } from "./two-replica-auth";
 import {
   addMembers,
   assignChats,
@@ -37,7 +31,6 @@ export type TwoReplicaPlan = {
   kills: {
     // One sign-up batch per entry, so several kill points cover the account transaction.
     signUp: readonly PhaseKill[];
-    verify: PhaseKill;
     createGroup: PhaseKill;
     join: PhaseKill;
     assign: PhaseKill;
@@ -52,15 +45,17 @@ async function runLoad(
 ) {
   const accounts = makeAccounts(driver.cluster, plan.users);
   const batches = plan.kills.signUp.length;
-  for (const [batch, kill] of plan.kills.signUp.entries())
-    await signUp(
+  const handled = new Map<number, number>();
+  for (const [batch, kill] of plan.kills.signUp.entries()) {
+    const signedUp = await signUp(
       driver,
+      control,
       accounts.filter((account) => account.index % batches === batch),
       kill,
     );
-  await requestVerification(driver, accounts);
-  await verify(driver, accounts, plan.kills.verify);
-  const users = await signIn(driver, accounts);
+    for (const [index, slot] of signedUp) handled.set(index, slot);
+  }
+  const users = await signIn(driver, accounts, handled);
   const plans = planGroups(driver, users, plan.groupSizes(driver));
   const chats = await seedGroupInputs(control, users, plans, plan.chatsPerUser);
   const groups = await createGroups(driver, plans, plan.kills.createGroup);

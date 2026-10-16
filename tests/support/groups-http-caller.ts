@@ -5,13 +5,14 @@ import { type } from "arktype";
 import { fileURLToPath } from "node:url";
 import { createAuthRequest } from "./auth-harness-process";
 import { createAuthHttpClient } from "./auth-http-client";
+import { signInAs } from "./fake-provider";
 import { GroupCallerEvent, SafeGroupCause } from "./groups-caller-events";
+import { groupUser } from "./groups-fixture";
 
 const Configuration = type({
   kind: "'configure'",
   origin: "string.url",
   email: "string.email",
-  password: "string",
   groupId: "string",
   chats: "string[]",
   callerIndex: "number.integer >= 0",
@@ -53,15 +54,12 @@ async function configure(message: unknown) {
   ).text();
   client = createAuthHttpClient(ca);
   request = createAuthRequest(parsed.origin, client.request);
-  const signedIn = await request("/api/auth/sign-in/email", {
-    email: parsed.email,
-    password: parsed.password,
-  });
+  const signedIn = await signInAs(request, groupUser(parsed.email));
   await signedIn.arrayBuffer();
   if (signedIn.status !== 200)
     throw new GroupHttpError(
       "Group caller could not sign in",
-      "/api/auth/sign-in/email",
+      "/api/auth/sign-in/social",
       signedIn,
     );
   configuration = parsed;

@@ -7,21 +7,18 @@ import { readLines } from "./api-process";
 import { makeControlDb } from "./control-db-fixture";
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { errorFields } from "@server/common/platform/errors";
-import type { SendEmailPayload } from "@server/common/jobs/kinds";
 import { createAuthHttpClient } from "./auth-http-client";
 
 const LogEvent = type({ event: "string" });
 const TransportFailure = type({ code: "'ConnectionRefused' | 'ECONNRESET'" });
 
-export async function spawnAuthApi(
-  options: r<{ failures?: number; capacity?: number }> = {},
-) {
+export async function spawnAuthApi() {
   const fixture = await makeControlDb();
   let launched: ReturnType<typeof launchAuthApi> | undefined;
   let client: ReturnType<typeof createAuthHttpClient> | undefined;
   try {
     await migrateControlDb(fixture.control.db);
-    const process = launchAuthApi(fixture.url, options);
+    const process = launchAuthApi(fixture.url);
     launched = process;
     const origin = await process.ready;
     const ca = await Bun.file(
@@ -101,10 +98,6 @@ export function createAuthRequest(
 class AuthEvents {
   readonly ready = Promise.withResolvers<string>();
   readonly lines: string[] = [];
-  readonly #mail: SendEmailPayload[] = [];
-  readonly #waitingMail: ReturnType<
-    typeof Promise.withResolvers<SendEmailPayload>
-  >[] = [];
   readonly #counts = new Map<string, number>();
   readonly #waitingLogs = new Map<
     string,
@@ -116,13 +109,7 @@ class AuthEvents {
     const event = AuthHarnessEvent(message);
     if (event instanceof type.errors)
       throw new Error("Invalid auth harness event");
-    if (event.event === "ready") {
-      this.ready.resolve(`https://127.0.0.1:${event.port}`);
-    } else {
-      const pending = this.#waitingMail.shift();
-      if (pending === undefined) this.#mail.push(event.payload);
-      else pending.resolve(event.payload);
-    }
+    this.ready.resolve(`https://127.0.0.1:${event.port}`);
   }
 
   log(line: string) {
@@ -137,17 +124,7 @@ class AuthEvents {
     const error = new Error("Auth API fixture exited before an expected event");
     this.#failure = error;
     this.ready.reject(error);
-    for (const pending of this.#waitingMail) pending.reject(error);
     for (const pending of this.#waitingLogs.values()) pending.reject(error);
-  }
-
-  nextMail() {
-    if (this.#failure !== undefined) return Promise.reject(this.#failure);
-    const captured = this.#mail.shift();
-    if (captured !== undefined) return Promise.resolve(captured);
-    const pending = Promise.withResolvers<SendEmailPayload>();
-    this.#waitingMail.push(pending);
-    return pending.promise;
   }
 
   waitForLog(event: string, count: number) {
@@ -159,18 +136,13 @@ class AuthEvents {
   }
 }
 
-function launchAuthApi(
-  url: string,
-  options: r<{ failures?: number; capacity?: number }>,
-) {
+function launchAuthApi(url: string) {
   const events = new AuthEvents();
   const child = Bun.spawn(
     [
       process.execPath,
       "--no-env-file",
       fileURLToPath(new URL("./auth-harness.ts", import.meta.url)),
-      String(options.failures ?? 0),
-      String(options.capacity ?? 100),
     ],
     {
       cwd: fileURLToPath(new URL("../../", import.meta.url)),
@@ -206,7 +178,6 @@ function launchAuthApi(
   return {
     lines: events.lines,
     ready: events.ready.promise,
-    nextMail: () => events.nextMail(),
     waitForLog: (event: string, count: number) =>
       events.waitForLog(event, count),
     stop: async () => {

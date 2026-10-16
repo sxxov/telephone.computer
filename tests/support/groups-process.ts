@@ -88,7 +88,6 @@ export async function runGroupCallers(
   input: r<{
     origin: string;
     email: string;
-    password: string;
     groupId: string;
     chats: string[];
   }>,
