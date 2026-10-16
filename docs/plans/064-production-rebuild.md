@@ -2353,7 +2353,7 @@ Added by the orchestrator, 2026-10-17, from the UI-02 and UI-09 reports: the scr
 Files: `CR/go/{readmodel,mobile}/**`, `packages/common/contracts/{native,http}/**`, `packages/server/api/src/**` (profile and devices only), `packages/client/messenger/src/features/{chats,account,connections}/**` (hooks only).
 
 Steps:
-1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add a muted-chat count, and mute state per chat.
+1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add the group member count for the conversation header (UI-03 shows it only when known). Add a muted-chat count, and mute state per chat.
 2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
 3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
 4. **From UI-05:** a native message lookup by id (Sources pages the timeline today) and a local recent-searches table (session-only today).
@@ -2371,7 +2371,7 @@ Files: `packages/server/api/src/**` (memory search and reads), `packages/server/
 
 Steps:
 1. One memory search across all the caller's chats plus memories shared through their Spaces. Bounded fan-out over members as P3-17 does, ranked, paginated, with coverage reported. Each result carries the owner's display name, the chat, the Space and supersession links.
-2. `GET /v2/memories/{id}` with citations, authorized like reads.
+2. `GET /v2/memories/{id}` with citations, authorized like reads. Also return each memory's text, owner name and Space in the `POST /v2/memories/by-sources` items (P3-17 returns ids only), so UI-03's sparkle popover can drop its owner-list scan (`useOwnedTexts`, `MEMORY_TEXT_SCAN_MAX`).
 3. Switch UI-05's Search and Sources to these, dropping the 12-chat fan-out and the cache-only Sources lookup.
 
 Acceptance: db and e2e tests for authorization (own, shared, outsider), ranking, pagination and coverage; the step 7 gate.
