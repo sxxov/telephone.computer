@@ -1,5 +1,18 @@
 # Planning ledger
 
+## UI-08 done — 2026-10-17
+
+- **Change:** `1362f43d`–`c87a9c72`. `app/onboarding/*`:
+  - welcome, with the system Apple button, a Google button and the Logo mark;
+  - how it works, about you;
+  - `link-apps`, which also opens from Settings and returns there;
+  - the WhatsApp stage machine (number → before you switch → code with Copy/Open WhatsApp/new code, M11 display start and end);
+  - the Instagram and Messenger hand-off (Messenger still gated);
+  - importing (M10 coverage), notifications (Android prompt), first Space, done.
+  `app/index.tsx` decides before drawing, so a signed-out start never shows Chats. The old sign-in, Connections and Meta login screens are removed, with their orphaned helpers. New primitives: FirstRunPage, BottomDock, PillButton, NetworkTile, FieldRow, PageDots, ProgressBar/Ring, Apple/GoogleSignInButton; it extends UI-09's IconTile and UI-02's Avatar. Dependency: expo-clipboard 57.0.2.
+- **Gaps:** About You keeps the name in memory until M13. iOS has no permission prompt until iOS push (C112).
+- **Gate (C116):** rebased over UI-02 and UI-09: 79 files one by one (535 pass); static checks pass.
+
 ## UI-09 done — 2026-10-17
 
 - **Change:** `c76a1f56`. Settings from `Settings.dc.html`:
