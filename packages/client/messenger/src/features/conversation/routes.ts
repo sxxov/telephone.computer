@@ -3,10 +3,14 @@ import type { SourceNetwork } from "@common/contracts/source";
 /** The chat a route names: the chat key and the network of the connection that holds it. */
 export type ChatRoute = { chatKey: string; network: SourceNetwork };
 
-/** Chat settings (UI-06 builds the screen). */
+/**
+ * Chat settings. The route file sits at `app/chat-settings/[chatKey].tsx`, not
+ * under `chats/[chatKey]/`: a route file three directories deep cannot import
+ * `src` under the import-depth lint rule.
+ */
 export function chatSettingsRoute(chat: r<ChatRoute>) {
   return {
-    pathname: "/chats/[chatKey]/settings",
+    pathname: "/chat-settings/[chatKey]",
     params: { chatKey: chat.chatKey, network: chat.network },
   };
 }

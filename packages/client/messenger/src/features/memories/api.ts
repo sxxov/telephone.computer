@@ -168,8 +168,6 @@ export function useDeleteMemory(account: ReadyAccount) {
 /**
  * Starts clearing every valid memory of one of the caller's chats. The server
  * does it in batches, so its `jobId` goes to `useClearMemoriesProgress`.
- *
- * @public Waits for its screen (UI-06), which removes this tag.
  */
 export function useClearChatMemories(account: ReadyAccount) {
   const cache = useQueryClient();
@@ -183,8 +181,6 @@ export function useClearChatMemories(account: ReadyAccount) {
  * How far a clear got, read again every few seconds until it ends; the
  * memory screens are read again as it ends, since its batches removed them as
  * they ran.
- *
- * @public Waits for its screen (UI-06), which removes this tag.
  */
 export function useClearMemoriesProgress(
   account: ReadyAccount,

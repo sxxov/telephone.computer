@@ -281,7 +281,7 @@ test("a message's memories are asked for by its own text, cut to what the search
 test("the conversation links chat settings, chat search, the chat's memories and one memory's sources by name", () => {
   const chat = { chatKey: "k".repeat(64), network: "whatsapp" } as const;
   expect(chatSettingsRoute(chat)).toEqual({
-    pathname: "/chats/[chatKey]/settings",
+    pathname: "/chat-settings/[chatKey]",
     params: { chatKey: chat.chatKey, network: "whatsapp" },
   });
   expect(chatSearchRoute(chat)).toEqual({

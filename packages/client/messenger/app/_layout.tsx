@@ -125,6 +125,11 @@ function RootLayout() {
                 name="chats/[chatKey]"
                 options={{ title: "Chat" }}
               />
+              {/* Chat settings draw their own header. */}
+              <Stack.Screen
+                name="chat-settings/[chatKey]"
+                options={{ headerShown: false, title: "Chat Settings" }}
+              />
               {/* Search and Sources are sheets over the screen behind them. */}
               <Stack.Screen name="search/index" options={SHEET} />
               <Stack.Screen name="memories/sources" options={SHEET} />
