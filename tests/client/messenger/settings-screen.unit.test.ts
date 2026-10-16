@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   decorations,
   draw,
+  everyNode,
   load,
   nodes,
   pressable,
@@ -508,4 +509,32 @@ test("every group is built from the primitives on both platforms, with no shadow
     ];
     for (const tree of trees) expect(decorations(tree)).toEqual([]);
   }
+});
+
+const SettingsFrame = await load(`${dir}/SettingsFrame.tsx`, "SettingsFrame");
+
+/** Where a labelled control and the scrolling list stand in the frame, in drawing order. */
+function order(tree: unknown) {
+  const every = everyNode(tree);
+  const bar = every.findIndex(
+    (node) => node.props.accessibilityLabel === "Back to chats",
+  );
+  const list = every.findIndex((node) => node.type === "ScrollView");
+  return { bar, list };
+}
+
+test("on Android the app bar is drawn before the list, so it sits at the top; on iOS the header floats over it, drawn after", () => {
+  const frame = () =>
+    draw(SettingsFrame, { onBack: noop, children: "The groups" });
+  useThemeKind("android");
+  const android = order(frame());
+  expect(android.bar).toBeGreaterThan(-1);
+  expect(android.bar).toBeLessThan(android.list);
+  // The app bar names the screen; the large title is iOS's.
+  expect(text(frame())).toContain("Settings");
+  useThemeKind("ios-glass");
+  const ios = order(frame());
+  expect(ios.list).toBeGreaterThan(-1);
+  expect(ios.bar).toBeGreaterThan(ios.list);
+  expect(text(frame())).toContain("The groups");
 });
