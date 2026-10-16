@@ -100,7 +100,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2f | App defects the e2e flows found | M5a | orch | done | 7566fed |
 | M3c | Wake parked chats when a paid group's chats change | M2f | orch | done | 5d42ce5 |
 | M7 | Change feed on the device (C120) | P3-13, M3c | orch | done | 2c782d9 |
-| M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | todo | |
+| M4d | Push doorbell for the change feed (C120) | M4b, M7 | orch | done | 3686b7e |
 | M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |

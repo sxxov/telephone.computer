@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M4d done (Android; emulator run deferred, C124) — 2026-10-16
+
+- **Change:** `f49371a`, `3686b7e`. Migration 0014 adds `change_feeds.rung_seq`. A scheduler on the existing tick claims due feeds (at most 50 users, at most one ring per feed every 5 s; the claim is the write, so two replicas never ring the same change). It rings each user through the relay's signed `POST /v2/doorbells`, which sends one payload-free FCM data message per device token (`{type:"feed"}`, normal priority, collapse key `feed`). On Android a doorbell resumes parked chats through `resumeSync` and drains through `SyncWorker`, with no notification. APNs waits for M4c.
+- **Evidence:** e2e: an assignment change reaches the group's phones as a fake FCM request with only `{type:"feed"}`, a bystander gets none, and a burst of 3 changes rings once. db and relay tests cover the throttle, two replicas, token dedupe and invalid-token revocation. Gate (C116): 146 files one by one, 765 pass, 0 failing after one test fix; static checks pass.
+- **Open:** while the UI is in the foreground, a doorbell does not trigger the JS feed read, so group queries refresh at the next foreground. The emulator timing is deferred to the milestone.
+
 ## M3f done — 2026-10-16
 
 - **Change:** `fb85f03`: bridgev2's avatar reupload (an `UploadMedia` with no room) is accepted by the local adapter. It writes the picture to the connector's `avatars/<network>/<sha256>` (0600, atomic) and mints the handle that `readMedia` reads. Messenger and Instagram avatars now show, fetched once per picture change instead of downloaded and discarded on every refresh. The address expires, so the fetch cannot wait. Target's "media handle" row is corrected to match (orchestrator, a factual fix).
