@@ -1,10 +1,9 @@
 import type { LocalConnection } from "@common/contracts/connector";
-import type {
-  Profile,
-  TimelineEvent,
-} from "@common/contracts/native/read-model";
-import { useContext } from "react";
+import type { Profile } from "@common/contracts/native/read-model";
+import { useContext, useRef } from "react";
+import type { View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
+import { Sparkle } from "../../../ui/components/Sparkle";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useMediaImage } from "../../media/api";
 import { TimelineMedia } from "../../media/components/LoadedMedia";
@@ -16,7 +15,8 @@ import { memoryQuery } from "../memory-marks";
 import { repliedRow } from "../replied";
 import type { Replies } from "../replies";
 import type { ReplyableTarget } from "../replyable";
-import type { ReplySheet } from "../reply-sheet";
+import type { MenuPress } from "../message-menu";
+import type { SheetOpener } from "../reply-sheet";
 import type { ChatRoute } from "../routes";
 import { labelMain, senderLabel } from "../senders";
 import { suggestionTarget } from "../targets";
@@ -37,9 +37,9 @@ export type ItemEnv = {
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
   onPick: (text: string) => void;
-  replySheet: ReplySheet;
-  /** A long press on a bubble. */
-  onMessageMenu: (event: r<TimelineEvent>) => void;
+  replySheet: SheetOpener;
+  /** A long press on a bubble: the long-press menu opens over it. */
+  onMessageMenu: (press: r<MenuPress>) => void;
 };
 
 /** The sender's avatar, its photo read from the source once it is on screen. */
@@ -91,16 +91,34 @@ function sparkleFor(
   );
 }
 
+/** A sparkle that only shows the count, for the bubble the long-press menu lifts. */
+function staticSparkle(
+  row: r<Row>,
+  view: r<BubbleView>,
+  memories: r<ChatMemories>,
+) {
+  const entry = memories.byMessage.get(row.event.messageId);
+  if (entry === undefined || entry.count <= 0) return null;
+  return (
+    <Sparkle
+      count={entry.count}
+      tone={sparkleOnDark(view) ? "onBubble" : "tint"}
+    />
+  );
+}
+
 /**
  * One message of the timeline: its bubble (with the memory sparkle drawn from
  * the memories read for the messages on screen), the sender's avatar beside
  * the last bubble of a run in a group, and, under a message that needs a
- * reply, the inline suggestion card.
+ * reply, the inline suggestion card. A long press measures the bubble and
+ * opens the long-press menu, which lifts a copy of it where it is.
  */
 export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const { row, env } = props;
   const theme = useTheme();
   const memories = useContext(MemoriesContext);
+  const bubbleRef = useRef<View>(null);
   const view = bubbleView(row, {
     replies: env.replies,
     senders: env.senders,
@@ -108,6 +126,32 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
     radius: theme.radius,
   });
   const attached = row.event.media !== null && !row.event.removed;
+  const media = attached
+    ? (frame: r<PhotoFrame>) => (
+        <TimelineMedia
+          connection={env.connection}
+          event={row.event}
+          frame={frame}
+        />
+      )
+    : null;
+  const openMenu = () =>
+    bubbleRef.current?.measureInWindow(
+      (x: number, y: number, width: number, height: number) =>
+        env.onMessageMenu({
+          event: row.event,
+          mine: row.mine,
+          rect: { x, y, width, height },
+          indent: bubbleIndent(row),
+          lift: () => (
+            <Bubble
+              view={view}
+              media={media}
+              sparkle={staticSparkle(row, view, memories)}
+            />
+          ),
+        }),
+    );
   return (
     <MessageRow
       row={row}
@@ -117,19 +161,10 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       bubble={
         <Bubble
           view={view}
-          media={
-            attached
-              ? (frame: r<PhotoFrame>) => (
-                  <TimelineMedia
-                    connection={env.connection}
-                    event={row.event}
-                    frame={frame}
-                  />
-                )
-              : null
-          }
+          media={media}
           sparkle={sparkleFor(row, view, env, memories)}
-          onLongPress={() => env.onMessageMenu(row.event)}
+          onLongPress={openMenu}
+          viewRef={bubbleRef}
         />
       }
       below={cardFor(row, env)}

@@ -5,7 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePaidAccount, type ReadyAccount } from "../groups/api";
+import { useSignedInAccount } from "../account/api";
+import type { ReadyAccount } from "../groups/api";
 import { useMemoriesForMessages } from "../memories/api";
 import type { MessageMemories } from "../memories/actions";
 
@@ -69,17 +70,18 @@ export function MemoriesProvider(
     children: ReactNode;
   }>,
 ) {
-  const paid = usePaidAccount();
+  // The signed-in account keeps one identity until the user changes: the reader publishes when it does, and a new object each render would publish again without end.
+  const account = useSignedInAccount();
   const [read, setRead] = useState<ChatMemories>(NO_MEMORIES);
   const value = useMemo(
-    () => (paid.kind === "ready" ? read : NO_MEMORIES),
-    [paid.kind, read],
+    () => (account === null ? NO_MEMORIES : read),
+    [account === null, read],
   );
   return (
     <MemoriesContext value={value}>
-      {paid.kind === "ready" && (
+      {account !== null && (
         <MemoryReader
-          account={paid.account}
+          account={account}
           chatKey={props.chatKey}
           messageIds={props.messageIds}
           onRead={setRead}

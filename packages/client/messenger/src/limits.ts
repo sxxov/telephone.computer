@@ -67,3 +67,6 @@ export const SUGGESTED_CONTACTS_MAX = 8;
 // Only the newest chats are looked at to find those people: the profiles of
 // their last senders are read for just these, not for every chat on the phone.
 export const SUGGESTED_CHATS_SCANNED = 30;
+// The long-press menu lists at most this many of a message's memories in its "Memories" group, each a row of its
+// own text; the rest are behind "View all message memories…", so the menu stays shorter than the screen.
+export const MENU_MEMORIES_SHOWN = 3;

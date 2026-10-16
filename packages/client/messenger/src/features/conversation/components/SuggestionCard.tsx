@@ -6,9 +6,10 @@ import { ScrollEdge } from "../../../ui/components/ScrollEdge";
 import { Text } from "../../../ui/components/Text";
 import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
-import type { SlotView } from "../../suggestions/slot";
+import { slotStatusText, type SlotView } from "../../suggestions/slot";
 import { BUBBLE_WIDTH } from "../bubbles";
 import type { RepliedRow } from "../replied";
+import { RepliedQuote } from "./RepliedQuote";
 
 export type SuggestionCardProps = {
   replied: RepliedRow | null;
@@ -29,23 +30,7 @@ const INSET = 6;
 /** The faded second suggestion shows this much of itself. */
 const FADED_HEIGHT = HIT_TARGET;
 
-/** The first row's text in a state without options. */
-function statusText(view: r<SlotView>): string {
-  switch (view.kind) {
-    case "loading":
-      return "Reading suggestions…";
-    case "generating":
-      return "Preparing suggestions…";
-    case "note":
-    case "unavailable":
-      return view.text;
-    case "options":
-    case "neutral":
-      return "";
-  }
-}
-
-/** "Daniel already replied", with the reply as a one-line quote under it. */
+/** "Daniel already replied", inset to the card's rows. */
 function Replied(props: r<{ replied: RepliedRow }>) {
   const theme = useTheme();
   return (
@@ -53,38 +38,9 @@ function Replied(props: r<{ replied: RepliedRow }>) {
       style={{
         paddingHorizontal: theme.space.sm,
         paddingBottom: theme.space.sm,
-        gap: theme.space.xs,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name="reply" size={16} color="tint" />
-        <View style={{ flexShrink: 1 }}>
-          <Text role="callout" strong numberOfLines={1}>
-            {`${props.replied.name} already replied`}
-          </Text>
-        </View>
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          overflow: "hidden",
-          borderRadius: theme.radius.bubbleTight + 2,
-        }}
-      >
-        <View style={{ width: 3, backgroundColor: theme.colors.tint }} />
-        <View
-          style={{
-            flex: 1,
-            paddingHorizontal: theme.space.sm,
-            paddingVertical: theme.space.xs,
-            backgroundColor: theme.colors.tintContainer,
-          }}
-        >
-          <Text role="caption" color="onTintContainer" numberOfLines={1}>
-            {props.replied.text}
-          </Text>
-        </View>
-      </View>
+      <RepliedQuote replied={props.replied} />
     </View>
   );
 }
@@ -136,7 +92,7 @@ function Status(props: r<SuggestionCardProps>) {
     >
       <View style={{ flex: 1 }}>
         <Text role="callout" color="labelSecondary">
-          {statusText(props.view)}
+          {slotStatusText(props.view)}
         </Text>
       </View>
       {retry && (

@@ -1,0 +1,334 @@
+import { expect, test } from "bun:test";
+import {
+  refineBusy,
+  refineStatus,
+} from "../../../packages/client/messenger/src/features/suggestions/refine-status";
+import { slotStatusText } from "../../../packages/client/messenger/src/features/suggestions/slot";
+import { sheetMessage } from "../../../packages/client/messenger/src/features/conversation/replied";
+import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
+import {
+  call,
+  draw,
+  glyphs,
+  labelled,
+  loadSource,
+  nodes,
+  styleOf,
+  text,
+  useThemeKind,
+  type Node,
+} from "./conversation.support";
+import { createElement, decorations } from "./ui.support";
+import { message } from "./read-model.support";
+
+const ReplySheetContent = await loadSource(
+  "features/conversation/components/ReplySheetContent.tsx",
+  "ReplySheetContent",
+);
+const CollapsedStrip = await loadSource(
+  "features/conversation/components/CollapsedStrip.tsx",
+  "CollapsedStrip",
+);
+const RefineRowView = await loadSource(
+  "features/suggestions/components/RefineRowView.tsx",
+  "RefineRowView",
+);
+
+// The reply sheet's content, the collapsed strip and the refine row (ui.md 3.4).
+
+const OPTIONS = [
+  "I can pick her up, I'll leave at 10:30",
+  "Can't make 11, can someone else go? I can do 12:30",
+  "Which clinic ah? Send me the location",
+];
+
+function content(overrides: r<Record<string, unknown>> = {}) {
+  const calls: string[] = [];
+  useThemeKind("ios-glass");
+  const tree = draw(ReplySheetContent, {
+    replied: null,
+    view: { kind: "options", options: OPTIONS },
+    refine: createElement("View", { testID: "refine-row" }),
+    compact: false,
+    onPick: (value: string) => calls.push(`pick ${value}`),
+    onRetry: () => calls.push("retry"),
+    ...overrides,
+  });
+  return { tree, calls };
+}
+
+test("the sheet lists the suggested replies on glass, and tapping one fills the composer and nothing else", () => {
+  const { tree, calls } = content();
+  expect(text(tree)).toContain("Suggested replies");
+  expect(glyphs(tree)).toContain("Sparkle");
+  const rows = OPTIONS.map((option) => labelled(tree, option)[0]!);
+  for (const [index, option] of OPTIONS.entries()) {
+    expect(rows[index]?.props).toMatchObject({
+      accessibilityRole: "button",
+      accessibilityHint: "Puts this reply in the message field",
+    });
+    expect(glyphs(rows[index])).toEqual(["CornerUpLeft"]);
+    call(rows[index]!, "onPress");
+    expect(calls.at(-1)).toBe(`pick ${option}`);
+  }
+  expect(calls).toHaveLength(3);
+  // Each row sits on glass, and nothing draws a shadow or a border.
+  expect(nodes(tree, "GlassView").length).toBeGreaterThanOrEqual(3);
+  expect(decorations(tree)).toEqual([]);
+});
+
+test('a real reply comes first, as "<Name> already replied" with its quote, before the suggestions', () => {
+  const { tree } = content({
+    replied: { name: "Daniel", text: "I'm near there, I can go" },
+  });
+  const words = text(tree);
+  expect(words.indexOf("Daniel already replied")).toBeGreaterThanOrEqual(0);
+  expect(words.indexOf("Daniel already replied")).toBeLessThan(
+    words.indexOf("Suggested replies"),
+  );
+  expect(words).toContain("I'm near there, I can go");
+  expect(glyphs(tree)[0]).toBe("Reply");
+  // Without a real reply there is no such row.
+  expect(text(content().tree)).not.toContain("already replied");
+});
+
+test("suggestions that are not there yet say so in place of the rows, with Try again where trying again can help", () => {
+  const loading = content({ view: { kind: "loading" } });
+  expect(text(loading.tree)).toContain("Reading suggestions…");
+  expect(nodes(loading.tree, "Pressable")).toHaveLength(0);
+  const failed = content({
+    view: {
+      kind: "unavailable",
+      text: "Suggestions could not be prepared. Try again",
+      retry: true,
+    },
+  });
+  const retry = nodes(failed.tree, "Pressable")[0]!;
+  expect(retry.props.accessibilityLabel).toBe("Try again");
+  call(retry, "onPress");
+  expect(failed.calls).toEqual(["retry"]);
+  const final = content({
+    view: { kind: "unavailable", text: "Not shared.", retry: false },
+  });
+  expect(nodes(final.tree, "Pressable")).toHaveLength(0);
+  // A kind a newer API added draws nothing, and nothing is wrong.
+  expect(text(content({ view: { kind: "neutral" } }).tree)).not.toContain(
+    "Suggested replies",
+  );
+});
+
+test("while the refine prompt is typed with the keyboard up the sheet is the refine row alone, in the same place", () => {
+  const full = content();
+  const compact = content({
+    compact: true,
+    replied: { name: "Daniel", text: "x" },
+  });
+  expect(text(compact.tree)).not.toContain("Suggested replies");
+  expect(text(compact.tree)).not.toContain("already replied");
+  const refineHolder = (tree: unknown) =>
+    nodes(tree, "View").find(
+      (node) =>
+        (node.props.children as Node | undefined)?.props?.testID ===
+        "refine-row",
+    )!;
+  expect(refineHolder(compact.tree)).toBeDefined();
+  expect(refineHolder(full.tree)).toBeDefined();
+  expect(styleOf(refineHolder(compact.tree)).marginTop).toBe(0);
+  expect(styleOf(refineHolder(full.tree)).marginTop).toBe(8);
+});
+
+const strip = (overrides: r<Record<string, unknown>> = {}) => {
+  const calls: string[] = [];
+  useThemeKind("ios-glass");
+  const tree = draw(CollapsedStrip, {
+    name: "Wei Jie",
+    nameColor: "#24456E",
+    text: "Can someone pick up Ah Ma from the clinic at 11?",
+    count: 3,
+    onExpand: () => calls.push("expand"),
+    ...overrides,
+  });
+  return { tree, calls };
+};
+
+test("the collapsed strip shows the reply arrow, the message, the suggestion count and a chevron up, and tapping it expands", () => {
+  const { tree, calls } = strip();
+  const button = nodes(tree, "Pressable")[0]!;
+  expect(button.props).toMatchObject({
+    accessibilityRole: "button",
+    accessibilityLabel: "Show 3 reply suggestions for Wei Jie's message",
+  });
+  expect(glyphs(tree)).toEqual(["Reply", "Sparkle", "ChevronUp"]);
+  const words = text(tree);
+  expect(words).toContain("Wei Jie");
+  expect(words).toContain("Can someone pick up Ah Ma from the clinic at 11?");
+  // The count capsule holds the sparkle and the number only.
+  expect(words.endsWith("3")).toBe(true);
+  call(button, "onPress");
+  expect(calls).toEqual(["expand"]);
+  expect(decorations(tree)).toEqual([]);
+});
+
+test("the strip clones the message up to two lines, with the sender's name in their tint", () => {
+  const { tree } = strip();
+  const clone = nodes(tree, "Text").find(
+    (node) => node.props.numberOfLines === 2,
+  )!;
+  expect(clone).toBeDefined();
+  const name = nodes(clone, "Text").find((node) => text(node) === "Wei Jie")!;
+  expect(styleOf(name)).toMatchObject({ color: "#24456E", fontWeight: "600" });
+});
+
+test("a strip with no count draws no capsule, and one suggestion reads in the singular", () => {
+  const none = strip({ count: 0 });
+  expect(glyphs(none.tree)).toEqual(["Reply", "ChevronUp"]);
+  expect(nodes(none.tree, "Pressable")[0]?.props.accessibilityLabel).toBe(
+    "Show reply suggestions for Wei Jie's message",
+  );
+  expect(
+    nodes(strip({ count: 1 }).tree, "Pressable")[0]?.props.accessibilityLabel,
+  ).toBe("Show 1 reply suggestion for Wei Jie's message");
+});
+
+function refine(overrides: r<Record<string, unknown>> = {}) {
+  const calls: string[] = [];
+  useThemeKind("ios-glass");
+  const tree = draw(RefineRowView, {
+    open: false,
+    instruction: "",
+    busy: false,
+    status: null,
+    onOpen: () => calls.push("open"),
+    onInstruction: (value: string) => calls.push(`type ${value}`),
+    onRefine: () => calls.push("refine"),
+    ...overrides,
+  });
+  return { tree, calls };
+}
+
+test('the refine row is the wand and "Refine with a prompt…"; tapping it opens the prompt', () => {
+  const { tree, calls } = refine();
+  const button = nodes(tree, "Pressable")[0]!;
+  expect(button.props.accessibilityLabel).toBe("Refine with a prompt");
+  expect(text(button)).toBe("Refine with a prompt…");
+  expect(glyphs(button)).toEqual(["WandSparkles"]);
+  expect(nodes(tree, "TextInput")).toHaveLength(0);
+  call(button, "onPress");
+  expect(calls).toEqual(["open"]);
+});
+
+test("open, the row is a prompt field with a Refine button that asks through the existing refine request", () => {
+  const { tree, calls } = refine({
+    open: true,
+    instruction: "say I'll be late",
+  });
+  const [input] = nodes(tree, "TextInput");
+  expect(input?.props).toMatchObject({
+    accessibilityLabel: "Refine prompt",
+    placeholder: "e.g. say I'll be 15 min late",
+    value: "say I'll be late",
+    autoFocus: true,
+  });
+  expect(input?.props.maxLength).toBeGreaterThan(0);
+  call(input!, "onChangeText", "say I'll be 15 min late");
+  call(input!, "onSubmitEditing");
+  const button = nodes(tree, "Pressable").find(
+    (item) => item.props.accessibilityLabel === "Refine",
+  )!;
+  call(button, "onPress");
+  expect(calls).toEqual(["type say I'll be 15 min late", "refine", "refine"]);
+  // Refine is the filled tint button.
+  expect(
+    nodes(tree, "GlassView").some((node) => node.props.tintColor !== undefined),
+  ).toBe(true);
+});
+
+test("while a refinement is answered the Refine button is disabled, and how it went is told under the row", () => {
+  const { tree } = refine({
+    open: true,
+    busy: true,
+    status: "Refining your draft…",
+  });
+  const button = nodes(tree, "Pressable").find(
+    (item) => item.props.accessibilityLabel === "Refine",
+  )!;
+  expect(button.props.disabled).toBe(true);
+  expect(text(tree)).toContain("Refining your draft…");
+  expect(
+    nodes(tree, "View").some(
+      (node) => node.props.accessibilityLiveRegion === "polite",
+    ),
+  ).toBe(true);
+  expect(
+    nodes(refine({ open: true }).tree, "View").some(
+      (node) => node.props.accessibilityLiveRegion === "polite",
+    ),
+  ).toBe(false);
+});
+
+test("the wand's words: asking and running are refining, a stale or failed one says why", () => {
+  expect(refineStatus({ kind: "idle" })).toBeNull();
+  expect(refineStatus({ kind: "asking" })).toBe("Refining your draft…");
+  expect(refineStatus({ kind: "running" })).toBe("Refining your draft…");
+  expect(refineStatus({ kind: "filled" })).toBe(
+    "Your draft was refined. Check it before sending.",
+  );
+  expect(refineStatus({ kind: "stale" })).toBe(
+    "Your draft changed, so the refinement was not used.",
+  );
+  expect(
+    refineStatus({
+      kind: "failed",
+      reason: "Write a draft or say what to write.",
+    }),
+  ).toBe("Write a draft or say what to write.");
+  expect(refineBusy({ kind: "asking" })).toBe(true);
+  expect(refineBusy({ kind: "running" })).toBe(true);
+  for (const kind of ["idle", "filled", "stale"] as const)
+    expect(refineBusy({ kind })).toBe(false);
+});
+
+test("the suggestion states' words are shared by the card and the sheet", () => {
+  expect(slotStatusText({ kind: "loading" })).toBe("Reading suggestions…");
+  expect(slotStatusText({ kind: "generating" })).toBe("Preparing suggestions…");
+  expect(slotStatusText({ kind: "note", text: "No reply needed." })).toBe(
+    "No reply needed.",
+  );
+  expect(slotStatusText({ kind: "options", options: ["a"] })).toBe("");
+  expect(slotStatusText({ kind: "neutral" })).toBe("");
+});
+
+test("the sheet's message and its real reply come from the loaded messages; an older message has neither", () => {
+  const own = "me";
+  const events = [
+    message(1, { senderId: "wei", text: "Can someone pick up Ah Ma?" }),
+    message(2, {
+      senderId: "daniel",
+      text: "I'm near there, I can go",
+      replyTo: { messageId: "message-1", partId: null },
+    }),
+  ];
+  const chat = {
+    events,
+    replies: indexReplies(events),
+    ownId: own,
+    senders: new Map(),
+  };
+  const found = sheetMessage("message-1", chat);
+  expect(found.original).toMatchObject({
+    seed: "wei",
+    text: "Can someone pick up Ah Ma?",
+  });
+  expect(found.replied).toMatchObject({ text: "I'm near there, I can go" });
+  // The user's own message is "You".
+  expect(
+    sheetMessage("message-3", {
+      ...chat,
+      events: [...events, message(3, { senderId: own })],
+    }).original?.name,
+  ).toBe("You");
+  expect(sheetMessage("message-9", chat)).toEqual({
+    original: null,
+    replied: null,
+  });
+});

@@ -54,6 +54,19 @@ export class ScrollViewModel {
       scrollToOffset: (params: r<{ offset: number; animated: boolean }>) => {
         this.command(`offset ${params.offset}`, params.animated, params.offset);
       },
+      scrollToIndex: (
+        params: r<{
+          index: number;
+          animated: boolean;
+          viewPosition: number;
+          viewOffset: number;
+        }>,
+      ) => {
+        this.log.push(
+          `index ${String(params.index)} at ${String(params.viewPosition)} lifted ${String(params.viewOffset)}`,
+        );
+        return Promise.resolve();
+      },
       getNativeScrollRef: () => ({
         scrollToEnd: (params: r<{ animated: boolean }>) => {
           this.command("end", params.animated, Number.POSITIVE_INFINITY);

@@ -64,3 +64,39 @@ export function replyContext(
     text: messageText(quoted),
   };
 }
+
+/** The message the reply sheet is for, as the collapsed strip clones it: who sent it, and what it says. */
+export type Original = {
+  readonly name: string;
+  /** Keeps one tint for one sender: their id. */
+  readonly seed: string;
+  readonly text: string;
+};
+
+/**
+ * What the reply sheet shows of its message: the message itself (the strip
+ * clones it) and its real reply, if any (the sheet's first row). Both are null
+ * for a message older than the loaded pages.
+ */
+export function sheetMessage(
+  messageId: string,
+  chat: r<{
+    events: readonly r<TimelineEvent>[];
+    replies: Replies;
+    ownId: string;
+    senders: ReadonlyMap<string, r<Profile>>;
+  }>,
+): { original: Original | null; replied: RepliedRow | null } {
+  const event = chat.events.find(
+    (candidate: r<TimelineEvent>) => candidate.messageId === messageId,
+  );
+  if (event === undefined) return { original: null, replied: null };
+  return {
+    original: {
+      name: whoSent(event, chat.ownId, chat.senders),
+      seed: event.senderId,
+      text: messageText(event),
+    },
+    replied: repliedRow(event, chat.replies, chat.ownId, chat.senders),
+  };
+}

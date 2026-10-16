@@ -46,8 +46,9 @@ const SHOWN = 2;
 export function memoryEntries(
   memoryIds: readonly string[],
   owned: ReadonlyMap<string, string>,
+  shown: number = SHOWN,
 ): readonly MemoryEntry[] {
-  return memoryIds.slice(0, SHOWN).map((id: string): MemoryEntry => {
+  return memoryIds.slice(0, shown).map((id: string): MemoryEntry => {
     const text = owned.get(id);
     return text === undefined
       ? { id, text: null, owner: "shared" }
@@ -72,4 +73,17 @@ export function ownedTexts(
   const owned = new Map<string, string>();
   for (const row of rows) if (ids.includes(row.id)) owned.set(row.id, row.text);
   return owned;
+}
+
+/** What a memory whose text this phone cannot read says. */
+export const SHARED_MEMORY_TEXT = "A memory shared with your Space";
+
+/** The owner chip of a memory: "Yours", or "Shared" for another member's. */
+export function ownerChip(entry: r<MemoryEntry>): {
+  label: string;
+  tone: "tint" | "neutral";
+} {
+  return entry.owner === "yours"
+    ? { label: "Yours", tone: "tint" }
+    : { label: "Shared", tone: "neutral" };
 }

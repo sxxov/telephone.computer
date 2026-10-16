@@ -15,10 +15,11 @@ const SOFT_TINT_GLASS_ALPHA = 0.14;
 
 /**
  * What the surface is: a floating control or bar, a sheet (the more opaque
- * glass), a prominent control tinted with the app's colour, or a small control
- * with a faint tint.
+ * glass), a prominent control tinted with the app's colour, a small control
+ * with a faint tint, or a backdrop that blurs and dims the screen behind it
+ * (the long-press menu; the scrim alone where there is no glass).
  */
-type GlassTone = "control" | "sheet" | "tint" | "softTint";
+type GlassTone = "control" | "sheet" | "tint" | "softTint" | "backdrop";
 
 export type GlassSurfaceProps = {
   tone?: GlassTone;
@@ -34,7 +35,21 @@ export type GlassSurfaceProps = {
 function fallbackFill(colors: r<Colors>, tone: GlassTone): string {
   if (tone === "tint") return colors.tint;
   if (tone === "softTint") return colors.tintContainer;
+  if (tone === "backdrop") return colors.scrim;
   return tone === "sheet" ? colors.surfaceSheet : colors.surfaceFloating;
+}
+
+/** The tint a glass tone lays over the glass; none for plain glass. */
+function tintOf(colors: r<Colors>, tone: GlassTone): { tintColor?: string } {
+  if (tone === "backdrop") return { tintColor: colors.scrim };
+  if (tone === "tint" || tone === "softTint")
+    return {
+      tintColor: withAlpha(
+        colors.tint,
+        tone === "tint" ? TINT_GLASS_ALPHA : SOFT_TINT_GLASS_ALPHA,
+      ),
+    };
+  return {};
 }
 
 /**
@@ -69,14 +84,7 @@ export function GlassSurface(props: r<GlassSurfaceProps>) {
         pointerEvents="none"
         glassEffectStyle="regular"
         isInteractive={props.interactive === true}
-        {...(tone === "tint" || tone === "softTint"
-          ? {
-              tintColor: withAlpha(
-                theme.colors.tint,
-                tone === "tint" ? TINT_GLASS_ALPHA : SOFT_TINT_GLASS_ALPHA,
-              ),
-            }
-          : {})}
+        {...tintOf(theme.colors, tone)}
         style={[StyleSheet.absoluteFill, shape]}
       />
       {props.children}

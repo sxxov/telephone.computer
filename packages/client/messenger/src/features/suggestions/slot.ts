@@ -99,3 +99,19 @@ export function slotView(input: r<SlotInput>): SlotView {
       return { kind: "neutral" };
   }
 }
+
+/** The line that stands in for the options while there are none; empty when there is nothing to say. */
+export function slotStatusText(view: r<SlotView>): string {
+  switch (view.kind) {
+    case "loading":
+      return "Reading suggestions…";
+    case "generating":
+      return "Preparing suggestions…";
+    case "note":
+    case "unavailable":
+      return view.text;
+    case "options":
+    case "neutral":
+      return "";
+  }
+}

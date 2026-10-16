@@ -158,3 +158,14 @@ export function timelineRows(
   });
   return rows;
 }
+
+/** Where a message's row is in the timeline's rows; -1 when it is not among them. */
+export function messageRowIndex(
+  rows: readonly r<TimelineRow>[],
+  messageId: string,
+): number {
+  return rows.findIndex(
+    (row: r<TimelineRow>) =>
+      row.kind === "message" && row.event.messageId === messageId,
+  );
+}

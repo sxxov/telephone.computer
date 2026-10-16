@@ -3,7 +3,7 @@ import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
 import type { SuggestionTarget } from "../../suggestions/requests";
 import { ComposerTextContext } from "../composer-text";
 import type { RepliedRow } from "../replied";
-import type { ReplySheet } from "../reply-sheet";
+import type { SheetOpener } from "../reply-sheet";
 import { SuggestionCard } from "./SuggestionCard";
 
 export type InlineSuggestionsProps = {
@@ -13,7 +13,7 @@ export type InlineSuggestionsProps = {
   indent: number;
   /** Fills the composer with an option; it never sends (C104). */
   onPick: (text: string) => void;
-  replySheet: ReplySheet;
+  replySheet: SheetOpener;
 };
 
 /**
@@ -24,8 +24,7 @@ export type InlineSuggestionsProps = {
 export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const slot = useSuggestionSlot(props.scope, props.target);
   const composerText = useContext(ComposerTextContext);
-  if (props.replySheet.target?.targetKey === props.target.targetKey)
-    return null;
+  if (props.replySheet.openKey === props.target.targetKey) return null;
   const { view } = slot;
   return (
     <SuggestionCard

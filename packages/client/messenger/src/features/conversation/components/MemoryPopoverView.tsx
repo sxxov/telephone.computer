@@ -5,7 +5,11 @@ import { ScrollEdge } from "../../../ui/components/ScrollEdge";
 import { Text } from "../../../ui/components/Text";
 import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
-import type { MemoryEntry } from "../memory-marks";
+import {
+  SHARED_MEMORY_TEXT,
+  ownerChip,
+  type MemoryEntry,
+} from "../memory-marks";
 
 export type MemoryPopoverViewProps = {
   /** The first memories of the message, in the order the API lists them. */
@@ -21,13 +25,6 @@ export type MemoryPopoverViewProps = {
 /** The second memory shows this much of itself, under a fade. */
 const FADED_HEIGHT = HIT_TARGET;
 
-/** What a memory whose text this phone cannot read says. */
-const SHARED_TEXT = "A memory shared with your Space";
-
-function chipOf(entry: r<MemoryEntry>): string {
-  return entry.owner === "yours" ? "Yours" : "Shared";
-}
-
 /** One memory: its text and whose it is. Tapping it opens its sources. */
 function MemoryRow(
   props: r<{
@@ -37,11 +34,12 @@ function MemoryRow(
   }>,
 ) {
   const theme = useTheme();
-  const text = props.entry.text ?? SHARED_TEXT;
+  const text = props.entry.text ?? SHARED_MEMORY_TEXT;
+  const chip = ownerChip(props.entry);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${text}. ${chipOf(props.entry)}`}
+      accessibilityLabel={`${text}. ${chip.label}`}
       accessibilityHint="Opens where it came from"
       onPress={() => props.onOpen(props.entry.id)}
       style={{
@@ -55,11 +53,7 @@ function MemoryRow(
       <Text role="body" numberOfLines={props.faded ? 1 : 4}>
         {text}
       </Text>
-      <Chip
-        label={chipOf(props.entry)}
-        tone={props.entry.owner === "yours" ? "tint" : "neutral"}
-        strong={props.entry.owner === "yours"}
-      />
+      <Chip label={chip.label} tone={chip.tone} strong={chip.tone === "tint"} />
       {props.faded && (
         <ScrollEdge edge="bottom" height={FADED_HEIGHT} color="surfaceSheet" />
       )}

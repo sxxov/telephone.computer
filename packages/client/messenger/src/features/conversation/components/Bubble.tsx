@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Pressable, View } from "react-native";
 import type { ColorRole } from "../../../ui/theme/theme";
 import { Text } from "../../../ui/components/Text";
@@ -28,6 +28,8 @@ export type BubbleProps = {
   sparkle: ReactNode;
   /** A long press asks for the message's options; a send not yet in the chat has none. */
   onLongPress?: () => void;
+  /** The bubble's view, which the long-press menu measures to lift it where it is. */
+  viewRef?: RefObject<View | null>;
 };
 
 function inkOf(view: r<BubbleView>): ColorRole {
@@ -185,7 +187,12 @@ export function Bubble(props: r<BubbleProps>) {
   const room = sparkleRoom(view, props.sparkle !== null);
   const Body = photo ? PhotoBody : TextBody;
   return (
-    <View style={photo ? { width: BUBBLE_WIDTH } : { maxWidth: BUBBLE_WIDTH }}>
+    <View
+      // `r<…>` makes the prop's type deeply readonly; React writes the ref's `current`, as the ref is declared.
+      ref={props.viewRef as RefObject<View | null> | undefined}
+      collapsable={false}
+      style={photo ? { width: BUBBLE_WIDTH } : { maxWidth: BUBBLE_WIDTH }}
+    >
       <Pressable
         accessible
         accessibilityLabel={view.label}

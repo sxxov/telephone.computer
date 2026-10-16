@@ -42,6 +42,12 @@ export type BottomSheetProps = {
   scroll?: boolean;
   /** Dims the screen behind the sheet; touching the dim closes the sheet. */
   dim?: boolean;
+  /**
+   * The sheet's height once it is laid out, and each time it changes, so a
+   * screen behind it can make room (the reply sheet keeps its message above
+   * the sheet's top edge).
+   */
+  onHeight?: (height: number) => void;
   /** A control in the sheet's top right corner, such as a Close button; it stays while the content scrolls. */
   corner?: ReactNode;
   children: ReactNode;
@@ -140,6 +146,7 @@ export function BottomSheet(props: r<BottomSheetProps>) {
   const sheet = (
     <View
       onAccessibilityEscape={props.onClose}
+      onLayout={(event) => props.onHeight?.(event.nativeEvent.layout.height)}
       style={{
         position: "absolute",
         left: side,

@@ -56,6 +56,14 @@ function anchoredOffset(
 /** The part of FlashList's handle the anchor scrolls with. */
 type ScrollTarget = {
   scrollToOffset(params: r<{ offset: number; animated: boolean }>): void;
+  scrollToIndex(
+    params: r<{
+      index: number;
+      animated: boolean;
+      viewPosition: number;
+      viewOffset: number;
+    }>,
+  ): Promise<void>;
   /** The native scroll view, which scrolls to its end as it is when it runs. */
   getNativeScrollRef(): {
     scrollToEnd(params: r<{ animated: boolean }>): void;
@@ -79,6 +87,11 @@ export type BottomAnchor = {
   onScroll(event: r<ScrollEvent>): void;
   onLayout(event: r<LayoutEvent>): void;
   onContentSizeChange(width: number, height: number): void;
+  /**
+   * Scrolls row `index` so its bottom edge sits `clearance` above the list's
+   * bottom edge: the reply sheet's top edge, with the message just above it.
+   */
+  reveal(index: number, clearance: number): void;
 };
 
 /**
@@ -135,5 +148,14 @@ export function bottomAnchor(): BottomAnchor {
     onLayout: (event) =>
       settle(event.nativeEvent.layout.height, geometry.contentHeight),
     onContentSizeChange: (_width, height) => settle(geometry.height, height),
+    reveal: (index, clearance) => {
+      // viewPosition 1 puts the row's bottom at the list's bottom; the offset lifts it.
+      void list?.scrollToIndex({
+        index,
+        animated: true,
+        viewPosition: 1,
+        viewOffset: clearance,
+      });
+    },
   };
 }

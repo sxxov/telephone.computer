@@ -28,8 +28,6 @@ import { refreshMemories } from "./refresh";
 
 /**
  * How a tap on Remember this was answered.
- *
- * @public Used by `useRememberMessage` below and by its unit tests; the screen (UI-04) takes it over.
  */
 export type RememberStarted =
   | { kind: "requested" | "existing"; requestId: string }
@@ -43,7 +41,7 @@ export type RememberStarted =
  * message), `nothing_to_remember`, or `failed` (no result came; asking again
  * opens a new request).
  */
-type RememberProgress =
+export type RememberProgress =
   | { kind: "status"; state: "pending" | "nothing_to_remember" | "failed" }
   | { kind: "status"; state: "done"; memoryId: string }
   | { kind: "not_found" | "unsupported" };
@@ -64,7 +62,7 @@ async function exchange<Req, Res extends Type>(
 /**
  * Asks the server to remember one message of one of the caller's chats; the request is ids only.
  *
- * @public Used by `useRememberMessage` below and by its unit tests; the screen (UI-04) takes it over.
+ * @public Used by `useRememberMessage` below and by its unit tests.
  */
 export async function requestRemember(
   client: ApiClient,
@@ -102,7 +100,7 @@ export async function requestRemember(
 /**
  * How one of the caller's requests stands.
  *
- * @public Used by `rememberRequestQuery` below and by its unit tests; the screen (UI-04) takes it over.
+ * @public Used by `rememberRequestQuery` below and by its unit tests.
  */
 export async function readRememberRequest(
   client: ApiClient,
@@ -136,7 +134,7 @@ export async function readRememberRequest(
 /**
  * A request's read, under the user's memory keys so a memory refresh reads it again too.
  *
- * @public Used by `useRememberRequest` below and by its unit tests; the screen (UI-04) takes it over.
+ * @public Used by `useRememberRequest` below and by its unit tests.
  */
 export function rememberRequestQuery(
   client: ApiClient,
@@ -178,8 +176,6 @@ export function invalidateRememberRequests(cache: QueryClient): Promise<void> {
  * Taps Remember this for one message: records the request, then hints every sync service on this phone,
  * which reads the request list and uploads the window at once (the same hint a selection change gives;
  * no timer, no polling). Its `requestId` goes to `useRememberRequest`.
- *
- * @public Waits for its screen (UI-04), which removes this tag.
  */
 export function useRememberMessage(account: ReadyAccount) {
   return useMutation({
@@ -201,8 +197,6 @@ export function useRememberMessage(account: ReadyAccount) {
 /**
  * How a remember request stands, read again when the sync service reports progress. When it ends in a
  * memory, the memory screens and per-message reads are read again, so the memory shows under the message.
- *
- * @public Waits for its screen (UI-04), which removes this tag.
  */
 export function useRememberRequest(
   account: ReadyAccount,
