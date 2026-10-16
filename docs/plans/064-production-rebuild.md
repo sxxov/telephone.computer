@@ -129,7 +129,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
-| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20 | orch, user | todo | |
+| P3-21 | Space invite links and icons | P1-18 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2379,6 +2380,22 @@ Steps:
 Acceptance: db and e2e tests for authorization (own, shared, outsider), ranking, pagination and coverage; the step 7 gate.
 
 Commit: `Search memories across chats and Spaces`
+
+### P3-21 Space invite links and icons
+
+Added by the orchestrator, 2026-10-17, from UI-07: the flow's invite link and the suggested-contact Invite button keep state but send nothing (invitations are email-bound), and the chosen Space icon is not stored.
+
+Files: `packages/server/api/src/**` (groups and invitations), `packages/server/common/control-db/**`, `packages/common/contracts/http/**`, `packages/client/messenger/src/features/groups/**` (hooks, and wiring the UI-07 controls).
+
+Steps:
+1. **Invite links:** an owner or admin creates a revocable, expiring Space invite link (an opaque token, hashed at rest, a usage cap in `limits.ts`). Joining by link follows the existing join path and membership rules. Share it through the system share sheet.
+2. **Suggested-contact invites** send through the link (the share sheet prefilled), not email, since the server knows no contact addresses.
+3. **Space icon:** store a small icon choice (a preset glyph and colour, or an uploaded image bounded in size) on the group, readable by members.
+4. Wire UI-07's invite step and Space screen to these.
+
+Acceptance: db and e2e tests for link create, join, expiry, revoke and the cap, and for icon set and read by members; the step 7 gate.
+
+Commit: `Add Space invite links and icons`
 
 ### UI-10 Final UI flows and milestone device run
 
