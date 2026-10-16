@@ -122,7 +122,7 @@ test("a run is one sender, one day and close in time; names and avatars follow r
     // A pause longer than five minutes starts a new run.
     at(30, OWN),
   ];
-  const rows = timelineRows(events, OWN, NOW);
+  const rows = timelineRows(events, OWN, NOW, null);
   expect(rows[0]).toMatchObject({ kind: "day", label: "Today" });
   const [m1, m2, m3, m4, m5, m6] = messages(rows);
   expect([m1, m2, m3, m4, m5, m6].map((row) => row?.position)).toEqual([
@@ -147,13 +147,25 @@ test("a run is one sender, one day and close in time; names and avatars follow r
 
 test("in a direct chat the other person has no name line and no avatar", () => {
   const rows = messages(
-    timelineRows([at(1, "ana"), at(2, OWN), at(3, "ana")], OWN, NOW),
+    timelineRows([at(1, "ana"), at(2, OWN), at(3, "ana")], OWN, NOW, false),
   );
   expect(rows.map((row) => [row.showName, row.avatar])).toEqual([
     [false, "none"],
     [false, "none"],
     [false, "none"],
   ]);
+});
+
+test("the read model's kind decides whether a chat shows names and avatars, whoever has spoken", () => {
+  const shown = (events: readonly r<TimelineEvent>[], group: boolean | null) =>
+    messages(timelineRows(events, OWN, NOW, group)).map((row) => row.showName);
+  // A group where only one other person has spoken yet still names them.
+  expect(shown([at(1, "ana"), at(2, OWN)], true)).toEqual([true, false]);
+  // A direct chat never does, even when the loaded messages came from two people.
+  expect(shown([at(1, "ana"), at(2, "ben")], false)).toEqual([false, false]);
+  // Until a list row says, the speakers do.
+  expect(shown([at(1, "ana"), at(2, OWN)], null)).toEqual([false, false]);
+  expect(shown([at(1, "ana"), at(2, "ben")], null)).toEqual([true, true]);
 });
 
 test("a day label opens each day, and a new day breaks a run", () => {
@@ -163,7 +175,7 @@ test("a day label opens each day, and a new day breaks a run", () => {
     at(3, "ana", { sentAt: "2026-10-01T09:00:00.000Z" }),
   ];
   const now = Date.parse("2026-10-01T09:30:00.000Z");
-  const rows = timelineRows(events, OWN, now);
+  const rows = timelineRows(events, OWN, now, null);
   expect(rows.map((row) => (row.kind === "day" ? row.label : row.key))).toEqual(
     ["29 Sep", "1", "2", "Today", "3"],
   );
@@ -176,7 +188,7 @@ test("a day label opens each day, and a new day breaks a run", () => {
   expect(dayLabel("2025-01-02T09:00:00.000Z", now)).toBe("2 Jan 2025");
   expect(dayLabel("not a time", now)).toBe("");
   expect(clockLabel("not a time")).toBe("");
-  expect(timelineRows([], OWN, now)).toEqual([]);
+  expect(timelineRows([], OWN, now, null)).toEqual([]);
 });
 
 const context = (events: readonly r<TimelineEvent>[]) => ({
@@ -187,7 +199,7 @@ const context = (events: readonly r<TimelineEvent>[]) => ({
 });
 
 function viewOf(events: readonly r<TimelineEvent>[], index: number) {
-  const row = messages(timelineRows(events, OWN, NOW))[index];
+  const row = messages(timelineRows(events, OWN, NOW, null))[index];
   if (row === undefined) throw new Error("No such row");
   return bubbleView(row, context(events));
 }

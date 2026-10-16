@@ -21,7 +21,10 @@ export const CHAT_B = "b".repeat(64);
 export const CHAT_C = "c".repeat(64);
 export const MEMBER_CHAT = "7".repeat(64);
 export const OUTSIDER_CHAT = "e".repeat(64);
+/** What a member with no profile name is called. */
 export const FALLBACK_NAME = "A Space member";
+/** The name user 0 goes by (M13); user 1 has none, so others see FALLBACK_NAME. */
+export const MEMBER_NAME = "Aisha Rahman";
 
 /** One user's memories, as `[chat key, text]`, each with a vector of its text, as the API's fake embedder makes. */
 export type Seeded = {
@@ -144,6 +147,10 @@ export async function startSearchWorld(
   try {
     const users = api.users.map((user) => user.userId);
     await registerChats(api.control, users, api.groupId, api.chatKeys[0]!);
+    await api.control.run(
+      sql`UPDATE "user" SET name = CASE id WHEN ${users[0]!} THEN ${MEMBER_NAME} ELSE '' END
+        WHERE id IN (${users[0]!}, ${users[1]!})`,
+    );
     for (const seed of seeds(api.chatKeys[0]!))
       await putMemories(
         api.tenantsRoot,

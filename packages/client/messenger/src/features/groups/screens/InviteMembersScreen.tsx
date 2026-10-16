@@ -3,7 +3,7 @@ import {
   SUGGESTED_CHATS_SCANNED,
   SUGGESTED_CONTACTS_MAX,
 } from "../../../limits";
-import { useChatList, useLastSenders } from "../../chats/api";
+import { useChatList } from "../../chats/api";
 import { useLinkedAccounts } from "../../connections/api";
 import { InviteView } from "../components/flow/InviteView";
 import { suggestedContacts } from "../contacts";
@@ -26,10 +26,9 @@ export function InviteMembersScreen() {
     () => chats.rows.slice(0, SUGGESTED_CHATS_SCANNED),
     [chats.rows],
   );
-  const senders = useLastSenders(newest);
   const contacts = useMemo(
-    () => suggestedContacts(newest, senders, SUGGESTED_CONTACTS_MAX),
-    [newest, senders],
+    () => suggestedContacts(newest, SUGGESTED_CONTACTS_MAX),
+    [newest],
   );
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | undefined>(undefined);

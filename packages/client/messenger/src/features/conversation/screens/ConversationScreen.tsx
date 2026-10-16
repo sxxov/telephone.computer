@@ -108,6 +108,7 @@ export function ConversationScreen() {
             chatKey={target.chatKey}
             drafts={stores.data.drafts}
             groupId={view.kind === "paid" ? view.groupId : null}
+            group={target.group}
           />
         )}
       </KeyboardAvoidingView>

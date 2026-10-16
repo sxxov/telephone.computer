@@ -25,17 +25,20 @@ export type ConversationProps = {
   drafts: DraftStore;
   /** The group view the chat is open in; null in All Chats. */
   groupId: string | null;
+  /** Whether the chat is a group, from its list row; null when no row has it yet. */
+  group: boolean | null;
 };
 
 /** The timeline as rows; day labels follow the clock, so it is built again each minute. */
 function useTimelineRows(
   events: readonly r<TimelineEvent>[],
   ownId: string,
+  group: boolean | null,
 ): readonly TimelineRow[] {
   const minute = Math.floor(Date.now() / 60_000);
   return useMemo(
-    () => timelineRows(events, ownId, Date.now()),
-    [events, ownId, minute],
+    () => timelineRows(events, ownId, Date.now(), group),
+    [events, ownId, group, minute],
   );
 }
 
@@ -77,7 +80,7 @@ export function useConversation(props: r<ConversationProps>) {
     onMessageMenu: setMenu,
   });
   const [anchor] = useState(bottomAnchor);
-  const rows = useTimelineRows(timeline.events, account.accountId);
+  const rows = useTimelineRows(timeline.events, account.accountId, props.group);
   const tray = useTray({ sheet, anchor, rows, bottom: layout.bottom });
   const { target } = sheet.state;
   const memories = useMemoryWindow(timeline.events);

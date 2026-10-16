@@ -157,6 +157,8 @@ export type ConversationTarget = {
   readonly avatar: string | null;
   /** How many people a group has, from its list row; null for a direct chat and until the bridge listed them. */
   readonly memberCount: number | null;
+  /** Whether the chat is a group, from its list row; null while no list page has the chat. */
+  readonly group: boolean | null;
   /** The loaded list pages were read and do not include this chat. */
   readonly unlisted: boolean;
 };
@@ -231,13 +233,14 @@ export function useConversationTarget(
   };
 }
 
-/** What only the chat's own list row says: its avatar and, for a group, its people. */
+/** What only the chat's own list row says: its avatar, its kind and, for a group, its people. */
 function listedFields(
   listed: r<ChatSummary> | null,
-): Pick<ConversationTarget, "avatar" | "memberCount"> {
+): Pick<ConversationTarget, "avatar" | "memberCount" | "group"> {
   return {
     avatar: listed?.avatar ?? null,
     memberCount: listed?.memberCount ?? null,
+    group: listed === null ? null : listed.kind === "group",
   };
 }
 

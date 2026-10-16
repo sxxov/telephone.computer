@@ -184,3 +184,40 @@ test("a Space that is paused, deleted, unentitled or that the reader or the owne
     await fixture.cleanup();
   }
 });
+
+test("members are named by the name they go by, trimmed; those with none, a deleted account or an unknown id are left out", async () => {
+  const fixture = await makeControlDb();
+  try {
+    const { db } = fixture.control;
+    const user = (id: string, name: string, deleted: number | null) =>
+      sql`INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt", deleted_at)
+        VALUES (${id}, ${name}, ${`${id}@example.test`}, 1, '2026-10-01', '2026-10-01', ${deleted})`.execute(
+        db,
+      );
+    await migrateControlDb(db);
+    await user("aisha", "  Aisha Rahman ", null);
+    await user("ben", "Ben", null);
+    await user("blank", "   ", null);
+    await user("gone", "", 5);
+    await user("deleted", "Was Named", 5);
+    await user("long", "x".repeat(300), null);
+    const places = createMemoryPlaceQueries(fixture.control);
+    const names = await places.names([
+      "aisha",
+      "ben",
+      "blank",
+      "gone",
+      "deleted",
+      "long",
+      "nobody",
+    ]);
+    expect([...names.entries()].sort()).toEqual([
+      ["aisha", "Aisha Rahman"],
+      ["ben", "Ben"],
+      ["long", "x".repeat(120)],
+    ]);
+    expect((await places.names([])).size).toBe(0);
+  } finally {
+    await fixture.cleanup();
+  }
+});

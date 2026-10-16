@@ -9,6 +9,7 @@ import {
   CHAT_B,
   CHAT_C,
   FALLBACK_NAME,
+  MEMBER_NAME,
   MEMBER_CHAT,
   OUTSIDER_CHAT,
   startSearchWorld,
@@ -160,8 +161,8 @@ test("a search reads all of the caller's chats and the Spaces' shared memories a
     chat: { key: CHAT_B, network: "whatsapp" },
     space: null,
   });
-  // User 1's memory: named by the stable fallback and by owner id, shown in user 0's own chat of the
-  // same conversation, shared through the workspace.
+  // User 1's memory: named by the stable fallback (they have no name) and by owner id, shown in user 0's own
+  // chat of the same conversation, shared through the workspace.
   expect(by(MEMBER_TEXTS[0]!)).toMatchObject({
     owner: { kind: "member", tenantId: user1, name: FALLBACK_NAME },
     chat: { key: chatA, network: "whatsapp" },
@@ -177,7 +178,8 @@ test("a member reads what the others assigned and not what they kept; an outside
   expect(texts(member.items)).not.toContain(B_TEXT);
   const theirs = member.items.find((item) => item.text === A_TEXTS[0])!;
   expect(theirs).toMatchObject({
-    owner: { kind: "member", tenantId: user0, name: FALLBACK_NAME },
+    // User 0 goes by a name, which the member sees.
+    owner: { kind: "member", tenantId: user0, name: MEMBER_NAME },
     chat: { key: MEMBER_CHAT, network: "whatsapp" },
     space: { id: world.api.groupId, name: SPACE },
   });

@@ -101,7 +101,7 @@ test("only a drag of the timeline collapses the sheet; the scroll that lifts a m
 
 test("the message is lifted above the sheet: its row's bottom edge goes to the sheet's top edge", () => {
   const events = [message(1), message(2), message(3)];
-  const rows = timelineRows(events, "me", Date.parse(events[2]!.sentAt));
+  const rows = timelineRows(events, "me", Date.parse(events[2]!.sentAt), null);
   // A day row comes first, so the third message is the fourth row.
   expect(messageRowIndex(rows, "message-3")).toBe(3);
   expect(messageRowIndex(rows, "message-9")).toBe(-1);

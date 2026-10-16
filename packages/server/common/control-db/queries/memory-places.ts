@@ -1,10 +1,12 @@
+import { AUTH_NAME_MAX_LENGTH } from "@common/contracts/limits";
 import type { SourceNetwork } from "@common/contracts/source";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 
 // Where a memory is found, as a reader sees it (P3-20): the network of the chat it belongs to, the reader's own
-// chat that shows the same conversation, and the Space that shares it. Read for the memories one page shows,
-// so the cost follows the page and never the number of chats or Spaces.
+// chat that shows the same conversation, and the Space that shares it, and, for another member's memory, the
+// name that member goes by (M13). Read for the memories one page shows, so the cost follows the page and never
+// the number of chats or Spaces.
 
 /** A chat of one member's: the owner's tenant and the chat key in it. */
 export type PlaceOf = { tenantId: string; chatKey: string };
@@ -46,6 +48,26 @@ function wanted(pairs: readonly r<PlaceOf>[]) {
  */
 export function createMemoryPlaceQueries(control: ControlDb) {
   return {
+    /**
+     * The names these members go by (`user.name`, M13), trimmed, by user id; a member with no name, or whose
+     * account is gone, is left out so the caller names them by its fallback. One statement for a page.
+     */
+    async names(userIds: readonly string[]): Promise<Map<string, string>> {
+      const found = new Map<string, string>();
+      if (userIds.length === 0) return found;
+      const { rows } = await sql<{ id: string; name: string }>`
+        SELECT id, name FROM "user"
+        WHERE deleted_at IS NULL AND trim(name) <> ''
+          AND id IN (SELECT value FROM json_each(${JSON.stringify(userIds)}))`.execute(
+        control.db,
+      );
+      for (const row of rows)
+        found.set(
+          row.id,
+          row.name.trim().slice(0, AUTH_NAME_MAX_LENGTH).trim(),
+        );
+      return found;
+    },
     async places(
       reader: string,
       pairs: readonly r<PlaceOf>[],

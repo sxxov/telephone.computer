@@ -102,11 +102,12 @@ type DayRow = { kind: "day"; key: string; label: string };
 export type TimelineRow = MessageRow | DayRow;
 
 /**
- * A chat is a group when the loaded messages come from two or more people
- * besides the user. The read model does not say what kind of chat it is, so
- * a group where only one other person has spoken yet reads as a direct chat.
+ * Whether the loaded messages come from two or more people besides the user.
+ * The guess for a chat whose list row the read model has not given yet (one
+ * opened from a search): a group where only one other person has spoken reads
+ * as a direct chat until it is known (`kind`, M13).
  */
-function isGroupChat(
+function speakersSuggestGroup(
   events: readonly r<TimelineEvent>[],
   ownId: string,
 ): boolean {
@@ -121,14 +122,17 @@ function isGroupChat(
 /**
  * The timeline as rows, oldest first: a day label wherever the day changes,
  * and each message with its place in its run (which sets its corners), whether
- * it carries the sender's name, and whether the avatar sits beside it.
+ * it carries the sender's name, and whether the avatar sits beside it. `group`
+ * is what the read model says the chat is (`kind`); null when its list row is
+ * not known, and the speakers then say.
  */
 export function timelineRows(
   events: readonly r<TimelineEvent>[],
   ownId: string,
   now: number,
+  group: boolean | null,
 ): readonly TimelineRow[] {
-  const group = isGroupChat(events, ownId);
+  const inGroup = group ?? speakersSuggestGroup(events, ownId);
   const rows: TimelineRow[] = [];
   events.forEach((event: r<TimelineEvent>, index: number) => {
     const before = events[index - 1];
@@ -144,7 +148,7 @@ export function timelineRows(
       !newDay && before !== undefined && joins(before, event);
     const toNext = after !== undefined && joins(event, after);
     const mine = event.senderId === ownId;
-    const incoming = !mine && group;
+    const incoming = !mine && inGroup;
     rows.push({
       kind: "message",
       key: event.sequence,

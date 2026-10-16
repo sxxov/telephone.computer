@@ -7,6 +7,7 @@ import {
   placeKey,
   type createMemoryPlaceQueries,
   type Place,
+  type PlaceOf,
 } from "@server/common/control-db/queries/memory-places";
 import type { FoundMemory } from "@server/common/memory/across";
 import type { CitingMemory } from "@server/common/memory/by-sources";
@@ -18,23 +19,46 @@ import { onTenant, type TenantPool } from "../commit/tenant";
 // chats and Spaces, and is asked once for a page's worth.
 
 /**
- * Named when a member has no profile name yet (M13 gives people one). One stable name, so a person cannot be
- * told apart from another member by how a fallback is spelled.
+ * Named when a member has no profile name (M13). One stable name, so a person cannot be told apart from
+ * another member by how a fallback is spelled.
  */
 const MEMBER_NAME_FALLBACK = "A Space member";
 
 export type MemoryPlaces = Pick<
   ReturnType<typeof createMemoryPlaceQueries>,
-  "places"
+  "places" | "names"
 >;
 type Located = { tenantId: string; chatKey: string };
 
 const NOWHERE: Place = { network: null, ownChatKey: null, space: null };
 
-function ownerOf(reader: string, tenantId: string): MemoryOwner {
+function ownerOf(
+  reader: string,
+  tenantId: string,
+  names: ReadonlyMap<string, string>,
+): MemoryOwner {
   return tenantId === reader
     ? { kind: "own" }
-    : { kind: "member", tenantId, name: MEMBER_NAME_FALLBACK };
+    : {
+        kind: "member",
+        tenantId,
+        name: names.get(tenantId) ?? MEMBER_NAME_FALLBACK,
+      };
+}
+
+/** The names the page's other members go by, read once for the page. */
+function namesOf(
+  places: MemoryPlaces,
+  reader: string,
+  memories: readonly r<Pick<PlaceOf, "tenantId">>[],
+): Promise<Map<string, string>> {
+  return places.names([
+    ...new Set(
+      memories
+        .map((memory) => memory.tenantId)
+        .filter((tenantId) => tenantId !== reader),
+    ),
+  ]);
 }
 
 function placesOf(
@@ -57,7 +81,10 @@ export async function memoryViews(
   reader: string,
   memories: readonly r<FoundMemory>[],
 ): Promise<MemoryView[]> {
-  const found = await placesOf(places, reader, memories);
+  const [found, names] = await Promise.all([
+    placesOf(places, reader, memories),
+    namesOf(places, reader, memories),
+  ]);
   return memories.map((memory) => {
     const place = found.get(placeKey(memory)) ?? NOWHERE;
     return {
@@ -69,7 +96,7 @@ export async function memoryViews(
       supersededBy: [...memory.supersededBy],
       replacedBy: memory.replacedBy === null ? null : { ...memory.replacedBy },
       reasons: [...memory.reasons],
-      owner: ownerOf(reader, memory.tenantId),
+      owner: ownerOf(reader, memory.tenantId, names),
       chat: { key: place.ownChatKey, network: place.network },
       space: place.space === null ? null : { ...place.space },
       citations: memory.citations.map((citation) => ({ ...citation })),
@@ -83,14 +110,17 @@ export async function memoryBriefs(
   reader: string,
   perMessage: readonly (readonly r<CitingMemory>[])[],
 ): Promise<MemoryBrief[][]> {
-  const found = await placesOf(places, reader, perMessage.flat());
+  const [found, names] = await Promise.all([
+    placesOf(places, reader, perMessage.flat()),
+    namesOf(places, reader, perMessage.flat()),
+  ]);
   return perMessage.map((memories) =>
     memories.map((memory) => {
       const place = found.get(placeKey(memory)) ?? NOWHERE;
       return {
         id: memory.id,
         text: memory.text,
-        owner: ownerOf(reader, memory.tenantId),
+        owner: ownerOf(reader, memory.tenantId, names),
         space: place.space === null ? null : { ...place.space },
       };
     }),

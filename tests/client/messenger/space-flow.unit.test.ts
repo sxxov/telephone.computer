@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { LastSenders } from "../../../packages/client/messenger/src/features/chats/preview";
 import {
   chatSections,
   chatSubtitle,
@@ -291,40 +290,11 @@ test("the index jumps to the first letter at or after the one tapped, '#' to the
   expect(jumpTarget("A", [])).toBeNull();
 });
 
-function lastSenders(): LastSenders {
-  return {
-    read: new Set(["whatsapp"]),
-    profiles: new Map([
-      [
-        "whatsapp:wj",
-        {
-          userId: "wj",
-          name: "Wei Jie",
-          businessName: null,
-          pushName: null,
-          phone: null,
-          avatar: null,
-        },
-      ],
-      [
-        "whatsapp:mum",
-        {
-          userId: "mum",
-          name: "Mum",
-          businessName: null,
-          pushName: null,
-          phone: null,
-          avatar: null,
-        },
-      ],
-    ]),
-  };
-}
-
-test("suggested people are the chats with one person, newest first, up to a limit", () => {
+test("suggested people are the direct chats, newest first, up to a limit", () => {
   const rows = rowsOf([
     chatWith(1, 90, {
       title: "Tan family",
+      kind: "group",
       lastEvent: message(90, { senderId: "wj" }),
     }),
     chatWith(2, 80, {
@@ -333,22 +303,18 @@ test("suggested people are the chats with one person, newest first, up to a limi
     }),
     chatWith(3, 70, { title: "Empty", lastEvent: null }),
     chatWith(4, 60, {
-      title: "Mum",
-      lastEvent: message(60, { senderId: "mum" }),
+      title: "Dad",
+      lastEvent: message(60, { senderId: "account" }),
     }),
   ]);
-  const people = suggestedContacts(rows, lastSenders(), 8);
-  // "Tan family" was last written to by Wei Jie, so it is a group; an empty chat has no one.
-  expect(people.map((person) => person.name)).toEqual(["Mum", "Mum"]);
+  const people = suggestedContacts(rows, 8);
+  // A group is no one person, and an empty chat has no one; the user's own last message still counts.
+  expect(people.map((person) => person.name)).toEqual(["Mum", "Dad"]);
   expect(people[0]).toMatchObject({
     source: "From WhatsApp",
     network: "whatsapp",
   });
-  expect(suggestedContacts(rows, lastSenders(), 1)).toHaveLength(1);
-  // Before the senders' profiles are read nothing is known to be a group.
-  expect(suggestedContacts(rows, null, 8).map((person) => person.name)).toEqual(
-    ["Tan family", "Mum", "Mum"],
-  );
+  expect(suggestedContacts(rows, 1)).toHaveLength(1);
 });
 
 test("plans are placeholders until the owner sets them, and the store's name follows the platform", () => {

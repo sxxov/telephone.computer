@@ -37,7 +37,7 @@ function timeline(
 ) {
   let loads = 0;
   useThemeKind("ios-glass");
-  const rows = timelineRows(events, "account", NOW);
+  const rows = timelineRows(events, "account", NOW, null);
   const element = draw(Timeline, {
     rows,
     loading: false,
@@ -112,6 +112,7 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
     [message(1, { media: "m", mediaKind: "image" })],
     "account",
     NOW,
+    null,
   );
   expect(withPhoto.map((row) => getItemType(row))).toEqual(["day", "media"]);
   expect(list(element).props.keyExtractor).toBeDefined();

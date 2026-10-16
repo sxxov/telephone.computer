@@ -10,6 +10,7 @@ import {
   CHAT_B,
   CHAT_C,
   FALLBACK_NAME,
+  MEMBER_NAME,
   MEMBER_CHAT,
   putHistory,
   startSearchWorld,
@@ -113,7 +114,7 @@ test("a member reads another member's memory of a chat they assigned, named by i
     kind: "memory",
     memory: {
       id: mine[0]!.id,
-      owner: { kind: "member", tenantId: user0, name: FALLBACK_NAME },
+      owner: { kind: "member", tenantId: user0, name: MEMBER_NAME },
       // User 1 shows the same conversation from their own chat.
       chat: { key: MEMBER_CHAT, network: "whatsapp" },
       space: { id: world.api.groupId, name: SPACE },
@@ -123,7 +124,9 @@ test("a member reads another member's memory of a chat they assigned, named by i
   expect(JSON.stringify(shared)).not.toContain("original");
   expect(await read(0, theirs[0]!.id, user1)).toMatchObject({
     kind: "memory",
-    memory: { owner: { kind: "member", tenantId: user1 } },
+    memory: {
+      owner: { kind: "member", tenantId: user1, name: FALLBACK_NAME },
+    },
   });
   const notFound = { kind: "not_found" } as const;
   for (const [user, id, owner] of [

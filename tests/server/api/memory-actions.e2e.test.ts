@@ -53,6 +53,9 @@ beforeAll(async () => {
   });
   owner = api.users[0]!.userId;
   workspace = api.groupId;
+  await api.control.run(
+    sql`UPDATE "user" SET name = 'Aisha Rahman' WHERE id = ${owner}`,
+  );
   history = chatHistory("history", api.chatKeys[0]!, COUNT);
   second = chatHistory("second", SECOND_CHAT, 30);
   const tenants = await openFileTenants(api.tenantsRoot, EMBEDDING_DIMS);
@@ -246,11 +249,11 @@ test("by-sources: the owner sees their own active memories, a workspace member a
   const theirs = shared.body.items[0]!.memories.find(
     (memory) => memory.id === history[3]!.id,
   )!;
-  // The owner is named by the stable fallback until profiles exist, and their text is readable.
+  // The owner is named by the name they go by (M13), and their text is readable.
   expect(theirs).toEqual({
     id: history[3]!.id,
     text: history[3]!.content,
-    owner: { kind: "member", tenantId: owner, name: "A Space member" },
+    owner: { kind: "member", tenantId: owner, name: "Aisha Rahman" },
     space: { id: workspace, name: space.name },
   });
   // No message text, refs or revisions leave a tenant.
