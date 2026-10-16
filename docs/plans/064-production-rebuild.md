@@ -132,6 +132,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-21 | Space invite links and icons | P1-18 | orch | done | be6c2e08 |
 | M14 | Source chat features for chat settings | M13 | orch | todo | |
 | M15 | Send on Instagram and Messenger | M12 | orch | todo | |
+| P3-22 | Billing follow-ups | P3-19 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14, M15 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
@@ -143,6 +144,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
 - M0 measurements (2026-10-14): FCM HTTP v1 refuses the relay's sends with 403 `IAM_PERMISSION_DENIED`; the OAuth exchange works, so the service account in `.secrets/google-fcm-service-account-key.json` lacks send permission. Owner step: grant it `roles/firebasecloudmessaging.admin` on project `telephone-computer` (with the Firebase Cloud Messaging API enabled), or replace the key with one for the `firebase-adminsdk` account from Firebase console → Project settings → Service accounts. **Resolved 2026-10-15:** the owner granted the permission; a relay send now gets 400 `INVALID_ARGUMENT` for a placeholder token instead of 403.
 - M4b (2026-10-16): the real-WhatsApp timing run (C121) is an owner step at the next milestone. The owner links a WhatsApp test account on the emulator through a Cloudflare quick tunnel to the local relay; the APK must be rebuilt with `EXPO_PUBLIC_RELAY_URL` set to the tunnel origin.
+- Billing (2026-10-17, P3-19): real purchases need App Store Connect products (the Apple Developer Program, postponed), a Play Console account with subscriptions, a Play Developer API service account, a Pub/Sub push subscription and an App Store Server API key. Plan design for several Spaces per Apple ID is the owner's (P3-22).
 - Fly.io (2026-10-17, P4-01): before any deploy, the owner lifts C70/C71/C73/C80, sets up a Fly org with payment and a Turso plan, picks app names and hostnames, and chooses the region: Fly `sin` with Turso in Tokyo, or `nrt` for both, since Turso has no Singapore location. Secrets are listed in `deploy/secrets.md`.
 - Google sign-in (2026-10-17): the owner signed in and approved; the orchestrator created the consent setup (External, Testing, the owner as the only test user) and three OAuth clients in project telephone-computer: Web (the token audience), iOS (`computer.telephone.messenger`) and Android with the public React Native debug SHA-1. The IDs are in the local `.env` only. A release Android client with the Play signing SHA-1 is still needed before launch.
 - P3-16 (2026-10-16): Apple requires revoking its tokens at account deletion; that needs the Sign in with Apple .p8 key and the authorization code, so it waits for the key. Sign in with Apple needs the paid Apple Developer Program (C112) for a Services ID and key; Google sign-in needs OAuth client ids from the owner's Google Cloud project. Code and tests use a fake key set until then.
@@ -2430,6 +2432,19 @@ Steps:
 Acceptance: Go tests driving mautrix-meta's outgoing conversion for text, reply and an image on Messenger and Instagram, with echo binding; TS tests for capability-driven composer states; the step 7 gate. Real-account sends are checked in UI-10.
 
 Commit: `Send on Instagram and Messenger`
+
+### P3-22 Billing follow-ups
+
+Added by the orchestrator, 2026-10-17, from the P3-19 review.
+
+Steps:
+1. **Resubscribe:** a paused Space's screen offers "Resubscribe", which buys through the store with the Space's `groupId`, so a Google Play replacement funds the paused Space instead of creating a new one (Apple's renewal chain already restores it).
+2. **Account deletion:** where Google allows it, revoke or cancel the Play subscription through the Developer API; for Apple (users manage their own subscriptions), tell the user in the deletion confirmation to cancel in Settings.
+3. **Product decision (owner, at pricing time):** one Apple ID can hold one active subscription per subscription group, so funding several Spaces from one account needs a plan design (per-Space products, or a multi-Space tier).
+
+Acceptance: db/e2e tests for resubscribe-with-groupId and the deletion path; the step 7 gate.
+
+Commit: `Resubscribe paused Spaces and close store subscriptions on deletion`
 
 ### UI-10 Final UI flows and milestone device run
 
