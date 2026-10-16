@@ -160,7 +160,7 @@ function createAuthenticatedApp(
   if (workerRoutes !== undefined)
     app.public.route("/v2/jobs", workerRoutes.stream);
   app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
-  app.public.route("/v2", createMeRoutes());
+  app.public.route("/v2", createMeRoutes(db, clock, logger));
   app.public.route(
     "/v2",
     createAccountDeletionRoutes(db, clock, logger, auth.confirm),

@@ -10,26 +10,36 @@ import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql, type RawBuilder } from "kysely";
 import type { ControlDb } from "../client";
+import { DEVICE_ACTIVE_TOUCH_MS } from "../limits";
 import { CHANGED, changeStatements } from "./changes";
+
+/** The device a session is bound to, and whether its last-active time is old enough to move (M13). */
+export type ResolvedDevice = { deviceId: string; due: boolean };
 
 export function createDeviceQueries(control: ControlDb, clock: Clock) {
   return {
     resolve: async (
       userId: string,
       sessionId: string,
+    ): Promise<string | null> =>
+      (await readBoundDevice(control, clock, userId, sessionId))?.deviceId ??
+      null,
+    /**
+     * `resolve` for a request that is a sign the device is in use (M13): when
+     * the device's last-active time is older than the touch window, it moves
+     * to now. At most one write per window, however many requests come.
+     */
+    resolveActive: async (
+      userId: string,
+      sessionId: string,
+      signal: AbortSignal,
     ): Promise<string | null> => {
-      const row = await control.db
-        .selectFrom("session")
-        .innerJoin("devices", "devices.id", "session.device_id")
-        .select("devices.id")
-        .where("session.id", "=", sessionId)
-        .where("session.userId", "=", userId)
-        .where("session.expiresAt", ">", new Date(clock.now()).toISOString())
-        .where("devices.user_id", "=", userId)
-        .where("devices.revoked_at", "is", null)
-        .executeTakeFirst();
-      return row?.id ?? null;
+      const device = await readBoundDevice(control, clock, userId, sessionId);
+      if (device?.due === true)
+        await touchDevice(control, clock, device.deviceId, signal);
+      return device?.deviceId ?? null;
     },
+
     register: (
       userId: string,
       sessionId: string,
@@ -48,6 +58,54 @@ export function createDeviceQueries(control: ControlDb, clock: Clock) {
   };
 }
 
+/** The device a session is bound to, if the session is live and the device not revoked. */
+async function readBoundDevice(
+  control: ControlDb,
+  clock: Clock,
+  userId: string,
+  sessionId: string,
+): Promise<ResolvedDevice | null> {
+  const now = clock.now();
+  const row = await control.db
+    .selectFrom("session")
+    .innerJoin("devices", "devices.id", "session.device_id")
+    .select(["devices.id", "devices.last_active_at"])
+    .where("session.id", "=", sessionId)
+    .where("session.userId", "=", userId)
+    .where("session.expiresAt", ">", new Date(now).toISOString())
+    .where("devices.user_id", "=", userId)
+    .where("devices.revoked_at", "is", null)
+    .executeTakeFirst();
+  return row === undefined
+    ? null
+    : {
+        deviceId: row.id,
+        due: row.last_active_at <= now - DEVICE_ACTIVE_TOUCH_MS,
+      };
+}
+
+/**
+ * Moves a device's last-active time to now. It only ever moves forward, so
+ * replicas touching at once agree, and a device revoked meanwhile stays as it
+ * was.
+ */
+async function touchDevice(
+  control: ControlDb,
+  clock: Clock,
+  deviceId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const now = clock.now();
+  await control.withWriteRetry(
+    () =>
+      control.run(
+        sql`UPDATE devices SET last_active_at = ${now}
+          WHERE id = ${deviceId} AND revoked_at IS NULL AND last_active_at < ${now}`,
+      ),
+    signal,
+  );
+}
+
 /** One page of the user's devices that are not revoked, oldest first (ids are UUIDv7). */
 async function listDevices(
   control: ControlDb,
@@ -57,7 +115,7 @@ async function listDevices(
 ): Promise<Extract<ListDevicesResult, { kind: "devices" }>> {
   let query = control.db
     .selectFrom("devices")
-    .select(["id", "created_at"])
+    .select(["id", "created_at", "model", "last_active_at"])
     .where("user_id", "=", userId)
     .where("revoked_at", "is", null)
     .orderBy("id")
@@ -67,6 +125,8 @@ async function listDevices(
   const items = rows.slice(0, page.limit).map((row) => ({
     deviceId: row.id,
     createdAt: row.created_at,
+    model: row.model,
+    lastActiveAt: row.last_active_at,
     current: row.id === current,
   }));
   return {
@@ -166,13 +226,14 @@ async function registerDevice(
   signal: AbortSignal,
 ): Promise<RegisterDeviceResult> {
   const deviceId = uuidv7();
+  const model = input.model?.trim() ?? null;
   return control.withWriteRetry(async () => {
     const now = clock.now();
     const live = sql<boolean>`id = ${sessionId} AND "userId" = ${userId}
       AND "expiresAt" > ${new Date(now).toISOString()}`;
     const results = await control.batch([
-      sql`INSERT INTO devices (id, user_id, installation_id, created_at)
-        SELECT ${deviceId}, ${userId}, ${input.installationId}, ${now}
+      sql`INSERT INTO devices (id, user_id, installation_id, created_at, model, last_active_at)
+        SELECT ${deviceId}, ${userId}, ${input.installationId}, ${now}, ${model}, ${now}
         WHERE EXISTS (SELECT 1 FROM session WHERE ${live} AND device_id IS NULL)
           AND NOT EXISTS (SELECT 1 FROM devices WHERE user_id = ${userId} AND installation_id = ${input.installationId})
         ON CONFLICT (user_id, installation_id) DO NOTHING`,
@@ -191,6 +252,10 @@ async function registerDevice(
           AND installation_id = ${input.installationId} AND revoked_at IS NOT NULL) AS revoked,
         EXISTS (SELECT 1 FROM session JOIN devices ON devices.id = session.device_id
           WHERE session.id = ${sessionId} AND session."userId" = ${userId} AND devices.revoked_at IS NOT NULL) AS bound_revoked`,
+      // A confirm is a heartbeat: it moves the last-active time and keeps the model the app reports now.
+      sql`UPDATE devices SET last_active_at = MAX(last_active_at, ${now}), model = COALESCE(${model}, model)
+        WHERE user_id = ${userId} AND installation_id = ${input.installationId} AND revoked_at IS NULL
+          AND EXISTS (SELECT 1 FROM session WHERE ${live})`,
     ]);
     const state = results[2]!.rows[0]!;
     if (!state.authenticated) return { kind: "unauthenticated" };

@@ -18,6 +18,8 @@ export const CHANGE_PAGE_MAX = 1000;
 // without capping how many installations an account has.
 export const DEVICE_PAGE_DEFAULT = 50;
 export const DEVICE_PAGE_MAX = 100;
+// A phone's model as its maker names it ("Pixel 8 Pro", "iPhone 17 Pro Max") is far shorter; this keeps one device row small.
+export const DEVICE_MODEL_MAX_LENGTH = 64;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
 // Keep invitation recipients within the existing durable authentication-email bound.

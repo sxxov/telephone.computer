@@ -1,5 +1,9 @@
 import { type } from "arktype";
-import { DEVICE_PAGE_DEFAULT, DEVICE_PAGE_MAX } from "../limits";
+import {
+  DEVICE_MODEL_MAX_LENGTH,
+  DEVICE_PAGE_DEFAULT,
+  DEVICE_PAGE_MAX,
+} from "../limits";
 import { OpaqueId, SafeNonnegativeRevision } from "../source";
 import { Unauthenticated } from "./errors";
 
@@ -7,9 +11,19 @@ const PageLimit = type("string.numeric.parse").narrow(
   (value) => Number.isInteger(value) && value >= 1 && value <= DEVICE_PAGE_MAX,
 );
 
+/** A device's model as the app names it, such as "Pixel 8"; never blank. */
+const DeviceModel = type("string")
+  .atMostLength(DEVICE_MODEL_MAX_LENGTH)
+  .matching(/\S/);
+
+/**
+ * `POST /v2/devices`: registers this phone, or confirms it. The app sends its
+ * `model` when it has one, each time, and the API keeps the latest (M13).
+ */
 export const RegisterDevice = type({
   "+": "reject",
   installationId: OpaqueId,
+  "model?": DeviceModel,
 });
 export type RegisterDevice = typeof RegisterDevice.infer;
 
@@ -48,8 +62,10 @@ export const DevicesPage = type({
 export type DevicesPage = typeof DevicesPage.infer;
 
 /**
- * One page of the reader's devices: when each was registered, and whether it
- * is the device asking. `next` continues the list.
+ * One page of the reader's devices: when each was registered, the model it
+ * reported (null when it reported none), when it was last active (at least
+ * its registration time, to within the API's touch window), and whether it is
+ * the device asking. `next` continues the list.
  */
 export const ListDevicesResult = type({
   "+": "reject",
@@ -58,6 +74,8 @@ export const ListDevicesResult = type({
     "+": "reject",
     deviceId: OpaqueId,
     createdAt: SafeNonnegativeRevision,
+    model: DeviceModel.or("null"),
+    lastActiveAt: SafeNonnegativeRevision,
     current: "boolean",
   })
     .array()

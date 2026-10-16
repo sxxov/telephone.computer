@@ -26,6 +26,7 @@
     "./control-db/queries/tenant-fleet": "./control-db/queries/tenant-fleet.ts",
     "./control-db/queries/tenants": "./control-db/queries/tenants.ts",
     "./control-db/queries/devices": "./control-db/queries/devices.ts",
+    "./control-db/queries/profile": "./control-db/queries/profile.ts",
     "./control-db/queries/push-revocations": "./control-db/queries/push-revocations.ts",
     "./control-db/queries/doorbells": "./control-db/queries/doorbells.ts",
     "./control-db/queries/chats": "./control-db/queries/chats.ts",

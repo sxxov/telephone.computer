@@ -1,4 +1,17 @@
 {
+  "InvalidMeRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "invalid_request"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
   "Me": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -11,6 +24,18 @@
       "emailVerified": {
         "type": "boolean"
       },
+      "name": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "userId": {
         "type": "string",
         "maxLength": 256,
@@ -20,8 +45,78 @@
     "required": [
       "email",
       "emailVerified",
+      "name",
       "userId"
     ],
     "additionalProperties": false
+  },
+  "UpdateMe": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 120
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "UpdateMeResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "pattern": "^[\\w%+.-]+@[\\d.A-Za-z-]+\\.[A-Za-z]{2,}$",
+            "format": "email"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "email",
+          "emailVerified",
+          "name",
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_request"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
   }
 }

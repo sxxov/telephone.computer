@@ -55,7 +55,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(19);
+    expect(await migrateControlDb(fixture.control.db)).toBe(20);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -87,6 +87,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0017-clear-chat-memories",
       "0018-remember-requests",
       "0019-invite-links-and-icons",
+      "0020-device-details",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

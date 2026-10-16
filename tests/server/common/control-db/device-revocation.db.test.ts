@@ -73,7 +73,15 @@ test("revoking a device ends its sessions, upload locks and unused tickets and t
     await seedTickets(control, lost, fixture.clock.now());
     expect(await devices.list(user, kept, { limit: 1 })).toEqual({
       kind: "devices",
-      items: [{ deviceId: kept, createdAt: 1000, current: true }],
+      items: [
+        {
+          deviceId: kept,
+          createdAt: 1000,
+          model: null,
+          lastActiveAt: 1000,
+          current: true,
+        },
+      ],
       next: kept,
     });
     const before = await headsOf(control, userIds);
@@ -111,7 +119,15 @@ test("revoking a device ends its sessions, upload locks and unused tickets and t
     expect(tickets).toEqual([{ ticket_digest: "b".repeat(64) }]);
     expect(await devices.list(user, kept, { limit: 10 })).toEqual({
       kind: "devices",
-      items: [{ deviceId: kept, createdAt: 1000, current: true }],
+      items: [
+        {
+          deviceId: kept,
+          createdAt: 1000,
+          model: null,
+          lastActiveAt: 1000,
+          current: true,
+        },
+      ],
       next: null,
     });
   } finally {

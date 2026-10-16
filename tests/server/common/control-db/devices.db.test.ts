@@ -28,6 +28,8 @@ test("an unbound live session creates and durably binds a new installation", asy
         created_at: 1000,
         revoked_at: null,
         push_revoked_at: null,
+        model: null,
+        last_active_at: 1000,
       },
     ]);
     expect(
@@ -104,9 +106,10 @@ test("same-installation refresh confirms while a different installation never re
         fixture.signal,
       ),
     ).toEqual({ kind: "session_bound_to_other_device" });
+    // A confirm is a heartbeat: nothing but the last-active time moves.
     expect(
       await fixture.control.db.selectFrom("devices").selectAll().execute(),
-    ).toEqual(before);
+    ).toEqual(before.map((row) => ({ ...row, last_active_at: 1010 })));
     expect(await fixture.devices.resolve(user, session)).toBe(first.deviceId);
   } finally {
     await fixture.cleanup();

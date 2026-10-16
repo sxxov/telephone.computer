@@ -77,8 +77,20 @@ test("a revoked device is signed out, the user's feed names it, its lock frees, 
     expect(listed).toEqual({
       kind: "devices",
       items: [
-        { deviceId: phoneId, createdAt: 1000, current: true },
-        { deviceId: lostId, createdAt: 1000, current: false },
+        {
+          deviceId: phoneId,
+          createdAt: 1000,
+          model: null,
+          lastActiveAt: 1000,
+          current: true,
+        },
+        {
+          deviceId: lostId,
+          createdAt: 1000,
+          model: null,
+          lastActiveAt: 1000,
+          current: false,
+        },
       ],
       next: null,
     });

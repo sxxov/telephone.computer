@@ -34,9 +34,11 @@ export function actorContext(
     context.set("actor", {
       userId: result.session.userId,
       sessionId: result.session.sessionId,
-      deviceId: await devices.resolve(
+      // Any request from a registered device is a sign it is in use.
+      deviceId: await devices.resolveActive(
         result.session.userId,
         result.session.sessionId,
+        context.req.raw.signal,
       ),
     });
     context.set("actorUser", {

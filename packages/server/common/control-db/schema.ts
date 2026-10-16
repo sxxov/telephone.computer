@@ -85,6 +85,10 @@ export interface ControlSchema {
     revoked_at: number | null;
     // When the notification relay revoked the revoked device's push registrations (M4b).
     push_revoked_at: number | null;
+    /** The model the app reported, such as "Pixel 8"; null when it reported none (M13). */
+    model: Generated<string | null>;
+    /** When the device last registered or made an authenticated request, to within the touch window (M13). */
+    last_active_at: Generated<number>;
   };
   source_accounts: {
     id: string;

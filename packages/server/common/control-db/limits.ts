@@ -11,3 +11,8 @@ export const JOB_JSON_MAX_LENGTH = 4_096;
 
 // Rows per multi-row insert, so a statement binds at most a few thousand values (SQLite allows 32,766).
 export const CONTROL_INSERT_MAX_ROWS = 500;
+
+// A device's last-active time moves forward at most this often: the API touches it on a request only when it is
+// older, so an app that calls every second writes about once in five minutes, and "Last active" is right to within
+// that window, which is finer than the "2h ago" Settings shows.
+export const DEVICE_ACTIVE_TOUCH_MS = 5 * 60_000;
