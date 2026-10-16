@@ -9,6 +9,7 @@ import { GlassSurface } from "../components/GlassSurface";
 import { Icon } from "../components/Icon";
 import { ListGroup } from "../components/ListGroup";
 import { ListRow } from "../components/ListRow";
+import { Logo } from "../components/Logo";
 import { NetworkBadge } from "../components/NetworkBadge";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { SectionHeader } from "../components/SectionHeader";
@@ -141,6 +142,15 @@ function Marks() {
   );
 }
 
+function Brand() {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 32 }}>
+      <Logo variant="mark" />
+      <Logo variant="lockup" size={96} />
+    </View>
+  );
+}
+
 function Rows(props: r<Pick<CatalogueProps, "toggled" | "onToggle">>) {
   return (
     <ListGroup inset="icon" footer="Options follow what WhatsApp supports.">
@@ -226,6 +236,8 @@ export function Catalogue(props: r<CatalogueProps>) {
         </View>
         <SectionHeader title="Marks" />
         <Marks />
+        <SectionHeader title="Brand" />
+        <Brand />
         <SectionHeader title="Rows" />
         <Rows toggled={props.toggled} onToggle={props.onToggle} />
         <SectionHeader title="Concentric corners" />

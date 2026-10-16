@@ -10,6 +10,8 @@
     "scripts/contract-snapshots.ts",
     // native bridge generator (M1); its exports serve the staleness test; permanent interface.
     "scripts/gen-native.ts",
+    // brand icon generator (UI-11); its exports serve the staleness and icon tests; permanent interface.
+    "scripts/brand-art.ts",
     // frozen; its remaining reads and the WhatsApp login move to the generated bridge later.
     "packages/client/messenger/src/connectors/runtime.ts",
   ],
@@ -23,6 +25,7 @@
         "scripts/test.ts!",
         "scripts/contract-snapshots.ts!",
         "scripts/gen-native.ts!",
+        "scripts/brand-icons.ts!",
         "scripts/guard.ts!",
         "scripts/mvcc-spike.ts!",
         "scripts/mvcc-spike-remote.ts!",

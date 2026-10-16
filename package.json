@@ -11,6 +11,7 @@
     "spike:mvcc:remote": "bun --env-file=.env scripts/mvcc-spike-remote.ts",
     "migrate:control": "bun packages/server/api/src/migrate.ts",
     "gen:native": "bun --no-env-file scripts/gen-native.ts",
+    "brand:icons": "bun --no-env-file scripts/brand-icons.ts",
     "lint": "bun --bun eslint . --max-warnings 0",
     "knip": "knip --production",
     "typecheck": "bun --bun tsc --noEmit",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@common/contracts": "workspace:*",
     "@libsql/client": "0.15.14",
+    "@resvg/resvg-js": "2.6.2",
     "@sentry/bun": "11.6.0",
     "@sentry/hono": "11.6.0",
     "@server/api": "workspace:*",

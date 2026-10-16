@@ -1,0 +1,97 @@
+import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  ANDROID_COLORS,
+  IOS_COLORS,
+} from "../../../packages/client/messenger/src/ui/theme/palette";
+
+// The brand icon, adaptive icon and splash the config points Expo at (UI-11).
+
+const messenger = fileURLToPath(
+  new URL("../../../packages/client/messenger/", import.meta.url),
+);
+
+type Splash = {
+  image: string;
+  imageWidth: number;
+  resizeMode: string;
+  backgroundColor: string;
+  android: { backgroundColor: string };
+};
+
+type BrandConfig = {
+  icon?: string;
+  ios?: { icon?: { light?: string; dark?: string; tinted?: string } };
+  android?: {
+    adaptiveIcon?: {
+      foregroundImage?: string;
+      monochromeImage?: string;
+      backgroundColor?: string;
+    };
+  };
+  plugins?: unknown[];
+};
+
+const config = (
+  (await import(join(messenger, "app.config.ts"))) as { default: BrandConfig }
+).default;
+
+function splash(): Splash {
+  const plugin = config.plugins?.find(
+    (entry: unknown) =>
+      Array.isArray(entry) && entry[0] === "expo-splash-screen",
+  );
+  if (!Array.isArray(plugin)) throw new Error("No expo-splash-screen plugin");
+  return plugin[1] as Splash;
+}
+
+/** A PNG's width and height from its header. */
+async function pngSize(path: string): Promise<[number, number]> {
+  const bytes = await readFile(join(messenger, path));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return [view.getUint32(16), view.getUint32(20)];
+}
+
+test("the config carries the iOS icon with its dark and tinted variants, and the root icon", () => {
+  expect(config.icon).toBe("./assets/brand/icon.png");
+  expect(config.ios?.icon).toEqual({
+    light: "./assets/brand/icon.png",
+    dark: "./assets/brand/icon-dark.png",
+    tinted: "./assets/brand/icon-tinted.png",
+  });
+});
+
+test("the config carries an Android adaptive icon with a foreground, a themed layer and a light background", () => {
+  expect(config.android?.adaptiveIcon).toEqual({
+    foregroundImage: "./assets/brand/adaptive-foreground.png",
+    monochromeImage: "./assets/brand/adaptive-monochrome.png",
+    backgroundColor: "#F5FAFB",
+  });
+});
+
+test("the splash shows the mark on each platform's page colour", () => {
+  const { image, imageWidth, resizeMode, backgroundColor, android } = splash();
+  expect(image).toBe("./assets/brand/splash.png");
+  expect(resizeMode).toBe("contain");
+  expect(imageWidth).toBe(200);
+  expect(backgroundColor).toBe(IOS_COLORS.page);
+  expect(android.backgroundColor).toBe(ANDROID_COLORS.page);
+  expect(config.android?.adaptiveIcon?.backgroundColor).toBe(
+    ANDROID_COLORS.page,
+  );
+});
+
+test("every image the config names exists, 1024 x 1024 and square", async () => {
+  const paths = [
+    config.icon,
+    ...Object.values(config.ios?.icon ?? {}),
+    config.android?.adaptiveIcon?.foregroundImage,
+    config.android?.adaptiveIcon?.monochromeImage,
+    splash().image,
+  ];
+  expect(paths).toHaveLength(7);
+  for (const path of paths)
+    expect(await pngSize(String(path)), String(path)).toEqual([1024, 1024]);
+});

@@ -24,6 +24,14 @@ function googleIosUrlScheme(clientId: string | undefined): string {
 // extension is built for the same version as the app.
 const IOS_DEPLOYMENT_TARGET = "26.0";
 
+// The brand icon, adaptive icon and splash image (UI-11). The PNGs are made from
+// assets/brand/mark.svg by `bun run brand:icons`. The backgrounds are the
+// platforms' page colours (src/ui/theme/palette.ts), so the splash hands over
+// to the first screen without a flash; the app is light only.
+const ICON = "./assets/brand/icon.png";
+const IOS_PAGE = "#F2F2F7";
+const ANDROID_PAGE = "#F5FAFB";
+
 const config = {
   name: "telephone.computer",
   slug: "telephone-computer",
@@ -31,15 +39,42 @@ const config = {
   scheme: "telephone-computer",
   orientation: "portrait",
   platforms: ["ios", "android"],
+  icon: ICON,
   ios: {
+    // iOS 26 takes a light, a dark and a tinted icon.
+    icon: {
+      light: ICON,
+      dark: "./assets/brand/icon-dark.png",
+      tinted: "./assets/brand/icon-tinted.png",
+    },
     supportsTablet: false,
     bundleIdentifier: "computer.telephone.messenger",
     // Sign in with Apple (C126): the capability EAS enables for the app id.
     usesAppleSignIn: true,
   },
-  android: { package: "computer.telephone.messenger" },
+  android: {
+    package: "computer.telephone.messenger",
+    adaptiveIcon: {
+      foregroundImage: "./assets/brand/adaptive-foreground.png",
+      monochromeImage: "./assets/brand/adaptive-monochrome.png",
+      backgroundColor: ANDROID_PAGE,
+    },
+  },
   plugins: [
     "expo-router",
+    // The splash is the mark on the platform's page colour. The image is square so
+    // one width sizes the mark alike on both platforms, and it stays inside the
+    // circle Android 12 and later crop the splash icon to.
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/brand/splash.png",
+        imageWidth: 200,
+        resizeMode: "contain",
+        backgroundColor: IOS_PAGE,
+        android: { backgroundColor: ANDROID_PAGE },
+      },
+    ],
     [
       "expo-build-properties",
       {

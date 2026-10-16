@@ -85,6 +85,14 @@ await mock.module(resolved("@expo/ui"), () => ({
   Host: "Host",
   Switch: "Switch",
 }));
+// The brand artwork (Logo) draws with react-native-svg; each element is a host element.
+await mock.module(resolved("react-native-svg"), () => ({
+  default: "Svg",
+  Defs: "Defs",
+  LinearGradient: "LinearGradient",
+  Path: "Path",
+  Stop: "Stop",
+}));
 await mock.module(resolved("expo-router"), () => ({ Stack: "Stack" }));
 await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({
   useTheme: () => env.theme,
