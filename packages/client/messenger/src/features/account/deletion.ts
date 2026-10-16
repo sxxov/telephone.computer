@@ -14,7 +14,8 @@ const deleteRoute = route(
 );
 
 /** What deleting the account answered; `signed_out` when this phone's session had already ended. */
-export type DeleteOutcome = "deleted" | "password_incorrect" | "signed_out";
+export type DeleteOutcome =
+  "deleted" | "password_incorrect" | "too_many_attempts" | "signed_out";
 
 /** A deletion this phone's session could not make because the app is too old; the API events handle it. */
 class DeletionUpgradeError extends Error {
@@ -50,7 +51,8 @@ export async function deleteAccount(
     case "response":
       switch (result.body.kind) {
         case "password_incorrect":
-          return "password_incorrect";
+        case "too_many_attempts":
+          return result.body.kind;
         case "unauthenticated":
           return "signed_out";
         case "deleted":
@@ -85,6 +87,8 @@ export function deletionText(outcome: DeleteOutcome | undefined): string {
       return "";
     case "password_incorrect":
       return "That is not your password. Nothing was deleted.";
+    case "too_many_attempts":
+      return "Too many wrong passwords. Nothing was deleted. Try again later.";
     case "signed_out":
       return "Your session ended. Sign in again to delete your account.";
   }

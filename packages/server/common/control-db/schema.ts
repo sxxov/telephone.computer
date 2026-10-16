@@ -16,6 +16,10 @@ export interface ControlSchema {
     deleted_at: Generated<number | null>;
     /** When erasure removed the deleted user's last row and database. */
     erased_at: Generated<number | null>;
+    /** Attempts to confirm an account deletion in the current window; the password check counts every one. */
+    deletion_failures: Generated<number>;
+    /** Until when further attempts are refused, once the window's limit was reached. */
+    deletion_locked_until: Generated<number | null>;
   };
   session: {
     id: string;

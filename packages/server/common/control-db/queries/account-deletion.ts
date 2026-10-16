@@ -9,6 +9,49 @@ import { changeStatements } from "./changes";
 /** The tombstone's email: not an address, so no sign-in or invitation can name it. */
 const TOMBSTONE_EMAIL_PREFIX = "deleted:";
 
+/** How many confirmations of a deletion a user may attempt, and how long they are refused after the last. */
+type AttemptPolicy = { maxAttempts: number; lockMs: number };
+
+/**
+ * Takes one attempt to confirm the user's account deletion, before the
+ * password is checked, in one statement: it counts the attempt and, when it is
+ * the last the window allows, starts the lock, but only while no lock is
+ * running, so replicas and restarts share the count and cannot race past the
+ * limit. A lock that has run out starts a new window. A successful deletion
+ * resets the count with the tombstone. Attempts, not failures, are counted:
+ * the only attempt that does not end in a wrong password deletes the account.
+ */
+export async function takeDeletionAttempt(
+  control: ControlDb,
+  userId: string,
+  now: number,
+  policy: r<AttemptPolicy>,
+  signal: AbortSignal,
+): Promise<{ kind: "taken" } | { kind: "locked"; retryAfterSeconds: number }> {
+  // The update only runs while no lock is running, so a lock that is set at all has run out.
+  const count = sql`CASE WHEN deletion_locked_until IS NOT NULL THEN 1 ELSE deletion_failures + 1 END`;
+  const results = await control.withWriteRetry(
+    () =>
+      control.batch([
+        sql`UPDATE "user" SET deletion_failures = ${count},
+            deletion_locked_until = CASE WHEN ${count} >= ${policy.maxAttempts}
+              THEN ${now + policy.lockMs} ELSE NULL END
+          WHERE id = ${userId} AND deleted_at IS NULL
+            AND (deletion_locked_until IS NULL OR deletion_locked_until <= ${now})
+          RETURNING deletion_failures`,
+        sql`SELECT deletion_locked_until AS locked_until FROM "user" WHERE id = ${userId}`,
+      ]),
+    signal,
+  );
+  const lockedUntil = Number(results[1]!.rows[0]?.locked_until ?? 0);
+  if (results[0]!.rows.length > 0 || lockedUntil <= now)
+    return { kind: "taken" };
+  return {
+    kind: "locked",
+    retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000),
+  };
+}
+
 /**
  * Deletes a user's account in one batch at any size (P3-15, C19), the moment
  * they confirm. Their devices are revoked and every session ends (the P3-14
@@ -71,6 +114,7 @@ export async function deleteAccount(
       sql`DELETE FROM account WHERE "userId" = ${userId} AND ${live}`,
       sql`UPDATE "user" SET deleted_at = ${now}, email = ${TOMBSTONE_EMAIL_PREFIX} || id,
           name = '', image = NULL, "emailVerified" = 0,
+          deletion_failures = 0, deletion_locked_until = NULL,
           "updatedAt" = ${new Date(now).toISOString()}
         WHERE id = ${userId} AND deleted_at IS NULL`,
       sql`SELECT deleted_at IS NOT NULL AS deleted FROM "user" WHERE id = ${userId}`,

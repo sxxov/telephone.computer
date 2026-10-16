@@ -4,19 +4,24 @@ import {
   type InvalidAccountRequest,
 } from "@common/contracts/http/account";
 import type { ControlDb } from "@server/common/control-db/client";
-import { deleteAccount } from "@server/common/control-db/queries/account-deletion";
+import {
+  deleteAccount,
+  takeDeletionAttempt,
+} from "@server/common/control-db/queries/account-deletion";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
 import { ArkErrors } from "arktype";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import { ACCOUNT_DELETION_POLICY } from "../limits";
 
 const invalidRequest: r<InvalidAccountRequest> = { kind: "invalid_request" };
 const status = {
   deleted: 200,
   existing: 200,
   password_incorrect: 403,
+  too_many_attempts: 429,
   unauthenticated: 401,
 } satisfies Record<DeleteAccountResult["kind"], ContentfulStatusCode>;
 
@@ -66,6 +71,7 @@ export function createAccountDeletionRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   verifyPassword: r<VerifyPassword>,
+  policy: r<typeof ACCOUNT_DELETION_POLICY> = ACCOUNT_DELETION_POLICY,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.delete("/me", async (context) => {
@@ -73,6 +79,27 @@ export function createAccountDeletionRoutes(
     if (input === null)
       return accountResult(context, logger, invalidRequest, 400);
     const { signal, headers } = context.req.raw;
+    const { userId } = context.get("actor");
+    // Counted before the password is checked, so a guess costs an attempt whatever it answers.
+    const attempt = await takeDeletionAttempt(
+      control,
+      userId,
+      clock.now(),
+      policy,
+      signal,
+    );
+    if (attempt.kind === "locked") {
+      context.header("Retry-After", String(attempt.retryAfterSeconds));
+      return accountResult(
+        context,
+        logger,
+        {
+          kind: "too_many_attempts",
+          retryAfterSeconds: attempt.retryAfterSeconds,
+        },
+        status.too_many_attempts,
+      );
+    }
     if (!(await verifyPassword(headers, input.password, signal)))
       return accountResult(
         context,
@@ -80,12 +107,7 @@ export function createAccountDeletionRoutes(
         { kind: "password_incorrect" },
         status.password_incorrect,
       );
-    const result = await deleteAccount(
-      control,
-      context.get("actor").userId,
-      clock.now(),
-      signal,
-    );
+    const result = await deleteAccount(control, userId, clock.now(), signal);
     return accountResult(context, logger, result, status[result.kind]);
   });
   return routes;

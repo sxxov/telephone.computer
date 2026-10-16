@@ -76,6 +76,13 @@ export const CHANGE_FEED_SWEEP_BATCH_SIZE = 500;
 // Rows of a deleted group's server state each reaper sweep removes per table (memberships, assignments, invitations,
 // suggestion cache rows, their dependencies), so the write stays short at any group size (C19); later sweeps continue.
 export const GROUP_DISPOSAL_BATCH_SIZE = 500;
+// Confirming an account deletion allows this many attempts in a window, and then refuses further ones, whatever
+// password they carry, for the lock time: enough for typos, too few for a stolen session to guess the password.
+export const ACCOUNT_DELETION_POLICY = {
+  maxAttempts: 5,
+  // Fifteen minutes slows guessing to a handful per hour, and a person who forgot their password can reset it meanwhile.
+  lockMs: 15 * 60_000,
+};
 // Rows of a deleted account's server state each erasure sweep removes per table (chats, history runs, feed entries,
 // jobs, usage rows, cache rows that cite its memories), so the write stays short at any account size; later sweeps
 // continue. Erasing the account's database is one platform call, not counted.

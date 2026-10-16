@@ -103,6 +103,8 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
     await sql`DROP INDEX jobs_tenant`.execute(db);
     await sql`DROP INDEX usage_ledger_tenant`.execute(db);
     await sql`DROP INDEX jobs_email_recipient`.execute(db);
+    await sql`ALTER TABLE "user" DROP COLUMN deletion_locked_until`.execute(db);
+    await sql`ALTER TABLE "user" DROP COLUMN deletion_failures`.execute(db);
     await sql`ALTER TABLE "user" DROP COLUMN erased_at`.execute(db);
     await sql`ALTER TABLE "user" DROP COLUMN deleted_at`.execute(db);
     await sql`DELETE FROM control_migrations WHERE name = '0015-account-deletion'`.execute(

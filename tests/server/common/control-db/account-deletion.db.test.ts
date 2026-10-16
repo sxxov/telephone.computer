@@ -1,5 +1,8 @@
 import type { ControlDb } from "@server/common/control-db/client";
-import { deleteAccount } from "@server/common/control-db/queries/account-deletion";
+import {
+  deleteAccount,
+  takeDeletionAttempt,
+} from "@server/common/control-db/queries/account-deletion";
 import {
   markErased,
   nextErasure,
@@ -445,6 +448,57 @@ test("with a relay, a device row waits for the relay to confirm its registration
     await markPushRevoked(control, ids, 2500, SIGNAL);
     expect(await removeUserRows(control, removal, SIGNAL)).toBe(2);
     expect(await markErased(control, user, 3000, SIGNAL)).toBe(true);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+const POLICY = { maxAttempts: 5, lockMs: 15 * 60_000 };
+
+test("confirming a deletion takes at most five attempts per window across racing callers, and a run-out lock opens a new window", async () => {
+  const fixture = await makeDevicesFixture();
+  try {
+    const { control } = fixture;
+    const [user, other] = fixture.users.map((entry) => entry.userId) as [
+      string,
+      string,
+    ];
+    const take = (userId: string, now: number) =>
+      takeDeletionAttempt(control, userId, now, POLICY, SIGNAL);
+    // Eight callers at once, as from two replicas: exactly five get an attempt.
+    const raced = await Promise.all(
+      Array.from({ length: 8 }, () => take(user, 1000)),
+    );
+    expect(raced.filter((attempt) => attempt.kind === "taken")).toHaveLength(5);
+    expect(raced.filter((attempt) => attempt.kind === "locked")).toEqual(
+      Array.from({ length: 3 }, () => ({
+        kind: "locked",
+        retryAfterSeconds: 900,
+      })),
+    );
+    // Another user is not slowed, and the wait counts down.
+    expect(await take(other, 1000)).toEqual({ kind: "taken" });
+    expect(await take(user, 1000 + POLICY.lockMs - 1500)).toEqual({
+      kind: "locked",
+      retryAfterSeconds: 2,
+    });
+    // The lock runs out at its time: a new window of five begins.
+    const later = 1000 + POLICY.lockMs;
+    for (let attempt = 1; attempt <= 5; attempt += 1)
+      expect(await take(user, later)).toEqual({ kind: "taken" });
+    expect(await take(user, later)).toEqual({
+      kind: "locked",
+      retryAfterSeconds: 900,
+    });
+    // Deleting the account resets the count with the tombstone.
+    await deleteAccount(control, other, later, SIGNAL);
+    expect(
+      await control.db
+        .selectFrom("user")
+        .select(["deletion_failures", "deletion_locked_until"])
+        .where("id", "=", other)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ deletion_failures: 0, deletion_locked_until: null });
   } finally {
     await fixture.cleanup();
   }

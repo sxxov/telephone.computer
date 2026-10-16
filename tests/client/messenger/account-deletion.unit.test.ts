@@ -53,17 +53,23 @@ test("a confirmed deletion sends the password once and the phone forgets the acc
 test("a wrong password and an ended session forget nothing", async () => {
   const answers = [
     json({ kind: "password_incorrect" }, 403),
+    json({ kind: "too_many_attempts", retryAfterSeconds: 900 }, 429),
     json({ kind: "unauthenticated" }, 401),
   ];
   const { client } = scriptedClient(() => answers.shift()!);
   const { forgotten, local } = forgetting();
   const outcomes: DeleteOutcome[] = [];
-  for (let index = 0; index < 2; index++)
+  for (let index = 0; index < 3; index++)
     outcomes.push(await deleteAccount(client, "guess", local));
-  expect(outcomes).toEqual(["password_incorrect", "signed_out"]);
+  expect(outcomes).toEqual([
+    "password_incorrect",
+    "too_many_attempts",
+    "signed_out",
+  ]);
   expect(forgotten).toEqual([]);
   expect(outcomes.map(deletionText)).toEqual([
     "That is not your password. Nothing was deleted.",
+    "Too many wrong passwords. Nothing was deleted. Try again later.",
     "Your session ended. Sign in again to delete your account.",
   ]);
 });

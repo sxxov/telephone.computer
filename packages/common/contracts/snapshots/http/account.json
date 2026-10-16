@@ -57,6 +57,24 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "too_many_attempts"
+          },
+          "retryAfterSeconds": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "kind",
+          "retryAfterSeconds"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "unauthenticated"
           }
         },

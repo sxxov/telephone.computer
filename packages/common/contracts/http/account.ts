@@ -17,11 +17,20 @@ export type DeleteAccount = typeof DeleteAccount.infer;
  * for their members and removes their memberships and assignments; the
  * user's memories and other data are erased right after. `existing` means
  * the account was already deleted. `password_incorrect` changes nothing.
+ * After too many wrong passwords, attempts answer `too_many_attempts` (429) until
+ * `retryAfterSeconds` have passed, whatever password they carry.
  */
 export const DeleteAccountResult = type({ "+": "reject", kind: "'deleted'" })
   // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
   .or({ "+": "reject", kind: "'existing'" })
   .or({ "+": "reject", kind: "'password_incorrect'" })
+  .or({
+    "+": "reject",
+    kind: "'too_many_attempts'",
+    retryAfterSeconds: type("number.integer >= 1").atMost(
+      Number.MAX_SAFE_INTEGER,
+    ),
+  })
   .or(Unauthenticated);
 export type DeleteAccountResult = typeof DeleteAccountResult.infer;
 

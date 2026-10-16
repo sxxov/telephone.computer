@@ -311,3 +311,47 @@ test("a confirmed account deletion signs the user out everywhere and erases thei
     await api.cleanup();
   }
 }, 60_000);
+
+test("five wrong passwords lock deletion for fifteen minutes, even for the right one, and then it works", async () => {
+  const api = await startWorkerApi({
+    machines: fakeMachines,
+    workerLeaseMs: 60_000,
+    deviceConnectTimeoutMs: 60_000,
+  });
+  try {
+    const phone = await api.session(0);
+    const user = api.users[0]!.userId;
+    const wrong = () =>
+      phone("/v2/me", { password: "not-the-password" }, "DELETE");
+    for (let attempt = 1; attempt <= 5; attempt += 1)
+      expect(await answer(await wrong(), DeleteAccountResult, 403)).toEqual({
+        kind: "password_incorrect",
+      });
+    // The sixth is refused whatever it carries, with the wait in the body and in Retry-After.
+    const right = () => phone("/v2/me", { password: GROUP_PASSWORD }, "DELETE");
+    const locked = await right();
+    expect(locked.headers.get("Retry-After")).toBe("900");
+    expect(await answer(locked, DeleteAccountResult, 429)).toEqual({
+      kind: "too_many_attempts",
+      retryAfterSeconds: 900,
+    });
+    expect(await answer(await wrong(), DeleteAccountResult, 429)).toMatchObject(
+      { kind: "too_many_attempts" },
+    );
+    expect((await phone("/v2/me")).status).toBe(200);
+    expect((await userRow(api.control, user)).deleted_at).toBeNull();
+    // One second short of the window, still locked; at its end the right password deletes the account.
+    api.clock.advance(15 * 60_000 - 1000);
+    expect(await answer(await right(), DeleteAccountResult, 429)).toEqual({
+      kind: "too_many_attempts",
+      retryAfterSeconds: 1,
+    });
+    api.clock.advance(1000);
+    expect(await answer(await right(), DeleteAccountResult, 200)).toEqual({
+      kind: "deleted",
+    });
+    expect((await phone("/v2/me")).status).toBe(401);
+  } finally {
+    await api.cleanup();
+  }
+}, 60_000);
