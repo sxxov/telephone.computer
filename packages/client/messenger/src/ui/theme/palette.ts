@@ -44,6 +44,10 @@ export type Colors = {
   onBubbleIn: string;
   bubbleOut: string;
   onBubbleOut: string;
+  /** Behind a photo that has not drawn, and where it could not. */
+  photoPlaceholder: string;
+  /** The translucent dark pill on a photo, for the time over it. */
+  mediaScrim: string;
   network: Record<SourceNetwork, string>;
 };
 
@@ -53,6 +57,10 @@ const NETWORK_COLORS: Record<SourceNetwork, string> = {
   instagram: "#C1356F",
   facebook_messenger: "#0A6CF0",
 };
+
+/** The same on both platforms (ui.md section 1.2). */
+const PHOTO_PLACEHOLDER = "#D9E0E6";
+const MEDIA_SCRIM = "rgba(0,0,0,0.55)";
 
 export const IOS_COLORS: Colors = {
   page: "#F2F2F7",
@@ -81,6 +89,8 @@ export const IOS_COLORS: Colors = {
   onBubbleIn: "#000000",
   bubbleOut: "#0B6F78",
   onBubbleOut: "#FFFFFF",
+  photoPlaceholder: PHOTO_PLACEHOLDER,
+  mediaScrim: MEDIA_SCRIM,
   network: NETWORK_COLORS,
 };
 
@@ -111,6 +121,8 @@ export const ANDROID_COLORS: Colors = {
   onBubbleIn: "#171D1E",
   bubbleOut: "#006971",
   onBubbleOut: "#FFFFFF",
+  photoPlaceholder: PHOTO_PLACEHOLDER,
+  mediaScrim: MEDIA_SCRIM,
   network: NETWORK_COLORS,
 };
 

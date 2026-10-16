@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Catalogue } from "./Catalogue";
+import { PopoverDemo } from "./PopoverDemo";
 
 /** The catalogue with its demo state: which tab, sheet and switch are on. */
 export function CatalogueScreen() {
@@ -14,6 +15,7 @@ export function CatalogueScreen() {
       onTab={setTab}
       sheetOpen={sheetOpen}
       onSheet={setSheetOpen}
+      popover={<PopoverDemo />}
       toggled={toggled}
       onToggle={setToggled}
       onBack={() => router.back()}

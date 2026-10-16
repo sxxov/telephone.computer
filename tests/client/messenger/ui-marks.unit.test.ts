@@ -260,6 +260,18 @@ test("memory sparkles: none, one for one memory, two overlapping for several", (
   expect(glyph?.props).toMatchObject({ size: 14, color: "#0B6F78" });
 });
 
+test("a sparkle on the user's own bubble is drawn light, where the tint would not show", () => {
+  useThemeKind("ios-glass");
+  const glyph = (tone?: string) =>
+    nodes(
+      draw(Sparkle, { count: 1, ...(tone === undefined ? {} : { tone }) }),
+      "Lucide:Sparkle",
+    )[0]?.props.color;
+  expect(glyph()).toBe("#0B6F78");
+  expect(glyph("tint")).toBe("#0B6F78");
+  expect(glyph("onBubble")).toBe("#FFFFFF");
+});
+
 test("a tappable sparkle is a button with a 44 pt touch area that names the memories; a plain one is an image", () => {
   useThemeKind("ios-glass");
   const opened: string[] = [];

@@ -1,0 +1,54 @@
+import type { IconName } from "../../ui/icons";
+import type { ColorRole } from "../../ui/theme/theme";
+import type { ComposerModel } from "./hooks/useComposer";
+import { sendStateText } from "./send-state";
+
+/** A line above the composer: what is wrong or waiting, and whether a tap tries again. */
+export type Notice = {
+  key: string;
+  icon: IconName;
+  color: ColorRole;
+  text: string;
+  /** A tap delivers the waiting send now. */
+  tryNow: boolean;
+};
+
+/**
+ * What the composer tells the person besides the bubbles' own marks: a send
+ * waiting for the network (U05), a send the chat refused, a reply that cannot
+ * be written, an attachment that did not attach. A send that went, failed or
+ * is on its way is told by its bubble in the timeline, not here.
+ */
+export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
+  const notices: Notice[] = [];
+  const { state } = model;
+  if (state.kind === "queued")
+    notices.push({
+      key: "queued",
+      icon: "clock",
+      color: "warning",
+      text: "Waiting for network · 1 queued",
+      tryNow: true,
+    });
+  if (state.kind === "not_sent" && state.refused)
+    notices.push({
+      key: "refused",
+      icon: "warning",
+      color: "error",
+      text: sendStateText(state, model.network) ?? "",
+      tryNow: false,
+    });
+  for (const [key, text] of [
+    ["reply", model.replyProblem],
+    ["attach", model.attachProblem],
+  ] as const)
+    if (text !== null)
+      notices.push({
+        key,
+        icon: "warning",
+        color: "error",
+        text,
+        tryNow: false,
+      });
+  return notices;
+}

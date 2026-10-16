@@ -1,86 +1,60 @@
-import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { messageText, timeLabel } from "../../chats/format";
-import { labelMain, type PersonLabel } from "../senders";
+import { View } from "react-native";
+import { HIDDEN } from "../../../ui/components/a11y";
+import { SPACE } from "../../../ui/theme/scale";
+import type { MessageRow as Row } from "../bubbles";
 
-export type MessageRowProps = {
-  event: TimelineEvent;
-  /** The loaded message this one replies to; undefined when not loaded. */
-  quote: TimelineEvent | undefined;
-  /** Who sent it, as the timeline names them (C122). */
-  sender: PersonLabel;
-  mine: boolean;
-  now: number;
-  /** The message's attachment, shown above its text. */
-  media: ReactNode;
-  actions: ReactNode;
-};
+/** The avatar column of an incoming message in a group: the 36 pt avatar and its gap. */
+export const AVATAR_SIZE = 36;
+const AVATAR_GAP = SPACE.sm;
+/** Where incoming bubbles start in a group, from the row's left edge. */
+const AVATAR_COLUMN = AVATAR_SIZE + AVATAR_GAP;
 
-function quoteText(quote: r<TimelineEvent> | undefined): string {
-  return quote === undefined
-    ? "Reply to an earlier message"
-    : `Reply to: ${messageText(quote)}`;
+/** Where a message's incoming bubble starts: after the avatar column in a group, at the edge otherwise. */
+export function bubbleIndent(row: r<Row>): number {
+  return row.avatar === "none" ? 0 : AVATAR_COLUMN;
 }
 
-/** One message with its explicit reply link, time and edit marker. */
+export type MessageRowProps = {
+  row: Row;
+  /** The sender's avatar, drawn beside the last bubble of their run. */
+  avatar: ReactNode;
+  bubble: ReactNode;
+  /** Under the bubble: a suggestion card, which indents itself by `bubbleIndent`. */
+  below: ReactNode;
+};
+
+/**
+ * One message in the timeline. The user's bubbles sit on the right; incoming
+ * ones on the left, in a group after the avatar column, with the avatar at the
+ * bottom of the run's last bubble. The room above the row is 2 inside a run
+ * and 8 between runs.
+ */
 export function MessageRow(props: r<MessageRowProps>) {
-  const { event } = props;
+  const { row } = props;
   return (
-    <View style={[styles.row, props.mine ? styles.mine : styles.theirs]}>
-      <View style={[styles.bubble, props.mine && styles.bubbleMine]}>
-        {!props.mine && (
-          <Text numberOfLines={1} style={styles.sender}>
-            {labelMain(props.sender)}
-            {props.sender.note !== null && (
-              <Text style={styles.note}> {props.sender.note}</Text>
-            )}
-          </Text>
+    <View style={{ paddingTop: row.gap }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-end",
+          justifyContent: row.mine ? "flex-end" : "flex-start",
+          gap: AVATAR_GAP,
+        }}
+      >
+        {row.avatar !== "none" && (
+          <View
+            {...(row.avatar === "kept" ? HIDDEN : {})}
+            style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
+          >
+            {row.avatar === "shown" && props.avatar}
+          </View>
         )}
-        {event.replyTo !== null && (
-          <Text numberOfLines={2} style={styles.quote}>
-            {quoteText(props.quote)}
-          </Text>
-        )}
-        {props.media}
-        {/* An attachment's view names it; a caption shows below it. */}
-        {(event.text !== "" || event.removed || props.media === null) && (
-          <Text style={event.removed ? styles.removed : styles.text}>
-            {messageText(event)}
-          </Text>
-        )}
-        <Text style={styles.meta}>
-          {timeLabel(event.sentAt, props.now)}
-          {event.edited ? " · edited" : ""}
-        </Text>
+        {props.bubble}
       </View>
-      {props.actions}
+      {props.below !== null && (
+        <View style={{ marginTop: 6 }}>{props.below}</View>
+      )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { paddingHorizontal: 12, paddingVertical: 4 },
-  mine: { alignItems: "flex-end" },
-  theirs: { alignItems: "flex-start" },
-  bubble: {
-    maxWidth: "85%",
-    padding: 10,
-    borderRadius: 14,
-    backgroundColor: "#f1f4f6",
-  },
-  bubbleMine: { backgroundColor: "#dcebf7" },
-  sender: { color: "#35454f", fontSize: 13, fontWeight: "600" },
-  note: { color: "#5b6b75", fontWeight: "400" },
-  quote: {
-    marginBottom: 4,
-    paddingLeft: 8,
-    borderLeftWidth: 2,
-    borderColor: "#70818b",
-    color: "#35454f",
-    fontSize: 14,
-  },
-  text: { color: "#101820", fontSize: 16 },
-  removed: { color: "#35454f", fontSize: 16, fontStyle: "italic" },
-  meta: { marginTop: 4, color: "#35454f", fontSize: 12 },
-});

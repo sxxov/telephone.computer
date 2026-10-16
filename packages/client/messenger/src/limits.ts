@@ -55,3 +55,9 @@ export const SOURCE_LOOKUP_PAGES_MAX = 100;
 // needs one page). A Space shares a person's chats by hand, so a couple of pages cover a real one; past this
 // many pages the chats not reached show no Space name rather than a wrong one.
 export const SPACE_SELECTION_PAGES_MAX = 20;
+// Bubbles of one sender stack into a run when they are sent within this long of each other, as chat apps do;
+// a longer pause starts a new run with its own sender name and avatar.
+export const BUBBLE_STACK_GAP_MS = 5 * 60_000;
+// The memories of the messages on screen are read for whole blocks of this many local sequence numbers
+// around them (about two screens), so scrolling inside a block asks once and the request keys repeat.
+export const MEMORY_WINDOW_SEQUENCES = 40;

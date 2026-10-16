@@ -1,0 +1,459 @@
+import { expect, test } from "bun:test";
+import {
+  bubbleFixture,
+  call,
+  glyphs,
+  labelled,
+  loadSource,
+  nodes,
+  styleOf,
+  text,
+  useThemeKind,
+  draw,
+  type Node,
+} from "./conversation.support";
+import { createElement, load } from "./ui.support";
+
+const Bubble = await loadSource(
+  "features/conversation/components/Bubble.tsx",
+  "Bubble",
+);
+const MessageRow = await loadSource(
+  "features/conversation/components/MessageRow.tsx",
+  "MessageRow",
+);
+const MessageMedia = await loadSource(
+  "features/media/components/MessageMedia.tsx",
+  "MessageMedia",
+);
+const Sparkle = await load("components/Sparkle.tsx", "Sparkle");
+
+// A message's bubble (ui.md 3.2): colours, concentric corners, the sender's
+// name, the memory sparkle inside it, the photo and its time pill.
+
+/** The pressable that is the bubble itself. */
+function surface(tree: unknown): Node {
+  const [bubble] = nodes(tree, "Pressable");
+  if (bubble === undefined) throw new Error("No bubble");
+  return bubble;
+}
+
+const incoming = { name: { text: "Mum", note: null, seed: "mum" } };
+
+test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside, at most 78% wide", () => {
+  useThemeKind("ios-glass");
+  const theirs = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(surface(theirs))).toMatchObject({
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderTopLeftRadius: 18,
+    borderBottomLeftRadius: 6,
+  });
+  expect(nodes(theirs, "View")[0]?.props.style).toEqual({ maxWidth: "78%" });
+  const mine = draw(Bubble, {
+    view: bubbleFixture({ mine: true, status: "sent" }),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(surface(mine)).backgroundColor).toBe("#0B6F78");
+  // The text is white on the tint, black on white.
+  expect(styleOf(nodes(mine, "Text")[0]!).color).toBe("#FFFFFF");
+  expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe("#000000");
+  useThemeKind("android");
+  const android = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(surface(android)).backgroundColor).toBe("#E9EFF0");
+});
+
+test("a bubble's corners come from its place in the run", () => {
+  useThemeKind("ios-glass");
+  const middle = draw(Bubble, {
+    view: bubbleFixture({
+      mine: true,
+      corners: { topLeft: 18, topRight: 6, bottomRight: 6, bottomLeft: 18 },
+    }),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(surface(middle))).toMatchObject({
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 6,
+    borderBottomRightRadius: 6,
+    borderBottomLeftRadius: 18,
+  });
+});
+
+test("the time sits at the bottom-right, with the clock while sending and the check once sent", () => {
+  useThemeKind("ios-glass");
+  const row = (status: string | null) =>
+    draw(Bubble, {
+      view: bubbleFixture({ mine: true, status }),
+      media: null,
+      sparkle: null,
+    });
+  expect(text(row("sent"))).toContain("08:44");
+  expect(glyphs(row("sent"))).toEqual(["Check"]);
+  expect(glyphs(row("sending"))).toEqual(["Clock"]);
+  expect(glyphs(row(null))).toEqual([]);
+  const edited = draw(Bubble, {
+    view: bubbleFixture({ edited: true }),
+    media: null,
+    sparkle: null,
+  });
+  expect(text(edited)).toContain("edited 08:44");
+});
+
+test("in a group the sender's name is above the first bubble of a run, in their colour", () => {
+  useThemeKind("ios-glass");
+  const tree = draw(Bubble, {
+    view: bubbleFixture(incoming),
+    media: null,
+    sparkle: null,
+  });
+  const name = nodes(tree, "Text")[0]!;
+  expect(text(name)).toBe("Mum");
+  expect(styleOf(name)).toMatchObject({ fontSize: 13, fontWeight: "600" });
+  // The colour is one of the avatar tints, dark on its light fill.
+  expect(styleOf(name).color).toMatch(/^#[0-9A-F]{6}$/u);
+  const noted = draw(Bubble, {
+    view: bubbleFixture({
+      name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
+    }),
+    media: null,
+    sparkle: null,
+  });
+  expect(nodes(noted, "Text").map((node) => text(node))).toEqual([
+    "+1 555-010-0006",
+    "~Ben",
+    "Lunch at 12, bring the durian",
+    "08:44",
+  ]);
+});
+
+test("a reply shows its quote with a 3 pt accent bar, and an unreachable one says so", () => {
+  useThemeKind("ios-glass");
+  const quoted = draw(Bubble, {
+    view: bubbleFixture({
+      quote: { kind: "quote", sender: "Wei Jie", text: "Which clinic?" },
+    }),
+    media: null,
+    sparkle: null,
+  });
+  expect(text(quoted)).toContain("Wei JieWhich clinic?");
+  const bar = nodes(quoted, "View").find((node) => styleOf(node).width === 3);
+  expect(styleOf(bar!).backgroundColor).toBe("#0B6F78");
+  const box = nodes(quoted, "View").find(
+    (node) => styleOf(node).backgroundColor === "#DDF0F1",
+  );
+  expect(box).toBeDefined();
+  const earlier = draw(Bubble, {
+    view: bubbleFixture({ quote: { kind: "earlier" } }),
+    media: null,
+    sparkle: null,
+  });
+  expect(text(earlier)).toContain("Reply to an earlier message");
+});
+
+test("the memory sparkle sits inside the bubble at its top-right on the name line: one memory one sparkle, several two", () => {
+  useThemeKind("ios-glass");
+  const withSparkle = (count: number, view = bubbleFixture(incoming)) =>
+    draw(Bubble, {
+      view,
+      media: null,
+      sparkle: createElement(Sparkle, { count, onPress: () => undefined }),
+    });
+  const one = withSparkle(1);
+  const two = withSparkle(2);
+  expect(nodes(one, "Lucide:Sparkle")).toHaveLength(1);
+  expect(nodes(two, "Lucide:Sparkle")).toHaveLength(2);
+  // Nothing sits outside the bubble: the slot is inside its box, 11 from the top and 13 from the right.
+  const slot = nodes(two, "View").find(
+    (node) => styleOf(node).position === "absolute",
+  );
+  expect(styleOf(slot!)).toMatchObject({ top: 11, right: 13 });
+  // The name line keeps room for it.
+  const line = nodes(two, "View").find(
+    (node) => styleOf(node).paddingRight === 30,
+  );
+  expect(line).toBeDefined();
+  // Without a name line the first text line keeps the room.
+  const bare = withSparkle(1, bubbleFixture());
+  expect(
+    nodes(bare, "View").some((node) => styleOf(node).paddingRight === 30),
+  ).toBe(true);
+  // The tap is the sparkle's own button.
+  expect(nodes(one, "Pressable")).toHaveLength(2);
+  // No sparkle, no slot, no room.
+  const none = draw(Bubble, {
+    view: bubbleFixture(incoming),
+    media: null,
+    sparkle: null,
+  });
+  expect(
+    nodes(none, "View").some((node) => styleOf(node).position === "absolute"),
+  ).toBe(false);
+  expect(
+    nodes(none, "View").some((node) => styleOf(node).paddingRight === 30),
+  ).toBe(false);
+});
+
+test("a long press asks for the message's options, which a screen reader gets as an action; a send not yet in the chat has none", () => {
+  useThemeKind("ios-glass");
+  let pressed = 0;
+  const tree = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+    onLongPress: () => {
+      pressed += 1;
+    },
+  });
+  const bubble = surface(tree);
+  expect(bubble.props).toMatchObject({
+    accessible: true,
+    accessibilityLabel: "Lunch at 12, bring the durian, 08:44",
+    accessibilityActions: [{ name: "longpress", label: "Message options" }],
+  });
+  call(bubble, "onLongPress");
+  call(bubble, "onAccessibilityAction", {
+    nativeEvent: { actionName: "longpress" },
+  });
+  expect(pressed).toBe(2);
+  const sent = surface(
+    draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
+  );
+  expect(sent.props.onLongPress).toBeUndefined();
+  expect(sent.props.accessibilityActions).toBeUndefined();
+});
+
+test("a photo fills the bubble at the message width, inset 3 with concentric corners, and carries the time when it has no caption", () => {
+  useThemeKind("ios-glass");
+  const frames: unknown[] = [];
+  const media = (frame: unknown) => {
+    frames.push(frame);
+    return createElement("View", { testID: "photo" });
+  };
+  const bare = draw(Bubble, {
+    view: bubbleFixture({ photo: true, text: null }),
+    media,
+    sparkle: null,
+  });
+  expect(nodes(bare, "View")[0]?.props.style).toEqual({ width: "78%" });
+  expect(styleOf(surface(bare)).padding).toBe(3);
+  expect(frames[0]).toEqual({
+    corners: { topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 3 },
+    pill: "08:44",
+  });
+  // Under a name the top corners are 8, and a caption below carries the time.
+  const captioned = draw(Bubble, {
+    view: bubbleFixture({ ...incoming, photo: true, text: "Lunch" }),
+    media,
+    sparkle: null,
+  });
+  expect(frames[1]).toEqual({
+    corners: { topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 6 },
+    pill: null,
+  });
+  expect(text(captioned)).toContain("Lunch");
+  expect(text(captioned)).toContain("08:44");
+});
+
+test("a bare photo carries its sparkle in a dark pill on the photo; a named one keeps it on the name line", () => {
+  useThemeKind("ios-glass");
+  const sparkle = createElement(Sparkle, {
+    count: 1,
+    tone: "onBubble",
+    onPress: () => undefined,
+  });
+  const bare = draw(Bubble, {
+    view: bubbleFixture({ mine: true, photo: true, text: null }),
+    media: () => createElement("View", {}),
+    sparkle,
+  });
+  const pill = nodes(bare, "View").find(
+    (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.55)",
+  );
+  expect(styleOf(pill!)).toMatchObject({
+    position: "absolute",
+    top: 9,
+    right: 9,
+  });
+  expect(styleOf(nodes(bare, "Lucide:Sparkle")[0]!)).toBeDefined();
+  expect(nodes(bare, "Lucide:Sparkle")[0]?.props.color).toBe("#FFFFFF");
+  const named = draw(Bubble, {
+    view: bubbleFixture({ ...incoming, photo: true, text: null }),
+    media: () => createElement("View", {}),
+    sparkle: createElement(Sparkle, { count: 1, onPress: () => undefined }),
+  });
+  const slot = nodes(named, "View").find(
+    (node) => styleOf(node).position === "absolute",
+  );
+  expect(styleOf(slot!)).toMatchObject({ top: 11, right: 13 });
+});
+
+test("a message row puts the user's bubble on the right and keeps a group's avatar column", () => {
+  useThemeKind("ios-glass");
+  const row = (overrides: r<Record<string, unknown>>, below: unknown = null) =>
+    draw(MessageRow, {
+      row: { mine: false, avatar: "none", gap: 8, ...overrides },
+      avatar: createElement("View", { testID: "avatar" }),
+      bubble: createElement("View", { testID: "bubble" }),
+      below,
+    });
+  const ids = (tree: unknown) =>
+    nodes(tree, "View").flatMap((node) =>
+      typeof node.props.testID === "string" ? [node.props.testID] : [],
+    );
+  const mine = row({ mine: true });
+  expect(styleOf(nodes(mine, "View")[1]!).justifyContent).toBe("flex-end");
+  expect(ids(mine)).toEqual(["bubble"]);
+  // The last bubble of a run draws the avatar; the others keep its place, hidden from screen readers.
+  expect(ids(row({ avatar: "shown" }))).toEqual(["avatar", "bubble"]);
+  const kept = row({ avatar: "kept" });
+  expect(ids(kept)).toEqual(["bubble"]);
+  expect(
+    nodes(kept, "View").some(
+      (node) =>
+        node.props.accessible === false &&
+        styleOf(node).width === 36 &&
+        styleOf(node).height === 36,
+    ),
+  ).toBe(true);
+  // 2 pt above a bubble inside a run, 8 between runs.
+  expect(styleOf(nodes(row({ gap: 2 }), "View")[0]!).paddingTop).toBe(2);
+  expect(styleOf(nodes(row({}), "View")[0]!).paddingTop).toBe(8);
+  const below = row(
+    { avatar: "shown" },
+    createElement("View", { testID: "card" }),
+  );
+  expect(ids(below)).toEqual(["avatar", "bubble", "card"]);
+});
+
+const frame = {
+  corners: { topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 3 },
+  pill: "08:46",
+};
+const image = (overrides: r<Record<string, unknown>> = {}) => ({
+  state: { kind: "waiting" },
+  uri: null,
+  drawn: false,
+  attempt: 0,
+  onLoad: () => undefined,
+  onError: () => undefined,
+  ...overrides,
+});
+
+test("a photo that has not drawn shows the Image icon on its placeholder at 4:3 with the time pill", () => {
+  useThemeKind("ios-glass");
+  const waiting = draw(MessageMedia, { kind: "image", image: image(), frame });
+  const [box] = nodes(waiting, "View");
+  expect(styleOf(box!)).toMatchObject({
+    width: "100%",
+    aspectRatio: 4 / 3,
+    backgroundColor: "#D9E0E6",
+    borderTopLeftRadius: 15,
+    borderBottomLeftRadius: 3,
+  });
+  expect(glyphs(waiting)).toEqual(["Image"]);
+  expect(nodes(waiting, "Image")).toHaveLength(0);
+  const pill = nodes(waiting, "View").find(
+    (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.55)",
+  );
+  // The pill's corner is concentric with the photo's: 15 less its 6 pt inset.
+  expect(styleOf(pill!)).toMatchObject({
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    borderRadius: 9,
+  });
+  expect(text(pill)).toBe("08:46");
+  expect(styleOf(nodes(pill, "Text")[0]!).color).toBe("#FFFFFF");
+  // With a caption the pill is not drawn.
+  const captioned = draw(MessageMedia, {
+    kind: "image",
+    image: image(),
+    frame: { ...frame, pill: null },
+  });
+  expect(text(captioned)).toBe("");
+});
+
+test("a drawn photo is labelled Photo and a photo that failed says why; other attachments are named", () => {
+  useThemeKind("ios-glass");
+  const drawn = draw(MessageMedia, {
+    kind: "image",
+    image: image({
+      state: { kind: "ready", uri: "file:///cache/a.jpg" },
+      uri: "file:///cache/a.jpg",
+      drawn: true,
+    }),
+    frame,
+  });
+  const [photo] = nodes(drawn, "Image");
+  expect(photo?.props).toMatchObject({
+    accessibilityLabel: "Photo",
+    accessible: true,
+    resizeMode: "cover",
+  });
+  const loading = draw(MessageMedia, {
+    kind: "image",
+    image: image({
+      state: { kind: "ready", uri: "file:///cache/a.jpg" },
+      uri: "file:///cache/a.jpg",
+    }),
+    frame,
+  });
+  expect(nodes(loading, "Image")[0]?.props.accessibilityLabel).toBeUndefined();
+  const failed = draw(MessageMedia, {
+    kind: "image",
+    image: image({ state: { kind: "unavailable", code: "too_large" } }),
+    frame,
+  });
+  expect(text(failed)).toContain("Photo too large to show here");
+  const voice = draw(MessageMedia, { kind: "voice", image: null, frame });
+  expect(text(voice)).toBe("Voice message");
+  expect(glyphs(voice)).toEqual(["FileText"]);
+  expect(labelled(drawn, "Photo")).toHaveLength(1);
+});
+
+test("a photo's frame keeps one size while it is read and once it draws, and a photo that would not draw twice says so", () => {
+  useThemeKind("ios-glass");
+  const ready = {
+    state: { kind: "ready", uri: "file:///cache/a.jpg" },
+    uri: "file:///cache/a.jpg",
+  };
+  const waiting = draw(MessageMedia, { kind: "image", image: image(), frame });
+  const drawing = draw(MessageMedia, {
+    kind: "image",
+    image: image(ready),
+    frame,
+  });
+  const drawn = draw(MessageMedia, {
+    kind: "image",
+    image: image({ ...ready, drawn: true }),
+    frame,
+  });
+  const size = (tree: unknown) => {
+    const { padding: _padding, ...box } = styleOf(nodes(tree, "View")[0]!);
+    return box;
+  };
+  expect(size(drawing)).toEqual(size(waiting));
+  expect(size(drawn)).toEqual(size(waiting));
+  expect(nodes(drawing, "Image")[0]?.props.source).toEqual({
+    uri: "file:///cache/a.jpg",
+  });
+  const failedTwice = draw(MessageMedia, {
+    kind: "image",
+    image: image({ state: ready.state, attempt: 2 }),
+    frame,
+  });
+  expect(text(failedTwice)).toContain("Photo not available");
+  expect(nodes(failedTwice, "Image")).toHaveLength(0);
+});

@@ -39,7 +39,7 @@ export type AvatarProps = {
 };
 
 /** A stable pick from the tint table (FNV-1a over the seed). */
-function tintFor(seed: string) {
+export function tintFor(seed: string) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < seed.length; i += 1) {
     hash = Math.imul(hash ^ seed.charCodeAt(i), 0x01000193) >>> 0;

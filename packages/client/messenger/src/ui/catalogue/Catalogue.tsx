@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../components/Avatar";
@@ -39,6 +40,8 @@ export type CatalogueProps = {
   onSheet: (open: boolean) => void;
   toggled: boolean;
   onToggle: (value: boolean) => void;
+  /** The popover demo: a button that opens a popover pointing at it. */
+  popover: ReactNode;
   onBack: () => void;
 };
 
@@ -265,6 +268,8 @@ export function Catalogue(props: r<CatalogueProps>) {
         <Brand />
         <SectionHeader title="Rows" />
         <Rows toggled={props.toggled} onToggle={props.onToggle} />
+        <SectionHeader title="Popover" />
+        {props.popover}
         <SectionHeader title="Concentric corners" />
         <PhotoBubble />
         <SectionHeader title="Icons" />

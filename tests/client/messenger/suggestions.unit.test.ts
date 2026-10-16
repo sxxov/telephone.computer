@@ -1,9 +1,5 @@
-import { expect, mock, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { SUGGESTION_OPTIONS } from "@common/contracts/limits";
+import { expect, test } from "bun:test";
 import type { JobStreamState } from "@common/contracts/native/jobs";
-import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
 import {
   readSuggestion,
   type SuggestionRead,
@@ -13,68 +9,10 @@ import {
   type SlotView,
 } from "../../../packages/client/messenger/src/features/suggestions/slot";
 import { scriptedClient } from "./api.support";
-import { message } from "./read-model.support";
 
 // Each state of a target's suggestion slot (P3-06, C104): what the API's read
-// says, what the slot shows while the sync service streams a pending job, and
-// that every state keeps the slot's size.
-
-const source = (path: string) =>
-  fileURLToPath(
-    new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
-  );
-const optionsFile = source(
-  "features/suggestions/components/SuggestionOptions.tsx",
-);
-const FONT_SCALE = 1.25;
-await mock.module(
-  realpathSync(Bun.resolveSync("react-native", optionsFile)),
-  () => ({
-    View: "View",
-    Text: "Text",
-    Pressable: "Pressable",
-    TextInput: "TextInput",
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-    useWindowDimensions: () => ({ fontScale: FONT_SCALE }),
-  }),
-);
-type Component = (props: r<Record<string, unknown>>) => unknown;
-const { SuggestionOptions } = (await import(optionsFile)) as {
-  SuggestionOptions: Component;
-};
-const { MessageActions } = (await import(
-  source("features/conversation/components/MessageActions.tsx")
-)) as { MessageActions: Component };
-
-type Node = { type: unknown; props: Record<string, unknown> };
-
-function isNode(value: unknown): value is Node {
-  return typeof value === "object" && value !== null && "props" in value;
-}
-
-function render(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(render);
-  if (!isNode(value)) return value;
-  if (typeof value.type === "function")
-    return render((value.type as (props: unknown) => unknown)(value.props));
-  return {
-    type: value.type,
-    props: { ...value.props, children: render(value.props.children) },
-  };
-}
-
-function walk(value: unknown): Node[] {
-  if (Array.isArray(value)) return value.flatMap(walk);
-  if (!isNode(value)) return [];
-  return [value, ...walk(value.props.children)];
-}
-
-function text(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number")
-    return String(value);
-  if (Array.isArray(value)) return value.map(text).join("");
-  return isNode(value) ? text(value.props.children) : "";
-}
+// says and what the slot shows while the sync service streams a pending job.
+// The inline card that draws a slot is tested in conversation-cards.unit.test.ts.
 
 const GROUP = "group-a";
 const CHAT_KEY = "c".repeat(64);
@@ -199,110 +137,4 @@ test("each suggestion state has its own slot view, and a failed job waits for th
       rereading: false,
     }),
   ).toMatchObject({ kind: "unavailable", retry: true });
-});
-
-function slot(slotState: r<SlotView>, refine = true) {
-  const calls: string[] = [];
-  const tree = render(
-    SuggestionOptions({
-      view: slotState,
-      onPick: (picked: string) => calls.push(`pick:${picked}`),
-      onRetry: () => calls.push("retry"),
-      onRefine: refine ? () => calls.push("refine") : null,
-    }),
-  );
-  const root = walk(tree)[0]!;
-  const press = (label: string) => {
-    const button = walk(tree).find(
-      (node: r<Node>) => node.type === "Pressable" && text(node) === label,
-    );
-    if (button === undefined) throw new Error(`No button ${label}`);
-    (button.props.onPress as () => void)();
-  };
-  return { tree, root, calls, press };
-}
-
-test("options are single-line previews, a tap fills the composer with the full text, and fewer options keep the slot's size", () => {
-  const long = `Yes, I'll be there at 8 and I'll bring the cake. ${"More words. ".repeat(40)}`;
-  const two = slot({ kind: "options", options: [long, "Running late"] });
-  const lines = walk(two.tree).filter(
-    (node: r<Node>) => node.type === "Text" && node.props.numberOfLines === 1,
-  );
-  expect(lines).toHaveLength(SUGGESTION_OPTIONS);
-  expect(lines.map(text)).toEqual([long, "Running late", ""]);
-  two.press(long);
-  expect(two.calls).toEqual([`pick:${long}`]);
-  // Every state reserves the same rows: the options and one row of actions.
-  const height = (SUGGESTION_OPTIONS + 1) * 40 * FONT_SCALE;
-  for (const state of [
-    { kind: "options", options: ["Only one"] },
-    { kind: "loading" },
-    { kind: "generating" },
-    { kind: "note", text: "No reply needed." },
-    { kind: "unavailable", text: "Try again", retry: true },
-    { kind: "neutral" },
-  ] as const) {
-    const { root } = slot(state);
-    expect(root.props.accessibilityLabel).toBe("Reply suggestions");
-    const [, sized] = root.props.style as [unknown, { minHeight: number }];
-    expect(sized.minHeight).toBe(height);
-  }
-});
-
-test("a pending or failed slot says so, retries on request, and a newer kind shows nothing", () => {
-  expect(text(slot({ kind: "generating" }).tree)).toContain(
-    "Preparing suggestions…",
-  );
-  const failed = slot({
-    kind: "unavailable",
-    text: "Suggestions could not be prepared. Try again",
-    retry: true,
-  });
-  failed.press("Try again");
-  failed.press("Refine draft");
-  expect(failed.calls).toEqual(["retry", "refine"]);
-  const neutral = slot({ kind: "neutral" }, false);
-  expect(text(neutral.tree)).toBe("");
-  expect(
-    walk(neutral.tree).some((node: r<Node>) => node.type === "Pressable"),
-  ).toBe(false);
-});
-
-test("actual replies render before the suggestion slot, which only replyable targets get", () => {
-  const events = [
-    message(1),
-    message(2, { replyTo: { messageId: "message-1", partId: null } }),
-  ];
-  const composer = { sends: false, selectReply: () => undefined };
-  const options = SuggestionOptions({
-    view: { kind: "options", options: ["Sure"] },
-    onPick: () => undefined,
-    onRetry: () => undefined,
-    onRefine: null,
-  });
-  const tree = render(
-    MessageActions({
-      event: events[0],
-      composer,
-      replies: indexReplies(events),
-      suggestions: options,
-    }),
-  );
-  const labels = walk(tree)
-    .map((node: r<Node>) => node.props.accessibilityLabel)
-    .filter((label: unknown) => typeof label === "string");
-  expect(labels).toEqual(["Replies", "Reply suggestions"]);
-  const plain = render(
-    MessageActions({
-      event: events[1],
-      composer,
-      replies: indexReplies(events),
-      suggestions: null,
-    }),
-  );
-  expect(
-    walk(plain).some(
-      (node: r<Node>) => node.props.accessibilityLabel === "Reply suggestions",
-    ),
-  ).toBe(false);
 });

@@ -1,25 +1,16 @@
-import type {
-  Profile,
-  TimelineEvent,
-} from "@common/contracts/native/read-model";
 import { FlashList } from "@shopify/flash-list";
 import type { ReactElement, ReactNode } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { View } from "react-native";
+import { PillButton } from "../../../ui/components/PillButton";
+import { Text } from "../../../ui/components/Text";
+import { useTheme } from "../../../ui/theme/useTheme";
 import type { ScrollHandlers } from "../../media/api";
 import type { BottomAnchor } from "../anchor";
-import type { Replies } from "../replies";
-import { senderLabel } from "../senders";
-import { MessageRow } from "./MessageRow";
+import type { MessageRow, TimelineRow } from "../bubbles";
 
 export type TimelineProps = {
   /** Oldest first; the list opens at the newest, at the bottom. */
-  events: readonly TimelineEvent[];
-  replies: Replies;
-  /** The senders' profiles by sender id; a sender not in it shows a fallback. */
-  senders: ReadonlyMap<string, r<Profile>>;
-  /** Messages from this account are the user's own. */
-  ownId: string;
-  now: number;
+  rows: readonly TimelineRow[];
   loading: boolean;
   failed: boolean;
   hasOlder: boolean;
@@ -28,14 +19,17 @@ export type TimelineProps = {
   onRetry: () => void;
   /** The newest and oldest sequences on screen. */
   onVisible: (newest: string, oldest: string) => void;
-  actions?: (event: r<TimelineEvent>) => ReactNode;
-  /** Each message's attachment view. */
-  media?: (event: r<TimelineEvent>) => ReactNode;
+  /** One message, with its bubble and what goes under it. */
+  renderMessage: (row: r<MessageRow>) => ReactNode;
+  /** Draws the rows again when it changes: names and memories arrive after the messages. */
+  extraData: unknown;
   /** The list's scroll events, which say when it settles (media reads wait for it). */
   scroll?: ScrollHandlers;
   footer: ReactElement | null;
   /** Keeps the newest rows in view as the list shrinks (the keyboard opens). */
   anchor: BottomAnchor;
+  /** Where content starts below the floating header, and ends above the floating composer. */
+  inset: { top: number; bottom: number };
 };
 
 type StartProps = Pick<
@@ -43,51 +37,82 @@ type StartProps = Pick<
   "loading" | "failed" | "hasOlder" | "loadingOlder" | "onLoadOlder" | "onRetry"
 > & { empty: boolean };
 
+/** A line above the oldest message: what is happening, or a button that reads on. */
+function StartLine(props: r<{ text: string; onPress?: () => void }>) {
+  const theme = useTheme();
+  if (props.onPress === undefined)
+    return (
+      <View style={{ paddingVertical: theme.space.md }}>
+        <Text role="caption" color="labelSecondary" center>
+          {props.text}
+        </Text>
+      </View>
+    );
+  return (
+    <PillButton
+      variant="text"
+      label={props.text}
+      onPress={props.onPress}
+      layout={{ alignSelf: "center" }}
+    />
+  );
+}
+
+function startText(props: r<StartProps>): string {
+  return props.empty
+    ? "No messages in this chat on this phone."
+    : "Start of this chat on this phone.";
+}
+
 /** What sits above the oldest loaded message. */
 function Start(props: r<StartProps>) {
   if (props.failed)
     return (
-      <Pressable
-        accessibilityRole="button"
+      <StartLine
+        text="Messages could not be read. Try again"
         onPress={props.onRetry}
-        style={styles.action}
-      >
-        <Text style={styles.detail}>Messages could not be read. Try again</Text>
-      </Pressable>
+      />
     );
   if (props.loading || props.loadingOlder)
-    return <Text style={styles.detail}>Loading messages…</Text>;
+    return <StartLine text="Loading messages…" />;
+  // Scrolling up reads the next page; the button serves assistive technology.
   if (props.hasOlder)
-    // Scrolling up reads the next page; the button serves assistive technology.
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={props.onLoadOlder}
-        style={styles.action}
-      >
-        <Text style={styles.actionText}>Earlier messages</Text>
-      </Pressable>
-    );
+    return <StartLine text="Earlier messages" onPress={props.onLoadOlder} />;
+  return <StartLine text={startText(props)} />;
+}
+
+/** A day label, centred above its day's messages. */
+function Day(props: r<{ label: string }>) {
+  const theme = useTheme();
   return (
-    <Text style={styles.detail}>
-      {props.empty
-        ? "No messages in this chat on this phone."
-        : "Start of this chat on this phone."}
-    </Text>
+    <View style={{ alignItems: "center", paddingTop: theme.space.md }}>
+      <Text role="caption" strong color="labelSecondary" header>
+        {props.label}
+      </Text>
+    </View>
   );
 }
 
 // A row counts as on screen once any of it shows; fixed for the list's life.
 const VIEWABILITY = { itemVisiblePercentThreshold: 1 };
 
-/** Reports the on-screen range; the list is oldest first. */
+/** Reports the on-screen range of messages; the list is oldest first and day labels are not messages. */
 function visibleRange(
-  viewable: readonly r<{ item: TimelineEvent | null }>[],
+  viewable: readonly r<{ item: TimelineRow | null }>[],
   onVisible: TimelineProps["onVisible"],
 ): void {
-  const oldest = viewable[0]?.item?.sequence;
-  const newest = viewable.at(-1)?.item?.sequence;
+  const sequences = viewable.flatMap(
+    (entry: r<{ item: TimelineRow | null }>) =>
+      entry.item?.kind === "message" ? [entry.item.event.sequence] : [],
+  );
+  const oldest = sequences[0];
+  const newest = sequences.at(-1);
   if (oldest !== undefined && newest !== undefined) onVisible(newest, oldest);
+}
+
+function itemType(row: r<TimelineRow>): string {
+  if (row.kind === "day") return "day";
+  return row.event.media === null ? "text" : "media";
 }
 
 /**
@@ -95,9 +120,11 @@ function visibleRange(
  * the list starts rendering from the bottom, keeps its position when older
  * pages arrive above, and reads the next older page near the top. Its
  * anchor keeps the bottom edge in place as it shrinks, as an inverted
- * list's is.
+ * list's is. The header and composer float over it, so its content starts
+ * below the one and ends above the other (`inset`).
  */
 export function Timeline(props: r<TimelineProps>) {
+  const theme = useTheme();
   return (
     <FlashList
       {...props.scroll}
@@ -105,21 +132,22 @@ export function Timeline(props: r<TimelineProps>) {
       onScroll={props.anchor.onScroll}
       onLayout={props.anchor.onLayout}
       onContentSizeChange={props.anchor.onContentSizeChange}
-      data={props.events}
-      keyExtractor={(event) => event.sequence}
-      // Names arrive after the messages; a new map draws the rows again.
-      extraData={props.senders}
-      renderItem={({ item }) => (
-        <MessageRow
-          event={item}
-          quote={props.replies.targetOf.get(item.sequence)}
-          sender={senderLabel(item.senderId, props.senders.get(item.senderId))}
-          mine={item.senderId === props.ownId}
-          now={props.now}
-          media={props.media?.(item) ?? null}
-          actions={props.actions?.(item) ?? null}
-        />
-      )}
+      data={props.rows}
+      keyExtractor={(row) => row.key}
+      getItemType={itemType}
+      extraData={props.extraData}
+      renderItem={({ item }) =>
+        item.kind === "day" ? (
+          <Day label={item.label} />
+        ) : (
+          <>{props.renderMessage(item)}</>
+        )
+      }
+      contentContainerStyle={{
+        paddingTop: props.inset.top,
+        paddingBottom: props.inset.bottom,
+        paddingHorizontal: theme.space.lg,
+      }}
       maintainVisibleContentPosition={{
         startRenderingFromBottom: true,
         autoscrollToBottomThreshold: 0.2,
@@ -141,7 +169,7 @@ export function Timeline(props: r<TimelineProps>) {
       }
       ListHeaderComponent={
         <Start
-          empty={props.events.length === 0}
+          empty={props.rows.length === 0}
           failed={props.failed}
           loading={props.loading}
           hasOlder={props.hasOlder}
@@ -154,14 +182,3 @@ export function Timeline(props: r<TimelineProps>) {
     />
   );
 }
-
-const styles = StyleSheet.create({
-  detail: {
-    marginVertical: 12,
-    textAlign: "center",
-    color: "#35454f",
-    fontSize: 14,
-  },
-  action: { alignSelf: "center", marginVertical: 8, padding: 10 },
-  actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
-});

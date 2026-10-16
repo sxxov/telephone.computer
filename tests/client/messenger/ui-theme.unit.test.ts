@@ -123,6 +123,32 @@ test("every text colour reads at 4.5:1 on the surfaces it sits on", () => {
   expect(contrast(IOS_COLORS.tint, "#E6F0F1")).toBeGreaterThanOrEqual(TEXT_MIN);
 });
 
+test("what a bubble holds reads on it: a sender's name on the incoming bubble, the quote's name on its tint, the Image icon on the photo placeholder", () => {
+  for (const colors of [IOS_COLORS, ANDROID_COLORS]) {
+    for (const tint of AVATAR_TINTS)
+      expect(contrast(tint.text, colors.bubbleIn)).toBeGreaterThanOrEqual(
+        TEXT_MIN,
+      );
+    expect(contrast(colors.tint, colors.tintContainer)).toBeGreaterThanOrEqual(
+      TEXT_MIN,
+    );
+    // A glyph is graphics, held to 3:1.
+    expect(
+      contrast(colors.labelSecondary, colors.photoPlaceholder),
+    ).toBeGreaterThanOrEqual(3);
+    expect(colors.photoPlaceholder).toBe("#D9E0E6");
+    // The time on a photo is white on the dark pill laid over the placeholder.
+    const [red, green, blue, alpha] = parse(colors.mediaScrim);
+    const [baseRed, baseGreen, baseBlue] = parse(colors.photoPlaceholder);
+    const lay = (top: number, base: number) =>
+      Math.round(top * alpha + base * (1 - alpha))
+        .toString(16)
+        .padStart(2, "0");
+    const mixed = `#${lay(red, baseRed)}${lay(green, baseGreen)}${lay(blue, baseBlue)}`;
+    expect(contrast("#FFFFFF", mixed)).toBeGreaterThanOrEqual(TEXT_MIN);
+  }
+});
+
 test("the avatar initials read on their tints, and the network glyphs show on their fills", () => {
   for (const tint of AVATAR_TINTS)
     expect(contrast(tint.text, tint.background)).toBeGreaterThanOrEqual(

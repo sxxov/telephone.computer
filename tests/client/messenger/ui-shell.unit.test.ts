@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  createElement,
   decorations,
   draw,
   env,
@@ -18,7 +19,7 @@ const ScreenHeader = await load("shell/ScreenHeader.tsx", "ScreenHeader");
 const useHeaderInset = (await load(
   "shell/ScreenHeader.tsx",
   "useHeaderInset",
-)) as unknown as () => number;
+)) as unknown as (extra?: number) => number;
 const ShellStack = await load("shell/ShellStack.tsx", "ShellStack");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const Catalogue = await load("catalogue/Catalogue.tsx", "Catalogue");
@@ -117,6 +118,21 @@ test("content starts below the floating header on iOS and at the top on Android"
   expect(useHeaderInset()).toBe(0);
 });
 
+test("a taller centre pushes the content, and the fade under the controls, lower on iOS only", () => {
+  useThemeKind("ios-glass");
+  // The conversation's avatar above its capsule: 24 pt taller than the buttons.
+  expect(useHeaderInset(24)).toBe(54 + 56 + 24);
+  const tree = draw(ScreenHeader, { ...header, fade: 82 });
+  const fade = nodes(tree, "View").find((node) =>
+    String(styleOf(node).experimental_backgroundImage).startsWith(
+      "linear-gradient",
+    ),
+  );
+  expect(styleOf(fade!)).toMatchObject({ top: 0, height: 54 + 82 });
+  useThemeKind("android");
+  expect(useHeaderInset(24)).toBe(0);
+});
+
 test("the bottom action floats on iOS: a stacked glass capsule above the primary glass button, content fading under it", () => {
   useThemeKind("ios-glass");
   const tree = draw(BottomAction, {
@@ -196,6 +212,7 @@ const CATALOGUE = {
   onSheet: noop,
   toggled: true,
   onToggle: noop,
+  popover: createElement("View", { testID: "popover-demo" }),
   onBack: noop,
 };
 
@@ -223,6 +240,11 @@ test("the catalogue draws every primitive on each platform, and every control in
     expect(labels).toContain("Continue");
     expect(nodes(tree, "ScrollView").length).toBeGreaterThanOrEqual(3);
     expect(nodes(tree, "Switch")).toHaveLength(1);
+    // The Popover primitive has its place on the page.
+    expect(text(tree)).toContain("Popover");
+    expect(
+      nodes(tree, "View").some((node) => node.props.testID === "popover-demo"),
+    ).toBe(true);
     expect(nodes(tree, "GlassView").length > 0).toBe(kind === "ios-glass");
     expect(decorations(tree)).toEqual([]);
   }

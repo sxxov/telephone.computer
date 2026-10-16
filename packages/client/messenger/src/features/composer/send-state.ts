@@ -112,26 +112,6 @@ export function sendStateText(
   }
 }
 
-/** A saved send's line under its text in the chat, before the echo shows. */
-export function sendRecordText(
-  record: r<SendRecord>,
-  network: SourceNetwork,
-): string {
-  const source = networkLabel(network);
-  switch (record.status) {
-    case "queued":
-      return record.dispatchStarted ? "Sending…" : "Waiting to send";
-    case "source_confirmed":
-      return `Sent to ${source}`;
-    case "outcome_unknown":
-      return "Sent, not confirmed · not sent again";
-    case "retryable_failure":
-      return "Not sent";
-    case "permanent_failure":
-      return "Could not be sent";
-  }
-}
-
 /**
  * Sends the chat does not show yet: the timeline shows a send once the
  * source echoes it, and a removed echo is shown by the timeline alone.

@@ -32,6 +32,8 @@ export type ScreenHeaderProps = {
   trailing?: readonly HeaderAction[];
   /** The surface the content scrolls on; the fade under the controls matches it. */
   surface?: ColorRole;
+  /** How far below the status bar the fade under the controls reaches (iOS); by default the header's height. */
+  fade?: number;
 };
 
 /** Gap between the status bar and the floating controls, and between controls. */
@@ -41,13 +43,14 @@ const BETWEEN = 8;
 /**
  * Where scrolled content starts below the header: the floating controls on iOS
  * sit over the content, so it begins below them; Android's app bar takes its
- * own row, so it begins at zero.
+ * own row, so it begins at zero. `extra` is how much taller than the controls
+ * the header's centre is (iOS only).
  */
-export function useHeaderInset(): number {
+export function useHeaderInset(extra = 0): number {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return theme.platform === "ios"
-    ? insets.top + theme.size.headerContent
+    ? insets.top + theme.size.headerContent + extra
     : theme.size.headerContent;
 }
 
@@ -84,7 +87,7 @@ function IosHeader(props: r<ScreenHeaderProps>) {
     <>
       <ScrollEdge
         edge="top"
-        height={insets.top + theme.size.headerHeight}
+        height={insets.top + (props.fade ?? theme.size.headerHeight)}
         color={props.surface ?? "page"}
       />
       <View

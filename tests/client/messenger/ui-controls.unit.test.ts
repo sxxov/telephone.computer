@@ -119,6 +119,20 @@ test("text takes its role's size, weight and growth limit, and its colour from t
   expect(styleOf(body!)).toMatchObject({ fontSize: 16, lineHeight: 24 });
 });
 
+test("a person's name takes a colour from the avatar tints in place of a role's colour", () => {
+  useThemeKind("ios-glass");
+  const colour = (props: r<Record<string, unknown>>) =>
+    styleOf(
+      nodes(
+        draw(Text, { role: "caption", children: "Mum", ...props }),
+        "Text",
+      )[0]!,
+    ).color;
+  expect(colour({ tint: "#7A3E14" })).toBe("#7A3E14");
+  expect(colour({ tint: "#7A3E14", color: "tint" })).toBe("#7A3E14");
+  expect(colour({ tint: undefined, color: "tint" })).toBe("#0B6F78");
+});
+
 test("glass is the native iOS 26 effect behind the content, which takes no touches or focus", () => {
   useThemeKind("ios-glass");
   const tree = draw(GlassSurface, { radius: 22, children: "x" });

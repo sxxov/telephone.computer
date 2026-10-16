@@ -33,12 +33,33 @@ export function timeLabel(sentAt: string, now: number): string {
   const sent = new Date(sentAt);
   if (Number.isNaN(sent.getTime())) return "";
   const today = new Date(now);
-  if (sent.toDateString() === today.toDateString())
-    return `${String(sent.getHours()).padStart(2, "0")}:${String(sent.getMinutes()).padStart(2, "0")}`;
+  if (sent.toDateString() === today.toDateString()) return clock(sent);
   const day = `${String(sent.getDate())} ${MONTHS[sent.getMonth()] ?? ""}`;
   return sent.getFullYear() === today.getFullYear()
     ? day
     : `${day} ${String(sent.getFullYear())}`;
+}
+
+function clock(date: r<Date>): string {
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+/** The time of day a message was sent, "14:05"; "" if unreadable. */
+export function clockLabel(sentAt: string): string {
+  const sent = new Date(sentAt);
+  return Number.isNaN(sent.getTime()) ? "" : clock(sent);
+}
+
+/** The label of a day in a timeline: "Today", "Yesterday", "3 Oct", "3 Oct 2025"; "" if unreadable. */
+export function dayLabel(sentAt: string, now: number): string {
+  const sent = new Date(sentAt);
+  if (Number.isNaN(sent.getTime())) return "";
+  const today = new Date(now);
+  if (sent.toDateString() === today.toDateString()) return "Today";
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (sent.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return timeLabel(sentAt, now);
 }
 
 /** What a message shows when its text is not the whole story. */

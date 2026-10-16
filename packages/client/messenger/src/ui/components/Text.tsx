@@ -7,6 +7,8 @@ import { useTheme } from "../theme/useTheme";
 export type TextProps = {
   role: TextRole;
   color?: ColorRole;
+  /** A colour from the avatar tint table, for a person's name; it replaces `color`. */
+  tint?: string | undefined;
   /** Semibold, for a role whose regular weight is too quiet. */
   strong?: boolean;
   strike?: boolean;
@@ -30,7 +32,7 @@ export function Text(props: r<TextProps>) {
       numberOfLines={props.numberOfLines}
       style={[
         type,
-        { color: theme.colors[props.color ?? "label"] },
+        { color: props.tint ?? theme.colors[props.color ?? "label"] },
         props.strong === true && { fontWeight: STRONG_WEIGHT },
         props.strike === true && { textDecorationLine: "line-through" },
         props.center === true && { textAlign: "center" },

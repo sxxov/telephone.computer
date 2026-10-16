@@ -1,11 +1,8 @@
-import { afterEach, expect, mock, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { afterEach, expect, test } from "bun:test";
 import type {
   MediaChange,
   ReadMediaResponse,
 } from "@common/contracts/native/media";
-import type { MediaImage } from "../../../packages/client/messenger/src/features/media/api";
 import {
   initials,
   mediaLabel,
@@ -87,121 +84,4 @@ test("media states, labels and initials", () => {
   expect(initials("+1 555-010-0006 ~Ben")).toBe("B");
   expect(initials("明天")).toBe("明");
   expect(initials("+60 12")).toBe("+");
-});
-
-// React Native does not load outside the app; the render-only views are
-// called down to host elements (as in chat-components.unit.test.ts).
-const source = (path: string) =>
-  fileURLToPath(
-    new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
-  );
-const avatarFile = source("features/media/components/Avatar.tsx");
-await mock.module(
-  realpathSync(Bun.resolveSync("react-native", avatarFile)),
-  () => ({
-    View: "View",
-    Text: "Text",
-    Image: "Image",
-    StyleSheet: {
-      create: (styles: unknown) => styles,
-      absoluteFill: { position: "absolute" },
-    },
-  }),
-);
-type Component = (props: r<Record<string, unknown>>) => unknown;
-const { Avatar } = (await import(avatarFile)) as { Avatar: Component };
-const { MessageMedia } = (await import(
-  source("features/media/components/MessageMedia.tsx")
-)) as { MessageMedia: Component };
-
-type Node = { type: unknown; props: Record<string, unknown> };
-const isNode = (value: unknown): value is Node =>
-  typeof value === "object" && value !== null && "props" in value;
-function nodes(value: unknown, type: string): Node[] {
-  if (Array.isArray(value))
-    return value.flatMap((item: unknown) => nodes(item, type));
-  if (!isNode(value)) return [];
-  return [
-    ...(value.type === type ? [value] : []),
-    ...nodes(value.props.children, type),
-  ];
-}
-function text(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map(text).join("");
-  return isNode(value) ? text(value.props.children) : "";
-}
-
-function image(fields: r<Partial<MediaImage>>): MediaImage {
-  return {
-    state: { kind: "waiting" },
-    uri: null,
-    drawn: false,
-    attempt: 0,
-    onLoad: () => undefined,
-    onError: () => undefined,
-    ...fields,
-  };
-}
-
-test("an avatar shows initials until its photo draws, and only a drawn photo is labelled", () => {
-  const waiting = Avatar({ name: "Aisha Rahman", image: image({}), size: 44 });
-  expect(text(waiting)).toBe("AR");
-  expect(nodes(waiting, "Image")).toEqual([]);
-  const loaded = image({
-    state: { kind: "ready", uri: file },
-    uri: file,
-  });
-  const drawing = nodes(
-    Avatar({ name: "Aisha Rahman", image: loaded, size: 44 }),
-    "Image",
-  )[0];
-  expect(drawing?.props.source).toEqual({ uri: file });
-  expect(drawing?.props.accessibilityLabel).toBeUndefined();
-  const drawn = nodes(
-    Avatar({
-      name: "Aisha Rahman",
-      image: { ...loaded, drawn: true },
-      size: 44,
-    }),
-    "Image",
-  )[0];
-  expect(drawn?.props.accessibilityLabel).toBe("Photo of Aisha Rahman");
-  expect(drawn?.props.accessible).toBe(true);
-});
-
-test("a message's attachment: a photo once drawn, the name of anything else, and why a photo is missing", () => {
-  const view = (fields: r<Record<string, unknown>>) =>
-    MessageMedia({ kind: "image", image: image({}), ...fields });
-  expect(text(view({ kind: "voice", image: null }))).toBe("Voice message");
-  expect(text(view({ kind: "file", image: null }))).toBe("File");
-  // The frame keeps one size while the photo is read and once it draws.
-  const waiting = view({}) as Node;
-  expect(text(waiting)).toBe("Loading photo…");
-  expect(nodes(waiting, "Image")).toEqual([]);
-  const ready = { state: { kind: "ready", uri: file }, uri: file } as const;
-  const drawing = view({ image: image(ready) }) as Node;
-  expect(drawing.props.style).toEqual(waiting.props.style);
-  expect(nodes(drawing, "Image")[0]?.props.accessibilityLabel).toBeUndefined();
-  const drawn = nodes(
-    view({ image: image({ ...ready, drawn: true }) }),
-    "Image",
-  )[0];
-  expect(drawn?.props.accessibilityLabel).toBe("Photo");
-  expect(drawn?.props.source).toEqual({ uri: file });
-  expect(
-    text(
-      view({
-        image: image({ state: { kind: "unavailable", code: "too_large" } }),
-      }),
-    ),
-  ).toBe("Photo too large to show here");
-  // A file that would not draw twice shows as not available.
-  expect(
-    text(
-      view({
-        image: image({ state: { kind: "ready", uri: file }, attempt: 2 }),
-      }),
-    ),
-  ).toBe("Photo not available");
 });

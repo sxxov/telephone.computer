@@ -107,8 +107,6 @@ export function useGroupMemories(
  * caller's own and those shared through a workspace (P3-17). Pass the rows on
  * screen; each message with a memory has an entry, the rest have none. While
  * the rows change the previous answer stays, so the indicators do not blink.
- *
- * @public Waits for its screen (UI-03), which removes this tag.
  */
 export function useMemoriesForMessages(
   account: ReadyAccount,
