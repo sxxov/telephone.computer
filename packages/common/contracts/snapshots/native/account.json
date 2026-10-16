@@ -1,4 +1,86 @@
 {
+  "ReadAccountProfileRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadAccountProfileResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "handle": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "name": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "phone": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "handle",
+      "name",
+      "phone"
+    ]
+  },
   "ReadAccountStatusRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

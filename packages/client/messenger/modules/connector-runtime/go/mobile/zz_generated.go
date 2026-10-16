@@ -88,7 +88,11 @@ type chatSummary struct {
 	Avatar         *string        `json:"avatar"`
 	ChatKey        string         `json:"chatKey"`
 	ConversationID string         `json:"conversationId"`
+	Kind           string         `json:"kind"`
 	LastEvent      *timelineEvent `json:"lastEvent"`
+	LastSender     *string        `json:"lastSender"`
+	MemberCount    *int64         `json:"memberCount"`
+	Muted          bool           `json:"muted"`
 	Network        string         `json:"network"`
 	Title          *string        `json:"title"`
 	TitleNote      *string        `json:"titleNote"`
@@ -108,8 +112,21 @@ func validateChatSummary(value chatSummary) bool {
 	if !nativeLength(value.ConversationID, 1, 256) {
 		return false
 	}
+	if !nativeOneOf(value.Kind, "direct", "group") {
+		return false
+	}
 	if value.LastEvent != nil {
 		if !validateTimelineEvent(*value.LastEvent) {
+			return false
+		}
+	}
+	if value.LastSender != nil {
+		if !nativeLength(*value.LastSender, 1, -1) {
+			return false
+		}
+	}
+	if value.MemberCount != nil {
+		if *value.MemberCount < 1 {
 			return false
 		}
 	}
@@ -184,6 +201,63 @@ func validateClearMediaCacheResponse(value clearMediaCacheResponse) bool {
 		return false
 	}
 	if value.FreedBytes > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
+type countMutedChatsRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateCountMutedChatsRequest(value countMutedChatsRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeCountMutedChatsRequest(raw json.RawMessage) (countMutedChatsRequest, bool) {
+	var value countMutedChatsRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateCountMutedChatsRequest(value)
+}
+
+type countMutedChatsResponse struct {
+	Muted int64 `json:"muted"`
+}
+
+func validateCountMutedChatsResponse(value countMutedChatsResponse) bool {
+	if value.Muted < 0 {
+		return false
+	}
+	if value.Muted > 9007199254740991 {
 		return false
 	}
 	return true
@@ -832,6 +906,80 @@ func validateProfile(value profile) bool {
 	return true
 }
 
+type readAccountProfileRequest struct {
+	AccountID    string `json:"accountId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadAccountProfileRequest(value readAccountProfileRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadAccountProfileRequest(raw json.RawMessage) (readAccountProfileRequest, bool) {
+	var value readAccountProfileRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadAccountProfileRequest(value)
+}
+
+type readAccountProfileResponse struct {
+	Handle *string `json:"handle"`
+	Name   *string `json:"name"`
+	Phone  *string `json:"phone"`
+}
+
+func validateReadAccountProfileResponse(value readAccountProfileResponse) bool {
+	if value.Handle != nil {
+		if !nativeLength(*value.Handle, 1, 256) {
+			return false
+		}
+	}
+	if value.Name != nil {
+		if !nativeLength(*value.Name, 1, 256) {
+			return false
+		}
+	}
+	if value.Phone != nil {
+		if !nativeLength(*value.Phone, 1, 256) {
+			return false
+		}
+	}
+	return true
+}
+
 type readAccountStatusRequest struct {
 	AccountID    string `json:"accountId"`
 	ConnectionID string `json:"connectionId"`
@@ -1018,6 +1166,70 @@ func decodeReadJobStreamRequest(raw json.RawMessage) (readJobStreamRequest, bool
 	return value, validateReadJobStreamRequest(value)
 }
 
+type readMediaCacheSizeRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadMediaCacheSizeRequest(value readMediaCacheSizeRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadMediaCacheSizeRequest(raw json.RawMessage) (readMediaCacheSizeRequest, bool) {
+	var value readMediaCacheSizeRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadMediaCacheSizeRequest(value)
+}
+
+type readMediaCacheSizeResponse struct {
+	Bytes int64 `json:"bytes"`
+	Files int64 `json:"files"`
+}
+
+func validateReadMediaCacheSizeResponse(value readMediaCacheSizeResponse) bool {
+	if value.Bytes < 0 {
+		return false
+	}
+	if value.Bytes > 9007199254740991 {
+		return false
+	}
+	if value.Files < 0 {
+		return false
+	}
+	if value.Files > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
 type readMediaRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -1093,6 +1305,85 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 			return false
 		}
 		if !nativePattern8.MatchString(*value.Uri) {
+			return false
+		}
+	}
+	return true
+}
+
+type readMessagesRequest struct {
+	ChatKey      string   `json:"chatKey"`
+	ConnectionID string   `json:"connectionId"`
+	Generation   string   `json:"generation"`
+	MessageIds   []string `json:"messageIds"`
+	Network      string   `json:"network"`
+}
+
+func validateReadMessagesRequest(value readMessagesRequest) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.MessageIds == nil || len(value.MessageIds) < 1 || len(value.MessageIds) > 100 {
+		return false
+	}
+	for _, item1 := range value.MessageIds {
+		if !nativeLength(item1, 1, 256) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadMessagesRequest(raw json.RawMessage) (readMessagesRequest, bool) {
+	var value readMessagesRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("chatKey", "connectionId", "generation", "messageIds", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "chatKey":
+			value.ChatKey, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "messageIds":
+			value.MessageIds, ok = decodeStringList(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadMessagesRequest(value)
+}
+
+type readMessagesResponse struct {
+	Events []timelineEvent `json:"events"`
+}
+
+func validateReadMessagesResponse(value readMessagesResponse) bool {
+	if value.Events == nil || len(value.Events) > 100 {
+		return false
+	}
+	for _, item1 := range value.Events {
+		if !validateTimelineEvent(item1) {
 			return false
 		}
 	}
@@ -2628,8 +2919,11 @@ func decodeSubmitMetaLoginStepRequestFieldsList(raw json.RawMessage) ([]submitMe
 type nativeHandlers interface {
 	nativeListChats(listChatsRequest) (listChatsResponse, error)
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
+	nativeReadMessages(readMessagesRequest) (readMessagesResponse, error)
+	nativeCountMutedChats(countMutedChatsRequest) (countMutedChatsResponse, error)
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
 	nativeReadMedia(readMediaRequest) (readMediaResponse, error)
+	nativeReadMediaCacheSize(readMediaCacheSizeRequest) (readMediaCacheSizeResponse, error)
 	nativeClearMediaCache(clearMediaCacheRequest) (clearMediaCacheResponse, error)
 	nativeSendMessage(sendMessageRequest) (sendMessageResponse, error)
 	nativeSendAttachment(sendAttachmentRequest) (sendAttachmentResponse, error)
@@ -2640,6 +2934,7 @@ type nativeHandlers interface {
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
 	nativeReadAccountStatus(readAccountStatusRequest) (accountStatus, error)
+	nativeReadAccountProfile(readAccountProfileRequest) (readAccountProfileResponse, error)
 	nativeReadImportCoverage(readImportCoverageRequest) (readImportCoverageResponse, error)
 	nativeUnlinkAccount(unlinkAccountRequest) (unlinkAccountResponse, error)
 	nativeEraseLocalData(eraseLocalDataRequest) (eraseLocalDataResponse, error)
@@ -2684,6 +2979,26 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadTimelineResponse)
+	case "readMessages":
+		decoded, ok := decodeReadMessagesRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadMessages(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadMessagesResponse)
+	case "countMutedChats":
+		decoded, ok := decodeCountMutedChatsRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeCountMutedChats(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateCountMutedChatsResponse)
 	case "getProfiles":
 		decoded, ok := decodeGetProfilesRequest(json.RawMessage(request))
 		if !ok {
@@ -2704,6 +3019,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadMediaResponse)
+	case "readMediaCacheSize":
+		decoded, ok := decodeReadMediaCacheSizeRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadMediaCacheSize(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadMediaCacheSizeResponse)
 	case "clearMediaCache":
 		decoded, ok := decodeClearMediaCacheRequest(json.RawMessage(request))
 		if !ok {
@@ -2804,6 +3129,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateAccountStatus)
+	case "readAccountProfile":
+		decoded, ok := decodeReadAccountProfileRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadAccountProfile(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadAccountProfileResponse)
 	case "readImportCoverage":
 		decoded, ok := decodeReadImportCoverageRequest(json.RawMessage(request))
 		if !ok {

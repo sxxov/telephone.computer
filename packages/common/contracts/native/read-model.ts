@@ -88,8 +88,66 @@ export const ChatSummary = type({
     .atLeast(0)
     .atMost(NATIVE_UNREAD_COUNT_MAX),
   lastEvent: TimelineEvent.or("null"),
+  /**
+   * What the chat is: `direct` for a chat with one other person, `group` for
+   * every other. The bridge types a direct chat "dm" and leaves a group's
+   * type empty or "space", so `group` is anything the bridge does not call
+   * direct (M13).
+   */
+  kind: type("'direct' | 'group'"),
+  /**
+   * The label of whoever sent the newest message, the way the app names
+   * people (C122) less its lighter "~push name" part; null for a direct
+   * chat, for the user's own message and for a chat without messages. The
+   * list leads a group's preview with it.
+   */
+  lastSender: type("string > 0").or("null"),
+  /**
+   * How many people are in a group, the user included; null for a direct
+   * chat and until the bridge has listed the group's members.
+   */
+  memberCount: type("number.integer").atLeast(1).or("null"),
+  /** The source muted the chat, and the mute has not ended. */
+  muted: "boolean",
 });
 export type ChatSummary = typeof ChatSummary.infer;
+
+const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
+
+/**
+ * How many of this connection's chats the source has muted, across its
+ * accounts (M13). Settings shows it; a chat's own state is `muted` on its
+ * summary.
+ */
+export const CountMutedChatsRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+});
+export type CountMutedChatsRequest = typeof CountMutedChatsRequest.infer;
+
+export const CountMutedChatsResponse = type({ muted: Count });
+export type CountMutedChatsResponse = typeof CountMutedChatsResponse.infer;
+
+/**
+ * Looks up messages of one chat by their source message ids (M13), as the
+ * Sources sheet needs the messages a memory cites. At most one page of ids;
+ * the answer has the newest part of each message that is on this phone, with
+ * its latest edit applied and `removed` set when the source removed it. An id
+ * with no message in the chat, or a chat key this phone does not know, is
+ * simply absent: the message is not on this phone.
+ */
+export const ReadMessagesRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+  chatKey: ChatKey,
+  messageIds: OpaqueId.array().atLeastLength(1).atMostLength(NATIVE_PAGE_MAX),
+});
+export type ReadMessagesRequest = typeof ReadMessagesRequest.infer;
+
+export const ReadMessagesResponse = type({
+  events: TimelineEvent.array().atMostLength(NATIVE_PAGE_MAX),
+});
+export type ReadMessagesResponse = typeof ReadMessagesResponse.infer;
 
 /**
  * A source user as the device knows them, with WhatsApp's names kept apart

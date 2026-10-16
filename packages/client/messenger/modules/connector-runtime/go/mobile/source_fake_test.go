@@ -132,6 +132,32 @@ func TestFakeConnectorPairsAndServesTheScriptedChats(t *testing.T) {
 	if note := chats[4].TitleNote; note == nil || *note != "~Ben" {
 		t.Fatalf("Ben's chat title note = %v", note)
 	}
+	// What the bridge's rooms say (M13): groups are not "dm" portals, their
+	// people are the joined members, the user included, and their newest
+	// message's sender is labelled less the lighter note (Badminton Club's
+	// newest message is the user's own, so it has none). Direct chats have
+	// neither a member count nor a sender prefix.
+	for index, want := range []struct {
+		kind    string
+		members int64
+		sender  string
+	}{
+		{"group", 4, "+1 555-010-0006"}, {"direct", 0, ""}, {"direct", 0, ""}, {"group", 3, ""}, {"direct", 0, ""},
+	} {
+		chat := chats[index]
+		sender := ""
+		if chat.LastSender != nil {
+			sender = *chat.LastSender
+		}
+		var members int64
+		if chat.MemberCount != nil {
+			members = *chat.MemberCount
+		}
+		if chat.Kind != want.kind || members != want.members || sender != want.sender || chat.Muted {
+			t.Errorf("chat %d (%s): kind=%s members=%d sender=%q muted=%v, want %s, %d, %q, not muted",
+				index, *chat.Title, chat.Kind, members, sender, chat.Muted, want.kind, want.members, want.sender)
+		}
+	}
 	for _, chat := range append(chats[1:3:3], chats[4]) {
 		portal, err := runtime.bridge.GetExistingPortalByKey(context.Background(),
 			networkid.PortalKey{ID: networkid.PortalID(chat.ConversationID), Receiver: networkid.UserLoginID(accountID)})

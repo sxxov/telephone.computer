@@ -25,7 +25,7 @@ func listAllChats(t *testing.T, fixture readModelFixture, network string, limit 
 		if pages > 20 {
 			t.Fatal("chat paging did not finish")
 		}
-		page, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: network, After: after, Limit: limit, UnreadMax: 100})
+		page, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: network, After: after, Limit: limit, UnreadMax: 100, Now: readNow})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func TestListChatsOrdersBySourceTimeOfTheNewestMessageAcrossPages(t *testing.T) 
 		t.Fatalf("another network listed this runtime's chats: %+v", chats)
 	}
 	for _, cursor := range []string{"no-separator", "bad|" + strings.Repeat("0", 64), "|" + strings.Repeat("g", 64)} {
-		if _, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: "whatsapp", After: cursor, Limit: 1, UnreadMax: 1}); !errors.Is(err, ErrInvalidQuery) {
+		if _, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: "whatsapp", After: cursor, Limit: 1, UnreadMax: 1, Now: readNow}); !errors.Is(err, ErrInvalidQuery) {
 			t.Fatalf("malformed cursor %q returned %v", cursor, err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestListChatsDescribesTitleAvatarNewestMessageAndUnreadCount(t *testing.T) 
 	for index := range 4 {
 		fixture.save(t, whatsAppMessage("busy", "b"+strconv.Itoa(index), "peer", "busy", index-10))
 	}
-	page, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: "whatsapp", Limit: 10, UnreadMax: 3})
+	page, err := ListChats(fixture.ctx, fixture.readers, ChatQuery{Network: "whatsapp", Limit: 10, UnreadMax: 3, Now: readNow})
 	if err != nil || len(page.Chats) != 2 {
 		t.Fatalf("list chats: %+v, %v", page, err)
 	}

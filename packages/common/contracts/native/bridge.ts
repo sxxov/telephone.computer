@@ -31,7 +31,12 @@ import {
   NATIVE_UNREAD_COUNT_MAX,
   SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
-import { ReadAccountStatusRequest, ReadAccountStatusResponse } from "./account";
+import {
+  ReadAccountProfileRequest,
+  ReadAccountProfileResponse,
+  ReadAccountStatusRequest,
+  ReadAccountStatusResponse,
+} from "./account";
 import {
   ClearPushRegistrationRequest,
   ClearPushRegistrationResponse,
@@ -59,6 +64,8 @@ import {
   ClearMediaCacheRequest,
   ClearMediaCacheResponse,
   MediaChange,
+  ReadMediaCacheSizeRequest,
+  ReadMediaCacheSizeResponse,
   ReadMediaRequest,
   ReadMediaResponse,
 } from "./media";
@@ -80,12 +87,16 @@ import {
 } from "./pairing";
 import {
   ChatSummary,
+  CountMutedChatsRequest,
+  CountMutedChatsResponse,
   GetProfilesRequest,
   GetProfilesResponse,
   ListChatsRequest,
   ListChatsResponse,
   LocalChange,
   Profile,
+  ReadMessagesRequest,
+  ReadMessagesResponse,
   ReadTimelineRequest,
   ReadTimelineResponse,
   ReplyReference,
@@ -141,8 +152,20 @@ export const nativeBridge = {
       request: ReadTimelineRequest,
       response: ReadTimelineResponse,
     },
+    readMessages: {
+      request: ReadMessagesRequest,
+      response: ReadMessagesResponse,
+    },
+    countMutedChats: {
+      request: CountMutedChatsRequest,
+      response: CountMutedChatsResponse,
+    },
     getProfiles: { request: GetProfilesRequest, response: GetProfilesResponse },
     readMedia: { request: ReadMediaRequest, response: ReadMediaResponse },
+    readMediaCacheSize: {
+      request: ReadMediaCacheSizeRequest,
+      response: ReadMediaCacheSizeResponse,
+    },
     clearMediaCache: {
       request: ClearMediaCacheRequest,
       response: ClearMediaCacheResponse,
@@ -176,6 +199,10 @@ export const nativeBridge = {
     readAccountStatus: {
       request: ReadAccountStatusRequest,
       response: ReadAccountStatusResponse,
+    },
+    readAccountProfile: {
+      request: ReadAccountProfileRequest,
+      response: ReadAccountProfileResponse,
     },
     readImportCoverage: {
       request: ReadImportCoverageRequest,

@@ -68,6 +68,10 @@ export function chat(
     avatar: null,
     unreadCount: 0,
     lastEvent: minute === null ? null : message(minute),
+    kind: "direct",
+    lastSender: null,
+    memberCount: null,
+    muted: false,
   };
 }
 
@@ -94,6 +98,16 @@ export class FakeDevice {
   readonly timelines = new Map<string, TimelineEvent[]>();
   /** Source users the runtime knows, by user id. */
   readonly profiles = new Map<string, Profile>();
+  /** What each network's media cache holds; none is empty. */
+  readonly cacheSizes = new Map<
+    SourceNetwork,
+    { bytes: number; files: number }
+  >();
+  /** Linked accounts' own names, by `network:accountId`. */
+  readonly accountProfiles = new Map<
+    string,
+    { phone: string | null; handle: string | null; name: string | null }
+  >();
   /** Matches per search page, and index entries one search read examines. */
   searchPage = 2;
   searchScanMax = 4;
@@ -122,6 +136,31 @@ export class FakeDevice {
         return JSON.stringify(this.#getProfiles(parsed));
       if (method === "readMedia")
         return JSON.stringify(this.#readMedia(parsed));
+      if (method === "readMessages")
+        return JSON.stringify(this.#readMessages(parsed));
+      if (method === "countMutedChats")
+        return JSON.stringify({
+          muted: (this.chats.get(network as SourceNetwork) ?? []).filter(
+            (summary: r<ChatSummary>) => summary.muted,
+          ).length,
+        });
+      if (method === "readMediaCacheSize")
+        return JSON.stringify(
+          this.cacheSizes.get(network as SourceNetwork) ?? {
+            bytes: 0,
+            files: 0,
+          },
+        );
+      if (method === "readAccountProfile")
+        return JSON.stringify(
+          this.accountProfiles.get(
+            `${network}:${String(parsed.accountId)}`,
+          ) ?? {
+            phone: null,
+            handle: null,
+            name: null,
+          },
+        );
       return JSON.stringify(
         method === "listChats"
           ? this.#listChats(network as SourceNetwork, parsed)
@@ -275,6 +314,21 @@ export class FakeDevice {
         return profile === undefined ? [] : [profile];
       }),
     };
+  }
+
+  // Like the runtime's: the newest part of each named message in the chat, newest first.
+  #readMessages(request: r<Record<string, unknown>>) {
+    const wanted = new Set(request.messageIds as readonly string[]);
+    const seen = new Set<string>();
+    const events = (this.timelines.get(String(request.chatKey)) ?? []).filter(
+      (event: r<TimelineEvent>) => {
+        if (!wanted.has(event.messageId) || seen.has(event.messageId))
+          return false;
+        seen.add(event.messageId);
+        return true;
+      },
+    );
+    return { events };
   }
 
   #readTimeline(request: r<Record<string, unknown>>) {

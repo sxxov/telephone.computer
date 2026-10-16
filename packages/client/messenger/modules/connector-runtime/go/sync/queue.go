@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -37,30 +36,11 @@ var (
 	rememberLane = lane{kindRemember}
 )
 
-// rememberKeyPrefix starts the idempotency key of every remember item. The
-// kind column's CHECK (upgrade 019) lists only the first four kinds, so a
-// remember item is stored as a window row that this prefix tells apart; the
-// queue maps it back to kindRemember when it reads it, and every lane's
-// query keeps remember items and the others apart. When a later upgrade
-// adds 'remember' to the CHECK, storedKind, kindOf and laneWhere are the
-// only places that change.
+// rememberKeyPrefix starts the idempotency key of every remember item, so a
+// request has one item however often the app reads it (remember.go). Upgrade
+// 023 added 'remember' to the kind column's CHECK and moved the items that
+// P3-18 stored as window rows (this prefix told them apart) to it.
 const rememberKeyPrefix = "remember:"
-
-// storedKind is the kind column's value for an item of kind.
-func storedKind(kind itemKind) itemKind {
-	if kind == kindRemember {
-		return kindWindow
-	}
-	return kind
-}
-
-// kindOf is the kind of the item stored with this kind column value and key.
-func kindOf(stored itemKind, key string) itemKind {
-	if stored == kindWindow && strings.HasPrefix(key, rememberKeyPrefix) {
-		return kindRemember
-	}
-	return stored
-}
 
 type item struct {
 	ID       int64
@@ -134,7 +114,7 @@ func (q queue) enqueueOnce(ctx context.Context, txn *sql.Tx, kind itemKind, chat
 	}
 	result, err := txn.ExecContext(ctx, `INSERT OR IGNORE INTO sync_queue
 		(kind, chat_key, idempotency_key, state, attempts, next_attempt_at, payload)
-		VALUES (?, ?, ?, 'queued', 0, ?, ?)`, string(storedKind(kind)), chatKey, key, millis(due), string(encoded))
+		VALUES (?, ?, ?, 'queued', 0, ?, ?)`, string(kind), chatKey, key, millis(due), string(encoded))
 	if err != nil {
 		return false, fmt.Errorf("enqueue sync item: %w", err)
 	}
@@ -146,24 +126,17 @@ func (q queue) enqueueOnce(ctx context.Context, txn *sql.Tx, kind itemKind, chat
 }
 
 // laneWhere is the condition on sync_queue rows that a lane takes, and its
-// arguments: the stored kinds of the lane's kinds, and whether the key
-// marks a remember item.
+// arguments: the lane's kinds.
 func laneWhere(kinds lane) (string, []any) {
-	marks, args, remember := "", make([]any, 0, len(kinds)), false
+	marks, args := "", make([]any, 0, len(kinds))
 	for index, kind := range kinds {
 		if index > 0 {
 			marks += ","
 		}
 		marks += "?"
-		args = append(args, string(storedKind(kind)))
-		remember = remember || kind == kindRemember
+		args = append(args, string(kind))
 	}
-	marked := "0"
-	if remember {
-		marked = "1"
-	}
-	return `kind IN (` + marks + `) AND (substr(idempotency_key, 1, ` + fmt.Sprint(len(rememberKeyPrefix)) +
-		`) = '` + rememberKeyPrefix + `') = ` + marked, args
+	return `kind IN (` + marks + `)`, args
 }
 
 // next returns the lane's first due item in plan order, or nil and the time
@@ -176,7 +149,6 @@ func (q queue) next(ctx context.Context, kinds lane, now time.Time) (*item, time
 		WHERE state = 'queued' AND `+where+` AND next_attempt_at <= ? ORDER BY id LIMIT 1`,
 		append(args, millis(now))...).Scan(&found.ID, &found.Kind, &found.ChatKey, &found.Key, &found.Attempts, &payload)
 	if err == nil {
-		found.Kind = kindOf(found.Kind, found.Key)
 		found.Payload = json.RawMessage(payload)
 		return &found, time.Time{}, nil
 	}

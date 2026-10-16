@@ -48,3 +48,7 @@ const (
 	legacyServerName     = "telephone.local"
 	legacyBridgeIDPrefix = "telephone-"
 )
+
+// BotUserID is the bridge bot's local user. Every room the bridge creates has
+// it as a member, and it is not a person.
+const BotUserID = botID

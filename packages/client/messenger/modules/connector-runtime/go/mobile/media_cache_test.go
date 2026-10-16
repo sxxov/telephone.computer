@@ -36,8 +36,15 @@ func TestClearingTheCacheRemovesOnlyFinishedDownloadsAndReportsThem(t *testing.T
 		t.Fatalf("read d: %+v", response)
 	}
 	<-rig.source.started
+	// The size is what a clear would free: the finished downloads, not the one running.
+	if files, bytes := rig.reads.size(); files != 3 || bytes != 300 {
+		t.Fatalf("size before the clear = %d files, %d bytes; want 3, 300", files, bytes)
+	}
 
 	files, freed := rig.reads.clear()
+	if after, bytes := rig.reads.size(); after != 0 || bytes != 0 {
+		t.Fatalf("size after the clear = %d files, %d bytes; want 0", after, bytes)
+	}
 	if files != 3 || freed != 300 {
 		t.Fatalf("clear freed %d files, %d bytes; want 3, 300", files, freed)
 	}
@@ -141,7 +148,15 @@ func TestTheBridgeClearsTheCacheKeepsUploadObligationsAndSweepsUnusedAvatars(t *
 		t.Fatal(err)
 	}
 
+	// Settings shows the cache's size before the person clears it: the two copies, not the kept pictures.
+	size := callNative[readMediaCacheSizeResponse](t, runtime, "readMediaCacheSize", nativeRequest(t, runtime, nil))
+	if wantSize := int64(len(ghostPicture) + len(stalePicture)); size.Files != 2 || size.Bytes != wantSize {
+		t.Fatalf("cache size = %+v; want 2 files, %d bytes", size, wantSize)
+	}
 	response := callNative[clearMediaCacheResponse](t, runtime, "clearMediaCache", nativeRequest(t, runtime, nil))
+	if empty := callNative[readMediaCacheSizeResponse](t, runtime, "readMediaCacheSize", nativeRequest(t, runtime, nil)); empty.Files != 0 || empty.Bytes != 0 {
+		t.Fatalf("cache size after the clear = %+v", empty)
+	}
 	// Two cached copies and the stale picture; the used and the fresh pictures stay.
 	wantBytes := int64(len(ghostPicture) + len(stalePicture) + len(stalePicture))
 	if response.Files != 3 || response.FreedBytes != wantBytes {
@@ -181,6 +196,9 @@ func TestClearingTheCacheOfAClosedConnectionIsRefused(t *testing.T) {
 	}
 	if _, err := runtime.Call("clearMediaCache", request); err == nil {
 		t.Fatal("a closed connection cleared its cache")
+	}
+	if _, err := runtime.Call("readMediaCacheSize", request); err == nil {
+		t.Fatal("a closed connection read its cache size")
 	}
 	if _, err := runtime.Call("clearMediaCache", strings.Replace(request, runtime.generation, strings.Repeat("0", 48), 1)); err == nil {
 		t.Fatal("a stale generation cleared a cache")

@@ -1,6 +1,9 @@
 package readmodel
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Label is how the app names a person (C122). Text is the whole label; Note
 // is its secondary part, "~push name" beside a number, which the app shows
@@ -8,6 +11,15 @@ import "strings"
 type Label struct {
 	Text string
 	Note string
+}
+
+// Main is the label less its note: "+60 12-345 6789" for
+// "+60 12-345 6789 ~Wei", as the app's labelMain.
+func (label Label) Main() string {
+	if label.Note == "" {
+		return label.Text
+	}
+	return strings.TrimRightFunc(strings.TrimSuffix(label.Text, label.Note), unicode.IsSpace)
 }
 
 // PersonLabel names a person as WhatsApp does (C122): the name the user

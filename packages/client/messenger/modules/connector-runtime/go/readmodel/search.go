@@ -208,7 +208,7 @@ func (search *searcher) resolve(hit int64) (SearchMatch, bool, error) {
 		if err != nil {
 			return SearchMatch{}, false, err
 		}
-		peers, err := readPeers(search.ctx, search.txn, search.query.Network, []chatName{name})
+		peers, err := readPeers(search.ctx, search.txn, search.query.Network, []string{name.peer})
 		if err != nil {
 			return SearchMatch{}, false, err
 		}

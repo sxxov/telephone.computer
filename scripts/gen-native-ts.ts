@@ -64,66 +64,6 @@ function imports(bridge: r<TsBridge>): string[] {
     );
 }
 
-const helpers = `
-function encodeRequest(method: string, schema: Type, request: unknown): { network: string; body: string } {
-  const checked: unknown = schema(request);
-  if (checked instanceof ArkErrors)
-    throw new Error(\`Invalid native \${method} request\`, { cause: checked });
-  if (typeof checked !== "object" || checked === null || !("network" in checked) || typeof checked.network !== "string")
-    throw new Error(\`Native \${method} requests name their network\`);
-  return { network: checked.network, body: JSON.stringify(checked) };
-}
-
-function isUnsupported(value: unknown): value is { kind: "unsupported" } {
-  return typeof value === "object" && value !== null && "kind" in value && value.kind === "unsupported";
-}
-
-function parseJson(raw: unknown): unknown {
-  if (typeof raw !== "string") return undefined;
-  try {
-    return JSON.parse(raw);
-  } catch (error) {
-    if (error instanceof SyntaxError) return undefined;
-    throw error;
-  }
-}
-
-function decodeResponse<S extends Type>(method: string, schema: S, raw: string): S["infer"] {
-  const result = parseResponse(schema, parseJson(raw));
-  if (result instanceof ArkErrors || isUnsupported(result))
-    throw new Error(\`Invalid native \${method} response\`, { cause: result });
-  return result;
-}
-
-/** One typed native call: its request is checked and sent, its response parsed. */
-function nativeMethod<Q extends Type, S extends Type>(
-  native: NativeBridgeModule,
-  method: string,
-  request: Q,
-  response: S,
-): (value: r<Q["infer"]>) => Promise<S["infer"]> {
-  return async (value: r<Q["infer"]>): Promise<S["infer"]> => {
-    const encoded = encodeRequest(method, request, value);
-    return decodeResponse(method, response, await native.call(encoded.network, method, encoded.body));
-  };
-}
-
-/** One typed platform call: no connection, so its request names no network. */
-function platformMethod<Q extends Type, S extends Type>(
-  native: PlatformBridgeModule,
-  method: string,
-  request: Q,
-  response: S,
-): (value: r<Q["infer"]>) => Promise<S["infer"]> {
-  return async (value: r<Q["infer"]>): Promise<S["infer"]> => {
-    const checked: unknown = request(value);
-    if (checked instanceof ArkErrors)
-      throw new Error(\`Invalid native \${method} request\`, { cause: checked });
-    return decodeResponse(method, response, await native.callPlatform(method, JSON.stringify(checked)));
-  };
-}
-`;
-
 /**
  * A factory returns at most this many methods: an entry whose names are long
  * wraps to six lines, so ten keep every generated function under the lint
@@ -193,6 +133,7 @@ export function ${eventSubscriber(event.name)}(
 import { ArkErrors, type Type } from "arktype";
 ${imports(bridge).join("\n")}
 import { parseResponse } from "@common/contracts/parse-response";
+import { isUnsupported, nativeMethod, parseJson, platformMethod } from "./call";
 
 /** The Expo module surface the generated bridge needs. */
 export interface NativeBridgeModule {
@@ -203,7 +144,7 @@ export interface NativeBridgeModule {
 export interface PlatformBridgeModule {
   callPlatform(method: string, request: string): Promise<string>;
 }
-${helpers}${factories(bridge.methods, "nativeCalls", "NativeBridgeModule", "nativeMethod", "createNativeBridge", "Typed native calls;")}
+${factories(bridge.methods, "nativeCalls", "NativeBridgeModule", "nativeMethod", "createNativeBridge", "Typed native calls;")}
 ${factories(bridge.platform, "platformCalls", "PlatformBridgeModule", "platformMethod", "createPlatformBridge", "Typed platform calls;")}
 ${events.join("\n")}
 `;

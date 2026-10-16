@@ -360,6 +360,10 @@ func TestARememberItemHasItsOwnLane(t *testing.T) {
 	if err != nil || live == nil || live.Kind != kindWindow || live.Key != "window:a" {
 		t.Fatalf("live lane took %+v, %v", live, err)
 	}
+	var stored string
+	if err := db.QueryRowContext(ctx, `SELECT kind FROM sync_queue WHERE idempotency_key = ?`, rememberKey("r1")).Scan(&stored); err != nil || stored != "remember" {
+		t.Fatalf("the remember item is stored as kind %q, %v; want its own", stored, err)
+	}
 	remember, _, err := q.next(ctx, rememberLane, now)
 	if err != nil || remember == nil || remember.Kind != kindRemember || remember.Key != "remember:r1" {
 		t.Fatalf("remember lane took %+v, %v", remember, err)

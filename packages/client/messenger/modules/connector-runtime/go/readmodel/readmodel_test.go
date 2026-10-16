@@ -30,7 +30,9 @@ const bridgeTablesForTest = `
 		PRIMARY KEY (bridge_id, id, receiver));
 	CREATE TABLE ghost (bridge_id TEXT NOT NULL, id TEXT NOT NULL,
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',
-		PRIMARY KEY (bridge_id, id));`
+		PRIMARY KEY (bridge_id, id));
+	CREATE TABLE user_login (bridge_id TEXT NOT NULL, user_mxid TEXT NOT NULL, id TEXT NOT NULL,
+		remote_name TEXT NOT NULL, remote_profile jsonb, PRIMARY KEY (bridge_id, id));`
 
 // whatsmeowTablesForTest are the columns of whatsmeow's store (pinned
 // v0.0.0-20260916100317) that the read model reads.
@@ -70,6 +72,9 @@ func openReadModelFixture(t testing.TB) readModelFixture {
 }
 
 var baseTime = time.Date(2026, 10, 1, 8, 0, 0, 0, time.UTC)
+
+// readNow is when the tests' reads happen: after every message they save.
+var readNow = baseTime.Add(24 * time.Hour)
 
 func (fixture readModelFixture) save(t testing.TB, message localmatrix.InboundMessage) int64 {
 	t.Helper()

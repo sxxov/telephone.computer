@@ -54,3 +54,13 @@ func (runtime *Runtime) nativeClearMediaCache(request clearMediaCacheRequest) (c
 	mediaLog(runtime.network)("media.cache_cleared", devicesync.Fields{"count": files + sweep.Files})
 	return clearMediaCacheResponse{FreedBytes: freed + sweep.Bytes, Files: int64(files + sweep.Files)}, nil
 }
+
+// nativeReadMediaCacheSize answers what a clear would free from the read
+// cache now (M13), so Settings can show the size before the person clears it.
+func (runtime *Runtime) nativeReadMediaCacheSize(request readMediaCacheSizeRequest) (readMediaCacheSizeResponse, error) {
+	if _, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation); err != nil {
+		return readMediaCacheSizeResponse{}, err
+	}
+	files, bytes := runtime.media.size()
+	return readMediaCacheSizeResponse{Bytes: bytes, Files: int64(files)}, nil
+}

@@ -80,6 +80,10 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
           avatar: null,
           unreadCount: 3,
           lastEvent: event,
+          kind: "group",
+          lastSender: "Wei Jie",
+          memberCount: 12,
+          muted: true,
         },
       ],
       nextCursor: "next",
@@ -92,6 +96,22 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       events: [voiceNote, photo, event],
       nextBeforeSeq: null,
     },
+  },
+  readMessages: {
+    request: { ...connection, chatKey, messageIds: ["message-1", "message-2"] },
+    response: { events: [event] },
+  },
+  countMutedChats: {
+    request: { ...connection },
+    response: { muted: 2 },
+  },
+  readMediaCacheSize: {
+    request: { ...connection },
+    response: { bytes: 88_080_384, files: 41 },
+  },
+  readAccountProfile: {
+    request: { ...connection, accountId: "15550100001" },
+    response: { phone: "+1 555-010-0001", handle: null, name: "Lychee" },
   },
   readMedia: {
     request: { ...connection, handle },
@@ -429,6 +449,15 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, refs: [] },
       { ...connection, refs: ["x".repeat(257)] },
     ],
+    readMessages: [
+      { ...connection, chatKey, messageIds: [] },
+      { ...connection, chatKey, messageIds: Array(101).fill("m") as string[] },
+      { ...connection, chatKey, messageIds: [""] },
+      { ...connection, messageIds: ["message-1"] },
+    ],
+    countMutedChats: [{ ...connection, chatKey }, { network: "whatsapp" }],
+    readMediaCacheSize: [{ ...connection, handle }, { network: "whatsapp" }],
+    readAccountProfile: [{ ...connection }, { ...connection, accountId: "" }],
     readMedia: [
       { ...connection },
       { ...connection, handle: handle.toUpperCase() },

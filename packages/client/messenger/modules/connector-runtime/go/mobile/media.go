@@ -235,6 +235,19 @@ func (reads *mediaReads) clear() (files int, freed int64) {
 	return files, freed
 }
 
+// size is what clear would remove: the ready files and their bytes.
+func (reads *mediaReads) size() (files int, bytes int64) {
+	reads.mu.Lock()
+	defer reads.mu.Unlock()
+	for _, entry := range reads.entries {
+		if entry.state == mediaReady {
+			files++
+			bytes += entry.file.size
+		}
+	}
+	return files, bytes
+}
+
 // close stops the downloads and waits for them; their files stay in the
 // cache until the connector next opens.
 func (reads *mediaReads) close() {

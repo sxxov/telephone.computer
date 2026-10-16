@@ -46,3 +46,18 @@ func TestPrimaryNameIsSavedThenBusinessThenPushThenPhone(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelMainDropsTheLighterNote(t *testing.T) {
+	for _, test := range []struct {
+		label Label
+		want  string
+	}{
+		{Label{Text: "+1 555-010-0006 ~Ben", Note: "~Ben"}, "+1 555-010-0006"},
+		{Label{Text: "Aisha Rahman"}, "Aisha Rahman"},
+		{Label{Text: "~Mei"}, "~Mei"},
+	} {
+		if got := test.label.Main(); got != test.want {
+			t.Errorf("Main of %+v = %q, want %q", test.label, got, test.want)
+		}
+	}
+}

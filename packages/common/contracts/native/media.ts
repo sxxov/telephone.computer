@@ -67,3 +67,22 @@ export const ClearMediaCacheResponse = type({
   files: Count,
 });
 export type ClearMediaCacheResponse = typeof ClearMediaCacheResponse.infer;
+
+/**
+ * How much the media read cache holds now (M13): the downloaded avatar and
+ * attachment files that Clear removes, so Settings can show the size before
+ * the person clears it. Unused kept avatar pictures, which Clear also sweeps
+ * once they are older than their grace, are small and not counted.
+ */
+export const ReadMediaCacheSizeRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+});
+export type ReadMediaCacheSizeRequest = typeof ReadMediaCacheSizeRequest.infer;
+
+export const ReadMediaCacheSizeResponse = type({
+  bytes: Count,
+  files: Count,
+});
+export type ReadMediaCacheSizeResponse =
+  typeof ReadMediaCacheSizeResponse.infer;

@@ -52,3 +52,26 @@ export const ReadAccountStatusResponse = type({
   retryAt: type("string > 0").atMostLength(64).or("null"),
 });
 export type ReadAccountStatusResponse = typeof ReadAccountStatusResponse.infer;
+
+/**
+ * Who a linked account is, as Settings names it (M13): WhatsApp by its phone
+ * number, Instagram by its handle (without the "@"), Messenger by its name.
+ * Each field is null when the source has not told the device; `phone` is set
+ * for WhatsApp only and `handle` for Instagram only.
+ */
+export const ReadAccountProfileRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+  accountId: OpaqueId,
+});
+export type ReadAccountProfileRequest = typeof ReadAccountProfileRequest.infer;
+
+const ProfileText = type("string > 0").atMostLength(256);
+
+export const ReadAccountProfileResponse = type({
+  phone: ProfileText.or("null"),
+  handle: ProfileText.or("null"),
+  name: ProfileText.or("null"),
+});
+export type ReadAccountProfileResponse =
+  typeof ReadAccountProfileResponse.infer;

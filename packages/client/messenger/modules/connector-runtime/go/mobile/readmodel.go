@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"telephone.computer/connector-runtime/readmodel"
 )
@@ -61,6 +62,13 @@ func readFailure(err error) error {
 	return err
 }
 
+func chatKind(group bool) string {
+	if group {
+		return "group"
+	}
+	return "direct"
+}
+
 func (runtime *Runtime) nativeListChats(request listChatsRequest) (listChatsResponse, error) {
 	readers, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation)
 	if err != nil {
@@ -68,7 +76,7 @@ func (runtime *Runtime) nativeListChats(request listChatsRequest) (listChatsResp
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
 	defer cancel()
-	query := readmodel.ChatQuery{Network: runtime.network, Limit: int(request.Limit), UnreadMax: nativeUnreadCountMax}
+	query := readmodel.ChatQuery{Network: runtime.network, Limit: int(request.Limit), UnreadMax: nativeUnreadCountMax, Now: time.Now()}
 	if request.Cursor != nil {
 		query.After = *request.Cursor
 	}
@@ -82,7 +90,8 @@ func (runtime *Runtime) nativeListChats(request listChatsRequest) (listChatsResp
 		summary := chatSummary{
 			ChatKey: chat.ChatKey, Network: runtime.network, AccountID: chat.AccountID,
 			ConversationID: chat.ConversationID, Title: chat.Title, TitleNote: chat.TitleNote, Avatar: chat.Avatar,
-			UnreadCount: chat.UnreadCount,
+			UnreadCount: chat.UnreadCount, Kind: chatKind(chat.Group), LastSender: chat.LastSender,
+			MemberCount: chat.Members, Muted: chat.Muted,
 		}
 		if chat.LastEvent != nil {
 			last := nativeEvent(*chat.LastEvent)

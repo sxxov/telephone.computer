@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ChatQuery reads one page of chats, newest activity first.
@@ -17,6 +18,8 @@ type ChatQuery struct {
 	After     string
 	Limit     int
 	UnreadMax int
+	// Now is when the page reads: a chat whose mute ends after it is muted.
+	Now time.Time
 }
 
 // Chat is one chat summary.
@@ -30,6 +33,19 @@ type Chat struct {
 	Avatar      *string
 	UnreadCount int64
 	LastEvent   *Event
+	// Group is false for a direct chat, which the bridge types "dm", and for
+	// a chat whose portal the bridge has not saved. Every other portal is a
+	// group: bridgev2 leaves a group's room type empty (or "space").
+	Group bool
+	// LastSender labels who sent a group's newest message, as the app names
+	// people less the lighter note (Label.Main); nil for a direct chat, for
+	// the user's own message and for a chat without messages.
+	LastSender *string
+	// Members counts a group's joined people, the user included and the
+	// bridge's bot not; nil for a direct chat and until the bridge listed any.
+	Members *int64
+	// Muted is true while the source's mute of the chat has not ended.
+	Muted bool
 	// Cursor continues the list after this chat.
 	Cursor string
 }
@@ -83,6 +99,8 @@ type chatRow struct {
 	identity chatIdentity
 	activity string
 	name     chatName
+	// sender is the source id of a group's newest incoming message's sender.
+	sender string
 }
 
 // ListChats pages every chat with a local event, ordered by the source time of
@@ -92,7 +110,7 @@ func ListChats(ctx context.Context, db *sql.DB, query ChatQuery) (Chats, error) 
 	if !ok {
 		activity, afterKey, ok = parseChatCursor(query.After)
 	}
-	if !ok || query.Limit < 1 || query.UnreadMax < 1 {
+	if !ok || query.Limit < 1 || query.UnreadMax < 1 || query.Now.IsZero() {
 		return Chats{}, ErrInvalidQuery
 	}
 	var page Chats
@@ -104,20 +122,23 @@ func ListChats(ctx context.Context, db *sql.DB, query ChatQuery) (Chats, error) 
 		if len(rows) > query.Limit {
 			rows, page.More = rows[:query.Limit], true
 		}
-		names := make([]chatName, 0, len(rows))
+		people := make([]string, 0, 2*len(rows))
 		for index := range rows {
 			if err := describeChat(ctx, txn, query, &rows[index]); err != nil {
 				return err
 			}
-			names = append(names, rows[index].name)
+			people = append(people, rows[index].name.peer, rows[index].sender)
 		}
-		peers, err := readPeers(ctx, txn, query.Network, names)
+		peers, err := readPeers(ctx, txn, query.Network, people)
 		if err != nil {
 			return err
 		}
 		page.Chats = make([]Chat, 0, len(rows))
 		for _, row := range rows {
 			row.chat.Title, row.chat.TitleNote, row.chat.Avatar = row.name.shown(peers)
+			if row.sender != "" {
+				row.chat.LastSender = nullable(peers[row.sender].label.Main())
+			}
 			page.Chats = append(page.Chats, row.chat)
 		}
 		return nil
@@ -151,8 +172,9 @@ func orderChats(ctx context.Context, txn *sql.Tx, query ChatQuery, activity, aft
 	return chats, nil
 }
 
-// describeChat fills one page row: its name, its newest message and its
-// bounded unread count. ListChats titles chats and gives them avatars after.
+// describeChat fills one page row: its name, its newest message, its room
+// state and its bounded unread count. ListChats titles chats, gives them
+// avatars and labels their newest senders after.
 func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRow) error {
 	var err error
 	row.name, err = readChatName(ctx, txn, query.Network, row.identity.portalID, row.identity.receiverID)
@@ -171,6 +193,13 @@ func describeChat(ctx context.Context, txn *sql.Tx, query ChatQuery, row *chatRo
 		if len(events) == 1 {
 			row.chat.LastEvent = &events[0]
 		}
+	}
+	row.chat.Group = row.name.group
+	if last := row.chat.LastEvent; row.chat.Group && last != nil && last.SenderID != row.identity.accountID {
+		row.sender = last.SenderID
+	}
+	if err := describeRoom(ctx, txn, query.Now, row); err != nil {
+		return err
 	}
 	err = txn.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM local_event AS e
 		WHERE e.network = ? AND e.account_id = ? AND e.portal_id = ? AND e.receiver_id = ?

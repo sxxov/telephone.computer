@@ -35,8 +35,8 @@ func TestContextTimeIndexMigrationPreservesHistoryAndSupportsReopen(t *testing.T
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("migrate populated schema 12 to 18: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
 	if after := readLegacyRows(t, ctx, db); after != before {
 		t.Fatalf("schema 12 owner-local content changed during migration\nbefore: %+v\nafter:  %+v", before, after)
 	}
@@ -55,8 +55,8 @@ func TestContextTimeIndexMigrationPreservesHistoryAndSupportsReopen(t *testing.T
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("reopen schema 18: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
 	if after := readLegacyRows(t, ctx, db); after != before {
 		t.Fatalf("schema 18 reopen changed owner-local content\nbefore: %+v\nafter:  %+v", before, after)
 	}
@@ -77,8 +77,8 @@ func TestFreshContextTimeIndexSchemaAndCompatibility(t *testing.T) {
 		db.Close()
 		t.Fatalf("create fresh schema 18: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
 	assertContextChatIndexes(t, ctx, db)
 	assertContextTimeIndexSchema(t, ctx, db, 0)
 	message := contextInbound("owner", "compat-chat", "compat-source", "", "0")
@@ -96,37 +96,37 @@ func TestFreshContextTimeIndexSchemaAndCompatibility(t *testing.T) {
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("reopen fresh schema 18: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
 	oldBinary, err := dbutil.NewWithDB(db, "sqlite3")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := oldBinary.Child("local_schema_version", localUpgrades[:21], nil).Upgrade(ctx); err == nil {
-		t.Fatal("schema 21 binary accepted schema 22/compat22")
+	if err := oldBinary.Child("local_schema_version", localUpgrades[:22], nil).Upgrade(ctx); err == nil {
+		t.Fatal("schema 22 binary accepted schema 23/compat23")
 	}
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
-	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=23,compat=22`); err != nil {
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
+	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET version=24,compat=23`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewStore(ctx, db); err != nil {
-		t.Fatalf("forward-compatible local schema v23/compat22 was denied: %v", err)
+		t.Fatalf("forward-compatible local schema v24/compat23 was denied: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaVersion(t, ctx, db, 24)
 	var compatibility int
-	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 22 {
-		t.Fatalf("forward-compatible schema compatibility=%d, %v; want 22", compatibility, err)
+	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 23 {
+		t.Fatalf("forward-compatible schema compatibility=%d, %v; want 23", compatibility, err)
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET compat=23`); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE local_schema_version SET compat=24`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewStore(ctx, db); err == nil {
-		t.Fatal("unsupported future local schema v23/compat23 was accepted")
+		t.Fatal("unsupported future local schema v24/compat24 was accepted")
 	}
-	assertLocalSchemaVersion(t, ctx, db, 23)
-	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 23 {
-		t.Fatalf("unsupported schema compatibility=%d, %v; want 23", compatibility, err)
+	assertLocalSchemaVersion(t, ctx, db, 24)
+	if err := db.QueryRowContext(ctx, `SELECT compat FROM local_schema_version`).Scan(&compatibility); err != nil || compatibility != 24 {
+		t.Fatalf("unsupported schema compatibility=%d, %v; want 24", compatibility, err)
 	}
 	var preservedEvent string
 	if err := db.QueryRowContext(ctx, `SELECT event_id FROM local_event WHERE message_id='compat-source'`).Scan(&preservedEvent); err != nil || preservedEvent != eventID {
@@ -137,8 +137,8 @@ func TestFreshContextTimeIndexSchemaAndCompatibility(t *testing.T) {
 
 func dropSendStatusForLegacyFixture(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	assertLocalSchemaVersion(t, ctx, db, 22)
-	assertLocalSchemaCompatibility(t, ctx, db, 22)
+	assertLocalSchemaVersion(t, ctx, db, 23)
+	assertLocalSchemaCompatibility(t, ctx, db, 23)
 	if _, err := db.ExecContext(ctx, `ALTER TABLE local_event DROP COLUMN media_name;
 		ALTER TABLE local_event DROP COLUMN media_size;
 		ALTER TABLE local_event DROP COLUMN media_duration_ms`); err != nil {
