@@ -6,6 +6,7 @@ import {
   type AppleLibrary,
   type GoogleClientIds,
   type GoogleLibrary,
+  type NativeSignIn,
 } from "./providers";
 
 // The one place that wires the real native sign-in libraries (C126). They need
@@ -20,9 +21,13 @@ const googleClientIds: GoogleClientIds | null =
     ? { webClientId, iosClientId }
     : null;
 
+// An end-to-end build (UI-10) signs in through the local stack instead of a native prompt. Every read of
+// EXPO_PUBLIC_E2E_SIGN_IN stays a literal comparison, so Metro folds it away in any other build and the
+// e2e-sign-in module is not bundled.
 /** Sign in with Apple is an iOS feature (C126). */
 export const appleSignInAvailable = Platform.OS === "ios";
-export const googleSignInAvailable = googleClientIds !== null;
+export const googleSignInAvailable =
+  googleClientIds !== null || process.env.EXPO_PUBLIC_E2E_SIGN_IN === "1";
 
 const apple: AppleLibrary = {
   // The identity token carries the user's email only when the email scope is
@@ -51,9 +56,19 @@ const google: GoogleLibrary = {
 };
 
 /** The app's native sign-in for either provider. */
-export const nativeSignIn = createNativeSignIn({
-  randomBytes: Crypto.getRandomBytes,
-  apple,
-  google,
-  googleClientIds,
-});
+export const nativeSignIn: NativeSignIn =
+  process.env.EXPO_PUBLIC_E2E_SIGN_IN === "1"
+    ? async (provider) => {
+        const { createE2eSignIn, parseE2eOrigin } =
+          await import("./e2e-sign-in");
+        return createE2eSignIn(
+          parseE2eOrigin(process.env.EXPO_PUBLIC_E2E_SIGN_IN_URL),
+          (url: string) => fetch(url),
+        )(provider);
+      }
+    : createNativeSignIn({
+        randomBytes: Crypto.getRandomBytes,
+        apple,
+        google,
+        googleClientIds,
+      });

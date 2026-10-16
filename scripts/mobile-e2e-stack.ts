@@ -1,4 +1,5 @@
 import { APP_VERSION_HEADER } from "@common/contracts/http/app-version";
+import type { AuthProvider } from "@common/contracts/http/auth";
 import type { ExtractWindowInput } from "@server/common/memory/extract";
 import { Database } from "bun:sqlite";
 import {
@@ -12,8 +13,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { readLines } from "../tests/support/api-process";
+import { AUTH_TEST_ENV } from "../tests/support/auth-harness-env";
 import {
   serveFakeJwks,
+  serveFakeSignIn,
   signInBody,
   type FakeUser,
 } from "../tests/support/fake-provider";
@@ -29,12 +32,16 @@ import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 // The local backend the app's end-to-end flows run against (M5, packages/client/messenger/.maestro):
 //   bun --no-env-file scripts/mobile-e2e-stack.ts [--port 8787] [--root <dir>] [--keep]
 // It runs the real API (main.ts) with local worker machines running the real ingest worker, a fake model on
-// loopback for the workers and for the API (tests/support/openai-redirect.ts), and one user, signed in through a
-// fake Apple (tests/support/fake-provider.ts: the stack serves its public key set on loopback as APPLE_JWKS_URL),
-// holding two pilot grants, so the app can create paid groups. The app's native sign-in prompts cannot be driven,
-// so a flow that needs a signed-in app starts from a session the stack hands out (C126). Build the app with
-// EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> (on an Android emulator, `adb reverse tcp:<port> tcp:<port>`) and
-// EXPO_PUBLIC_PILOT_GRANTS=1, which creates Spaces with those pilot grants; without it the app buys through the store (P3-19).
+// loopback for the workers and for the API (tests/support/openai-redirect.ts), and one user for each provider,
+// signed in through a fake Apple and a fake Google (tests/support/fake-provider.ts: the stack serves their public
+// key set on loopback as APPLE_JWKS_URL and GOOGLE_JWKS_URL), each holding two pilot grants, so the app can create
+// paid Spaces. The app's native sign-in prompts cannot be driven (C126), so an end-to-end build (UI-10) takes its
+// identity token from the stack, on <port>+2, and signs in with it through the real endpoint. Build the app with
+//   EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> EXPO_PUBLIC_E2E_SIGN_IN=1
+//   EXPO_PUBLIC_E2E_SIGN_IN_URL=http://127.0.0.1:<port>+2
+//   EXPO_PUBLIC_PILOT_GRANTS=1
+// (on an Android emulator, `adb reverse tcp:<port> tcp:<port>` and the same for <port>+2). EXPO_PUBLIC_PILOT_GRANTS=1
+// creates Spaces with those pilot grants; without it the app buys through the store (P3-19).
 // Nothing calls a paid service. The databases and the API log live under --root (TEST_TMP) and are deleted
 // when it stops (Ctrl-C or SIGTERM) unless --keep.
 // --relay also runs the notification relay on <port>+3 and the fake source's push server (tests/support/mobile-e2e-push.ts,
@@ -42,10 +49,17 @@ import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 // --relay-origin names the relay's public HTTPS origin (a Cloudflare quick tunnel to <port>+3); the default
 // is an unreachable placeholder, which local source pushes never use.
 
-const USER: FakeUser = {
-  provider: "apple",
-  subject: "e2e-apple-subject",
-  email: "e2e@telephone.test",
+const USERS: Record<AuthProvider, FakeUser> = {
+  apple: {
+    provider: "apple",
+    subject: "e2e-apple-subject",
+    email: "e2e-apple@telephone.test",
+  },
+  google: {
+    provider: "google",
+    subject: "e2e-google-subject",
+    email: "e2e-google@telephone.test",
+  },
 };
 const PILOT_GRANTS = 2;
 // The app's version (app.config.ts); older builds are told to update.
@@ -77,16 +91,21 @@ function options() {
   };
 }
 
-/** One memory per window, citing its first message, so the memory browser has rows. */
+/**
+ * One memory per window, citing its first message, so the memory browser has rows; for a remember request
+ * (P3-18), a memory citing the message the person asked to remember.
+ */
 const firstMessageMemory: ExtractAnswer = (input: r<ExtractWindowInput>) => {
-  const first = input.messages[0]!;
-  const speaker = input.participants.find((item) => item.id === first.sender);
+  const cited =
+    input.messages.find((message) => message.id === input.remember) ??
+    input.messages[0]!;
+  const speaker = input.participants.find((item) => item.id === cited.sender);
   return {
     memories: [
       {
-        content: `${speaker?.name || "Someone"} said: ${first.text}`,
-        sourceRefIds: [first.id],
-        speakerRef: first.sender,
+        content: `${speaker?.name || "Someone"} said: ${cited.text}`,
+        sourceRefIds: [cited.id],
+        speakerRef: cited.sender,
         subjectRef: null,
         supersedesIds: [],
         calendar: [],
@@ -121,9 +140,12 @@ function apiEnv(root: string, port: number, llmUrl: string, jwksUrl: string) {
     // The app sends its own origin (expo-origin), so the auth origin is only a well-formed HTTPS origin.
     AUTH_BASE_URL: `https://127.0.0.1:${port}`,
     AUTH_SECRET: "mobile-e2e-auth-secret-for-local-runs-only",
-    // The fake Apple: tokens issued to the app's bundle id, signed by the key the stack serves.
-    APPLE_CLIENT_IDS: "computer.telephone.messenger",
+    // The fake providers: tokens issued to the ids the stack names (the app's bundle id for Apple), signed by the
+    // key the stack serves.
+    APPLE_CLIENT_IDS: AUTH_TEST_ENV.APPLE_CLIENT_IDS,
     APPLE_JWKS_URL: jwksUrl,
+    GOOGLE_CLIENT_IDS: AUTH_TEST_ENV.GOOGLE_CLIENT_IDS,
+    GOOGLE_JWKS_URL: jwksUrl,
     OPENAI_API_KEY: "e2e-openai-key",
     OPENAI_REDIRECT_URL: llmUrl,
     WORKER_MACHINES: "local",
@@ -185,15 +207,15 @@ async function startApi(env: r<Record<string, string>>, root: string) {
   return child;
 }
 
-/** Signs the e2e user in through the fake Apple, which creates it, and grants two paid groups. */
-async function seedUser(origin: string, controlDb: string) {
+/** Signs the e2e user of a provider in through its fake, which creates it, and grants two paid groups. */
+async function seedUser(origin: string, controlDb: string, user: r<FakeUser>) {
   const response = await fetch(`${origin}/api/auth/sign-in/social`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       [APP_VERSION_HEADER]: MIN_APP_VERSION,
     },
-    body: JSON.stringify(await signInBody(USER)),
+    body: JSON.stringify(await signInBody(user)),
   });
   const body = (await response.json()) as { user?: { id?: string } };
   const userId = body.user?.id;
@@ -205,7 +227,7 @@ async function seedUser(origin: string, controlDb: string) {
     for (let grant = 1; grant <= PILOT_GRANTS; grant++)
       db.run(
         "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
-        [`e2e-grant-${grant}`, userId, Date.now()],
+        [`e2e-grant-${user.provider}-${grant}`, userId, Date.now()],
       );
   } finally {
     db.close();
@@ -264,7 +286,10 @@ const env = {
 await migrate(env);
 const api = await startApi(env, root);
 const origin = `http://127.0.0.1:${settings.port}`;
-await seedUser(origin, join(root, "control.db"));
+for (const user of Object.values(USERS))
+  await seedUser(origin, join(root, "control.db"), user);
+// The end-to-end build takes its identity token here (port + 2: the API's are + 0 and + 1, the relay's + 3).
+const signIn = serveFakeSignIn(USERS, settings.port + 2);
 const relay = settings.relay
   ? await startRelay({
       root,
@@ -285,6 +310,7 @@ console.log(
   JSON.stringify({
     event: "mobile_e2e.ready",
     controlUrl: origin,
+    signInUrl: `http://127.0.0.1:${settings.port + 2}`,
     ...(settings.relay ? { relayUrl: `http://127.0.0.1:${relayPort}` } : {}),
     root,
   }),
@@ -303,6 +329,7 @@ const apiStopped = await Promise.race([
 if (!apiStopped) api.kill("SIGKILL");
 killWorkers(join(root, "machines"));
 await llm.stop();
+await signIn.stop();
 await jwks.stop();
 const calls: Record<string, number> = {};
 for (const call of llm.calls) calls[call.task] = (calls[call.task] ?? 0) + 1;

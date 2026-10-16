@@ -189,6 +189,33 @@ export function serveFakeJwks() {
   };
 }
 
+/**
+ * What an end-to-end app build signs in with (UI-10): `GET /sign-in-token?provider=apple|google` answers a fresh
+ * token of that provider's user and the nonce inside it, as the provider's native prompt would hand them to the app.
+ * Bound to 127.0.0.1 only. The API trusts these tokens just as far as it trusts the key set (`serveFakeJwks`).
+ */
+export function serveFakeSignIn(
+  users: r<Record<AuthProvider, FakeUser>>,
+  port: number,
+) {
+  const server = Bun.serve({
+    port,
+    hostname: "127.0.0.1",
+    fetch: async (request) => {
+      const url = new URL(request.url);
+      const provider = url.searchParams.get("provider");
+      if (
+        request.method !== "GET" ||
+        url.pathname !== "/sign-in-token" ||
+        (provider !== "apple" && provider !== "google")
+      )
+        return new Response("not found", { status: 404 });
+      return Response.json(await mintIdToken(users[provider]));
+    },
+  });
+  return { port: server.port, stop: () => server.stop(true) };
+}
+
 /** Better Auth on the control DB with the fake providers' keys and the API's own nonce record, as a test builds one replica's auth. */
 export function createFakeProviderAuth(
   control: ControlDb,
