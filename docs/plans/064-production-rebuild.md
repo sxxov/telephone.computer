@@ -126,7 +126,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
-| M12 | Platform policy safeguards (C130) | M10 | orch | todo | |
+| M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20 | orch, user | todo | |
@@ -2357,7 +2357,8 @@ Steps:
 2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
 3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
 4. **From UI-05:** a native message lookup by id (Sources pages the timeline today) and a local recent-searches table (session-only today).
-5. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
+5. **From M12:** show `useAccountStatuses`/`accountNotice` (waiting, restricted, needs primary phone) on the Settings linked-app rows and the Chats notices.
+6. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
 
 Acceptance: Go, db and TS tests for each field; the step 7 gate.
 

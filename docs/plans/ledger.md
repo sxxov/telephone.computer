@@ -1,5 +1,15 @@
 # Planning ledger
 
+## M12 done — 2026-10-17
+
+- **Change:** `20cfe791`:
+  - Bridge settings pinned by tests: WhatsApp presence-on-typing, full sync, backwards-on-demand and auto media off; Instagram typing off; Meta backfill 0 (ceiling 5) with a 3600 s minimum reconnect. An AST scan and a wire test show no presence or chatstate is sent. The phone pairing device name stays upstream's "Chrome (Linux)" (C130).
+  - `send_gate.go`: one send at a time, 5 s between sends to different chats, 30 s queue wait, and the draft is kept.
+  - Account policy: rate limits give `waiting` (60 s doubling to 15 min, jittered); `TemporaryBan` or a Meta checkpoint gives `restricted`, disconnects and never re-pairs; 12 quiet days gives `needs_primary_phone`.
+  - New native call `readAccountStatus`, and a `useAccountStatuses` hook. The rows show them in M13.
+- **Evidence:** Go `mobile` and `localmatrix` 304 pass (21 new) and the fakeconnector tests pass; `-race` is clean. On the tree rebased over UI-08 and UI-05: 106 TS files one by one (701 pass), static checks pass, and the generated bridge has no drift.
+- **Open:** a 429 at the message ack still records `outcome_unknown`; the restricted state is in memory (the source re-raises it); tune the 12-day rule in the real-WhatsApp run.
+
 ## UI-05 done — 2026-10-17
 
 - **Change:** `5f811e88`:
