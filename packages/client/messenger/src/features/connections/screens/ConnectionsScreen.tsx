@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { Action, FormScreen, Status } from "../../account/components/Form";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
 import { useLinkedAccounts } from "../api";
+import { UnlinkAccounts } from "../components/UnlinkAccounts";
 import { WhatsAppLink } from "../components/WhatsAppLink";
 import { useMetaLogin } from "../meta";
 import { settled } from "../meta-login";
@@ -49,6 +50,7 @@ export function ConnectionsScreen() {
         text={`${String(linked.accounts.length)} linked accounts observed; open them from Chats`}
       />
       <SyncStatusLines accounts={linked.accounts} />
+      <UnlinkAccounts accounts={linked.accounts} />
       {linked.more.map((more: r<(typeof linked.more)[number]>) => (
         <Action
           key={more.network}

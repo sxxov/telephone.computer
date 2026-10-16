@@ -27,6 +27,7 @@ type StoredRegistration = typeof StoredRegistration.infer;
 export interface RegistrationStore {
   read(network: string): Promise<StoredRegistration | null>;
   write(network: string, registration: r<StoredRegistration>): Promise<void>;
+  remove(network: string): Promise<void>;
 }
 
 /** Each network's registration in the keychain, with the session's protection class (C102). */
@@ -49,6 +50,7 @@ export function registrationStore(store: r<SecretStore>): RegistrationStore {
     },
     write: (network: string, registration: r<StoredRegistration>) =>
       store.setItemAsync(key(network), JSON.stringify(registration)),
+    remove: (network: string) => store.deleteItemAsync(key(network)),
   };
 }
 
@@ -207,4 +209,25 @@ export function perNetwork() {
     );
     return next;
   };
+}
+
+/**
+ * Removes a network's relay registration (M10): the relay revokes it and the
+ * phone forgets it, so an account unlinked from the network no longer wakes
+ * this phone. Whatever the relay answers, it holds no live registration for
+ * this one afterwards. A relay that cannot be reached rejects and leaves the
+ * stored record, which the next link to the network reuses; the API's revoke
+ * of this device ends it too. A registration made on another relay is only
+ * forgotten: that relay is not this build's to reach.
+ */
+export async function removePushRegistration(
+  deps: r<Pick<PushDeps, "relay" | "store">>,
+  network: string,
+): Promise<"removed" | "none"> {
+  const stored = await deps.store.read(network);
+  if (stored === null) return "none";
+  if (stored.relayOrigin === deps.relay.origin)
+    await deps.relay.revoke(stored.registrationId, stored.manageToken);
+  await deps.store.remove(network);
+  return "removed";
 }

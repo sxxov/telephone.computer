@@ -210,6 +210,31 @@ func (reads *mediaReads) remove(path string) {
 	}
 }
 
+// clear removes every finished download from the cache and says how many
+// files and bytes that freed (M10). A download in progress is not a cached
+// file yet: it ends as usual. Files that are not entries (a send's, an
+// upload's) are never touched, because the cache removes only what it holds.
+func (reads *mediaReads) clear() (files int, freed int64) {
+	reads.mu.Lock()
+	defer reads.mu.Unlock()
+	for handle, entry := range reads.entries {
+		if entry.state != mediaReady {
+			continue
+		}
+		reads.recent.Remove(entry.recent)
+		delete(reads.entries, handle)
+		reads.bytes -= entry.file.size
+		switch err := os.Remove(entry.file.path); {
+		case err == nil:
+			files++
+			freed += entry.file.size
+		case !errors.Is(err, os.ErrNotExist):
+			reads.log("media.remove_failed", devicesync.Fields{"code": "remove_failed"})
+		}
+	}
+	return files, freed
+}
+
 // close stops the downloads and waits for them; their files stay in the
 // cache until the connector next opens.
 func (reads *mediaReads) close() {

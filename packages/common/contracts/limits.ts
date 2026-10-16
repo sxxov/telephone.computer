@@ -59,6 +59,16 @@ export const NATIVE_MEDIA_CACHE_MAX_BYTES = 128 * 1024 * 1024;
 // One source download gives up after a minute: a 16 MiB photo fits on a slow mobile link; a stalled one reads
 // as unavailable and is read again the next time it is on screen.
 export const NATIVE_MEDIA_READ_TIMEOUT_MS = 60_000;
+// A kept Messenger or Instagram avatar picture younger than this is never swept (M10): bridgev2 saves the picture's
+// handle in the ghost or portal row right after the adapter keeps it, so a sweep between the two could remove a
+// picture about to be used. Five minutes is far longer than that step, and a picture no row uses after it is garbage.
+export const NATIVE_AVATAR_SWEEP_GRACE_MS = 5 * 60_000;
+// Unlinking gives the source 15 seconds to log the account out: one request over a mobile link. Past that the phone
+// forgets the account anyway, and the person can remove the device in the source's own app.
+export const NATIVE_UNLINK_LOGOUT_TIMEOUT_MS = 15_000;
+// A whole unlink or erase answers within 30 seconds: the logout, then the connector's drain (5 s) and the removal of
+// its database and files. Past it the call fails, and the removal still finishes in the background.
+export const NATIVE_UNLINK_TIMEOUT_MS = 30_000;
 // One page of message search results is about two screens of one-line previews.
 export const NATIVE_SEARCH_PAGE_MAX = 50;
 // A search is the words a person types into one line; longer input is not a query (C105).

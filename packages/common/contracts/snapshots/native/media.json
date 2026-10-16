@@ -1,4 +1,53 @@
 {
+  "ClearMediaCacheRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ClearMediaCacheResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "freedBytes": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "files",
+      "freedBytes"
+    ]
+  },
   "MediaChange": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

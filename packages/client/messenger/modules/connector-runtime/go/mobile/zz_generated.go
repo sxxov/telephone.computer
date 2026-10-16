@@ -20,6 +20,7 @@ const (
 	maxFrameEvents                = 100
 	maxHistoryRunWindows          = 4096
 	maxSourceStatusMessages       = 1000
+	nativeAvatarSweepGraceMs      = 300000
 	nativeChangeChatKeysMax       = 256
 	nativeFileNameMaxLength       = 255
 	nativeMediaCacheMaxBytes      = 134217728
@@ -32,6 +33,8 @@ const (
 	nativeSendAttachmentMaxBytes  = 33554432
 	nativeSendAttachmentTimeoutMs = 120000
 	nativeSendPageMax             = 16
+	nativeUnlinkLogoutTimeoutMs   = 15000
+	nativeUnlinkTimeoutMs         = 30000
 	nativeUnreadCountMax          = 100
 	suggestContextMessages        = 8
 )
@@ -88,6 +91,127 @@ func validateChatSummary(value chatSummary) bool {
 		return false
 	}
 	if value.UnreadCount > 100 {
+		return false
+	}
+	return true
+}
+
+type clearMediaCacheRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateClearMediaCacheRequest(value clearMediaCacheRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeClearMediaCacheRequest(raw json.RawMessage) (clearMediaCacheRequest, bool) {
+	var value clearMediaCacheRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateClearMediaCacheRequest(value)
+}
+
+type clearMediaCacheResponse struct {
+	Files      int64 `json:"files"`
+	FreedBytes int64 `json:"freedBytes"`
+}
+
+func validateClearMediaCacheResponse(value clearMediaCacheResponse) bool {
+	if value.Files < 0 {
+		return false
+	}
+	if value.Files > 9007199254740991 {
+		return false
+	}
+	if value.FreedBytes < 0 {
+		return false
+	}
+	if value.FreedBytes > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
+type eraseLocalDataRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateEraseLocalDataRequest(value eraseLocalDataRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeEraseLocalDataRequest(raw json.RawMessage) (eraseLocalDataRequest, bool) {
+	var value eraseLocalDataRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateEraseLocalDataRequest(value)
+}
+
+type eraseLocalDataResponse struct {
+	UnlinkedAccounts int64 `json:"unlinkedAccounts"`
+}
+
+func validateEraseLocalDataResponse(value eraseLocalDataResponse) bool {
+	if value.UnlinkedAccounts < 0 {
+		return false
+	}
+	if value.UnlinkedAccounts > 9007199254740991 {
 		return false
 	}
 	return true
@@ -674,6 +798,91 @@ type profile struct {
 
 func validateProfile(value profile) bool {
 	if !nativeLength(value.UserID, 1, 256) {
+		return false
+	}
+	return true
+}
+
+type readImportCoverageRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadImportCoverageRequest(value readImportCoverageRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadImportCoverageRequest(raw json.RawMessage) (readImportCoverageRequest, bool) {
+	var value readImportCoverageRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadImportCoverageRequest(value)
+}
+
+type readImportCoverageResponse struct {
+	Discovered  int64 `json:"discovered"`
+	Failed      int64 `json:"failed"`
+	Fetched     int64 `json:"fetched"`
+	Processed   int64 `json:"processed"`
+	Unavailable int64 `json:"unavailable"`
+}
+
+func validateReadImportCoverageResponse(value readImportCoverageResponse) bool {
+	if value.Discovered < 0 {
+		return false
+	}
+	if value.Discovered > 9007199254740991 {
+		return false
+	}
+	if value.Failed < 0 {
+		return false
+	}
+	if value.Failed > 9007199254740991 {
+		return false
+	}
+	if value.Fetched < 0 {
+		return false
+	}
+	if value.Fetched > 9007199254740991 {
+		return false
+	}
+	if value.Processed < 0 {
+		return false
+	}
+	if value.Processed > 9007199254740991 {
+		return false
+	}
+	if value.Unavailable < 0 {
+		return false
+	}
+	if value.Unavailable > 9007199254740991 {
 		return false
 	}
 	return true
@@ -2249,6 +2458,69 @@ func validateTimelineEvent(value timelineEvent) bool {
 	return true
 }
 
+type unlinkAccountRequest struct {
+	AccountID    string `json:"accountId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateUnlinkAccountRequest(value unlinkAccountRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeUnlinkAccountRequest(raw json.RawMessage) (unlinkAccountRequest, bool) {
+	var value unlinkAccountRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateUnlinkAccountRequest(value)
+}
+
+type unlinkAccountResponse struct {
+	UnlinkedAccounts int64 `json:"unlinkedAccounts"`
+}
+
+func validateUnlinkAccountResponse(value unlinkAccountResponse) bool {
+	if value.UnlinkedAccounts < 0 {
+		return false
+	}
+	if value.UnlinkedAccounts > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
 func decodeStringList(raw json.RawMessage) ([]string, bool) {
 	items, ok := nativeArray(raw)
 	values := make([]string, 0, len(items))
@@ -2280,6 +2552,7 @@ type nativeHandlers interface {
 	nativeReadTimeline(readTimelineRequest) (readTimelineResponse, error)
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
 	nativeReadMedia(readMediaRequest) (readMediaResponse, error)
+	nativeClearMediaCache(clearMediaCacheRequest) (clearMediaCacheResponse, error)
 	nativeSendMessage(sendMessageRequest) (sendMessageResponse, error)
 	nativeSendAttachment(sendAttachmentRequest) (sendAttachmentResponse, error)
 	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
@@ -2288,6 +2561,9 @@ type nativeHandlers interface {
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
+	nativeReadImportCoverage(readImportCoverageRequest) (readImportCoverageResponse, error)
+	nativeUnlinkAccount(unlinkAccountRequest) (unlinkAccountResponse, error)
+	nativeEraseLocalData(eraseLocalDataRequest) (eraseLocalDataResponse, error)
 	nativeStreamJob(streamJobRequest) (jobStreamState, error)
 	nativeReadJobStream(readJobStreamRequest) (jobStreamState, error)
 	nativeStartMetaLogin(startMetaLoginRequest) (metaLoginStep, error)
@@ -2349,6 +2625,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadMediaResponse)
+	case "clearMediaCache":
+		decoded, ok := decodeClearMediaCacheRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeClearMediaCache(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateClearMediaCacheResponse)
 	case "sendMessage":
 		decoded, ok := decodeSendMessageRequest(json.RawMessage(request))
 		if !ok {
@@ -2429,6 +2715,36 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateSyncStatus)
+	case "readImportCoverage":
+		decoded, ok := decodeReadImportCoverageRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadImportCoverage(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadImportCoverageResponse)
+	case "unlinkAccount":
+		decoded, ok := decodeUnlinkAccountRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeUnlinkAccount(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateUnlinkAccountResponse)
+	case "eraseLocalData":
+		decoded, ok := decodeEraseLocalDataRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeEraseLocalData(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateEraseLocalDataResponse)
 	case "streamJob":
 		decoded, ok := decodeStreamJobRequest(json.RawMessage(request))
 		if !ok {

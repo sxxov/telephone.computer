@@ -4,6 +4,7 @@ import {
   ensurePushRegistration,
   perNetwork,
   registrationStore,
+  removePushRegistration,
   type PushDeps,
 } from "../../../packages/client/messenger/src/features/push/registration";
 import {
@@ -363,4 +364,44 @@ test("registrations of one network run one at a time; other networks do not wait
     "whatsapp 1 ends",
     "whatsapp 2 starts",
   ]);
+});
+
+describe("removing a registration (M10)", () => {
+  test("the relay revokes it with its manage token and the phone forgets it", async () => {
+    const run = setup([[200, { kind: "revoked" }]], { stored: stored() });
+    expect(await removePushRegistration(run.deps, "whatsapp")).toBe("removed");
+    expect(run.sent).toHaveLength(1);
+    expect(run.sent[0]?.method).toBe("DELETE");
+    expect(run.sent[0]?.url).toBe(`${RELAY}/v2/registrations/registration-1`);
+    expect(run.sent[0]?.headers.authorization).toBe(`Bearer ${MANAGE}`);
+    expect(await run.store.read("whatsapp")).toBeNull();
+  });
+
+  test("a registration the relay already revoked, and one with none stored, leave nothing behind", async () => {
+    const gone = setup([[200, { kind: "registration_revoked" }]], {
+      stored: stored(),
+    });
+    expect(await removePushRegistration(gone.deps, "whatsapp")).toBe("removed");
+    expect(await gone.store.read("whatsapp")).toBeNull();
+    const none = setup([]);
+    expect(await removePushRegistration(none.deps, "whatsapp")).toBe("none");
+    expect(none.sent).toEqual([]);
+  });
+
+  test("a relay that cannot be reached keeps the stored registration for the next link", async () => {
+    const run = setup(["offline"], { stored: stored() });
+    await expect(removePushRegistration(run.deps, "whatsapp")).rejects.toThrow(
+      TypeError,
+    );
+    expect(await run.store.read("whatsapp")).toEqual(stored());
+  });
+
+  test("a registration made on another relay is forgotten without calling this one", async () => {
+    const run = setup([], {
+      stored: stored({ relayOrigin: "https://old.relay.example" }),
+    });
+    expect(await removePushRegistration(run.deps, "whatsapp")).toBe("removed");
+    expect(run.sent).toEqual([]);
+    expect(await run.store.read("whatsapp")).toBeNull();
+  });
 });

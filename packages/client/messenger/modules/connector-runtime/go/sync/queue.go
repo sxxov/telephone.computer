@@ -62,6 +62,13 @@ type historyPayload struct {
 	Checked   bool  `json:"checked,omitempty"`
 	// Done lists the run's job ids already streamed to the end.
 	Done []string `json:"done,omitempty"`
+	// Processed, Failed and Unavailable count the messages of the windows of
+	// the jobs in Done, by how each job ended (M10): streamed to the end,
+	// failed for good, or answered window_unavailable. They are saved with
+	// Done, so a replay after a kill counts a job once.
+	Processed   int64 `json:"processed,omitempty"`
+	Failed      int64 `json:"failed,omitempty"`
+	Unavailable int64 `json:"unavailable,omitempty"`
 }
 
 // changePayload is an edit or delete of one source message (P2-07, P2-13).

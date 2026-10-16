@@ -6,6 +6,8 @@ import type {
   SignInEmail,
   SignUpEmail,
 } from "@common/contracts/http/auth";
+import type { LocalConnection } from "@common/contracts/connector";
+import * as Sentry from "@sentry/react-native";
 import {
   useInfiniteQuery,
   useMutation,
@@ -18,7 +20,11 @@ import type { AppApi } from "../../api/app";
 import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
+import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
+import { useReadModel } from "../../native/context";
+import { eraseConnectors } from "../connections/unlink";
+import { clearMediaCaches, refreshMediaReads } from "./cache";
 import { deleteAccount } from "./deletion";
 import {
   readDevicesPage,
@@ -178,14 +184,38 @@ export function useRevokeDevice(account: r<SignedInAccount>) {
  */
 export function useDeleteAccount(account: r<SignedInAccount>) {
   const queryClient = useQueryClient();
+  const { bridge } = useReadModel();
   return useMutation({
     mutationFn: (password: string) =>
       deleteAccount(account.api.client, password, {
         forgetSession: () => account.api.cookies.clear(),
         forgetInstallation: forgetInstallationId,
         clearCaches: async () => queryClient.clear(),
+        eraseConnectors: () =>
+          eraseConnectors({
+            bridge,
+            open: openConnector,
+            close: closeConnector,
+            report: (error: unknown) => Sentry.captureException(error),
+          }),
       }),
     onSettled: () => refreshAccount(queryClient),
+  });
+}
+
+/** Empties the media read cache of each connection (M10, U15) and has the screens read their media again. */
+export function useClearMediaCache() {
+  const queryClient = useQueryClient();
+  const { bridge } = useReadModel();
+  return useMutation({
+    mutationFn: async (connections: readonly r<LocalConnection>[]) => {
+      const cleared = await clearMediaCaches(
+        { bridge, report: (error: unknown) => Sentry.captureException(error) },
+        connections,
+      );
+      await refreshMediaReads(queryClient, connections);
+      return cleared;
+    },
   });
 }
 

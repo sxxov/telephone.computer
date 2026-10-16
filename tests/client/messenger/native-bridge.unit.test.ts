@@ -284,6 +284,28 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     },
     response: { registered: 1, unsupported: 0, loggedOut: 0 },
   },
+  clearMediaCache: {
+    request: { ...connection },
+    response: { freedBytes: 52_428_800, files: 12 },
+  },
+  readImportCoverage: {
+    request: { ...connection },
+    response: {
+      discovered: 1000,
+      fetched: 990,
+      processed: 900,
+      failed: 40,
+      unavailable: 50,
+    },
+  },
+  unlinkAccount: {
+    request: { ...connection, accountId: "15550100001" },
+    response: { unlinkedAccounts: 1 },
+  },
+  eraseLocalData: {
+    request: { ...connection },
+    response: { unlinkedAccounts: 0 },
+  },
 };
 
 function metaStep(status: string) {
@@ -518,6 +540,15 @@ test("invalid requests never reach the native module", async () => {
         endpoint: `https://relay.example.test/${"a".repeat(2048)}`,
       },
     ],
+    clearMediaCache: [{ ...connection, handle }, { network: "whatsapp" }],
+    readImportCoverage: [{ ...connection, chatKey }],
+    unlinkAccount: [
+      { ...connection },
+      { ...connection, accountId: "" },
+      { ...connection, accountId: "a".repeat(257) },
+      { ...connection, accountId: "15550100001", all: true },
+    ],
+    eraseLocalData: [{ ...connection, accountId: "15550100001" }],
   };
   for (const [method, requests] of Object.entries(invalid) as [
     Method,

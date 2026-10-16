@@ -18,6 +18,7 @@ import {
   ensurePushRegistration,
   perNetwork,
   registrationStore,
+  removePushRegistration,
   type PushDeps,
 } from "./registration";
 import { createRelayClient, parseRelayOrigin, type RelayFetch } from "./relay";
@@ -47,6 +48,22 @@ function pushDeps(
     setRegistration: (request) => appPlatform.setPushRegistration(request),
     registerSource: (request) => bridge.registerSourcePush(request),
   };
+}
+
+/**
+ * Revokes the network's relay registration and forgets it, after the network's
+ * account was unlinked (M10). Runs in the network's registration order, so it
+ * cannot interleave with a registration being made.
+ */
+export function removeRelayRegistration(
+  network: LocalConnection["network"],
+): Promise<"removed" | "none"> {
+  if (relayOrigin === null) return Promise.resolve("none");
+  const deps = {
+    relay: createRelayClient(relayOrigin, relayFetch),
+    store: registrationStore(secureStore),
+  };
+  return registrations(network, () => removePushRegistration(deps, network));
 }
 
 async function allowNotifications(): Promise<void> {

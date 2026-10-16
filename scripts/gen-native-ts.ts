@@ -110,22 +110,51 @@ function platformMethod<Q extends Type, S extends Type>(
 }
 `;
 
+/**
+ * A factory returns at most this many methods: an entry whose names are long
+ * wraps to six lines, so ten keep every generated function under the lint
+ * bound of 80 lines as the bridge grows.
+ */
+const METHODS_PER_FACTORY = 10;
+
+/** `build`'s name for each chunk of methods, and the factory that combines them. */
+function factories(
+  methods: readonly r<TsMethod>[],
+  prefix: string,
+  module: "NativeBridgeModule" | "PlatformBridgeModule",
+  call: "nativeMethod" | "platformMethod",
+  exported: string,
+  doc: string,
+): string {
+  const chunks: string[] = [];
+  for (let start = 0; start < methods.length; start += METHODS_PER_FACTORY)
+    chunks.push(
+      `
+function ${prefix}${String(chunks.length + 1)}(native: ${module}) {
+  const call = <Q extends Type, S extends Type>(method: string, request: Q, response: S) =>
+    ${call}(native, method, request, response);
+  return {${methods
+    .slice(start, start + METHODS_PER_FACTORY)
+    .map(
+      (method) => `
+    ${method.name}: call(${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name}),`,
+    )
+    .join("")}
+  };
+}`,
+    );
+  const parts = chunks.map(
+    (_, index) => `...${prefix}${String(index + 1)}(native)`,
+  );
+  return `${chunks.join("")}
+
+/** ${doc} every response goes through parseResponse. */
+export function ${exported}(native: ${module}) {
+  return { ${parts.join(", ")} };
+}`;
+}
+
 export function generateTs(bridge: r<TsBridge>): string {
-  // One factory per method keeps createNativeBridge one line per method.
-  const factories = bridge.methods.map(
-    (method) => `
-const ${method.name}Method = (native: NativeBridgeModule) =>
-  nativeMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name});`,
-  );
-  const platformFactories = bridge.platform.map(
-    (method) => `
-const ${method.name}Method = (native: PlatformBridgeModule) =>
-  platformMethod(native, ${JSON.stringify(method.name)}, ${method.request.name}, ${method.response.name});`,
-  );
-  const entry = (method: r<TsMethod>) => `
-    ${method.name}: ${method.name}Method(native),`;
-  const methods = bridge.methods.map(entry);
-  const platform = bridge.platform.map(entry);
   const events = bridge.events.map(
     (event) => `
 /** Delivers each valid native ${event.name} payload; invalid hints are dropped. */
@@ -160,19 +189,8 @@ export interface NativeBridgeModule {
 export interface PlatformBridgeModule {
   callPlatform(method: string, request: string): Promise<string>;
 }
-${helpers}${factories.join("")}${platformFactories.join("")}
-
-/** Typed native calls; every response goes through parseResponse. */
-export function createNativeBridge(native: NativeBridgeModule) {
-  return {${methods.join("")}
-  };
-}
-
-/** Typed platform calls; every response goes through parseResponse. */
-export function createPlatformBridge(native: PlatformBridgeModule) {
-  return {${platform.join("")}
-  };
-}
+${helpers}${factories(bridge.methods, "nativeCalls", "NativeBridgeModule", "nativeMethod", "createNativeBridge", "Typed native calls;")}
+${factories(bridge.platform, "platformCalls", "PlatformBridgeModule", "platformMethod", "createPlatformBridge", "Typed platform calls;")}
 ${events.join("\n")}
 `;
 }

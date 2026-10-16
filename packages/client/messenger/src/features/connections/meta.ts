@@ -8,7 +8,7 @@ import { queryClient } from "../../api/query";
 import { openConnector } from "../../connectors/runtime";
 import { appReadModel } from "../../native/app";
 import { subscribeMetaLoginStep } from "../../native/bridge";
-import { connectionKeys } from "./api";
+import { connectionKeys } from "./keys";
 import { MetaLogin, type MetaNetwork } from "./meta-login";
 import { attemptRequest, createStepWaits, statusOf } from "./meta-steps";
 

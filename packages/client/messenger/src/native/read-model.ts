@@ -46,6 +46,18 @@ export function unopenedConnection(
 
 /** Query keys for native reads: (connection, generation) and (…, chat key). */
 export const readModelKeys = {
+  /** Everything read from one network's connector, whichever connection (a connector erased or unlinked). */
+  ofNetwork: (network: LocalChange["network"]) =>
+    ["readModel", network] as const,
+  /** Every media read on one connection; clearing the media cache makes them stale. */
+  medias: (connection: r<ReadConnection>) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "media",
+    ] as const,
   chats: (connection: r<ReadConnection>) =>
     [
       "readModel",

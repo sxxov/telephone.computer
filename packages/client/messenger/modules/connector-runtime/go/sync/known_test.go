@@ -138,4 +138,9 @@ func TestAHistoryRunLeavesOutUploadedMessagesAndCountsThemProcessed(t *testing.T
 	if api.asked != 250 || knownRows(t, service) != 150 {
 		t.Fatalf("asked about %d messages, recorded %d", api.asked, knownRows(t, service))
 	}
+	// The 150 left out and the 100 streamed all count processed (M10).
+	coverage, err := ReadCoverage(context.Background(), db)
+	if err != nil || coverage != (Coverage{Discovered: 250, Fetched: 250, Processed: 250}) {
+		t.Fatalf("coverage = %+v, %v", coverage, err)
+	}
 }

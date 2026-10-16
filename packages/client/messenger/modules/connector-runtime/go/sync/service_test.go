@@ -298,6 +298,11 @@ func TestHistoryRunStreamsTheWindowsItsWorkerAsksForAndAnswersUnavailable(t *tes
 		change["window"] != nil {
 		t.Fatalf("delete report = %v", change)
 	}
+	// The unavailable window's 100 messages are counted apart from the 150 processed (M10).
+	coverage, err := ReadCoverage(context.Background(), db)
+	if err != nil || coverage != (Coverage{Discovered: 250, Fetched: 250, Processed: 150, Unavailable: 100}) {
+		t.Fatalf("coverage = %+v, %v", coverage, err)
+	}
 }
 
 func insertEdit(t *testing.T, db *sql.DB, messageID, revision, text string, sent time.Time) int64 {

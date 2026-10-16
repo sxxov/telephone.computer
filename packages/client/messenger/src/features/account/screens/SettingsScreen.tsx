@@ -9,6 +9,7 @@ import { useAccount, useSignOut } from "../api";
 import { DeleteAccount } from "../components/DeleteAccount";
 import { Devices } from "../components/Devices";
 import { Action, FormScreen, Status } from "../components/Form";
+import { Storage } from "../components/Storage";
 
 function SignedIn({
   api,
@@ -86,6 +87,7 @@ export function SettingsScreen() {
     <FormScreen title="Account">
       <PasscodeNotice />
       <NotificationSettings />
+      <Storage />
       {api === null ? (
         <Text>Account features are not set up in this build.</Text>
       ) : (

@@ -59,8 +59,15 @@ type Runtime struct {
 	syncMu         sync.Mutex
 	syncService    *devicesync.Service
 	syncConfig     string
-	// attachments is this connector's attachment cache directory (C59).
-	attachments string
+	// attachments is this connector's attachment cache directory (C59), and
+	// avatars and databasePath its kept avatars and database (unlink.go
+	// removes all three).
+	attachments  string
+	avatars      string
+	databasePath string
+	// eraseOnClose has Close remove the database content and the files once
+	// the connector stopped (unlink.go); set under mu before Close.
+	eraseOnClose bool
 	// media serves the app's avatar and attachment reads (M3d).
 	media *mediaReads
 	// openedSequence is the newest local event when Open started the
@@ -337,6 +344,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource, attachments: attachments, openedSequence: openedSequence,
+		avatars: avatars, databasePath: protectedPath,
 		pushQuiet: pushQuietFor(network), sourcePush: newSourcePush(),
 	}
 	matrix.ObserveBridgeStatus(result.observeSourceStatus)
@@ -370,6 +378,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	if err := store.StartContextTimeIndex(context.Background()); err != nil {
 		return nil, errors.Join(fmt.Errorf("start local context index: %w", err), result.Close())
 	}
+	result.sweepAvatarsAtOpen()
 	return result, nil
 }
 
@@ -907,10 +916,16 @@ func (runtime *Runtime) CancelWhatsAppPhoneLogin(connectionID, generation, attem
 }
 
 func (runtime *Runtime) Close() error {
+	return runtime.closeWithin(5 * time.Second)
+}
+
+// closeWithin closes the connector and waits up to wait for it to finish.
+func (runtime *Runtime) closeWithin(wait time.Duration) error {
 	runtime.StopSync()
 	runtime.mu.Lock()
 	if !runtime.closed {
 		runtime.closed = true
+		erase := runtime.eraseOnClose
 		runtime.readsClosed.Store(true)
 		attempt := runtime.attempt
 		if attempt != nil {
@@ -948,8 +963,16 @@ func (runtime *Runtime) Close() error {
 			}
 			runtime.media.close()
 			indexErr := runtime.store.CloseContextTimeIndex()
+			var last *sql.Conn
+			var pinErr error
+			if erase {
+				last, pinErr = runtime.pinDatabase()
+			}
 			runtime.bridge.StopWithTimeout(5 * time.Second)
 			err := errors.Join(indexErr, runtime.readers.Close(), runtime.db.Close())
+			if erase {
+				err = errors.Join(err, runtime.eraseData(last, pinErr))
+			}
 			runtime.mu.Lock()
 			runtime.closeErr = err
 			close(runtime.closeDone)
@@ -958,7 +981,7 @@ func (runtime *Runtime) Close() error {
 	}
 	done := runtime.closeDone
 	runtime.mu.Unlock()
-	timer := time.NewTimer(5 * time.Second)
+	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case <-done:

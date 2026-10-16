@@ -8,7 +8,7 @@ import {
   startWhatsAppPhoneLogin,
   submitWhatsAppPhoneNumber,
 } from "../../connectors/runtime";
-import { connectionKeys } from "./api";
+import { connectionKeys } from "./keys";
 import { WhatsAppLogin } from "./whatsapp-login";
 
 export const whatsAppLogin = new WhatsAppLogin(

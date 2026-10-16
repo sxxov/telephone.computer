@@ -4,21 +4,25 @@ import {
   type LocalConnection,
 } from "@common/contracts/connector";
 import type { SourceNetwork } from "@common/contracts/source";
+import * as Sentry from "@sentry/react-native";
 import {
   useInfiniteQuery,
+  useMutation,
+  useQueryClient,
   type InfiniteData,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
+  closeConnector,
   listLinkedAccounts,
   openConnector,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
-
-export const connectionKeys = {
-  accounts: ["connections", "accounts"] as const,
-};
+import { useReadModel } from "../../native/context";
+import { removeRelayRegistration } from "../push/api";
+import { connectionKeys } from "./keys";
+import { refreshAfterUnlink, unlinkAccount } from "./unlink";
 
 type AccountPage = { accounts: LinkedLocalAccount[]; next: string | null };
 type AccountsQuery = UseInfiniteQueryResult<
@@ -136,4 +140,28 @@ export function useLinkedAccounts(): LinkedAccounts {
     more: networks.filter((state: r<NetworkState>) => state.hasMore),
     loadingMore: networks.some((state: r<NetworkState>) => state.loadingMore),
   };
+}
+
+/**
+ * Unlinks one account from this phone: the connector runtime logs it out at
+ * the source, stops its sync, gives back its upload locks and erases its
+ * connector, and the relay push registration goes with it (M10).
+ */
+export function useUnlinkAccount() {
+  const queryClient = useQueryClient();
+  const { bridge } = useReadModel();
+  return useMutation({
+    mutationFn: (account: r<LinkedLocalAccount>) =>
+      unlinkAccount(
+        {
+          bridge,
+          close: (network: SourceNetwork) => closeConnector(network),
+          removePushRegistration: removeRelayRegistration,
+          report: (error: unknown) => Sentry.captureException(error),
+        },
+        account,
+      ),
+    onSettled: (_outcome, _error, account) =>
+      refreshAfterUnlink(queryClient, account.connection.network),
+  });
 }

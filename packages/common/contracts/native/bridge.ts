@@ -8,6 +8,7 @@ import {
   MAX_FRAME_EVENTS,
   MAX_HISTORY_RUN_WINDOWS,
   MAX_SOURCE_STATUS_MESSAGES,
+  NATIVE_AVATAR_SWEEP_GRACE_MS,
   NATIVE_CHANGE_CHAT_KEYS_MAX,
   NATIVE_FILE_NAME_MAX_LENGTH,
   NATIVE_MEDIA_CACHE_MAX_BYTES,
@@ -20,6 +21,8 @@ import {
   NATIVE_SEND_ATTACHMENT_MAX_BYTES,
   NATIVE_SEND_ATTACHMENT_TIMEOUT_MS,
   NATIVE_SEND_PAGE_MAX,
+  NATIVE_UNLINK_LOGOUT_TIMEOUT_MS,
+  NATIVE_UNLINK_TIMEOUT_MS,
   NATIVE_UNREAD_COUNT_MAX,
   SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
@@ -44,7 +47,13 @@ import {
   RefinedDraft,
   StreamJobRequest,
 } from "./jobs";
-import { MediaChange, ReadMediaRequest, ReadMediaResponse } from "./media";
+import {
+  ClearMediaCacheRequest,
+  ClearMediaCacheResponse,
+  MediaChange,
+  ReadMediaRequest,
+  ReadMediaResponse,
+} from "./media";
 import {
   MetaLoginAttemptRequest,
   MetaLoginField,
@@ -91,11 +100,18 @@ import {
   SendReply,
 } from "./send";
 import {
+  ReadImportCoverageRequest,
+  ReadImportCoverageResponse,
   ReadSyncStatusRequest,
   ReadSyncStatusResponse,
   ResumeSyncRequest,
   SyncStatusChange,
 } from "./sync";
+import {
+  EraseLocalDataRequest,
+  UnlinkAccountRequest,
+  UnlinkResponse,
+} from "./unlink";
 
 /**
  * The one schema of the native bridge. `scripts/gen-native.ts` generates the
@@ -112,6 +128,10 @@ export const nativeBridge = {
     },
     getProfiles: { request: GetProfilesRequest, response: GetProfilesResponse },
     readMedia: { request: ReadMediaRequest, response: ReadMediaResponse },
+    clearMediaCache: {
+      request: ClearMediaCacheRequest,
+      response: ClearMediaCacheResponse,
+    },
     sendMessage: { request: SendMessageRequest, response: SendMessageResponse },
     sendAttachment: {
       request: SendAttachmentRequest,
@@ -137,6 +157,15 @@ export const nativeBridge = {
     resumeSync: {
       request: ResumeSyncRequest,
       response: ReadSyncStatusResponse,
+    },
+    readImportCoverage: {
+      request: ReadImportCoverageRequest,
+      response: ReadImportCoverageResponse,
+    },
+    unlinkAccount: { request: UnlinkAccountRequest, response: UnlinkResponse },
+    eraseLocalData: {
+      request: EraseLocalDataRequest,
+      response: UnlinkResponse,
     },
     streamJob: { request: StreamJobRequest, response: JobStreamState },
     readJobStream: { request: ReadJobStreamRequest, response: JobStreamState },
@@ -233,6 +262,7 @@ export const nativeBridge = {
     maxFrameEvents: MAX_FRAME_EVENTS,
     maxHistoryRunWindows: MAX_HISTORY_RUN_WINDOWS,
     maxSourceStatusMessages: MAX_SOURCE_STATUS_MESSAGES,
+    nativeAvatarSweepGraceMs: NATIVE_AVATAR_SWEEP_GRACE_MS,
     nativeChangeChatKeysMax: NATIVE_CHANGE_CHAT_KEYS_MAX,
     nativeFileNameMaxLength: NATIVE_FILE_NAME_MAX_LENGTH,
     nativeMediaCacheMaxBytes: NATIVE_MEDIA_CACHE_MAX_BYTES,
@@ -245,6 +275,8 @@ export const nativeBridge = {
     nativeSendAttachmentMaxBytes: NATIVE_SEND_ATTACHMENT_MAX_BYTES,
     nativeSendAttachmentTimeoutMs: NATIVE_SEND_ATTACHMENT_TIMEOUT_MS,
     nativeSendPageMax: NATIVE_SEND_PAGE_MAX,
+    nativeUnlinkLogoutTimeoutMs: NATIVE_UNLINK_LOGOUT_TIMEOUT_MS,
+    nativeUnlinkTimeoutMs: NATIVE_UNLINK_TIMEOUT_MS,
     nativeUnreadCountMax: NATIVE_UNREAD_COUNT_MAX,
     suggestContextMessages: SUGGEST_CONTEXT_MESSAGES,
   },

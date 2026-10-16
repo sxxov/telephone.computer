@@ -2,6 +2,7 @@ import {
   DeleteAccount,
   DeleteAccountResult,
 } from "@common/contracts/http/account";
+import type { SourceNetwork } from "@common/contracts/source";
 import { ApiError, type ApiClient } from "../../api/client";
 import { route } from "../../api/routes";
 
@@ -13,9 +14,17 @@ const deleteRoute = route(
   DeleteAccountResult,
 );
 
-/** What deleting the account answered; `signed_out` when this phone's session had already ended. */
+/**
+ * What deleting the account answered; `signed_out` when this phone's session
+ * had already ended, and `deleted_unerased` when the account is gone but the
+ * connector runtime could not erase every linked source from this phone.
+ */
 export type DeleteOutcome =
-  "deleted" | "password_incorrect" | "too_many_attempts" | "signed_out";
+  | "deleted"
+  | "deleted_unerased"
+  | "password_incorrect"
+  | "too_many_attempts"
+  | "signed_out";
 
 /** A deletion this phone's session could not make because the app is too old; the API events handle it. */
 class DeletionUpgradeError extends Error {
@@ -33,13 +42,20 @@ export type LocalForgetting = {
   readonly forgetInstallation: () => Promise<void>;
   /** The answers the app cached for the account. */
   readonly clearCaches: () => Promise<void>;
+  /**
+   * Every linked source account and the local database of each network (M10):
+   * the sessions, keys and messages the connector runtime keeps on the phone.
+   * Answers the networks it could not erase, empty when all are gone.
+   */
+  readonly eraseConnectors: () => Promise<readonly SourceNetwork[]>;
 };
 
 /**
  * Deletes the signed-in account after the user confirmed with their password.
  * Once the server deleted it, this phone forgets its session, its installation
- * id and what the app cached. A wrong password forgets nothing. The sources
- * linked on this phone stay with the connector runtime until it unlinks them.
+ * id and what the app cached, and the connector runtime logs every linked
+ * source out and erases its sessions, keys and local database (M10). A wrong
+ * password forgets and erases nothing.
  */
 export async function deleteAccount(
   client: ApiClient,
@@ -56,13 +72,16 @@ export async function deleteAccount(
         case "unauthenticated":
           return "signed_out";
         case "deleted":
-        case "existing":
+        case "existing": {
           await Promise.all([
             local.forgetSession(),
             local.forgetInstallation(),
-            local.clearCaches(),
           ]);
-          return "deleted";
+          const unerased = await local.eraseConnectors();
+          // Last, so what the screens read again is read from the erased phone.
+          await local.clearCaches();
+          return unerased.length === 0 ? "deleted" : "deleted_unerased";
+        }
       }
       break;
     case "unsupported":
@@ -85,6 +104,8 @@ export function deletionText(outcome: DeleteOutcome | undefined): string {
     case undefined:
     case "deleted":
       return "";
+    case "deleted_unerased":
+      return "Your account is deleted, but not every linked chat could be erased from this phone. Clear this app's data in your phone's settings to remove them.";
     case "password_incorrect":
       return "That is not your password. Nothing was deleted.";
     case "too_many_attempts":

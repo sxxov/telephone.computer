@@ -46,3 +46,24 @@ export type ReadMediaResponse = typeof ReadMediaResponse.infer;
 /** A content-free hint that a media read ended; listeners read the handle again. */
 export const MediaChange = type({ ...NativeConnection, handle: MediaHandle });
 export type MediaChange = typeof MediaChange.infer;
+
+/**
+ * Empties the media read cache (M10): every downloaded avatar and attachment
+ * file is removed and the bytes freed are reported. Files a send or an upload
+ * still needs (U15) are not in the cache and stay, and so does a download in
+ * progress. Kept Messenger and Instagram avatar pictures that no contact or
+ * chat uses any more are removed too, and counted in the same totals.
+ */
+export const ClearMediaCacheRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+});
+export type ClearMediaCacheRequest = typeof ClearMediaCacheRequest.infer;
+
+const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
+
+export const ClearMediaCacheResponse = type({
+  freedBytes: Count,
+  files: Count,
+});
+export type ClearMediaCacheResponse = typeof ClearMediaCacheResponse.infer;

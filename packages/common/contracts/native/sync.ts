@@ -64,3 +64,31 @@ export type ReadSyncStatusResponse = typeof ReadSyncStatusResponse.infer;
  */
 export const SyncStatusChange = type({ ...NativeConnection });
 export type SyncStatusChange = typeof SyncStatusChange.infer;
+
+export const ReadImportCoverageRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+});
+export type ReadImportCoverageRequest = typeof ReadImportCoverageRequest.infer;
+
+/**
+ * Message counts of one connection's history imports (M10), from the sync
+ * service's history runs, kept apart because an exhausted source is not proof
+ * that the account's whole history was there. `discovered` and `fetched` are
+ * what this phone found and fetched from the source; `processed` is what the
+ * runs finished (windows committed, and messages another device had already
+ * uploaded); `failed` is what gave up for good (a failed job, or a run that
+ * ran out of attempts); `unavailable` is what the phone could no longer
+ * supply (a message removed after planning). The rest is still to be
+ * processed. The API's per-chat history status stays the authority for a
+ * single run.
+ */
+export const ReadImportCoverageResponse = type({
+  discovered: Count,
+  fetched: Count,
+  processed: Count,
+  failed: Count,
+  unavailable: Count,
+});
+export type ReadImportCoverageResponse =
+  typeof ReadImportCoverageResponse.infer;

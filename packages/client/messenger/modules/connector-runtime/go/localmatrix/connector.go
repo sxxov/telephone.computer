@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"maunium.net/go/mautrix"
@@ -30,7 +31,9 @@ type Connector struct {
 	// (KeepAvatarsIn); an empty avatarDir keeps no avatar.
 	avatarDir      string
 	avatarMaxBytes int64
-	outgoing       outgoingFiles
+	// avatarMu orders keeping a picture against sweeping the unused ones.
+	avatarMu sync.Mutex
+	outgoing outgoingFiles
 	// statusObserver is set once, before the bridge starts (ObserveBridgeStatus).
 	statusObserver func(BridgeStatus)
 }

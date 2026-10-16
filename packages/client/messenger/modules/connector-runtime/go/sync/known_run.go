@@ -97,12 +97,13 @@ func (s *Service) pruneRun(ctx context.Context, current *item, state chatState, 
 		s.log("sync.sources_known", Fields{"chatKey": state.Key, "kind": string(kindHistory),
 			"count": pruner.committed, "windows": pruner.dropped})
 	}
-	if len(pruner.windows) == 0 {
-		return done(), false
-	}
 	payload.Windows, payload.Committed, payload.Checked = pruner.windows, pruner.committed, true
 	if err := s.queue.save(ctx, current.ID, *payload); err != nil {
 		return s.failure(err, "queue_write"), false
+	}
+	if len(pruner.windows) == 0 {
+		// The run is over before it starts; its coverage counts them processed.
+		return done(), false
 	}
 	return outcome{}, true
 }

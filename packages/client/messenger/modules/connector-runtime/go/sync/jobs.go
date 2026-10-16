@@ -197,6 +197,7 @@ func (s *Service) runHistory(ctx context.Context, current *item, state chatState
 		if slices.Contains(payload.Done, job.JobID) {
 			continue
 		}
+		session.unavailable.Store(0)
 		result := s.streamOutcome(s.streamJob(ctx, job.JobID, session))
 		if result.kind != outcomeDone && result.kind != outcomeFailed {
 			return result
@@ -205,6 +206,7 @@ func (s *Service) runHistory(ctx context.Context, current *item, state chatState
 			// The API counts the job's windows failed; the run goes on.
 			s.log("sync.history_job_failed", Fields{"jobId": job.JobID, "code": result.code})
 		}
+		payload.settle(job, result.kind == outcomeFailed, session.unavailable.Load())
 		payload.Done = append(payload.Done, job.JobID)
 		if err := s.queue.save(ctx, current.ID, payload); err != nil {
 			return s.failure(err, "queue_write")

@@ -20,6 +20,8 @@ import {
   StreamJobRequest,
 } from "@common/contracts/native/jobs";
 import {
+  ClearMediaCacheRequest,
+  ClearMediaCacheResponse,
   MediaChange,
   ReadMediaRequest,
   ReadMediaResponse,
@@ -28,7 +30,6 @@ import {
   MetaLoginAttemptRequest,
   MetaLoginStep,
   MetaLoginStepChange,
-  StartMetaLoginRequest,
   SubmitMetaLoginStepRequest,
 } from "@common/contracts/native/meta-login";
 import {
@@ -60,9 +61,14 @@ import {
   SendMessageResponse,
 } from "@common/contracts/native/send";
 import {
+  ReadImportCoverageResponse,
   ReadSyncStatusResponse,
   SyncStatusChange,
 } from "@common/contracts/native/sync";
+import {
+  UnlinkAccountRequest,
+  UnlinkResponse,
+} from "@common/contracts/native/unlink";
 import { parseResponse } from "@common/contracts/parse-response";
 
 /** The Expo module surface the generated bridge needs. */
@@ -175,193 +181,179 @@ function platformMethod<Q extends Type, S extends Type>(
   };
 }
 
-const listChatsMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "listChats", ListChatsRequest, ListChatsResponse);
-const readTimelineMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "readTimeline",
-    ReadTimelineRequest,
-    ReadTimelineResponse,
-  );
-const getProfilesMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "getProfiles", GetProfilesRequest, GetProfilesResponse);
-const readMediaMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "readMedia", ReadMediaRequest, ReadMediaResponse);
-const sendMessageMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "sendMessage", SendMessageRequest, SendMessageResponse);
-const sendAttachmentMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "sendAttachment",
-    SendAttachmentRequest,
-    SendMessageResponse,
-  );
-const readSendStatusMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "readSendStatus",
-    ReadSendStatusRequest,
-    ReadSendStatusResponse,
-  );
-const listSendsMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "listSends", ListSendsRequest, ListSendsResponse);
-const readReplyTargetMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "readReplyTarget",
-    ReadReplyTargetRequest,
-    ReadReplyTargetResponse,
-  );
-const searchMessagesMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "searchMessages",
-    SearchMessagesRequest,
-    SearchMessagesResponse,
-  );
-const readSyncStatusMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "readSyncStatus",
-    StartMetaLoginRequest,
-    ReadSyncStatusResponse,
-  );
-const resumeSyncMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "resumeSync",
-    StartMetaLoginRequest,
-    ReadSyncStatusResponse,
-  );
-const streamJobMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "streamJob", StreamJobRequest, JobStreamState);
-const readJobStreamMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "readJobStream", ReadJobStreamRequest, JobStreamState);
-const startMetaLoginMethod = (native: NativeBridgeModule) =>
-  nativeMethod(native, "startMetaLogin", StartMetaLoginRequest, MetaLoginStep);
-const readMetaLoginStepMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "readMetaLoginStep",
-    MetaLoginAttemptRequest,
-    MetaLoginStep,
-  );
-const submitMetaLoginStepMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "submitMetaLoginStep",
-    SubmitMetaLoginStepRequest,
-    MetaLoginStep,
-  );
-const cancelMetaLoginMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "cancelMetaLogin",
-    MetaLoginAttemptRequest,
-    MetaLoginStep,
-  );
-const registerSourcePushMethod = (native: NativeBridgeModule) =>
-  nativeMethod(
-    native,
-    "registerSourcePush",
-    RegisterSourcePushRequest,
-    RegisterSourcePushResponse,
-  );
-const readDeviceSecurityMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "readDeviceSecurity",
-    EmptyPlatformRequest,
-    ReadDeviceSecurityResponse,
-  );
-const prepareLocalDatabaseDirectoryMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "prepareLocalDatabaseDirectory",
-    EmptyPlatformRequest,
-    PrepareLocalDatabaseDirectoryResponse,
-  );
-const readPushTokenMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "readPushToken",
-    EmptyPlatformRequest,
-    ReadPushTokenResponse,
-  );
-const setPushRegistrationMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "setPushRegistration",
-    SetPushRegistrationRequest,
-    SetPushRegistrationResponse,
-  );
-const setNotificationFocusMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "setNotificationFocus",
-    SetNotificationFocusRequest,
-    SetNotificationFocusResponse,
-  );
-const readNotificationSettingsMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "readNotificationSettings",
-    EmptyPlatformRequest,
-    NotificationSettings,
-  );
-const setNotificationSettingsMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "setNotificationSettings",
-    SetNotificationSettingsRequest,
-    NotificationSettings,
-  );
-const scheduleBackgroundSyncMethod = (native: PlatformBridgeModule) =>
-  platformMethod(
-    native,
-    "scheduleBackgroundSync",
-    ScheduleBackgroundSyncRequest,
-    ScheduleBackgroundSyncResponse,
-  );
+function nativeCalls1(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
+    listChats: call("listChats", ListChatsRequest, ListChatsResponse),
+    readTimeline: call(
+      "readTimeline",
+      ReadTimelineRequest,
+      ReadTimelineResponse,
+    ),
+    getProfiles: call("getProfiles", GetProfilesRequest, GetProfilesResponse),
+    readMedia: call("readMedia", ReadMediaRequest, ReadMediaResponse),
+    clearMediaCache: call(
+      "clearMediaCache",
+      ClearMediaCacheRequest,
+      ClearMediaCacheResponse,
+    ),
+    sendMessage: call("sendMessage", SendMessageRequest, SendMessageResponse),
+    sendAttachment: call(
+      "sendAttachment",
+      SendAttachmentRequest,
+      SendMessageResponse,
+    ),
+    readSendStatus: call(
+      "readSendStatus",
+      ReadSendStatusRequest,
+      ReadSendStatusResponse,
+    ),
+    listSends: call("listSends", ListSendsRequest, ListSendsResponse),
+    readReplyTarget: call(
+      "readReplyTarget",
+      ReadReplyTargetRequest,
+      ReadReplyTargetResponse,
+    ),
+  };
+}
+function nativeCalls2(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
+    searchMessages: call(
+      "searchMessages",
+      SearchMessagesRequest,
+      SearchMessagesResponse,
+    ),
+    readSyncStatus: call(
+      "readSyncStatus",
+      ClearMediaCacheRequest,
+      ReadSyncStatusResponse,
+    ),
+    resumeSync: call(
+      "resumeSync",
+      ClearMediaCacheRequest,
+      ReadSyncStatusResponse,
+    ),
+    readImportCoverage: call(
+      "readImportCoverage",
+      ClearMediaCacheRequest,
+      ReadImportCoverageResponse,
+    ),
+    unlinkAccount: call("unlinkAccount", UnlinkAccountRequest, UnlinkResponse),
+    eraseLocalData: call(
+      "eraseLocalData",
+      ClearMediaCacheRequest,
+      UnlinkResponse,
+    ),
+    streamJob: call("streamJob", StreamJobRequest, JobStreamState),
+    readJobStream: call("readJobStream", ReadJobStreamRequest, JobStreamState),
+    startMetaLogin: call(
+      "startMetaLogin",
+      ClearMediaCacheRequest,
+      MetaLoginStep,
+    ),
+    readMetaLoginStep: call(
+      "readMetaLoginStep",
+      MetaLoginAttemptRequest,
+      MetaLoginStep,
+    ),
+  };
+}
+function nativeCalls3(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
+    submitMetaLoginStep: call(
+      "submitMetaLoginStep",
+      SubmitMetaLoginStepRequest,
+      MetaLoginStep,
+    ),
+    cancelMetaLogin: call(
+      "cancelMetaLogin",
+      MetaLoginAttemptRequest,
+      MetaLoginStep,
+    ),
+    registerSourcePush: call(
+      "registerSourcePush",
+      RegisterSourcePushRequest,
+      RegisterSourcePushResponse,
+    ),
+  };
+}
 
 /** Typed native calls; every response goes through parseResponse. */
 export function createNativeBridge(native: NativeBridgeModule) {
   return {
-    listChats: listChatsMethod(native),
-    readTimeline: readTimelineMethod(native),
-    getProfiles: getProfilesMethod(native),
-    readMedia: readMediaMethod(native),
-    sendMessage: sendMessageMethod(native),
-    sendAttachment: sendAttachmentMethod(native),
-    readSendStatus: readSendStatusMethod(native),
-    listSends: listSendsMethod(native),
-    readReplyTarget: readReplyTargetMethod(native),
-    searchMessages: searchMessagesMethod(native),
-    readSyncStatus: readSyncStatusMethod(native),
-    resumeSync: resumeSyncMethod(native),
-    streamJob: streamJobMethod(native),
-    readJobStream: readJobStreamMethod(native),
-    startMetaLogin: startMetaLoginMethod(native),
-    readMetaLoginStep: readMetaLoginStepMethod(native),
-    submitMetaLoginStep: submitMetaLoginStepMethod(native),
-    cancelMetaLogin: cancelMetaLoginMethod(native),
-    registerSourcePush: registerSourcePushMethod(native),
+    ...nativeCalls1(native),
+    ...nativeCalls2(native),
+    ...nativeCalls3(native),
+  };
+}
+
+function platformCalls1(native: PlatformBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => platformMethod(native, method, request, response);
+  return {
+    readDeviceSecurity: call(
+      "readDeviceSecurity",
+      EmptyPlatformRequest,
+      ReadDeviceSecurityResponse,
+    ),
+    prepareLocalDatabaseDirectory: call(
+      "prepareLocalDatabaseDirectory",
+      EmptyPlatformRequest,
+      PrepareLocalDatabaseDirectoryResponse,
+    ),
+    readPushToken: call(
+      "readPushToken",
+      EmptyPlatformRequest,
+      ReadPushTokenResponse,
+    ),
+    setPushRegistration: call(
+      "setPushRegistration",
+      SetPushRegistrationRequest,
+      SetPushRegistrationResponse,
+    ),
+    setNotificationFocus: call(
+      "setNotificationFocus",
+      SetNotificationFocusRequest,
+      SetNotificationFocusResponse,
+    ),
+    readNotificationSettings: call(
+      "readNotificationSettings",
+      EmptyPlatformRequest,
+      NotificationSettings,
+    ),
+    setNotificationSettings: call(
+      "setNotificationSettings",
+      SetNotificationSettingsRequest,
+      NotificationSettings,
+    ),
+    scheduleBackgroundSync: call(
+      "scheduleBackgroundSync",
+      ScheduleBackgroundSyncRequest,
+      ScheduleBackgroundSyncResponse,
+    ),
   };
 }
 
 /** Typed platform calls; every response goes through parseResponse. */
 export function createPlatformBridge(native: PlatformBridgeModule) {
-  return {
-    readDeviceSecurity: readDeviceSecurityMethod(native),
-    prepareLocalDatabaseDirectory: prepareLocalDatabaseDirectoryMethod(native),
-    readPushToken: readPushTokenMethod(native),
-    setPushRegistration: setPushRegistrationMethod(native),
-    setNotificationFocus: setNotificationFocusMethod(native),
-    readNotificationSettings: readNotificationSettingsMethod(native),
-    setNotificationSettings: setNotificationSettingsMethod(native),
-    scheduleBackgroundSync: scheduleBackgroundSyncMethod(native),
-  };
+  return { ...platformCalls1(native) };
 }
 
 /** Delivers each valid native onReadModelChange payload; invalid hints are dropped. */

@@ -31,6 +31,9 @@ type streamSession struct {
 	// window streams on its own goroutine, and the worker's next request
 	// reaches the device before the previous goroutine counts its window.
 	streamed atomic.Int64
+	// unavailable counts the messages of the windows answered
+	// window_unavailable (M10).
+	unavailable atomic.Int64
 	// draft is a refine job's draft frame, streamed after its window.
 	draft []byte
 	// refined receives a refine job's answer (ws/refine.ts `refined`).
@@ -148,6 +151,7 @@ func (session *streamSession) streamNext(ctx context.Context, socket *connection
 		return err
 	}
 	if !ok {
+		session.unavailable.Add(want.MessageCount)
 		session.service.log("sync.window_unavailable", Fields{"index": index})
 		return socket.write(ctx, websocket.MessageText, encode(object{"kind": "window_unavailable"}))
 	}

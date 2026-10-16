@@ -221,3 +221,22 @@ func (runtime *Runtime) nativeResumeSync(request resumeSyncRequest) (syncStatus,
 	return runtime.syncStatusAfter(request.Network, request.ConnectionID, request.Generation,
 		(*devicesync.Service).Resume)
 }
+
+// nativeReadImportCoverage sums the connection's history runs (M10). It reads
+// the durable queue, so it answers the same whether or not the service runs.
+func (runtime *Runtime) nativeReadImportCoverage(request readImportCoverageRequest) (readImportCoverageResponse, error) {
+	readers, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation)
+	if err != nil {
+		return readImportCoverageResponse{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
+	defer cancel()
+	coverage, err := devicesync.ReadCoverage(ctx, readers)
+	if err != nil {
+		return readImportCoverageResponse{}, err
+	}
+	return readImportCoverageResponse{
+		Discovered: coverage.Discovered, Fetched: coverage.Fetched, Processed: coverage.Processed,
+		Failed: coverage.Failed, Unavailable: coverage.Unavailable,
+	}, nil
+}

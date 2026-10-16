@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
 
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/id"
@@ -61,14 +64,28 @@ func (connector *Connector) keepAvatar(ctx context.Context, data []byte) (id.Con
 	}
 	sum := sha256.Sum256(data)
 	path := filepath.Join(connector.avatarDir, hex.EncodeToString(sum[:]))
+	connector.avatarMu.Lock()
+	defer connector.avatarMu.Unlock()
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if err := writeAvatarFile(connector.avatarDir, path, data); err != nil {
 			return "", err
 		}
 	} else if err != nil {
 		return "", fmt.Errorf("check kept avatar: %w", err)
+	} else if err := touchAvatarFile(path); err != nil {
+		return "", err
 	}
 	return connector.GenerateContentURI(ctx, avatarMediaID(sum))
+}
+
+// touchAvatarFile marks a picture just kept again, so a sweep that finds it
+// still unused leaves it for its grace period (SweepAvatars).
+func touchAvatarFile(path string) error {
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		return fmt.Errorf("touch kept avatar: %w", err)
+	}
+	return nil
 }
 
 // writeAvatarFile writes data to path as one step, so a read never finds a
@@ -109,4 +126,102 @@ func (connector *Connector) OpenAvatar(mediaID networkid.MediaID) (file *os.File
 		return nil, 0, true, fmt.Errorf("measure kept avatar: %w", err)
 	}
 	return file, info.Size(), true, nil
+}
+
+// keptAvatarName is the name of a finished picture: its digest. A picture
+// still being written (writeAvatarFile) has a temporary name and is not one.
+var keptAvatarName = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// AvatarSweep is what one sweep removed.
+type AvatarSweep struct {
+	Files int
+	Bytes int64
+}
+
+// SweepAvatars removes the kept pictures that nothing uses any more (M3f
+// keeps one file for each avatar change). A picture is in use while a ghost
+// or portal row, a local profile or a room's avatar state names its handle.
+// One kept less than grace ago stays: bridgev2 saves a handle in its row
+// just after the adapter keeps the picture. Call it once the bridge's tables
+// exist.
+func (connector *Connector) SweepAvatars(ctx context.Context, grace time.Duration) (AvatarSweep, error) {
+	var sweep AvatarSweep
+	if connector.avatarDir == "" {
+		return sweep, nil
+	}
+	used, err := connector.usedAvatarFiles(ctx)
+	if err != nil {
+		return sweep, err
+	}
+	entries, err := os.ReadDir(connector.avatarDir)
+	if err != nil {
+		return sweep, fmt.Errorf("list kept avatars: %w", err)
+	}
+	cutoff := time.Now().Add(-grace)
+	connector.avatarMu.Lock()
+	defer connector.avatarMu.Unlock()
+	for _, entry := range entries {
+		if !keptAvatarName.MatchString(entry.Name()) || used[entry.Name()] {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() || info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(connector.avatarDir, entry.Name())); err != nil {
+			return sweep, fmt.Errorf("remove unused avatar: %w", err)
+		}
+		sweep.Files++
+		sweep.Bytes += info.Size()
+	}
+	return sweep, nil
+}
+
+// usedAvatarFiles names the kept pictures the database still uses: the
+// digests of the media IDs behind the avatar handles that rows hold.
+func (connector *Connector) usedAvatarFiles(ctx context.Context) (map[string]bool, error) {
+	db := connector.store.db
+	rows, err := db.QueryContext(ctx, `
+		SELECT avatar_mxc FROM ghost WHERE avatar_mxc <> ''
+		UNION SELECT avatar_mxc FROM portal WHERE avatar_mxc <> ''
+		UNION SELECT avatar_uri FROM local_profile WHERE avatar_uri <> ''
+		UNION SELECT json_extract(content, '$.url') FROM local_room_state
+			WHERE event_type = 'm.room.avatar' AND json_extract(content, '$.url') <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("list avatar handles in use: %w", err)
+	}
+	handles := map[string]bool{}
+	prefix := "mxc://" + ServerName + "/"
+	for rows.Next() {
+		var uri string
+		if err := rows.Scan(&uri); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read avatar handle: %w", err)
+		}
+		handles[strings.TrimPrefix(uri, prefix)] = true
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("list avatar handles in use: %w", err)
+	}
+	kept, err := db.QueryContext(ctx, `SELECT handle, media_id FROM local_media
+		WHERE length(media_id) = ? AND substr(media_id, 1, 1) = ?`, 1+sha256.Size, []byte{avatarMediaTag})
+	if err != nil {
+		return nil, fmt.Errorf("list kept avatar handles: %w", err)
+	}
+	used := map[string]bool{}
+	for kept.Next() {
+		var handle string
+		var mediaID []byte
+		if err := kept.Scan(&handle, &mediaID); err != nil {
+			_ = kept.Close()
+			return nil, fmt.Errorf("read kept avatar handle: %w", err)
+		}
+		if handles[handle] {
+			used[hex.EncodeToString(mediaID[1:])] = true
+		}
+	}
+	if err := errors.Join(kept.Err(), kept.Close()); err != nil {
+		return nil, fmt.Errorf("list kept avatar handles: %w", err)
+	}
+	return used, nil
 }
