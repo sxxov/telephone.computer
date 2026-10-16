@@ -128,7 +128,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | todo | |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
-| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13 | orch, user | todo | |
+| P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2355,11 +2356,27 @@ Steps:
 1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add a muted-chat count, and mute state per chat.
 2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
 3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
-4. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
+4. **From UI-05:** a native message lookup by id (Sources pages the timeline today) and a local recent-searches table (session-only today).
+5. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
 
 Acceptance: Go, db and TS tests for each field; the step 7 gate.
 
 Commit: `Fill in the data the final UI shows`
+
+### P3-20 Memory search for the triage screen
+
+Added by the orchestrator, 2026-10-17, from UI-05: the memory API is per chat, so Search fans out over the 12 most recent chats and cannot show memories shared by other Space members.
+
+Files: `packages/server/api/src/**` (memory search and reads), `packages/server/common/{memory,tenant-db}/**`, `packages/common/contracts/http/**`, `packages/client/messenger/src/features/{search,memories}/**` (hooks).
+
+Steps:
+1. One memory search across all the caller's chats plus memories shared through their Spaces. Bounded fan-out over members as P3-17 does, ranked, paginated, with coverage reported. Each result carries the owner's display name, the chat, the Space and supersession links.
+2. `GET /v2/memories/{id}` with citations, authorized like reads.
+3. Switch UI-05's Search and Sources to these, dropping the 12-chat fan-out and the cache-only Sources lookup.
+
+Acceptance: db and e2e tests for authorization (own, shared, outsider), ranking, pagination and coverage; the step 7 gate.
+
+Commit: `Search memories across chats and Spaces`
 
 ### UI-10 Final UI flows and milestone device run
 
