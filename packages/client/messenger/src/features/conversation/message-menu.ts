@@ -26,7 +26,7 @@ export type MenuPress = {
 export type MenuAction = "reply" | "copy" | "remember";
 
 export type MenuCapabilities = {
-  /** The chat sends from this app (WhatsApp today), so a reply can be written. */
+  /** The chat takes replies (the runtime's read of its room features, M15), so a reply can be written. */
   readonly canReply: boolean;
   /** A signed-in account can ask for a memory. */
   readonly canRemember: boolean;

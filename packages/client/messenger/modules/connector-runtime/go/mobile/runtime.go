@@ -60,6 +60,9 @@ type Runtime struct {
 	syncService    *devicesync.Service
 	syncConfig     string
 
+	// metaSendOps are the Messenger and Instagram sends in flight, by account.
+	metaSendOps map[string]context.CancelFunc
+
 	// policy and gate are the platform policy (account_policy.go, send_gate.go).
 	policy       *accountPolicy
 	gate         *sendGate
@@ -942,6 +945,9 @@ func (runtime *Runtime) closeWithin(wait time.Duration) error {
 			attempt.cancel()
 		}
 		for _, cancel := range runtime.sendOps {
+			cancel()
+		}
+		for _, cancel := range runtime.metaSendOps {
 			cancel()
 		}
 		metaAttempt := runtime.metaAttempt

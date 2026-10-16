@@ -187,6 +187,14 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       nextBeforeSeq: "7",
     },
   },
+  readSendCapability: {
+    request: { ...sendChat },
+    response: {
+      canSend: true,
+      canReply: true,
+      attachmentKinds: ["image", "video", "audio", "file"],
+    },
+  },
   readReplyTarget: {
     request: { ...sendChat, messageId: "message-1", partId: "" },
     response: {
@@ -523,6 +531,10 @@ test("invalid requests never reach the native module", async () => {
     listSends: [
       { ...sendChat, limit: 17 },
       { ...sendChat, limit: 1, beforeSeq: "0" },
+    ],
+    readSendCapability: [
+      { ...sendChat, accountId: "" },
+      { ...sendChat, extra: true },
     ],
     readReplyTarget: [{ ...sendChat, messageId: "" }],
     searchMessages: [

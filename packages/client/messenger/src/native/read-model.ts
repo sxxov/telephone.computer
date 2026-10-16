@@ -150,6 +150,16 @@ export const readModelKeys = {
       "account-profile",
       accountId,
     ] as const,
+  /** What one chat takes from the app (M15); change events naming the chat read it again. */
+  sendCapability: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "send-capability",
+      chatKey,
+    ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

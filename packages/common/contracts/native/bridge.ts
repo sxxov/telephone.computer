@@ -23,6 +23,7 @@ import {
   NATIVE_SEARCH_PAGE_MAX,
   NATIVE_SEND_ATTACHMENT_MAX_BYTES,
   NATIVE_SEND_ATTACHMENT_TIMEOUT_MS,
+  NATIVE_SEND_META_TEXT_TIMEOUT_MS,
   NATIVE_SEND_PAGE_MAX,
   NATIVE_SEND_QUEUE_WAIT_MS,
   NATIVE_SEND_SPACING_MS,
@@ -114,6 +115,8 @@ import {
   MessageRef,
   ReadReplyTargetRequest,
   ReadReplyTargetResponse,
+  ReadSendCapabilityRequest,
+  ReadSendCapabilityResponse,
   ReadSendStatusRequest,
   ReadSendStatusResponse,
   SendAttachmentRequest,
@@ -183,6 +186,10 @@ export const nativeBridge = {
     readReplyTarget: {
       request: ReadReplyTargetRequest,
       response: ReadReplyTargetResponse,
+    },
+    readSendCapability: {
+      request: ReadSendCapabilityRequest,
+      response: ReadSendCapabilityResponse,
     },
     searchMessages: {
       request: SearchMessagesRequest,
@@ -340,6 +347,7 @@ export const nativeBridge = {
     nativeSearchPageMax: NATIVE_SEARCH_PAGE_MAX,
     nativeSendAttachmentMaxBytes: NATIVE_SEND_ATTACHMENT_MAX_BYTES,
     nativeSendAttachmentTimeoutMs: NATIVE_SEND_ATTACHMENT_TIMEOUT_MS,
+    nativeSendMetaTextTimeoutMs: NATIVE_SEND_META_TEXT_TIMEOUT_MS,
     nativeSendPageMax: NATIVE_SEND_PAGE_MAX,
     nativeSendQueueWaitMs: NATIVE_SEND_QUEUE_WAIT_MS,
     nativeSendSpacingMs: NATIVE_SEND_SPACING_MS,

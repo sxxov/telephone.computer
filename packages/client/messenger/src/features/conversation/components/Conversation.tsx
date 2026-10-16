@@ -97,7 +97,7 @@ function Floating(
         <MessageMenu
           press={model.menu}
           chat={model.env.chat}
-          canReply={composer.sends}
+          canReply={composer.canReply}
           onReply={(press: r<MenuPress>) => {
             model.closeMenu();
             model.flow.reply(press.event);

@@ -88,7 +88,9 @@ func (store *Store) claimSend(ctx context.Context, command SendCommand, rawID, e
 
 // Called only during exclusive mobile startup, before source admission.
 func (store *Store) ReconcileInterruptedLinkedSends(ctx context.Context) error {
-	_, err := store.db.ExecContext(ctx, `UPDATE local_send_outbox SET status='retryable_failure',updated_at=? WHERE network='whatsapp' AND status='queued' AND dispatch_started=0 AND send_link_epoch IS NOT NULL`, time.Now().UTC().Format(time.RFC3339Nano))
+	// A Messenger or Instagram send has no link epoch; it is recovered the same way.
+	_, err := store.db.ExecContext(ctx, `UPDATE local_send_outbox SET status='retryable_failure',updated_at=? WHERE status='queued' AND dispatch_started=0
+		AND ((network='whatsapp' AND send_link_epoch IS NOT NULL) OR (network IN ('instagram','facebook_messenger') AND send_link_epoch IS NULL))`, time.Now().UTC().Format(time.RFC3339Nano))
 	return err
 }
 
@@ -220,7 +222,15 @@ func (store *Store) sendView(ctx context.Context, bridgeDB *database.Database, r
 		return result, nil
 	}
 	var network, account, portal, receiver, messageID, part string
-	err := bridgeDB.Execable(ctx).QueryRowContext(ctx, `SELECT network,account_id,portal_id,receiver_id,message_id,part_id FROM local_event WHERE event_id=? AND original_message_at IS NOT NULL AND link_epoch=?`, *record.EchoEventID, record.LinkEpoch).Scan(&network, &account, &portal, &receiver, &messageID, &part)
+	// A WhatsApp echo carries its original time and the link epoch; a Messenger
+	// or Instagram echo carries neither (ConfirmMetaSend, bindMetaEcho).
+	echoQuery := `SELECT network,account_id,portal_id,receiver_id,message_id,part_id FROM local_event WHERE event_id=? AND original_message_at IS NOT NULL AND link_epoch=?`
+	echoArgs := []any{*record.EchoEventID, record.LinkEpoch}
+	if record.LinkEpoch == nil {
+		echoQuery = `SELECT network,account_id,portal_id,receiver_id,message_id,part_id FROM local_event WHERE event_id=? AND original_message_at IS NULL AND link_epoch IS NULL`
+		echoArgs = echoArgs[:1]
+	}
+	err := bridgeDB.Execable(ctx).QueryRowContext(ctx, echoQuery, echoArgs...).Scan(&network, &account, &portal, &receiver, &messageID, &part)
 	if err != nil || network != record.Command.Network || account != record.Command.AccountID || portal != record.Command.PortalID || receiver != account {
 		return SendView{}, errors.New("bound send observation unavailable")
 	}

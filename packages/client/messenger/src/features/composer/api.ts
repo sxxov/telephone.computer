@@ -4,13 +4,18 @@ import type { LocalChange } from "@common/contracts/native/read-model";
 import type {
   ListSendsResponse,
   ReadReplyTargetResponse,
+  ReadSendCapabilityResponse,
 } from "@common/contracts/native/send";
 import type {
   CanonicalChatRef,
   SourceMessageRef,
 } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
-import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState, type AppStateStatus } from "react-native";
@@ -18,12 +23,14 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useAccountStatuses } from "../connections/account-status-api";
 import type { ComposerDraft, DraftStore } from "../../data/drafts";
 import { useReadModel } from "../../native/context";
+import { sendCapabilityQuery } from "../../native/queries";
 import {
   readModelKeys,
   unopenedConnection,
   type ReadConnection,
   type ReadModel,
 } from "../../native/read-model";
+import { NO_CAPABILITY } from "./capability";
 import { Outbox, type DeliveryNote, type SendBridge } from "./outbox";
 
 const outboxes = new WeakMap<r<DraftStore>, Outbox>();
@@ -151,9 +158,26 @@ export function useSends(
       chatKey,
       chat,
     ),
-    // Only WhatsApp sends from this app (U04 capability gating).
-    enabled: connection !== null && chat.network === "whatsapp",
+    enabled: connection !== null,
   });
+}
+
+/**
+ * What one chat takes from the app: the runtime's read of its room features
+ * and its account's login (M15). Nothing until it answers. A change naming
+ * the chat reads it again, so a chat the source has just made room for gets
+ * its composer.
+ */
+export function useSendCapability(
+  connection: r<ReadConnection>,
+  chatKey: string,
+  chat: r<CanonicalChatRef>,
+): r<ReadSendCapabilityResponse> {
+  const readModel = useReadModel();
+  const { data } = useQuery(
+    sendCapabilityQuery(readModel, connection, chatKey, chat),
+  );
+  return data ?? NO_CAPABILITY;
 }
 
 /** The draft reply a reply target names, or null when it cannot be one. */

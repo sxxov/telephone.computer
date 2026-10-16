@@ -40,7 +40,7 @@ export function Composer(props: r<ComposerProps>) {
         label="Attach"
         width={220}
       >
-        <AttachMenu onChoose={choose} />
+        <AttachMenu choices={props.model.attachChoices} onChoose={choose} />
       </Popover>
     </>
   );

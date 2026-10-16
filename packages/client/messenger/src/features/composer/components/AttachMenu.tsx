@@ -16,14 +16,24 @@ const CHOICES: readonly {
   { choice: "location", label: "Location", icon: "location" },
 ];
 
-/** What the attach button offers: a photo, a file, or where the person is. */
+/**
+ * What the attach button offers: a photo, a file, or where the person is,
+ * each only when the chat takes that kind (the runtime's read of its room
+ * features, M15).
+ */
 export function AttachMenu(
-  props: r<{ onChoose: (choice: AttachChoice) => void }>,
+  props: r<{
+    choices: readonly AttachChoice[];
+    onChoose: (choice: AttachChoice) => void;
+  }>,
 ) {
   const theme = useTheme();
+  const offered = CHOICES.filter(({ choice }) =>
+    props.choices.includes(choice),
+  );
   return (
     <View>
-      {CHOICES.map(({ choice, label, icon }) => (
+      {offered.map(({ choice, label, icon }) => (
         <Pressable
           key={choice}
           accessibilityRole="button"

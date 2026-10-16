@@ -125,7 +125,7 @@ func (source *client) userInfo(ctx context.Context, who person) (*bridgev2.UserI
 }
 
 // GetCapabilities admits the attachments an end-to-end build sends: any
-// image, video, audio or file type with a caption, and a location.
+// image, video, audio or file type with a caption, a location, and replies.
 func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
 	files := func(pattern string) *event.FileFeatures {
 		return &event.FileFeatures{
@@ -139,6 +139,7 @@ func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.
 			event.MsgAudio: files("audio/*"), event.MsgFile: files("*/*"),
 		},
 		LocationMessage: event.CapLevelFullySupported,
+		Reply:           event.CapLevelFullySupported,
 	}
 }
 

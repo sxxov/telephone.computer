@@ -37,6 +37,8 @@ function view(
     state: { kind: "none" },
     canSend: false,
     sends: true,
+    canReply: true,
+    attachChoices: ["photo", "file", "location"],
     replyProblem: null,
     attachProblem: null,
     attachment: null,
@@ -240,6 +242,7 @@ test("the attach menu offers a photo, a file and the person's location", () => {
   const picked: string[] = [];
   useThemeKind("ios-glass");
   const tree = draw(AttachMenu, {
+    choices: ["photo", "file", "location"],
     onChoose: (choice: string) => picked.push(choice),
   });
   for (const label of ["Attach photo", "Attach file", "Attach location"])
@@ -249,4 +252,27 @@ test("the attach menu offers a photo, a file and the person's location", () => {
   expect(text(tree)).toBe("PhotoFileLocation");
   for (const row of nodes(tree, "Pressable"))
     expect(Number(styleOf(row).minHeight)).toBeGreaterThanOrEqual(44);
+});
+
+test("the attach menu offers only what the chat takes", () => {
+  useThemeKind("ios-glass");
+  // Messenger and Instagram take no place; Instagram takes no document.
+  const messenger = draw(AttachMenu, {
+    choices: ["photo", "file"],
+    onChoose: () => undefined,
+  });
+  expect(text(messenger)).toBe("PhotoFile");
+  expect(labelled(messenger, "Attach location")).toHaveLength(0);
+  const instagram = draw(AttachMenu, {
+    choices: ["photo"],
+    onChoose: () => undefined,
+  });
+  expect(text(instagram)).toBe("Photo");
+  expect(glyphs(instagram)).toEqual(["Image"]);
+  expect(
+    nodes(
+      draw(AttachMenu, { choices: [], onChoose: () => undefined }),
+      "Pressable",
+    ),
+  ).toHaveLength(0);
 });

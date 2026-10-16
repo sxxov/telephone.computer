@@ -1344,6 +1344,9 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	if err := store.bindOwnSendProof(ctx, txn, message, eventID); err != nil {
 		return "", err
 	}
+	if err := store.bindMetaEcho(ctx, txn, message, eventID); err != nil {
+		return "", err
+	}
 	chatKey, err := registerChat(ctx, txn, message.Network, message.AccountID, message.PortalID, message.ReceiverID)
 	if err != nil {
 		return "", fmt.Errorf("register local chat: %w", err)

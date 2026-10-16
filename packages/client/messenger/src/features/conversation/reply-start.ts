@@ -9,13 +9,13 @@ import { suggestionTarget } from "./targets";
 /** What starting a reply changes: the sheet, and the composer's reply context. */
 type Steps = {
   sheet: Pick<ReplySheet, "open">;
-  composer: Pick<ComposerModel, "sends" | "selectReply">;
+  composer: Pick<ComposerModel, "canReply" | "selectReply">;
 };
 
 /**
  * Opens the reply sheet for a message, and makes the composer reply to it (its
- * reply context reads "Reply to Wei Jie"), when the chat sends from this app
- * and the message is still there. Nothing is written or sent.
+ * reply context reads "Reply to Wei Jie"), when the chat takes replies and
+ * the message is still there. Nothing is written or sent.
  */
 export function openSheetFor(
   steps: r<Steps>,
@@ -27,7 +27,7 @@ export function openSheetFor(
   const event = events.find(
     (candidate: r<TimelineEvent>) => candidate.messageId === target.messageId,
   );
-  if (steps.composer.sends && event !== undefined && !event.removed)
+  if (steps.composer.canReply && event !== undefined && !event.removed)
     steps.composer.selectReply(event);
 }
 
@@ -48,7 +48,7 @@ export function replyTo(
   const listed = chat.replyable.get(event.messageId);
   if (listed !== undefined && chat.scope !== null)
     openSheetFor(steps, chat.events, suggestionTarget(event, listed), false);
-  else if (steps.composer.sends && !event.removed)
+  else if (steps.composer.canReply && !event.removed)
     steps.composer.selectReply(event);
 }
 

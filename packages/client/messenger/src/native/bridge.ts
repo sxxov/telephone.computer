@@ -118,6 +118,11 @@ function nativeCalls2(native: NativeBridgeModule) {
       send.ReadReplyTargetRequest,
       send.ReadReplyTargetResponse,
     ),
+    readSendCapability: call(
+      "readSendCapability",
+      send.ReadSendCapabilityRequest,
+      send.ReadSendCapabilityResponse,
+    ),
     searchMessages: call(
       "searchMessages",
       search.SearchMessagesRequest,
@@ -148,11 +153,6 @@ function nativeCalls2(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       sync.ReadImportCoverageResponse,
     ),
-    unlinkAccount: call(
-      "unlinkAccount",
-      account.ReadAccountProfileRequest,
-      unlink.UnlinkResponse,
-    ),
   };
 }
 function nativeCalls3(native: NativeBridgeModule) {
@@ -162,6 +162,11 @@ function nativeCalls3(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    unlinkAccount: call(
+      "unlinkAccount",
+      account.ReadAccountProfileRequest,
+      unlink.UnlinkResponse,
+    ),
     eraseLocalData: call(
       "eraseLocalData",
       media.ClearMediaCacheRequest,

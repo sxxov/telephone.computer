@@ -88,7 +88,32 @@ func (runtime *Runtime) savedSend(ctx context.Context, chat chatRef, commandID s
 	return *view, nil
 }
 
+// whatsAppSendPortal loads the portal of a WhatsApp send and refuses one the
+// app never sends to: a chat that is not an ordinary group or direct chat, a
+// bot, an announcement group or a community's subgroup.
+func (runtime *Runtime) whatsAppSendPortal(ctx context.Context, key networkid.PortalKey) (types.JID, *database.Portal, error) {
+	target, err := waid.ParsePortalID(key.ID)
+	if err != nil || target.Device != 0 || target.IsBot() || (target.Server != types.GroupServer && target.Server != types.HiddenUserServer) {
+		return types.JID{}, nil, refused("unsupported ordinary send portal")
+	}
+	portal, err := runtime.bridge.DB.Portal.GetByKey(ctx, key)
+	if err != nil {
+		return types.JID{}, nil, fmt.Errorf("read send portal: %w", err)
+	}
+	if portal == nil || portal.MXID != runtime.bridge.Matrix.GenerateDeterministicRoomID(key) {
+		return types.JID{}, nil, refused("send portal unavailable")
+	}
+	metadata, ok := portal.Metadata.(*waid.PortalMetadata)
+	if !ok || metadata == nil || metadata.CommunityAnnouncementGroup || portal.ParentKey.ID != "" {
+		return types.JID{}, nil, refused("nonordinary send portal")
+	}
+	return target, portal, nil
+}
+
 func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef, command localmatrix.SendCommand, file *outgoingFile, replyTo *sourceRef) (view localmatrix.SendView, resultErr error) {
+	if metaNetwork(runtime.network) {
+		return runtime.sendMeta(connectionID, generation, chat, command, file, replyTo)
+	}
 	if replyTo != nil {
 		command.ReplyToMessageID = replyTo.MessageID
 		command.ReplyToPartID = replyTo.PartID
@@ -128,20 +153,9 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 		runtime.sendActive.Done()
 	}()
 	key := networkid.PortalKey{ID: networkid.PortalID(chat.ConversationID), Receiver: networkid.UserLoginID(chat.AccountID)}
-	target, err := waid.ParsePortalID(key.ID)
-	if err != nil || target.Device != 0 || target.IsBot() || (target.Server != types.GroupServer && target.Server != types.HiddenUserServer) {
-		return view, refused("unsupported ordinary send portal")
-	}
-	portal, err := runtime.bridge.DB.Portal.GetByKey(ctx, key)
+	target, portal, err := runtime.whatsAppSendPortal(ctx, key)
 	if err != nil {
-		return view, fmt.Errorf("read send portal: %w", err)
-	}
-	if portal == nil || portal.MXID != runtime.bridge.Matrix.GenerateDeterministicRoomID(key) {
-		return view, refused("send portal unavailable")
-	}
-	metadata, ok := portal.Metadata.(*waid.PortalMetadata)
-	if !ok || metadata == nil || metadata.CommunityAnnouncementGroup || portal.ParentKey.ID != "" {
-		return view, refused("nonordinary send portal")
+		return view, err
 	}
 	var reply *database.Message
 	if replyTo != nil {

@@ -35,6 +35,7 @@ const (
 	nativeSearchPageMax           = 50
 	nativeSendAttachmentMaxBytes  = 33554432
 	nativeSendAttachmentTimeoutMs = 120000
+	nativeSendMetaTextTimeoutMs   = 30000
 	nativeSendPageMax             = 16
 	nativeSendQueueWaitMs         = 30000
 	nativeSendSpacingMs           = 5000
@@ -1507,6 +1508,79 @@ func validateReadReplyTargetResponse(value readReplyTargetResponse) bool {
 	return true
 }
 
+type readSendCapabilityRequest struct {
+	AccountID      string `json:"accountId"`
+	ConnectionID   string `json:"connectionId"`
+	ConversationID string `json:"conversationId"`
+	Generation     string `json:"generation"`
+	Network        string `json:"network"`
+}
+
+func validateReadSendCapabilityRequest(value readSendCapabilityRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadSendCapabilityRequest(raw json.RawMessage) (readSendCapabilityRequest, bool) {
+	var value readSendCapabilityRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadSendCapabilityRequest(value)
+}
+
+type readSendCapabilityResponse struct {
+	AttachmentKinds []string `json:"attachmentKinds"`
+	CanReply        bool     `json:"canReply"`
+	CanSend         bool     `json:"canSend"`
+}
+
+func validateReadSendCapabilityResponse(value readSendCapabilityResponse) bool {
+	if value.AttachmentKinds == nil || len(value.AttachmentKinds) > 5 {
+		return false
+	}
+	for _, item1 := range value.AttachmentKinds {
+		if !nativeOneOf(item1, "audio", "file", "image", "location", "video") {
+			return false
+		}
+	}
+	return true
+}
+
 type readSendStatusRequest struct {
 	AccountID      string `json:"accountId"`
 	CommandID      string `json:"commandId"`
@@ -2930,6 +3004,7 @@ type nativeHandlers interface {
 	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
+	nativeReadSendCapability(readSendCapabilityRequest) (readSendCapabilityResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
@@ -3089,6 +3164,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadReplyTargetResponse)
+	case "readSendCapability":
+		decoded, ok := decodeReadSendCapabilityRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadSendCapability(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadSendCapabilityResponse)
 	case "searchMessages":
 		decoded, ok := decodeSearchMessagesRequest(json.RawMessage(request))
 		if !ok {

@@ -363,6 +363,77 @@
       "text"
     ]
   },
+  "ReadSendCapabilityRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadSendCapabilityResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "attachmentKinds": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "enum": [
+            "audio",
+            "file",
+            "image",
+            "location",
+            "video"
+          ]
+        }
+      },
+      "canReply": {
+        "type": "boolean"
+      },
+      "canSend": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "attachmentKinds",
+      "canReply",
+      "canSend"
+    ]
+  },
   "ReadSendStatusRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

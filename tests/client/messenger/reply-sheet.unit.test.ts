@@ -122,7 +122,7 @@ const listed = {
   sentAt: "2026-10-01T00:00:00.000Z",
 };
 
-function steps(sends = true) {
+function steps(canReply = true) {
   const calls: string[] = [];
   return {
     calls,
@@ -132,7 +132,7 @@ function steps(sends = true) {
           calls.push(`open ${next.messageId} ${String(refine)}`),
       },
       composer: {
-        sends,
+        canReply,
         selectReply: (event: r<{ messageId: string }>) =>
           calls.push(`reply ${event.messageId}`),
       },
@@ -140,11 +140,11 @@ function steps(sends = true) {
   };
 }
 
-test("opening the sheet for a message is replying to it, where the chat can send", () => {
+test("opening the sheet for a message is replying to it, where the chat takes replies", () => {
   const sending = steps();
   openSheetFor(sending.steps, events, target("1"), false);
   expect(sending.calls).toEqual(["open message-1 false", "reply message-1"]);
-  // A chat that cannot send gets the sheet but no reply context; a removed message gets no reply either.
+  // A chat that takes no replies gets the sheet but no reply context; a removed message gets no reply either.
   const quiet = steps(false);
   openSheetFor(quiet.steps, events, target("1"), true);
   expect(quiet.calls).toEqual(["open message-1 true"]);
@@ -173,7 +173,7 @@ test("the menu's Reply opens the sheet for a message with suggestions and the re
   const plain = steps();
   replyTo(plain.steps, { ...space, replyable: new Map() }, events[0]!);
   expect(plain.calls).toEqual(["reply message-1"]);
-  // A removed message gets nothing, and a chat that cannot send gets no reply context.
+  // A removed message gets nothing, and a chat that takes no replies gets no reply context.
   const gone = steps();
   replyTo(gone.steps, { ...space, replyable: new Map() }, events[1]!);
   expect(gone.calls).toEqual([]);

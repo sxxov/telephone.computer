@@ -17,7 +17,7 @@ import (
 const sendTimeout = 5 * time.Second
 
 func (runtime *Runtime) sendScope(ctx context.Context, connectionID, generation string, chat chatRef) error {
-	if runtime.closed || runtime.network != "whatsapp" || chat.Network != runtime.network || connectionID != runtime.connectionID || generation != runtime.generation {
+	if runtime.closed || (runtime.network != "whatsapp" && !metaNetwork(runtime.network)) || chat.Network != runtime.network || connectionID != runtime.connectionID || generation != runtime.generation {
 		return errors.New("stale or foreign send handle")
 	}
 	return runtime.requireLinkedAccount(ctx, chat.AccountID)

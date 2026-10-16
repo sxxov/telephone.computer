@@ -200,3 +200,34 @@ export const ReadReplyTargetResponse = type({
   text: NativeText.or("null"),
 });
 export type ReadReplyTargetResponse = typeof ReadReplyTargetResponse.infer;
+
+/**
+ * Reads what this chat's source takes from the app, so the composer offers
+ * only what will send (M15). It reads the account's login and the room
+ * features the source's connector reports for the chat, and never connects.
+ */
+export const ReadSendCapabilityRequest = type({
+  "+": "reject",
+  ...SendChat,
+});
+export type ReadSendCapabilityRequest = typeof ReadSendCapabilityRequest.infer;
+
+/**
+ * `canSend`: the chat takes messages from this app. False for a chat the app
+ * never sends to (a WhatsApp community announcement group, a chat of an
+ * account this phone does not hold) and for a chat whose connector reports no
+ * room features. `canReply`: the chat takes a reply to one of its messages.
+ * `attachmentKinds`: the kinds of attachment the chat takes, from its room
+ * features (Messenger and Instagram take no location, Instagram no file). An
+ * account the platform policy holds back (`readAccountStatus`) still has its
+ * capability: the send waits.
+ */
+export const ReadSendCapabilityResponse = type({
+  canSend: "boolean",
+  canReply: "boolean",
+  attachmentKinds: type("'image' | 'video' | 'audio' | 'file' | 'location'")
+    .array()
+    .atMostLength(5),
+});
+export type ReadSendCapabilityResponse =
+  typeof ReadSendCapabilityResponse.infer;

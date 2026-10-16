@@ -16,8 +16,15 @@ import {
   type AccountNotice,
 } from "../../connections/account-status";
 import { useAccountStatuses } from "../../connections/account-status-api";
-import { replySource, useDeliveryNote, useDraft, useOutbox } from "../api";
+import {
+  replySource,
+  useDeliveryNote,
+  useDraft,
+  useOutbox,
+  useSendCapability,
+} from "../api";
 import { attach, type AttachChoice } from "../attachment";
+import { composerCapability } from "../capability";
 import { devicePickers } from "../pickers";
 import { sendState, type SendState } from "../send-state";
 
@@ -30,8 +37,12 @@ export type ComposerModel = {
   /** The platform policy's line for the chat's account (a rate limit, a ban, a quiet source); null when it is fine (C130). */
   readonly accountNotice: AccountNotice | null;
   readonly canSend: boolean;
-  /** Only WhatsApp chats send from this app yet (U04). */
+  /** The chat takes messages from this app: the runtime's read of its room features and login (M15). */
   readonly sends: boolean;
+  /** The chat takes a reply to one of its messages. */
+  readonly canReply: boolean;
+  /** What the attach menu offers: the kinds of attachment the chat takes. */
+  readonly attachChoices: readonly AttachChoice[];
   readonly replyProblem: string | null;
   /** The photo, file or place the next send carries; its text is the caption. */
   readonly attachment: r<DraftAttachment> | null;
@@ -126,7 +137,9 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     },
     onError: (error: unknown) => Sentry.captureException(error),
   });
-  const sends = chat.network === "whatsapp";
+  const capability = useSendCapability(connection, chatKey, chat);
+  const taken = useMemo(() => composerCapability(capability), [capability]);
+  const { sends } = taken;
   return {
     network: chat.network,
     text: draft.text,
@@ -135,6 +148,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     accountNotice: accountNotice(chat.network, account, Date.now()),
     canSend: sends && drafts.canSend(owner, chat),
     sends,
+    canReply: taken.canReply,
+    attachChoices: taken.attachChoices,
     replyProblem: replyProblem(reply.status, reply.data),
     attachment: draft.attachment ?? null,
     attachProblem: attachProblemOf(attaching.status, attaching.data),

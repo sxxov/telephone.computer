@@ -10,6 +10,7 @@ import type {
 } from "@common/contracts/native/read-model";
 import type { ReadMediaResponse } from "@common/contracts/native/media";
 import type { SearchMessagesResponse } from "@common/contracts/native/search";
+import type { CanonicalChatRef } from "@common/contracts/source";
 import {
   infiniteQueryOptions,
   queryOptions,
@@ -158,6 +159,31 @@ export function mediaQuery(
         connectionId: connection.connectionId,
         generation: connection.generation,
         handle,
+      }),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * What one chat takes from the app: the runtime's read of its room features
+ * and its account's login (M15). A change naming the chat reads it again
+ * (`applyChange`), so there is no polling.
+ */
+export function sendCapabilityQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  chat: r<Pick<CanonicalChatRef, "accountId" | "conversationId">>,
+) {
+  return queryOptions({
+    queryKey: readModelKeys.sendCapability(connection, chatKey),
+    queryFn: () =>
+      readModel.bridge.readSendCapability({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        accountId: chat.accountId,
+        conversationId: chat.conversationId,
       }),
     staleTime: Infinity,
   });

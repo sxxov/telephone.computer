@@ -3,6 +3,7 @@ import type {
   Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
+import type { ReadSendCapabilityResponse } from "@common/contracts/native/send";
 import type { SourceNetwork } from "@common/contracts/source";
 import type { NativeBridgeModule } from "../../../packages/client/messenger/src/native/bridge";
 
@@ -108,6 +109,8 @@ export class FakeDevice {
     string,
     { phone: string | null; handle: string | null; name: string | null }
   >();
+  /** What each chat takes from the app, by `network:accountId:conversationId`; a chat not listed takes nothing. */
+  readonly capabilities = new Map<string, ReadSendCapabilityResponse>();
   /** Matches per search page, and index entries one search read examines. */
   searchPage = 2;
   searchScanMax = 4;
@@ -151,16 +154,8 @@ export class FakeDevice {
             files: 0,
           },
         );
-      if (method === "readAccountProfile")
-        return JSON.stringify(
-          this.accountProfiles.get(
-            `${network}:${String(parsed.accountId)}`,
-          ) ?? {
-            phone: null,
-            handle: null,
-            name: null,
-          },
-        );
+      const account = this.#accountRead(method, network, parsed);
+      if (account !== undefined) return JSON.stringify(account);
       return JSON.stringify(
         method === "listChats"
           ? this.#listChats(network as SourceNetwork, parsed)
@@ -192,6 +187,29 @@ export class FakeDevice {
       };
     },
   };
+
+  /** The answer to a read of one account or chat, or undefined for another call. */
+  #accountRead(
+    method: string,
+    network: string,
+    parsed: r<Record<string, unknown>>,
+  ): unknown {
+    if (method === "readSendCapability")
+      return (
+        this.capabilities.get(
+          `${network}:${String(parsed.accountId)}:${String(parsed.conversationId)}`,
+        ) ?? { canSend: false, canReply: false, attachmentKinds: [] }
+      );
+    if (method === "readAccountProfile")
+      return (
+        this.accountProfiles.get(`${network}:${String(parsed.accountId)}`) ?? {
+          phone: null,
+          handle: null,
+          name: null,
+        }
+      );
+    return undefined;
+  }
 
   /** Delivers one onReadModelChange payload as the native module would. */
   emit(change: unknown): void {

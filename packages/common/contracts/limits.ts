@@ -48,8 +48,11 @@ export const NATIVE_SEND_PAGE_MAX = 16;
 // keeps one send near 100 MiB of a phone's memory. A larger file is refused before anything is saved.
 export const NATIVE_SEND_ATTACHMENT_MAX_BYTES = 32 * 1024 * 1024;
 // One attachment send gives up after two minutes: 32 MiB uploads in about a minute at 4 Mbit/s, a slow
-// mobile link. A text send keeps its short 5 s bound in the connector runtime.
+// mobile link. A WhatsApp text send keeps its short 5 s bound in the connector runtime.
 export const NATIVE_SEND_ATTACHMENT_TIMEOUT_MS = 120_000;
+// A Messenger or Instagram text send (M15) waits for the source to take it: mautrix-meta waits up to 15 s for the
+// socket to be ready to send and tries again, so the bound is twice that, past which the outcome is unknown.
+export const NATIVE_SEND_META_TEXT_TIMEOUT_MS = 30_000;
 // Platform policy (C130, research 2026-10-17T00-49-32 R3 and R7). Sends are human-paced: one at a time, in the order
 // the person tapped them. After a send, a send to a different chat waits until this long has passed: reading the next
 // chat and typing a reply takes a person longer, while a script fanning one text out to many chats (the pattern
