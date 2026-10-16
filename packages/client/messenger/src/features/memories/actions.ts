@@ -13,15 +13,28 @@ import type { Type } from "arktype";
 import type { ApiClient, ApiRoute } from "../../api/client";
 import { route } from "../../api/routes";
 import { GroupSessionError } from "../groups/requests";
+import { foundOwner, type FoundOwner } from "./found";
 
 // What a person does with memories (P3-17): see which memories cite the
 // messages on screen, delete one, or clear a chat's. The server owns the
 // rules; these read its answers and refresh what the app cached.
 
-/** The valid memories citing one message: how many, and the first few ids. */
+/** A memory citing a message as the popover shows it: its text, whose it is, and the Space that shares it. */
+export type MemoryBrief = {
+  readonly id: string;
+  readonly text: string;
+  readonly owner: FoundOwner;
+  readonly spaceName: string | null;
+};
+
+/**
+ * The valid memories citing one message: how many, and the first few with their text, owner and Space
+ * (`memoryIds` are their ids).
+ */
 export type MessageMemories = {
   readonly count: number;
   readonly memoryIds: readonly string[];
+  readonly memories: readonly MemoryBrief[];
 };
 
 /**
@@ -108,12 +121,22 @@ export async function readMemoriesBySources(
   return {
     kind: "sources",
     byMessage: new Map(
-      body.items.map(
-        (entry: r<MessageMemories & { sourceMessageId: string }>) => [
+      body.items.map((entry): [string, MessageMemories] => {
+        const memories = entry.memories.map((memory): MemoryBrief => ({
+          id: memory.id,
+          text: memory.text,
+          owner: foundOwner(memory.owner),
+          spaceName: memory.space === null ? null : memory.space.name,
+        }));
+        return [
           entry.sourceMessageId,
-          { count: entry.count, memoryIds: [...entry.memoryIds] },
-        ],
-      ),
+          {
+            count: entry.count,
+            memoryIds: memories.map((memory) => memory.id),
+            memories,
+          },
+        ];
+      }),
     ),
     partial:
       body.coverage.truncated ||

@@ -1,0 +1,390 @@
+{
+  "MemoryBrief": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "owner": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "member"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              "tenantId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "tenantId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "own"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "space": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 8192,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "owner",
+      "space",
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "MemoryCoverage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "sharedMembers": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "sharedMembersRead": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "sharedMembers",
+      "sharedMembersRead",
+      "truncated"
+    ],
+    "additionalProperties": false
+  },
+  "MemoryOwner": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "member"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "tenantId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "tenantId"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "own"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "MemoryView": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chat": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "network": {
+            "anyOf": [
+              {
+                "const": "facebook_messenger"
+              },
+              {
+                "const": "instagram"
+              },
+              {
+                "const": "whatsapp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "network"
+        ],
+        "additionalProperties": false
+      },
+      "citations": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "sentAt": {
+              "type": "string",
+              "x-unjsonifiable": [
+                "predicate"
+              ]
+            },
+            "sourceMessageId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "sentAt",
+            "sourceMessageId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "id": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "owner": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "member"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              "tenantId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "tenantId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "own"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "reasons": {
+        "type": "array",
+        "maxItems": 3,
+        "items": {
+          "enum": [
+            "source_deleted",
+            "source_edited",
+            "user_deleted"
+          ]
+        }
+      },
+      "replacedBy": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 8192,
+                "x-unjsonifiable": [
+                  "predicate"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "sourceEndAt": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "sourceStartAt": {
+        "type": "string",
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      "space": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "status": {
+        "enum": [
+          "active",
+          "invalidated",
+          "superseded"
+        ]
+      },
+      "supersededBy": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        }
+      },
+      "text": {
+        "type": "string",
+        "maxLength": 8192,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      }
+    },
+    "required": [
+      "chat",
+      "citations",
+      "id",
+      "owner",
+      "reasons",
+      "replacedBy",
+      "sourceEndAt",
+      "sourceStartAt",
+      "space",
+      "status",
+      "supersededBy",
+      "text"
+    ],
+    "additionalProperties": false
+  }
+}

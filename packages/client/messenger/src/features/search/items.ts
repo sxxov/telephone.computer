@@ -3,7 +3,6 @@ import {
   RECENT_SEARCHES_SHOWN,
   SEARCH_ALL_MEMORIES,
   SEARCH_ALL_MESSAGES,
-  SEARCH_MEMORY_CHATS_MAX,
   SEARCH_SORTED_ROWS_MAX,
 } from "../../limits";
 import type { IconName } from "../../ui/icons";
@@ -15,7 +14,8 @@ import { sortMemories, sortRows } from "./results";
 import type { SearchState } from "./state";
 
 /** What tapping a note does. */
-export type NoteAction = "load-more" | "retry-messages" | "retry-memories";
+export type NoteAction =
+  "load-more" | "load-more-memories" | "retry-messages" | "retry-memories";
 
 /** One row of the Search sheet's list, in the order it is drawn. */
 export type SearchItem =
@@ -69,8 +69,11 @@ export type MemoriesFound = {
   readonly results: readonly r<MemoryResult>[];
   readonly pending: boolean;
   readonly failed: boolean;
-  /** Only the most recent chats' memories were searched. */
-  readonly limited: boolean;
+  /** Other members' memories were not all read: some may be missing. */
+  readonly partial: boolean;
+  /** More memories follow the ones read. */
+  readonly hasMore: boolean;
+  readonly loadingMore: boolean;
   /** Why memories cannot be searched at all, such as not being signed in; null when they can. */
   readonly unavailable: string | null;
 };
@@ -245,13 +248,23 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
         state.query === "" ? "No memories yet." : "No memories match.",
       ),
     );
-  if (memories.limited && !view.inChat)
+  if (memories.partial)
     notes.push(
       note(
-        "note:memories-limited",
-        `Memories from your ${String(SEARCH_MEMORY_CHATS_MAX)} most recent chats.`,
+        "note:memories-partial",
+        "Some shared memories could not be read just now, so some may be missing.",
       ),
     );
+  if (state.tab === "memories" && found > 0) {
+    if (memories.loadingMore)
+      notes.push(note("note:memories-more", "Reading more memories…"));
+    else if (memories.hasMore)
+      notes.push(
+        note("note:memories-more", "More memories", {
+          action: "load-more-memories",
+        }),
+      );
+  }
   if (found > 0)
     notes.push(
       note(
@@ -270,7 +283,7 @@ function memorySection(view: r<SearchView>): SearchItem[] {
   const shown = all ? results.slice(0, SEARCH_ALL_MEMORIES) : results;
   const cards: Unplaced[] = shown.map((memory: r<MemoryResult>) => ({
     kind: "memory",
-    key: `memory:${memory.chat.chatKey}:${memory.id}`,
+    key: `memory:${memory.owner.kind === "own" ? "own" : memory.owner.tenantId}:${memory.id}`,
     memory,
   }));
   if (all && results.length > shown.length)

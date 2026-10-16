@@ -178,24 +178,52 @@ async function ownerBrowse(chatKey: string) {
   }
 }
 
+/** The memories a by-sources answer lists, as `[id, owner kind, Space name]`, in id order. */
+function listed(
+  item: r<{
+    memories: {
+      id: string;
+      owner: { kind: string };
+      space: { name: string } | null;
+    }[];
+  }>,
+) {
+  return item.memories
+    .map((memory) => [memory.id, memory.owner.kind, memory.space?.name ?? null])
+    .sort();
+}
+
 test("by-sources: the owner sees their own active memories, a workspace member also the owner's through the shared conversation, an outsider nothing", async () => {
   const ids = [3, 4, 10, 20, 150].map((index) => message(history[index]!));
   ids.push("never-cited");
   const mine = await sources(0, api.chatKeys[0]!, ids);
   expect(mine.status).toBe(200);
-  expect(mine.body).toEqual({
-    kind: "sources",
-    items: [
-      { sourceMessageId: ids[0]!, count: 1, memoryIds: [history[3]!.id] },
-      { sourceMessageId: ids[1]!, count: 1, memoryIds: [history[4]!.id] },
-      // Superseded, and invalidated by a deleted source: not valid memories.
-      { sourceMessageId: ids[2]!, count: 0, memoryIds: [] },
-      { sourceMessageId: ids[3]!, count: 0, memoryIds: [] },
-      { sourceMessageId: ids[4]!, count: 1, memoryIds: [history[150]!.id] },
-      { sourceMessageId: ids[5]!, count: 0, memoryIds: [] },
-    ],
-    coverage: { sharedMembers: 0, sharedMembersRead: 0, truncated: false },
+  if (mine.body.kind !== "sources") throw new Error(mine.body.kind);
+  expect(mine.body.items.map((item) => item.count)).toEqual([1, 1, 0, 0, 1, 0]);
+  expect(mine.body.items.map((item) => item.sourceMessageId)).toEqual(ids);
+  expect(mine.body.coverage).toEqual({
+    sharedMembers: 0,
+    sharedMembersRead: 0,
+    truncated: false,
   });
+  const space = await api.control.db
+    .selectFrom("groups")
+    .select("name")
+    .where("id", "=", workspace)
+    .executeTakeFirstOrThrow();
+  // Superseded, and invalidated by a deleted source: not valid memories. Each valid one carries its
+  // text, its owner and the Space that shares the chat.
+  expect(mine.body.items[0]!.memories).toEqual([
+    {
+      id: history[3]!.id,
+      text: history[3]!.content,
+      owner: { kind: "own" },
+      space: { id: workspace, name: space.name },
+    },
+  ]);
+  expect(listed(mine.body.items[4]!)).toEqual([
+    [history[150]!.id, "own", space.name],
+  ]);
   // The member's own memory of message 3 and the owner's, shared through the workspace.
   const shared = await sources(1, MEMBER_CHAT, ids);
   expect(shared.status).toBe(200);
@@ -208,11 +236,26 @@ test("by-sources: the owner sees their own active memories, a workspace member a
   expect(shared.body.items.map((item) => item.count)).toEqual([
     2, 1, 0, 0, 1, 0,
   ]);
-  expect(shared.body.items[0]!.memoryIds.sort()).toEqual(
-    [history[3]!.id, MEMBER_MEMORY].sort(),
+  expect(listed(shared.body.items[0]!)).toEqual(
+    [
+      [history[3]!.id, "member", space.name],
+      // The member did not assign their own chat to the workspace, so nothing shares it.
+      [MEMBER_MEMORY, "own", null],
+    ].sort(),
   );
-  // Nothing but ids and counts: no text, no refs, no revisions.
-  expect(JSON.stringify(shared.body)).not.toContain("Synthetic memory");
+  const theirs = shared.body.items[0]!.memories.find(
+    (memory) => memory.id === history[3]!.id,
+  )!;
+  // The owner is named by the stable fallback until profiles exist, and their text is readable.
+  expect(theirs).toEqual({
+    id: history[3]!.id,
+    text: history[3]!.content,
+    owner: { kind: "member", tenantId: owner, name: "A Space member" },
+    space: { id: workspace, name: space.name },
+  });
+  // No message text, refs or revisions leave a tenant.
+  expect(JSON.stringify(shared.body)).not.toContain("speaker-");
+  expect(JSON.stringify(shared.body)).not.toContain("original");
   // An outsider in no workspace with the owner has the same chat key registered and sees nothing,
   // and neither does anyone asking after a chat they never registered.
   for (const [user, chatKey] of [
@@ -227,6 +270,9 @@ test("by-sources: the owner sees their own active memories, a workspace member a
     expect(answer.body.items.map((item) => item.count)).toEqual([
       0, 0, 0, 0, 0, 0,
     ]);
+    expect(answer.body.items.every((item) => item.memories.length === 0)).toBe(
+      true,
+    );
     expect(answer.body.coverage.sharedMembersRead).toBe(0);
   }
 });

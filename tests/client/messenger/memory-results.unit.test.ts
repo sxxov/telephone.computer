@@ -1,14 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
-import type { SourceNetwork } from "@common/contracts/source";
 import {
   deleteDialog,
   deleteStep,
 } from "../../../packages/client/messenger/src/features/memories/deletion";
-import { memoryKeys } from "../../../packages/client/messenger/src/features/memories/queries";
-import type { MemoryItem } from "../../../packages/client/messenger/src/features/memories/requests";
+import type { FoundMemory } from "../../../packages/client/messenger/src/features/memories/found";
 import {
-  mergeMemoryResults,
-  ownMemoryResults,
+  chatOfFound,
+  memoryResultOf,
   ownerLabel,
   sourceCountLabel,
   citedFromLabel,
@@ -16,18 +14,13 @@ import {
   dayTimeLabel,
   spaceLabel,
   type MemoryChat,
-  type MemoryResult,
 } from "../../../packages/client/messenger/src/features/memories/results";
-import {
-  chatMemoriesQuery,
-  spaceChatsQuery,
-} from "../../../packages/client/messenger/src/features/memories/search-queries";
+import { spaceChatsQuery } from "../../../packages/client/messenger/src/features/memories/search-queries";
+import { spaceNameOf } from "../../../packages/client/messenger/src/features/memories/spaces";
 import {
   sourceEntries,
   sourceLookupQuery,
 } from "../../../packages/client/messenger/src/features/memories/sources";
-import { findCachedMemory } from "../../../packages/client/messenger/src/features/memories/sources-api";
-import { spaceNameOf } from "../../../packages/client/messenger/src/features/memories/spaces";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
 import { scriptedClient } from "./api.support";
 import { queryHarness } from "./query.support";
@@ -41,8 +34,9 @@ import {
 const harness = queryHarness();
 afterEach(() => harness.reset());
 
+const CHAT_KEY = chatKeyOf(1);
 const CHAT: MemoryChat = {
-  chatKey: chatKeyOf(1),
+  chatKey: CHAT_KEY,
   network: "whatsapp",
   title: "Tan family",
 };
@@ -50,106 +44,6 @@ const CITATION = {
   sourceMessageId: "message-1",
   sentAt: "2026-10-12T09:03:00.000Z",
 };
-
-function item(id: string, over: r<Partial<MemoryItem>> = {}): MemoryItem {
-  return {
-    id,
-    text: `Memory ${id}`,
-    sourceStartAt: "2026-10-12T09:00:00.000Z",
-    sourceEndAt: "2026-10-12T09:00:00.000Z",
-    status: "active",
-    supersededBy: [],
-    reasons: [],
-    citations: [CITATION],
-    ...over,
-  };
-}
-
-test("a chat's memories become results: invalidated ones are left out and a replaced one names what replaced it", () => {
-  const results = ownMemoryResults(
-    [
-      item("new", { text: "Lunch is at Auntie Grace's" }),
-      item("old", {
-        text: "Lunch is at Mum's",
-        status: "superseded",
-        supersededBy: ["new"],
-      }),
-      item("later", {
-        status: "superseded",
-        supersededBy: ["not-loaded"],
-      }),
-      item("gone", { status: "invalidated", reasons: ["user_deleted"] }),
-    ],
-    CHAT,
-    "Family",
-  );
-  expect(results.map((result: r<MemoryResult>) => result.id)).toEqual([
-    "new",
-    "old",
-    "later",
-  ]);
-  expect(results[0]).toMatchObject({
-    owner: { kind: "own" },
-    chat: CHAT,
-    spaceName: "Family",
-    at: "2026-10-12T09:00:00.000Z",
-    citations: [CITATION],
-    replacedBy: null,
-  });
-  expect(results[1]?.replacedBy).toEqual({
-    text: "Lunch is at Auntie Grace's",
-  });
-  // The replacement is on a page not read yet.
-  expect(results[2]?.replacedBy).toEqual({ text: null });
-});
-
-test("memories of several chats merge newest first, or by rank for a query", () => {
-  const result = (id: string, day: number): MemoryResult => ({
-    ...ownMemoryResults([item(id)], CHAT, null)[0]!,
-    at: new Date(Date.UTC(2026, 9, day)).toISOString(),
-  });
-  const lists = [
-    [result("a1", 3), result("a2", 20)],
-    [result("b1", 10)],
-    [result("c1", 1), result("c2", 25), result("c3", 2)],
-  ];
-  const ids = (merged: readonly r<MemoryResult>[]) =>
-    merged.map((entry: r<MemoryResult>) => entry.id);
-  expect(ids(mergeMemoryResults(lists, ""))).toEqual([
-    "c2",
-    "a2",
-    "b1",
-    "a1",
-    "c3",
-    "c1",
-  ]);
-  // Rank one of every chat first (newest first), then rank two, then rank three.
-  expect(ids(mergeMemoryResults(lists, "clinic"))).toEqual([
-    "b1",
-    "a1",
-    "c1",
-    "c2",
-    "a2",
-    "c3",
-  ]);
-  expect(mergeMemoryResults([], "x")).toEqual([]);
-});
-
-test("labels say who owns a memory, how many messages it cites, and the Space and date it came from", () => {
-  expect(ownerLabel({ kind: "own" })).toBe("Yours");
-  expect(ownerLabel({ kind: "shared", name: "Mei" })).toBe("Shared by Mei");
-  expect(sourceCountLabel(1)).toBe("1 source");
-  expect(sourceCountLabel(2)).toBe("2 sources");
-  expect(citedFromLabel(1)).toBe("Cited from 1 message");
-  expect(citedFromLabel(2)).toBe("Cited from 2 messages");
-  expect(spaceLabel("Family")).toBe("Family Space");
-  expect(spaceLabel("Family Space")).toBe("Family Space");
-  const now = Date.parse("2026-10-17T12:00:00");
-  expect(dayLabel("2026-10-12T09:03:00", now)).toBe("12 Oct");
-  expect(dayLabel("2025-09-28T09:03:00", now)).toBe("28 Sep 2025");
-  expect(dayLabel("not a time", now)).toBe("");
-  expect(dayTimeLabel("2026-10-12T09:03:00", now)).toBe("12 Oct, 9:03");
-});
 
 const SPACES = [
   { name: "Work", selection: null },
@@ -175,100 +69,105 @@ test("a chat's Space is the first whose selection holds it, and a Space not read
   expect(spaceNameOf(chatKeyOf(1), [])).toBeNull();
 });
 
-function ownerList(items: readonly unknown[]) {
-  return Response.json({ kind: "memories", items, next: null });
-}
-
-function listed(id: string) {
+function found(id: string, over: r<Partial<FoundMemory>> = {}): FoundMemory {
   return {
     id,
     text: `Memory ${id}`,
     sourceStartAt: "2026-10-12T09:00:00.000Z",
     sourceEndAt: "2026-10-12T09:00:00.000Z",
-    recordedAt: 1_000,
     status: "active",
     supersededBy: [],
+    replacedBy: null,
     reasons: [],
-    speakerRef: null,
-    subjectRef: null,
-    citations: [{ ...CITATION, revision: "original" }],
+    owner: { kind: "own" },
+    chat: { key: CHAT_KEY, network: "whatsapp" },
+    space: null,
+    citations: [CITATION],
+    ...over,
   };
 }
 
-test("a chat's memories are its newest page before anything is typed, and its best matches after", async () => {
-  const api = scriptedClient((url: URL) =>
-    url.pathname === "/v2/memories/search"
-      ? Response.json({
-          kind: "memories",
-          items: [
-            {
-              id: "hit",
-              text: "Clinic is at Klinik Desa",
-              sourceStartAt: "2026-10-12T09:00:00.000Z",
-              sourceEndAt: "2026-10-12T09:00:00.000Z",
-              speakerRef: null,
-              subjectRef: null,
-              citations: [{ ...CITATION, revision: "original" }],
-            },
-          ],
-        })
-      : ownerList([listed("newest")]),
-  );
-  const client = harness.client();
-  const recent = chatMemoriesQuery(api.client, "user-1", CHAT.chatKey, "");
-  expect([...recent.queryKey]).toEqual([
-    ...memoryKeys.recent("user-1", CHAT.chatKey),
-  ]);
-  const newest = (await client.fetchQuery(recent)) as readonly MemoryItem[];
-  expect(newest.map((memory: r<MemoryItem>) => memory.id)).toEqual(["newest"]);
-  expect(newest[0]?.citations).toEqual([CITATION]);
-  expect(api.sent[0]?.url).toContain(`/v2/memories?chatKey=${CHAT.chatKey}`);
-
-  const search = chatMemoriesQuery(
-    api.client,
-    "user-1",
-    CHAT.chatKey,
-    "clinic",
-  );
-  expect([...search.queryKey]).toEqual([
-    ...memoryKeys.search("user-1", CHAT.chatKey, "clinic"),
-  ]);
-  const found = (await client.fetchQuery(search)) as readonly MemoryItem[];
-  expect(found.map((memory: r<MemoryItem>) => memory.id)).toEqual(["hit"]);
-  expect(api.sent[1]?.url).toContain("/v2/memories/search?q=clinic");
-});
-
-test("a search a newer API answers in a kind the app does not know is no memories, and a failed one is an error", async () => {
-  const newer = scriptedClient(() => Response.json({ kind: "archived" }));
-  const client = harness.client();
+test("a found memory becomes a result: an invalidated one is left out and a replaced one names what replaced it", () => {
+  const of = (memory: FoundMemory) => memoryResultOf(memory, CHAT);
+  expect(of(found("new", { space: { id: "s-1", name: "Family" } }))).toEqual({
+    id: "new",
+    text: "Memory new",
+    owner: { kind: "own" },
+    chat: CHAT,
+    at: "2026-10-12T09:00:00.000Z",
+    spaceName: "Family",
+    citations: [CITATION],
+    replacedBy: null,
+  });
   expect(
-    await client.fetchQuery(
-      chatMemoriesQuery(newer.client, "user-1", CHAT.chatKey, "clinic"),
-    ),
+    of(
+      found("old", {
+        status: "superseded",
+        supersededBy: ["new"],
+        replacedBy: { id: "new", text: "Lunch is at Auntie Grace's" },
+      }),
+    )?.replacedBy,
+  ).toEqual({ text: "Lunch is at Auntie Grace's" });
+  // No replacement in use: it is still struck through, with nothing to quote.
+  expect(
+    of(found("later", { status: "superseded", supersededBy: ["gone"] }))
+      ?.replacedBy,
+  ).toEqual({ text: null });
+  expect(
+    of(found("gone", { status: "invalidated", reasons: ["user_deleted"] })),
   ).toBeNull();
-  const down = scriptedClient(() =>
-    Response.json({ kind: "search_unavailable" }, { status: 503 }),
-  );
-  await expect(
-    client.fetchQuery(
-      chatMemoriesQuery(down.client, "user-1", CHAT.chatKey, "melur"),
-    ),
-  ).rejects.toThrow("API internal_error (503)");
+  // Another member's memory names them, and the id the Sources read asks for.
+  expect(
+    of(
+      found("theirs", {
+        owner: { kind: "member", tenantId: "user-mei", name: "A Space member" },
+      }),
+    )?.owner,
+  ).toEqual({ kind: "shared", name: "A Space member", tenantId: "user-mei" });
 });
 
-test("a memory Search read is found again by its id in that chat's cached reads, and nowhere else", async () => {
-  const api = scriptedClient(() => ownerList([listed("m1"), listed("m2")]));
-  const client = harness.client();
-  await client.fetchQuery(
-    chatMemoriesQuery(api.client, "user-1", CHAT.chatKey, ""),
-  );
-  const cache = client as unknown as Parameters<typeof findCachedMemory>[0];
-  expect(findCachedMemory(cache, "user-1", CHAT.chatKey, "m2")?.text).toBe(
-    "Memory m2",
-  );
-  expect(findCachedMemory(cache, "user-1", CHAT.chatKey, "nope")).toBeNull();
-  expect(findCachedMemory(cache, "user-1", chatKeyOf(2), "m2")).toBeNull();
-  expect(findCachedMemory(cache, "user-2", CHAT.chatKey, "m2")).toBeNull();
+test("a result's chat is the phone's name for the chat when it lists it, else what the network says", () => {
+  const listed = new Map([[CHAT_KEY!, CHAT]]);
+  expect(chatOfFound(found("a"), listed)).toEqual(CHAT);
+  // The person's chat of the conversation, which this phone has not listed (a long chat list is paged).
+  expect(
+    chatOfFound(
+      found("a", { chat: { key: "k".repeat(64), network: "instagram" } }),
+      listed,
+    ),
+  ).toEqual({
+    chatKey: "k".repeat(64),
+    network: "instagram",
+    title: "Instagram chat",
+  });
+  // A conversation only a Space shows: no chat key, and no name on the server to give it.
+  expect(
+    chatOfFound(
+      found("a", { chat: { key: null, network: "whatsapp" } }),
+      listed,
+    ),
+  ).toEqual({ chatKey: null, network: "whatsapp", title: "WhatsApp chat" });
+  expect(
+    chatOfFound(found("a", { chat: { key: null, network: null } }), listed),
+  ).toEqual({ chatKey: null, network: null, title: "Chat" });
+});
+
+test("labels say who owns a memory, how many messages it cites, and the Space and date it came from", () => {
+  expect(ownerLabel({ kind: "own" })).toBe("Yours");
+  expect(
+    ownerLabel({ kind: "shared", name: "Mei", tenantId: "user-mei" }),
+  ).toBe("Shared by Mei");
+  expect(sourceCountLabel(1)).toBe("1 source");
+  expect(sourceCountLabel(2)).toBe("2 sources");
+  expect(citedFromLabel(1)).toBe("Cited from 1 message");
+  expect(citedFromLabel(2)).toBe("Cited from 2 messages");
+  expect(spaceLabel("Family")).toBe("Family Space");
+  expect(spaceLabel("Family Space")).toBe("Family Space");
+  const now = Date.parse("2026-10-17T12:00:00");
+  expect(dayLabel("2026-10-12T09:03:00", now)).toBe("12 Oct");
+  expect(dayLabel("2025-09-28T09:03:00", now)).toBe("28 Sep 2025");
+  expect(dayLabel("not a time", now)).toBe("");
+  expect(dayTimeLabel("2026-10-12T09:03:00", now)).toBe("12 Oct, 9:03");
 });
 
 function selectionPage(
@@ -335,7 +234,7 @@ function phone(events: number, over: r<Record<number, object>> = {}) {
   const fake = new FakeDevice();
   fake.open.set("whatsapp", WHATSAPP);
   fake.timelines.set(
-    CHAT.chatKey,
+    CHAT_KEY,
     Array.from({ length: events }, (_, index) => {
       const sequence = events - index;
       return message(sequence, over[sequence] ?? {});
@@ -349,7 +248,7 @@ async function lookup(fake: r<FakeDevice>, ids: readonly string[]) {
   return (await harness
     .client()
     .fetchQuery(
-      sourceLookupQuery(readModel, LINKED, CHAT.chatKey, "memory-1", ids),
+      sourceLookupQuery(readModel, LINKED, CHAT_KEY, "memory-1", ids),
     )) as {
     found: ReadonlyMap<string, { senderId: string; snippet: string }>;
     complete: boolean;
@@ -437,7 +336,7 @@ test("sources say they are being looked for, could not be, or are another member
   // Another member's message text is never read, whatever this phone holds.
   const shared = sourceEntries(
     citations,
-    { kind: "shared", name: "Mei" },
+    { kind: "shared", name: "Mei", tenantId: "user-mei" },
     {
       lookup: {
         found: new Map([["message-1", { senderId: "x", snippet: "secret" }]]),
@@ -498,12 +397,4 @@ test("deleting a memory asks first with Delete and Cancel, and nothing is delete
       onCancel: () => undefined,
     }).visible,
   ).toBe(false);
-});
-
-test("the network of a chat the phone has not listed is optional on a result", () => {
-  const unknown: SourceNetwork | null = null;
-  expect(
-    ownMemoryResults([item("a")], { ...CHAT, network: unknown }, null)[0]?.chat
-      .network,
-  ).toBeNull();
 });

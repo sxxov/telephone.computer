@@ -8,7 +8,7 @@ import {
 } from "@common/contracts/http/memory-actions";
 import {
   MAX_MEMORIES_BY_SOURCES_REFS,
-  MEMORY_IDS_PER_SOURCE_MAX,
+  MEMORIES_PER_SOURCE_MAX,
 } from "@common/contracts/limits";
 import { parseResponse } from "@common/contracts/parse-response";
 import { type } from "arktype";
@@ -46,30 +46,65 @@ test("a clear request names only a chat", () => {
     expect(ClearChatMemoriesRequest(bad)).toBeInstanceOf(type.errors);
 });
 
-test("a by-sources answer lists at most the ids it names and its coverage", () => {
+test("a by-sources answer lists at most the memories it names, each with text, owner and Space, and its coverage", () => {
+  const memory = (index: number) => ({
+    id: `memory-${index}`,
+    text: `Memory ${index}`,
+    owner:
+      index === 0
+        ? { kind: "own" as const }
+        : { kind: "member" as const, tenantId: "user-2", name: "Mei" },
+    space: index === 0 ? null : { id: "space-1", name: "Family" },
+  });
   const answer = {
     kind: "sources" as const,
     items: [
       {
         sourceMessageId: "m-1",
         count: 25,
-        memoryIds: Array.from(
-          { length: MEMORY_IDS_PER_SOURCE_MAX },
-          (_, index) => `memory-${index}`,
+        memories: Array.from({ length: MEMORIES_PER_SOURCE_MAX }, (_, index) =>
+          memory(index),
         ),
       },
     ],
     coverage: { sharedMembers: 3, sharedMembersRead: 2, truncated: false },
   };
   expect(parseResponse(MemoriesBySourcesResult, answer)).toEqual(answer);
-  // More ids than the limit, or coverage missing a field, is not an answer the app reads.
+  // More memories than the limit, a memory without its owner, an owner without a name, or coverage
+  // missing a field, is not an answer the app reads.
   for (const bad of [
     {
       ...answer,
       items: [
         {
           ...answer.items[0]!,
-          memoryIds: [...answer.items[0]!.memoryIds, "one-more"],
+          memories: [
+            ...answer.items[0]!.memories,
+            memory(MEMORIES_PER_SOURCE_MAX),
+          ],
+        },
+      ],
+    },
+    {
+      ...answer,
+      items: [
+        {
+          ...answer.items[0]!,
+          memories: [{ id: "memory-0", text: "Memory 0", space: null }],
+        },
+      ],
+    },
+    {
+      ...answer,
+      items: [
+        {
+          ...answer.items[0]!,
+          memories: [
+            {
+              ...memory(1),
+              owner: { kind: "member", tenantId: "user-2", name: "" },
+            },
+          ],
         },
       ],
     },

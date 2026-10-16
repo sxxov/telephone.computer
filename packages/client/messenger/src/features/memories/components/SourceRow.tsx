@@ -71,7 +71,7 @@ export function SourceRow(props: r<SourceRowProps>) {
         <Avatar
           name={chat.title}
           size={40}
-          seed={chat.chatKey}
+          seed={chat.chatKey ?? chat.title}
           {...(chat.network === null ? {} : { network: chat.network })}
         />
         <View style={{ flex: 1, minWidth: 0 }}>

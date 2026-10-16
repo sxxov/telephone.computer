@@ -1,11 +1,12 @@
 import { type } from "arktype";
 import {
   MAX_MEMORIES_BY_SOURCES_REFS,
-  MEMORY_IDS_PER_SOURCE_MAX,
+  MEMORIES_PER_SOURCE_MAX,
 } from "../limits";
 import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
 import { Unauthenticated } from "./errors";
+import { MemoryBrief, MemoryCoverage } from "./memory-view";
 import { JobId } from "./stream";
 
 // What a person does with memories from the final UI (P3-17): see which
@@ -33,12 +34,13 @@ export type MemoriesBySourcesRequest = typeof MemoriesBySourcesRequest.infer;
 
 /**
  * `items[i]` answers `sourceMessageIds[i]`: `count` active memories cite the
- * message and `memoryIds` lists the first `MEMORY_IDS_PER_SOURCE_MAX` of them.
- * They are the caller's own memories and those of members who share the same
- * conversation through a workspace both belong to (C12, C17). `coverage` says
- * how many such members there are, how many were read within the deadline,
- * and whether more exist than one request reads; the rest are missing from
- * `count`, never refused.
+ * message and `memories` lists the first `MEMORIES_PER_SOURCE_MAX` of them
+ * with their text, owner and Space, as the message popover shows them
+ * (P3-20). They are the caller's own memories and those of members who share
+ * the same conversation through a workspace both belong to (C12, C17).
+ * `coverage` says how many such members there are, how many were read within
+ * the deadline, and whether more exist than one request reads; the rest are
+ * missing from `count`, never refused.
  */
 export const MemoriesBySourcesResult = type({
   "+": "reject",
@@ -47,16 +49,11 @@ export const MemoriesBySourcesResult = type({
     "+": "reject",
     sourceMessageId: OpaqueId,
     count: Count,
-    memoryIds: OpaqueId.array().atMostLength(MEMORY_IDS_PER_SOURCE_MAX),
+    memories: MemoryBrief.array().atMostLength(MEMORIES_PER_SOURCE_MAX),
   })
     .array()
     .atMostLength(MAX_MEMORIES_BY_SOURCES_REFS),
-  coverage: type({
-    "+": "reject",
-    sharedMembers: Count,
-    sharedMembersRead: Count,
-    truncated: "boolean",
-  }),
+  coverage: MemoryCoverage,
 })
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or(Unauthenticated);

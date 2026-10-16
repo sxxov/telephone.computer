@@ -87,6 +87,24 @@
         "type": "object",
         "properties": {
           "kind": {
+            "const": "already_remembered"
+          },
+          "memoryId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "memoryId"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
             "const": "existing"
           },
           "requestId": {

@@ -5,11 +5,7 @@ import { ScrollEdge } from "../../../ui/components/ScrollEdge";
 import { Text } from "../../../ui/components/Text";
 import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
-import {
-  SHARED_MEMORY_TEXT,
-  ownerChip,
-  type MemoryEntry,
-} from "../memory-marks";
+import { ownerChip, type MemoryEntry } from "../memory-marks";
 
 export type MemoryPopoverViewProps = {
   /** The first memories of the message, in the order the API lists them. */
@@ -34,7 +30,7 @@ function MemoryRow(
   }>,
 ) {
   const theme = useTheme();
-  const text = props.entry.text ?? SHARED_MEMORY_TEXT;
+  const { text } = props.entry;
   const chip = ownerChip(props.entry);
   return (
     <Pressable

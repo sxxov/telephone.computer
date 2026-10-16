@@ -274,8 +274,14 @@ const entries = [
     id: "m1",
     text: "Ah Ma's clinic check-up is every second Saturday",
     owner: "yours" as const,
+    ownerId: null,
   },
-  { id: "m2", text: null, owner: "shared" as const },
+  {
+    id: "m2",
+    text: "Mei likes tea",
+    owner: "shared" as const,
+    ownerId: "user-mei",
+  },
 ];
 
 test("the Memories group titles itself and lists each memory with its owner chip and a chevron that opens its sources", () => {
@@ -296,10 +302,8 @@ test("the Memories group titles itself and lists each memory with its owner chip
   expect(rows[0]?.props.accessibilityLabel).toBe(
     "Ah Ma's clinic check-up is every second Saturday. Yours",
   );
-  // Another member's memory cannot be read here: it says so, and is still a row.
-  expect(rows[1]?.props.accessibilityLabel).toBe(
-    "A memory shared with your Space. Shared",
-  );
+  // Another member's memory is read as the server listed it, with its owner chip.
+  expect(rows[1]?.props.accessibilityLabel).toBe("Mei likes tea. Shared");
   expect(glyphs(rows[0])).toEqual(["ChevronRight"]);
   call(rows[0]!, "onPress");
   call(rows[1]!, "onPress");
@@ -388,6 +392,10 @@ test("how the server answered the ask decides the entry", () => {
     step: "tracking",
     requestId: "r0",
   });
+  // A message that already has a memory of the person's own is saved, with no request.
+  expect(
+    startedEntry({ kind: "already_remembered", memoryId: "memory-1" }),
+  ).toEqual({ step: "saved", memoryId: "memory-1", undoFailed: false });
   expect(startedEntry({ kind: "not_found" })).toMatchObject({
     step: "failed",
     text: "This chat is still syncing. Try again",
@@ -418,6 +426,26 @@ test("Undo is a step of its own: it shows undoing, and a failed Undo keeps the s
     undoFailed: true,
   });
   expect(rememberText(failed, "Family")).toBe("Couldn't undo. Try again");
+  // A memory that was already there has no request: it is saved, and its Undo can fail and be tried again.
+  expect(
+    rememberRow(
+      { step: "saved", memoryId: "memory-2", undoFailed: false },
+      null,
+    ),
+  ).toEqual({ kind: "saved", memoryId: "memory-2", undoFailed: false });
+  expect(
+    rememberRow(
+      { step: "saved", memoryId: "memory-2", undoFailed: true },
+      null,
+    ),
+  ).toEqual({ kind: "saved", memoryId: "memory-2", undoFailed: true });
+  expect(rememberRow({ step: "undoing", requestId: null }, null)).toEqual({
+    kind: "undoing",
+  });
+  expect(
+    requestOf({ step: "saved", memoryId: "memory-2", undoFailed: false }),
+  ).toBeNull();
+  expect(requestOf({ step: "undoing", requestId: null })).toBeNull();
 });
 
 test("the ledger keeps one entry per message and clearing returns the row to Remember this", () => {

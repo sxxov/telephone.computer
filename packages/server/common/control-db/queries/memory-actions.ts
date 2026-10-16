@@ -10,15 +10,30 @@ export type SharedMember = { tenantId: string; chatKeys: string[] };
 type MemberRow = { owner: string; chat_key: string };
 
 /**
- * The chats of other members that the group's search would read and that show
- * the same conversation as the user's chat (`canonical_chat_id`, so members on
- * different accounts of one WhatsApp group share it, C40). The group is
- * active, entitled and not deleted, the user and the owner are both its
- * members, the owner's tenant is ready, and the chat is assigned: directly or
- * by the owner's Select All (C12, C17, C35). A user's own chats are not here:
- * they read their own tenant.
+ * The chats of other members that the group's search would read and, when
+ * `chatKey` is given, that show the same conversation as the user's chat
+ * (`canonical_chat_id`, so members on different accounts of one WhatsApp
+ * group share it, C40). The group is active, entitled and not deleted, the
+ * user and the owner are both its members, the owner's tenant is ready, and
+ * the chat is assigned: directly or by the owner's Select All (C12, C17,
+ * C35). A user's own chats are not here: they read their own tenant.
  */
-function sharedChats(actor: string, chatKey: string, policy: r<ActionPolicy>) {
+function sharedChats(
+  actor: string,
+  chatKey: string | null,
+  policy: r<ActionPolicy>,
+  owner?: string,
+) {
+  const only =
+    owner === undefined
+      ? sql``
+      : sql`AND assignment.owner_tenant_id = ${owner}`;
+  const conversation =
+    chatKey === null
+      ? sql``
+      : sql`AND coalesce(chats.canonical_chat_id, chats.chat_key) = (
+        SELECT coalesce(mine.canonical_chat_id, mine.chat_key) FROM chats AS mine
+        WHERE mine.owner_tenant_id = ${actor} AND mine.chat_key = ${chatKey})`;
   return sql`SELECT DISTINCT assignment.owner_tenant_id AS owner, chats.chat_key
     FROM group_members AS me
     JOIN groups ON groups.id = me.group_id AND groups.status = 'active'
@@ -32,9 +47,7 @@ function sharedChats(actor: string, chatKey: string, policy: r<ActionPolicy>) {
     JOIN chats ON chats.owner_tenant_id = assignment.owner_tenant_id
       AND (assignment.mode = 'select_all' OR chats.chat_key = assignment.chat_key)
     WHERE me.tenant_id = ${actor} AND assignment.owner_tenant_id <> ${actor}
-      AND coalesce(chats.canonical_chat_id, chats.chat_key) = (
-        SELECT coalesce(mine.canonical_chat_id, mine.chat_key) FROM chats AS mine
-        WHERE mine.owner_tenant_id = ${actor} AND mine.chat_key = ${chatKey})`;
+      ${only} ${conversation}`;
 }
 
 type StatusRow = {
@@ -59,16 +72,18 @@ class MemoryActionQueries {
   }
 
   /**
-   * At most `limit` members sharing the user's chat's conversation with them,
-   * in tenant order, with their chats of it; `truncated` says more exist.
+   * At most `limit` members sharing the user's chat's conversation with them
+   * (or any chat, without `chatKey`), in tenant order, with their chats of
+   * it; `truncated` says more exist. With `owner`, only that member.
    */
   async sharedMembers(
     actor: string,
-    chatKey: string,
+    chatKey: string | null,
     limit: number,
+    owner?: string,
   ): Promise<{ members: SharedMember[]; truncated: boolean }> {
     const result = await sql<MemberRow>`WITH
-      shared AS (${sharedChats(actor, chatKey, this.#policy)}),
+      shared AS (${sharedChats(actor, chatKey, this.#policy, owner)}),
       owners AS (SELECT DISTINCT owner FROM shared ORDER BY owner LIMIT ${limit + 1})
       SELECT shared.owner, shared.chat_key FROM shared
       JOIN owners ON owners.owner = shared.owner

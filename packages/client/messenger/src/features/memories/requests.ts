@@ -1,6 +1,5 @@
 import {
   GroupMemoriesResult,
-  MemorySearchResult,
   OwnerMemoriesResult,
   SharedAssignmentsResult,
 } from "@common/contracts/http/memories";
@@ -138,30 +137,6 @@ export async function readOwnerMemories(
     items: body.items.map(item),
     next: body.next,
   };
-}
-
-/** The caller's active memories of one chat that best match typed text (P3-05b). */
-export async function searchMemories(
-  client: ApiClient,
-  chatKey: string,
-  text: string,
-  signal?: AbortSignal,
-): Promise<readonly MemoryItem[] | null> {
-  const body = await read(
-    client,
-    route(
-      "GET",
-      `/v2/memories/search${searchParams({
-        q: text,
-        chatKey: ChatKey.assert(chatKey),
-        limit: String(MEMORY_PAGE_DEFAULT),
-      })}`,
-      null,
-      MemorySearchResult,
-    ),
-    signal,
-  );
-  return body.kind === "memories" ? body.items.map(item) : null;
 }
 
 /** One page of the chats members share with a group, newest first. */

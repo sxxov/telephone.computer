@@ -8,7 +8,7 @@ import { MENU_MEMORIES_SHOWN } from "../../../limits";
 import type { Layout } from "../../../ui/components/layout";
 import { SPACE } from "../../../ui/theme/scale";
 import { useChatSpaces } from "../../memories/search-api";
-import { usePaidAccount, type ReadyAccount } from "../../groups/api";
+import { usePaidAccount } from "../../groups/api";
 import { MemoriesContext } from "../memories";
 import {
   menuActions,
@@ -16,8 +16,7 @@ import {
   type MenuCapabilities,
   type MenuPress,
 } from "../message-menu";
-import { memoryEntries, memoryQuery } from "../memory-marks";
-import { useOwnedTexts } from "../owned-texts";
+import { memoryEntries, type MemoryEntry } from "../memory-marks";
 import { RememberContext, type Remember } from "../remember";
 import { rememberRow, requestOf } from "../remember-row";
 import { chatMemoriesRoute, sourcesRoute, type ChatRoute } from "../routes";
@@ -51,55 +50,31 @@ function RememberHost(props: r<MenuHostProps & { remember: Remember }>) {
       row={rememberRow(entry, request.progress)}
       space={spaceOf(props.chat.chatKey)}
       onRemember={() => remember.start(messageId)}
-      onUndo={(memoryId: string) => {
-        if (requestId !== null) remember.undo(messageId, requestId, memoryId);
-      }}
+      onUndo={(memoryId: string) =>
+        remember.undo(messageId, requestId, memoryId)
+      }
     />
   );
 }
 
-/** The message's memories, with their text where this phone can read it; nothing when it has none. */
+/** The message's memories with their text, owner and Space as the server listed them; nothing when it has none. */
 function MemoriesHost(props: r<MenuHostProps & { layout: Layout }>) {
-  const { account, chatKey, byMessage } = useContext(MemoriesContext);
+  const router = useRouter();
+  const { account, byMessage } = useContext(MemoriesContext);
   const found = byMessage.get(props.press.event.messageId);
   if (account === null || found === undefined || found.count <= 0) return null;
-  return (
-    <MemoriesBody
-      {...props}
-      account={account}
-      chatKey={chatKey}
-      ids={found.memoryIds.slice(0, MENU_MEMORIES_SHOWN)}
-      count={found.count}
-    />
-  );
-}
-
-function MemoriesBody(
-  props: r<
-    MenuHostProps & {
-      account: ReadyAccount;
-      chatKey: string;
-      ids: readonly string[];
-      count: number;
-      layout: Layout;
-    }
-  >,
-) {
-  const router = useRouter();
-  const owned = useOwnedTexts(
-    props.account,
-    props.chatKey,
-    memoryQuery(props.press.event.text),
-    props.ids,
-  );
+  const entries = memoryEntries(found.memories, MENU_MEMORIES_SHOWN);
   return (
     <MemoriesGroup
       layout={props.layout}
-      entries={memoryEntries(props.ids, owned, MENU_MEMORIES_SHOWN)}
-      count={props.count}
+      entries={entries}
+      count={found.count}
       onOpenMemory={(id: string) => {
         props.onClose();
-        router.push(sourcesRoute(props.chat, id));
+        const entry = entries.find(
+          (candidate: r<MemoryEntry>) => candidate.id === id,
+        );
+        router.push(sourcesRoute(id, entry?.ownerId ?? null));
       }}
       onViewAll={() => {
         props.onClose();

@@ -5,41 +5,31 @@ import { Popover } from "../../../ui/components/Popover";
 import { Sparkle } from "../../../ui/components/Sparkle";
 import { useAnchor } from "../../../ui/components/useAnchor";
 import type { MessageMemories } from "../../memories/actions";
-import type { ReadyAccount } from "../../groups/api";
 import { MemoriesContext } from "../memories";
-import { memoryEntries } from "../memory-marks";
-import { useOwnedTexts } from "../owned-texts";
+import { memoryEntries, type MemoryEntry } from "../memory-marks";
 import { chatMemoriesRoute, sourcesRoute, type ChatRoute } from "../routes";
 import { MemoryPopoverView } from "./MemoryPopoverView";
 
 type SparkleProps = {
-  /** What the memory search is asked for to find this message's memories: its text. */
-  query: string;
   chat: ChatRoute;
   /** The sparkle is drawn light, on the user's tint or a photo's pill. */
   light: boolean;
   memories: MessageMemories;
 };
 
-function PopoverBody(
-  props: r<
-    SparkleProps & {
-      account: ReadyAccount;
-      chatKey: string;
-      onClose: () => void;
-    }
-  >,
-) {
+function PopoverBody(props: r<SparkleProps & { onClose: () => void }>) {
   const router = useRouter();
-  const ids = props.memories.memoryIds.slice(0, 2);
-  const owned = useOwnedTexts(props.account, props.chatKey, props.query, ids);
+  const entries = memoryEntries(props.memories.memories);
   return (
     <MemoryPopoverView
-      entries={memoryEntries(ids, owned)}
+      entries={entries}
       count={props.memories.count}
       onOpenMemory={(id: string) => {
         props.onClose();
-        router.push(sourcesRoute(props.chat, id));
+        const entry = entries.find(
+          (candidate: r<MemoryEntry>) => candidate.id === id,
+        );
+        router.push(sourcesRoute(id, entry?.ownerId ?? null));
       }}
       onViewAll={() => {
         props.onClose();
@@ -56,7 +46,7 @@ function PopoverBody(
  */
 export function MemorySparkle(props: r<SparkleProps>) {
   const anchor = useAnchor();
-  const { account, chatKey } = useContext(MemoriesContext);
+  const { account } = useContext(MemoriesContext);
   return (
     <>
       <View ref={anchor.ref} collapsable={false}>
@@ -72,14 +62,7 @@ export function MemorySparkle(props: r<SparkleProps>) {
         onClose={anchor.close}
         label="Message memories"
       >
-        {account !== null && (
-          <PopoverBody
-            {...props}
-            account={account}
-            chatKey={chatKey}
-            onClose={anchor.close}
-          />
-        )}
+        {account !== null && <PopoverBody {...props} onClose={anchor.close} />}
       </Popover>
     </>
   );

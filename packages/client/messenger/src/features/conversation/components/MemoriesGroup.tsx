@@ -1,11 +1,7 @@
 import { ActionMenu } from "../../../ui/components/ActionMenu";
 import { ActionRow } from "../../../ui/components/ActionRow";
 import type { Layout } from "../../../ui/components/layout";
-import {
-  SHARED_MEMORY_TEXT,
-  ownerChip,
-  type MemoryEntry,
-} from "../memory-marks";
+import { ownerChip, type MemoryEntry } from "../memory-marks";
 
 export type MemoriesGroupProps = {
   /** The first memories of the message, in the order the API lists them. */
@@ -30,7 +26,7 @@ export function MemoriesGroup(props: r<MemoriesGroupProps>) {
       {props.entries.map((entry: r<MemoryEntry>) => (
         <ActionRow
           key={entry.id}
-          label={entry.text ?? SHARED_MEMORY_TEXT}
+          label={entry.text}
           chip={ownerChip(entry)}
           chevron
           accessibilityHint="Opens where it came from"

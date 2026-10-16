@@ -1,43 +1,26 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import type { ReadyAccount } from "../groups/api";
 import { useReadModel } from "../../native/context";
 import { profilesQuery } from "../../native/queries";
 import { unopenedConnection } from "../../native/read-model";
 import { profilesBySender, senderLabel } from "../conversation/senders";
-import { memoryKeys } from "./queries";
-import type { MemoryItem } from "./requests";
-import type { ChatMemories } from "./search-queries";
+import { memoryByIdQuery } from "./queries";
 import { sourceLookupQuery, type SourceLookup } from "./sources";
 
-/** The part of TanStack's QueryClient that reads cached memory lists. */
-export interface MemoryLists {
-  getQueriesData<T>(
-    filters: r<{ queryKey: readonly unknown[] }>,
-  ): readonly (readonly [readonly unknown[], T | undefined])[];
-}
-
 /**
- * A memory of one chat that Search already read, found by its id in the
- * cached lists and searches of that chat. The memory comes from what the app
- * read, never from the route.
+ * One memory with its citations, read by id for the Sources sheet (P3-20): the person's own, or another
+ * member's when `owner` names them. The server authorizes it like the reads that found it.
  */
-export function findCachedMemory(
-  cache: MemoryLists,
-  userId: string,
-  chatKey: string,
+export function useMemoryById(
+  account: ReadyAccount,
   memoryId: string,
-): MemoryItem | null {
-  const cached = cache.getQueriesData<ChatMemories>({
-    queryKey: memoryKeys.all(userId),
-  });
-  for (const [key, items] of cached) {
-    if (key[2] !== "recent" && key[2] !== "search") continue;
-    if (key[3] !== chatKey) continue;
-    const found = items?.find((item: r<MemoryItem>) => item.id === memoryId);
-    if (found !== undefined) return found;
-  }
-  return null;
+  owner: string | null,
+) {
+  return useQuery(
+    memoryByIdQuery(account.api.client, account.userId, memoryId, owner),
+  );
 }
 
 export type SourceMessages = {

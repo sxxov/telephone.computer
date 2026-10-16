@@ -314,13 +314,99 @@
                   "maximum": 9007199254740991,
                   "minimum": 0
                 },
-                "memoryIds": {
+                "memories": {
                   "type": "array",
-                  "maxItems": 20,
+                  "maxItems": 3,
                   "items": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "minLength": 1
+                      },
+                      "owner": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "const": "member"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 120,
+                                "minLength": 1
+                              },
+                              "tenantId": {
+                                "type": "string",
+                                "maxLength": 256,
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "name",
+                              "tenantId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "const": "own"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "space": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 256,
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 120,
+                                "minLength": 1
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 8192,
+                        "x-unjsonifiable": [
+                          "predicate"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "owner",
+                      "space",
+                      "text"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "sourceMessageId": {
@@ -331,7 +417,7 @@
               },
               "required": [
                 "count",
-                "memoryIds",
+                "memories",
                 "sourceMessageId"
               ],
               "additionalProperties": false

@@ -8,8 +8,12 @@ import { sql, type Kysely, type RawBuilder } from "kysely";
 
 /** One owner search: the chats to search and the query embedding. */
 export type OwnerSearch = {
-  /** The owner's chats whose active memories are searched; no other chat is read. */
-  chatKeys: readonly string[];
+  /**
+   * The owner's chats whose active memories are searched; no other chat is
+   * read. `"all"` searches every chat in the owner's own database: the
+   * caller's search of everything they have.
+   */
+  chatKeys: readonly string[] | "all";
   /** The query embedding as `F32_BLOB` bytes (`vectorBytes`). */
   vector: Uint8Array;
   /** The model the vector comes from; memories indexed with another model are not compared. */
@@ -162,13 +166,18 @@ function vectorCandidates(
 ) {
   // libSQL binds the bytes as a BLOB without writing them.
   const vector = search.vector as Uint8Array;
-  const chats = JSON.stringify(search.chatKeys);
+  const everywhere = search.chatKeys === "all";
+  const chats = JSON.stringify(everywhere ? [] : search.chatKeys);
+  // A chat filter that every row passes when the search covers the whole database.
+  const inChats = everywhere
+    ? sql`true`
+    : sql`memory.chat_key IN (SELECT value FROM json_each(${chats}))`;
   const max = policy.exactMaxRows;
   // Constant WHERE terms run once before their loop, so only one branch scans.
   return sql`scope AS (
       SELECT memory.id AS memory_id FROM memories AS memory
       JOIN memory_active AS active ON active.memory_id = memory.id
-      WHERE memory.chat_key IN (SELECT value FROM json_each(${chats}))
+      WHERE ${inChats}
     ),
     small AS (
       SELECT COUNT(*) <= ${max} AS yes
@@ -188,7 +197,7 @@ function vectorCandidates(
       JOIN memory_active AS active ON active.memory_id = vector.memory_id
       JOIN memories AS memory ON memory.id = vector.memory_id
       WHERE NOT (SELECT yes FROM small) AND vector.model = ${search.model}
-        AND memory.chat_key IN (SELECT value FROM json_each(${chats}))
+        AND ${inChats}
     )`;
 }
 
@@ -200,12 +209,12 @@ function vectorCandidates(
  */
 function textRanking(
   plan: r<SearchPlan>,
-  chatKeys: readonly string[],
+  chatKeys: readonly string[] | "all",
   depth: number,
 ) {
   // A query with nothing to search for matches nothing (C105).
   const index =
-    plan.match === "" || chatKeys.length === 0
+    plan.match === "" || (chatKeys !== "all" && chatKeys.length === 0)
       ? sql`SELECT NULL AS text_row, NULL AS relevance WHERE false`
       : sql`SELECT rowid AS text_row, bm25(memory_fts, 0.0, 1.0) AS relevance
           FROM memory_fts WHERE memory_fts MATCH ${chatMatch(plan, chatKeys)}`;

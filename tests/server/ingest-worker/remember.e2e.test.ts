@@ -1,5 +1,5 @@
 import { MemoriesBySourcesResult } from "@common/contracts/http/memory-actions";
-import { MemorySearchResult } from "@common/contracts/http/memories";
+import { MemorySearchResult } from "@common/contracts/http/memory-search";
 import {
   RememberMessageResult,
   RememberRequestResult,
@@ -243,6 +243,7 @@ test("a remembered message ends in a memory citing it that search and the messag
     );
     if (found.kind !== "memories") throw new Error(found.kind);
     expect(found.items.map((item) => item.id)).toEqual([read.memoryId]);
+    expect(found.items[0]!.owner).toEqual({ kind: "own" });
     const cited = await call(
       session,
       MemoriesBySourcesResult,
@@ -253,9 +254,15 @@ test("a remembered message ends in a memory citing it that search and the messag
       },
     );
     if (cited.kind !== "sources") throw new Error(cited.kind);
-    expect(cited.items).toEqual([
-      { sourceMessageId: "message-12", count: 1, memoryIds: [read.memoryId] },
-      { sourceMessageId: "message-11", count: 0, memoryIds: [] },
+    expect(
+      cited.items.map((item) => [
+        item.sourceMessageId,
+        item.count,
+        item.memories.map((memory) => memory.id),
+      ]),
+    ).toEqual([
+      ["message-12", 1, [read.memoryId]],
+      ["message-11", 0, []],
     ]);
 
     // Thanks holds nothing worth remembering: the request ends without a memory.

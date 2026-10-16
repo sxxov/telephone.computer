@@ -31,6 +31,8 @@ import { refreshMemories } from "./refresh";
  */
 export type RememberStarted =
   | { kind: "requested" | "existing"; requestId: string }
+  /** The message already has a valid memory of the person's own, so no second one is made. */
+  | { kind: "already_remembered"; memoryId: string }
   | {
       kind: "not_found" | "too_many_open" | "unavailable" | "unsupported";
     };
@@ -88,6 +90,8 @@ export async function requestRemember(
     case "requested":
     case "existing":
       return { kind: body.kind, requestId: body.requestId };
+    case "already_remembered":
+      return { kind: "already_remembered", memoryId: body.memoryId };
     case "not_found":
     case "too_many_open":
     case "unsupported":

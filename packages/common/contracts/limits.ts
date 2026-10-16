@@ -6,6 +6,10 @@ export const MEMORY_PAGE_DEFAULT = 50;
 export const MEMORY_PAGE_MAX = 100;
 // A memory search is the words a person types into one line, as in message search (C105).
 export const MEMORY_SEARCH_QUERY_MAX_LENGTH = 256;
+// A search ranks the best this many memories across a person's chats and Spaces, and pages through them: each
+// member's tenant returns its top `offset + limit`, so the work of one page stays bounded however many memories
+// exist, and the owner search's approximate index returns about 200 neighbours at most (target section 6.2).
+export const MEMORY_SEARCH_DEPTH_MAX = 200;
 // One page of the change feed (C120). Coalescing keeps one entry per group aspect or device, so a user in
 // about 150 paid groups fits one default page; entries carry ids only, so the largest page is a few tens of KiB.
 export const CHANGE_PAGE_DEFAULT = 500;
@@ -180,9 +184,10 @@ export const WHATSAPP_PAIRING_CODE_DISPLAY_MS = 180_000;
 // bubbles; 100 covers it with room to scroll, and at 256-character ids a request is about 26 KB, inside the
 // 1 MiB body. The app asks again for the next rows as it scrolls, so no chat is capped.
 export const MAX_MEMORIES_BY_SOURCES_REFS = 100;
-// A message is rarely cited by more than a few memories; 20 ids are listed per message and `count` says the
-// rest, which the memory browser pages through.
-export const MEMORY_IDS_PER_SOURCE_MAX = 20;
+// A message is rarely cited by more than a few memories. Each answer carries the memories' text, so up to 8 KiB
+// each, and a request names up to 100 messages: 3 listed per message keep the worst case near 2.4 MB, and the
+// popover shows two. `count` says the rest, which the memory search pages through.
+export const MEMORIES_PER_SOURCE_MAX = 3;
 // Remember this (P3-18): requests the device has not turned into a window yet. One person taps Remember this
 // on a few messages at a time; 32 is more than a screen of taps, and the device reads them in one answer, so
 // no pagination is needed. The next tap answers `too_many_open` until the device has taken some, which it does

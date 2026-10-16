@@ -12,6 +12,7 @@ import type { InvalidMemoriesRequest } from "@common/contracts/http/memories";
 import type { ControlDb } from "@server/common/control-db/client";
 import { createMemoryAccessQueries } from "@server/common/control-db/queries/memory-access";
 import { createMemoryActionQueries } from "@server/common/control-db/queries/memory-actions";
+import { createMemoryPlaceQueries } from "@server/common/control-db/queries/memory-places";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import {
   memoriesForSources,
@@ -27,6 +28,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import { deleteMemory } from "../commit/memory-delete";
 import { onTenant, type SchemaWait, type TenantPool } from "../commit/tenant";
+import { memoryBriefs, type MemoryPlaces } from "./memory-view";
 
 /** What the memory actions need beside the control DB and the tenant pool. */
 export type MemoryActionPolicy = {
@@ -46,6 +48,7 @@ type ActionJobs = Pick<
 type Deps = {
   access: Pick<ReturnType<typeof createMemoryAccessQueries>, "ownTenantReady">;
   actions: ReturnType<typeof createMemoryActionQueries>;
+  places: MemoryPlaces;
   tenants: TenantPool;
   jobs: ActionJobs;
   clock: Clock;
@@ -116,7 +119,7 @@ async function readSources(
   const requestId = context.get("requestId");
   const { policy } = deps;
   const signal = context.req.raw.signal;
-  return memoriesForSources(
+  const found = await memoriesForSources(
     {
       access: deps.actions,
       read: (tenantId, readSignal, work) =>
@@ -140,6 +143,22 @@ async function readSources(
       ]),
     },
   );
+  if (found.kind !== "sources") return found;
+  // The popover's memories come with their owner and Space, found for the page's chats at once.
+  const briefs = await memoryBriefs(
+    deps.places,
+    actor,
+    found.items.map((item) => item.memories),
+  );
+  return {
+    kind: "sources",
+    items: found.items.map((item, index) => ({
+      sourceMessageId: item.sourceMessageId,
+      count: item.count,
+      memories: briefs[index]!,
+    })),
+    coverage: found.coverage,
+  };
 }
 
 async function removeMemory(
@@ -221,7 +240,7 @@ async function readProgress(
 /**
  * The memory actions of the final UI (P3-17), mounted at `/v2/memories`:
  * - `POST /by-sources` names messages of the caller's chat and answers the
- *   count and ids of the active memories citing each, the caller's own and
+ *   count and first memories (with text) citing each, the caller's own and
  *   those shared through a workspace both belong to.
  * - `DELETE /{memoryId}` invalidates one of the caller's own memories as
  *   `user_deleted`; the suggestions citing it go with it.
@@ -230,7 +249,9 @@ async function readProgress(
  *
  * Every action opens the caller's own tenant, except the shared half of
  * by-sources, which reads only what the group's search could read, so only a
- * memory's owner can delete or clear it. No answer carries memory text.
+ * memory's owner can delete or clear it. By-sources carries the first
+ * memories' text, owner and Space, as the message popover shows them
+ * (P3-20); no answer carries a message's own text.
  */
 export function createMemoryActionRoutes(
   control: ControlDb,
@@ -243,6 +264,7 @@ export function createMemoryActionRoutes(
   const deps: r<Deps> = {
     access: createMemoryAccessQueries(control, policy),
     actions: createMemoryActionQueries(control, policy),
+    places: createMemoryPlaceQueries(control),
     tenants,
     jobs,
     clock,

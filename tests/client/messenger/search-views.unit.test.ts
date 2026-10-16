@@ -144,7 +144,7 @@ test("a replaced memory is struck through in the secondary colour, with what rep
 test("another member's memory carries a quiet owner chip, and a chat in no Space shows no Space", () => {
   useThemeKind("ios-glass");
   const { tree } = row({
-    owner: { kind: "shared", name: "Mei" },
+    owner: { kind: "shared", name: "Mei", tenantId: "user-mei" },
     spaceName: null,
   });
   const strings = nodes(tree, "Text").map(text);
@@ -298,7 +298,9 @@ test("only the person's own memory can be deleted, and a shared one has no Delet
   (del.props.onPress as () => void)();
   expect(calls.deleted).toBe(1);
   const shared = sheet({
-    memory: memory({ owner: { kind: "shared", name: "Mei" } }),
+    memory: memory({
+      owner: { kind: "shared", name: "Mei", tenantId: "user-mei" },
+    }),
     sources: [
       {
         key: "a",

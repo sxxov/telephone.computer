@@ -241,21 +241,25 @@ test("by-sources lists only active memories citing a message of the named chats,
       memoriesBySources(db, {
         chatKeys: [CHAT],
         sourceMessageIds: ["message-a", "message-b", "message-c", "unknown"],
-        idsPerSource: 3,
+        memoriesPerSource: 3,
       }),
     );
     // Seven crowd memories and `newer`; `gone` was deleted and `replaced` superseded.
     expect([...found.keys()]).toEqual(["message-a", "message-b"]);
-    expect(found.get("message-a")).toEqual({
-      count: 8,
-      memoryIds: ["crowd-0", "crowd-1", "crowd-2"],
-    });
-    expect(found.get("message-b")).toEqual({ count: 1, memoryIds: ["only"] });
+    // Each listed memory carries its text and its chat; the count carries the rest.
+    expect(found.get("message-a")?.count).toBe(8);
+    expect(found.get("message-a")?.memories.map((memory) => memory.id)).toEqual(
+      ["crowd-0", "crowd-1", "crowd-2"],
+    );
+    expect(found.get("message-b")?.count).toBe(1);
+    expect(found.get("message-b")?.memories).toEqual([
+      { id: "only", text: expect.stringContaining("only"), chatKey: CHAT },
+    ]);
     const both = await tenant.read((db) =>
       memoriesBySources(db, {
         chatKeys: [CHAT, OTHER],
         sourceMessageIds: ["message-a"],
-        idsPerSource: 20,
+        memoriesPerSource: 20,
       }),
     );
     expect(both.get("message-a")?.count).toBe(9);
@@ -264,7 +268,7 @@ test("by-sources lists only active memories citing a message of the named chats,
         memoriesBySources(db, {
           chatKeys: [],
           sourceMessageIds: ["message-a"],
-          idsPerSource: 3,
+          memoriesPerSource: 3,
         }),
       ),
     ).toEqual(new Map());

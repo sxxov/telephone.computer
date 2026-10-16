@@ -32,13 +32,13 @@ export function chatMemoriesRoute(chat: r<ChatRoute>) {
 }
 
 /**
- * The sources of one memory (UI-05's Sources sheet). It finds the memory in
- * what Search and the message's popover read, so a memory the popover shows is
- * one it can open.
+ * The sources of one memory (UI-05's Sources sheet). The sheet reads the memory by id, so it needs no chat:
+ * `owner` names the member whose memory it is when it is not the person's own, as the message's popover
+ * listed it (P3-20).
  */
-export function sourcesRoute(chat: r<ChatRoute>, memoryId: string) {
+export function sourcesRoute(memoryId: string, owner: string | null) {
   return {
     pathname: "/memories/sources",
-    params: { memoryId, chatKey: chat.chatKey, network: chat.network },
+    params: { memoryId, ...(owner === null ? {} : { owner }) },
   };
 }

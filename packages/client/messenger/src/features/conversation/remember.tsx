@@ -17,6 +17,7 @@ import {
   ledgerState,
   requestOf,
   startedEntry,
+  type RememberEntry,
   type RememberLedger,
 } from "./remember-row";
 
@@ -30,8 +31,11 @@ export type Remember = {
   readonly ledger: RememberLedger;
   /** Asks for a memory from one message. */
   start(messageId: string): void;
-  /** Takes back the memory a request made: it is deleted, and the row returns to Remember this. */
-  undo(messageId: string, requestId: string, memoryId: string): void;
+  /**
+   * Takes back the message's memory: it is deleted, and the row returns to Remember this. `requestId` is
+   * null for a memory that was already there when the message was asked about.
+   */
+  undo(messageId: string, requestId: string | null, memoryId: string): void;
 };
 
 /** Null without a signed-in account: nothing can be remembered then. */
@@ -90,7 +94,12 @@ function RememberHost(props: r<HostProps>) {
     [ask.mutateAsync, chatKey],
   );
   const undo = useCallback(
-    (messageId: string, requestId: string, memoryId: string) => {
+    (messageId: string, requestId: string | null, memoryId: string) => {
+      // A failed undo returns to the saved row with its note: the request's, or the memory that was already there.
+      const failed: RememberEntry =
+        requestId === null
+          ? { step: "saved", memoryId, undoFailed: true }
+          : { step: "undo_failed", requestId };
       change({
         kind: "set",
         messageId,
@@ -100,20 +109,12 @@ function RememberHost(props: r<HostProps>) {
         (outcome) =>
           change(
             outcome === "unavailable"
-              ? {
-                  kind: "set",
-                  messageId,
-                  entry: { step: "undo_failed", requestId },
-                }
+              ? { kind: "set", messageId, entry: failed }
               : { kind: "clear", messageId },
           ),
         (error: unknown) => {
           Sentry.captureException(error);
-          change({
-            kind: "set",
-            messageId,
-            entry: { step: "undo_failed", requestId },
-          });
+          change({ kind: "set", messageId, entry: failed });
         },
       );
     },

@@ -162,7 +162,9 @@ const IDLE_MEMORIES = {
   results: [] as readonly r<MemoryResult>[],
   pending: false,
   failed: false,
-  limited: false,
+  partial: false,
+  hasMore: false,
+  loadingMore: false,
   unavailable: null as string | null,
 };
 
@@ -322,32 +324,72 @@ test("choosing View all opens that scope with every result of it, and only it", 
   expect(kinds(memories)).not.toContain("# Messages on this phone");
 });
 
-test("a search of one chat names the chat's scope in its headings and does not claim a limited search", () => {
+test("a search of one chat names the chat's scope in its headings", () => {
   const list = items(
     { query: "clinic" },
-    {
-      inChat: true,
-      rows: [row(1, 50)],
-      results: [memory("a", 3)],
-      memories: { limited: true },
-    },
+    { inChat: true, rows: [row(1, 50)], results: [memory("a", 3)] },
   );
   expect(kinds(list)).toContain("# Messages in this chat");
   expect(kinds(list)).not.toContain("# Messages on this phone");
-  expect(kinds(list).some((item) => item.includes("most recent chats"))).toBe(
-    false,
+});
+
+test("memories say when other members' were not all read, and the Memories scope offers the next page", () => {
+  const partial = items(
+    { query: "clinic" },
+    { results: [memory("a", 3)], memories: { partial: true } },
   );
-  const everywhere = items(
+  expect(kinds(partial)).toContain(
+    "note: Some shared memories could not be read just now, so some may be missing.",
+  );
+  expect(
+    kinds(items({ query: "clinic" }, { results: [memory("a", 3)] })),
+  ).not.toContain(
+    "note: Some shared memories could not be read just now, so some may be missing.",
+  );
+  const memories = { tab: "memories", query: "clinic" } as const;
+  const more = items(memories, {
+    results: [memory("a", 3)],
+    memories: { hasMore: true },
+  });
+  expect(
+    more.flatMap((item) =>
+      item.kind === "note" && item.action === "load-more-memories"
+        ? [item.text]
+        : [],
+    ),
+  ).toEqual(["More memories"]);
+  const reading = items(memories, {
+    results: [memory("a", 3)],
+    memories: { hasMore: true, loadingMore: true },
+  });
+  expect(kinds(reading)).toContain("note: Reading more memories…");
+  expect(
+    kinds(reading).filter((item) => item === "note: More memories"),
+  ).toEqual([]);
+  // The All scope shows the first few and a View all row, not the next page.
+  const all = items(
+    { query: "clinic" },
+    { results: [memory("a", 3)], memories: { hasMore: true } },
+  );
+  expect(kinds(all)).not.toContain("note: More memories");
+});
+
+test("memory rows are keyed by owner and id, since two members' memories may share a chat", () => {
+  const list = items(
     { query: "clinic" },
     {
-      rows: [row(1, 50)],
-      results: [memory("a", 3)],
-      memories: { limited: true },
+      results: [
+        memory("a", 3),
+        memory("b", 2, {
+          owner: { kind: "shared", name: "Mei", tenantId: "user-mei" },
+          chat: { chatKey: null, network: "whatsapp", title: "WhatsApp chat" },
+        }),
+      ],
     },
   );
-  expect(kinds(everywhere)).toContain(
-    "note: Memories from your 12 most recent chats.",
-  );
+  expect(
+    list.flatMap((item) => (item.kind === "memory" ? [item.key] : [])),
+  ).toEqual(["memory:own:a", "memory:user-mei:b"]);
 });
 
 test("the sort applies to messages and memories in the list, and Oldest first says when it saw only the newest", () => {

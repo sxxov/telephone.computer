@@ -43,10 +43,10 @@ function useSearchNavigation(scoped: boolean) {
         pathname: "/memories/sources",
         params: {
           memoryId: memory.id,
-          chatKey: memory.chat.chatKey,
-          ...(memory.chat.network === null
+          // Another member's memory is read from their database, which the route names.
+          ...(memory.owner.kind === "own"
             ? {}
-            : { network: memory.chat.network }),
+            : { owner: memory.owner.tenantId }),
         },
       }),
   };

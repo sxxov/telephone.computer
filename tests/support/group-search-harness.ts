@@ -181,6 +181,9 @@ export async function startGroupSearch(options: r<HarnessOptions>) {
       control: fixture.control,
       memories,
       lines,
+      logger,
+      /** The pool as the fan-out reads it, with `wrap`'s step ahead of each read. */
+      pool: context.pool,
       query: () => queries(0),
       /** Runs `next(tenantId)` ahead of each owner's tenant read. */
       wrap(next: (tenantId: string) => Promise<void>) {

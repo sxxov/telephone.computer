@@ -11,7 +11,6 @@ import type { SuggestionScope } from "../../suggestions/api";
 import { bubbleView, sparkleOnDark, type BubbleView } from "../bubble-view";
 import type { MessageRow as Row } from "../bubbles";
 import { MemoriesContext, type ChatMemories } from "../memories";
-import { memoryQuery } from "../memory-marks";
 import { repliedRow } from "../replied";
 import type { Replies } from "../replies";
 import type { ReplyableTarget } from "../replyable";
@@ -83,7 +82,6 @@ function sparkleFor(
   if (entry === undefined || entry.count <= 0) return null;
   return (
     <MemorySparkle
-      query={memoryQuery(row.event.text)}
       chat={env.chat}
       light={sparkleOnDark(view)}
       memories={entry}

@@ -13,6 +13,7 @@ import {
 } from "../limits";
 import { createGroupMemoryRoutes } from "./group-memories";
 import { createMemoriesRoutes } from "./memories";
+import { createMemoryByIdRoutes } from "./memory-by-id";
 import { createMemoryActionRoutes } from "./memory-actions";
 import { createRememberRoutes } from "./memory-remember";
 import { createMemorySearchRoutes } from "./memory-search";
@@ -46,8 +47,10 @@ function actionPolicy(policy: r<MemoryRoutePolicy>, jobs: ActionJobs) {
  * Memory browsing and search under `/v2`, read from owners' tenant DBs: an
  * owner's chats (`/memories`, `/memories/search`) and a group's shared
  * assignments (`/groups/…`); and the memory actions of the final UI
- * (`/memories/by-sources`, `/memories/{id}`, `/memories/clear`) and Remember
- * this (`/memories/remember`, P3-18).
+ * (`/memories/by-sources`, `/memories/{id}` to delete, `/memories/clear`),
+ * Remember this (`/memories/remember`, P3-18), and search and read by id
+ * across the caller's chats and Spaces (`/memories/search`, `GET
+ * /memories/{id}`, P3-20).
  */
 export function createMemoryRoutes(
   db: ControlDb,
@@ -58,29 +61,34 @@ export function createMemoryRoutes(
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<MemoryRoutePolicy>,
 ) {
-  return new Hono<ApiEnvironment>()
-    .route("/memories", createMemoriesRoutes(db, tenants, logger, policy))
-    .route(
-      "/memories",
-      createMemorySearchRoutes(db, tenants, embedder, clock, logger, policy),
-    )
-    .route(
-      "/memories",
-      createMemoryActionRoutes(
-        db,
-        tenants,
-        jobs,
-        clock,
-        logger,
-        actionPolicy(policy, jobs),
-      ),
-    )
-    .route(
-      "/memories",
-      createRememberRoutes(db, clock, logger, {
-        ttlMs: REMEMBER_REQUEST_TTL_MS,
-        retryAfterSeconds: policy.capacityRetryAfterSeconds,
-      }),
-    )
-    .route("/groups", createGroupMemoryRoutes(db, tenants, logger, policy));
+  return (
+    new Hono<ApiEnvironment>()
+      .route("/memories", createMemoriesRoutes(db, tenants, logger, policy))
+      .route(
+        "/memories",
+        createMemorySearchRoutes(db, tenants, embedder, clock, logger, policy),
+      )
+      .route(
+        "/memories",
+        createMemoryActionRoutes(
+          db,
+          tenants,
+          jobs,
+          clock,
+          logger,
+          actionPolicy(policy, jobs),
+        ),
+      )
+      .route(
+        "/memories",
+        createRememberRoutes(db, tenants, clock, logger, {
+          ttlMs: REMEMBER_REQUEST_TTL_MS,
+          retryAfterSeconds: policy.capacityRetryAfterSeconds,
+          requiredSchemaVersion: policy.requiredSchemaVersion,
+        }),
+      )
+      // Last of the single-segment GET routes: `/{memoryId}` must not catch `/remember` or `/search`.
+      .route("/memories", createMemoryByIdRoutes(db, tenants, logger, policy))
+      .route("/groups", createGroupMemoryRoutes(db, tenants, logger, policy))
+  );
 }

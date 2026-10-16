@@ -1,16 +1,27 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import type { Citation, MemoryItem } from "./requests";
-
-/** Whose memory a result is: the person's own, or one a member shared into a Space. */
-export type MemoryOwner =
-  { readonly kind: "own" } | { readonly kind: "shared"; readonly name: string };
+import { networkLabel } from "../chats/format";
+import type { FoundMemory } from "./found";
+import type { Citation } from "./requests";
 
 /**
- * The chat a memory came from, as the phone names it. The network is null
- * only when the phone has not listed the chat yet; its badge is then left out.
+ * Whose memory a result is: the person's own, or one a member shared into a Space (`tenantId` names the member
+ * when the memory is read again by id).
+ */
+export type MemoryOwner =
+  | { readonly kind: "own" }
+  | {
+      readonly kind: "shared";
+      readonly name: string;
+      readonly tenantId: string;
+    };
+
+/**
+ * The chat a memory came from, as the phone names it. The key is null for a conversation the person only sees
+ * through a Space (they have no chat of it). The network is null only when the server knows no chat; its badge
+ * is then left out.
  */
 export type MemoryChat = {
-  readonly chatKey: string;
+  readonly chatKey: string | null;
   readonly network: SourceNetwork | null;
   readonly title: string;
 };
@@ -28,48 +39,62 @@ export type MemoryResult = {
   readonly citations: readonly Citation[];
   /**
    * Set when a newer memory replaced this one: the replacement's text, or
-   * null while it is not loaded. The memory is shown struck through.
+   * null while none is in use. The memory is shown struck through.
    */
   readonly replacedBy: { readonly text: string | null } | null;
 };
 
+/** What a chat the phone does not list is called: by its network, since chat names stay on the phones. */
+function unlistedTitle(network: SourceNetwork | null): string {
+  return network === null ? "Chat" : `${networkLabel(network)} chat`;
+}
+
 /**
- * The person's own memories of one chat as results. A memory the person
- * deleted or a source change invalidated is not a result: Search never shows
- * what is no longer used. A replaced memory stays, with what replaced it.
+ * The chat a found memory is from: the phone's own name for the chat when the person has it listed, else
+ * what the network says (a conversation only a Space shows has no name here).
  */
-export function ownMemoryResults(
-  items: readonly r<MemoryItem>[],
+export function chatOfFound(
+  found: r<FoundMemory>,
+  listed: ReadonlyMap<string, r<MemoryChat>>,
+): MemoryChat {
+  const { key, network } = found.chat;
+  const own = key === null ? undefined : listed.get(key);
+  return own === undefined
+    ? { chatKey: key, network, title: unlistedTitle(network) }
+    : { ...own };
+}
+
+/**
+ * A found memory as a result. A memory a source change invalidated or the person deleted is not a result:
+ * Search never shows what is no longer used. A replaced one stays, with what replaced it.
+ */
+export function memoryResultOf(
+  found: r<FoundMemory>,
   chat: r<MemoryChat>,
-  spaceName: string | null,
-): readonly MemoryResult[] {
-  const texts = new Map(
-    items.map((item: r<MemoryItem>) => [item.id, item.text] as const),
-  );
-  return items.flatMap((item: r<MemoryItem>): MemoryResult[] => {
-    if (item.status === "invalidated") return [];
-    const replacement = item.supersededBy.find((id: string) => texts.has(id));
-    return [
-      {
-        id: item.id,
-        text: item.text,
-        owner: { kind: "own" },
-        chat: { ...chat },
-        at: item.sourceStartAt,
-        spaceName,
-        citations: item.citations,
-        replacedBy:
-          item.status === "superseded"
-            ? {
-                text:
-                  replacement === undefined
-                    ? null
-                    : (texts.get(replacement) ?? null),
-              }
-            : null,
-      },
-    ];
-  });
+): MemoryResult | null {
+  if (found.status === "invalidated") return null;
+  return {
+    id: found.id,
+    text: found.text,
+    owner:
+      found.owner.kind === "own"
+        ? { kind: "own" }
+        : {
+            kind: "shared",
+            name: found.owner.name,
+            tenantId: found.owner.tenantId,
+          },
+    chat: { ...chat },
+    at: found.sourceStartAt,
+    spaceName: found.space === null ? null : found.space.name,
+    citations: found.citations,
+    replacedBy:
+      found.status === "superseded"
+        ? {
+            text: found.replacedBy === null ? null : found.replacedBy.text,
+          }
+        : null,
+  };
 }
 
 /** "1 source" or "2 sources": what the memory's button says. */
@@ -118,26 +143,6 @@ export function dayTimeLabel(sentAt: string, now: number): string {
   if (day === "") return "";
   const sent = new Date(sentAt);
   return `${day}, ${String(sent.getHours())}:${String(sent.getMinutes()).padStart(2, "0")}`;
-}
-
-/**
- * The results of several chats as one list. Newest first when nothing is
- * typed ("Newest memories"). For a query the memory search ranks within one
- * chat only, so chats are interleaved by rank: every chat's best match, then
- * every chat's second best, and so on, each round newest first.
- */
-export function mergeMemoryResults(
-  lists: readonly (readonly MemoryResult[])[],
-  query: string,
-): readonly MemoryResult[] {
-  const newest = (a: r<MemoryResult>, b: r<MemoryResult>) =>
-    Date.parse(b.at) - Date.parse(a.at);
-  if (query === "") return lists.flat().sort(newest);
-  const rounds = Math.max(0, ...lists.map((list) => list.length));
-  const merged: MemoryResult[] = [];
-  for (let rank = 0; rank < rounds; rank += 1)
-    merged.push(...lists.flatMap((list) => list[rank] ?? []).sort(newest));
-  return merged;
 }
 
 /** "Family Space": a Space's name as a memory names where it is shared. */

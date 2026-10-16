@@ -10,7 +10,6 @@ import {
 import {
   readAssignments,
   readOwnerMemories,
-  searchMemories,
   type MemoryPage,
 } from "../../../packages/client/messenger/src/features/memories/requests";
 import { scriptedClient } from "./api.support";
@@ -175,7 +174,7 @@ test("pages of two epochs never mix, and a refused first page says why", () => {
   ).toEqual({ kind: "changed" });
 });
 
-test("owner memories, assignments and search are read with their declared fields, and a newer kind is unsupported", async () => {
+test("owner memories and assignments are read with their declared fields, and a newer kind is unsupported", async () => {
   const owner = scriptedClient(() =>
     page(
       0,
@@ -253,43 +252,6 @@ test("owner memories, assignments and search are read with their declared fields
     ],
     next: null,
   });
-  const found = scriptedClient(() =>
-    Response.json({
-      kind: "memories",
-      items: [
-        {
-          id: "m1",
-          text: "Dinner is at Restoran Melur",
-          sourceStartAt: "2026-10-01T00:00:00.000Z",
-          sourceEndAt: "2026-10-01T00:00:00.000Z",
-          speakerRef: null,
-          subjectRef: null,
-          citations: [
-            {
-              sourceMessageId: "message-m1",
-              revision: "original",
-              sentAt: "2026-10-01T00:00:00.000Z",
-            },
-          ],
-        },
-      ],
-    }),
-  );
-  expect(await searchMemories(found.client, CHAT_KEY, "melur")).toEqual([
-    {
-      id: "m1",
-      text: "Dinner is at Restoran Melur",
-      sourceStartAt: "2026-10-01T00:00:00.000Z",
-      sourceEndAt: "2026-10-01T00:00:00.000Z",
-      status: "active",
-      supersededBy: [],
-      reasons: [],
-      citations: [
-        { sourceMessageId: "message-m1", sentAt: "2026-10-01T00:00:00.000Z" },
-      ],
-    },
-  ]);
-  expect(new URL(found.sent[0]!.url).searchParams.get("q")).toBe("melur");
 });
 
 const rowFile = fileURLToPath(

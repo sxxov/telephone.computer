@@ -7,6 +7,7 @@ import {
   readClearProgress,
   readMemoriesBySources,
   sourceChunks,
+  type MemoryBrief,
   type SourcesRead,
 } from "../../../packages/client/messenger/src/features/memories/actions";
 import { invalidationText } from "../../../packages/client/messenger/src/features/memories/history";
@@ -35,6 +36,25 @@ afterEach(() => harness.reset());
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
+/** A memory as by-sources answers it: its text, owner and Space. */
+const brief = (id: string, member = false) => ({
+  id,
+  text: `Memory ${id}`,
+  owner: member
+    ? { kind: "member", tenantId: "user-mei", name: "A Space member" }
+    : { kind: "own" },
+  space: member ? { id: "space-1", name: "Family" } : null,
+});
+/** The same memory as the app holds it. */
+const held = (id: string, member = false): MemoryBrief => ({
+  id,
+  text: `Memory ${id}`,
+  owner: member
+    ? { kind: "member", tenantId: "user-mei", name: "A Space member" }
+    : { kind: "own" },
+  spaceName: member ? "Family" : null,
+});
+
 test("message ids go in requests of the most the API reads, each once, in order", () => {
   expect(sourceChunks([])).toEqual([]);
   expect(sourceChunks(["a", "b", "a", "c"])).toEqual([["a", "b", "c"]]);
@@ -49,8 +69,12 @@ test("the memories of messages are read with one strict request, and the counts 
     json({
       kind: "sources",
       items: [
-        { sourceMessageId: "m-1", count: 2, memoryIds: ["a", "b"] },
-        { sourceMessageId: "m-2", count: 0, memoryIds: [] },
+        {
+          sourceMessageId: "m-1",
+          count: 2,
+          memories: [brief("a"), brief("b", true)],
+        },
+        { sourceMessageId: "m-2", count: 0, memories: [] },
       ],
       coverage,
     });
@@ -66,8 +90,15 @@ test("the memories of messages are read with one strict request, and the counts 
   expect(whole).toEqual({
     kind: "sources",
     byMessage: new Map([
-      ["m-1", { count: 2, memoryIds: ["a", "b"] }],
-      ["m-2", { count: 0, memoryIds: [] }],
+      [
+        "m-1",
+        {
+          count: 2,
+          memoryIds: ["a", "b"],
+          memories: [held("a"), held("b", true)],
+        },
+      ],
+      ["m-2", { count: 0, memoryIds: [], memories: [] }],
     ]),
     partial: false,
   });
@@ -101,7 +132,11 @@ test("reads of message chunks combine into one answer, and an unavailable read i
     byMessage: new Map(
       entries.map(([id, count]) => [
         id,
-        { count, memoryIds: [`${id}-memory`] },
+        {
+          count,
+          memoryIds: [`${id}-memory`],
+          memories: [held(`${id}-memory`)],
+        },
       ]),
     ),
     partial,
@@ -115,8 +150,14 @@ test("reads of message chunks combine into one answer, and an unavailable read i
     ]),
   ).toEqual({
     byMessage: new Map([
-      ["a", { count: 1, memoryIds: ["a-memory"] }],
-      ["b", { count: 2, memoryIds: ["b-memory"] }],
+      [
+        "a",
+        { count: 1, memoryIds: ["a-memory"], memories: [held("a-memory")] },
+      ],
+      [
+        "b",
+        { count: 2, memoryIds: ["b-memory"], memories: [held("b-memory")] },
+      ],
     ]),
     partial: true,
     unavailable: true,
@@ -132,7 +173,7 @@ test("the per-message read is keyed by the user, chat and messages, and kept for
   const { client } = scriptedClient(() =>
     json({
       kind: "sources",
-      items: [{ sourceMessageId: "m-1", count: 1, memoryIds: ["a"] }],
+      items: [{ sourceMessageId: "m-1", count: 1, memories: [brief("a")] }],
       coverage: { sharedMembers: 0, sharedMembersRead: 0, truncated: false },
     }),
   );

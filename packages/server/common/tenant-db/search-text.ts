@@ -84,8 +84,15 @@ export function parseQuery(query: string): SearchPlan {
 
 /**
  * The FTS5 expression for a plan over `memory_fts`: its terms in the text
- * column, inside the given chats only, so the index yields only their rows.
+ * column, inside the given chats only, so the index yields only their rows;
+ * `"all"` names no chat, for a search of the whole database.
  */
-export function chatMatch(plan: r<SearchPlan>, chatKeys: readonly string[]) {
-  return `chat_key : (${chatKeys.map(quoted).join(" OR ")}) AND body : (${plan.match})`;
+export function chatMatch(
+  plan: r<SearchPlan>,
+  chatKeys: readonly string[] | "all",
+) {
+  const body = `body : (${plan.match})`;
+  return chatKeys === "all"
+    ? body
+    : `chat_key : (${chatKeys.map(quoted).join(" OR ")}) AND ${body}`;
 }

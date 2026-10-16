@@ -158,6 +158,45 @@ test("a member whose tenant is not ready or who left, an inactive or deleted wor
   }
 });
 
+test("without a chat the members are everyone who shares any chat with me, Select All included; with an owner, only that member", async () => {
+  const fixture = await seeded();
+  try {
+    // Bob's assigned chat, and every chat carol registered (both, Select All): not dave, who assigned
+    // nothing, and not erin, who shares in a workspace I am not in.
+    const everything = [
+      bob,
+      {
+        tenantId: "carol",
+        chatKeys: [searchChatKey(2, 0), searchChatKey(2, 1)],
+      },
+    ];
+    expect(await fixture.actions.sharedMembers(ME, null, 10)).toEqual({
+      members: everything,
+      truncated: false,
+    });
+    expect(await fixture.actions.sharedMembers(ME, null, 1)).toEqual({
+      members: [bob],
+      truncated: true,
+    });
+    expect(await fixture.actions.sharedMembers(ME, null, 10, "carol")).toEqual({
+      members: [everything[1]!],
+      truncated: false,
+    });
+    for (const owner of ["dave", "erin", ME, "nobody"])
+      expect(await fixture.actions.sharedMembers(ME, null, 10, owner)).toEqual({
+        members: [],
+        truncated: false,
+      });
+    // Someone in no workspace shares nothing with anyone.
+    expect(await fixture.actions.sharedMembers("erin", null, 10)).toEqual({
+      members: [],
+      truncated: false,
+    });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("only the chat's registrant owns it", async () => {
   const fixture = await seeded();
   try {

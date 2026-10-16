@@ -1,23 +1,27 @@
 import { sql, type Kysely } from "kysely";
 import type { TenantSchema } from "../schema";
 
+/** An active memory citing a message, with the chat it belongs to. */
+export type SourceMemory = { id: string; text: string; chatKey: string };
+
 export type SourceMemories = {
-  /** How many active memories cite the message, however many ids are listed. */
+  /** How many active memories cite the message, however many are listed. */
   count: number;
-  /** At most `idsPerSource` of their ids, in id order. */
-  memoryIds: string[];
+  /** At most `memoriesPerSource` of them, in id order. */
+  memories: SourceMemory[];
 };
 
 export type SourcesQuery = {
   /** The chats the memories belong to; no other chat is read. */
   chatKeys: readonly string[];
   sourceMessageIds: readonly string[];
-  idsPerSource: number;
+  memoriesPerSource: number;
 };
 
 /**
- * The active memories citing each message, in one statement: only ids and
- * counts leave the tenant, never text. A message is cited through any of its
+ * The active memories citing each message, in one statement: the count of
+ * them and the first few with their text, never a message's own text. A
+ * message is cited through any of its
  * revisions, but an edit or delete invalidates the memories citing older
  * ones, so an active memory cites the message as it is now. A message no
  * active memory cites has no entry.
@@ -31,6 +35,8 @@ export async function memoriesBySources(
   const result = await sql<{
     ref: string;
     memory_id: string;
+    chat_key: string;
+    content: string;
     total: number;
   }>`WITH hits AS (
       SELECT DISTINCT source.source_message_id AS ref, citation.memory_id
@@ -45,15 +51,21 @@ export async function memoriesBySources(
         count(*) OVER (PARTITION BY ref) AS total
       FROM hits
     )
-    SELECT ref, memory_id, total FROM ranked
-    WHERE position <= ${query.idsPerSource} ORDER BY ref, position`.execute(db);
+    SELECT ranked.ref, ranked.memory_id, ranked.total, memory.chat_key, memory.content
+    FROM ranked JOIN memories AS memory ON memory.id = ranked.memory_id
+    WHERE ranked.position <= ${query.memoriesPerSource}
+    ORDER BY ranked.ref, ranked.position`.execute(db);
   const found = new Map<string, SourceMemories>();
   for (const row of result.rows) {
     const entry = found.get(row.ref) ?? {
       count: Number(row.total),
-      memoryIds: [],
+      memories: [],
     };
-    entry.memoryIds.push(row.memory_id);
+    entry.memories.push({
+      id: row.memory_id,
+      text: row.content,
+      chatKey: row.chat_key,
+    });
     found.set(row.ref, entry);
   }
   return found;

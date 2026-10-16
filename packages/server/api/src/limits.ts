@@ -1,4 +1,7 @@
-import { MEMORY_IDS_PER_SOURCE_MAX } from "@common/contracts/limits";
+import {
+  MEMORIES_PER_SOURCE_MAX,
+  MEMORY_SEARCH_DEPTH_MAX,
+} from "@common/contracts/limits";
 
 // Bound each HTTP request body without limiting the number of requests.
 export const BODY_LIMIT_BYTES = 1024 * 1024;
@@ -352,8 +355,22 @@ export const MEMORY_SOURCES_POLICY = {
   memberTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,
   deadlineMs: GROUP_SEARCH_DEADLINE_MS,
   maxMembers: MEMORY_SOURCES_MAX_MEMBERS,
-  idsPerSource: MEMORY_IDS_PER_SOURCE_MAX,
+  memoriesPerSource: MEMORIES_PER_SOURCE_MAX,
 };
+// Memory search across a person's chats and Spaces (P3-20) reads the members sharing chats with them like a group
+// search reads its owners: 16 at once, 300 ms each, the same 2 s for the request and up to 100 members, with the
+// rest counted in coverage (C19). Each tenant ranks its chats like a group search does, and a page reaches the
+// best 200 memories (MEMORY_SEARCH_DEPTH_MAX), so one request is bounded however many members and memories exist.
+const MEMORY_ACROSS_MAX_MEMBERS = 100;
+export const MEMORY_ACROSS_POLICY = {
+  concurrency: GROUP_SEARCH_CONCURRENCY,
+  memberTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,
+  maxMembers: MEMORY_ACROSS_MAX_MEMBERS,
+  owner: OWNER_SEARCH_POLICY,
+  depthMax: MEMORY_SEARCH_DEPTH_MAX,
+};
+// The deadline for the members of one search or read of one memory: the same 2 s as a group search.
+export const MEMORY_ACROSS_DEADLINE_MS = GROUP_SEARCH_DEADLINE_MS;
 export const GROUP_SEARCH_POLICY = {
   concurrency: GROUP_SEARCH_CONCURRENCY,
   tenantTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,

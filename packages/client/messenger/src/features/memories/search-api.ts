@@ -1,4 +1,4 @@
-import { useQueries } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
   usePaidGroups,
@@ -7,55 +7,28 @@ import {
 } from "../groups/api";
 import type { GroupItem } from "../groups/requests";
 import type { Selection } from "../groups/selection";
+import { foundMemoriesQuery } from "./queries";
 import {
-  mergeMemoryResults,
-  ownMemoryResults,
+  chatOfFound,
+  memoryResultOf,
   type MemoryChat,
   type MemoryResult,
 } from "./results";
-import {
-  chatMemoriesQuery,
-  spaceChatsQuery,
-  type ChatMemories,
-} from "./search-queries";
+import { spaceChatsQuery } from "./search-queries";
+import type { FoundPage } from "./search-requests";
 import { spaceNameOf, type SpaceChats } from "./spaces";
-
-/** The parts of a query result the combined reads keep. */
-type Read = {
-  data: ChatMemories | undefined;
-  isError: boolean;
-  isPending: boolean;
-  refetch(): Promise<unknown>;
-};
-
-type Reads = {
-  readonly lists: readonly (ChatMemories | undefined)[];
-  readonly pending: boolean;
-  readonly failed: boolean;
-  retry(): void;
-};
-
-// Combined by TanStack, which keeps the result while the reads are the same.
-function combineReads(results: readonly r<Read>[]): Reads {
-  const broken = results.filter(
-    (read: r<Read>) => read.isError || read.data === null,
-  );
-  return {
-    lists: results.map((read: r<Read>) => read.data),
-    pending: results.some((read: r<Read>) => read.isPending),
-    failed: broken.length > 0,
-    retry: () => {
-      for (const read of broken) void read.refetch();
-    },
-  };
-}
 
 export type MemoryResults = {
   readonly results: readonly MemoryResult[];
-  /** Some chat's memories are still being read. */
+  /** The first page is still being read. */
   readonly pending: boolean;
-  /** Some chat's memories could not be read; the rest are shown. */
+  /** A page could not be read; the pages before it are shown. */
   readonly failed: boolean;
+  /** Other members' memories were not all read: what is shown is never wrong, only possibly short. */
+  readonly partial: boolean;
+  readonly hasMore: boolean;
+  readonly loadingMore: boolean;
+  loadMore(): void;
   retry(): void;
 };
 
@@ -114,51 +87,56 @@ export function useChatSpaces(paid: PaidAccount): SpaceNames {
 }
 
 /**
- * The person's own memories of the given chats: their newest while `text` is
- * empty, else those matching it. One read per chat (the memory API is chat by
- * chat), and a chat whose read failed does not hide the others. Reads wait
- * until `enabled`; without a signed-in account there is nothing to read.
+ * The person's memories and those shared with them through their Spaces that match the submitted text, best
+ * first, or the newest while it is empty (P3-20). One request per page covers every chat and Space (or the
+ * one chat, with a `chatKey`); `listed` names the chats this phone lists, so a result shows the chat as the
+ * phone names it. Reads wait until `enabled`; without a signed-in account there is nothing to read.
  */
 export function useMemoryResults(
   paid: PaidAccount,
-  chats: readonly r<MemoryChat>[],
+  chatKey: string | null,
   text: string,
   enabled: boolean,
-  spaceName: SpaceNames,
+  listed: ReadonlyMap<string, r<MemoryChat>>,
 ): MemoryResults {
   const account = paid.kind === "ready" ? paid.account : null;
-  const reads = useQueries({
-    queries:
-      account === null
-        ? []
-        : chats.map((chat: r<MemoryChat>) => ({
-            ...chatMemoriesQuery(
-              account.api.client,
-              account.userId,
-              chat.chatKey,
-              text,
-            ),
-            enabled,
-          })),
-    combine: combineReads,
+  const query = useInfiniteQuery({
+    ...foundMemoriesQuery(
+      account === null ? null : account.api.client,
+      account === null ? "" : account.userId,
+      { chatKey },
+      text,
+    ),
+    enabled: enabled && account !== null,
   });
+  const pages = query.data?.pages;
   const results = useMemo(
     () =>
-      mergeMemoryResults(
-        chats.map((chat: r<MemoryChat>, index: number) => {
-          const list = reads.lists[index];
-          return list === undefined || list === null
-            ? []
-            : ownMemoryResults(list, chat, spaceName(chat.chatKey));
-        }),
-        text,
+      (pages ?? []).flatMap((page: r<FoundPage>) =>
+        page.kind === "memories"
+          ? page.items.flatMap((found): MemoryResult[] => {
+              const result = memoryResultOf(found, chatOfFound(found, listed));
+              return result === null ? [] : [result];
+            })
+          : [],
       ),
-    [chats, reads.lists, text, spaceName],
+    [pages, listed],
   );
+  const lastKind = pages?.at(-1)?.kind;
   return {
     results,
-    pending: enabled && reads.pending,
-    failed: reads.failed,
-    retry: reads.retry,
+    pending: enabled && account !== null && query.isPending,
+    failed:
+      query.isError || (lastKind !== undefined && lastKind !== "memories"),
+    partial:
+      pages?.some(
+        (page: r<FoundPage>) => page.kind === "memories" && page.partial,
+      ) === true,
+    hasMore: query.hasNextPage,
+    loadingMore: query.isFetchingNextPage,
+    loadMore: () => {
+      if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
+    },
+    retry: () => void query.refetch(),
   };
 }

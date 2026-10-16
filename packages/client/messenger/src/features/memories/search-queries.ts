@@ -9,35 +9,6 @@ import {
   type Selection,
   type SelectionPage,
 } from "../groups/selection";
-import { memoryKeys } from "./queries";
-import { readOwnerMemories, searchMemories, type MemoryItem } from "./requests";
-
-/** One chat's memories for Search; null when the read or the search could not run. */
-export type ChatMemories = readonly MemoryItem[] | null;
-
-/**
- * One chat's memories for Search: its newest page while nothing is typed
- * ("Newest memories"), else its active memories that best match the
- * submitted text.
- */
-export function chatMemoriesQuery(
-  client: ApiClient,
-  userId: string,
-  chatKey: string,
-  text: string,
-) {
-  return queryOptions({
-    queryKey:
-      text === ""
-        ? memoryKeys.recent(userId, chatKey)
-        : memoryKeys.search(userId, chatKey, text),
-    queryFn: async ({ signal }): Promise<ChatMemories> => {
-      if (text !== "") return searchMemories(client, chatKey, text, signal);
-      const page = await readOwnerMemories(client, chatKey, null, signal);
-      return page.kind === "memories" ? page.items : null;
-    },
-  });
-}
 
 /**
  * A Space's chat selection read to its end, for naming the Space a chat is

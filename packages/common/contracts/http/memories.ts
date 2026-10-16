@@ -4,7 +4,6 @@ import {
   GROUP_PAGE_MAX,
   MEMORY_PAGE_DEFAULT,
   MEMORY_PAGE_MAX,
-  MEMORY_SEARCH_QUERY_MAX_LENGTH,
 } from "../limits";
 import {
   CanonicalUtcInstant,
@@ -35,13 +34,13 @@ const GROUP_CURSOR = new RegExp(`^${SafeInteger}\\.${POSITION}$`);
 const ASSIGNMENT_CURSOR = new RegExp(
   `^${SafeInteger}\\.${SafeInteger}\\.([^]+)$`,
 );
-const CURSOR_MAX_LENGTH = 64 + MAX_OPAQUE_ID_LENGTH;
+export const CURSOR_MAX_LENGTH = 64 + MAX_OPAQUE_ID_LENGTH;
 
 const PageLimit = (max: number) =>
   type("string.numeric.parse").narrow(
     (value) => Number.isInteger(value) && value >= 1 && value <= max,
   );
-const OwnerCursor = type("string")
+export const OwnerCursor = type("string")
   .atMostLength(CURSOR_MAX_LENGTH)
   .matching(OWNER_CURSOR);
 const GroupCursor = type("string")
@@ -61,7 +60,7 @@ function position(instant: string, recorded: string, id: string) {
     : undefined;
 }
 
-const ParsedOwnerCursor = OwnerCursor.pipe((text, context) => {
+export const ParsedOwnerCursor = OwnerCursor.pipe((text, context) => {
   const [, instant, recorded, id] = OWNER_CURSOR.exec(text)!;
   return position(instant!, recorded!, id!) ?? context.error("a memory cursor");
 });
@@ -92,20 +91,6 @@ export const OwnerMemoriesPage = type({
   limit: PageLimit(MEMORY_PAGE_MAX).default(String(MEMORY_PAGE_DEFAULT)),
 });
 export type OwnerMemoriesPage = typeof OwnerMemoriesPage.infer;
-
-/**
- * `GET /v2/memories/search?q=&chatKey=&limit=`: the caller's active memories
- * of one chat that best match typed text, by meaning and by its words (C105).
- */
-export const MemorySearchQuery = type({
-  "+": "reject",
-  q: type("string")
-    .atLeastLength(1)
-    .atMostLength(MEMORY_SEARCH_QUERY_MAX_LENGTH),
-  chatKey: ChatKey,
-  limit: PageLimit(MEMORY_PAGE_MAX).default(String(MEMORY_PAGE_DEFAULT)),
-});
-export type MemorySearchQuery = typeof MemorySearchQuery.infer;
 
 /** `GET /v2/groups/{groupId}/assignments?cursor=&limit=`: the chats members share, newest first. */
 export const SharedAssignmentsPage = type({
@@ -173,17 +158,6 @@ const OwnerFields = {
 /** The owner's own memory, with its speaker and subject refs. */
 const OwnerMemory = type({ ...MemoryShape, ...OwnerFields });
 
-/** A memory a search found: active, so it carries no history. */
-const FoundMemory = type({
-  "+": "reject",
-  id: OpaqueId,
-  /** Derived memory text, never a raw message. */
-  text: MemoryContent,
-  sourceStartAt: CanonicalUtcInstant,
-  sourceEndAt: CanonicalUtcInstant,
-  ...OwnerFields,
-});
-
 /**
  * Another member's shared memory. Citations carry source message ids and
  * times only: the messages stay on their owner's device, and a citation
@@ -210,21 +184,6 @@ export const OwnerMemoriesResult = type({
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or(Unauthenticated);
 export type OwnerMemoriesResult = typeof OwnerMemoriesResult.infer;
-
-/**
- * The best matches first. A query with nothing to search for (only
- * punctuation or symbols) finds nothing; `search_unavailable` means the query
- * could not be embedded just now, and the client may ask again.
- */
-export const MemorySearchResult = type({
-  "+": "reject",
-  kind: "'memories'",
-  items: FoundMemory.array().atMostLength(MEMORY_PAGE_MAX),
-})
-  .or({ "+": "reject", kind: "'tenant_unavailable'" })
-  .or({ "+": "reject", kind: "'search_unavailable'" })
-  .or(Unauthenticated);
-export type MemorySearchResult = typeof MemorySearchResult.infer;
 
 /** A chat or Select All one member shares with the group; its chats are never named to others. */
 export const SharedAssignmentsResult = type({

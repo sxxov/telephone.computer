@@ -198,8 +198,13 @@ test("a failed read says so and offers Try again; an unsupported answer draws no
 });
 
 const entries = [
-  { id: "a", text: "Clinic visit for Ah Ma at 11", owner: "yours" },
-  { id: "b", text: null, owner: "shared" },
+  {
+    id: "a",
+    text: "Clinic visit for Ah Ma at 11",
+    owner: "yours",
+    ownerId: null,
+  },
+  { id: "b", text: "Mei likes tea", owner: "shared", ownerId: "user-mei" },
 ];
 
 function popover(count: number, list: readonly unknown[] = entries) {
@@ -228,8 +233,8 @@ test("several memories show the first in full, the second fading out, and a View
   const rows = nodes(tree, "Pressable");
   expect(rows).toHaveLength(3);
   expect(text(rows[0])).toBe("Clinic visit for Ah Ma at 11Yours");
-  // The second is another member's: its text is not readable here, and it fades under a gradient.
-  expect(text(rows[1])).toContain("A memory shared with your Space");
+  // The second is another member's, whose text the Space shares; it fades under a gradient.
+  expect(text(rows[1])).toContain("Mei likes tea");
   expect(text(rows[1])).toContain("Shared");
   expect(styleOf(rows[1]!)).toMatchObject({ height: 44, overflow: "hidden" });
   expect(

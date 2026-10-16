@@ -1,5 +1,5 @@
-import { MEMORY_SEARCH_QUERY_MAX_LENGTH } from "@common/contracts/limits";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
+import type { MemoryBrief } from "../memories/actions";
 
 /** The newest and oldest local sequences on screen, as the timeline reports them. */
 export type VisibleRange = { newest: string; oldest: string };
@@ -27,56 +27,36 @@ export function memoryWindowIds(
   return [...ids];
 }
 
-/** One memory a popover shows: its text when it is known, and whose it is. */
+/** One memory a popover shows: its text and whose it is (`ownerId` names another member, for the Sources read). */
 export type MemoryEntry = {
   id: string;
-  /** Null for a memory of another member's, whose text this phone cannot read. */
-  text: string | null;
+  text: string;
   owner: "yours" | "shared";
+  ownerId: string | null;
 };
 
 /** How many memories a popover shows: the first in full, the second fading out. */
 const SHOWN = 2;
 
 /**
- * The first memories of a message. `owned` holds the text of the caller's own
- * memories read so far; an id not in it belongs to another member of a Space
- * the chat is shared with.
+ * The first memories of a message, as the server listed them with their text and owner (P3-20): another
+ * member's text is readable here because the Space shares it with the person; their messages never are.
  */
 export function memoryEntries(
-  memoryIds: readonly string[],
-  owned: ReadonlyMap<string, string>,
+  memories: readonly r<MemoryBrief>[],
   shown: number = SHOWN,
 ): readonly MemoryEntry[] {
-  return memoryIds.slice(0, shown).map((id: string): MemoryEntry => {
-    const text = owned.get(id);
-    return text === undefined
-      ? { id, text: null, owner: "shared" }
-      : { id, text, owner: "yours" };
-  });
+  return memories.slice(0, shown).map((memory: r<MemoryBrief>): MemoryEntry =>
+    memory.owner.kind === "own"
+      ? { id: memory.id, text: memory.text, owner: "yours", ownerId: null }
+      : {
+          id: memory.id,
+          text: memory.text,
+          owner: "shared",
+          ownerId: memory.owner.tenantId,
+        },
+  );
 }
-
-/**
- * What to ask the memory search to find a message's memories: the message's own
- * text (a memory is derived from it), cut to what the search takes; nothing for
- * a message without text.
- */
-export function memoryQuery(messageText: string): string {
-  return messageText.trim().slice(0, MEMORY_SEARCH_QUERY_MAX_LENGTH);
-}
-
-/** The text of the caller's own memories among `ids`, from the memories read so far. */
-export function ownedTexts(
-  rows: readonly r<{ id: string; text: string }>[],
-  ids: readonly string[],
-): ReadonlyMap<string, string> {
-  const owned = new Map<string, string>();
-  for (const row of rows) if (ids.includes(row.id)) owned.set(row.id, row.text);
-  return owned;
-}
-
-/** What a memory whose text this phone cannot read says. */
-export const SHARED_MEMORY_TEXT = "A memory shared with your Space";
 
 /** The owner chip of a memory: "Yours", or "Shared" for another member's. */
 export function ownerChip(entry: r<MemoryEntry>): {

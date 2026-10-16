@@ -8,8 +8,6 @@ import type { BubbleView } from "../../../packages/client/messenger/src/features
 import {
   memoryEntries,
   memoryWindowIds,
-  memoryQuery,
-  ownedTexts,
 } from "../../../packages/client/messenger/src/features/conversation/memory-marks";
 import {
   chatMemoriesRoute,
@@ -19,8 +17,7 @@ import {
 } from "../../../packages/client/messenger/src/features/conversation/routes";
 import { sendRows } from "../../../packages/client/messenger/src/features/conversation/sends";
 import { attachButtonRect } from "../../../packages/client/messenger/src/features/composer/attach-anchor";
-import { findCachedMemory } from "../../../packages/client/messenger/src/features/memories/sources-api";
-import { chatMemoriesQuery } from "../../../packages/client/messenger/src/features/memories/search-queries";
+import type { MemoryBrief } from "../../../packages/client/messenger/src/features/memories/actions";
 import { composerNotices } from "../../../packages/client/messenger/src/features/composer/notices";
 import { placePopover } from "../../../packages/client/messenger/src/ui/components/popoverPlacement";
 import { IOS_RADII } from "../../../packages/client/messenger/src/ui/theme/scale";
@@ -56,13 +53,28 @@ test("memories are read for whole blocks around what is on screen, so scrolling 
   ]);
 });
 
-test("a popover shows the first two memories, the caller's own with their text and the others' without", () => {
-  const owned = new Map([["a", "Lunch at 12"]]);
-  expect(memoryEntries(["a", "b", "c"], owned)).toEqual([
-    { id: "a", text: "Lunch at 12", owner: "yours" },
-    { id: "b", text: null, owner: "shared" },
+test("a popover shows the first two memories with the text the server listed, and names another member's memory by its owner", () => {
+  const brief = (
+    id: string,
+    owner: MemoryBrief["owner"],
+    text = `Memory ${id}`,
+  ): MemoryBrief => ({ id, text, owner, spaceName: null });
+  const mei = {
+    kind: "member",
+    tenantId: "user-mei",
+    name: "A Space member",
+  } as const;
+  expect(
+    memoryEntries([
+      brief("a", { kind: "own" }, "Lunch at 12"),
+      brief("b", mei, "Mei likes tea"),
+      brief("c", { kind: "own" }),
+    ]),
+  ).toEqual([
+    { id: "a", text: "Lunch at 12", owner: "yours", ownerId: null },
+    { id: "b", text: "Mei likes tea", owner: "shared", ownerId: "user-mei" },
   ]);
-  expect(memoryEntries([], owned)).toEqual([]);
+  expect(memoryEntries([])).toEqual([]);
 });
 
 function view(overrides: r<Partial<BubbleView>>): BubbleView {
@@ -266,18 +278,6 @@ test("a popover with little room below opens above its anchor, placed from the w
   );
 });
 
-test("a message's memories are asked for by its own text, cut to what the search takes, and its texts picked out by id", () => {
-  expect(memoryQuery("  Lunch at 12  ")).toBe("Lunch at 12");
-  expect(memoryQuery("")).toBe("");
-  expect(memoryQuery("   ")).toBe("");
-  expect(memoryQuery("x".repeat(400))).toHaveLength(256);
-  const rows = [
-    { id: "a", text: "Lunch at 12" },
-    { id: "z", text: "Another message's" },
-  ];
-  expect(ownedTexts(rows, ["a", "b"])).toEqual(new Map([["a", "Lunch at 12"]]));
-});
-
 test("the conversation links chat settings, chat search, the chat's memories and one memory's sources by name", () => {
   const chat = { chatKey: "k".repeat(64), network: "whatsapp" } as const;
   expect(chatSettingsRoute(chat)).toEqual({
@@ -293,10 +293,14 @@ test("the conversation links chat settings, chat search, the chat's memories and
     pathname: "/search",
     params: { chatKey: chat.chatKey, network: "whatsapp", scope: "memories" },
   });
-  // Sources takes the memory, its chat and the network, as UI-05 reads them.
-  expect(sourcesRoute(chat, "mem-1")).toEqual({
+  // Sources reads the memory by id; another member's memory names its owner.
+  expect(sourcesRoute("mem-1", null)).toEqual({
     pathname: "/memories/sources",
-    params: { memoryId: "mem-1", chatKey: chat.chatKey, network: "whatsapp" },
+    params: { memoryId: "mem-1" },
+  });
+  expect(sourcesRoute("mem-2", "user-mei")).toEqual({
+    pathname: "/memories/sources",
+    params: { memoryId: "mem-2", owner: "user-mei" },
   });
 });
 
@@ -316,45 +320,4 @@ test("the attach menu points at the 44 pt circle at the composer's bottom-left, 
     width: 44,
     height: 44,
   });
-});
-
-test("a memory the popover read is one the Sources sheet finds: both use the keys Search caches under", () => {
-  const userId = "user-1";
-  const chatKey = "k".repeat(64);
-  const memory = {
-    id: "mem-1",
-    text: "Clinic visit for Ah Ma at 11",
-    sourceStartAt: "2026-10-01T00:00:00.000Z",
-    sourceEndAt: "2026-10-01T00:05:00.000Z",
-    status: "active",
-    supersededBy: [],
-    reasons: [],
-    citations: [],
-  } as const;
-  // The popover reads through Search's own query; only its key matters here.
-  const client = {} as Parameters<typeof chatMemoriesQuery>[0];
-  const cached = (text: string, items: readonly (typeof memory)[]) => ({
-    getQueriesData: () =>
-      [
-        [chatMemoriesQuery(client, userId, chatKey, text).queryKey, items],
-      ] as never,
-  });
-  // Found among the memories matching the message's text.
-  expect(
-    findCachedMemory(
-      cached("Clinic at 11?", [memory]),
-      userId,
-      chatKey,
-      "mem-1",
-    ),
-  ).toEqual(memory);
-  // And among the chat's newest page.
-  expect(
-    findCachedMemory(cached("", [memory]), userId, chatKey, "mem-1"),
-  ).toEqual(memory);
-  // Not in another chat's, and a memory that was never read is not invented.
-  expect(
-    findCachedMemory(cached("", [memory]), userId, "o".repeat(64), "mem-1"),
-  ).toBeNull();
-  expect(findCachedMemory(cached("", []), userId, chatKey, "mem-2")).toBeNull();
 });

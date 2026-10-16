@@ -31,8 +31,10 @@ export type RememberMessageRequest = typeof RememberMessageRequest.infer;
 
 /**
  * `requested`: a new request. `existing`: the message already has an open
- * request, which is returned. `not_found`: the caller has not registered the
- * chat. `too_many_open`: `MAX_OPEN_REMEMBER_REQUESTS` requests wait for the
+ * request, which is returned. `already_remembered`: the message already has a
+ * valid memory of the caller's own (`memoryId`, the first by id), so no second
+ * one is made (P3-20). `not_found`: the caller has not registered the chat.
+ * `too_many_open`: `MAX_OPEN_REMEMBER_REQUESTS` requests wait for the
  * device, with `Retry-After`.
  */
 export const RememberMessageResult = type({
@@ -47,6 +49,7 @@ export const RememberMessageResult = type({
     requestId: OpaqueId,
     status: "'pending' | 'processing'",
   })
+  .or({ "+": "reject", kind: "'already_remembered'", memoryId: OpaqueId })
   .or({ "+": "reject", kind: "'not_found'" })
   .or({ "+": "reject", kind: "'too_many_open'" })
   .or(Unauthenticated);

@@ -1,10 +1,13 @@
 import { ListReplyableResult } from "@common/contracts/http/groups";
 import {
   GroupMemoriesResult,
-  MemorySearchResult,
   OwnerMemoriesResult,
   SharedAssignmentsResult,
 } from "@common/contracts/http/memories";
+import {
+  MemoryByIdResult,
+  MemorySearchResult,
+} from "@common/contracts/http/memory-search";
 import { parseResponse } from "@common/contracts/parse-response";
 import { expect, test } from "bun:test";
 
@@ -19,6 +22,7 @@ test("memory browsing and the replyable listing keep known kinds and read newer 
       MemorySearchResult,
       ["tenant_unavailable", "search_unavailable", "unauthenticated"],
     ],
+    [MemoryByIdResult, ["not_found", "tenant_unavailable", "unauthenticated"]],
     [
       SharedAssignmentsResult,
       ["not_authorized", "access_changed", "unauthenticated"],

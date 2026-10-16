@@ -8,6 +8,7 @@ import {
   type AssignmentsPage,
   type MemoryPage,
 } from "./requests";
+import { readMemory, searchMemories, type FoundPage } from "./search-requests";
 
 export const memoryKeys = {
   /** Everything the user's memory screens cached. */
@@ -21,11 +22,15 @@ export const memoryKeys = {
   /** How far a clear of a chat's memories got. */
   clear: (userId: string, jobId: string) =>
     ["memories", userId, "clear", jobId] as const,
-  /** The newest memories of one chat, which Search shows before anything is typed. */
-  recent: (userId: string, chatKey: string) =>
-    ["memories", userId, "recent", chatKey] as const,
-  search: (userId: string, chatKey: string, text: string) =>
-    ["memories", userId, "search", chatKey, text] as const,
+  /**
+   * The memories Search found for typed text (the newest while it is empty), across the person's chats and
+   * Spaces or in one chat.
+   */
+  found: (userId: string, chatKey: string | null, text: string) =>
+    ["memories", userId, "found", chatKey ?? "", text] as const,
+  /** One memory read by id, under the member that owns it (empty for the person's own). */
+  one: (userId: string, memoryId: string, owner: string | null) =>
+    ["memories", userId, "one", memoryId, owner ?? ""] as const,
   assignments: (userId: string, groupId: string) =>
     ["memories", userId, "group", groupId] as const,
   group: (userId: string, groupId: string, assignmentId: string) =>
@@ -102,5 +107,46 @@ export function clearProgressQuery(
         ? CLEAR_STATUS_POLL_MS
         : false;
     },
+  });
+}
+
+/**
+ * What Search finds across the person's chats and Spaces, a page at a time: the memories that best match the
+ * submitted text, best first, or the newest while it is empty. Each page of a search is one request. Without a
+ * client (signed out) it reads nothing.
+ */
+export function foundMemoriesQuery(
+  client: ApiClient | null,
+  userId: string,
+  scope: r<{ chatKey: string | null }>,
+  text: string,
+) {
+  return infiniteQueryOptions({
+    queryKey: memoryKeys.found(userId, scope.chatKey, text),
+    queryFn: async ({ pageParam, signal }): Promise<FoundPage> =>
+      // Signed out there is nothing to read (the query is not enabled then either).
+      client === null
+        ? { kind: "unavailable" }
+        : searchMemories(
+            client,
+            { text, chatKey: scope.chatKey, cursor: pageParam },
+            signal,
+          ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<FoundPage>) =>
+      last.kind === "memories" ? last.next : null,
+  });
+}
+
+/** One memory with its citations, as the Sources sheet reads it. */
+export function memoryByIdQuery(
+  client: ApiClient,
+  userId: string,
+  memoryId: string,
+  owner: string | null,
+) {
+  return queryOptions({
+    queryKey: memoryKeys.one(userId, memoryId, owner),
+    queryFn: ({ signal }) => readMemory(client, memoryId, owner, signal),
   });
 }

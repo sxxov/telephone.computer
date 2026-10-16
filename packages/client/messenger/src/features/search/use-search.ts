@@ -1,15 +1,12 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { useMemo, useReducer, useState } from "react";
-import {
-  SEARCH_MEMORY_CHATS_MAX,
-  SEARCH_SCREEN_ROWS,
-  SEARCH_SORTED_ROWS_MAX,
-} from "../../limits";
+import { SEARCH_SCREEN_ROWS, SEARCH_SORTED_ROWS_MAX } from "../../limits";
 import { useChatList } from "../chats/api";
 import { useLinkedAccounts } from "../connections/api";
 import { usePaidAccount } from "../groups/api";
+import type { ChatListRow } from "../chats/merge";
 import type { MemoryChat } from "../memories/results";
-import { useChatSpaces, useMemoryResults } from "../memories/search-api";
+import { useMemoryResults } from "../memories/search-api";
 import { memoriesUnavailableText } from "../memories/text";
 import { useMessageSearch, type MessageSearch } from "./api";
 import {
@@ -34,13 +31,13 @@ export type SearchRoute = ScopeRoute & { readonly tab: SearchTab };
 type SearchData = {
   readonly scopeChat: MemoryChat | null;
   readonly messages: MessageSearch;
-  readonly memories: MemoriesFound & { retry(): void };
+  readonly memories: MemoriesFound & { retry(): void; loadMore(): void };
 };
 
 /**
  * What the sheet finds for its state: the messages on this phone (one chat or
- * every chat) and the person's memories (one chat, or the most recent
- * chats'). A scope reads only what it shows.
+ * every chat) and the memories across the person's chats and Spaces (or in one
+ * chat). A scope reads only what it shows.
  */
 function useSearchData(
   state: r<SearchState>,
@@ -49,41 +46,38 @@ function useSearchData(
   const linked = useLinkedAccounts();
   const paid = usePaidAccount();
   const chatList = useChatList(linked.accounts);
-  const spaceName = useChatSpaces(paid);
   const scopeChat = useMemo(
     () => scopeChatOf(route, chatList.rows),
     [route.chatKey, route.network, chatList.rows],
   );
-  const chats = useMemo(
+  // The chats this phone lists, so a memory's chat shows the name the phone gives it.
+  const listed = useMemo(
     () =>
-      scopeChat === null
-        ? chatList.rows.slice(0, SEARCH_MEMORY_CHATS_MAX).map(chatOf)
-        : [scopeChat],
-    [scopeChat, chatList.rows],
+      new Map(
+        chatList.rows.map((row: r<ChatListRow>) => [row.chatKey, chatOf(row)]),
+      ),
+    [chatList.rows],
   );
   const messages = useMessageSearch(
     linked.accounts,
     state.tab === "memories" ? "" : state.query,
-    scopeChat === null
+    scopeChat === null || scopeChat.chatKey === null
       ? null
       : { chatKey: scopeChat.chatKey, network: scopeChat.network },
     state.sort === "oldest" ? SEARCH_SORTED_ROWS_MAX : SEARCH_SCREEN_ROWS,
   );
   const found = useMemoryResults(
     paid,
-    chats,
+    scopeChat === null ? null : scopeChat.chatKey,
     state.query,
     state.tab !== "messages",
-    spaceName,
+    listed,
   );
   return {
     scopeChat,
     messages,
     memories: {
       ...found,
-      limited:
-        scopeChat === null &&
-        (chatList.rows.length > SEARCH_MEMORY_CHATS_MAX || chatList.hasMore),
       unavailable:
         paid.kind === "ready" ? null : memoriesUnavailableText(paid.kind),
     },
@@ -96,7 +90,7 @@ export type Search = {
   /** The chat searched, named in the field; null when every chat is. */
   readonly chatName: string | null;
   readonly items: readonly SearchItem[];
-  /** Reads the next page of messages as the list scrolls; undefined when there is none to read. */
+  /** Reads the next page of messages or memories as the list scrolls; undefined when there is none to read. */
   readonly onEndReached: (() => void) | undefined;
   type(text: string): void;
   submit(text: string): void;
@@ -143,7 +137,9 @@ export function useSearch(route: r<SearchRoute>): Search {
       memories.results,
       memories.pending,
       memories.failed,
-      memories.limited,
+      memories.partial,
+      memories.hasMore,
+      memories.loadingMore,
       memories.unavailable,
     ],
   );
@@ -158,7 +154,9 @@ export function useSearch(route: r<SearchRoute>): Search {
     onEndReached:
       state.tab === "messages" && messages.hasMore
         ? messages.loadMore
-        : undefined,
+        : state.tab === "memories" && memories.hasMore
+          ? memories.loadMore
+          : undefined,
     type: (text: string) => dispatch({ type: "type", text }),
     submit: (text: string) => search("submit", text),
     clear: () => dispatch({ type: "clear" }),
@@ -171,6 +169,7 @@ export function useSearch(route: r<SearchRoute>): Search {
     note: (action: NoteAction) => {
       if (action === "load-more") messages.loadMore();
       else if (action === "retry-messages") messages.retry();
+      else if (action === "load-more-memories") memories.loadMore();
       else memories.retry();
     },
   };

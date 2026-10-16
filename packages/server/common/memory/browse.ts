@@ -1,5 +1,5 @@
 import type { TenantSchema } from "@server/common/tenant-db/schema";
-import { sql, type Kysely } from "kysely";
+import { sql, type Kysely, type RawBuilder } from "kysely";
 
 // Memory browsing (C17, C31, C33): one page of chats' memories, newest first
 // by when their evidence was sent, with each memory's history. Memories are
@@ -13,12 +13,16 @@ export type MemoryPosition = {
   recordedAt: number;
   id: string;
 };
+/** The chats a read may touch: these, or (the caller's own tenant only) every chat in the database. */
+export type ChatScope = readonly string[] | "all";
 export type MemoryPageRequest = {
   /** The chats whose memories the page lists; no other chat is read. */
-  chatKeys: readonly string[];
+  chatKeys: ChatScope;
   /** The page starts after this memory; the first page has none. */
   after?: MemoryPosition;
   limit: number;
+  /** Leave out invalidated memories: replaced ones stay, struck through by their readers. */
+  current?: boolean;
 };
 type InvalidationReason = "source_deleted" | "source_edited" | "user_deleted";
 type BrowsedCitation = {
@@ -65,7 +69,8 @@ type Row = {
   citations: string;
 };
 
-function chatFilter(chatKeys: readonly string[]) {
+function chatFilter(chatKeys: ChatScope) {
+  if (chatKeys === "all") return sql`true`;
   // One chat walks `memories_source_order` in order, so a page reads only its own rows.
   return chatKeys.length === 1
     ? sql`chat_key = ${chatKeys[0]!}`
@@ -109,26 +114,12 @@ function memoryOf(row: r<Row>): BrowsedMemory {
 }
 
 /**
- * One page of the chats' memories, newest first, in one statement: at most
- * `limit` memories after `after`, each with its status, its replacements, its
- * invalidation reasons and its citations. Superseded and invalidated
- * memories stay in the list (C31): history is never hidden from its readers.
+ * The page's memories with each one's replacements, invalidation reasons and
+ * citations: `pageSql` selects the memories (as `page`) and the rest is read
+ * for them, in one statement.
  */
-export async function memoryPage(
-  db: Kysely<TenantSchema>,
-  request: r<MemoryPageRequest>,
-): Promise<MemoryPage> {
-  if (!Number.isSafeInteger(request.limit) || request.limit < 1)
-    throw new RangeError("A memory page holds at least one memory");
-  if (request.chatKeys.length === 0) return { items: [], next: null };
-  const result = await sql<Row>`WITH page AS (
-      SELECT id, chat_key, content, speaker_ref, subject_ref,
-        source_start_at, source_end_at, created_at
-      FROM memories
-      WHERE ${chatFilter(request.chatKeys)} ${afterFilter(request.after)}
-      ORDER BY source_start_at DESC, created_at DESC, id DESC
-      LIMIT ${request.limit + 1}
-    )
+function withHistory(pageSql: RawBuilder<unknown>) {
+  return sql<Row>`WITH page AS (${pageSql})
     SELECT page.*,
       (SELECT json_group_array(link.new_memory_id ORDER BY link.new_memory_id)
         FROM memory_supersessions AS link
@@ -143,7 +134,36 @@ export async function memoryPage(
         JOIN source_messages AS source ON source.id = citation.source_ref_id
         WHERE citation.memory_id = page.id) AS citations
     FROM page
-    ORDER BY source_start_at DESC, created_at DESC, id DESC`.execute(db);
+    ORDER BY source_start_at DESC, created_at DESC, id DESC`;
+}
+
+/**
+ * One page of the chats' memories, newest first, in one statement: at most
+ * `limit` memories after `after`, each with its status, its replacements, its
+ * invalidation reasons and its citations. Superseded and invalidated
+ * memories stay in the list (C31): history is never hidden from its readers,
+ * unless the page asks for `current` ones only.
+ */
+export async function memoryPage(
+  db: Kysely<TenantSchema>,
+  request: r<MemoryPageRequest>,
+): Promise<MemoryPage> {
+  if (!Number.isSafeInteger(request.limit) || request.limit < 1)
+    throw new RangeError("A memory page holds at least one memory");
+  if (request.chatKeys !== "all" && request.chatKeys.length === 0)
+    return { items: [], next: null };
+  const current =
+    request.current === true
+      ? sql`AND NOT EXISTS (SELECT 1 FROM memory_invalidations AS gone
+          WHERE gone.memory_id = memories.id)`
+      : sql``;
+  const result = await withHistory(sql`
+      SELECT id, chat_key, content, speaker_ref, subject_ref,
+        source_start_at, source_end_at, created_at
+      FROM memories
+      WHERE ${chatFilter(request.chatKeys)} ${afterFilter(request.after)} ${current}
+      ORDER BY source_start_at DESC, created_at DESC, id DESC
+      LIMIT ${request.limit + 1}`).execute(db);
   const items = result.rows.map(memoryOf);
   const more = items.length > request.limit;
   if (more) items.pop();
@@ -159,4 +179,53 @@ export async function memoryPage(
           }
         : null,
   };
+}
+
+/** One memory with its history, when it is in one of the chats; null for any other id. */
+export async function memoryById(
+  db: Kysely<TenantSchema>,
+  request: r<{ id: string; chatKeys: ChatScope }>,
+): Promise<BrowsedMemory | null> {
+  if (request.chatKeys !== "all" && request.chatKeys.length === 0) return null;
+  const result = await withHistory(sql`
+      SELECT id, chat_key, content, speaker_ref, subject_ref,
+        source_start_at, source_end_at, created_at
+      FROM memories
+      WHERE id = ${request.id} AND ${chatFilter(request.chatKeys)}`).execute(
+    db,
+  );
+  const row = result.rows[0];
+  return row === undefined ? null : memoryOf(row);
+}
+
+/** A replacement memory: its id and text. */
+export type Replacement = { id: string; text: string };
+
+/**
+ * For each replaced memory, the first of its replacements (by id) that is
+ * still active and in one of the chats; a memory with none is absent from
+ * the map. Replacements are the same tenant's, so one statement reads them.
+ */
+export async function replacementsOf(
+  db: Kysely<TenantSchema>,
+  oldIds: readonly string[],
+  chatKeys: ChatScope,
+): Promise<Map<string, Replacement>> {
+  const found = new Map<string, Replacement>();
+  if (oldIds.length === 0) return found;
+  const result = await sql<{
+    old_id: string;
+    id: string;
+    content: string;
+  }>`SELECT link.old_memory_id AS old_id, memory.id, memory.content
+    FROM json_each(${JSON.stringify(oldIds)}) AS wanted
+    JOIN memory_supersessions AS link ON link.old_memory_id = wanted.value
+    JOIN memory_active AS active ON active.memory_id = link.new_memory_id
+    JOIN memories AS memory ON memory.id = link.new_memory_id
+    WHERE ${chatFilter(chatKeys)}
+    ORDER BY link.old_memory_id, link.new_memory_id`.execute(db);
+  for (const row of result.rows)
+    if (!found.has(row.old_id))
+      found.set(row.old_id, { id: row.id, text: row.content });
+  return found;
 }

@@ -1,14 +1,22 @@
+import type { InvalidMemoriesRequest } from "@common/contracts/http/memories";
 import {
   MemorySearchQuery,
-  type InvalidMemoriesRequest,
   type MemorySearchResult,
-} from "@common/contracts/http/memories";
+} from "@common/contracts/http/memory-search";
 import type { ControlDb } from "@server/common/control-db/client";
 import { createMemoryAccessQueries } from "@server/common/control-db/queries/memory-access";
+import { createMemoryActionQueries } from "@server/common/control-db/queries/memory-actions";
+import { createMemoryPlaceQueries } from "@server/common/control-db/queries/memory-places";
 import { recordUsage } from "@server/common/control-db/queries/usage";
 import type { Embedder } from "@server/common/llm/gateway";
 import type { Usage } from "@server/common/llm/result";
-import { searchOwnerMemories } from "@server/common/memory/search-owner";
+import {
+  newestAcross,
+  searchAcross,
+  type AcrossContext,
+  type AcrossFound,
+  type AcrossScope,
+} from "@server/common/memory/across";
 import { vectorBytes } from "@server/common/memory/vectors";
 import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
@@ -17,43 +25,46 @@ import { parseQuery } from "@server/common/tenant-db/search-text";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
-import { onTenant, type TenantPool } from "../commit/tenant";
-import { OWNER_SEARCH_POLICY } from "../limits";
+import type { TenantPool } from "../commit/tenant";
+import { MEMORY_ACROSS_DEADLINE_MS, MEMORY_ACROSS_POLICY } from "../limits";
 import { queryOf } from "./memories";
+import { memoryViews, requestRead, type MemoryPlaces } from "./memory-view";
 
 type MemorySearchDeps = {
   access: Pick<ReturnType<typeof createMemoryAccessQueries>, "ownTenantReady">;
+  shared: Pick<ReturnType<typeof createMemoryActionQueries>, "sharedMembers">;
+  places: MemoryPlaces;
   tenants: Pick<TenantPool, "read">;
   /** Embeds the typed query; the API's own gateway, so the text is user input, not message content. */
   embedder: Embedder;
   clock: Clock;
   logger: r<ReturnType<typeof createLogger>>;
 };
-type FoundMemory = Extract<
-  MemorySearchResult,
-  { kind: "memories" }
->["items"][number];
-/** A search's answer, and how its vector ranking ran (`none`: no search). */
+type Answer = Extract<MemorySearchResult, { kind: "memories" }>;
+/** A search's answer, before its memories are shown. */
 type Searched =
-  | {
-      kind: "memories";
-      items: FoundMemory[];
-      method: "exact" | "approximate" | "none";
-    }
+  | { kind: "found"; found: AcrossFound; method: "ranked" | "newest" | "none" }
   | { kind: "tenant_unavailable" | "search_unavailable" }
   | InvalidMemoriesRequest;
 
 const status = {
-  memories: 200,
+  found: 200,
   invalid_request: 400,
   tenant_unavailable: 503,
   search_unavailable: 503,
 } satisfies Record<Searched["kind"], ContentfulStatusCode>;
 
+const NOTHING: AcrossFound = {
+  kind: "found",
+  items: [],
+  next: null,
+  coverage: { sharedMembers: 0, sharedMembersRead: 0, truncated: false },
+};
+
 /**
- * The embedding's usage, in the ledger (target §1: callers write usage). A
- * search is no job and funds no group, so its row is keyed by the search's
- * own id, and its only attempt is 1.
+ * The embedding's usage, in the ledger (target section 1: callers write
+ * usage). A search is no job and funds no group, so its row is keyed by the
+ * search's own id, and its only attempt is 1.
  */
 async function recordSearchUsage(
   deps: r<MemorySearchDeps>,
@@ -88,70 +99,130 @@ async function recordSearchUsage(
   await control.withWriteRetry(() => control.batch(queries), signal);
 }
 
+/** A cursor must belong to the mode that gave it: a rank for a typed search, a position for the newest. */
+function cursorFits(query: r<MemorySearchQuery>): boolean {
+  const { cursor } = query;
+  if (cursor === undefined) return true;
+  return query.q === undefined
+    ? cursor.kind === "newest"
+    : cursor.kind === "rank";
+}
+
+/** One embedding of the typed text, with its usage recorded: the vector, or undefined when none came. */
+async function embedQuery(
+  deps: r<MemorySearchDeps>,
+  control: ControlDb,
+  call: r<{ text: string; tenantId: string }>,
+  signal: AbortSignal,
+) {
+  // The server's own id: a client's request id could repeat and merge ledger rows.
+  const id = `memory_search.${uuidv7()}`;
+  const { tenantId } = call;
+  const embedded = await deps.embedder.embed([call.text], {
+    tenantId,
+    idempotencyKey: id,
+    signal,
+  });
+  await recordSearchUsage(
+    deps,
+    control,
+    { id, tenantId, usage: embedded.usage },
+    signal,
+  );
+  return embedded.kind === "ok" ? vectorBytes(embedded.value[0]!) : undefined;
+}
+
 async function search(
   deps: r<MemorySearchDeps>,
   control: ControlDb,
   context: Context<ApiEnvironment>,
   query: r<MemorySearchQuery>,
 ): Promise<Searched> {
-  const tenantId = context.get("actor").userId;
+  const actor = context.get("actor").userId;
   const signal = context.req.raw.signal;
-  // Nothing to search for finds nothing (C105), and costs no embedding.
-  if (parseQuery(query.q).match === "")
-    return { kind: "memories", items: [], method: "none" };
-  // Before the user's memory database is ready it holds no memories.
-  if (!(await deps.access.ownTenantReady(tenantId)))
-    return { kind: "memories", items: [], method: "none" };
-  // The server's own id: a client's request id could repeat and merge ledger rows.
-  const id = `memory_search.${uuidv7()}`;
-  const embedded = await deps.embedder.embed([query.q], {
-    tenantId,
-    idempotencyKey: id,
+  if (!cursorFits(query)) return { kind: "invalid_request" };
+  const across: AcrossContext = {
+    access: {
+      sharedMembers: (reader, chatKey, limit, owner) =>
+        deps.shared.sharedMembers(reader, chatKey, limit, owner),
+    },
+    read: requestRead(deps.tenants, deps.logger, context.get("requestId")),
+    logger: deps.logger,
+    policy: MEMORY_ACROSS_POLICY,
+  };
+  const scope: AcrossScope = {
+    actor,
+    ownReady: await deps.access.ownTenantReady(actor),
+    chatKey: query.chatKey ?? null,
     signal,
-  });
-  const usage = embedded.usage;
-  await recordSearchUsage(deps, control, { id, tenantId, usage }, signal);
-  if (embedded.kind !== "ok") return { kind: "search_unavailable" };
-  const found = await onTenant(
-    () =>
-      deps.tenants.read(tenantId, signal, (db) =>
-        searchOwnerMemories(
-          db,
-          {
-            chatKeys: [query.chatKey],
-            vector: vectorBytes(embedded.value[0]!),
-            model: deps.embedder.embedding.model,
-            k: query.limit,
-            text: query.q,
-          },
-          OWNER_SEARCH_POLICY,
-        ),
-      ),
-    deps.logger,
-    { requestId: context.get("requestId"), tenantId },
+    deadline: AbortSignal.any([
+      signal,
+      AbortSignal.timeout(MEMORY_ACROSS_DEADLINE_MS),
+    ]),
+  };
+  const { q, cursor } = query;
+  if (q === undefined) {
+    const found = await newestAcross(across, {
+      ...scope,
+      ...(cursor?.kind === "newest" ? { after: cursor } : {}),
+      limit: query.limit,
+    });
+    return found.kind === "found"
+      ? { kind: "found", found, method: "newest" }
+      : found;
+  }
+  // Nothing to search for finds nothing (C105), and costs no embedding.
+  if (parseQuery(q).match === "")
+    return { kind: "found", found: NOTHING, method: "none" };
+  const vector = await embedQuery(
+    deps,
+    control,
+    { text: q, tenantId: actor },
+    signal,
   );
-  if (found.kind !== "ready") return found;
+  if (vector === undefined) return { kind: "search_unavailable" };
+  const found = await searchAcross(across, {
+    ...scope,
+    vector,
+    model: deps.embedder.embedding.model,
+    text: q,
+    offset: cursor?.kind === "rank" ? cursor.offset : 0,
+    limit: query.limit,
+  });
+  return found.kind === "found"
+    ? { kind: "found", found, method: "ranked" }
+    : found;
+}
+
+/** The page as the contract states it, its memories placed in the caller's chats and Spaces. */
+async function answerOf(
+  deps: r<MemorySearchDeps>,
+  actor: string,
+  found: r<AcrossFound>,
+): Promise<Answer> {
+  const { next } = found;
   return {
     kind: "memories",
-    method: found.value.coverage.method,
-    items: found.value.hits.map((hit) => ({
-      id: hit.id,
-      text: hit.content,
-      sourceStartAt: hit.sourceStartAt,
-      sourceEndAt: hit.sourceEndAt,
-      speakerRef: hit.speakerRef,
-      subjectRef: hit.subjectRef,
-      citations: hit.citations,
-    })),
+    items: await memoryViews(deps.places, actor, found.items),
+    next:
+      next === null
+        ? null
+        : typeof next === "number"
+          ? `r.${next}`
+          : `${next.sourceStartAt}.${next.recordedAt}.${next.id}`,
+    coverage: { ...found.coverage },
   };
 }
 
 /**
- * `GET /v2/memories/search?q=&chatKey=&limit=`: the caller's active memories
- * of one of their chats that best match what they typed, read from their own
- * tenant DB. The API embeds the query through its LLM gateway and records the
- * call's usage; the search fuses that vector ranking with the chat's
- * full-text matches (P3-05b, C105). The search screen is M2e's.
+ * `GET /v2/memories/search?q=&chatKey=&cursor=&limit=` (P3-20): the memories
+ * of everything the caller may read, in one request, ranked or newest first
+ * and paged. The API embeds the query once through its LLM gateway and
+ * records the call's usage; each tenant ranks its own chats, fusing the vector
+ * ranking with the chat's full-text matches (P3-05b, C105). The caller's own
+ * database is read over every chat (or the one named); the members who share
+ * chats with them through active Spaces are read like a group search reads
+ * its owners, bounded, with the coverage reported.
  */
 export function createMemorySearchRoutes(
   control: ControlDb,
@@ -163,6 +234,8 @@ export function createMemorySearchRoutes(
 ) {
   const deps: MemorySearchDeps = {
     access: createMemoryAccessQueries(control, policy),
+    shared: createMemoryActionQueries(control, policy),
+    places: createMemoryPlaceQueries(control),
     tenants,
     embedder,
     clock,
@@ -179,18 +252,18 @@ export function createMemorySearchRoutes(
     logger.info("memory.searched", {
       requestId: context.get("requestId"),
       kind: result.kind,
-      ...(result.kind === "memories"
-        ? { count: result.items.length, method: result.method }
+      ...(result.kind === "found"
+        ? {
+            method: result.method,
+            count: result.found.items.length,
+          }
         : {}),
       durationMs: Math.round(performance.now() - started),
     });
-    if (result.kind !== "memories")
+    if (result.kind !== "found")
       return context.json(result, status[result.kind]);
-    const answer: MemorySearchResult = {
-      kind: "memories",
-      items: result.items,
-    };
-    return context.json(answer, status.memories);
+    const actor = context.get("actor").userId;
+    return context.json(await answerOf(deps, actor, result.found), 200);
   });
   return routes;
 }

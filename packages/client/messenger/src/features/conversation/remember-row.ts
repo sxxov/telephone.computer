@@ -8,7 +8,10 @@ export type RememberEntry =
   | { step: "starting" }
   | { step: "failed"; text: string }
   | { step: "tracking"; requestId: string }
-  | { step: "undoing"; requestId: string }
+  /** The message already had a valid memory of the person's own (P3-20): no request, the memory is known. */
+  | { step: "saved"; memoryId: string; undoFailed: boolean }
+  /** `requestId` is null when the memory being taken back was already there, so no request made it. */
+  | { step: "undoing"; requestId: string | null }
   | { step: "undo_failed"; requestId: string };
 
 export type RememberLedger = ReadonlyMap<string, RememberEntry>;
@@ -32,8 +35,14 @@ export function ledgerState(
 
 /** The request an entry follows; null while there is none (asking, or the ask failed). */
 export function requestOf(entry: r<RememberEntry> | undefined): string | null {
-  if (entry === undefined || entry.step === "starting") return null;
-  return entry.step === "failed" ? null : entry.requestId;
+  if (
+    entry === undefined ||
+    entry.step === "starting" ||
+    entry.step === "failed" ||
+    entry.step === "saved"
+  )
+    return null;
+  return entry.requestId;
 }
 
 /** The entry for how the server answered the ask: its request, or why there is none. */
@@ -42,6 +51,8 @@ export function startedEntry(started: r<RememberStarted>): RememberEntry {
     case "requested":
     case "existing":
       return { step: "tracking", requestId: started.requestId };
+    case "already_remembered":
+      return { step: "saved", memoryId: started.memoryId, undoFailed: false };
     case "not_found":
       return {
         step: "failed",
@@ -105,6 +116,12 @@ export function rememberRow(
       return { kind: "failed", text: entry.text };
     case "tracking":
       return trackedRow(progress, false);
+    case "saved":
+      return {
+        kind: "saved",
+        memoryId: entry.memoryId,
+        undoFailed: entry.undoFailed,
+      };
     case "undoing":
       return { kind: "undoing" };
     case "undo_failed":
