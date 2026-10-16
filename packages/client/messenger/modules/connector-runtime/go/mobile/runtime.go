@@ -282,6 +282,16 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		db.Close()
 		return nil, err
 	}
+	// Avatars a source gives only as a download are kept in this directory
+	// when they change (M3f).
+	avatars, err := avatarDirectory(protectedPath, network)
+	if err == nil {
+		err = matrix.KeepAvatarsIn(avatars, nativeMediaMaxBytes)
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	dbutilDB, err := dbutil.NewWithDB(db, "sqlite3")
 	if err != nil {
 		db.Close()

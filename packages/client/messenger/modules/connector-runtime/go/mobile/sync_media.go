@@ -49,6 +49,25 @@ func attachmentCache(protectedPath, network string) (string, error) {
 	return directory, nil
 }
 
+// avatarDirectory returns the directory that keeps the pictures of avatars a
+// source gives only as a download: <connector directory>/avatars/<network>.
+// It sits beside the attachment cache, so it has the same protection and
+// backup exclusion, but a connector open does not empty it: a kept picture is
+// the only copy, since the source's address for it expires.
+func avatarDirectory(protectedPath, network string) (string, error) {
+	root := filepath.Join(filepath.Dir(protectedPath), "avatars")
+	directory := filepath.Join(root, network)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return "", fmt.Errorf("create avatar directory: %w", err)
+	}
+	for _, path := range []string{root, directory} {
+		if err := os.Chmod(path, 0o700); err != nil {
+			return "", fmt.Errorf("restrict avatar directory: %w", err)
+		}
+	}
+	return directory, nil
+}
+
 // streamedMime is the attachment media type the job stream contract admits.
 var streamedMime = regexp.MustCompile(`^[a-z]{1,32}/[a-z0-9][a-z0-9.+-]{0,95}$`)
 

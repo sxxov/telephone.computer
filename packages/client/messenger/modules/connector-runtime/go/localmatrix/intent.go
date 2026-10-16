@@ -214,6 +214,13 @@ func (intent *Intent) DownloadMediaToFile(ctx context.Context, uri id.ContentURI
 }
 
 func (intent *Intent) UploadMedia(ctx context.Context, roomID id.RoomID, data []byte, fileName, mimeType string) (id.ContentURIString, *event.EncryptedFileInfo, error) {
+	// bridgev2 reuploads an avatar with no room (Avatar.Reupload); a message
+	// attachment names its room, and a source serves those through direct
+	// media.
+	if roomID == "" && intent.connector.avatarDir != "" {
+		uri, err := intent.connector.keepAvatar(ctx, data)
+		return uri, nil, err
+	}
 	return "", nil, errors.New("local media upload requires a verified protected file")
 }
 

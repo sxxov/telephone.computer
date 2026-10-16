@@ -13,7 +13,10 @@ import (
 )
 
 // Media reads (M3d). The sources mint a local content handle for each avatar
-// and attachment (direct media) and fetch nothing while they sync. The app
+// and attachment (direct media) and fetch nothing while they sync; the one
+// exception is a Messenger or Instagram avatar, which the source gives only as
+// a download, so the adapter fetches and keeps the picture once when it
+// changes (M3f, localmatrix/avatar_files.go). The app
 // reads one by handle when it is on screen (readMedia): the first read starts
 // one download from the source into the protected attachment cache and
 // answers loading; when the download ends, an onMediaChange hint names the

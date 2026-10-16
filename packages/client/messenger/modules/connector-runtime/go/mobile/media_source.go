@@ -20,7 +20,9 @@ import (
 )
 
 // Media downloads for readMedia (media.go): through the source's own direct
-// media download, into one file of the attachment cache.
+// media download, or from the picture kept for an avatar a source gives only
+// as a download (localmatrix.OpenAvatar), into one file of the attachment
+// cache.
 
 var errMediaUnsupported = errors.New("no source download for this media handle")
 
@@ -32,10 +34,6 @@ const interactiveDownload = "com.beeper.interactive_download_request"
 
 // fetchMedia downloads one handle's media from the source.
 func (runtime *Runtime) fetchMedia(ctx context.Context, handle, dir string, maxBytes int64) (mediaFile, error) {
-	direct, ok := runtime.bridge.Network.(bridgev2.DirectMediableNetwork)
-	if !ok {
-		return mediaFile{}, errMediaUnsupported
-	}
 	matrix, ok := runtime.bridge.Matrix.(*localmatrix.Connector)
 	if !ok {
 		return mediaFile{}, errMediaUnsupported
@@ -43,6 +41,18 @@ func (runtime *Runtime) fetchMedia(ctx context.Context, handle, dir string, maxB
 	mediaID, err := matrix.ParseContentURI(ctx, id.ContentURIString(handle))
 	if err != nil {
 		return mediaFile{}, errors.Join(errMediaUnsupported, err)
+	}
+	// An avatar the source gave only as a download was kept when it changed.
+	if kept, size, isAvatar, err := matrix.OpenAvatar(mediaID); isAvatar {
+		if err != nil {
+			return mediaFile{}, err
+		}
+		defer kept.Close()
+		return writeMediaFile(&mediaproxy.GetMediaResponseData{Reader: kept, ContentLength: size}, dir, handle, maxBytes)
+	}
+	direct, ok := runtime.bridge.Network.(bridgev2.DirectMediableNetwork)
+	if !ok {
+		return mediaFile{}, errMediaUnsupported
 	}
 	response, err := direct.Download(ctx, mediaID, map[string]string{interactiveDownload: "false"})
 	if err != nil {
@@ -165,7 +175,8 @@ func mediaCode(err error) string {
 		return "source_offline"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timed_out"
-	case errors.As(err, &refused) && refused.StatusCode == http.StatusNotFound,
+	case errors.Is(err, os.ErrNotExist),
+		errors.As(err, &refused) && refused.StatusCode == http.StatusNotFound,
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403),
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404),
 		errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410):

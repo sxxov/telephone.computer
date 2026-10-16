@@ -26,6 +26,10 @@ type Connector struct {
 	ownerID id.UserID
 	network string
 	active  atomic.Bool
+	// avatarDir and avatarMaxBytes are set once, before the bridge starts
+	// (KeepAvatarsIn); an empty avatarDir keeps no avatar.
+	avatarDir      string
+	avatarMaxBytes int64
 }
 
 var _ bridgev2.MatrixConnector = (*Connector)(nil)

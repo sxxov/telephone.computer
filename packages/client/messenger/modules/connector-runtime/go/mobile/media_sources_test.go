@@ -13,7 +13,8 @@ import (
 // runtime opens serve it; an update that dropped it would put that network's
 // attachments back on the reupload the local adapter refuses, with no sign
 // in Open. Meta and Instagram mint handles for message attachments only:
-// their avatars carry bytes to reupload and no handle, so those stay unset.
+// their avatars carry a download and no handle, so the adapter keeps each
+// picture when it changes (M3f).
 func TestEverySourceTheRuntimeOpensServesDirectMedia(t *testing.T) {
 	sources := map[string]bridgev2.NetworkConnector{
 		"whatsapp":           newNativeWhatsAppConnector(),

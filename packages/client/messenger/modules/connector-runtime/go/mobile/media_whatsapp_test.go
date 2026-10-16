@@ -137,8 +137,14 @@ func connectFakeWhatsApp(t *testing.T, server *fakeWhatsApp, runtime *Runtime, a
 // would have when the group first synced.
 func createGroupRoom(t *testing.T, runtime *Runtime, accountID string, group types.JID) {
 	t.Helper()
+	createPortalRoom(t, runtime, accountID, group.String())
+}
+
+// createPortalRoom makes a portal and its local room, for any source.
+func createPortalRoom(t *testing.T, runtime *Runtime, accountID, portalID string) {
+	t.Helper()
 	ctx := context.Background()
-	key := networkid.PortalKey{ID: networkid.PortalID(group.String()), Receiver: networkid.UserLoginID(accountID)}
+	key := networkid.PortalKey{ID: networkid.PortalID(portalID), Receiver: networkid.UserLoginID(accountID)}
 	roomID := runtime.bridge.Matrix.GenerateDeterministicRoomID(key)
 	if _, err := runtime.bridge.Matrix.BotIntent().CreateRoom(ctx, &mautrix.ReqCreateRoom{BeeperLocalRoomID: roomID}); err != nil {
 		t.Fatal(err)
