@@ -36,6 +36,7 @@ import {
   createInviteLink,
   inviteMember,
   joinGroup,
+  joinSpace,
   leaveGroup,
   readGroupsPage,
   readInviteLinksPage,
@@ -728,13 +729,21 @@ test("a Space made with an icon and an invite link: members read the icon, and a
   expect(message).toContain("Links");
   expect(inviteToken(message)).toBe(link.token);
   const member = await signIn(10);
-  expect(await joinGroup(member.client, inviteToken(message))).toBe("joined");
+  // The answer names the Space, so the app can open it.
+  expect(await joinSpace(member.client, inviteToken(message))).toEqual({
+    kind: "joined",
+    groupId,
+    accessEpoch: expect.any(Number),
+  });
   expect((await readGroupsPage(member.client, null)).items[0]).toMatchObject({
     groupId,
     role: "member",
     icon,
   });
-  expect(await joinGroup(member.client, inviteToken(message))).toBe("existing");
+  expect(await joinSpace(member.client, inviteToken(message))).toMatchObject({
+    kind: "existing",
+    groupId,
+  });
   expect((await readInviteLinksPage(owner.client, groupId, null)).kind).toBe(
     "listed",
   );

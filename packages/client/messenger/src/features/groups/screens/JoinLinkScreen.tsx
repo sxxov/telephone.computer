@@ -1,0 +1,31 @@
+import { InvitationToken } from "@common/contracts/http/groups";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect } from "react";
+import { JoinLinkView } from "../components/join/JoinLinkView";
+import { usePendingInvite } from "../hooks/usePendingInvite";
+import { joinViewState, pendingInvite } from "../pending-invite";
+
+/**
+ * `join/[token]`: where a Space invite link (`telephone-computer://join/<token>`)
+ * opens. It holds the token; `JoinPendingInvite` joins when the phone is signed
+ * in and out of its first run, and opens the Space.
+ */
+export function JoinLinkScreen() {
+  const params = useLocalSearchParams<{ token: string }>();
+  const router = useRouter();
+  const state = usePendingInvite();
+  const token = InvitationToken.allows(params.token) ? params.token : null;
+  useEffect(() => {
+    if (token !== null) pendingInvite.hold(token);
+  }, [token]);
+  return (
+    <JoinLinkView
+      state={joinViewState(token, state)}
+      onRetry={() => pendingInvite.retry()}
+      onChats={() => {
+        pendingInvite.dismiss();
+        router.replace("/chats");
+      }}
+    />
+  );
+}

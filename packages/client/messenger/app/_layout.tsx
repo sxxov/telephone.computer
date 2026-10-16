@@ -16,6 +16,7 @@ import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
+import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
 import { GROUP_SCREENS } from "../src/features/groups/steps";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
@@ -111,6 +112,7 @@ function RootLayout() {
             <OutboxDelivery />
             <DeviceSync />
             <ChangeFeed />
+            <JoinPendingInvite />
             <ShellStack>
               <Stack.Screen
                 name="index"
@@ -145,6 +147,11 @@ function RootLayout() {
                   options={{ headerShown: false }}
                 />
               ))}
+              {/* A Space invite link opens here, draws its own header and hands on to the Space. */}
+              <Stack.Screen
+                name="join/[token]"
+                options={{ headerShown: false, title: "Join a Space" }}
+              />
               <Stack.Screen
                 name="settings/index"
                 options={{ headerShown: false, title: "Settings" }}

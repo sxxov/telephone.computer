@@ -1,0 +1,216 @@
+import type { JoinGroupResult } from "@common/contracts/http/groups";
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { inviteMessage } from "../../../packages/client/messenger/src/features/groups/invite-link";
+import {
+  joinViewState,
+  pendingInvite,
+  readyToJoin,
+  runHeldJoin,
+} from "../../../packages/client/messenger/src/features/groups/pending-invite";
+import { feature } from "./chats.support";
+import {
+  draw,
+  nodes,
+  pressable,
+  text,
+  useThemeKind,
+  type Node,
+  type ThemeKind,
+} from "./ui.support";
+
+// Opening a Space invite link (P3-21): `telephone-computer://join/<token>` reaches the route `join/[token]`,
+// which holds the token; the root joins once the phone is signed in and out of its first run, then opens the Space.
+
+const JoinLinkView = await feature(
+  "groups/components/join/JoinLinkView.tsx",
+  "JoinLinkView",
+);
+const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
+const TOKEN = "Zz9_-".repeat(8) + "abc";
+const OTHER = "Qq7_-".repeat(8) + "def";
+const call = (node: r<Node>) => (node.props.onPress as () => void)();
+const messenger = (path: string) =>
+  fileURLToPath(
+    new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
+  );
+
+const joined: JoinGroupResult = {
+  kind: "joined",
+  groupId: "group-a",
+  accessEpoch: 3,
+};
+
+test("the link the share sheet sends is the route the app registers, and the root joins what it holds", () => {
+  expect(TOKEN).toHaveLength(43);
+  // `telephone-computer://join/<token>`: its path is `join/[token]`, a flat route file.
+  const link = /:\/\/(join)\/([A-Za-z0-9_-]+)$/u.exec(
+    inviteMessage("Family", TOKEN),
+  );
+  expect(link?.slice(1)).toEqual(["join", TOKEN]);
+  const route = readFileSync(messenger("app/join/[token].tsx"), "utf8");
+  expect(route).toContain("JoinLinkScreen as default");
+  // The layout registers the route without a stack header, and the join runs from it whichever screen is open.
+  const layout = readFileSync(messenger("app/_layout.tsx"), "utf8");
+  expect(layout).toContain('name="join/[token]"');
+  expect(layout).toContain("<JoinPendingInvite />");
+  expect(existsSync(messenger("app/join"))).toBe(true);
+});
+
+test("an opened link is held until the phone can use it: a token waits out the first run, then joins once", async () => {
+  pendingInvite.dismiss();
+  expect(pendingInvite.getState()).toEqual({ kind: "idle" });
+  expect(readyToJoin(pendingInvite.getState(), false)).toBeNull();
+  const heard: string[] = [];
+  const stop = pendingInvite.subscribe(() =>
+    heard.push(pendingInvite.getState().kind),
+  );
+  pendingInvite.hold(TOKEN);
+  expect(pendingInvite.getState()).toEqual({ kind: "held", token: TOKEN });
+  // In the first run the token stays held; out of it, it is the one to join with.
+  expect(readyToJoin(pendingInvite.getState(), true)).toBeNull();
+  expect(readyToJoin(pendingInvite.getState(), false)).toBe(TOKEN);
+  // Holding the same token again changes nothing.
+  pendingInvite.hold(TOKEN);
+
+  const used: string[] = [];
+  const opened = await runHeldJoin(
+    async (token: string) => {
+      used.push(token);
+      // A link opened while a join is under way does not replace it.
+      pendingInvite.hold(OTHER);
+      expect(pendingInvite.getState()).toEqual({
+        kind: "joining",
+        token: TOKEN,
+      });
+      return joined;
+    },
+    () => undefined,
+  );
+  expect(opened).toBe("group-a");
+  expect(used).toEqual([TOKEN]);
+  expect(pendingInvite.getState()).toEqual({ kind: "idle" });
+  // Nothing is held now, so nothing is joined twice.
+  expect(
+    await runHeldJoin(
+      async () => joined,
+      () => undefined,
+    ),
+  ).toBeNull();
+  expect(heard).toEqual(["held", "joining", "idle"]);
+  stop();
+});
+
+test("a link that no longer works, a busy service and a call that did not get through are each kept and said", async () => {
+  const reported: unknown[] = [];
+  const report = (error: unknown) => reported.push(error);
+  pendingInvite.dismiss();
+  pendingInvite.hold(TOKEN);
+  expect(
+    await runHeldJoin(async () => ({ kind: "invalid_invitation" }), report),
+  ).toBeNull();
+  expect(pendingInvite.getState()).toEqual({
+    kind: "failed",
+    token: TOKEN,
+    reason: "invalid",
+  });
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("invalid");
+  // A refused link is not tried again; a new tap on it is.
+  pendingInvite.retry();
+  expect(pendingInvite.getState().kind).toBe("failed");
+  expect(readyToJoin(pendingInvite.getState(), false)).toBeNull();
+
+  pendingInvite.hold(TOKEN);
+  expect(
+    await runHeldJoin(async () => ({ kind: "capacity_exhausted" }), report),
+  ).toBeNull();
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("busy");
+  pendingInvite.retry();
+  expect(pendingInvite.getState()).toEqual({ kind: "held", token: TOKEN });
+
+  const outage = new TypeError("Network request failed");
+  expect(
+    await runHeldJoin(async () => {
+      throw outage;
+    }, report),
+  ).toBeNull();
+  expect(reported).toEqual([outage]);
+  expect(pendingInvite.getState()).toEqual({
+    kind: "failed",
+    token: TOKEN,
+    reason: "error",
+  });
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("error");
+  // The token is kept for another try, which can work.
+  pendingInvite.retry();
+  expect(readyToJoin(pendingInvite.getState(), false)).toBe(TOKEN);
+  expect(await runHeldJoin(async () => joined, report)).toBe("group-a");
+  // Letting go clears a failure.
+  pendingInvite.hold(OTHER);
+  pendingInvite.dismiss();
+  expect(pendingInvite.getState()).toEqual({ kind: "idle" });
+});
+
+test("the join screen says joining until the join answers, and a link without a token is not a link", () => {
+  pendingInvite.dismiss();
+  expect(joinViewState(null, { kind: "idle" })).toBe("not_a_link");
+  expect(joinViewState(TOKEN, { kind: "idle" })).toBe("joining");
+  expect(joinViewState(TOKEN, { kind: "held", token: TOKEN })).toBe("joining");
+  expect(joinViewState(TOKEN, { kind: "joining", token: TOKEN })).toBe(
+    "joining",
+  );
+  // A stale failure does not show on a route with no token.
+  expect(
+    joinViewState(null, { kind: "failed", token: TOKEN, reason: "busy" }),
+  ).toBe("not_a_link");
+});
+
+function view(state: string) {
+  const calls: string[] = [];
+  const tree = draw(JoinLinkView, {
+    state,
+    onRetry: () => calls.push("retry"),
+    onChats: () => calls.push("chats"),
+  });
+  return { calls, tree };
+}
+
+test("while it joins the screen offers nothing to press; a refused link goes to Chats; a busy service or a lost call can try again", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const joining = view("joining");
+    expect(text(joining.tree)).toContain("Joining the Space…");
+    expect(nodes(joining.tree, "Pressable")).toHaveLength(0);
+
+    for (const state of ["invalid", "not_a_link"]) {
+      const refused = view(state);
+      expect(
+        nodes(refused.tree, "Pressable").map(
+          (node) => node.props.accessibilityLabel,
+        ),
+      ).toEqual(["Go to Chats"]);
+      call(pressable(refused.tree, "Go to Chats"));
+      expect(refused.calls).toEqual(["chats"]);
+    }
+    expect(text(view("invalid").tree)).toContain(
+      "This invite link no longer works. Ask the person who sent it for a new one.",
+    );
+    expect(text(view("not_a_link").tree)).toContain(
+      "This is not a Space invite link.",
+    );
+
+    for (const state of ["busy", "error"]) {
+      const again = view(state);
+      call(pressable(again.tree, "Try again"));
+      call(pressable(again.tree, "Go to Chats"));
+      expect(again.calls).toEqual(["retry", "chats"]);
+    }
+    expect(text(view("busy").tree)).toContain(
+      "The Space service is busy. Try again shortly.",
+    );
+    expect(text(view("error").tree)).toContain(
+      "Could not join the Space. Check your connection and try again.",
+    );
+  }
+});

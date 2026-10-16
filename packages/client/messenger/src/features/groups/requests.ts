@@ -144,11 +144,25 @@ export async function requestGroup(
     : { kind: body.kind };
 }
 
+/**
+ * Joins with an invitation code or a Space invite link's token. The answer says
+ * which Space it was, so the app can open it.
+ */
+export async function joinSpace(
+  client: ApiClient,
+  token: string,
+): Promise<JoinGroupResult> {
+  const body = await call(client, groupRoutes.join, { token });
+  return body.kind === "joined" || body.kind === "existing"
+    ? { kind: body.kind, groupId: body.groupId, accessEpoch: body.accessEpoch }
+    : { kind: body.kind };
+}
+
 export async function joinGroup(
   client: ApiClient,
   token: string,
 ): Promise<JoinGroupResult["kind"]> {
-  return (await call(client, groupRoutes.join, { token })).kind;
+  return (await joinSpace(client, token)).kind;
 }
 
 export type Invitation = Extract<InviteMemberResult, { kind: "invited" }>;
