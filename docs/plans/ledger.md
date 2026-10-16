@@ -1,5 +1,16 @@
 # Planning ledger
 
+## UI-01 done — 2026-10-17
+
+- **Change:** `b34b807`: `src/ui/`:
+  - Primitives: GlassSurface, PrimaryButton, SecondaryButton, GlassIconButton, ListGroup/ListRow, ToggleRow, SectionHeader, BottomSheet, BottomAction, ScrollEdge, TabCarousel, Badge, Avatar, NetworkBadge, Sparkle, Icon, Text.
+  - Shell: ScreenHeader (floating glass on iOS, an M3 top bar on Android) and ShellStack (no tabs).
+  - Theme: iOS system colours with the teal tint, an M3 palette seeded from teal, the type scale and concentric radii, through `useTheme()`. Reduce Transparency falls back to opaque surfaces.
+  - Icons: a semantic table over Lucide (C128).
+  - Dependencies: @expo/ui 57.0.23 (only the native switch for now), lucide-react-native 1.58.0, react-native-svg 15.15.4.
+- **Decisions:** text pairs must reach 4.5:1, so the secondary label is 0.75 alpha, destructive #CC0014 and warning #8F5400 (the mock's values were below 4.5:1). Light theme only, as the design has no dark palette. A dev catalogue route draws every primitive until screens use them (deleted in UI-10).
+- **Gate (C116):** 6 new test files (64 pass); messenger 50 unit files one by one (312 pass) and 11 db/e2e files (41); static checks pass, rerun on the tree rebased over M11.
+
 ## M11 done (device checks at UI-10) — 2026-10-17
 
 - **Change:** `1b0b1af`. Platform calls `showPairingCode`, `endPairingCode` and `openWhatsApp` (no input, so no deep link and no code in a URL). `whatsapp-login.ts` shows the code when it is ready, re-shows it on re-issue, ends it on linked, expired, failed or cancel, and never fails the login over display. iOS: a config plugin adds the `PairingCodeWidget` Live Activity extension (Dynamic Island compact, minimal and expanded, plus the Lock Screen). Android: a text-only `PairingCodeActivity` that auto-enters PiP (16:10, no controls), a private ongoing-notification fallback, and `<queries>` for com.whatsapp. The display bound is 3 min (`WHATSAPP_PAIRING_CODE_DISPLAY_MS`); the connector's timeout stays the authority.
