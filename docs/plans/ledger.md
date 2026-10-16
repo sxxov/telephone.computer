@@ -1,5 +1,17 @@
 # Planning ledger
 
+## M13 done — 2026-10-17
+
+- **Change:** `c9dacd1f`–`e8f32ba9`:
+  - Read model: `ChatSummary` carries kind, last sender, member count and muted; `countMutedChats`.
+  - Bridge: `readMediaCacheSize`, `readAccountProfile`, and `readMessages` (lookup by id).
+  - Server: `/v2/me` name (control 0020); devices carry model and last active (touched at most every 5 min).
+  - Device queue: localmatrix upgrade 23 adds the `remember` kind.
+  - App local DB migration 4: recent searches.
+  - Wiring: sender prefix, account notices and member count; Settings profile name, device details, linked-app subtitles and states, muted chats, cache size; About You saves the name; group detection uses `kind`; shared memories show the owner's name (fallback "A Space member").
+- **Gate (C116):** on the tree rebased over P3-21 and P3-20: Go readmodel, localmatrix, sync, mobile, notify, searchtext and the fakeconnector tests pass; 131 client files one by one (972 pass); 72 server files (258 pass); static checks pass; no generated drift.
+- **Deferred:** the About You photo (no storage), the iOS device model, a mute glyph on rows and mute in chat settings (M14), and per-account recent searches.
+
 ## P3-20 done — 2026-10-17
 
 - **Change:** `433e7d4b`:
