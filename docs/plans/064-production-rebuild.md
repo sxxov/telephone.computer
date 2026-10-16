@@ -128,7 +128,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
-| P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
+| P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
 | P3-21 | Space invite links and icons | P1-18 | orch | done | be6c2e08 |
 | M14 | Source chat features for chat settings | M13 | orch | todo | |
 | M15 | Send on Instagram and Messenger | M12 | orch | todo | |

@@ -1,5 +1,15 @@
 # Planning ledger
 
+## P3-20 done — 2026-10-17
+
+- **Change:** `433e7d4b`:
+  - `GET /v2/memories/search`: one embed per page, the caller's tenant over every chat plus members sharing chats through active Spaces (`memory/shared-read.ts`: 16 at once, 300 ms each, 2 s overall, 100 members, re-checked). Ranked cursors to depth 200, newest-first with no query, `replacedBy` kept, coverage returned.
+  - `GET /v2/memories/{id}?owner=`.
+  - by-sources items carry text, owner and Space.
+  - Remember answers `already_remembered`.
+  - The client: Search uses one paged query (the 12-chat fan-out is gone), Sources reads by id, the popover and long-press read the by-sources text (`useOwnedTexts` removed). Owner names read "A Space member" until M13's profile name.
+- **Gate (C116):** on the tree rebased over UI-04 and P3-21: 140 files one by one across messenger, contracts and server memory, group and remember tests (990 pass); static checks pass. No migration.
+
 ## P3-21 done — 2026-10-17
 
 - **Change:** `be6c2e08`–`26c2eab2`. Control migration 0019:
