@@ -125,7 +125,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-09 | Settings | UI-01 | orch | todo | |
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
-| P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | todo | |
+| P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
@@ -138,6 +138,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
 - M0 measurements (2026-10-14): FCM HTTP v1 refuses the relay's sends with 403 `IAM_PERMISSION_DENIED`; the OAuth exchange works, so the service account in `.secrets/google-fcm-service-account-key.json` lacks send permission. Owner step: grant it `roles/firebasecloudmessaging.admin` on project `telephone-computer` (with the Firebase Cloud Messaging API enabled), or replace the key with one for the `firebase-adminsdk` account from Firebase console → Project settings → Service accounts. **Resolved 2026-10-15:** the owner granted the permission; a relay send now gets 400 `INVALID_ARGUMENT` for a placeholder token instead of 403.
 - M4b (2026-10-16): the real-WhatsApp timing run (C121) is an owner step at the next milestone. The owner links a WhatsApp test account on the emulator through a Cloudflare quick tunnel to the local relay; the APK must be rebuilt with `EXPO_PUBLIC_RELAY_URL` set to the tunnel origin.
+- Fly.io (2026-10-17, P4-01): before any deploy, the owner lifts C70/C71/C73/C80, sets up a Fly org with payment and a Turso plan, picks app names and hostnames, and chooses the region: Fly `sin` with Turso in Tokyo, or `nrt` for both, since Turso has no Singapore location. Secrets are listed in `deploy/secrets.md`.
 - Google sign-in (2026-10-17): the owner signed in and approved; the orchestrator created the consent setup (External, Testing, the owner as the only test user) and three OAuth clients in project telephone-computer: Web (the token audience), iOS (`computer.telephone.messenger`) and Android with the public React Native debug SHA-1. The IDs are in the local `.env` only. A release Android client with the Play signing SHA-1 is still needed before launch.
 - P3-16 (2026-10-16): Apple requires revoking its tokens at account deletion; that needs the Sign in with Apple .p8 key and the authorization code, so it waits for the key. Sign in with Apple needs the paid Apple Developer Program (C112) for a Services ID and key; Google sign-in needs OAuth client ids from the owner's Google Cloud project. Code and tests use a fake key set until then.
 - Owner inputs needed when their cards come up:

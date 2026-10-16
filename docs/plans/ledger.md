@@ -1,5 +1,16 @@
 # Planning ledger
 
+## P4-01 done (prepared, nothing provisioned) — 2026-10-17
+
+- **Change:** `70ccd190`:
+  - `deploy/fly/`: API (2× shared-cpu-1x 512 MB, `sin`, /health, migrate release command), notification relay (2×), and the ingest worker as a build-only image that the API's Machines scheduler runs one job per machine;
+  - `deploy/secrets.md`, a manifest of every Env key per app (no values), and `deploy/turso.md`;
+  - `deploy/README.md`, a runbook from an empty org to a running stack, with rollback and teardown;
+  - `.github/workflows/deploy.yml`, manual dispatch only, not pushed.
+  No fly or turso resource commands were run, and nothing was spent (C70/C73).
+- **Evidence:** a schema test checks the TOMLs (fly config validate needs a login) and that the manifest matches every app's Env schema. The env tests pass. Estimated cost: Fly about US$19–21 a month at minimal scale, plus Turso US$0–4.99, before OpenAI (prices read 2026-10-17).
+- **Open:** owner inputs in Blockers. Follow-up: `adapters/fly-machines.ts` sends no `region` when creating worker machines.
+
 ## UI-11 done — 2026-10-17
 
 - **Change:** `d8f01e7a`: from the owner's `mark.svg` and `lockup.svg` (unchanged), `bun run brand:icons` renders with @resvg/resvg-js 2.6.2:
