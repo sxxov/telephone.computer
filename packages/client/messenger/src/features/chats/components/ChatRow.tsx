@@ -31,8 +31,6 @@ export type ChatRowProps = {
   onOpen: (row: r<ChatListRow>) => void;
   /** The chat's avatar with its photo; without it the row draws the initials. */
   avatar: ReactNode;
-  /** The sender's name that leads a group chat's preview, if it has one. */
-  sender: string | null;
   /** Under the row, such as a switch to add the chat to a paid group. */
   accessory: ReactNode;
 };
@@ -78,7 +76,7 @@ function NameLine(props: r<{ row: ChatListRow; now: number }>) {
 }
 
 /** The preview line: who spoke last in a group chat, the message, and the unread count. */
-function PreviewLine(props: r<{ row: ChatListRow; sender: string | null }>) {
+function PreviewLine(props: r<{ row: ChatListRow }>) {
   const ios = useTheme().platform === "ios";
   const { summary } = props.row;
   return (
@@ -89,9 +87,9 @@ function PreviewLine(props: r<{ row: ChatListRow; sender: string | null }>) {
           color={ios || summary.unreadCount === 0 ? "labelSecondary" : "label"}
           numberOfLines={1}
         >
-          {props.sender !== null && (
+          {summary.lastSender !== null && (
             <Text role="callout" color="label">
-              {`${props.sender}: `}
+              {`${summary.lastSender}: `}
             </Text>
           )}
           {previewText(summary.lastEvent)}
@@ -148,7 +146,7 @@ export function ChatRow(props: r<ChatRowProps>) {
           ]}
         >
           <NameLine row={props.row} now={props.now} />
-          <PreviewLine row={props.row} sender={props.sender} />
+          <PreviewLine row={props.row} />
         </View>
         {ios && (
           <View

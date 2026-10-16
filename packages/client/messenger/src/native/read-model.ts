@@ -128,6 +128,28 @@ export const readModelKeys = {
       "media",
       handle,
     ] as const,
+  /** What the media read cache holds now; a clear makes it stale (M13). */
+  mediaCacheSize: (connection: r<ReadConnection>) =>
+    [...readModelKeys.medias(connection), "cache-size"] as const,
+  /** How many chats the source muted, across the connection's accounts (M13). */
+  mutedChats: (connection: r<ReadConnection>) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "muted-chats",
+    ] as const,
+  /** One linked account's own names (M13). */
+  accountProfile: (connection: r<ReadConnection>, accountId: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "account-profile",
+      accountId,
+    ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

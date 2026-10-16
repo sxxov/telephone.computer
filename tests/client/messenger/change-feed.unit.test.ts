@@ -266,7 +266,12 @@ function targetsOver(client: ApiClient) {
 }
 
 const me = () =>
-  json({ userId: USER, email: "user-a@example.test", emailVerified: true });
+  json({
+    userId: USER,
+    email: "user-a@example.test",
+    emailVerified: true,
+    name: null,
+  });
 
 test("a group's chats or entitlement changed: parked chats wake once and the group's reads refresh", async () => {
   const server = scriptedClient(me);

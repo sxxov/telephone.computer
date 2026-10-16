@@ -167,9 +167,30 @@ const dropLocalChatFilters: Migration = (db, _driver, commit) =>
       DROP TABLE IF EXISTS local_chat_filters;`),
   );
 
+/**
+ * Migration 4: the searches a person made (M13), so Search offers them again
+ * after the app restarts. They stay on this phone, in the one database that
+ * erasing the account removes. `scope` is "all" or a chat key; a query is one
+ * row per scope however its case was typed.
+ */
+const addRecentSearches: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`CREATE TABLE recent_searches (
+      scope TEXT NOT NULL,
+      query TEXT NOT NULL COLLATE NOCASE,
+      searched_at INTEGER NOT NULL,
+      PRIMARY KEY (scope, query),
+      CHECK (length(scope) BETWEEN 1 AND 64),
+      CHECK (length(query) BETWEEN 1 AND 256),
+      CHECK (searched_at >= 0)
+    );
+    CREATE INDEX recent_searches_newest ON recent_searches (scope, searched_at DESC);`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
 export const migrations: readonly Migration[] = [
   adoptLegacyTables,
   addChangeFeedCursors,
   dropLocalChatFilters,
+  addRecentSearches,
 ];

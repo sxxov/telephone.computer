@@ -20,9 +20,10 @@ const TABLES = [
   "pending_chat_selection",
   "pending_file_removals",
   "pending_group_creation",
+  "recent_searches",
 ].sort();
 const FILTER_TABLES = ["local_chat_filter_members", "local_chat_filters"];
-const CURRENT_VERSION = 3;
+const CURRENT_VERSION = 4;
 
 // The definitions the four legacy modules created in telephone-local.db.
 const LEGACY_SCHEMA = `
@@ -212,7 +213,7 @@ test("migration 2 adds the change feed cursors to a database from before it", as
   );
   // The database as migration 1 left it.
   await first.execAsync(
-    "DROP TABLE change_feed_cursors; PRAGMA user_version = 1;",
+    "DROP TABLE change_feed_cursors; DROP TABLE recent_searches; PRAGMA user_version = 1;",
   );
   await close(first);
   const second = await open();
@@ -239,8 +240,14 @@ test("migration 3 drops the local filter tables of free groups with their rows a
         REFERENCES local_chat_filters (owner_id, id) ON DELETE CASCADE);
     INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Family', '2026-10-01');
     INSERT INTO local_chat_filter_members VALUES ('owner-a', 'filter-a', 'chat-1');
+    DROP TABLE recent_searches;
     PRAGMA user_version = 2;`);
-  expect(await tables(first)).toEqual([...TABLES, ...FILTER_TABLES].sort());
+  expect(await tables(first)).toEqual(
+    [
+      ...TABLES.filter((name) => name !== "recent_searches"),
+      ...FILTER_TABLES,
+    ].sort(),
+  );
   await close(first);
   const second = await open();
   expect(await version(second)).toBe(CURRENT_VERSION);
@@ -253,4 +260,39 @@ test("migration 3 drops the local filter tables of free groups with their rows a
   const third = await open();
   expect(await version(third)).toBe(CURRENT_VERSION);
   expect(await tables(third)).toEqual(TABLES);
+});
+
+test("migration 4 adds the recent searches to a database from before it and keeps everything else", async () => {
+  const first = await open();
+  await first.runAsync(
+    "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
+  );
+  // The database as migration 3 left it.
+  await first.execAsync("DROP TABLE recent_searches; PRAGMA user_version = 3;");
+  await close(first);
+  const second = await open();
+  expect(await version(second)).toBe(CURRENT_VERSION);
+  expect(await tables(second)).toEqual(TABLES);
+  expect(await rows(second, "SELECT draft_key FROM composer_drafts")).toEqual([
+    { draft_key: "kept" },
+  ]);
+  // A query is one row per scope whatever its case, is never empty, and has a scope.
+  await second.runAsync(
+    "INSERT INTO recent_searches VALUES ('all', 'Clinic', 1)",
+  );
+  await expect(
+    second.runAsync("INSERT INTO recent_searches VALUES ('all', 'clinic', 2)"),
+  ).rejects.toThrow();
+  await second.runAsync(
+    "INSERT INTO recent_searches VALUES ('chat', 'clinic', 2)",
+  );
+  await expect(
+    second.runAsync("INSERT INTO recent_searches VALUES ('all', '', 3)"),
+  ).rejects.toThrow();
+  await expect(
+    second.runAsync("INSERT INTO recent_searches VALUES ('', 'x', 3)"),
+  ).rejects.toThrow();
+  await expect(
+    second.runAsync("INSERT INTO recent_searches VALUES ('all', 'x', -1)"),
+  ).rejects.toThrow();
 });

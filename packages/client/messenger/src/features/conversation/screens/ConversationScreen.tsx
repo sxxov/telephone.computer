@@ -33,7 +33,7 @@ function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
   return {
     title: target.title,
     network: target.connection.network,
-    memberCount: null,
+    memberCount: target.memberCount,
     seed: target.chatKey,
     image,
   };

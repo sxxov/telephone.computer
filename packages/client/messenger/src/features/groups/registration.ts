@@ -45,6 +45,8 @@ type DeviceRefusal = "device_revoked" | "session_bound_to_other_device";
 export type Installation = {
   readonly read: () => Promise<string>;
   readonly forget: () => Promise<void>;
+  /** The phone's model, when the app can name it; the API lists it with the device (M13). */
+  readonly model?: string | null;
 };
 
 async function registerOnce(
@@ -53,6 +55,7 @@ async function registerOnce(
 ): Promise<DeviceRefusal | null> {
   const device = await call(client, registerDeviceRoute, {
     installationId: await installation.read(),
+    ...(installation.model == null ? {} : { model: installation.model }),
   });
   switch (device.kind) {
     case "registered":

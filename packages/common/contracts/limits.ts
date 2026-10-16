@@ -70,6 +70,9 @@ export const NATIVE_RATE_LIMIT_BACKOFF_MAX_MS = 15 * 60_000;
 export const NATIVE_ACCOUNT_QUIET_DAYS = 12;
 // A file name, at the longest a phone's file system keeps.
 export const NATIVE_FILE_NAME_MAX_LENGTH = 255;
+// A linked account's number, handle or name as Settings shows it on one line; a source's own limits are far lower
+// (a phone number has at most 15 digits, a handle 30 characters, a name 120).
+export const NATIVE_ACCOUNT_TEXT_MAX_LENGTH = 256;
 // Media the app shows from the source (M3d): avatars and message photos, read on demand by content handle.
 // One read keeps at most 16 MiB, WhatsApp's own cap for a photo, so every photo and avatar fits; a larger file
 // is a video or document the app does not show inline, and reads as too large (plan064 M3d bounds the size).

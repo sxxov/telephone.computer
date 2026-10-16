@@ -53,7 +53,7 @@ export function SettingsScreen() {
         <ProfileSection />
         <ChatAppsSection linked={linked} />
         <DevicesSection />
-        <NotificationsSection />
+        <NotificationsSection linked={linked} />
         <SpacesSection />
         <StorageSection linked={linked} />
         <PrivacySection />

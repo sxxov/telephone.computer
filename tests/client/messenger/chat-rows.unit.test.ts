@@ -1,11 +1,4 @@
 import { expect, test } from "bun:test";
-import type { Profile } from "@common/contracts/native/read-model";
-import {
-  lastSenderReads,
-  lastSenders,
-  previewSender,
-  type LastSenders,
-} from "../../../packages/client/messenger/src/features/chats/preview";
 import { chatWith, feature, rowsOf } from "./chats.support";
 import { message } from "./read-model.support";
 import {
@@ -26,18 +19,6 @@ const ChatList = await feature("chats/components/ChatList.tsx", "ChatList");
 const NOW = Date.parse("2026-10-13T12:00:00Z");
 const noop = () => undefined;
 
-function person(userId: string, fields: r<Partial<Profile>> = {}): Profile {
-  return {
-    userId,
-    name: null,
-    businessName: null,
-    pushName: null,
-    phone: null,
-    avatar: null,
-    ...fields,
-  };
-}
-
 /** A direct chat and a group chat, the group's newest message from Wei Jie. */
 const [mum, tans] = rowsOf([
   chatWith(1, 90, {
@@ -48,6 +29,9 @@ const [mum, tans] = rowsOf([
   chatWith(2, 80, {
     title: "Tan family",
     unreadCount: 5,
+    kind: "group",
+    lastSender: "Wei Jie",
+    memberCount: 6,
     lastEvent: message(80, { senderId: "wei-jie", text: "明天几点到？" }),
   }),
 ]);
@@ -62,7 +46,6 @@ function row(
     disabled: false,
     onOpen: noop,
     avatar: null,
-    sender: null,
     accessory: null,
     ...props,
   });
@@ -218,70 +201,28 @@ test("the row opens its chat, takes its avatar with a photo from the list, and s
   expect(disabled.props.disabled).toBe(true);
 });
 
-test("a group chat's preview starts with who sent the newest message; a direct chat's does not", () => {
+test("a group chat's preview starts with who sent the newest message, as the read model names them; a direct chat's does not", () => {
   useThemeKind("ios-glass");
-  const senders: LastSenders = lastSenders(lastSenderReads([mum!, tans!]), [
-    {
-      data: [
-        person("mum", { name: "Mum" }),
-        person("wei-jie", { name: "Wei Jie", pushName: "WJ" }),
-      ],
-      isPlaceholderData: false,
-    },
-  ]);
-  expect(previewSender(tans!, senders)).toBe("Wei Jie");
-  // A direct chat is titled by the other person, who sent the message.
-  expect(previewSender(mum!, senders)).toBeNull();
-  const tree = row(tans, { sender: "Wei Jie" });
+  const tree = row(tans);
   const [, , preview] = lines(tree);
   const [, lead] = nodes(preview, "Text");
   expect(text(lead)).toBe("Wei Jie: ");
   expect(styleOf(lead!).color).toBe("#000000");
   expect(text(preview)).toBe("Wei Jie: 明天几点到？");
+  // A direct chat's summary has no sender: the title already names the person.
   expect(text(lines(row(mum))[2])).toBe("Jom makan tonight?");
-});
-
-test("the sender prefix waits for the profile, skips the user's own messages, and names a sender by the WhatsApp rule", () => {
-  const [own, unknownGroup, byNumber] = rowsOf([
-    chatWith(1, 90, {
-      title: "Tan family",
-      lastEvent: message(90, { senderId: "account" }),
-    }),
-    chatWith(2, 80, {
-      title: "Office",
-      lastEvent: message(80, { senderId: "hafiz" }),
-    }),
+  // The user's own message and a chat without messages lead with nothing either.
+  const [own, empty] = rowsOf([
     chatWith(3, 70, {
-      title: "Book club",
-      lastEvent: message(70, { senderId: "stranger" }),
+      title: "Office",
+      kind: "group",
+      lastSender: null,
+      lastEvent: message(70, { senderId: "account", text: "On my way" }),
     }),
+    chatWith(4, 60, { title: "New group", kind: "group", lastEvent: null }),
   ]);
-  const reads = lastSenderReads([own!, unknownGroup!, byNumber!]);
-  // One read for the connection, the user's own message left out, ids sorted.
-  expect(reads.map((read) => read.refs)).toEqual([["hafiz", "stranger"]]);
-  // Nothing read yet: no prefix, whatever the chat is.
-  expect(previewSender(unknownGroup!, null)).toBeNull();
-  // Profiles kept from an earlier set while this one is read do not answer for it.
-  const stale = lastSenders(reads, [
-    { data: [person("hafiz", { name: "Hafiz" })], isPlaceholderData: true },
-  ]);
-  expect(previewSender(unknownGroup!, stale)).toBe("Hafiz");
-  expect(previewSender(byNumber!, stale)).toBeNull();
-  // Once read, a sender with no profile is shown by number or short id.
-  const read = lastSenders(reads, [
-    {
-      data: [
-        person("hafiz", { name: "Hafiz" }),
-        person("stranger", { phone: "+60 12-345 6789", pushName: "Sam" }),
-      ],
-      isPlaceholderData: false,
-    },
-  ]);
-  expect(previewSender(unknownGroup!, read)).toBe("Hafiz");
-  expect(previewSender(byNumber!, read)).toBe("+60 12-345 6789");
-  expect(previewSender(own!, read)).toBeNull();
-  const missing = lastSenders(reads, [{ data: [], isPlaceholderData: false }]);
-  expect(previewSender(byNumber!, missing)).toBe("stranger");
+  expect(text(lines(row(own))[2])).toBe("On my way");
+  expect(text(lines(row(empty))[2])).toBe("No messages yet");
 });
 
 function list(props: r<Record<string, unknown>> = {}) {

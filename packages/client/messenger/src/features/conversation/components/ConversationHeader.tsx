@@ -23,7 +23,7 @@ const FADE = 82;
 export type ChatTitle = {
   title: string;
   network: SourceNetwork;
-  /** From the chat's own list row; the read model does not give members yet. */
+  /** A group's people, from the chat's list row; null for a direct chat and until known. */
   memberCount: number | null;
   /** The chat avatar's photo, read from the source; drawn over its initials once ready. */
   image: MediaImage;

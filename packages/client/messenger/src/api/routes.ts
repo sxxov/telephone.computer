@@ -4,7 +4,7 @@ import {
   SignInSocial,
   SignOut,
 } from "@common/contracts/http/auth";
-import { Me } from "@common/contracts/http/me";
+import { Me, UpdateMe, UpdateMeResult } from "@common/contracts/http/me";
 import { PushCapabilityResult } from "@common/contracts/http/push";
 import {
   RefineSuggestion,
@@ -26,6 +26,8 @@ export function route<Req, Res extends Type>(
 /** The API routes the app calls. */
 export const routes = {
   me: route("GET", "/v2/me", null, Me),
+  /** Sets the display name members of a Space see (M13). */
+  updateMe: route("PATCH", "/v2/me", UpdateMe, UpdateMeResult),
   session: route("GET", "/api/auth/get-session", null, AuthSession),
   /** Signs in with the identity token a native Apple or Google sign-in returned (C126). */
   signInSocial: route(

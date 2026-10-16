@@ -1,6 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import { NATIVE_ACCOUNT_QUIET_DAYS } from "@common/contracts/limits";
 import type { ReadAccountStatusResponse } from "@common/contracts/native/account";
+import type { LinkedLocalAccount } from "../../connectors/runtime";
 import type { NativeBridge } from "../../native/read-model";
 
 // What the connector runtime says about one account's source (C130, M12):
@@ -114,4 +115,39 @@ export function recoveredAccounts(
         isHeldState(before.get(key)) && !isHeldState(state),
     )
     .map(([key]: readonly [string, AccountState]) => key);
+}
+
+/**
+ * Each account's notice, in the accounts' order; null where nothing is held
+ * back or asked. `statuses` are the accounts' states as read, undefined until
+ * read.
+ */
+export function accountNotices(
+  accounts: readonly r<LinkedLocalAccount>[],
+  statuses: readonly (r<ReadAccountStatusResponse> | undefined)[],
+  now: number,
+): (AccountNotice | null)[] {
+  return accounts.map((account: r<LinkedLocalAccount>, index: number) =>
+    accountNotice(account.connection.network, statuses[index], now),
+  );
+}
+
+/**
+ * The distinct notices of all accounts, blocked ones first: what Chats says
+ * above the list. Two accounts in one state say it once.
+ */
+export function distinctNotices(
+  notices: readonly (r<AccountNotice> | null)[],
+): AccountNotice[] {
+  const seen = new Set<string>();
+  const distinct: AccountNotice[] = [];
+  for (const notice of notices) {
+    if (notice === null || seen.has(notice.text)) continue;
+    seen.add(notice.text);
+    distinct.push(notice);
+  }
+  return distinct.sort(
+    (a: r<AccountNotice>, b: r<AccountNotice>) =>
+      Number(b.tone === "blocked") - Number(a.tone === "blocked"),
+  );
 }

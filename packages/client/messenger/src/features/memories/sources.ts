@@ -1,10 +1,10 @@
 import { NATIVE_PAGE_MAX } from "@common/contracts/limits";
 import type {
-  ReadTimelineResponse,
+  ReadMessagesResponse,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
 import { queryOptions } from "@tanstack/react-query";
-import { SOURCE_LOOKUP_PAGES_MAX, SOURCE_SNIPPET_MAX } from "../../limits";
+import { SOURCE_SNIPPET_MAX } from "../../limits";
 import {
   readModelKeys,
   type ReadConnection,
@@ -21,22 +21,20 @@ type SourceMessage = {
   readonly snippet: string;
 };
 
-/** What this phone knows about the messages a memory cites. */
+/**
+ * What this phone knows about the messages a memory cites: those it found by
+ * id. A cited message not found is not on this phone any more.
+ */
 export type SourceLookup = {
   readonly found: ReadonlyMap<string, SourceMessage>;
-  /**
-   * Every cited message was found, or the whole chat was read: a cited
-   * message not found is then no longer on this phone.
-   */
-  readonly complete: boolean;
 };
 
 /** How one cited message stands on this phone. */
 type SourceState =
   | { readonly kind: "present"; readonly message: SourceMessage }
-  /** The whole chat was read and the message is not in it. */
+  /** The phone looked the message up and it is not there: deleted, or removed by the source. */
   | { readonly kind: "deleted" }
-  /** The read stopped before it reached the message. */
+  /** The phone could not look (no connection to read, or the read failed). */
   | { readonly kind: "unchecked" };
 
 /** What a cited message's row shows beneath its chat. */
@@ -64,37 +62,29 @@ function snippetOf(event: r<TimelineEvent>): string {
 }
 
 /**
- * Finds the cited messages by reading the chat's timeline back from its
- * newest message, a native page at a time, until every one is found, the
- * chat ends, or `SOURCE_LOOKUP_PAGES_MAX` pages were read. Only the cited
- * messages are kept, so a long chat costs reads and no memory. A message the
+ * Finds the cited messages by id, a native page of ids to a read (M13). Only
+ * the cited messages come back, so a long chat costs nothing. A message the
  * source removed counts as gone.
  */
 async function findSourceMessages(
-  readPage: (beforeSeq: string | null) => Promise<ReadTimelineResponse>,
-  wanted: ReadonlySet<string>,
+  readMessages: (ids: readonly string[]) => Promise<ReadMessagesResponse>,
+  wanted: readonly string[],
   signal?: AbortSignal,
 ): Promise<SourceLookup> {
   const found = new Map<string, SourceMessage>();
-  let before: string | null = null;
-  for (let pages = 0; pages < SOURCE_LOOKUP_PAGES_MAX; pages += 1) {
+  for (let start = 0; start < wanted.length; start += NATIVE_PAGE_MAX) {
     signal?.throwIfAborted();
-    const page = await readPage(before);
-    for (const event of page.events)
-      if (
-        wanted.has(event.messageId) &&
-        !event.removed &&
-        !found.has(event.messageId)
-      )
+    const read = await readMessages(
+      wanted.slice(start, start + NATIVE_PAGE_MAX),
+    );
+    for (const event of read.events)
+      if (!event.removed && !found.has(event.messageId))
         found.set(event.messageId, {
           senderId: event.senderId,
           snippet: snippetOf(event),
         });
-    before = page.nextBeforeSeq;
-    if (before === null || found.size === wanted.size)
-      return { found, complete: true };
   }
-  return { found, complete: false };
+  return { found };
 }
 
 /** How one cited message stands, given what the lookup found. */
@@ -103,8 +93,9 @@ function sourceState(
   lookup: r<SourceLookup>,
 ): SourceState {
   const message = lookup.found.get(citation.sourceMessageId);
-  if (message !== undefined) return { kind: "present", message };
-  return lookup.complete ? { kind: "deleted" } : { kind: "unchecked" };
+  return message === undefined
+    ? { kind: "deleted" }
+    : { kind: "present", message };
 }
 
 /** The cited messages, newest first, as the Sources sheet lists them. */
@@ -140,16 +131,15 @@ export function sourceLookupQuery(
     ] as const,
     queryFn: ({ signal }) =>
       findSourceMessages(
-        (beforeSeq: string | null) =>
-          readModel.bridge.readTimeline({
+        (messageIds: readonly string[]) =>
+          readModel.bridge.readMessages({
             network: connection.network,
             connectionId: connection.connectionId,
             generation: connection.generation,
             chatKey,
-            limit: NATIVE_PAGE_MAX,
-            ...(beforeSeq === null ? {} : { beforeSeq }),
+            messageIds: [...messageIds],
           }),
-        new Set(sourceMessageIds),
+        [...new Set(sourceMessageIds)],
         signal,
       ),
   });

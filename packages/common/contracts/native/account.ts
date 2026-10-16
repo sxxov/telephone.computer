@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { NATIVE_ACCOUNT_TEXT_MAX_LENGTH } from "../limits";
 import { OpaqueId } from "../source";
 import { NativeConnection } from "./read-model";
 
@@ -66,7 +67,9 @@ export const ReadAccountProfileRequest = type({
 });
 export type ReadAccountProfileRequest = typeof ReadAccountProfileRequest.infer;
 
-const ProfileText = type("string > 0").atMostLength(256);
+const ProfileText = type("string > 0").atMostLength(
+  NATIVE_ACCOUNT_TEXT_MAX_LENGTH,
+);
 
 export const ReadAccountProfileResponse = type({
   phone: ProfileText.or("null"),

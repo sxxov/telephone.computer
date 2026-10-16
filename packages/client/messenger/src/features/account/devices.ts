@@ -11,6 +11,10 @@ import { route } from "../../api/routes";
 export type Device = {
   readonly deviceId: string;
   readonly createdAt: number;
+  /** The model the device reported, such as "Pixel 8"; null when it reported none. */
+  readonly model: string | null;
+  /** When the device was last heard from (at least when it was added). */
+  readonly lastActiveAt: number;
   /** Whether it is this phone. */
   readonly current: boolean;
 };
@@ -70,6 +74,8 @@ export async function readDevicesPage(
         items: result.body.items.map((item: r<Device>) => ({
           deviceId: item.deviceId,
           createdAt: item.createdAt,
+          model: item.model,
+          lastActiveAt: item.lastActiveAt,
           current: item.current,
         })),
         next: result.body.next,
@@ -125,24 +131,55 @@ async function revokeOnServer(
   }
 }
 
-/** A device in the list, in words. */
+/**
+ * A device in the list, in words: this phone with its model ("This phone
+ * (Pixel 8)"), another by its model ("iPhone 17"), and one that reported none
+ * by when it was added ("Phone added 4 Oct 2026").
+ */
 export function deviceName(
   device: r<Device>,
   date: (ms: number) => string,
 ): string {
-  return device.current
-    ? "This phone"
-    : `Phone added ${date(device.createdAt)}`;
+  if (device.current)
+    return device.model === null
+      ? "This phone"
+      : `This phone (${device.model})`;
+  return device.model ?? `Phone added ${date(device.createdAt)}`;
 }
 
-/** The confirmation's title before a device is revoked: "Revoke this phone?". */
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Past this long ago, "Last active" names the day. */
+const AGO_MAX_DAYS = 30;
+
+/**
+ * When another device was last active, as a person says it: "just now",
+ * "12m ago", "2h ago", "3d ago", and past a month, the date.
+ */
+export function lastActiveText(
+  device: r<Device>,
+  now: number,
+  date: (ms: number) => string,
+): string {
+  const ago = Math.max(0, now - device.lastActiveAt);
+  if (ago < MINUTE) return "Last active just now";
+  if (ago < HOUR) return `Last active ${String(Math.floor(ago / MINUTE))}m ago`;
+  if (ago < DAY) return `Last active ${String(Math.floor(ago / HOUR))}h ago`;
+  if (ago < AGO_MAX_DAYS * DAY)
+    return `Last active ${String(Math.floor(ago / DAY))}d ago`;
+  return `Last active ${date(device.lastActiveAt)}`;
+}
+
+/** The confirmation's title before a device is revoked: "Revoke this phone?", "Revoke iPhone 17?". */
 export function revokeTitle(
   device: r<Device>,
   date: (ms: number) => string,
 ): string {
-  return device.current
-    ? "Revoke this phone?"
-    : `Revoke the phone added ${date(device.createdAt)}?`;
+  if (device.current) return "Revoke this phone?";
+  return device.model === null
+    ? `Revoke the phone added ${date(device.createdAt)}?`
+    : `Revoke ${device.model}?`;
 }
 
 /** What revoking a device does, in the confirmation. */

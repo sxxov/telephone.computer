@@ -8,6 +8,8 @@ import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { AUTH_NAME_MAX_LENGTH } from "@common/contracts/limits";
+import { profileErrorText } from "../../account/profile";
+import { useSaveProfileName } from "../../account/api";
 import { usePickProfilePhoto, useProfileDraft } from "../api";
 import { pathAfter } from "../first-run";
 import { profileDraft } from "../profile";
@@ -20,14 +22,21 @@ const PHOTO = 96;
 
 /**
  * FTUE03, "About You": the name, filled in from the provider when it gave
- * one, and an optional photo. Neither is saved anywhere yet (see profile.ts).
+ * one, and an optional photo. Continue saves the name to the account, which
+ * shows it to the people the person invites; the photo stays on this phone
+ * for now (see profile.ts).
  */
 export function AboutYouScreen() {
   const router = useRouter();
   const theme = useTheme();
   const draft = useProfileDraft();
   const pick = usePickProfilePhoto();
+  const save = useSaveProfileName();
   const named = draft.name.trim() !== "";
+  const proceed = () =>
+    save.mutate(draft.name, {
+      onSuccess: () => router.push(pathAfter("about-you")),
+    });
   return (
     <FirstRunPage
       title="About You"
@@ -40,8 +49,8 @@ export function AboutYouScreen() {
       actions={{
         primary: {
           label: "Continue",
-          disabled: !named,
-          onPress: () => router.push(pathAfter("about-you")),
+          disabled: !named || save.isPending,
+          onPress: proceed,
         },
       }}
     >
@@ -75,7 +84,13 @@ export function AboutYouScreen() {
         </Text>
       </View>
       <View style={{ marginTop: theme.space.xxl }}>
-        <ListGroup footer="Your name is shown to people you invite to a Space.">
+        <ListGroup
+          footer={
+            save.isError
+              ? profileErrorText(save.error)
+              : "Your name is shown to people you invite to a Space."
+          }
+        >
           <FieldRow
             label="Name"
             kind="name"
@@ -83,9 +98,7 @@ export function AboutYouScreen() {
             value={draft.name}
             maxLength={AUTH_NAME_MAX_LENGTH}
             onChangeText={(name: string) => profileDraft.setName(name)}
-            {...(named
-              ? { onSubmit: () => router.push(pathAfter("about-you")) }
-              : {})}
+            {...(named && !save.isPending ? { onSubmit: proceed } : {})}
           />
         </ListGroup>
       </View>

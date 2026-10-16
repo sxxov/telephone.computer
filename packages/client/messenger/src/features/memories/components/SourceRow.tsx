@@ -32,7 +32,7 @@ function absent(display: r<SourceDisplay>): {
     case "deleted":
       return { icon: "info", text: "Deleted from the phone" };
     case "unchecked":
-      return { icon: "info", text: "Older than the messages checked here" };
+      return { icon: "info", text: "Could not check this phone" };
     case "other":
       return {
         icon: "lock",

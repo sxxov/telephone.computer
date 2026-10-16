@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useDraftWriteFailed } from "../../../db/stores";
 import { useAccount } from "../../account/api";
+import { useAccountNoticeList } from "../../connections/account-status-api";
 import {
   CONNECTIONS_OPENING,
   CONNECTIONS_READY,
@@ -31,11 +32,16 @@ export function ChatsScreen() {
   const groups = useUsableGroups(paid);
   const account = useAccount();
   const draftsFailed = useDraftWriteFailed();
+  // What a source holds back or asks of an account (M12): rate limits, bans, a quiet source.
+  const accountNoticeList = useAccountNoticeList(linked.accounts);
   useExistingView(view, groups);
   const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
   const identity: ChatsAccount | null =
     account.data?.kind === "signed_in"
-      ? { name: nameOfEmail(account.data.email), seed: account.data.userId }
+      ? {
+          name: account.data.name ?? nameOfEmail(account.data.email),
+          seed: account.data.userId,
+        }
       : null;
   const moreAccounts = linked.more.length > 0;
   const status = [
@@ -68,6 +74,7 @@ export function ChatsScreen() {
         onSearch={() => router.push("/search")}
         notices={
           <ChatsNotices
+            accountNotices={accountNoticeList}
             draftsFailed={draftsFailed}
             status={status}
             failed={chats.failed}

@@ -55,14 +55,8 @@ test("a person reads and sets the name they go by, and only their own", async ()
     ).toContainEqual({ id: api.users[0]!.userId, name: "Aisha Rahman" });
     // A name from the person's own script is kept whole.
     expect(
-      (
-        await answer(
-          await phone("/v2/me", { name: "陈美玲" }, "PATCH"),
-          UpdateMeResult,
-          200,
-        )
-      ).name,
-    ).toBe("陈美玲");
+      await answer(await phone("/v2/me", { name: "陈美玲" }, "PATCH"), Me, 200),
+    ).toMatchObject({ name: "陈美玲" });
   } finally {
     await api.cleanup();
   }

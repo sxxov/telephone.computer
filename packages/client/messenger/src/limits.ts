@@ -43,15 +43,11 @@ export const SEARCH_SORTED_ROWS_MAX = 1_000;
 // needs one page). A Space shares a person's chats by hand, so a couple of pages cover a real one; past this
 // many pages the chats not reached show no Space name rather than a wrong one.
 export const SPACE_SELECTION_PAGES_MAX = 20;
-// Recent searches kept for the session, and how many show before View all recent searches.
+// Recent searches kept for each scope (every chat, or one chat), and how many show before View all recent searches.
 export const RECENT_SEARCHES_MAX = 10;
 export const RECENT_SEARCHES_SHOWN = 3;
 // A cited message's text is cut to this many characters for its one-line quote on the Sources sheet.
 export const SOURCE_SNIPPET_MAX = 160;
-// Finding the messages a memory cites reads a chat's timeline back one native page at a time until all are found.
-// A timeline holds a chat's whole history, so the read stops after this many pages (10,000 messages) and says
-// which sources it did not reach; it never calls a message deleted unless it read the whole chat.
-export const SOURCE_LOOKUP_PAGES_MAX = 100;
 // Bubbles of one sender stack into a run when they are sent within this long of each other, as chat apps do;
 // a longer pause starts a new run with its own sender name and avatar.
 export const BUBBLE_STACK_GAP_MS = 5 * 60_000;

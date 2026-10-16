@@ -11,7 +11,7 @@ import {
   type Membership,
 } from "../../groups/view";
 import { MediaReadsOpen, useScrollIdle } from "../../media/api";
-import { useLastSenders, type ChatList as ChatListState } from "../api";
+import type { ChatList as ChatListState } from "../api";
 import type { ChatListRow } from "../merge";
 import { ChatList } from "./ChatList";
 import { RowAvatar } from "./RowAvatar";
@@ -56,7 +56,6 @@ export function ChatsView(props: r<ChatsViewProps>) {
     () => visibleRows(chats.rows, membership),
     [chats.rows, membership],
   );
-  const senders = useLastSenders(rows);
   return (
     <MediaReadsOpen.Provider value={scroll.idle}>
       <ChatList
@@ -74,7 +73,6 @@ export function ChatsView(props: r<ChatsViewProps>) {
         onOpen={props.onOpen}
         onLoadMore={chats.loadMore}
         avatar={avatarOf}
-        senders={senders}
         bottomInset={insets.bottom}
         scroll={scroll.handlers}
       />

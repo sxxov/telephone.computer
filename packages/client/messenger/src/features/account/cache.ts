@@ -63,7 +63,7 @@ export async function refreshMediaReads(
 const MEGABYTE = 1024 * 1024;
 
 /** A size a person reads: bytes up to a kilobyte, then kilobytes, then megabytes. */
-function sizeText(bytes: number): string {
+export function sizeText(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} bytes`;
   if (bytes < MEGABYTE) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / MEGABYTE).toFixed(1)} MB`;

@@ -12,8 +12,11 @@ import { subscribeSyncStatusChange } from "../../native/bridge";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import {
+  accountNotices,
+  distinctNotices,
   readAccountStatus,
   recoveredAccounts,
+  type AccountNotice,
   type AccountState,
 } from "./account-status";
 
@@ -87,4 +90,15 @@ export function useAccountStatuses(
       );
   }, [accounts, statuses, onRecovered]);
   return statuses;
+}
+
+/**
+ * What the sources hold back or ask of the linked accounts, as Chats says it
+ * above the list (M12, M13): each distinct notice once, blocked ones first.
+ */
+export function useAccountNoticeList(
+  accounts: readonly r<LinkedLocalAccount>[],
+): readonly AccountNotice[] {
+  const statuses = useAccountStatuses(accounts);
+  return distinctNotices(accountNotices(accounts, statuses, Date.now()));
 }

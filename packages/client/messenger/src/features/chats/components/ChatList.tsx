@@ -6,7 +6,6 @@ import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ScrollHandlers } from "../../media/api";
 import type { ChatListRow } from "../merge";
-import { previewSender, type LastSenders } from "../preview";
 import { ChatRow } from "./ChatRow";
 
 export type ChatListProps = {
@@ -25,8 +24,6 @@ export type ChatListProps = {
   accessory?: (row: r<ChatListRow>) => ReactNode;
   /** Each row's avatar with its photo. */
   avatar?: (row: r<ChatListRow>) => ReactNode;
-  /** The newest senders' profiles, which name who spoke last in a group chat. */
-  senders?: LastSenders | null;
   /** The home indicator's height: the last row scrolls clear of it. */
   bottomInset?: number;
   /** The list's scroll events, which say when it settles (media reads wait for it). */
@@ -68,12 +65,10 @@ function Gap() {
  */
 export function ChatList(props: r<ChatListProps>) {
   const theme = useTheme();
-  const senders = props.senders ?? null;
   return (
     <FlashList
       {...props.scroll}
       data={props.rows}
-      extraData={senders}
       keyExtractor={(row) => `${row.summary.network}:${row.chatKey}`}
       renderItem={({ item }) => (
         <ChatRow
@@ -82,7 +77,6 @@ export function ChatList(props: r<ChatListProps>) {
           disabled={props.disabled}
           onOpen={props.onOpen}
           avatar={props.avatar?.(item) ?? null}
-          sender={previewSender(item, senders)}
           accessory={props.accessory?.(item) ?? null}
         />
       )}

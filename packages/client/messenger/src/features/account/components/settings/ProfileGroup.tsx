@@ -8,6 +8,8 @@ import { ListRow } from "../../../../ui/components/ListRow";
 export type ProfileView =
   | {
       kind: "signed_in";
+      /** The name the person goes by; null until they have given one. */
+      name: string | null;
       /** "Signed in with Apple". */
       signedIn: string;
       /** The seed that keeps this account's avatar one colour. */
@@ -34,7 +36,7 @@ function SignedIn(props: r<Extract<ProfileView, { kind: "signed_in" }>>) {
     >
       <ListRow
         prominent
-        title="Your account"
+        title={props.name ?? "Your account"}
         subtitle={props.signedIn}
         leading={
           <Avatar

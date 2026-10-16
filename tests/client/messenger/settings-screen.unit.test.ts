@@ -91,6 +91,8 @@ const app = (name: string, network: string, calls: wr<string[]>) => ({
   key: `${network}:1`,
   network,
   name,
+  detail: null,
+  notice: null,
   onAsk: () => calls.push(`ask ${name}`),
 });
 
@@ -168,10 +170,17 @@ function devices(extra: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const props = {
     devices: [
-      { key: "a", title: "This phone", current: true, onRevoke: noop },
+      {
+        key: "a",
+        title: "This phone",
+        lastActive: null,
+        current: true,
+        onRevoke: noop,
+      },
       {
         key: "b",
         title: "Phone added 4 Oct 2026",
+        lastActive: null,
         current: false,
         onRevoke: () => calls.push("revoke b"),
       },
@@ -251,6 +260,7 @@ test("the preview switch is this phone's, on by default, off while it is read or
       saving: false,
       caption:
         "Applies to this phone only. Your lock-screen settings still apply.",
+      muted: null,
       onChange: (value: boolean) => changes.push(value),
       ...extra,
     });
@@ -371,6 +381,7 @@ test("Clear empties the cached photos and media, and says what it freed", () => 
   const cleared: string[] = [];
   const draws = (extra: r<Record<string, unknown>>) =>
     draw(StorageGroup, {
+      size: "",
       result: "",
       disabled: false,
       onClear: () => cleared.push("clear"),
@@ -487,7 +498,12 @@ test("every group is built from the primitives on both platforms, with no shadow
       profile({}).tree,
       chatApps({ asking: "WhatsApp" }).tree,
       devices({ asking: "Revoke?" }).tree,
-      draw(StorageGroup, { result: "", disabled: false, onClear: noop }),
+      draw(StorageGroup, {
+        size: "",
+        result: "",
+        disabled: false,
+        onClear: noop,
+      }),
       privacy({ asking: true }).tree,
     ];
     for (const tree of trees) expect(decorations(tree)).toEqual([]);

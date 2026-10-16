@@ -251,38 +251,52 @@ async function lookup(fake: r<FakeDevice>, ids: readonly string[]) {
       sourceLookupQuery(readModel, LINKED, CHAT_KEY, "memory-1", ids),
     )) as {
     found: ReadonlyMap<string, { senderId: string; snippet: string }>;
-    complete: boolean;
   };
 }
 
-test("cited messages are found by reading the chat back, and reading stops once all are found", async () => {
-  const fake = phone(350, {
+test("cited messages are found by id in one read, wherever they are in the chat, and no timeline is paged", async () => {
+  const fake = phone(10_150, {
     340: { text: "Ah Ma's   check-up\nevery 2nd Saturday", senderId: "grace" },
     10: { text: "Older plan" },
   });
-  const both = await lookup(fake, ["message-340", "message-10"]);
-  expect(both.complete).toBe(true);
+  const both = await lookup(fake, ["message-340", "message-10", "message-340"]);
   expect(both.found.get("message-340")).toEqual({
     senderId: "grace",
     snippet: "Ah Ma's check-up every 2nd Saturday",
   });
   expect(both.found.get("message-10")?.snippet).toBe("Older plan");
-  expect(fake.callsFor("readTimeline")).toHaveLength(4);
-  fake.calls.length = 0;
-  harness.reset();
-  const newest = await lookup(fake, ["message-340"]);
-  expect(newest.complete).toBe(true);
-  expect(fake.callsFor("readTimeline")).toHaveLength(1);
+  expect(fake.callsFor("readTimeline")).toHaveLength(0);
+  // One read, the ids once each.
+  const reads = fake.callsFor("readMessages");
+  expect(reads).toHaveLength(1);
+  expect(reads[0]?.request.messageIds).toEqual(["message-340", "message-10"]);
+  expect(reads[0]?.request.chatKey).toBe(CHAT.chatKey);
 });
 
-test("a cited message is deleted only when the whole chat was read without it; a removed one counts as gone", async () => {
+test("a long list of citations is looked up a native page of ids at a time", async () => {
+  const fake = phone(5);
+  const ids = Array.from(
+    { length: 250 },
+    (_, index) => `message-${String(index)}`,
+  );
+  const result = await lookup(fake, ids);
+  expect([...result.found.keys()].sort()).toEqual(
+    ["message-1", "message-2", "message-3", "message-4", "message-5"].sort(),
+  );
+  expect(
+    fake
+      .callsFor("readMessages")
+      .map((call) => (call.request.messageIds as string[]).length),
+  ).toEqual([100, 100, 50]);
+});
+
+test("a cited message the lookup does not find is deleted from the phone; a removed one counts as gone", async () => {
   const fake = phone(250, { 100: { removed: true, text: "" } });
   const result = await lookup(fake, [
     "message-100",
     "message-gone",
     "message-5",
   ]);
-  expect(result.complete).toBe(true);
   expect([...result.found.keys()]).toEqual(["message-5"]);
   const entries = sourceEntries(
     [
@@ -302,20 +316,6 @@ test("a cited message is deleted only when the whole chat was read without it; a
     ["message-gone", "deleted", null],
     ["message-5", "present", "Auntie Grace"],
   ]);
-});
-
-test("a chat too long to read whole does not call an unfound message deleted", async () => {
-  const fake = phone(10_150);
-  const result = await lookup(fake, ["message-1"]);
-  expect(result.complete).toBe(false);
-  expect(result.found.size).toBe(0);
-  expect(fake.callsFor("readTimeline")).toHaveLength(100);
-  const [entry] = sourceEntries(
-    [{ sourceMessageId: "message-1", sentAt: "2026-10-01T00:01:00.000Z" }],
-    { kind: "own" },
-    { lookup: result as never, pending: false, names: new Map() },
-  );
-  expect(entry?.display.kind).toBe("unchecked");
 });
 
 test("sources say they are being looked for, could not be, or are another member's and stay closed", () => {
@@ -340,7 +340,6 @@ test("sources say they are being looked for, could not be, or are another member
     {
       lookup: {
         found: new Map([["message-1", { senderId: "x", snippet: "secret" }]]),
-        complete: true,
       },
       pending: false,
       names: new Map(),

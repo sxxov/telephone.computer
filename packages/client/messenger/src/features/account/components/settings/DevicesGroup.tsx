@@ -9,8 +9,10 @@ import { REVOKE_MESSAGE } from "../../devices";
 /** One of the account's devices. This phone has no revoke: signing out ends it. */
 export type DeviceView = {
   key: string;
-  /** "This phone", or "Phone added 4 Oct 2026". */
+  /** "This phone (Pixel 8)", "iPhone 17", or "Phone added 4 Oct 2026". */
   title: string;
+  /** "Last active 2h ago" for another phone; this phone has the chip instead. */
+  lastActive: string | null;
   current: boolean;
   onRevoke: () => void;
 };
@@ -37,6 +39,7 @@ function Device(props: r<{ device: DeviceView }>) {
     <ListRow
       title={device.title}
       {...(device.current ? { chip: "This device" } : {})}
+      {...(device.lastActive === null ? {} : { subtitle: device.lastActive })}
       leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
       trailing={
         device.current ? undefined : (

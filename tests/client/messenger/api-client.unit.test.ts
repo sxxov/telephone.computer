@@ -85,6 +85,7 @@ const me = {
   userId: "user-a",
   email: "person@example.test",
   emailVerified: true,
+  name: null,
 };
 
 test("a call sends the stored session cookie and the app version, and keeps refreshed cookies", async () => {

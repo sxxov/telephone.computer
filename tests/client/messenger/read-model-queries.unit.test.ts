@@ -103,6 +103,70 @@ test("the chat list reads page after page by native cursor until the last", asyn
   ]);
 });
 
+test("the chat list carries each chat's kind, newest sender, people and mute", async () => {
+  const fake = device();
+  fake.chats.set("whatsapp", [
+    {
+      ...chat("whatsapp", 1, 50),
+      kind: "group",
+      lastSender: "Wei Jie",
+      memberCount: 12,
+      muted: true,
+    },
+    chat("whatsapp", 2, 40),
+  ]);
+  const list = mount(chatListQuery(createReadModel(fake.native), whatsapp));
+  await readAll(list);
+  const [group, direct] = (
+    (list.getCurrentResult().data?.pages ?? []) as ListChatsResponse[]
+  ).flatMap((page: r<ListChatsResponse>) => page.chats);
+  expect(group).toMatchObject({
+    kind: "group",
+    lastSender: "Wei Jie",
+    memberCount: 12,
+    muted: true,
+  });
+  expect(direct).toMatchObject({
+    kind: "direct",
+    lastSender: null,
+    memberCount: null,
+    muted: false,
+  });
+});
+
+test("the muted count, the cache size, the account's names and messages by id are read through the bridge", async () => {
+  const fake = device();
+  fake.chats.set("whatsapp", [
+    { ...chat("whatsapp", 1, 50), muted: true },
+    { ...chat("whatsapp", 2, 40), muted: true },
+    chat("whatsapp", 3, 30),
+  ]);
+  fake.cacheSizes.set("whatsapp", { bytes: 4096, files: 3 });
+  fake.accountProfiles.set("whatsapp:15550100001", {
+    phone: "+1 555-010-0001",
+    handle: null,
+    name: null,
+  });
+  fake.timelines.set(chatKeyOf(1), [message(3), message(2), message(1)]);
+  const { bridge } = createReadModel(fake.native);
+  expect(await bridge.countMutedChats({ ...whatsapp })).toEqual({ muted: 2 });
+  expect(await bridge.readMediaCacheSize({ ...whatsapp })).toEqual({
+    bytes: 4096,
+    files: 3,
+  });
+  expect(
+    await bridge.readAccountProfile({ ...whatsapp, accountId: "15550100001" }),
+  ).toEqual({ phone: "+1 555-010-0001", handle: null, name: null });
+  const found = await bridge.readMessages({
+    ...whatsapp,
+    chatKey: chatKeyOf(1),
+    messageIds: ["message-2", "message-9"],
+  });
+  expect(
+    found.events.map((event: r<{ messageId: string }>) => event.messageId),
+  ).toEqual(["message-2"]);
+});
+
 test("a timeline reads older pages by sequence and lists them oldest first", async () => {
   const fake = device();
   const key = chatKeyOf(7);

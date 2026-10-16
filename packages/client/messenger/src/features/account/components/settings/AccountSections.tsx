@@ -25,6 +25,7 @@ import {
 import {
   deviceErrorText,
   deviceName,
+  lastActiveText,
   revokeText,
   revokeTitle,
   type Device,
@@ -62,6 +63,7 @@ export function ProfileSection() {
       case "signed_in":
         return {
           kind: "signed_in",
+          name: state.name,
           signedIn: signedInText(providers),
           seed: state.userId,
           signingOut: signOut.isPending,
@@ -94,6 +96,9 @@ function Devices(props: r<{ account: SignedInAccount }>) {
   const views = devices.items.map((device: r<Device>): DeviceView => ({
     key: device.deviceId,
     title: deviceName(device, addedOn),
+    lastActive: device.current
+      ? null
+      : lastActiveText(device, Date.now(), addedOn),
     current: device.current,
     onRevoke: () => setAsking(device),
   }));

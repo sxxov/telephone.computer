@@ -7,8 +7,10 @@ import {
 } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useEffect, useMemo } from "react";
+import { Platform } from "react-native";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
+import { deviceModel } from "../../data/device-model";
 import {
   forgetInstallationId,
   getInstallationId,
@@ -216,7 +218,11 @@ export function useChangeSelection(account: ReadyAccount, groupId: string) {
       groupId,
       input.change,
       input.chats,
-      { read: getInstallationId, forget: forgetInstallationId },
+      {
+        read: getInstallationId,
+        forget: forgetInstallationId,
+        model: deviceModel(Platform),
+      },
       selectionHints.emit,
     ),
   );

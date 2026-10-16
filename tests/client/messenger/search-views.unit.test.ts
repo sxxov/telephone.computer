@@ -214,7 +214,7 @@ test("a source that is gone, unchecked, still being looked for or another member
   expect(nodes(gone.tree, "Pressable")).toHaveLength(0);
   const unchecked = source({ kind: "unchecked" });
   expect(nodes(unchecked.tree, "Text").map(text)).toContain(
-    "Older than the messages checked here",
+    "Could not check this phone",
   );
   const checking = source({ kind: "checking" });
   expect(nodes(checking.tree, "Text").map(text)).toContain(

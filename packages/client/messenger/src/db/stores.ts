@@ -1,7 +1,10 @@
+import * as Sentry from "@sentry/react-native";
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { SQLiteDraftPersistence } from "../data/draft-persistence";
 import { DraftStore } from "../data/drafts";
+import { recentSearches } from "../data/recent-searches";
+import { SQLiteRecentSearchPersistence } from "../data/recent-search-persistence";
 import { localDatabase } from "./local";
 
 let draftWriteFailed = false;
@@ -14,6 +17,11 @@ function reportDraftFailure(_error: unknown): void {
 
 async function openLocalStores() {
   const db = await localDatabase();
+  // Searches made from now on are kept; the scopes on screen read theirs.
+  recentSearches.attach(
+    new SQLiteRecentSearchPersistence(db),
+    (error: unknown) => Sentry.captureException(error),
+  );
   return {
     drafts: await DraftStore.open(
       new SQLiteDraftPersistence(db),

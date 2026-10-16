@@ -155,6 +155,8 @@ export type ConversationTarget = {
   readonly title: string;
   /** The chat's avatar handle, from its list row; a direct chat shows the other person's. */
   readonly avatar: string | null;
+  /** How many people a group has, from its list row; null for a direct chat and until the bridge listed them. */
+  readonly memberCount: number | null;
   /** The loaded list pages were read and do not include this chat. */
   readonly unlisted: boolean;
 };
@@ -224,8 +226,18 @@ export function useConversationTarget(
     ...route,
     chat,
     title: titleOf(summary),
-    avatar: listed.summary?.avatar ?? null,
+    ...listedFields(listed.summary),
     unlisted: listed.settled && summary === null,
+  };
+}
+
+/** What only the chat's own list row says: its avatar and, for a group, its people. */
+function listedFields(
+  listed: r<ChatSummary> | null,
+): Pick<ConversationTarget, "avatar" | "memberCount"> {
+  return {
+    avatar: listed?.avatar ?? null,
+    memberCount: listed?.memberCount ?? null,
   };
 }
 

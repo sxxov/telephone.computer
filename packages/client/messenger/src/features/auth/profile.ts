@@ -1,10 +1,11 @@
 import { AUTH_NAME_MAX_LENGTH } from "@common/contracts/limits";
 
 /**
- * What the person typed on "About You" (FTUE03): a name and a photo. The API
- * has no profile to save them to, and the name members see comes from the
- * identity provider's token, so for now they are kept for this run of the app
- * only. They are never written to disk or sent anywhere.
+ * What the person typed on "About You" (FTUE03): a name and a photo. The name
+ * is saved to the account when they continue (`PATCH /v2/me`, M13); this holds
+ * it until then, prefilled from the provider. The API keeps no photo yet, so
+ * the photo is held for this run of the app only, never written to disk or
+ * sent anywhere.
  */
 export type ProfileDraft = {
   name: string;

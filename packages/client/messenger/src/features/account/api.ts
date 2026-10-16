@@ -4,9 +4,11 @@ import * as Sentry from "@sentry/react-native";
 import {
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
+  type UseQueryResult,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { AppApi } from "../../api/app";
@@ -18,6 +20,7 @@ import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
 import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
+import { readModelKeys } from "../../native/read-model";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
 import { confirmAndDeleteAccount, type DeleteOutcome } from "./deletion";
@@ -27,7 +30,14 @@ import {
   type Device,
   type DevicesPage,
 } from "./devices";
+import { saveProfileName } from "./profile";
 import { signInWithProvider, submitAuth } from "./sign-in";
+import {
+  countMutedChats,
+  readCacheSize,
+  type CacheSize,
+  type MutedCount,
+} from "./storage";
 
 export const accountKeys = {
   all: ["account"] as const,
@@ -42,7 +52,13 @@ export type SignedInAccount = {
 };
 
 export type Account =
-  | { kind: "signed_in"; userId: string; email: string }
+  | {
+      kind: "signed_in";
+      userId: string;
+      email: string;
+      /** The name the person goes by; null when they have none yet. */
+      name: string | null;
+    }
   | { kind: "signed_out" }
   | { kind: "upgrade_required"; minVersion: string };
 
@@ -60,6 +76,7 @@ async function readAccount(
         kind: "signed_in",
         userId: result.body.userId,
         email: result.body.email,
+        name: result.body.name,
       };
     case "unsupported":
       throw new ApiError("invalid_response", result.status);
@@ -102,6 +119,23 @@ export function useSignedInAccount(): SignedInAccount | null {
 
 async function refreshAccount(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: accountKeys.all });
+}
+
+/**
+ * Saves the name the person goes by (M13). A name the account already has is
+ * not sent again. The account is read again once it is saved, so Settings and
+ * the Chats header show it.
+ */
+export function useSaveProfileName() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const account = useAccount();
+  const known = account.data?.kind === "signed_in" ? account.data.name : null;
+  return useMutation({
+    mutationFn: (name: string) =>
+      saveProfileName(configured(api).client, name, known),
+    onSuccess: () => refreshAccount(queryClient),
+  });
 }
 
 /**
@@ -217,6 +251,83 @@ export function useClearMediaCache() {
       );
       await refreshMediaReads(queryClient, connections);
       return cleared;
+    },
+  });
+}
+
+const reportError = (error: unknown) => Sentry.captureException(error);
+
+/**
+ * What the media read caches of the connections hold now (M13), for the size
+ * Settings shows before Clear; undefined until every connection answered. A
+ * clear reads it again (it is under the media reads' key).
+ */
+export function useMediaCacheSize(
+  connections: readonly r<LocalConnection>[],
+): r<CacheSize> | undefined {
+  const { bridge } = useReadModel();
+  return useQueries({
+    queries: connections.map((connection: r<LocalConnection>) => ({
+      queryKey: readModelKeys.mediaCacheSize(connection),
+      queryFn: () =>
+        readCacheSize({ bridge, report: reportError }, [connection]),
+    })),
+    combine: (results: readonly r<UseQueryResult<CacheSize>>[]) =>
+      combineSizes(
+        results.map((result: r<UseQueryResult<CacheSize>>) => result.data),
+      ),
+  });
+}
+
+function combineSizes(
+  sizes: readonly (r<CacheSize> | undefined)[],
+): CacheSize | undefined {
+  if (sizes.some((size: r<CacheSize> | undefined) => size === undefined))
+    return undefined;
+  const known = sizes as readonly r<CacheSize>[];
+  return {
+    bytes: known.reduce(
+      (sum: number, size: r<CacheSize>) => sum + size.bytes,
+      0,
+    ),
+    files: known.reduce(
+      (sum: number, size: r<CacheSize>) => sum + size.files,
+      0,
+    ),
+    failed: known.flatMap((size: r<CacheSize>) => size.failed),
+  };
+}
+
+/**
+ * How many chats the sources muted across the connections (M13), undefined
+ * until every connection answered. It is read when Settings opens.
+ */
+export function useMutedChats(
+  connections: readonly r<LocalConnection>[],
+): r<MutedCount> | undefined {
+  const { bridge } = useReadModel();
+  return useQueries({
+    queries: connections.map((connection: r<LocalConnection>) => ({
+      queryKey: readModelKeys.mutedChats(connection),
+      queryFn: () =>
+        countMutedChats({ bridge, report: reportError }, [connection]),
+    })),
+    combine: (results: readonly r<UseQueryResult<MutedCount>>[]) => {
+      const counts = results.map(
+        (result: r<UseQueryResult<MutedCount>>) => result.data,
+      );
+      if (
+        counts.some((count: r<MutedCount> | undefined) => count === undefined)
+      )
+        return undefined;
+      const known = counts as readonly r<MutedCount>[];
+      return {
+        muted: known.reduce(
+          (sum: number, count: r<MutedCount>) => sum + count.muted,
+          0,
+        ),
+        failed: known.flatMap((count: r<MutedCount>) => count.failed),
+      };
     },
   });
 }

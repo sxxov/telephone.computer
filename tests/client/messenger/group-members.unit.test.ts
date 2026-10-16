@@ -374,3 +374,33 @@ test("every change that passes registration tells the sync once it settles, what
   expect(answers[1]).toBe("conflict");
   expect(answers[2]).toBeInstanceOf(ApiError);
 });
+
+test("a phone that can name its model sends it when it registers, and one that cannot sends none", async () => {
+  const change = { kind: "assign", chatKey: identity(1).chatKey } as const;
+  const registeredBody = async (model: string | null | undefined) => {
+    const api = scriptedApi({ deviceRequired: true });
+    await changeRegisteredSelection(
+      api.client,
+      "group-1",
+      change,
+      [identity(1)],
+      {
+        read: async () => "phone-installation",
+        forget: async () => undefined,
+        ...(model === undefined ? {} : { model }),
+      },
+      () => undefined,
+    );
+    return api.sent.find((request) => request.path === "/v2/devices")?.body;
+  };
+  expect(await registeredBody("Pixel 8")).toEqual({
+    installationId: "phone-installation",
+    model: "Pixel 8",
+  });
+  expect(await registeredBody(null)).toEqual({
+    installationId: "phone-installation",
+  });
+  expect(await registeredBody(undefined)).toEqual({
+    installationId: "phone-installation",
+  });
+});

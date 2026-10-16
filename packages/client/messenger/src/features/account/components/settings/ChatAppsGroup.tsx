@@ -13,12 +13,28 @@ export type LinkedAppView = {
   network: SourceNetwork;
   /** "WhatsApp". */
   name: string;
+  /** Which account it is, under the name: a number, a handle or a name; null until known. */
+  detail: string | null;
+  /** What the account's source holds back or asks, by how much: null when nothing (M12). */
+  notice: "warning" | "blocked" | null;
   onAsk: () => void;
 };
 
+/** The word on a linked app's row: "Linked", or what is wrong with it. */
+function stateText(notice: LinkedAppView["notice"]): string {
+  switch (notice) {
+    case null:
+      return "Linked";
+    case "warning":
+      return "Needs attention";
+    case "blocked":
+      return "Paused";
+  }
+}
+
 export type ChatAppsViewProps = {
   apps: readonly LinkedAppView[];
-  /** The line under the apps: the count, or what an unlink did. */
+  /** The lines under the apps: what each held-back account says, then the count or what an unlink did. */
   caption: string;
   onLink: () => void;
   /** A network with more accounts to read, or null. */
@@ -44,7 +60,8 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
           <ListRow
             key={app.key}
             title={app.name}
-            value="Linked"
+            {...(app.detail === null ? {} : { subtitle: app.detail })}
+            value={stateText(app.notice)}
             chevron
             leading={
               <IconTile

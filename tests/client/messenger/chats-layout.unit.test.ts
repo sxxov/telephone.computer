@@ -257,6 +257,7 @@ test("the carousel ends with the New Space button, and the capsule opens search"
 });
 
 const quietNotices = {
+  accountNotices: [],
   draftsFailed: false,
   status: "",
   failed: [],
@@ -270,10 +271,37 @@ test("with nothing to say the notices draw nothing", () => {
   expect(draw(ChatsNotices, quietNotices)).toBeNull();
 });
 
+test("a source that holds an account back or asks something is said first, a ban as an error and a quiet source as plain text", () => {
+  useThemeKind("ios-glass");
+  const ban =
+    "Instagram suspended this account. Sending and syncing are paused.";
+  const quiet =
+    "Open WhatsApp on your phone. This account has not heard from WhatsApp for 12 days.";
+  const tree = draw(ChatsNotices, {
+    ...quietNotices,
+    accountNotices: [
+      { tone: "blocked", text: ban },
+      { tone: "warning", text: quiet },
+    ],
+  });
+  expect(text(tree)).toContain(ban);
+  expect(text(tree)).toContain(quiet);
+  const [blocked, warning] = nodes(tree, "Text");
+  expect(text(blocked)).toBe(ban);
+  expect(styleOf(blocked!).color).not.toBe(styleOf(warning!).color);
+  expect(
+    nodes(tree, "View").filter(
+      (node) => node.props.accessibilityRole === "alert",
+    ),
+  ).toHaveLength(2);
+  expect(decorations(tree)).toEqual([]);
+});
+
 test("the notices say what failed and offer the way forward, as plain text and text buttons", () => {
   useThemeKind("ios-glass");
   const calls: string[] = [];
   const tree = draw(ChatsNotices, {
+    accountNotices: [],
     draftsFailed: true,
     status: "Opening connections",
     failed: ["whatsapp", "instagram"],
