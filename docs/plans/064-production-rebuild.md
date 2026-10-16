@@ -106,6 +106,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | done | 2c2602e |
 | M3f | Meta and Instagram avatars on the device | M3d | orch | todo | |
+| P3-15 | Account deletion | P3-14 | orch | todo | |
+| M8 | Send photos, files and locations | M3f | orch | todo | |
+| M9 | Instagram and Messenger notifications | M4b, M8 | orch | todo | |
+| M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2577,6 +2581,70 @@ Steps:
 Acceptance: those Go tests; the step 7 gate.
 
 Commit: `Serve Meta and Instagram avatars from the source on demand`
+
+### P3-15 Account deletion
+
+Added by the orchestrator, 2026-10-16, from the requirements gap list (M09, C06, messenger.md Settings). Erasure is immediate after confirmation (orchestrator default, raised with the owner).
+
+Files: `packages/server/api/src/**`, `packages/server/common/{control-db,tenant-db}/**`, `packages/common/contracts/http/**`, `packages/client/messenger/src/features/account/**` (API call and confirm only; the screen waits for the final UI).
+
+Steps:
+
+1. `DELETE /v2/me`, authenticated with a fresh password confirmation, marks the user deleted. In one batch it revokes every device and session (the P3-14 path, so M4b's sweep removes relay registrations), tombstones every group the user owns (P3-14 disposal), removes their memberships and assignments, and writes the feed entries.
+2. A content-free control job erases the user's tenant database (memories, vectors, suggestions, metadata), cache rows they contributed, usage rows that name them, and provider artifacts the API holds for them. It is idempotent and resumes after `kill -9`. The control row keeps only the tombstone needed to stop re-use, with no email.
+3. App: Settings "Delete account", with a confirm that names what is erased. On success it signs out and clears local data, including the connector runtime's sessions.
+
+Acceptance: db and e2e tests. A user with 2 devices, 2 owned groups (one with other members), a membership in another user's group and 200 memories is deleted. Afterwards sign-in fails, the tenant DB is gone, the owned groups are disposed, the other members' groups and memories are untouched, and a second run is a no-op. The step 7 gate.
+
+Commit: `Delete an account and erase its data`
+
+### M8 Send photos, files and locations
+
+Added by the orchestrator, 2026-10-16, from the requirements gap list (U04).
+
+Files: `CR/go/mobile/**`, `CR/go/localmatrix/**`, `CR/go/readmodel/**`, `packages/common/contracts/native/**`, `packages/client/messenger/src/{native,features/composer}/**`.
+
+Steps:
+
+1. A generated bridge call sends one attachment (image, file, audio, video) or a location to a chat, gated per network by the connector's room features. The file is read from a local URI. Its size is bounded in `limits.ts`, and its local command id reconciles the echo as text sends do (U05 states).
+2. Receive: audio, video and file messages become M3d handles readable through `readMedia`, and the read model carries their name, size and duration.
+3. App: the composer's attach action picks a photo, a file or the current location (exact-version Expo pickers and location). The UI is minimal; the final UI restyles it.
+
+Acceptance: Go tests through the fake WhatsApp server: an image, a file and a location are sent and echo with the right command id, and a network without the capability refuses before sending. TS tests for the composer states. The step 7 gate.
+
+Commit: `Send photos, files and locations`
+
+### M9 Instagram and Messenger notifications
+
+Added by the orchestrator, 2026-10-16, from the requirements gap list. notifications.md requires background notifications for each core network; M4b covers WhatsApp only.
+
+Files: `CR/go/{mobile,notify}/**`, the Android push files, `packages/server/notification-relay/**` (only if the payload shape needs it).
+
+Steps:
+
+1. Find how mautrix-meta at the pinned version receives Messenger and Instagram pushes (a web push registration, or only its live connection). Register the source's push with the relay as M4b does for WhatsApp.
+2. A Meta push starts the M0 service, which posts the notification through the same path.
+3. If Meta offers no push a companion can register, record that as a finding for the owner, with options: foreground-only Meta delivery does not satisfy the MVP.
+
+Acceptance: Go tests with a fake Meta push; the step 7 gate. Real-account evidence comes at the milestone.
+
+Commit: `Deliver Instagram and Messenger notifications through the relay`
+
+### M10 Unlink accounts, clear cached media, report import coverage
+
+Added by the orchestrator, 2026-10-16, from the requirements gap list (U09, U15, history-import coverage).
+
+Files: `CR/go/{mobile,sync}/**`, `packages/common/contracts/native/**`, `packages/client/messenger/src/features/{connections,sync,account}/**` (logic and hooks; screens wait for the final UI).
+
+Steps:
+
+1. Unlink a source account: log out at the source, delete the local session and keys, stop its sync and release its upload locks.
+2. Clear cached media: empty the M3d read cache and report the bytes freed. Unsent media and upload obligations are kept (U15).
+3. Import coverage: the sync service reports discovered, fetched, processed, failed and unavailable counts per network through the bridge, and the app exposes them through a hook.
+
+Acceptance: Go and TS unit tests through public interfaces; the step 7 gate.
+
+Commit: `Unlink accounts, clear cached media and report import coverage`
 
 ### M3e Data race in the sync stream session
 
