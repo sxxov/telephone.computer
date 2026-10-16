@@ -1,0 +1,55 @@
+appId: ${APP_ID}
+name: settings
+tags:
+  - e2e
+---
+# Settings: the account, the linked app, this phone, notifications, the Space, storage and privacy; then
+# Sign out, and signing in again, which a phone with a linked chat app takes straight to Chats.
+- runFlow: common/open-chats.yaml
+- tapOn: "Settings"
+- assertVisible: "Settings"
+# The name typed in About You, and the number linked, show on their rows (M13).
+- assertVisible: "Test Person, Signed in with Google"
+- assertVisible: "WhatsApp, \\+60 12-345 6789, Linked"
+- assertVisible: "This device"
+- assertVisible: "Falcon team, Owner · 1 member"
+# The preview switch is this phone's, and on by default.
+- assertVisible: "Show sender and message preview"
+- assertVisible: "Muted chats, 0"
+# Link a chat app opens the same screen as the first run; from here its button closes it.
+- tapOn: "Link a chat app"
+- assertVisible: "Link Your Chat Apps"
+- assertVisible: "Linked"
+- tapOn: "Done"
+- assertVisible: "Settings"
+# A Space opens its screen: members, the invitation code and the shared chats.
+- tapOn: "Falcon team, Owner · 1 member"
+- extendedWaitUntil:
+    visible: "Active\\."
+    timeout: 30000
+- tapOn: "Back"
+- scrollUntilVisible:
+    element: "Delete account"
+    direction: DOWN
+- assertVisible: "Clear cached photos and media"
+- tapOn: "Clear cached photos and media"
+- assertVisible: "Nothing to clear.*|Cleared .*"
+# Delete account asks first, and cancelling leaves the account as it was.
+- scrollUntilVisible:
+    element: "Delete account"
+    direction: DOWN
+- tapOn: "Delete account"
+- assertVisible: "Cancel"
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element: "Sign out"
+    direction: UP
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "All Your Chats"
+    timeout: 30000
+- tapOn: "Continue with Google"
+- extendedWaitUntil:
+    visible: "Search messages and memories"
+    timeout: 60000
+- assertVisible: "Project Falcon, WhatsApp.*"

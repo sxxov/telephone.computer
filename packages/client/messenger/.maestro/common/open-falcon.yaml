@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+---
+# Opens Project Falcon from the Falcon team tab. Reply suggestions are read for a Space, so a chat opened
+# from All has none. The chat opens at its newest message.
+- runFlow: open-chats.yaml
+- tapOn: "Falcon team, .*"
+- tapOn: "Project Falcon, WhatsApp.*"
+- extendedWaitUntil:
+    visible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+    timeout: 30000

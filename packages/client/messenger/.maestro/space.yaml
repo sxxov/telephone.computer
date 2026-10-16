@@ -1,0 +1,53 @@
+appId: ${APP_ID}
+name: space
+tags:
+  - e2e
+---
+# A new paid Space through the flow: what a Space is, the chats to share, its name, who to invite, the plan and
+# Subscribe (a pilot grant pays for it in the e2e stack, P3-14). Sharing registers this phone, so the chats
+# are then uploaded and read for memories and reply suggestions.
+- runFlow: common/open-chats.yaml
+- tapOn: "New Space"
+- assertVisible: "Create a Space"
+- tapOn: "Continue"
+- assertVisible: "Choose Chats"
+- assertVisible: "No chats selected yet. Pick at least one to continue."
+# Project Falcon is the last row, under the Continue button, so it is found by search.
+- tapOn: "Aisha Rahman, WhatsApp"
+- tapOn: "Mum, WhatsApp"
+- tapOn: "Search chats"
+- inputText: "Falcon"
+- hideKeyboard
+- tapOn: "Project Falcon, WhatsApp"
+- assertVisible: "Remove Project Falcon"
+- assertVisible: "Remove Aisha Rahman"
+- assertVisible: "Remove Mum"
+- tapOn: "Continue"
+- assertVisible: "Space Details"
+- tapOn: "Space name"
+- inputText: "Falcon team"
+- hideKeyboard
+- tapOn: "Continue"
+- assertVisible: "Invite Members"
+- tapOn:
+    text: "Invite by email"
+    index: 1
+- inputText: "teammate@example.test"
+- pressKey: Enter
+- assertVisible: "Remove teammate@example.test"
+- tapOn: "Continue"
+- assertVisible: "Your new Space · 3 chats"
+- assertVisible: "Falcon team"
+- tapOn: "Subscribe"
+# The Space is active once the owner's tenant database is provisioned.
+- extendedWaitUntil:
+    visible: "Active\\."
+    timeout: 180000
+- assertVisible: "Falcon team"
+- assertVisible: "Owner"
+- assertVisible: "Shared memories"
+- assertVisible: "Share the code for teammate@example.test"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Falcon team, .*"
+    timeout: 30000

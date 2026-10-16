@@ -1,0 +1,40 @@
+appId: ${APP_ID}
+name: chats
+tags:
+  - e2e
+---
+# The chat list: every chat under All, newest first, and the Space's tab with only its chats.
+- runFlow: common/open-chats.yaml
+- assertVisible: "All, .*"
+- assertVisible: "Falcon team, .*"
+- assertVisible: "New Space"
+# Group chats show who spoke last by the name WhatsApp gives them (C122); a direct chat is titled by the
+# other person: a saved name, else the number with "~" and their own name.
+- assertVisible: "\\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertVisible:
+    text: "Aisha Rahman, WhatsApp.*"
+    below:
+      text: "Project Falcon, WhatsApp.*"
+- assertVisible:
+    text: "Badminton Club, WhatsApp.*"
+    below:
+      text: "Mum, WhatsApp.*"
+- assertVisible:
+    text: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
+    below:
+      text: "Badminton Club, WhatsApp.*"
+- assertNotVisible: "lid-.*"
+# The Space's tab lists the chats it shares and no others.
+- tapOn: "Falcon team, .*"
+- assertVisible: "Project Falcon, WhatsApp.*"
+- assertVisible: "Aisha Rahman, WhatsApp.*"
+- assertVisible: "Mum, WhatsApp.*"
+- assertNotVisible: "Badminton Club, WhatsApp.*"
+- assertNotVisible: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
+- tapOn: "All, .*"
+- assertVisible: "Badminton Club, WhatsApp.*"
+# Compose has no target of its own: it opens search, where a chat to write in is found.
+- tapOn: "Compose"
+- assertVisible: "Close search"
+- tapOn: "Close search"
+- assertVisible: "Search messages and memories"

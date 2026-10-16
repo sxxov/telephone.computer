@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+---
+# Restarts the app on the chat list. The app keeps its data; the Space tab resets to All.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Search messages and memories"
+    timeout: 30000

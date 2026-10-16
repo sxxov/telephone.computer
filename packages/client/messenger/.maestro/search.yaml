@@ -3,29 +3,45 @@ name: search
 tags:
   - e2e
 ---
-# Device message search finds a message and opens its chat.
-- runFlow: common/home.yaml
-- tapOn: "Search"
-- tapOn: "Search messages.*"
+# Search over the chats and the memories: messages on this phone, memories with their Space and source
+# count, and Sources, which lists the messages a memory cites and opens the chat at one.
+- runFlow: common/open-chats.yaml
+- tapOn: "Search messages and memories"
+- assertVisible: "Newest memories"
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Project Falcon, WhatsApp.*"
+    visible: "Messages on this phone"
     timeout: 30000
-- tapOn: "Project Falcon, WhatsApp.*"
+- assertVisible: "Project Falcon, WhatsApp, .*Who can send the lychee deck.*"
+# The stack's model embeds with synthetic vectors, so which memories answer is arbitrary, but each one names
+# its Space and how many messages it cites.
+- assertVisible: "Memories"
+- assertVisible: ".* said: .*"
+- assertVisible: "Falcon team Space"
+- tapOn:
+    text: "1 source"
+    index: 0
 - extendedWaitUntil:
-    visible: ".*lychee deck to the client.*"
+    visible: "Cited from 1 message"
     timeout: 30000
-# Short Chinese queries use the index (C105). Maestro types only ASCII on Android.
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - runFlow: common/home.yaml
-      - tapOn: "Search"
-      - tapOn: "Search messages.*"
-      - inputText: "会议"
-      - pressKey: Enter
-      - extendedWaitUntil:
-          visible: "Project Falcon, WhatsApp.*"
-          timeout: 30000
+- assertVisible: "Open in chat"
+- assertVisible: "Delete this memory"
+- tapOn: "Open in chat"
+- extendedWaitUntil:
+    visible: "Project Falcon.*|Aisha Rahman.*|Mum.*"
+    timeout: 30000
+- assertVisible: "Back to chats"
+- tapOn: "Back to chats"
+- runFlow: common/open-chats.yaml
+- tapOn: "Search messages and memories"
+- inputText: "lychee"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Messages on this phone"
+    timeout: 30000
+# Scopes: Memories alone.
+- tapOn:
+    text: "Memories"
+    index: 0
+- assertNotVisible: "Messages on this phone"

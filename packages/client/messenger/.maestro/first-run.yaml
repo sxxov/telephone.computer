@@ -1,0 +1,100 @@
+appId: ${APP_ID}
+name: first-run
+tags:
+  - e2e
+---
+# A fresh install, from the welcome screen to the chat list: sign in (the e2e build takes the provider's token
+# from the local stack and calls the real endpoint), How It Works, About You, link WhatsApp with the fake source's
+# phone code, the import, notifications, then "Maybe later" at the first Space.
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "All Your Chats"
+    timeout: 60000
+- tapOn: "Continue with Google"
+- extendedWaitUntil:
+    visible: "One Inbox"
+    timeout: 60000
+- tapOn: "Next"
+- assertVisible: "Memories That Help"
+- tapOn: "Next"
+- assertVisible: "Private by Design"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "About You"
+    timeout: 10000
+# The e2e sign-in has no provider name, so the field starts empty and Continue waits for a name.
+- tapOn: "Your name"
+- inputText: "Test Person"
+- hideKeyboard
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Link Your Chat Apps"
+    timeout: 10000
+- tapOn: "Link WhatsApp"
+- extendedWaitUntil:
+    visible: "Your WhatsApp number"
+    timeout: 10000
+# The fake source takes any international number; the default country is kept.
+- tapOn: "12-345 6789"
+- inputText: "123456789"
+- hideKeyboard
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Before You Switch"
+    timeout: 10000
+- tapOn: "Get my code"
+# The code is one labelled image; the fake source accepts it by itself after 10 s.
+- extendedWaitUntil:
+    visible: "Link code TEST-1234"
+    timeout: 60000
+- assertVisible: "Enter This Code"
+- extendedWaitUntil:
+    visible: "WhatsApp Linked"
+    timeout: 60000
+- tapOn: "Continue"
+# Back on the apps, WhatsApp is linked and Continue goes on to the import.
+- extendedWaitUntil:
+    visible: "Linked"
+    timeout: 10000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Importing Chats|History Imported"
+    timeout: 30000
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Get a Nudge"
+    timeout: 10000
+- tapOn: "Turn on notifications"
+# Maestro grants a launched app its permissions, so Android's system dialog does not appear.
+- extendedWaitUntil:
+    visible: "First Space"
+    timeout: 15000
+- tapOn: "Maybe later"
+- extendedWaitUntil:
+    visible: "You're All Set"
+    timeout: 10000
+- assertVisible: "1 chat app linked"
+- tapOn: "Open my chats"
+# The chat list: newest chat first, each with its network. Direct chats have no name of their own, as on
+# WhatsApp: they show the other person as WhatsApp names them (C122).
+- extendedWaitUntil:
+    visible: "Project Falcon.*"
+    timeout: 60000
+- assertVisible: "Search messages and memories"
+- assertVisible:
+    text: "Aisha Rahman, WhatsApp.*"
+    below:
+      text: "Project Falcon, WhatsApp.*"
+- assertVisible:
+    text: "Mum, WhatsApp.*"
+    below:
+      text: "Aisha Rahman, WhatsApp.*"
+- assertVisible:
+    text: "Badminton Club, WhatsApp.*"
+    below:
+      text: "Mum, WhatsApp.*"
+- assertVisible:
+    text: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
+    below:
+      text: "Badminton Club, WhatsApp.*"

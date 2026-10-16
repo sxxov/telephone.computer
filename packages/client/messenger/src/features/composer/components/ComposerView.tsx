@@ -179,6 +179,7 @@ function SendButton(props: r<{ model: ComposerModel }>) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Send"
+      testID="composer-send"
       accessibilityState={{ disabled: !ready }}
       disabled={!ready}
       onPress={props.model.send}
@@ -206,6 +207,7 @@ function Field(props: r<Pick<ComposerViewProps, "model" | "onRefine">>) {
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
         <TextInput
           accessibilityLabel="Message"
+          testID="composer-input"
           multiline
           editable={model.sends}
           onChangeText={model.setText}

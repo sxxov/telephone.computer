@@ -1,0 +1,118 @@
+appId: ${APP_ID}
+name: conversation
+tags:
+  - e2e
+---
+# A Space's chat: the timeline with its names and a quoted reply, then what the Space knows. The actual reply
+# comes before the suggested ones, the first suggestion fills the composer without sending, the reply sheet
+# fills it from another option or a refinement, and each send reaches the source (the fake confirms every text).
+- runFlow: common/open-falcon.yaml
+# The worker reads the Space's chats a while after the Space is made: reopen the chat until its targets show
+# their suggestions.
+- repeat:
+    while:
+      notVisible: "Suggested"
+    times: 30
+    commands:
+      - runFlow: common/open-falcon.yaml
+# Senders are named the way WhatsApp names them (C122); never by their source id.
+- assertVisible: "明天的会议几点开始？"
+- assertVisible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertVisible: "~Mei"
+- assertVisible: "\\+1 555-010-0006"
+- assertNotVisible: "lid-.*"
+- assertNotVisible: ".*@lid.*"
+# The lychee question has an actual reply (a connector reply link), shown before its suggestions.
+- scrollUntilVisible:
+    element: "Aisha Rahman already replied"
+    direction: UP
+- assertVisible:
+    text: "I can send the first half after lunch"
+    below:
+      text: "Aisha Rahman already replied"
+- assertVisible:
+    text: "Suggested"
+    below:
+      text: "Aisha Rahman already replied"
+# The newest question has a suggestion card; tapping its first option fills the composer and sends nothing.
+- scrollUntilVisible:
+    element: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?"
+    direction: DOWN
+- tapOn: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertVisible:
+    id: "composer-input"
+    text: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertNotVisible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?, .*, Sent"
+- tapOn:
+    id: "composer-send"
+- extendedWaitUntil:
+    visible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?, .*, Sent"
+    timeout: 60000
+- assertVisible:
+    id: "composer-input"
+    text: ""
+# The reply sheet: the other options for the same question. An option fills the composer, with the reply
+# to that message above it, and sends nothing.
+- tapOn:
+    text: "Show more reply suggestions"
+    index: 2
+- assertVisible: "Suggested replies"
+- assertVisible: "Let me check and get back to you"
+- tapOn: "Which one do you mean\\?"
+- assertVisible:
+    id: "composer-input"
+    text: "Which one do you mean\\?"
+- assertVisible: "Reply to \\+1 555-010-0006"
+# Refining the draft with a prompt puts the refined text in the composer, still unsent. (Enter sends the prompt:
+# the Refine button moves when the keyboard folds.)
+- tapOn: "Refine with a prompt"
+- tapOn: "Refine prompt"
+- inputText: "shorter"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "composer-input"
+      text: "Revised \\(shorter\\): Which one do you mean\\?"
+    timeout: 60000
+- assertNotVisible: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
+- tapOn:
+    id: "composer-send"
+# A list scrolled up (the sheet lifted the original message) does not move under the reader, so the sent
+# message is scrolled to.
+- scrollUntilVisible:
+    element: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
+    direction: DOWN
+    timeout: 60000
+# A message with a memory carries a mark; it opens the memories made from it, and a memory opens its sources.
+- scrollUntilVisible:
+    element: "1 memory from this message"
+    direction: UP
+- tapOn: "1 memory from this message"
+- assertVisible: "Message memories"
+- assertVisible: "Ben said: Morning all, the client moved the review to Friday. Yours"
+- tapOn: "Ben said: Morning all, the client moved the review to Friday. Yours"
+- extendedWaitUntil:
+    visible: "Cited from 1 message"
+    timeout: 30000
+- assertVisible: "Morning all, the client moved the review to Friday"
+- assertVisible: "Open in chat"
+- tapOn: "Close sources"
+# A long press lifts the message with its actions. Remember this makes a memory of that message and says where
+# it went; the memory is then listed under the actions, and opens its sources.
+- scrollUntilVisible:
+    element: "~Mei, OK, I will update the project timeline today, .*"
+    direction: UP
+- longPressOn: "~Mei, OK, I will update the project timeline today, .*"
+- assertVisible: "Reply"
+- assertVisible: "Copy"
+- tapOn: "Remember this"
+- extendedWaitUntil:
+    visible: "Saved to Falcon team memories"
+    timeout: 120000
+- assertVisible: "Undo remember this"
+- tapOn: "Mei said: OK, I will update the project timeline today. Yours"
+- extendedWaitUntil:
+    visible: "Cited from 1 message"
+    timeout: 30000
+- assertVisible: "OK, I will update the project timeline today"
+- tapOn: "Close sources"

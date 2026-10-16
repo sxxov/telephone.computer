@@ -1,9 +1,13 @@
-# The app's end-to-end flows (plan064 M5). They run in this order against one install of an end-to-end
-# build: the connector runtime built with `build-mobile.sh --fake-connector` (WhatsApp is the scripted fake
-# source, go/fakeconnector) and EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:8787, with a fresh local backend from
-# `bun --no-env-file scripts/mobile-e2e-stack.ts` running: a second run against the same backend finds the
-# first run's paid group, whose Select All already funds every chat. On an Android emulator, first run
-# `adb reverse tcp:8787 tcp:8787`.
+# The app's end-to-end flows (plan064 M5, rewritten against the final UI in UI-10). They run in this order
+# against one install of an end-to-end build: the connector runtime built with `build-mobile.sh --fake-connector`
+# (WhatsApp is the scripted fake source, go/fakeconnector) and these build-time values:
+#   EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port>
+#   EXPO_PUBLIC_E2E_SIGN_IN=1 EXPO_PUBLIC_E2E_SIGN_IN_URL=http://127.0.0.1:<port + 2>
+# (the first signs in with the stack's fake Google instead of the native prompt; a build without it does not
+# contain that code). A fresh local backend from `bun --no-env-file scripts/mobile-e2e-stack.ts --port <port>`
+# must be running, and on an Android emulator `adb reverse tcp:<port> tcp:<port>` and the same for <port> + 2.
+# Restart the stack before each full run: the flows sign in, create a Space and use up one of the user's two
+# pilot grants, and the first flow starts from a new install.
 #
 #   maestro test -e APP_ID=<bundle id or package of the e2e build> packages/client/messenger/.maestro
 #
@@ -14,10 +18,9 @@ flows:
 executionOrder:
   continueOnFailure: false
   flowsOrder:
-    - pair
-    - timeline
+    - first-run
+    - space
+    - chats
+    - conversation
     - search
-    - send
-    - paid-group
-    - suggestions
-    - memories
+    - settings

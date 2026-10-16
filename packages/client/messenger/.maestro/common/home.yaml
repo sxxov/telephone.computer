@@ -1,8 +1,0 @@
-appId: ${APP_ID}
----
-# Restarts the app on the chat list. The app keeps its data; the group view resets to All Chats.
-- stopApp
-- launchApp
-- extendedWaitUntil:
-    visible: "Chats"
-    timeout: 30000
