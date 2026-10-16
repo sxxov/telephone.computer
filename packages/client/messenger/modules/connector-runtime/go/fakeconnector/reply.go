@@ -8,37 +8,45 @@ import (
 	"strings"
 	"time"
 
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
 )
 
-// A sent text containing ReplyTag makes the fake source answer it (plan064
-// M4b): about ReplyDelay later, the chat's first other member sends
-// ReplyText in the same chat on the open connection. That is a message
-// arriving with no push, for the live notification pass. Texts without the
-// tag change nothing, so the end-to-end flows are unaffected.
+// A sent text containing a tag makes the fake source act on its chat (plan064
+// M4b), about ReplyDelay later, on the open connection with no push:
+//   - ReplyTag: the chat's first other member sends ReplyText in it, a
+//     message arriving for the live notification pass;
+//   - MuteTag: the source mutes the chat for MuteFor, as WhatsApp syncs a
+//     mute from the owner's other device;
+//   - LogoutTag: the source logs this account out.
+//
+// Texts without a tag change nothing, so the end-to-end flows are unaffected.
 const (
 	ReplyTag  = "#reply"
+	MuteTag   = "#mute"
+	LogoutTag = "#logout"
 	ReplyText = "Got it, I will reply properly tonight"
 	// ReplyDelay leaves a UI flow time to put the app in the background.
 	ReplyDelay = time.Second
-	// replyTimeout bounds queueing the reply into the bridge.
+	// MuteFor is how long a muted chat stays muted.
+	MuteFor = 24 * time.Hour
+	// replyTimeout bounds queueing an answer into the bridge.
 	replyTimeout = 10 * time.Second
 )
 
 // replyLater answers a tagged send after ReplyDelay, on the login that sent it.
 func (network *Network) replyLater(sent Delivered) {
 	<-network.ReplyAfter(ReplyDelay)
-	err := network.reply(sent)
+	err := network.answer(sent)
 	if network.Replied != nil {
 		network.Replied(err)
 	}
 }
 
-func (network *Network) reply(sent Delivered) error {
-	item, ok := scriptChat(networkid.PortalID(sent.ConversationID))
-	if !ok || len(item.people) == 0 {
-		return errors.New("the fake source has no such chat")
-	}
+// answer does what the send's tag asks; a text with several tags is logged
+// out before it is muted before it is replied to.
+func (network *Network) answer(sent Delivered) error {
 	login := network.bridge.GetCachedUserLoginByID(networkid.UserLoginID(sent.AccountID))
 	if login == nil {
 		return errors.New("the sending login is gone")
@@ -47,11 +55,31 @@ func (network *Network) reply(sent Delivered) error {
 	if !ok {
 		return errors.New("the sending login is not the fake source")
 	}
+	item, ok := scriptChat(networkid.PortalID(sent.ConversationID))
+	if !ok || len(item.people) == 0 {
+		return errors.New("the fake source has no such chat")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), replyTimeout)
 	defer cancel()
+	switch {
+	case strings.Contains(sent.Text, LogoutTag):
+		login.Logout(ctx)
+		return nil
+	case strings.Contains(sent.Text, MuteTag):
+		until := network.Now().Add(MuteFor)
+		return source.queue(ctx, &simplevent.ChatInfoChange{
+			EventMeta: simplevent.EventMeta{
+				Type: bridgev2.RemoteEventChatInfoChange, Timestamp: network.Now(),
+				PortalKey: networkid.PortalKey{ID: item.id, Receiver: login.ID}, Sender: source.sender(person{}),
+			},
+			ChatInfoChange: &bridgev2.ChatInfoChange{ChatInfo: &bridgev2.ChatInfo{
+				UserLocal: &bridgev2.UserLocalPortalInfo{MutedUntil: &until},
+			}},
+		})
+	}
 	return source.incoming(ctx, item, item.people[0], ReplyText, "3EB2", network.Now())
 }
 
 func tagged(text string) bool {
-	return strings.Contains(text, ReplyTag)
+	return strings.Contains(text, ReplyTag) || strings.Contains(text, MuteTag) || strings.Contains(text, LogoutTag)
 }

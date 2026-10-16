@@ -309,3 +309,69 @@ func TestFakeConnectorAnswersATaggedSendOnTheOpenConnection(t *testing.T) {
 		t.Fatalf("live pass after the reply = %+v", live)
 	}
 }
+
+func TestFakeConnectorMutesAChatAndLogsOutOnTaggedSends(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime, fake)
+	armed, err := runtime.NotificationCursor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	replied := make(chan error, 4)
+	fake.Replied = func(err error) { replied <- err }
+	fake.ReplyAfter = func(time.Duration) <-chan time.Time {
+		now := make(chan time.Time)
+		close(now)
+		return now
+	}
+	chats := listFakeChats(t, runtime)
+	aishaChat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
+	mumChat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[2].ConversationID}
+	answered := func(chat chatRef, command, text string) {
+		t.Helper()
+		sent := callSend[sendMessageResponse](t, runtime, "sendMessage",
+			sendRequest(runtime, chat, map[string]any{"commandId": command, "text": text}))
+		if sent.Outcome != "saved" {
+			t.Fatalf("send %q = %+v", text, sent)
+		}
+		select {
+		case err := <-replied:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%q was not answered", text)
+		}
+	}
+	// An arrival in Aisha's chat notifies until the source mutes the chat; then only Mum's reply does.
+	if err := fake.Arrive(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := runtime.ReadNewNotifications(armed)
+	first := decodeBatch(t, encoded, err)
+	if len(first.Chats) != 1 || first.Chats[0].Title != "Aisha Rahman" {
+		t.Fatalf("notified chats before the mute = %+v, want Aisha's", first.Chats)
+	}
+	answered(aishaChat, "command-mute", "Not now "+fakeconnector.MuteTag)
+	if err := fake.Arrive(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	answered(mumChat, "command-reply", "Dinner? "+fakeconnector.ReplyTag)
+	encoded, err = runtime.ReadNewNotifications(first.Cursor)
+	live := decodeBatch(t, encoded, err)
+	if len(live.Chats) != 1 || live.Chats[0].Title != "Mum" {
+		t.Fatalf("notified chats after muting Aisha's = %+v, want only Mum's", live.Chats)
+	}
+	// The source logs the account out: it is gone, and an arrival has nobody to reach.
+	answered(mumChat, "command-logout", "Bye "+fakeconnector.LogoutTag)
+	if err := fake.Arrive(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if logins := runtime.bridge.GetAllCachedUserLogins(); len(logins) != 0 {
+		t.Fatalf("%d logins left after the source logged out", len(logins))
+	}
+}
