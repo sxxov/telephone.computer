@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassIconButton } from "../components/GlassIconButton";
 import { GlassSurface } from "../components/GlassSurface";
 import { ScrollEdge } from "../components/ScrollEdge";
+import { SecondaryButton } from "../components/SecondaryButton";
 import { Text } from "../components/Text";
 import type { IconName } from "../icons";
 import type { ColorRole } from "../theme/theme";
@@ -17,6 +18,8 @@ type HeaderAction = {
   icon?: IconName;
   /** In place of the glyph, such as the person's avatar. */
   node?: ReactNode;
+  /** A plain text action in place of a round button: "Skip". It is also what is spoken. */
+  text?: string;
 };
 
 export type ScreenHeaderProps = {
@@ -49,6 +52,14 @@ export function useHeaderInset(): number {
 }
 
 function Action(props: r<{ action: HeaderAction; plain?: boolean }>) {
+  if (props.action.text !== undefined)
+    return (
+      <SecondaryButton
+        variant="text"
+        label={props.action.text}
+        onPress={props.action.onPress}
+      />
+    );
   return (
     <GlassIconButton
       label={props.action.label}

@@ -345,3 +345,76 @@ test("a refused token reports the API's code, and an unknown failure keeps its s
     "Could not sign in.",
   );
 });
+
+test("the name a provider hands over rides along for the first-run screen: Apple's parts joined, Google's display name", async () => {
+  const apple = fakeApple(async () => ({
+    identityToken: "synthetic.apple.token",
+    fullName: { givenName: "Aisha", familyName: "Rahman" },
+  }));
+  expect(await nativeWith({ apple: apple.apple })("apple")).toEqual({
+    kind: "token",
+    token: "synthetic.apple.token",
+    nonce: NONCE,
+    name: "Aisha Rahman",
+  });
+  const google = fakeGoogle(async () => ({
+    type: "success",
+    data: { idToken: "synthetic.google.token", user: { name: "Aisha Rahman" } },
+  }));
+  expect(await nativeWith({ google: google.google })("google")).toMatchObject({
+    kind: "token",
+    name: "Aisha Rahman",
+  });
+});
+
+test("no name comes with the token when the provider gives none: Apple after the first sign-in, a Google account without one", async () => {
+  const later = fakeApple(async () => ({
+    identityToken: "synthetic.apple.token",
+    fullName: null,
+  }));
+  expect(await nativeWith({ apple: later.apple })("apple")).toEqual({
+    kind: "token",
+    token: "synthetic.apple.token",
+    nonce: NONCE,
+  });
+  const blank = fakeApple(async () => ({
+    identityToken: "synthetic.apple.token",
+    fullName: { givenName: null, familyName: "  " },
+  }));
+  expect(await nativeWith({ apple: blank.apple })("apple")).not.toHaveProperty(
+    "name",
+  );
+  const nameless = fakeGoogle(async () => ({
+    type: "success",
+    data: { idToken: "synthetic.google.token", user: { name: null } },
+  }));
+  expect(
+    await nativeWith({ google: nameless.google })("google"),
+  ).not.toHaveProperty("name");
+});
+
+test("a sign-in that went through carries the name; the request to the API never does", async () => {
+  const { client, sent } = scriptedClient(
+    () =>
+      new Response(JSON.stringify({ redirect: false }), {
+        status: 200,
+        headers: { "set-cookie": SESSION },
+      }),
+  );
+  const signIn = answering({
+    kind: "token",
+    token: "synthetic.apple.token",
+    nonce: NONCE,
+    name: "Aisha Rahman",
+  });
+  expect(await signInWithProvider(client, "apple", signIn)).toEqual({
+    kind: "done",
+    name: "Aisha Rahman",
+  });
+  const body: unknown = JSON.parse(sent[0]?.body ?? "null");
+  expect(body).toEqual({
+    provider: "apple",
+    idToken: { token: "synthetic.apple.token", nonce: NONCE },
+  });
+  expect(SignInSocial(body)).not.toBeInstanceOf(ArkErrors);
+});

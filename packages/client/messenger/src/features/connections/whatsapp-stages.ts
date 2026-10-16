@@ -1,0 +1,178 @@
+import { WhatsAppPhoneNumber } from "@common/contracts/connector";
+import { DEFAULT_COUNTRY, type Country } from "./countries";
+import { OPEN_MESSAGES, type WhatsAppLoginState } from "./whatsapp-login";
+
+// The WhatsApp link in stages (FTUE05 to FTUE05c): the number, the steps to
+// take in WhatsApp, then the code and the wait. This file holds the stage
+// machine and what the code screen shows; the connector calls stay in
+// WhatsAppLogin, which outlives the screen.
+
+type WhatsAppStage = "number" | "before" | "code";
+
+export type StageState = {
+  stage: WhatsAppStage;
+  country: Country;
+  /** The digits typed after the country code. */
+  national: string;
+  /** A code was asked for and the attempt has not answered or ended yet. */
+  requesting: boolean;
+};
+
+export type StageAction =
+  | { type: "country"; country: Country }
+  | { type: "typed"; text: string }
+  | { type: "continue" }
+  | { type: "back" }
+  | { type: "request" }
+  | { type: "settled" };
+
+export const initialStage: StageState = {
+  stage: "number",
+  country: DEFAULT_COUNTRY,
+  national: "",
+  requesting: false,
+};
+
+/** The longest national number: E.164 allows 15 digits in all. */
+const NATIONAL_MAX = 15;
+
+/** The number as WhatsApp wants it, `+` and digits; null until it is a plausible number. */
+export function e164(country: r<Country>, national: string): string | null {
+  // A leading 0 is the national trunk prefix, which international form drops.
+  const digits = national.replace(/^0+/, "");
+  const number = `+${country.dial}${digits}`;
+  return WhatsAppPhoneNumber.allows(number) ? number : null;
+}
+
+/** The stages' next state for one action. */
+export function reduceStage(
+  state: r<StageState>,
+  action: r<StageAction>,
+): StageState {
+  switch (action.type) {
+    case "country":
+      return { ...state, country: action.country };
+    case "typed":
+      return {
+        ...state,
+        national: action.text.replace(/\D/g, "").slice(0, NATIONAL_MAX),
+      };
+    case "continue":
+      return state.stage === "number" &&
+        e164(state.country, state.national) !== null
+        ? { ...state, stage: "before" }
+        : state;
+    case "back":
+      if (state.stage === "code")
+        return { ...state, stage: "before", requesting: false };
+      return state.stage === "before" ? { ...state, stage: "number" } : state;
+    case "request":
+      return state.stage === "number"
+        ? state
+        : { ...state, stage: "code", requesting: true };
+    case "settled":
+      return { ...state, requesting: false };
+  }
+}
+
+/** What each failure the connector reports says to the person. */
+const FAILURES: Record<string, string> = {
+  invalid_phone_number:
+    "WhatsApp did not accept this number. Go back, check it and try again.",
+  rate_limited: "WhatsApp says there were too many attempts. Try again later.",
+  source_login_failed: "WhatsApp could not link this number. Try again.",
+  unsupported_auth_step: "WhatsApp asked for a step this app cannot do yet.",
+  source_disconnected: "The connection dropped. Try again.",
+};
+
+/** The login's failure message, in words; a message that is not a connector failure is kept. */
+function failureText(message: string): string {
+  const code = /^WhatsApp pairing failed: (\w+)$/u.exec(message)?.[1];
+  return (code === undefined ? undefined : FAILURES[code]) ?? message;
+}
+
+/** What the code screen shows. */
+export type CodeView =
+  | { kind: "requesting" }
+  | {
+      kind: "waiting";
+      code: string;
+      remainingMs: number;
+      /** Why "Open WhatsApp" did not work, when it did not. */
+      note: string | null;
+    }
+  | { kind: "expired" }
+  | { kind: "failed"; message: string }
+  | { kind: "linked" };
+
+/**
+ * The code screen's view of the login at `now`. How the attempt ended wins;
+ * then a code on screen (expired once its countdown is over, which may be
+ * before the source gives up); then a request still under way. Anything else
+ * means the attempt could not start or was refused, and says why.
+ */
+export function codeView(
+  login: r<WhatsAppLoginState>,
+  requesting: boolean,
+  now: number,
+): CodeView {
+  switch (login.outcome) {
+    case "linked":
+      return { kind: "linked" };
+    case "expired":
+      return { kind: "expired" };
+    case "failed":
+      return { kind: "failed", message: failureText(login.message) };
+    case "cancelled":
+    case null:
+      break;
+  }
+  if (login.pairingCode !== "" && login.codeExpiresAt !== null) {
+    const remainingMs = login.codeExpiresAt - now;
+    const note = Object.values<string>(OPEN_MESSAGES).includes(login.message)
+      ? login.message
+      : null;
+    return remainingMs <= 0
+      ? { kind: "expired" }
+      : { kind: "waiting", code: login.pairingCode, remainingMs, note };
+  }
+  if (requesting || login.busy) return { kind: "requesting" };
+  return {
+    kind: "failed",
+    message:
+      login.message === ""
+        ? "WhatsApp pairing could not start"
+        : failureText(login.message),
+  };
+}
+
+/** "Expires in 2:41"; the clock never reads below 0:00. */
+export function countdownText(remainingMs: number): string {
+  const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const rest = String(seconds % 60).padStart(2, "0");
+  return `Expires in ${String(Math.floor(seconds / 60))}:${rest}`;
+}
+
+/** The part of the login that asking for a code uses. */
+export interface CodeRequester {
+  getState(): WhatsAppLoginState;
+  setPhoneNumber(phoneNumber: string): void;
+  start(): Promise<void>;
+  submitPhone(): Promise<void>;
+}
+
+/**
+ * Asks WhatsApp for a code for this number: opens an attempt unless one
+ * already waits for a number, then sends the number. The attempt starts only
+ * now, not when the number was typed, so the time spent reading the steps in
+ * WhatsApp is not spent waiting inside a login that may time out. Resolves
+ * when the attempt ends, so a screen that wants the code watches the login.
+ */
+export async function requestWhatsAppCode(
+  login: r<CodeRequester>,
+  phone: string,
+): Promise<void> {
+  login.setPhoneNumber(phone);
+  if (!login.getState().active) await login.start();
+  if (login.getState().phoneRequired) await login.submitPhone();
+}

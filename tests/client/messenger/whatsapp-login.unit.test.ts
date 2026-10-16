@@ -35,6 +35,8 @@ test("phone number, pairing code and link complete one attempt and refresh accou
     phoneRequired: false,
     phoneNumber: "",
     pairingCode: "",
+    codeExpiresAt: null,
+    outcome: "linked",
     message: "WhatsApp account linked",
   });
   expect(linked).toBe(1);

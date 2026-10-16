@@ -8,6 +8,7 @@ import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 /**
  * What the tile says by its colour: a source network (its own fill), a
@@ -23,9 +24,22 @@ type IconTileTone =
   | { kind: number };
 
 export type IconTileProps = {
-  icon: IconName;
-  tone: IconTileTone;
+  /** A glyph, or a short label such as a step's number (`label`): one of the two. */
+  icon?: IconName;
+  label?: string;
+  /** Defaults to `tint`. */
+  tone?: IconTileTone;
+  /**
+   * A circle in place of the list row's rounded tile, for the first run's
+   * pages and illustrations. It is 36 pt unless `size` says otherwise.
+   */
+  round?: boolean;
+  size?: number;
 };
+
+/** The first run's round tile, and the glyph's share of any custom size. */
+const ROUND_SIZE = 36;
+const GLYPH_SHARE = 0.5;
 
 type Look = { fill: string; glyph: ColorRole };
 
@@ -63,30 +77,41 @@ function lookOf(theme: r<Theme>, tone: r<IconTileTone>): Look {
 
 /**
  * The small rounded tile that leads a list row: a glyph on a tinted fill, 30
- * pt with an 8 pt radius on iOS, a 40 pt circle on Android. It is decoration:
- * the row's title says what it is.
+ * pt with an 8 pt radius on iOS, a 40 pt circle on Android. `round` makes it a
+ * circle of any size, and `label` puts a step's number in it. It is
+ * decoration: the row's title says what it is.
  */
 export function IconTile(props: r<IconTileProps>) {
   const theme = useTheme();
-  const size = theme.size.iconTile;
-  const look = lookOf(theme, props.tone);
+  const round = props.round === true;
+  const size = props.size ?? (round ? ROUND_SIZE : theme.size.iconTile);
+  const look = lookOf(theme, props.tone ?? "tint");
+  const glyph =
+    props.size === undefined
+      ? round
+        ? Math.round(size * GLYPH_SHARE)
+        : theme.size.iconTileGlyph
+      : Math.round(size * GLYPH_SHARE);
   return (
     <View
       {...HIDDEN}
       style={{
         width: size,
         height: size,
-        borderRadius: theme.platform === "ios" ? 8 : size / 2,
+        borderRadius: round || theme.platform === "android" ? size / 2 : 8,
         backgroundColor: look.fill,
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Icon
-        name={props.icon}
-        size={theme.size.iconTileGlyph}
-        color={look.glyph}
-      />
+      {props.icon !== undefined && (
+        <Icon name={props.icon} size={glyph} color={look.glyph} />
+      )}
+      {props.label !== undefined && (
+        <Text role="callout" strong>
+          {props.label}
+        </Text>
+      )}
     </View>
   );
 }

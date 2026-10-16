@@ -1,0 +1,223 @@
+import type { InventoryState } from "../connections/api";
+
+// The first run (FTUE01 to FTUE11): which screen follows which, when the app
+// opens it, and the little state the screens share. The screens only draw and
+// dispatch; the order and the entry rules are here, where they are tested.
+
+export type FirstRunStep =
+  | "welcome"
+  | "how-it-works"
+  | "about-you"
+  | "link-apps"
+  | "importing"
+  | "notifications"
+  | "first-space"
+  | "done";
+
+/** The route of each step. Linking an app is a branch off link-apps, not a step. */
+const FIRST_RUN_PATH: Record<FirstRunStep, string> = {
+  welcome: "/onboarding",
+  "how-it-works": "/onboarding/how-it-works",
+  "about-you": "/onboarding/about-you",
+  "link-apps": "/onboarding/link-apps",
+  importing: "/onboarding/importing",
+  notifications: "/onboarding/notifications",
+  "first-space": "/onboarding/first-space",
+  done: "/onboarding/done",
+};
+
+const ORDER: readonly FirstRunStep[] = [
+  "welcome",
+  "how-it-works",
+  "about-you",
+  "link-apps",
+  "importing",
+  "notifications",
+  "first-space",
+  "done",
+];
+
+/** The route Chats opens at. */
+const CHATS_PATH = "/chats";
+
+/** The route of the screen after a step; after the last one the app opens. */
+export function pathAfter(step: FirstRunStep): string {
+  const next = ORDER[ORDER.indexOf(step) + 1];
+  return next === undefined ? CHATS_PATH : FIRST_RUN_PATH[next];
+}
+
+/** Where the app opens the first run, and where it resumes it. */
+const FIRST_RUN_ENTRY = FIRST_RUN_PATH.welcome;
+const LINK_APPS_ENTRY = FIRST_RUN_PATH["link-apps"];
+
+/** The three feature pages of "How It Works", with their pager. */
+export const HOW_IT_WORKS = [
+  {
+    title: "One Inbox",
+    subtitle:
+      "WhatsApp, Instagram and Messenger in one calm list. Reply from one place.",
+  },
+  {
+    title: "Memories That Help",
+    subtitle:
+      "Facts from your chats become memories, with sources, that help you reply.",
+  },
+  {
+    title: "Private by Design",
+    subtitle:
+      "Your messages stay on your phone. Only memories you choose to share leave it.",
+  },
+] as const;
+
+export type PagerAction = { type: "next" } | { type: "goto"; page: number };
+
+/** The pager's page after an action; it stays between the first page and the last. */
+export function reducePage(page: number, action: r<PagerAction>): number {
+  const last = HOW_IT_WORKS.length - 1;
+  const wanted = action.type === "next" ? page + 1 : action.page;
+  return Math.min(last, Math.max(0, wanted));
+}
+
+/** The pager's button, and whether Skip is offered: not on the last page. */
+export function pagerButton(page: number): {
+  label: string;
+  last: boolean;
+} {
+  const last = page >= HOW_IT_WORKS.length - 1;
+  return { label: last ? "Continue" : "Next", last };
+}
+
+/**
+ * Where a sign-in goes next. A phone that already has a chat app linked (the
+ * person signed out and in again, or reinstalled over the same data) needs no
+ * first run: it opens Chats. Every other phone starts at "How It Works".
+ */
+export function pathAfterSignIn(linkedCount: number): {
+  path: string;
+  finish: boolean;
+} {
+  return linkedCount > 0
+    ? { path: CHATS_PATH, finish: true }
+    : { path: FIRST_RUN_PATH["how-it-works"], finish: false };
+}
+
+/**
+ * Whether the person has an API session on this phone, as far as it is known:
+ * `unconfigured` for a build with no API and `unreadable` when the keychain
+ * would not answer: neither can tell a new phone from a returning one, so the
+ * app opens Chats as it always did.
+ */
+type SessionState =
+  | "unknown"
+  | "none"
+  | "present"
+  | "unconfigured"
+  | "unreadable";
+
+export type EntryInput = {
+  /** The screen on show is already in the first run. */
+  inFirstRun: boolean;
+  /** The session cookie in the keychain: a local read, no network. */
+  session: SessionState;
+  /** What the API said about the account, once it has. */
+  account: "unknown" | "signed_in" | "signed_out" | "other";
+  /** Whether a chat app is linked on this phone: still being read, unreadable, or read. */
+  linked: "loading" | "failed" | "none" | "some";
+  /**
+   * The app already read, this run, whether a chat app is linked. A chat app
+   * unlinked later, in Settings, does not send the person back to the first run.
+   */
+  linkedChecked: boolean;
+};
+
+/** `wait`: not known yet, so the app shows nothing rather than the wrong screen. */
+export type Entry =
+  | { kind: "wait" }
+  | { kind: "stay" }
+  | { kind: "go"; path: string };
+
+/**
+ * Whether the app opens the first run. Signed out means the welcome screen,
+ * at any time. Signed in on a phone with no chat app linked (a new account,
+ * a new phone, or a first run left half done) opens "Link Your Chat Apps",
+ * when the app starts. Anyone else goes to Chats. When the session, or the
+ * connectors a signed-in phone needs, are not read yet the answer is to wait.
+ */
+export function decideEntry(input: r<EntryInput>): Entry {
+  if (
+    input.inFirstRun ||
+    input.session === "unconfigured" ||
+    input.session === "unreadable"
+  )
+    return { kind: "stay" };
+  if (input.session === "none" || input.account === "signed_out")
+    return { kind: "go", path: FIRST_RUN_ENTRY };
+  if (input.session === "unknown") return { kind: "wait" };
+  if (input.linkedChecked) return { kind: "stay" };
+  if (input.linked === "loading") return { kind: "wait" };
+  return input.linked === "none"
+    ? { kind: "go", path: LINK_APPS_ENTRY }
+    : { kind: "stay" };
+}
+
+/** What the link inventory says about a linked chat app, for the entry rule. */
+export function linkedState(
+  inventory: InventoryState,
+  linkedCount: number,
+): EntryInput["linked"] {
+  if (linkedCount > 0) return "some";
+  return inventory === "ready" ? "none" : inventory;
+}
+
+/**
+ * Whether the first run is under way on this phone, and whether the app has
+ * already checked this run if a chat app is linked. Held outside the screens
+ * so a screen opened later (link a chat app from Settings) knows whether it is
+ * part of the first run.
+ */
+class FirstRunProgress {
+  #active = false;
+  #linkedChecked = false;
+  readonly #listeners = new Set<() => void>();
+
+  readonly isActive = (): boolean => this.#active;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  #set(active: boolean): void {
+    if (this.#active === active) return;
+    this.#active = active;
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** The person is in the first run: signed out, or sent to "Link Your Chat Apps". */
+  begin(): void {
+    this.#set(true);
+  }
+
+  /** The first run ended: the person opened the app, or went on to create a Space. */
+  finish(): void {
+    this.#set(false);
+  }
+
+  /** Marks the linked-app check as done for this run of the app. */
+  markLinkedChecked(): void {
+    this.#linkedChecked = true;
+  }
+
+  get linkedChecked(): boolean {
+    return this.#linkedChecked;
+  }
+}
+
+export const firstRun = new FirstRunProgress();
+
+/** The first page's recap of what the person set up: "3 chat apps linked". */
+export function linkedChatAppsText(count: number): string {
+  return `${String(count)} chat ${count === 1 ? "app" : "apps"} linked`;
+}

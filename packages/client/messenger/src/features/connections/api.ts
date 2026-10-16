@@ -91,9 +91,13 @@ function networkState(
   };
 }
 
+/** Whether the phone has read each network's linked accounts: still opening, one failed, or all read. */
+export type InventoryState = "loading" | "failed" | "ready";
+
 export type LinkedAccounts = {
   accounts: LinkedLocalAccount[];
   status: string;
+  inventory: InventoryState;
   whatsapp: "loading" | "ready" | "unavailable";
   more: { network: SourceNetwork; load: () => void }[];
   loadingMore: boolean;
@@ -102,6 +106,14 @@ export type LinkedAccounts = {
 /** `LinkedAccounts.status` while connections are still being opened, and once they all are. */
 export const CONNECTIONS_OPENING = "Opening connections";
 export const CONNECTIONS_READY = "Connections ready";
+
+function inventoryState(networks: readonly r<NetworkState>[]): InventoryState {
+  if (networks.some((state: r<NetworkState>) => state.pending))
+    return "loading";
+  return networks.some((state: r<NetworkState>) => state.failed)
+    ? "failed"
+    : "ready";
+}
 
 function inventoryStatus(networks: readonly r<NetworkState>[]): string {
   if (networks.some((state: r<NetworkState>) => state.pending))
@@ -136,6 +148,7 @@ export function useLinkedAccounts(): LinkedAccounts {
   return {
     accounts,
     status: inventoryStatus(networks),
+    inventory: inventoryState(networks),
     whatsapp: whatsappState?.failed
       ? "unavailable"
       : whatsappState?.pending

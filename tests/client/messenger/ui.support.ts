@@ -89,13 +89,21 @@ await mock.module(resolved("@expo/ui"), () => ({
   Host: "Host",
   Switch: "Switch",
 }));
-// The brand artwork (Logo) draws with react-native-svg; each element is a host element.
+// The brand artwork (Logo), the progress ring and the Google button draw with
+// react-native-svg; each element is a host element.
 await mock.module(resolved("react-native-svg"), () => ({
   default: "Svg",
+  Svg: "Svg",
+  Circle: "Circle",
   Defs: "Defs",
   LinearGradient: "LinearGradient",
   Path: "Path",
   Stop: "Stop",
+}));
+await mock.module(resolved("expo-apple-authentication"), () => ({
+  AppleAuthenticationButton: "AppleAuthenticationButton",
+  AppleAuthenticationButtonType: { SIGN_IN: 0, CONTINUE: 1, SIGN_UP: 2 },
+  AppleAuthenticationButtonStyle: { WHITE: 0, WHITE_OUTLINE: 1, BLACK: 2 },
 }));
 await mock.module(resolved("expo-router"), () => ({ Stack: "Stack" }));
 await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({
@@ -117,6 +125,20 @@ export async function load<Name extends string>(
   name: Name,
 ): Promise<Component> {
   const module = (await import(messenger(`src/ui/${path}`))) as Record<
+    string,
+    Component
+  >;
+  const component = module[name];
+  if (component === undefined) throw new Error(`No export ${name} in ${path}`);
+  return component;
+}
+
+/** A component from anywhere in the app's `src`, loaded by path, rendered with the same mocks. */
+export async function loadSource<Name extends string>(
+  path: string,
+  name: Name,
+): Promise<Component> {
+  const module = (await import(messenger(`src/${path}`))) as Record<
     string,
     Component
   >;

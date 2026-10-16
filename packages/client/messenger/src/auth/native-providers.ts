@@ -28,10 +28,13 @@ const apple: AppleLibrary = {
   // The identity token carries the user's email only when the email scope is
   // requested. The full name is not: Apple hands it to the app once, in the
   // native credential and not in the token, and the sign-in request has no
-  // field for it.
+  // field for it. The first-run screen reads it to fill in "About You".
   signInAsync: ({ nonce }) =>
     AppleAuthentication.signInAsync({
-      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.EMAIL],
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
       nonce,
     }),
 };

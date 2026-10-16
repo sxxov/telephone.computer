@@ -3,7 +3,7 @@ import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { PermissionsAndroid, Platform } from "react-native";
+import { Platform } from "react-native";
 import { appApi, secureStore } from "../../api/app";
 import type { ApiClient } from "../../api/client";
 import { routes } from "../../api/routes";
@@ -78,20 +78,14 @@ export async function removeRelayRegistration(
   return registrations(network, () => removePushRegistration(deps, network));
 }
 
-async function allowNotifications(): Promise<void> {
-  if (Platform.OS !== "android" || Platform.Version < 33) return;
-  await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-  );
-}
-
 /**
  * While signed in, registers this phone for background notifications on
  * Android for each linked connection (plan064 M0): FCM token with the relay,
  * the relay's endpoint with the source. It tries again when a selection
  * change settles, because the API issues a push capability only once this
  * phone is registered (`device_required` before). iOS waits for the Apple
- * Developer Program (C112).
+ * Developer Program (C112). It does not ask for the notification permission:
+ * the first run's "Get a Nudge" step does, once, with the reason.
  */
 export function usePushRegistration(
   accounts: readonly r<LinkedLocalAccount>[],
@@ -110,17 +104,13 @@ export function usePushRegistration(
       return;
     const deps = pushDeps(appApi.client, relayOrigin, bridge);
     const ensure = () => {
-      void allowNotifications()
-        .then(() =>
-          Promise.all(
-            connections.map((connection: r<LocalConnection>) =>
-              registrations(connection.network, () =>
-                ensurePushRegistration(deps, connection),
-              ),
-            ),
+      void Promise.all(
+        connections.map((connection: r<LocalConnection>) =>
+          registrations(connection.network, () =>
+            ensurePushRegistration(deps, connection),
           ),
-        )
-        .catch((error: unknown) => Sentry.captureException(error));
+        ),
+      ).catch((error: unknown) => Sentry.captureException(error));
     };
     ensure();
     return selectionHints.subscribe(ensure);

@@ -24,9 +24,13 @@ export async function submitAuth<Req>(
 /**
  * How a sign-in with a provider ended. A cancelled native prompt changes
  * nothing; a failure carries the API's code, or `unavailable` when the phone
- * or this build cannot sign in with that provider.
+ * or this build cannot sign in with that provider. A sign-in that went through
+ * carries the person's name when the provider handed it over.
  */
-export type SignInOutcome = AuthOutcome | { kind: "cancelled" };
+export type SignInOutcome =
+  | { kind: "done"; name?: string }
+  | { kind: "failed"; code: string }
+  | { kind: "cancelled" };
 
 /**
  * Signs in with the identity token the provider's native prompt returns,
@@ -44,10 +48,14 @@ export async function signInWithProvider(
       return { kind: "cancelled" };
     case "unavailable":
       return { kind: "failed", code: "unavailable" };
-    case "token":
-      return submitAuth(client, routes.signInSocial, {
+    case "token": {
+      const outcome = await submitAuth(client, routes.signInSocial, {
         provider,
         idToken: { token: native.token, nonce: native.nonce },
       });
+      return outcome.kind === "done" && native.name !== undefined
+        ? { kind: "done", name: native.name }
+        : outcome;
+    }
   }
 }

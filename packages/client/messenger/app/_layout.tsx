@@ -10,6 +10,8 @@ import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
 import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
+import { FirstRunGate } from "../src/features/auth/FirstRunGate";
+import { firstRun } from "../src/features/auth/first-run";
 import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
@@ -28,8 +30,9 @@ const sentry = sentryOptions(
 );
 if (sentry !== undefined) Sentry.init(sentry);
 
-// A session the API ended (401) opens sign-in; an app below the API's
-// minimum version (426) opens the update screen.
+// A session the API ended (401) opens the first run's welcome screen, where
+// the person signs in again; an app below the API's minimum version (426)
+// opens the update screen.
 function ApiNavigation() {
   const router = useRouter();
   useEffect(
@@ -37,7 +40,8 @@ function ApiNavigation() {
       apiEvents.subscribe((event: r<ApiEvent>) => {
         if (event.kind === "session_ended") {
           void queryClient.invalidateQueries({ queryKey: accountKeys.all });
-          router.navigate("/sign-in");
+          firstRun.begin();
+          router.navigate("/onboarding");
           return;
         }
         router.navigate({
@@ -93,6 +97,7 @@ function RootLayout() {
           <SafeAreaProvider>
             <StatusBar barStyle="dark-content" />
             <ApiNavigation />
+            <FirstRunGate />
             <ReadModelChanges />
             <OutboxDelivery />
             <DeviceSync />
@@ -120,22 +125,15 @@ function RootLayout() {
                 name="memories/group"
                 options={{ title: "Shared memories" }}
               />
-              <Stack.Screen
-                name="connections/index"
-                options={{ title: "Connections" }}
-              />
-              <Stack.Screen
-                name="connections/[network]"
-                options={{ title: "Link account" }}
-              />
               <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
               <Stack.Screen
                 name="settings/index"
                 options={{ headerShown: false, title: "Settings" }}
               />
+              {/* The first run and linking a chat app: each page draws its own header. */}
               <Stack.Screen
-                name="(auth)/sign-in"
-                options={{ title: "Sign in" }}
+                name="onboarding"
+                options={{ headerShown: false }}
               />
               <Stack.Screen name="update" options={{ title: "Update" }} />
               {/* The UI primitives, for developers; it brings its own header. */}

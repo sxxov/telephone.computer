@@ -46,6 +46,13 @@ export type WhatsAppLoginState = {
   /** The number typed so far. */
   phoneNumber: string;
   pairingCode: string;
+  /**
+   * When the code on screen stops counting down (the display bound, not a
+   * promise from WhatsApp); null without a code.
+   */
+  codeExpiresAt: number | null;
+  /** How the last attempt ended; null while one is open or none ran. */
+  outcome: PairingEndReason | null;
   message: string;
 };
 
@@ -55,10 +62,18 @@ const idle: WhatsAppLoginState = {
   phoneRequired: false,
   phoneNumber: "",
   pairingCode: "",
+  codeExpiresAt: null,
+  outcome: null,
   message: "",
 };
 
 type Attempt = { connection: LocalConnection; attemptId: string };
+
+/** What the screen says when opening WhatsApp does not work. */
+export const OPEN_MESSAGES = {
+  notInstalled: "WhatsApp is not installed on this phone",
+  failed: "WhatsApp could not be opened",
+} as const;
 
 /** What the screen says when a typed phone number does not go through. */
 const PHONE_MESSAGES = {
@@ -130,7 +145,7 @@ export class WhatsAppLogin {
   #end(message: string, reason: PairingEndReason): void {
     this.#attempt = null;
     this.#hideCode(reason);
-    this.#set({ ...idle, message });
+    this.#set({ ...idle, outcome: reason, message });
   }
 
   #enqueueDisplay(call: () => Promise<unknown>): void {
@@ -149,6 +164,7 @@ export class WhatsAppLogin {
     if (this.#shownCode === code) return;
     this.#shownCode = code;
     const expiresAt = this.#now() + WHATSAPP_PAIRING_CODE_DISPLAY_MS;
+    this.#set({ codeExpiresAt: expiresAt });
     this.#enqueueDisplay(() => this.#display.show({ code, expiresAt }));
   }
 
@@ -182,11 +198,12 @@ export class WhatsAppLogin {
         });
         return;
       case "pairing_code_ready":
+        // The expiry is set first, so a code is never on screen without it.
+        this.#showCode(step.pairingCode);
         this.#set({
           pairingCode: step.pairingCode,
           message: "Enter this code in WhatsApp linked devices",
         });
-        this.#showCode(step.pairingCode);
         return this.#observe(current);
       case "linked":
         this.#end("WhatsApp account linked", "linked");
@@ -203,7 +220,7 @@ export class WhatsAppLogin {
   }
 
   async start(): Promise<void> {
-    this.#set({ busy: true });
+    this.#set({ busy: true, outcome: null });
     try {
       const connection = await this.#runtime.open();
       const started = await this.#runtime.start(connection);
@@ -290,12 +307,11 @@ export class WhatsAppLogin {
     await this.#displayCalls;
     try {
       const { opened } = await this.#display.openWhatsApp();
-      if (!opened)
-        this.#set({ message: "WhatsApp is not installed on this phone" });
+      if (!opened) this.#set({ message: OPEN_MESSAGES.notInstalled });
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       this.#report(error);
-      this.#set({ message: "WhatsApp could not be opened" });
+      this.#set({ message: OPEN_MESSAGES.failed });
     }
   }
 }

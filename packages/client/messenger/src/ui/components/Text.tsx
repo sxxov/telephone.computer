@@ -11,6 +11,8 @@ export type TextProps = {
   strong?: boolean;
   strike?: boolean;
   center?: boolean;
+  /** A fixed-width face, for a code the person reads out and types elsewhere. */
+  mono?: boolean;
   numberOfLines?: number;
   /** A section or screen title, announced as a heading. */
   header?: boolean;
@@ -32,6 +34,9 @@ export function Text(props: r<TextProps>) {
         props.strong === true && { fontWeight: STRONG_WEIGHT },
         props.strike === true && { textDecorationLine: "line-through" },
         props.center === true && { textAlign: "center" },
+        props.mono === true && {
+          fontFamily: theme.platform === "ios" ? "Menlo" : "monospace",
+        },
       ]}
     >
       {props.children}

@@ -15,6 +15,12 @@ import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import { scheduleBackgroundSync } from "./background";
 import { readImportCoverage } from "./coverage";
+import {
+  importOverall,
+  importRow,
+  type ImportOverall,
+  type ImportRow,
+} from "./import-progress";
 import { resumeSync, selectionHints } from "./resume";
 import { syncedConnections } from "./status";
 
@@ -128,4 +134,22 @@ export function useImportCoverage(connections: readonly r<LocalConnection>[]) {
       queryFn: () => readImportCoverage(bridge, connection),
     })),
   });
+}
+
+/**
+ * Each linked network's history import and the whole of it, for the first
+ * run's "Importing Chats" screen: read from the coverage counts, and again
+ * whenever a sync status hint says a connection moved.
+ */
+export function useImportProgress(accounts: readonly r<LinkedLocalAccount>[]): {
+  rows: ImportRow[];
+  overall: ImportOverall;
+} {
+  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
+  const coverages = useImportCoverage(connections);
+  const rows = connections.map(
+    (connection: r<LocalConnection>, index: number) =>
+      importRow(connection.network, coverages[index]?.data),
+  );
+  return { rows, overall: importOverall(rows) };
 }

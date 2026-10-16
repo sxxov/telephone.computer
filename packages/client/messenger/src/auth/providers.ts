@@ -16,9 +16,14 @@ import { createNonce } from "./nonce";
 // So the string the app sends to the API is the token's claim directly (OpenID Connect Core: the nonce is
 // passed through unmodified). The API also accepts the SHA-256 hex form, which this app does not use.
 
-/** What a native sign-in answered. A token carries the nonce the provider was asked to put in it. */
+/**
+ * What a native sign-in answered. A token carries the nonce the provider was
+ * asked to put in it, and the person's name when the provider handed one over:
+ * Apple does so once, at the first sign-in, and Google at each. The name is for
+ * the first-run screen only and is never sent to the API.
+ */
 type ProviderSignIn =
-  | ({ kind: "token" } & ProviderToken)
+  | ({ kind: "token"; name?: string } & ProviderToken)
   | { kind: "cancelled" }
   | { kind: "unavailable" };
 
@@ -27,9 +32,13 @@ export type NativeSignIn = (provider: AuthProvider) => Promise<ProviderSignIn>;
 
 /** The part of expo-apple-authentication a sign-in uses (iOS only). */
 export interface AppleLibrary {
-  signInAsync(options: {
-    readonly nonce: string;
-  }): Promise<{ readonly identityToken: string | null }>;
+  signInAsync(options: { readonly nonce: string }): Promise<{
+    readonly identityToken: string | null;
+    readonly fullName?: {
+      readonly givenName: string | null;
+      readonly familyName: string | null;
+    } | null;
+  }>;
 }
 
 /** The OAuth client ids of the build. The identity token's audience is the web client id on both phones. */
@@ -51,7 +60,10 @@ export interface GoogleLibrary {
     readonly nonce: string;
   }): Promise<{
     readonly type: "success" | "noSavedCredentialFound" | "cancelled";
-    readonly data: { readonly idToken: string } | null;
+    readonly data: {
+      readonly idToken: string;
+      readonly user?: { readonly name: string | null };
+    } | null;
   }>;
 }
 
@@ -74,6 +86,19 @@ const APPLE_UNAVAILABLE = "ERR_UNAVAILABLE";
 const GOOGLE_CANCELED = "SIGN_IN_CANCELLED";
 const GOOGLE_NO_PLAY_SERVICES = "PLAY_SERVICES_NOT_AVAILABLE";
 
+/** The parts of a name, joined and trimmed; undefined when there is none. */
+function joinedName(
+  parts: readonly (string | null | undefined)[],
+): string | undefined {
+  const name = parts
+    .filter(
+      (part: string | null | undefined) => part !== null && part !== undefined,
+    )
+    .join(" ")
+    .trim();
+  return name === "" ? undefined : name;
+}
+
 /** Sign in with Apple: the identity token of a request that carried `nonce`. Any error but a cancel or an unsupported phone is rethrown. */
 async function signInWithApple(
   apple: r<AppleLibrary>,
@@ -83,7 +108,16 @@ async function signInWithApple(
     const credential = await apple.signInAsync({ nonce });
     if (credential.identityToken === null || credential.identityToken === "")
       throw new Error("Apple returned no identity token");
-    return { kind: "token", token: credential.identityToken, nonce };
+    const name = joinedName([
+      credential.fullName?.givenName,
+      credential.fullName?.familyName,
+    ]);
+    return {
+      kind: "token",
+      token: credential.identityToken,
+      nonce,
+      ...(name === undefined ? {} : { name }),
+    };
   } catch (error) {
     const code = errorCode(error);
     if (code === APPLE_CANCELED) return { kind: "cancelled" };
@@ -113,7 +147,15 @@ async function signInWithGoogle(
       case "success":
         if (response.data === null || response.data.idToken === "")
           throw new Error("Google returned no identity token");
-        return { kind: "token", token: response.data.idToken, nonce };
+        {
+          const name = joinedName([response.data.user?.name]);
+          return {
+            kind: "token",
+            token: response.data.idToken,
+            nonce,
+            ...(name === undefined ? {} : { name }),
+          };
+        }
     }
   } catch (error) {
     const code = errorCode(error);

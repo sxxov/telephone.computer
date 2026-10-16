@@ -77,7 +77,7 @@ export function ChatsScreen() {
               (linked.accounts.length === 0 &&
                 linked.status !== CONNECTIONS_OPENING)
             }
-            onLink={() => router.push("/connections")}
+            onLink={() => router.push("/onboarding/link-apps")}
           />
         }
         list={(header) => (

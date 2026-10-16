@@ -10,12 +10,15 @@ import type { Layout } from "./layout";
 
 /** The tint of a prominent glass control (the primary button). */
 const TINT_GLASS_ALPHA = 0.88;
+/** The faint tint of a small control that is not the screen's main action (the Link pill). */
+const SOFT_TINT_GLASS_ALPHA = 0.14;
 
 /**
  * What the surface is: a floating control or bar, a sheet (the more opaque
- * glass), or a prominent control tinted with the app's colour.
+ * glass), a prominent control tinted with the app's colour, or a small control
+ * with a faint tint.
  */
-type GlassTone = "control" | "sheet" | "tint";
+type GlassTone = "control" | "sheet" | "tint" | "softTint";
 
 export type GlassSurfaceProps = {
   tone?: GlassTone;
@@ -30,6 +33,7 @@ export type GlassSurfaceProps = {
 /** The opaque colour that stands in for glass: Android and Reduce Transparency. */
 function fallbackFill(colors: r<Colors>, tone: GlassTone): string {
   if (tone === "tint") return colors.tint;
+  if (tone === "softTint") return colors.tintContainer;
   return tone === "sheet" ? colors.surfaceSheet : colors.surfaceFloating;
 }
 
@@ -65,8 +69,13 @@ export function GlassSurface(props: r<GlassSurfaceProps>) {
         pointerEvents="none"
         glassEffectStyle="regular"
         isInteractive={props.interactive === true}
-        {...(tone === "tint"
-          ? { tintColor: withAlpha(theme.colors.tint, TINT_GLASS_ALPHA) }
+        {...(tone === "tint" || tone === "softTint"
+          ? {
+              tintColor: withAlpha(
+                theme.colors.tint,
+                tone === "tint" ? TINT_GLASS_ALPHA : SOFT_TINT_GLASS_ALPHA,
+              ),
+            }
           : {})}
         style={[StyleSheet.absoluteFill, shape]}
       />
