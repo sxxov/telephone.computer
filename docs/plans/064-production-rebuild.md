@@ -124,7 +124,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-08 | First run | UI-01, M11 | orch | done | 1362f43d |
 | UI-09 | Settings | UI-01 | orch | done | c76a1f56 |
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
-| P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
+| P3-19 | Native store billing (C129) | P3-17 | orch, user | done | 5b3ed678 |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |

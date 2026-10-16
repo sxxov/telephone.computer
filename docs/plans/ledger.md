@@ -1,5 +1,18 @@
 # Planning ledger
 
+## P3-19 done (fakes; real store accounts are owner inputs) — 2026-10-17
+
+- **Change:** `5b3ed678`:
+  - App Store JWS verified against Apple Root CA G3 (fingerprint computed from the system keychain and pinned); the App Store Server API is optional.
+  - Play `purchases.subscriptionsv2` through an injected client; Pub/Sub push verified by OIDC.
+  - Webhooks `/webhooks/app-store` and `/webhooks/google-play`.
+  - Migration 0021: `store_subscriptions`, `store_events` (dedupe) and `groups.recovery_until`.
+  - A paying subscription mints a pilot grant, so Space creation is unchanged.
+  - Lapse pauses, the 30-day recovery counts from the end of paid access, then expiry; an older event never undoes a newer one; a billing sweep covers it.
+  - App: `features/billing` delivers held purchases before buying (no double charge) and finishes only after the server accepts. `EXPO_PUBLIC_PILOT_GRANTS=1` keeps the pilot path for e2e. expo-iap 5.8.2 is pinned (published 2026-09-30; every newer release is under 14 days old).
+- **Evidence:** db and e2e tests against a fake store server with test certificate chains: purchase, renewal, grace, lapse, recovery, refund, restore, duplicate and out-of-order notifications. Gate (C116): on the tree rebased over P3-21, P3-20 and M13: contracts 24 files (100 pass), control-db 36 (199), api 83 (417), others 9 (74), messenger 111 (909); static checks pass.
+- **Open:** owner store accounts (Blockers); follow-ups in P3-22; the purchase UI on a device at UI-10.
+
 ## M13 done — 2026-10-17
 
 - **Change:** `c9dacd1f`–`e8f32ba9`:
