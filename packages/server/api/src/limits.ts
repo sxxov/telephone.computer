@@ -76,6 +76,13 @@ export const CHANGE_FEED_SWEEP_BATCH_SIZE = 500;
 // Rows of a deleted group's server state each reaper sweep removes per table (memberships, assignments, invitations,
 // suggestion cache rows, their dependencies), so the write stays short at any group size (C19); later sweeps continue.
 export const GROUP_DISPOSAL_BATCH_SIZE = 500;
+// Rows of a deleted account's server state each erasure sweep removes per table (chats, history runs, feed entries,
+// jobs, usage rows, cache rows that cite its memories), so the write stays short at any account size; later sweeps
+// continue. Erasing the account's database is one platform call, not counted.
+export const ACCOUNT_ERASURE_BATCH_SIZE = 500;
+// After the database platform fails, this replica waits this long before its next erasure attempt instead of calling
+// every sweep; the account's rows stay deleted-but-not-erased until a call succeeds.
+export const ACCOUNT_ERASURE_RETRY_MS = 30_000;
 
 // Renew active uploads within thirty seconds while expired holders can be replaced.
 export const UPLOAD_LOCK_TTL_MS = 30000;

@@ -8,7 +8,7 @@ import type {
 import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import type { ControlDb } from "../client";
 import { CHANGED, changeStatements } from "./changes";
 
@@ -104,10 +104,7 @@ async function revokeDevice(
         when: CHANGED,
         now,
       }),
-      sql`DELETE FROM session WHERE "userId" = ${userId} AND device_id = ${deviceId} AND ${revoked}`,
-      sql`UPDATE upload_locks SET expires_at = ${now}
-        WHERE tenant_id = ${userId} AND device_id = ${deviceId} AND expires_at > ${now} AND ${revoked}`,
-      sql`DELETE FROM stream_tickets WHERE device_id = ${deviceId} AND used_at IS NULL AND ${revoked}`,
+      ...revocationEffects(userId, now, revoked, deviceId),
       sql`SELECT ${revoked} AS revoked`,
     ]);
     if (results[0]!.rowsAffected > 0) return { kind: "revoked" };
@@ -115,6 +112,49 @@ async function revokeDevice(
       ? { kind: "existing" }
       : { kind: "unknown_device" };
   }, signal);
+}
+
+/**
+ * What a revocation ends once `revoked_at` is set, for one device or (without
+ * `deviceId`) all of the user's: their sessions, so the next request answers
+ * unauthenticated, their upload locks, which expire as a release would expire
+ * them, and their unused stream tickets. `when` says the revocation happened.
+ */
+function revocationEffects(
+  userId: string,
+  now: number,
+  when: RawBuilder<boolean>,
+  deviceId?: string,
+): RawBuilder<unknown>[] {
+  const device =
+    deviceId === undefined ? sql`` : sql`AND device_id = ${deviceId}`;
+  const tickets =
+    deviceId === undefined
+      ? sql`device_id IN (SELECT id FROM devices WHERE user_id = ${userId})`
+      : sql`device_id = ${deviceId}`;
+  return [
+    sql`DELETE FROM session WHERE "userId" = ${userId} ${device} AND ${when}`,
+    sql`UPDATE upload_locks SET expires_at = ${now}
+      WHERE tenant_id = ${userId} ${device} AND expires_at > ${now} AND ${when}`,
+    sql`DELETE FROM stream_tickets WHERE ${tickets} AND used_at IS NULL AND ${when}`,
+  ];
+}
+
+/**
+ * Revokes every device of the user and ends all their sessions, in the
+ * caller's batch, as account deletion does. No `device_revoked` entries are
+ * written: the user's own feed is deleted with their account.
+ */
+export function revokeAllDevices(
+  userId: string,
+  now: number,
+  when: RawBuilder<boolean>,
+): RawBuilder<unknown>[] {
+  return [
+    sql`UPDATE devices SET revoked_at = ${now}
+      WHERE user_id = ${userId} AND revoked_at IS NULL AND ${when}`,
+    ...revocationEffects(userId, now, when),
+  ];
 }
 
 async function registerDevice(

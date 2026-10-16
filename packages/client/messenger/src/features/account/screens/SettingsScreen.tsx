@@ -6,6 +6,7 @@ import { PaidGroupsSection } from "../../groups/components/PaidGroupsSection";
 import { NotificationSettings } from "../../push/components/NotificationSettings";
 import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useAccount, useSignOut } from "../api";
+import { DeleteAccount } from "../components/DeleteAccount";
 import { Devices } from "../components/Devices";
 import { Action, FormScreen, Status } from "../components/Form";
 
@@ -32,6 +33,7 @@ function SignedIn({
             : ""
         }
       />
+      <DeleteAccount account={{ api, userId }} />
     </>
   );
 }

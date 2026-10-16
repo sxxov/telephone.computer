@@ -1,0 +1,82 @@
+import type { DeleteAccountResult } from "@common/contracts/http/account";
+import { AppError } from "@server/common/platform/errors";
+import { sql } from "kysely";
+import type { ControlDb } from "../client";
+import { revokeAllDevices } from "./devices";
+import { groupDeletionStatements } from "./group-deletion";
+import { changeStatements } from "./changes";
+
+/** The tombstone's email: not an address, so no sign-in or invitation can name it. */
+const TOMBSTONE_EMAIL_PREFIX = "deleted:";
+
+/**
+ * Deletes a user's account in one batch at any size (P3-15, C19), the moment
+ * they confirm. Their devices are revoked and every session ends (the P3-14
+ * path, so the relay sweep removes their push registrations); the groups they
+ * own are deleted for their members and disposed by the reaper; they leave
+ * every other group, each of which advances its access epoch so its cached
+ * suggestions stop being served, and their assignments go; each remaining
+ * member's feed gets `group_members` and `group_chats` entries; queued jobs
+ * are cancelled; invitations and mail to their address, their password and
+ * their reset tokens go; and the user row becomes a tombstone with no name or
+ * email. Everything else the user's id names (their database, chats, history,
+ * cache rows, usage) is erased by the erasure sweep from `deleted_at` on
+ * (`account-erasure.ts`). A repeat changes nothing.
+ */
+export async function deleteAccount(
+  control: ControlDb,
+  userId: string,
+  now: number,
+  signal: AbortSignal,
+): Promise<Extract<DeleteAccountResult, { kind: "deleted" | "existing" }>> {
+  // Evaluated by every statement before the tombstone update, which comes last in the same transaction.
+  const live = sql<boolean>`EXISTS (SELECT 1 FROM "user" WHERE id = ${userId} AND deleted_at IS NULL)`;
+  const email = sql`(SELECT email FROM "user" WHERE id = ${userId})`;
+  const owned = sql`SELECT groups.id FROM groups
+    JOIN group_members AS owner ON owner.group_id = groups.id
+      AND owner.tenant_id = ${userId} AND owner.role = 'owner'
+    WHERE groups.deleted_at IS NULL AND ${live}`;
+  const joined = sql`SELECT member.group_id FROM group_members AS member
+    JOIN groups ON groups.id = member.group_id
+    WHERE member.tenant_id = ${userId} AND member.role <> 'owner'
+      AND groups.deleted_at IS NULL AND ${live}`;
+  return control.withWriteRetry(async () => {
+    const results = await control.batch([
+      ...groupDeletionStatements(owned, now, userId),
+      // The members who stay learn the user left their group and its chats changed (C120).
+      ...(["group_members", "group_chats"] as const).flatMap((kind) =>
+        changeStatements({
+          kind,
+          recipients: sql`SELECT tenant_id AS user_id, group_id AS subject_id
+            FROM group_members WHERE tenant_id <> ${userId} AND group_id IN (${joined})`,
+          when: sql<boolean>`1`,
+          now,
+        }),
+      ),
+      sql`UPDATE groups SET access_epoch = access_epoch + 1 WHERE id IN (${joined})`,
+      sql`DELETE FROM group_assignments WHERE owner_tenant_id = ${userId} AND ${live}`,
+      sql`DELETE FROM group_members WHERE tenant_id = ${userId} AND ${live}`,
+      ...revokeAllDevices(userId, now, live),
+      sql`UPDATE jobs SET state = 'cancelled', updated_at = ${now}
+        WHERE tenant_id = ${userId} AND state IN ('queued', 'failed_retryable') AND ${live}`,
+      // Invitations the user accepted or received, and the pending ones they sent, name an address.
+      sql`DELETE FROM group_invitations WHERE ${live} AND (consumed_by = ${userId}
+        OR (invited_by = ${userId} AND consumed_at IS NULL)
+        OR lower(email) = lower(${email}))`,
+      // A leased mail job is in flight; its row is plain data afterwards and is left to the runner.
+      sql`DELETE FROM jobs WHERE kind = 'send_email' AND state <> 'leased' AND ${live}
+        AND json_extract(payload, '$.to') = ${email}`,
+      sql`DELETE FROM verification WHERE ${live}
+        AND (identifier = ${email} OR value = ${userId})`,
+      sql`DELETE FROM account WHERE "userId" = ${userId} AND ${live}`,
+      sql`UPDATE "user" SET deleted_at = ${now}, email = ${TOMBSTONE_EMAIL_PREFIX} || id,
+          name = '', image = NULL, "emailVerified" = 0,
+          "updatedAt" = ${new Date(now).toISOString()}
+        WHERE id = ${userId} AND deleted_at IS NULL`,
+      sql`SELECT deleted_at IS NOT NULL AS deleted FROM "user" WHERE id = ${userId}`,
+    ]);
+    if (results.at(-2)!.rowsAffected > 0) return { kind: "deleted" };
+    if (results.at(-1)!.rows[0]?.deleted) return { kind: "existing" };
+    throw new AppError("account_missing", {});
+  }, signal);
+}

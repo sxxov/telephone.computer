@@ -19,6 +19,7 @@ import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
 import { forgetInstallationId } from "../../data/installation";
+import { deleteAccount } from "./deletion";
 import {
   readDevicesPage,
   revokeDevice,
@@ -165,6 +166,24 @@ export function useRevokeDevice(account: r<SignedInAccount>) {
       revokeDevice(account.api.client, device, {
         forgetSession: () => account.api.cookies.clear(),
         forgetInstallation: forgetInstallationId,
+      }),
+    onSettled: () => refreshAccount(queryClient),
+  });
+}
+
+/**
+ * Deletes the account after the user confirmed with their password. Once the
+ * server did, this phone forgets its session and installation id and drops what
+ * the app cached for the account (P3-15).
+ */
+export function useDeleteAccount(account: r<SignedInAccount>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (password: string) =>
+      deleteAccount(account.api.client, password, {
+        forgetSession: () => account.api.cookies.clear(),
+        forgetInstallation: forgetInstallationId,
+        clearCaches: async () => queryClient.clear(),
       }),
     onSettled: () => refreshAccount(queryClient),
   });

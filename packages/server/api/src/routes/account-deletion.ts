@@ -1,0 +1,92 @@
+import {
+  DeleteAccount,
+  type DeleteAccountResult,
+  type InvalidAccountRequest,
+} from "@common/contracts/http/account";
+import type { ControlDb } from "@server/common/control-db/client";
+import { deleteAccount } from "@server/common/control-db/queries/account-deletion";
+import type { Clock } from "@server/common/platform/clock";
+import type { createLogger } from "@server/common/platform/logger";
+import { ArkErrors } from "arktype";
+import { Hono, type Context } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import type { ApiEnvironment } from "../app";
+
+const invalidRequest: r<InvalidAccountRequest> = { kind: "invalid_request" };
+const status = {
+  deleted: 200,
+  existing: 200,
+  password_incorrect: 403,
+  unauthenticated: 401,
+} satisfies Record<DeleteAccountResult["kind"], ContentfulStatusCode>;
+
+/** Whether the password is the signed-in user's, as the auth boundary reads it. */
+type VerifyPassword = (
+  headers: Headers,
+  password: string,
+  signal: AbortSignal,
+) => Promise<boolean>;
+
+function accountResult(
+  context: Context<ApiEnvironment>,
+  logger: r<ReturnType<typeof createLogger>>,
+  result: r<DeleteAccountResult | InvalidAccountRequest>,
+  code: ContentfulStatusCode,
+): Response {
+  logger.info("account.deletion_request", {
+    requestId: context.get("requestId"),
+    kind: result.kind,
+  });
+  return context.json(result, code);
+}
+
+/** The request's body, checked once against the strict schema; no query is accepted. */
+async function readConfirmation(
+  context: Context<ApiEnvironment>,
+): Promise<DeleteAccount | null> {
+  if (Object.keys(context.req.queries()).length > 0) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(await context.req.text());
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  const input = DeleteAccount(body);
+  return input instanceof ArkErrors ? null : input;
+}
+
+/**
+ * `DELETE /v2/me` (P3-15): the signed-in user deletes their account, confirming
+ * with their password in the same request. A wrong password changes nothing.
+ * The erasure of what the account's id names continues in the sweep.
+ */
+export function createAccountDeletionRoutes(
+  control: ControlDb,
+  clock: Clock,
+  logger: r<ReturnType<typeof createLogger>>,
+  verifyPassword: r<VerifyPassword>,
+) {
+  const routes = new Hono<ApiEnvironment>();
+  routes.delete("/me", async (context) => {
+    const input = await readConfirmation(context);
+    if (input === null)
+      return accountResult(context, logger, invalidRequest, 400);
+    const { signal, headers } = context.req.raw;
+    if (!(await verifyPassword(headers, input.password, signal)))
+      return accountResult(
+        context,
+        logger,
+        { kind: "password_incorrect" },
+        status.password_incorrect,
+      );
+    const result = await deleteAccount(
+      control,
+      context.get("actor").userId,
+      clock.now(),
+      signal,
+    );
+    return accountResult(context, logger, result, status[result.kind]);
+  });
+  return routes;
+}

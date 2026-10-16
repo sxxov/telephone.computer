@@ -25,6 +25,8 @@ import {
   notificationRelay,
   type NotificationRelay,
 } from "./adapters/notification-relay";
+import { createTenantEraser } from "./adapters/tenant-eraser";
+import { ApiRuntime } from "./api-runtime";
 import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
 import { createControlAuth } from "./auth/auth";
@@ -39,6 +41,7 @@ import {
   TENANT_MIGRATION_WAIT_MS,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
+import { createAccountDeletionRoutes } from "./routes/account-deletion";
 import { createChangesRoutes } from "./routes/changes";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
@@ -60,37 +63,6 @@ import {
 } from "./schedulers/fleet-migrator";
 import type { startServers } from "./server";
 import { startMachineManager } from "./schedulers/machine-manager";
-
-class ApiRuntime {
-  readonly #db: ControlDb;
-  readonly #stopJobs: r<() => Promise<void>>;
-  readonly #stopServers: r<() => Promise<void>>;
-
-  constructor(
-    db: ControlDb,
-    stopJobs: r<() => Promise<void>>,
-    stopServers: r<() => Promise<void>>,
-  ) {
-    this.#db = db;
-    this.#stopJobs = stopJobs;
-    this.#stopServers = stopServers;
-  }
-
-  async shutdown(): Promise<void> {
-    const results = await Promise.allSettled([
-      this.#stopServers(),
-      this.#stopJobs(),
-    ]);
-    try {
-      for (const result of results) {
-        if (result.status === "rejected")
-          throw new AppError("shutdown_failed", { cause: result.reason });
-      }
-    } finally {
-      await this.#db.close();
-    }
-  }
-}
 
 /** The job lifecycle calls the HTTP routes make: enqueues, and the worker's lease calls. */
 type AppJobs = Pick<
@@ -202,6 +174,10 @@ function createAuthenticatedApp(
     app.public.route("/v2/jobs", workerRoutes.stream);
   app.public.use("/v2/*", actorContext(auth.getSession, db, clock));
   app.public.route("/v2", createMeRoutes());
+  app.public.route(
+    "/v2",
+    createAccountDeletionRoutes(db, clock, logger, auth.verifyPassword),
+  );
   app.public.route("/v2", createChangesRoutes(db, logger, registry));
   app.public.route("/v2/devices", createDevicesRoutes(db, clock, logger));
   app.public.route("/v2/devices", createPushRoutes(env, clock, logger));
@@ -258,6 +234,8 @@ export type ApiJobOptions = {
   tenantMigrationWaitMs: number;
   /** The notification relay, when push is configured: revoked devices' registrations go (M4b). */
   relay: NotificationRelay | undefined;
+  /** Erases a deleted account's tenant database (P3-15). */
+  eraser: ReturnType<typeof createTenantEraser>;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -310,7 +288,7 @@ async function startApiJobs(
     const queries = createTenantFleetQueries(db, clock, canaryPercent);
     const running = control.start(
       controlHandlers(db, clock, pool, control.jobs, queries, options),
-      options.relay,
+      { relay: options.relay, eraser: options.eraser },
     );
     fleet = startFleetMigrator(
       queries,
@@ -390,6 +368,7 @@ export async function startApi(
       embedder,
       tenantMigrationWaitMs,
       relay: notificationRelay(env, fetch, clock, logger),
+      eraser: createTenantEraser(env, provisioning, db),
     });
     const app = createAuthenticatedApp(
       env,

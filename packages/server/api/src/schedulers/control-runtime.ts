@@ -13,10 +13,13 @@ import { AppError } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
+import type { TenantDbEraser } from "@server/common/tenant-db/eraser";
 import type { NotificationRelay } from "../adapters/notification-relay";
 import { startControlJobs, type ControlHandler } from "./control-jobs";
 import { createOutboxRepair } from "../jobs/apply-outbox";
 import {
+  ACCOUNT_ERASURE_BATCH_SIZE,
+  ACCOUNT_ERASURE_RETRY_MS,
   APPLY_OUTBOX_PRIORITY,
   CHANGE_FEED_RETENTION_MS,
   CHANGE_FEED_SWEEP_BATCH_SIZE,
@@ -29,6 +32,7 @@ import {
   PUSH_REVOCATION_BATCH_SIZE,
   PUSH_REVOCATION_RETRY_MS,
 } from "../limits";
+import { startAccountErasure } from "./account-erasure";
 import { startFeedDoorbells } from "./feed-doorbells";
 import { startPushRevocations } from "./push-revocations";
 import { startReaper } from "./reaper";
@@ -64,6 +68,7 @@ class ControlRuntime {
   #reaper: ReturnType<typeof startReaper> | undefined;
   #pushRevocations: ReturnType<typeof startPushRevocations> | undefined;
   #feedDoorbells: ReturnType<typeof startFeedDoorbells> | undefined;
+  #accountErasure: ReturnType<typeof startAccountErasure> | undefined;
 
   constructor(
     db: ControlDb,
@@ -116,14 +121,16 @@ class ControlRuntime {
   }
 
   /**
-   * Starts the handlers and sweeps; with a relay, also revokes revoked devices'
+   * Starts the handlers and sweeps, with the erasure of deleted accounts'
+   * tenant databases (P3-15); with a relay, also revokes revoked devices'
    * push registrations (M4b) and rings the devices of users whose change feed
    * moved (M4d).
    */
   start(
     handlers: ReadonlyMap<ControlKind, ControlHandler>,
-    relay?: NotificationRelay,
+    sweeps: r<{ relay: NotificationRelay | undefined; eraser: TenantDbEraser }>,
   ) {
+    const { relay } = sweeps;
     this.#ticks = this.#startTicks(this.#policy.sweepMs, this.#signal.signal);
     this.#runner = startControlJobs({
       jobs: this.jobs,
@@ -169,35 +176,50 @@ class ControlRuntime {
           signal,
         ),
     });
-    if (relay !== undefined) {
-      this.#pushRevocations = startPushRevocations({
-        db: this.#db,
-        relay,
-        clock: this.#clock,
-        registry: this.#registry,
-        ticks: this.#ticks.events,
-        signal: this.#signal.signal,
-        logger: this.#logger,
-        batchSize: PUSH_REVOCATION_BATCH_SIZE,
-        retryMs: PUSH_REVOCATION_RETRY_MS,
-      });
-      this.#feedDoorbells = startFeedDoorbells({
-        db: this.#db,
-        relay,
-        clock: this.#clock,
-        registry: this.#registry,
-        ticks: this.#ticks.events,
-        signal: this.#signal.signal,
-        logger: this.#logger,
-        batchSize: FEED_DOORBELL_BATCH_SIZE,
-        minIntervalMs: FEED_DOORBELL_MIN_INTERVAL_MS,
-      });
-    }
+    this.#accountErasure = startAccountErasure({
+      db: this.#db,
+      eraser: sweeps.eraser,
+      clock: this.#clock,
+      registry: this.#registry,
+      ticks: this.#ticks.events,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+      batchSize: ACCOUNT_ERASURE_BATCH_SIZE,
+      relay: relay !== undefined,
+      retryMs: ACCOUNT_ERASURE_RETRY_MS,
+    });
+    if (relay !== undefined) this.#startRelaySweeps(relay, this.#ticks.events);
     return {
       ticks: this.#ticks.events,
       signal: this.#signal.signal,
       enqueued: this.#enqueued,
     };
+  }
+
+  /** The sweeps that talk to the notification relay: device revocations (M4b) and feed doorbells (M4d). */
+  #startRelaySweeps(relay: NotificationRelay, ticks: EventTarget) {
+    this.#pushRevocations = startPushRevocations({
+      db: this.#db,
+      relay,
+      clock: this.#clock,
+      registry: this.#registry,
+      ticks,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+      batchSize: PUSH_REVOCATION_BATCH_SIZE,
+      retryMs: PUSH_REVOCATION_RETRY_MS,
+    });
+    this.#feedDoorbells = startFeedDoorbells({
+      db: this.#db,
+      relay,
+      clock: this.#clock,
+      registry: this.#registry,
+      ticks,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+      batchSize: FEED_DOORBELL_BATCH_SIZE,
+      minIntervalMs: FEED_DOORBELL_MIN_INTERVAL_MS,
+    });
   }
 
   async stop(): Promise<void> {
@@ -208,6 +230,7 @@ class ControlRuntime {
       this.#reaper?.stop(),
       this.#pushRevocations?.stop(),
       this.#feedDoorbells?.stop(),
+      this.#accountErasure?.stop(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {

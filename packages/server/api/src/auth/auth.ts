@@ -7,6 +7,7 @@ import { AppError, errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { betterAuth } from "better-auth";
+import { isAPIError } from "better-auth/api";
 import type { Transaction } from "kysely";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AuthDatabase, type AuthAttempt } from "./database";
@@ -39,7 +40,10 @@ type RequestScope = {
 };
 type AuthInstance = {
   handler: ReturnType<typeof betterAuth>["handler"];
-  api: { getSession: ReturnType<typeof betterAuth>["api"]["getSession"] };
+  api: {
+    getSession: ReturnType<typeof betterAuth>["api"]["getSession"];
+    verifyPassword: ReturnType<typeof betterAuth>["api"]["verifyPassword"];
+  };
 };
 
 class ControlAuthBoundary {
@@ -148,6 +152,26 @@ class ControlAuthBoundary {
       return { session, headers: result.headers };
     });
 
+  /**
+   * Whether `password` is the password of the signed-in user the headers name
+   * (P3-15). A wrong password answers false; any other failure throws.
+   */
+  readonly verifyPassword = (
+    headers: Headers,
+    password: string,
+    signal: AbortSignal,
+  ): Promise<boolean> =>
+    this.#scopes.run({ signal, failure: null }, async () => {
+      try {
+        await this.#auth.api.verifyPassword({ headers, body: { password } });
+        return true;
+      } catch (error) {
+        if (isAPIError(error) && error.body?.code === "INVALID_PASSWORD")
+          return false;
+        throw error;
+      }
+    });
+
   // Inside a transaction attempt the job is written on it and commits with the account or not
   // at all; its notification is an after-commit hook, dropped if the attempt rolls back.
   async #send(template: AuthEmail["template"], payload: r<EmailPayload>) {
@@ -180,6 +204,10 @@ export function createControlAuth(
   logger: r<ReturnType<typeof createLogger>>,
 ) {
   const auth = new ControlAuthBoundary(control, config, enqueue, logger);
-  return { handler: auth.handler, getSession: auth.getSession };
+  return {
+    handler: auth.handler,
+    getSession: auth.getSession,
+    verifyPassword: auth.verifyPassword,
+  };
 }
 export type ControlAuth = ReturnType<typeof createControlAuth>;

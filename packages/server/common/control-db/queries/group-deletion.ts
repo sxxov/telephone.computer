@@ -1,16 +1,42 @@
 import type { DeleteGroupResult } from "@common/contracts/http/groups";
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import type { ControlDb } from "../client";
-import { changeStatements, groupRecipients } from "./changes";
+import { changeStatements } from "./changes";
 
 /**
- * Deletes a paid group for its owner in one batch at any group size (C19):
- * the group is marked deleted and its access epoch advances, so every read
- * and every cached result treats it as gone at once (target §5.5); its
- * entitlement stops funding work; and every member gets `group_members` and
- * `group_chats` entries in the same batch (C120). Disposal then removes the
- * group's rows in bounded batches. Owner memories live in the owners' tenant
- * DBs, which this never touches.
+ * The statements that delete the groups `ids` selects (`SELECT id FROM groups
+ * …`, rows still live), for the caller's batch: every member except `except`
+ * gets `group_members` and `group_chats` entries (C120), each group's
+ * entitlement stops funding work, and the groups are marked deleted with
+ * their access epoch advanced, so every read and every cached result treats
+ * them as gone at once (target §5.5). The last statement is the group update.
+ * Disposal then removes the groups' rows in bounded batches.
+ */
+export function groupDeletionStatements(
+  ids: RawBuilder<unknown>,
+  now: number,
+  except?: string,
+): readonly RawBuilder<unknown>[] {
+  const others = except === undefined ? sql`` : sql`AND tenant_id <> ${except}`;
+  return [
+    ...(["group_members", "group_chats"] as const).flatMap((kind) =>
+      changeStatements({
+        kind,
+        recipients: sql`SELECT tenant_id AS user_id, group_id AS subject_id
+          FROM group_members WHERE group_id IN (${ids}) ${others}`,
+        when: sql<boolean>`1`,
+        now,
+      }),
+    ),
+    sql`UPDATE entitlements SET active = 0 WHERE group_id IN (${ids})`,
+    sql`UPDATE groups SET deleted_at = ${now}, access_epoch = access_epoch + 1
+      WHERE id IN (${ids})`,
+  ];
+}
+
+/**
+ * Deletes a paid group for its owner in one batch at any group size (C19).
+ * Owner memories live in the owners' tenant DBs, which this never touches.
  */
 export async function deleteGroup(
   control: ControlDb,
@@ -20,23 +46,13 @@ export async function deleteGroup(
   signal: AbortSignal,
 ): Promise<DeleteGroupResult> {
   // Evaluated before the update in the same transaction, so the entries are written exactly when it deletes.
-  const deletable = sql<boolean>`EXISTS (SELECT 1 FROM groups
+  const deletable = sql`SELECT id FROM groups
     WHERE id = ${groupId} AND deleted_at IS NULL
       AND EXISTS (SELECT 1 FROM group_members
-        WHERE group_id = ${groupId} AND tenant_id = ${actor} AND role = 'owner'))`;
+        WHERE group_id = ${groupId} AND tenant_id = ${actor} AND role = 'owner')`;
   return control.withWriteRetry(async () => {
     const results = await control.batch([
-      ...(["group_members", "group_chats"] as const).flatMap((kind) =>
-        changeStatements({
-          kind,
-          recipients: groupRecipients(groupId),
-          when: deletable,
-          now,
-        }),
-      ),
-      sql`UPDATE entitlements SET active = 0 WHERE group_id = ${groupId} AND ${deletable}`,
-      sql`UPDATE groups SET deleted_at = ${now}, access_epoch = access_epoch + 1
-        WHERE id = ${groupId} AND ${deletable}`,
+      ...groupDeletionStatements(deletable, now),
       sql`SELECT owner_tenant_id = ${actor} AND deleted_at IS NOT NULL AS deleted_by_actor
         FROM groups WHERE id = ${groupId}`,
     ]);

@@ -11,6 +11,11 @@ export interface ControlSchema {
     image: string | null;
     createdAt: string;
     updatedAt: string;
+    // App-owned tombstone columns (P3-15); Better Auth does not own or expose them.
+    /** When the user deleted their account; the row then holds no name or email. */
+    deleted_at: Generated<number | null>;
+    /** When erasure removed the deleted user's last row and database. */
+    erased_at: Generated<number | null>;
   };
   session: {
     id: string;

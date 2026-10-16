@@ -13,13 +13,18 @@ export interface TenantDbProvider {
   resolve(tenantId: string, access: TenantAccess): Promise<TenantConnection>;
 }
 
+/** The file a tenant's database lives in under a file provider's root. */
+export function tenantDbFile(root: string, tenantId: string): string {
+  return join(root, `${encodeURIComponent(tenantId)}.db`);
+}
+
 export async function createFileTenantDbProvider(
   root: string,
 ): Promise<r<TenantDbProvider>> {
   await mkdir(root, { recursive: true });
   return {
     resolve: async (tenantId: string) => ({
-      url: pathToFileURL(join(root, `${encodeURIComponent(tenantId)}.db`)).href,
+      url: pathToFileURL(tenantDbFile(root, tenantId)).href,
       expiresAt: Infinity,
     }),
   };
