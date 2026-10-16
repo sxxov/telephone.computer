@@ -4,15 +4,18 @@ set -euo pipefail
 # Builds the Go connector runtime for the app: the iOS xcframework and the
 # Android AAR (arm64 phones and the x86_64 emulator) under .build/connector.
 #
-#   build-mobile.sh [--platform ios|android|all] [--fake-connector]
+#   build-mobile.sh [--platform ios|android|all] [--fake-connector] [--skip-tests]
 #
 # --fake-connector builds an end-to-end binary: WhatsApp is replaced by the
 # scripted fake source (go/fakeconnector, M5). Never ship it; a release build
 # runs this script without the flag, which overwrites the same outputs.
+# --skip-tests leaves out the Go tests that otherwise run first (a build of a tree whose Go packages are
+# unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
 
-usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector]"
+usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector] [--skip-tests]"
 platform="all"
 fake=""
+run_tests="yes"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --platform)
@@ -21,6 +24,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --fake-connector)
       fake="fakeconnector"
+      shift
+      ;;
+    --skip-tests)
+      run_tests=""
       shift
       ;;
     *)
@@ -54,10 +61,10 @@ tags="sqlite_fts5"
 
 mkdir -p "$output"
 cd "$go_dir"
-go test -tags "$tags" ./...
+[[ -z "$run_tests" ]] || go test -tags "$tags" ./...
 if [[ -n "$fake" ]]; then
   tags="$tags $fake"
-  go test -tags "$tags" -run '^TestFakeConnector' ./fakeconnector ./mobile
+  [[ -z "$run_tests" ]] || go test -tags "$tags" -run '^TestFakeConnector' ./fakeconnector ./mobile
   echo "Building the end-to-end connector runtime: WhatsApp is the fake source" >&2
 fi
 
