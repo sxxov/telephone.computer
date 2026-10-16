@@ -156,8 +156,20 @@ const addChangeFeedCursors: Migration = (db, _driver, commit) =>
     );`),
   );
 
+/**
+ * Migration 3: free groups are gone (C125), so the local filter tables are
+ * dropped with their rows. They held only this phone's pre-release filters.
+ * The members go first: they reference their filter.
+ */
+const dropLocalChatFilters: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`DROP TABLE IF EXISTS local_chat_filter_members;
+      DROP TABLE IF EXISTS local_chat_filters;`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
 export const migrations: readonly Migration[] = [
   adoptLegacyTables,
   addChangeFeedCursors,
+  dropLocalChatFilters,
 ];

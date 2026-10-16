@@ -9,7 +9,7 @@ import { makeTempDir } from "../../support/tmp";
 import { fileSqliteDriver } from "./sqlite-driver";
 
 // Deleting the app's local database when the account is deleted (M10,
-// P3-15): drafts, filters and the change feed's cursors go, with the files
+// P3-15): drafts, pending operations and the change feed's cursors go, with the files
 // SQLite keeps beside the database.
 
 let root: string;

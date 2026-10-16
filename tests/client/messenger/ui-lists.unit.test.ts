@@ -11,6 +11,7 @@ import {
   text,
   touchHeight,
   useThemeKind,
+  type ThemeKind,
 } from "./ui.support";
 
 const ListGroup = await load("components/ListGroup.tsx", "ListGroup");
@@ -249,6 +250,25 @@ test("tabs are a tab list: each tab says whether it is selected, with its unread
   expect(chosen).toEqual(["all"]);
   expect(touchHeight(tabs[0]!)).toBe(44);
   expect(pressable(tree, "New Space").props.accessibilityRole).toBe("button");
+});
+
+test("the add button after the tabs is Plus on iOS and the New Space icon on Android", () => {
+  const glyph = (kind: ThemeKind) => {
+    useThemeKind(kind);
+    const tree = draw(TabCarousel, {
+      tabs: TABS,
+      selected: "all",
+      label: "Chat views",
+      onSelect: noop,
+      trailing: { label: "New Space", onPress: noop },
+    });
+    return [
+      nodes(tree, "Lucide:Plus").length,
+      nodes(tree, "Lucide:LayersPlus").length,
+    ];
+  };
+  expect(glyph("ios-glass")).toEqual([1, 0]);
+  expect(glyph("android")).toEqual([0, 1]);
 });
 
 test("iOS tabs are 28 pt bold with the selected one in the label colour and counts at the corner", () => {

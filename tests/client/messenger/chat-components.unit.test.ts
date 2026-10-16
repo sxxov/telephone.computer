@@ -2,13 +2,9 @@ import { expect, mock, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
-import {
-  mergeChats,
-  type ChatListRow,
-} from "../../../packages/client/messenger/src/features/chats/merge";
 import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
 import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
-import { chat, connection, message } from "./read-model.support";
+import { message } from "./read-model.support";
 
 // React Native and FlashList do not load outside the app; the components are
 // rendered to host elements by calling them, which their render-only design
@@ -17,9 +13,9 @@ const source = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
   );
-const chatListFile = source("features/chats/components/ChatList.tsx");
+const timelineFile = source("features/conversation/components/Timeline.tsx");
 const resolved = (specifier: string) =>
-  realpathSync(Bun.resolveSync(specifier, chatListFile));
+  realpathSync(Bun.resolveSync(specifier, timelineFile));
 await mock.module(resolved("react-native"), () => ({
   View: "View",
   Text: "Text",
@@ -31,10 +27,7 @@ await mock.module(resolved("@shopify/flash-list"), () => ({
 }));
 // Loaded by path: the root typecheck does not compile the app's TSX.
 type Component = (props: r<Record<string, unknown>>) => unknown;
-const { ChatList } = (await import(chatListFile)) as { ChatList: Component };
-const { Timeline } = (await import(
-  source("features/conversation/components/Timeline.tsx")
-)) as { Timeline: Component };
+const { Timeline } = (await import(timelineFile)) as { Timeline: Component };
 
 type Node = { type: unknown; props: Record<string, unknown> };
 
@@ -84,122 +77,6 @@ function list(element: unknown): Node {
     throw new Error("Expected a FlashList");
   return element;
 }
-
-const rows = mergeChats([
-  {
-    connection: { version: 1, ...connection("whatsapp") },
-    chats: [
-      { ...chat("whatsapp", 1, 90), unreadCount: 3 },
-      { ...chat("whatsapp", 2, 50), title: null, lastEvent: null },
-      {
-        ...chat("whatsapp", 3, 40),
-        title: "+1 555-010-0006 ~Ben",
-        titleNote: "~Ben",
-      },
-    ],
-    more: true,
-  },
-]).rows;
-
-function chatList(overrides: r<Record<string, unknown>> = {}) {
-  const opened: r<ChatListRow>[] = [];
-  let loads = 0;
-  const element = list(
-    ChatList({
-      rows,
-      now: Date.parse("2026-10-13T12:00:00Z"),
-      hasMore: true,
-      loadingMore: false,
-      empty: "No chats on this phone yet.",
-      header: null,
-      disabled: false,
-      onOpen: (row: r<ChatListRow>) => opened.push(row),
-      onLoadMore: () => {
-        loads += 1;
-      },
-      ...overrides,
-    }),
-  );
-  return { element, opened, loads: () => loads };
-}
-
-test("the chat list shows each row and opens the one pressed", () => {
-  const { element, opened } = chatList();
-  expect(element.props.data).toBe(rows);
-  const renderItem = element.props.renderItem as (info: unknown) => unknown;
-  const first = render(renderItem({ item: rows[0], index: 0 }));
-  expect(text(first)).toContain("Chat 1");
-  expect(text(first)).toContain("WhatsApp");
-  expect(text(first)).toContain("text 90");
-  expect(nodes(first, "Pressable")[0]?.props.accessibilityLabel).toBe(
-    "Chat 1, WhatsApp, 3 unread",
-  );
-  press(first, "Chat 1");
-  expect(opened).toHaveLength(1);
-  expect(opened[0]).toBe(rows[0]);
-  // No title and no message yet: the conversation id and an honest preview.
-  const second = render(renderItem({ item: rows[1], index: 1 }));
-  expect(text(second)).toContain("chat-2");
-  expect(text(second)).toContain("No messages yet");
-  // A direct chat with an unsaved person: the number, then "~" and the name
-  // they set, lighter (C122).
-  const third = render(renderItem({ item: rows[2], index: 2 }));
-  expect(text(third)).toContain("+1 555-010-0006 ~Ben");
-  const note = nodes(third, "Text").find(
-    (node: r<Node>) => text(node) === " ~Ben",
-  );
-  expect(note?.props.style).toEqual({ color: "#5b6b75", fontWeight: "400" });
-  expect(nodes(third, "Pressable")[0]?.props.accessibilityLabel).toBe(
-    "+1 555-010-0006 ~Ben, WhatsApp",
-  );
-});
-
-test("a chat row shows its avatar beside its button, and tapping it opens the chat too", () => {
-  const scroll = {
-    onScrollBeginDrag: () => undefined,
-    onScrollEndDrag: () => undefined,
-    onMomentumScrollBegin: () => undefined,
-    onMomentumScrollEnd: () => undefined,
-  };
-  const { element, opened } = chatList({
-    avatar: (row: r<ChatListRow>) => `avatar of ${row.chatKey}`,
-    scroll,
-  });
-  // The list's scroll events reach FlashList, so media reads wait for it to settle.
-  expect(element.props.onScrollBeginDrag).toBe(scroll.onScrollBeginDrag);
-  expect(element.props.onMomentumScrollEnd).toBe(scroll.onMomentumScrollEnd);
-  const renderItem = element.props.renderItem as (info: unknown) => unknown;
-  const row = render(renderItem({ item: rows[0], index: 0 }));
-  const [avatar, button] = nodes(row, "Pressable");
-  expect(text(avatar)).toBe(`avatar of ${rows[0]!.chatKey}`);
-  // The avatar is not one accessible element with the button: a drawn photo keeps its own label.
-  expect(avatar?.props.accessible).toBe(false);
-  expect(button?.props.accessibilityLabel).toBe("Chat 1, WhatsApp, 3 unread");
-  (avatar?.props.onPress as () => void)();
-  expect(opened).toHaveLength(1);
-  expect(opened[0]).toBe(rows[0]);
-});
-
-test("the chat list reads the next page at its end, once, and only while more remain", () => {
-  const more = chatList();
-  (more.element.props.onEndReached as () => void)();
-  expect(more.loads()).toBe(1);
-  press(render(more.element.props.ListFooterComponent), "More chats");
-  expect(more.loads()).toBe(2);
-
-  const loading = chatList({ loadingMore: true });
-  expect(loading.element.props.onEndReached).toBeUndefined();
-  expect(text(render(loading.element.props.ListFooterComponent))).toBe(
-    "Loading more chats…",
-  );
-
-  const done = chatList({ hasMore: false, rows: [] });
-  expect(done.element.props.onEndReached).toBeUndefined();
-  expect(render(done.element.props.ListFooterComponent)).toBeNull();
-  expect(text(render(done.element.props.ListEmptyComponent))).toBe(
-    "No chats on this phone yet.",
-  );
-});
 
 function timeline(
   events: readonly TimelineEvent[],

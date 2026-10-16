@@ -19,7 +19,7 @@ export type TabCarouselProps = {
   onSelect: (key: string) => void;
   /** Names the tab list for screen readers: "Chat views". */
   label: string;
-  /** A round button after the last tab, such as "New Space". */
+  /** A round button after the last tab, such as "New Space": Plus on iOS, the New Space icon on Android. */
   trailing?: { label: string; onPress: () => void };
 };
 
@@ -120,7 +120,7 @@ export function TabCarousel(props: r<TabCarouselProps>) {
       ))}
       {props.trailing !== undefined && (
         <GlassIconButton
-          icon="add"
+          icon={ios ? "add" : "newGroup"}
           size="small"
           label={props.trailing.label}
           onPress={props.trailing.onPress}

@@ -30,6 +30,10 @@ const GlassIconButton = await load(
   "components/GlassIconButton.tsx",
   "GlassIconButton",
 );
+const SearchCapsule = await load(
+  "components/SearchCapsule.tsx",
+  "SearchCapsule",
+);
 
 const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
 const noop = () => undefined;
@@ -43,7 +47,7 @@ test("an icon is a Lucide glyph picked by meaning, in the theme's colour at the 
     ["insert", "CornerUpLeft"],
     ["memory", "Sparkle"],
     ["wand", "WandSparkles"],
-    ["newGroup", "Plus"],
+    ["newGroup", "LayersPlus"],
     ["trash", "Trash2"],
     ["back", "ChevronLeft"],
     ["send", "ArrowUp"],
@@ -372,4 +376,53 @@ test("an icon button can hold the person's avatar, and a disabled one says so", 
 test("the theme the test set is the one the primitives read", () => {
   useThemeKind("ios-opaque");
   expect(env.theme.glass).toBe(false);
+});
+
+test("the search capsule is one button that opens search: a quiet 44 pt capsule on iOS, a 56 pt Material bar on Android", () => {
+  const pressed: string[] = [];
+  const props = {
+    label: "Search messages and memories",
+    onPress: () => pressed.push("search"),
+  };
+  useThemeKind("ios-glass");
+  const ios = draw(SearchCapsule, props);
+  const [frame] = nodes(ios, "View");
+  expect(styleOf(frame!)).toMatchObject({
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(120,120,128,0.12)",
+  });
+  const button = pressable(ios, "Search messages and memories");
+  expect(button.props.accessibilityRole).toBe("button");
+  expect(touchHeight(button)).toBe(44);
+  (button.props.onPress as () => void)();
+  expect(pressed).toEqual(["search"]);
+  expect(text(ios)).toBe("Search messages and memories");
+  expect(nodes(ios, "Lucide:Search")[0]?.props.size).toBe(20);
+  expect(decorations(ios)).toEqual([]);
+
+  useThemeKind("android");
+  const android = draw(SearchCapsule, props);
+  expect(styleOf(nodes(android, "View")[0]!)).toMatchObject({
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "#E3E9EA",
+  });
+  expect(touchHeight(pressable(android, props.label))).toBe(56);
+  expect(nodes(android, "Lucide:Search")[0]?.props.size).toBe(24);
+});
+
+test("the search capsule takes its place from the screen, never its look", () => {
+  useThemeKind("ios-glass");
+  const placed = draw(SearchCapsule, {
+    label: "Search messages and memories",
+    onPress: noop,
+    layout: { marginHorizontal: 16, marginTop: 12, marginBottom: 16 },
+  });
+  expect(styleOf(nodes(placed, "View")[0]!)).toMatchObject({
+    height: 44,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 16,
+  });
 });

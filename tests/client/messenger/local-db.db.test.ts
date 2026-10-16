@@ -12,20 +12,17 @@ import { fileSqliteDriver } from "./sqlite-driver";
 const LOCAL_DB_FILE = "telephone.computer.db";
 const LEGACY_DB_FILE = "telephone-local.db";
 
-const ADOPTED = [
-  "composer_drafts",
-  "local_chat_filter_members",
-  "local_chat_filters",
-  "pending_chat_selection",
-  "pending_group_creation",
-];
-// Every table of the current schema, and its version.
+// Every table of the current schema, and its version. The local filter tables
+// of free groups were adopted by migration 1 and dropped by migration 3 (C125).
 const TABLES = [
-  ...ADOPTED,
   "change_feed_cursors",
+  "composer_drafts",
+  "pending_chat_selection",
   "pending_file_removals",
+  "pending_group_creation",
 ].sort();
-const CURRENT_VERSION = 2;
+const FILTER_TABLES = ["local_chat_filter_members", "local_chat_filters"];
+const CURRENT_VERSION = 3;
 
 // The definitions the four legacy modules created in telephone-local.db.
 const LEGACY_SCHEMA = `
@@ -143,22 +140,6 @@ test("migration 1 moves every legacy row, including unflushed WAL rows, then del
   const db = await open();
   expect(await version(db)).toBe(CURRENT_VERSION);
   expect(
-    await rows(db, "SELECT owner_id, id, name FROM local_chat_filters"),
-  ).toEqual([
-    { owner_id: "owner-a", id: "filter-a", name: "Family" },
-    { owner_id: "owner-a", id: "filter-b", name: "Work" },
-  ]);
-  // The member of a filter that no longer exists is not carried over.
-  expect(
-    await rows(
-      db,
-      "SELECT filter_id, chat_key FROM local_chat_filter_members ORDER BY chat_key",
-    ),
-  ).toEqual([
-    { filter_id: "filter-a", chat_key: "chat-1" },
-    { filter_id: "filter-b", chat_key: "chat-2" },
-  ]);
-  expect(
     await rows(db, "SELECT group_id, operation_id FROM pending_chat_selection"),
   ).toEqual([{ group_id: "group-a", operation_id: "operation-a" }]);
   expect(
@@ -169,21 +150,26 @@ test("migration 1 moves every legacy row, including unflushed WAL rows, then del
   ]);
   expect(await rows(db, "SELECT * FROM pending_file_removals")).toEqual([]);
   expect(legacyFiles()).toEqual([]);
+  // The legacy filters were copied by migration 1 and dropped by migration 3.
+  expect(await tables(db)).toEqual(TABLES);
 });
 
 test("reopening keeps the rows and applies no migration twice", async () => {
   writeLegacyFile();
   const first = await open();
   await first.runAsync(
-    "INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-c', 'New', '2026-10-04')",
+    "INSERT INTO composer_drafts VALUES ('new', 'later', '2026-10-04')",
   );
   await close(first);
   writeLegacyFile();
   const second = await open();
   expect(await version(second)).toBe(CURRENT_VERSION);
   expect(
-    await rows(second, "SELECT id FROM local_chat_filters ORDER BY id"),
-  ).toEqual([{ id: "filter-a" }, { id: "filter-b" }, { id: "filter-c" }]);
+    await rows(
+      second,
+      "SELECT draft_key FROM composer_drafts ORDER BY draft_key",
+    ),
+  ).toEqual([{ draft_key: '["owner-a","chat"]' }, { draft_key: "new" }]);
   // A legacy file that appears later is never read again.
   expect(legacyFiles()).toEqual([LEGACY_DB_FILE, `${LEGACY_DB_FILE}-wal`]);
 });
@@ -222,7 +208,7 @@ test("a database written by a newer app keeps its version and opens", async () =
 test("migration 2 adds the change feed cursors to a database from before it", async () => {
   const first = await open();
   await first.runAsync(
-    "INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Kept', '2026-10-04')",
+    "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
   );
   // The database as migration 1 left it.
   await first.execAsync(
@@ -232,7 +218,39 @@ test("migration 2 adds the change feed cursors to a database from before it", as
   const second = await open();
   expect(await version(second)).toBe(CURRENT_VERSION);
   expect(await tables(second)).toEqual(TABLES);
-  expect(await rows(second, "SELECT name FROM local_chat_filters")).toEqual([
-    { name: "Kept" },
+  expect(await rows(second, "SELECT draft_key FROM composer_drafts")).toEqual([
+    { draft_key: "kept" },
   ]);
+});
+
+test("migration 3 drops the local filter tables of free groups with their rows and keeps everything else", async () => {
+  const first = await open();
+  await first.runAsync(
+    "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
+  );
+  // The database as migration 2 left it: filters, their members, and a draft.
+  await first.execAsync(`
+    CREATE TABLE local_chat_filters (owner_id TEXT NOT NULL, id TEXT NOT NULL,
+      name TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (owner_id, id));
+    CREATE TABLE local_chat_filter_members (owner_id TEXT NOT NULL,
+      filter_id TEXT NOT NULL, chat_key TEXT NOT NULL,
+      PRIMARY KEY (owner_id, filter_id, chat_key),
+      FOREIGN KEY (owner_id, filter_id)
+        REFERENCES local_chat_filters (owner_id, id) ON DELETE CASCADE);
+    INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Family', '2026-10-01');
+    INSERT INTO local_chat_filter_members VALUES ('owner-a', 'filter-a', 'chat-1');
+    PRAGMA user_version = 2;`);
+  expect(await tables(first)).toEqual([...TABLES, ...FILTER_TABLES].sort());
+  await close(first);
+  const second = await open();
+  expect(await version(second)).toBe(CURRENT_VERSION);
+  expect(await tables(second)).toEqual(TABLES);
+  expect(await rows(second, "SELECT draft_key FROM composer_drafts")).toEqual([
+    { draft_key: "kept" },
+  ]);
+  // Opened again, nothing is left to drop and nothing fails.
+  await close(second);
+  const third = await open();
+  expect(await version(third)).toBe(CURRENT_VERSION);
+  expect(await tables(third)).toEqual(TABLES);
 });

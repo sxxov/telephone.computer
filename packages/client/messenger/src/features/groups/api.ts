@@ -37,6 +37,7 @@ import {
   type GroupsPage,
 } from "./requests";
 import { readSelection, type SelectionChange } from "./selection";
+import { isUsableGroup } from "./view";
 
 type MembershipChange = Awaited<ReturnType<typeof leaveGroup>>;
 type Deletion = Awaited<ReturnType<typeof deleteGroup>>;
@@ -90,6 +91,35 @@ export function usePaidGroups(paid: PaidAccount) {
   };
 }
 
+/**
+ * The paid groups on the Chats carousel (Spaces in the UI): the account's
+ * usable ones, every page of the list read as the pages arrive. `settled` once
+ * the list is known to be complete, or the account cannot have groups (signed
+ * out, unsupported build or app); an account still being checked, or a failed
+ * read, is not settled, so a chosen group is kept while the list is unknown.
+ */
+export function useUsableGroups(paid: PaidAccount) {
+  const groups = usePaidGroups(paid);
+  const { hasMore, loadingMore, failed, loadMore } = groups;
+  useEffect(() => {
+    if (hasMore && !loadingMore && !failed) loadMore();
+  }, [hasMore, loadingMore, failed]);
+  const items = useMemo(
+    () => groups.items.filter(isUsableGroup),
+    [groups.items],
+  );
+  const noGroups =
+    paid.kind === "signed_out" ||
+    paid.kind === "unconfigured" ||
+    paid.kind === "upgrade_required";
+  return {
+    items,
+    settled:
+      noGroups ||
+      (paid.kind === "ready" && !groups.pending && !failed && !hasMore),
+  };
+}
+
 /** One paid group, reading further pages of the list until it is found. */
 export function usePaidGroup(account: ReadyAccount, groupId: string) {
   const groups = usePaidGroups({ kind: "ready", account });
@@ -113,11 +143,25 @@ export function usePaidGroup(account: ReadyAccount, groupId: string) {
  * A paid group's whole selection. Pages are read one after another as each
  * arrives; a change while paging starts the read again from the first page.
  */
-export function useSelection(account: ReadyAccount, groupId: string) {
+export function useSelection(
+  account: ReadyAccount | null,
+  groupId: string | null,
+) {
   const queryClient = useQueryClient();
-  const options = selectionQuery(account.api.client, account.userId, groupId);
-  const query = useInfiniteQuery(options);
-  const read = readSelection(query.data?.pages);
+  const options = selectionQuery(
+    account?.api.client ?? null,
+    account?.userId ?? "",
+    groupId ?? "",
+  );
+  // Without an account and a group the read stays idle: the chat list keeps
+  // one component across tabs, so the hook cannot be skipped for All Chats.
+  const query = useInfiniteQuery({
+    ...options,
+    enabled: account !== null && groupId !== null,
+  });
+  // One read per change of the pages, so a group with many chats is not
+  // folded again on every render.
+  const read = useMemo(() => readSelection(query.data?.pages), [query.data]);
   const { hasNextPage, isFetching, isError, fetchNextPage } = query;
   useEffect(() => {
     if (isError || isFetching) return;

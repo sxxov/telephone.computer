@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { SQLiteDraftPersistence } from "../data/draft-persistence";
 import { DraftStore } from "../data/drafts";
-import { LocalGroups } from "../data/groups";
 import { localDatabase } from "./local";
 
 let draftWriteFailed = false;
@@ -20,13 +19,12 @@ async function openLocalStores() {
       new SQLiteDraftPersistence(db),
       reportDraftFailure,
     ),
-    groups: new LocalGroups(db),
   };
 }
 
 /**
- * The drafts and local filters on this phone. They are opened once per
- * process: one draft store keeps one draft per owner and chat (C56).
+ * The drafts on this phone. They are opened once per process: one draft
+ * store keeps one draft per owner and chat (C56).
  */
 export function useLocalStores() {
   return useQuery({

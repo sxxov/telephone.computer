@@ -1,7 +1,7 @@
 import { migrations } from "./migrations";
 import type { SqliteConnection, SqliteDriver } from "./sqlite";
 
-/** The app's one local database: filters, drafts and pending operations. */
+/** The app's one local database: drafts and pending operations. */
 export const LOCAL_DB_FILE = "telephone.computer.db";
 
 async function inTransaction(
@@ -23,7 +23,7 @@ async function inTransaction(
 
 /**
  * Applies the steps after the stored `user_version`. A database written by a
- * newer app keeps its version: steps only add, so this app can still use it.
+ * newer app keeps its version and opens as it is.
  */
 async function migrate(
   db: SqliteConnection,

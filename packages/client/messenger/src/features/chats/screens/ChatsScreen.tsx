@@ -1,108 +1,99 @@
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useDraftWriteFailed } from "../../../db/stores";
-import { useLinkedAccounts } from "../../connections/api";
-import { GroupChats } from "../../groups/components/GroupChats";
-import { GroupDrawer } from "../../groups/components/GroupDrawer";
-import { useGroupView } from "../../groups/hooks/useGroupView";
-import { useChatList, type ChatList } from "../api";
-import { networkLabel } from "../format";
+import { useAccount } from "../../account/api";
+import {
+  CONNECTIONS_OPENING,
+  CONNECTIONS_READY,
+  useLinkedAccounts,
+} from "../../connections/api";
+import { usePaidAccount, useUsableGroups } from "../../groups/api";
+import {
+  chooseGroupView,
+  useExistingView,
+  useGroupView,
+} from "../../groups/hooks/useGroupView";
+import { useChatList, useChatTabs } from "../api";
+import { ChatsLayout, type ChatsAccount } from "../components/ChatsLayout";
+import { ChatsNotices } from "../components/ChatsNotices";
+import { ChatsView } from "../components/ChatsView";
+import { GroupUnread } from "../components/GroupUnread";
+import { nameOfEmail } from "../identity";
 import type { ChatListRow } from "../merge";
+import { tabKey, viewOfTab } from "../tabs";
 
-function ListHeader(
-  props: r<{ status: string; moreAccounts: boolean; chats: ChatList }>,
-) {
-  const draftsFailed = useDraftWriteFailed();
-  return (
-    <View>
-      {draftsFailed && (
-        <Text accessibilityRole="alert" style={styles.error}>
-          Drafts could not be saved on this device.
-        </Text>
-      )}
-      <Text style={styles.detail}>
-        {props.status}
-        {props.moreAccounts ? " · More accounts in Connections" : ""}
-      </Text>
-      {props.chats.failed.length > 0 && (
-        <Pressable accessibilityRole="button" onPress={props.chats.retry}>
-          <Text style={styles.error}>
-            {props.chats.failed.map(networkLabel).join(", ")} chats could not be
-            read. Try again
-          </Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
-/** Every chat on this phone, shown through the chosen group. */
+/** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
 export function ChatsScreen() {
   const router = useRouter();
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
   const view = useGroupView();
+  const paid = usePaidAccount();
+  const groups = useUsableGroups(paid);
+  const account = useAccount();
+  const draftsFailed = useDraftWriteFailed();
+  useExistingView(view, groups);
+  const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
+  const identity: ChatsAccount | null =
+    account.data?.kind === "signed_in"
+      ? { name: nameOfEmail(account.data.email), seed: account.data.userId }
+      : null;
+  const moreAccounts = linked.more.length > 0;
+  const status = [
+    linked.status === CONNECTIONS_READY ? "" : linked.status,
+    moreAccounts ? "More accounts in Connections" : "",
+  ]
+    .filter((line: string) => line !== "")
+    .join(" · ");
   return (
-    <SafeAreaView style={styles.root}>
-      <View style={styles.top}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Chats
-        </Text>
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push("/search")}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>Search</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push("/connections")}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>Connections</Text>
-          </Pressable>
-        </View>
-      </View>
-      <GroupDrawer view={view} />
-      <View style={styles.content}>
-        <GroupChats
-          view={view}
-          chats={chats}
-          header={
-            <ListHeader
-              status={linked.status}
-              moreAccounts={linked.more.length > 0}
-              chats={chats}
-            />
-          }
-          onOpen={(row: r<ChatListRow>) =>
-            router.push({
-              pathname: "/chats/[chatKey]",
-              params: { chatKey: row.chatKey, network: row.summary.network },
-            })
-          }
-        />
-      </View>
-    </SafeAreaView>
+    <>
+      {paid.kind === "ready" &&
+        groups.items.map((group) => (
+          <GroupUnread
+            key={group.groupId}
+            account={paid.account}
+            groupId={group.groupId}
+            rows={chats.rows}
+            onCount={onCount}
+          />
+        ))}
+      <ChatsLayout
+        account={identity}
+        tabs={tabs}
+        selected={tabKey(view)}
+        onSelect={(key: string) => chooseGroupView(viewOfTab(key))}
+        onNewGroup={() => router.push("/groups/new")}
+        onSettings={() => router.push("/settings")}
+        // The design gives Compose no target; it opens search, where a chat to write in is found.
+        onCompose={() => router.push("/search")}
+        onSearch={() => router.push("/search")}
+        notices={
+          <ChatsNotices
+            draftsFailed={draftsFailed}
+            status={status}
+            failed={chats.failed}
+            onRetry={chats.retry}
+            offerLink={
+              moreAccounts ||
+              (linked.accounts.length === 0 &&
+                linked.status !== CONNECTIONS_OPENING)
+            }
+            onLink={() => router.push("/connections")}
+          />
+        }
+        list={(header) => (
+          <ChatsView
+            view={view}
+            chats={chats}
+            header={header}
+            onOpen={(row: r<ChatListRow>) =>
+              router.push({
+                pathname: "/chats/[chatKey]",
+                params: { chatKey: row.chatKey, network: row.summary.network },
+              })
+            }
+          />
+        )}
+      />
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
-  top: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingTop: 20,
-  },
-  title: { fontSize: 24, fontWeight: "600", color: "#101820" },
-  actions: { flexDirection: "row" },
-  action: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12 },
-  actionText: { color: "#204d75", fontSize: 15, fontWeight: "600" },
-  content: { flex: 1, marginTop: 8 },
-  detail: { marginTop: 8, color: "#35454f", fontSize: 15 },
-  error: { marginTop: 8, color: "#9a2020", fontSize: 15 },
-});

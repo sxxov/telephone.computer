@@ -5,9 +5,6 @@ export const CHAT_PAGE = 50;
 // past it, the cached list is cut back to what was read and the rest is read
 // again on scroll.
 export const CHANGE_READS_MAX = 3;
-// A local filter's members are read this many to a statement. A person adds
-// each chat by hand, so one or two pages cover a real filter.
-export const LOCAL_FILTER_MEMBER_PAGE = 500;
 // A search reads on by itself until about one screen of results is found, so a
 // page cut short by its bounded native read never leaves the screen empty;
 // past that, scrolling reads more.

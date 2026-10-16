@@ -1,6 +1,6 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { initials } from "../../features/media/labels";
 import { AVATAR_TINTS } from "../theme/palette";
 import type { ColorRole } from "../theme/theme";
@@ -11,6 +11,16 @@ import { NetworkBadge } from "./NetworkBadge";
 /** Initials take this share of the avatar's size. */
 const INITIALS_SCALE = 0.35;
 
+/** A photo read for the avatar; the media feature's `MediaImage` fits. */
+type AvatarImage = {
+  /** The file to draw; null until it is ready. */
+  uri: string | null;
+  /** Changes when a failed file is read again, so the image loads anew. */
+  attempt: number;
+  onLoad: () => void;
+  onError: () => void;
+};
+
 export type AvatarProps = {
   /** Who or what it shows: a person or chat name, for the initials. */
   name: string;
@@ -20,6 +30,8 @@ export type AvatarProps = {
   network?: SourceNetwork;
   /** A drawn photo, over the initials. */
   photo?: ReactNode;
+  /** A photo file the avatar draws itself over the initials, once it is ready. */
+  image?: AvatarImage;
   /** Set when the avatar is the only name on screen; a row beside the name leaves it out. */
   label?: string;
   /** The colour behind the avatar, for the network badge's ring. */
@@ -73,6 +85,17 @@ export function Avatar(props: r<AvatarProps>) {
           {initials(props.name)}
         </Text>
         {props.photo}
+        {props.image !== undefined && props.image.uri !== null && (
+          // Decorative: the name is spoken by what surrounds the avatar.
+          <Image
+            key={props.image.attempt}
+            accessible={false}
+            source={{ uri: props.image.uri }}
+            style={styles.photo}
+            onLoad={props.image.onLoad}
+            onError={props.image.onError}
+          />
+        )}
       </View>
       {props.network !== undefined && (
         <View
@@ -107,5 +130,6 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   initials: { fontWeight: "600" },
+  photo: StyleSheet.absoluteFill,
   badge: { position: "absolute" },
 });

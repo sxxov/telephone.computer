@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import type { LocalConnection } from "@common/contracts/connector";
-import { canonicalChatKey } from "@common/contracts/source";
 import {
   mergeChats,
   type ChatListRow,
@@ -17,10 +16,10 @@ import {
 } from "../../../packages/client/messenger/src/features/groups/selection";
 import {
   emptyText,
-  localMembership,
+  isUsableGroup,
   paidMembership,
+  unreadIn,
   visibleRows,
-  viewName,
   type Membership,
 } from "../../../packages/client/messenger/src/features/groups/view";
 import { chat, chatKeyOf, connection } from "./read-model.support";
@@ -67,43 +66,9 @@ test("All Chats shows every chat on the phone, including chats listed later", ()
   const all: Membership = { kind: "every" };
   expect(keys(visibleRows(rows(3), all))).toEqual(keys(rows(3)));
   expect(keys(visibleRows(rows(5), all))).toHaveLength(5);
-  expect(viewName({ kind: "all" }, null, [])).toBe("All Chats");
   expect(emptyText({ kind: "all" }, all, 0)).toBe(
     "No chats on this phone yet.",
   );
-});
-
-test("a local filter shows only the chats it lists, by canonical key (C29)", () => {
-  const list = rows(4);
-  const picked = new Set([
-    canonicalChatKey(list[1]!.chat),
-    canonicalChatKey(list[3]!.chat),
-  ]);
-  const membership = localMembership(picked, false);
-  expect(keys(visibleRows(list, membership))).toEqual([
-    list[1]!.chatKey,
-    list[3]!.chatKey,
-  ]);
-  // A chat key alone is not a local filter's key.
-  expect(
-    visibleRows(list, localMembership(new Set([list[1]!.chatKey]), false)),
-  ).toEqual([]);
-  expect(localMembership(undefined, false)).toEqual({ kind: "pending" });
-  expect(localMembership(picked, true).kind).toBe("unavailable");
-  expect(
-    emptyText(
-      { kind: "local", filterId: "f" },
-      localMembership(new Set(), false),
-      4,
-    ),
-  ).toBe("No chats are in this filter yet. Edit it to add chats.");
-  expect(
-    viewName(
-      { kind: "local", filterId: "f" },
-      [{ id: "f", name: "Family" }],
-      [],
-    ),
-  ).toBe("Family");
 });
 
 test("Select All includes every chat now and every chat found later (C44)", () => {
@@ -176,7 +141,7 @@ test("a selection read in pages is ready only at one access epoch", () => {
     false,
   );
   expect(emptyText({ kind: "paid", groupId: "g" }, membership, 3)).toBe(
-    "Checking this group's chats…",
+    "Checking this Space's chats…",
   );
   // A later page at another epoch, or a conflict, means it changed.
   expect(
@@ -193,7 +158,7 @@ test("a selection read in pages is ready only at one access epoch", () => {
   });
   expect(paidMembership({ kind: "not_authorized" }, false)).toEqual({
     kind: "unavailable",
-    reason: "You no longer have access to this group.",
+    reason: "You no longer have access to this Space.",
   });
 });
 
@@ -202,18 +167,76 @@ test("an unread view shows no chats rather than an empty group", () => {
   expect(visibleRows(list, { kind: "pending" })).toEqual([]);
   expect(
     emptyText({ kind: "paid", groupId: "g" }, { kind: "pending" }, 3),
-  ).toBe("Checking this group's chats…");
+  ).toBe("Checking this Space's chats…");
   const failed = paidMembership({ kind: "loading" }, true);
   expect(visibleRows(list, failed)).toEqual([]);
   expect(emptyText({ kind: "paid", groupId: "g" }, failed, 3)).toBe(
-    "Could not read this group's chats. Try again.",
+    "Could not read this Space's chats. Try again.",
   );
+});
+
+/** Chats 0..n-1, newest first, with these unread counts. */
+function unreadRows(counts: readonly number[]): readonly r<ChatListRow>[] {
+  return mergeChats([
+    {
+      connection: whatsapp,
+      chats: counts.map((unreadCount: number, index: number) => ({
+        ...chat("whatsapp", index, counts.length - index),
+        unreadCount,
+      })),
+      more: false,
+    },
+  ]).rows;
+}
+
+test("a tab's badge is the unread messages in its chats: all of them, or those the paid group holds", () => {
+  const list = unreadRows([2, 5, 0, 1]);
+  expect(unreadIn(list, { kind: "every" })).toBe(8);
+  const family = new Set([chatKeyOf(0), chatKeyOf(1)]);
+  expect(unreadIn(list, { kind: "listed", keys: family, complete: true })).toBe(
+    7,
+  );
+  // A group holding no loaded chat has nothing unread; it is not unknown.
   expect(
-    viewName({ kind: "paid", groupId: "g" }, null, [
-      { groupId: "g", name: "Team" },
-    ]),
-  ).toBe("Team");
-  expect(viewName({ kind: "paid", groupId: "gone" }, null, [])).toBe(
-    "Paid group",
+    unreadIn(list, { kind: "listed", keys: new Set(), complete: true }),
+  ).toBe(0);
+  // Select All counts every loaded chat, and chats loaded later join the count.
+  const grown = unreadRows([2, 5, 0, 1, 3]);
+  expect(unreadIn(grown, { kind: "every" })).toBe(11);
+});
+
+test("a group whose chats are not all known shows no count rather than one that grows", () => {
+  const list = unreadRows([2, 5]);
+  const half = new Set([chatKeyOf(0)]);
+  expect(unreadIn(list, { kind: "listed", keys: half, complete: false })).toBe(
+    null,
+  );
+  expect(unreadIn(list, { kind: "pending" })).toBeNull();
+  expect(
+    unreadIn(list, {
+      kind: "unavailable",
+      reason: "You no longer have access.",
+    }),
+  ).toBeNull();
+  const selection = ready([page({ keys: [chatKeyOf(1)] })]);
+  expect(
+    unreadIn(list, paidMembership({ kind: "ready", selection }, false)),
+  ).toBe(5);
+});
+
+test("only active and provisioning paid groups take a tab", () => {
+  const group = (status: "provisioning" | "active" | "paused" | "expired") => ({
+    groupId: "g",
+    name: "Family",
+    status,
+    role: "owner" as const,
+    accessEpoch: 1,
+  });
+  expect(isUsableGroup(group("active"))).toBe(true);
+  expect(isUsableGroup(group("provisioning"))).toBe(true);
+  expect(isUsableGroup(group("paused"))).toBe(false);
+  expect(isUsableGroup(group("expired"))).toBe(false);
+  expect(emptyText({ kind: "paid", groupId: "g" }, { kind: "every" }, 3)).toBe(
+    "No chats on this phone are shared with this Space.",
   );
 });

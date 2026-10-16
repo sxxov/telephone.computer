@@ -6,14 +6,29 @@ import type {
   LocalChange,
 } from "@common/contracts/native/read-model";
 import type { SourceNetwork } from "@common/contracts/source";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueries,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import type { GroupItem } from "../groups/requests";
+import { unreadIn } from "../groups/view";
 import { useReadModel } from "../../native/context";
-import { chatListQuery } from "../../native/queries";
+import { chatListQuery, profilesQuery } from "../../native/queries";
 import { applyChange, applyMediaChange } from "../../native/changes";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
+import { chatTabs, type ChatTab } from "./tabs";
+import {
+  lastSenderReads,
+  lastSenders,
+  type LastSenders,
+  type SenderRead,
+  type SenderReads,
+} from "./preview";
 
 /** Keeps every read-model query current from native change events. */
 export function useReadModelChanges(): void {
@@ -183,4 +198,53 @@ export function useChatSummary(
         .find((chat: r<ChatSummary>) => chat.chatKey === chatKey) ?? null,
   });
   return { summary: query.data ?? null, settled: !query.isPending };
+}
+
+/**
+ * The profiles of the people who sent the listed chats' newest messages, a
+ * read per connection (a native page of refs to a read). They name who spoke
+ * last in a group chat. A new set of senders reads again while the names
+ * already read stay up.
+ */
+export function useLastSenders(
+  rows: readonly r<ChatListRow>[],
+): r<LastSenders> {
+  const readModel = useReadModel();
+  const reads = useMemo(() => lastSenderReads(rows), [rows]);
+  const combine = useCallback(
+    (results: readonly r<SenderRead>[]) => lastSenders(reads, results),
+    [reads],
+  );
+  return useQueries({
+    queries: reads.map((read: r<SenderReads>) => ({
+      ...profilesQuery(readModel, read.connection, read.refs),
+      placeholderData: keepPreviousData,
+    })),
+    combine,
+  });
+}
+
+/**
+ * The carousel's tabs with their unread counts. All counts the loaded chats
+ * here; each paid group's count is reported by its `GroupUnread` through
+ * `onCount`, because a group's chats are known only once its selection is read.
+ */
+export function useChatTabs(
+  rows: readonly r<ChatListRow>[],
+  groups: readonly r<GroupItem>[],
+): {
+  tabs: readonly ChatTab[];
+  onCount: (groupId: string, count: number | null) => void;
+} {
+  const [counts, setCounts] = useState<Record<string, number | null>>({});
+  const onCount = useCallback((groupId: string, count: number | null) => {
+    setCounts((known: r<Record<string, number | null>>) =>
+      known[groupId] === count ? known : { ...known, [groupId]: count },
+    );
+  }, []);
+  const tabs = useMemo(
+    () => chatTabs(unreadIn(rows, { kind: "every" }) ?? 0, groups, counts),
+    [rows, groups, counts],
+  );
+  return { tabs, onCount };
 }

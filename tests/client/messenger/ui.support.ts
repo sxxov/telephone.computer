@@ -39,6 +39,7 @@ const resolved = (specifier: string) =>
 
 await mock.module(resolved("react-native"), () => ({
   View: "View",
+  Image: "Image",
   Text: "Text",
   Pressable: "Pressable",
   ScrollView: "ScrollView",

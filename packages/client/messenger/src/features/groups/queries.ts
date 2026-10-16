@@ -42,17 +42,18 @@ export function groupsQuery(client: ApiClient | null, userId: string) {
 
 /**
  * A paid group's selection. Every page after the first is read at the first
- * page's access epoch, so a change while paging shows as a conflict.
+ * page's access epoch, so a change while paging shows as a conflict. Without
+ * an account the query stays disabled.
  */
 export function selectionQuery(
-  client: ApiClient,
+  client: ApiClient | null,
   userId: string,
   groupId: string,
 ) {
   return infiniteQueryOptions({
     queryKey: groupKeys.selection(userId, groupId),
     queryFn: ({ pageParam, signal }) =>
-      readSelectionPage(client, groupId, pageParam, signal),
+      readSelectionPage(signedIn(client), groupId, pageParam, signal),
     initialPageParam: null as SelectionCursor | null,
     getNextPageParam: (last: r<SelectionPage>): SelectionCursor | null =>
       last.kind === "selection" && last.next !== null

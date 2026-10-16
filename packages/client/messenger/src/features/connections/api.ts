@@ -99,14 +99,18 @@ export type LinkedAccounts = {
   loadingMore: boolean;
 };
 
+/** `LinkedAccounts.status` while connections are still being opened, and once they all are. */
+export const CONNECTIONS_OPENING = "Opening connections";
+export const CONNECTIONS_READY = "Connections ready";
+
 function inventoryStatus(networks: readonly r<NetworkState>[]): string {
   if (networks.some((state: r<NetworkState>) => state.pending))
-    return "Opening connections";
+    return CONNECTIONS_OPENING;
   const unavailable = networks
     .filter((state: r<NetworkState>) => state.failed)
     .map((state: r<NetworkState>) => state.network);
   return unavailable.length === 0
-    ? "Connections ready"
+    ? CONNECTIONS_READY
     : `${unavailable.join(", ")} unavailable`;
 }
 

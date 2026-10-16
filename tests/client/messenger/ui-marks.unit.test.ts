@@ -94,6 +94,41 @@ test("an avatar is decoration beside a name, and an image when it stands alone",
   ).toBe(true);
 });
 
+test("an avatar draws a photo file over its initials once it is ready, and the photo is decoration", () => {
+  useThemeKind("ios-glass");
+  const events: string[] = [];
+  const image = (uri: string | null, attempt = 0) => ({
+    uri,
+    attempt,
+    onLoad: () => events.push("load"),
+    onError: () => events.push("error"),
+  });
+  // Not ready yet: only the initials.
+  expect(
+    nodes(draw(Avatar, { name: "Mum", size: 52, image: image(null) }), "Image"),
+  ).toHaveLength(0);
+  const ready = draw(Avatar, {
+    name: "Mum",
+    size: 52,
+    image: image("file:///mum.jpg"),
+  });
+  const [photo] = nodes(ready, "Image");
+  expect(photo?.props.source).toEqual({ uri: "file:///mum.jpg" });
+  expect(photo?.props.accessible).toBe(false);
+  expect(styleOf(photo!)).toMatchObject({
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  });
+  (photo?.props.onLoad as () => void)();
+  (photo?.props.onError as () => void)();
+  expect(events).toEqual(["load", "error"]);
+  // The initials stay beneath it until it draws.
+  expect(text(nodes(ready, "Text")[0])).toBe("M");
+});
+
 test("an avatar's network badge sits past its bottom-right corner and names the network only when the avatar does", () => {
   useThemeKind("ios-glass");
   const beside = draw(Avatar, { name: "Mum", size: 52, network: "whatsapp" });
