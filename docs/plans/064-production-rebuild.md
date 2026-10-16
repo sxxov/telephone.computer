@@ -2355,7 +2355,7 @@ Steps:
 1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add a muted-chat count, and mute state per chat.
 2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
 3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
-4. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details.
+4. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details. Wire About You (UI-08, `features/auth/profile.ts`, held in memory today) to save the name and photo through the profile API.
 
 Acceptance: Go, db and TS tests for each field; the step 7 gate.
 
