@@ -109,7 +109,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-15 | Account deletion | P3-14 | orch | done | 72be5a2 |
 | M8 | Send photos, files and locations | M3f | orch | done | 8c5bc18 |
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | done | 421997a |
-| M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | todo | |
+| M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | done | 342db6b |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers

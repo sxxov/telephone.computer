@@ -1,5 +1,16 @@
 # Planning ledger
 
+## M10 done — 2026-10-16
+
+- **Change:** `342db6b`, `ed24d6d`.
+  - `unlinkAccount` and `eraseLocalData`: stop sync, release locks, bridgev2 logout (15 s), then erase the connector DB, avatars and attachments. The relay registration and Android `PushState` entry are removed.
+  - Account deletion now forgets the session, erases all three connectors, then deletes the app's own DB (drafts, cursor).
+  - Clearing cached media removes finished reads only, and an avatar sweep (5 min grace) drops M3f files nothing names.
+  - Import coverage (processed, failed, unavailable per network) is read SQL-side into `useImportCoverage`.
+  - The bridge generator now builds methods in chunks to stay under the size limits.
+- **Found and fixed:** bridgev2's logged-out state queue wrote after `Logout`, so the pool's last connection put the old DB back after the erase. `pinDatabase` closes that connection last (25 runs, `-race` clean).
+- **Gate (C116):** Go `mobile` 154, `sync` 45, `localmatrix` 130 and the fakeconnector tests pass; 78 TS files one by one, 399 pass; static checks pass. Instagram's upstream logout only disconnects and clears cookies.
+
 ## M9 done (code; real-account proof deferred, C124) — 2026-10-16
 
 - **Change:** `421997a`. mautrix-meta v0.2609.0 offers web push to a companion: Instagram registers `web_vapid` (`instameow/misc.go`), and Messenger uses the messenger-lite flow (`messagix/facebook.go`); both use `aesgcm`, which the relay already forwards. The runtime registers the relay endpoint when a Meta account reaches CONNECTED, because the clients are created lazily. A Meta push pass waits for CONNECTED plus a 3 s quiet window (`metaQuiet`) through a new `ObserveBridgeStatus` hook, and a logged-out or failed account does not hold it. The relay, Kotlin and TS paths were already network-agnostic.
