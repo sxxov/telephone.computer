@@ -5,7 +5,6 @@ import { readClearProgress, readMemoriesBySources } from "./actions";
 import {
   readAssignments,
   readGroupMemories,
-  readOwnerMemories,
   type AssignmentsPage,
   type MemoryPage,
 } from "./requests";
@@ -22,8 +21,9 @@ export const memoryKeys = {
   /** How far a clear of a chat's memories got. */
   clear: (userId: string, jobId: string) =>
     ["memories", userId, "clear", jobId] as const,
-  owner: (userId: string, chatKey: string) =>
-    ["memories", userId, "chat", chatKey] as const,
+  /** The newest memories of one chat, which Search shows before anything is typed. */
+  recent: (userId: string, chatKey: string) =>
+    ["memories", userId, "recent", chatKey] as const,
   search: (userId: string, chatKey: string, text: string) =>
     ["memories", userId, "search", chatKey, text] as const,
   assignments: (userId: string, groupId: string) =>
@@ -34,21 +34,6 @@ export const memoryKeys = {
 
 function nextCursor(last: r<{ kind: string; next?: string | null }>) {
   return last.next ?? null;
-}
-
-/** The caller's memories of one chat, newest first, a page at a time. */
-export function ownerMemoriesQuery(
-  client: ApiClient,
-  userId: string,
-  chatKey: string,
-) {
-  return infiniteQueryOptions({
-    queryKey: memoryKeys.owner(userId, chatKey),
-    queryFn: ({ pageParam, signal }): Promise<MemoryPage> =>
-      readOwnerMemories(client, chatKey, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: nextCursor,
-  });
 }
 
 /** The chats members share with a group, a page at a time, under one access epoch. */

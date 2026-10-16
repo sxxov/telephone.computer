@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
 import { StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FormScreen, Status } from "../../account/components/Form";
 import {
   useMembers,
   usePaidAccount,
@@ -14,12 +15,21 @@ import { useAssignments, useGroupMemories } from "../api";
 import { AssignmentList } from "../components/AssignmentList";
 import { MemoryList } from "../components/MemoryList";
 import type { SharedAssignment } from "../requests";
-import { MemoriesStatus } from "./MemoriesScreen";
 
 type RouteParams = {
   groupId?: string | string[];
   assignmentId?: string | string[];
 };
+
+/** A shared-memories screen that cannot show memories, and why. */
+function MemoriesStatus(props: r<{ text: string }>) {
+  return (
+    <FormScreen title="Shared memories">
+      <Stack.Screen options={{ title: "Shared memories" }} />
+      <Status text={props.text} />
+    </FormScreen>
+  );
+}
 
 function SharedChats(props: r<{ account: ReadyAccount; groupId: string }>) {
   const router = useRouter();

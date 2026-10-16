@@ -4,15 +4,12 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
-import { SEARCH_SCREEN_ROWS } from "../../limits";
 import { useReadModel } from "../../native/context";
 import { messageSearchQuery } from "../../native/queries";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { mergeMatches, type ConnectionMatches, type SearchRow } from "./merge";
+import { connectionFor, type SearchScope } from "./scope";
 import { findSearchedChat, type SearchedChat } from "./searched-chat";
-
-/** One chat to search on one network's connection; null searches every chat. */
-export type SearchScope = { network: SourceNetwork; chatKey: string };
 
 // TanStack types the page params of a spread options object as unknown.
 type LoadedPages = { pages: readonly SearchMessagesResponse[] };
@@ -87,28 +84,17 @@ export type MessageSearch = {
 
 const NETWORKS = ["whatsapp", "facebook_messenger", "instagram"] as const;
 
-function connectionFor(
-  accounts: readonly r<LinkedLocalAccount>[],
-  network: SourceNetwork,
-  scope: r<SearchScope> | null,
-): r<LocalConnection> | null {
-  if (scope !== null && scope.network !== network) return null;
-  return (
-    accounts.find(
-      (account: r<LinkedLocalAccount>) =>
-        account.connection.network === network,
-    )?.connection ?? null
-  );
-}
-
 /**
  * The messages on this phone whose text matches, in one chat or across every
- * linked network, read page by page. An empty text searches nothing.
+ * linked network, read page by page. An empty text searches nothing. The
+ * results read on by themselves until there are `wanted` of them (about a
+ * screen, or more when they are sorted oldest first); scrolling reads the rest.
  */
 export function useMessageSearch(
   accounts: readonly r<LinkedLocalAccount>[],
   text: string,
   scope: r<SearchScope> | null,
+  wanted: number,
 ): MessageSearch {
   const readModel = useReadModel();
   const [whatsapp, messenger, instagram] = NETWORKS.map(
@@ -164,7 +150,7 @@ export function useMessageSearch(
   };
   // A bounded native read can return a short page while more remain; the
   // results read on until they fill a screen, and scrolling reads the rest.
-  const short = merged.rows.length < SEARCH_SCREEN_ROWS && !search.loadingMore;
+  const short = merged.rows.length < wanted && !search.loadingMore;
   useEffect(() => {
     if (short) search.loadMore();
   }, [short, merged]);

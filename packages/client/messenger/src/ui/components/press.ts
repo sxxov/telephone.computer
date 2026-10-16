@@ -15,6 +15,8 @@ export type PressBox = {
   borderRadius?: number;
   paddingHorizontal?: number;
   paddingVertical?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
   flexDirection?: "row" | "column";
   alignItems?: "center" | "flex-start" | "flex-end" | "stretch";
   justifyContent?: "center" | "flex-start" | "flex-end" | "space-between";

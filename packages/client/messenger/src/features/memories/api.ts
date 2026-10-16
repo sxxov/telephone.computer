@@ -25,15 +25,13 @@ import {
   clearProgressQuery,
   groupMemoriesQuery,
   memoriesForMessagesQuery,
-  memoryKeys,
-  ownerMemoriesQuery,
 } from "./queries";
 import {
   clearAndRefresh,
   deleteMemoryAndRefresh,
   refreshMemories,
 } from "./refresh";
-import { searchMemories, type SharedAssignment } from "./requests";
+import type { SharedAssignment } from "./requests";
 
 /** What a browser list screen needs: its rows or state, and how to read on. */
 export type BrowserList<T> = {
@@ -82,21 +80,6 @@ function useBrowserList<T>(
   };
 }
 
-export function useOwnerMemories(
-  account: ReadyAccount,
-  chatKey: string,
-): BrowserList<MemoryRow> {
-  const options = ownerMemoriesQuery(
-    account.api.client,
-    account.userId,
-    chatKey,
-  );
-  const query = useInfiniteQuery(options);
-  const pages = query.data?.pages;
-  const list = useMemo(() => memoryList(pages), [pages]);
-  return useBrowserList(query, list, options.queryKey);
-}
-
 export function useAssignments(
   account: ReadyAccount,
   groupId: string,
@@ -119,33 +102,13 @@ export function useGroupMemories(
   return useBrowserList(query, list, options.queryKey);
 }
 
-/** The caller's active memories of one chat matching submitted text; idle while it is empty. */
-export function useMemorySearch(
-  account: ReadyAccount,
-  chatKey: string,
-  text: string,
-) {
-  const query = useQuery({
-    queryKey: memoryKeys.search(account.userId, chatKey, text),
-    queryFn: ({ signal }) =>
-      searchMemories(account.api.client, chatKey, text, signal),
-    enabled: text !== "",
-  });
-  return {
-    rows: query.data ?? null,
-    searching: query.isFetching,
-    failed: query.isError,
-    retry: () => void query.refetch(),
-  };
-}
-
 /**
  * The valid memories citing each of the given messages of one chat: the
  * caller's own and those shared through a workspace (P3-17). Pass the rows on
  * screen; each message with a memory has an entry, the rest have none. While
  * the rows change the previous answer stays, so the indicators do not blink.
  *
- * @public Waits for its screens (UI-03, UI-05), which remove this tag.
+ * @public Waits for its screen (UI-03), which removes this tag.
  */
 export function useMemoriesForMessages(
   account: ReadyAccount,
@@ -190,8 +153,6 @@ export function useMemoriesForMessages(
  * Deletes one of the caller's own memories; the memory lists, searches,
  * indicators and suggestions that showed it are read again. The memory stays
  * in history as invalidated.
- *
- * @public Waits for its screens (UI-03, UI-05), which remove this tag.
  */
 export function useDeleteMemory(account: ReadyAccount) {
   const cache = useQueryClient();
@@ -210,7 +171,7 @@ export function useDeleteMemory(account: ReadyAccount) {
  * Starts clearing every valid memory of one of the caller's chats. The server
  * does it in batches, so its `jobId` goes to `useClearMemoriesProgress`.
  *
- * @public Waits for its screens (UI-03, UI-05), which remove this tag.
+ * @public Waits for its screen (UI-06), which removes this tag.
  */
 export function useClearChatMemories(account: ReadyAccount) {
   const cache = useQueryClient();
@@ -225,7 +186,7 @@ export function useClearChatMemories(account: ReadyAccount) {
  * memory screens are read again as it ends, since its batches removed them as
  * they ran.
  *
- * @public Waits for its screens (UI-03, UI-05), which remove this tag.
+ * @public Waits for its screen (UI-06), which removes this tag.
  */
 export function useClearMemoriesProgress(
   account: ReadyAccount,

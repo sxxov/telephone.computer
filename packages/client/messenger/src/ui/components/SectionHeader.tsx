@@ -1,10 +1,17 @@
 import { View } from "react-native";
+import type { IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
+import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { Text } from "./Text";
 
+/** The glyph before a header's title. */
+const HEADER_ICON = 18;
+
 export type SectionHeaderProps = {
   title: string;
+  /** A tint glyph before the title, such as the memory sparkle. */
+  icon?: IconName;
   layout?: Layout | undefined;
 };
 
@@ -23,10 +30,16 @@ export function SectionHeader(props: r<SectionHeaderProps>) {
           marginTop: theme.space.xxl + theme.space.xs,
           marginBottom: theme.space.sm,
           paddingHorizontal: ios ? theme.space.xs : theme.space.lg,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.space.sm - 2,
         },
         props.layout,
       ]}
     >
+      {props.icon !== undefined && (
+        <Icon name={props.icon} size={HEADER_ICON} color="tint" />
+      )}
       <Text
         role={ios ? "headline" : "callout"}
         strong={!ios}

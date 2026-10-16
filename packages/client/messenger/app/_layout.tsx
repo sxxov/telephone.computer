@@ -30,6 +30,14 @@ const sentry = sentryOptions(
 );
 if (sentry !== undefined) Sentry.init(sentry);
 
+/** A route drawn as a sheet: it brings its own dim, so the screen below shows through. */
+const SHEET = {
+  headerShown: false,
+  presentation: "transparentModal",
+  animation: "slide_from_bottom",
+  contentStyle: { backgroundColor: "transparent" },
+} as const;
+
 // A session the API ended (401) opens the first run's welcome screen, where
 // the person signs in again; an app below the API's minimum version (426)
 // opens the update screen.
@@ -116,11 +124,9 @@ function RootLayout() {
                 name="chats/[chatKey]"
                 options={{ title: "Chat" }}
               />
-              <Stack.Screen name="search/index" options={{ title: "Search" }} />
-              <Stack.Screen
-                name="memories/index"
-                options={{ title: "Memories" }}
-              />
+              {/* Search and Sources are sheets over the screen behind them. */}
+              <Stack.Screen name="search/index" options={SHEET} />
+              <Stack.Screen name="memories/sources" options={SHEET} />
               <Stack.Screen
                 name="memories/group"
                 options={{ title: "Shared memories" }}

@@ -50,7 +50,12 @@ function ChatActions(props: r<{ target: ConversationTarget }>) {
         accessibilityRole="button"
         accessibilityLabel="This chat's memories"
         hitSlop={8}
-        onPress={() => router.push({ pathname: "/memories", params })}
+        onPress={() =>
+          router.push({
+            pathname: "/search",
+            params: { ...params, scope: "memories" },
+          })
+        }
       >
         <Text style={styles.headerAction}>Memories</Text>
       </Pressable>

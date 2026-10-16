@@ -124,6 +124,8 @@ export type Sizes = {
   iconButtonSmall: number;
   /** The primary and secondary button heights. */
   button: number;
+  /** A search field: the capsule on iOS, Material's search bar on Android. */
+  field: number;
   /** One-line and two-line list rows. */
   row: number;
   rowTall: number;
@@ -152,6 +154,7 @@ export const IOS_SIZES: Sizes = {
   iconButton: 44,
   iconButtonSmall: 32,
   button: 52,
+  field: 44,
   row: 60,
   rowTall: 64,
   rowProminent: 76,
@@ -171,6 +174,7 @@ export const ANDROID_SIZES: Sizes = {
   iconButton: 40,
   iconButtonSmall: 28,
   button: 40,
+  field: 56,
   row: 56,
   rowTall: 72,
   rowProminent: 80,

@@ -30,6 +30,14 @@ export type MemoryItem = {
   /** The memories that replaced a superseded one. */
   readonly supersededBy: readonly string[];
   readonly reasons: readonly InvalidationReason[];
+  /** The messages it cites, by source message id and send time; never their text. */
+  readonly citations: readonly Citation[];
+};
+
+/** One cited message, as the API names it: an id and when it was sent. */
+export type Citation = {
+  readonly sourceMessageId: string;
+  readonly sentAt: string;
 };
 
 /**
@@ -70,6 +78,7 @@ type Listed = {
   status?: MemoryItem["status"];
   supersededBy?: readonly string[];
   reasons?: readonly InvalidationReason[];
+  citations: readonly r<Citation>[];
 };
 
 /** Declared fields only (target §8); a search finds active memories. */
@@ -82,6 +91,10 @@ function item(memory: r<Listed>): MemoryItem {
     status: memory.status ?? "active",
     supersededBy: [...(memory.supersededBy ?? [])],
     reasons: [...(memory.reasons ?? [])],
+    citations: memory.citations.map((citation: r<Citation>) => ({
+      sourceMessageId: citation.sourceMessageId,
+      sentAt: citation.sentAt,
+    })),
   };
 }
 

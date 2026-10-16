@@ -145,6 +145,7 @@ test("pages of two epochs never mix, and a refused first page says why", () => {
       status: "active" as const,
       supersededBy: [],
       reasons: [],
+      citations: [],
     },
   ];
   const at = (accessEpoch: number): MemoryPage => ({
@@ -208,6 +209,11 @@ test("owner memories, assignments and search are read with their declared fields
     "status",
     "supersededBy",
     "reasons",
+    "citations",
+  ]);
+  // A citation keeps its message id and time; the revision is not kept.
+  expect(own.kind === "memories" ? own.items[0]?.citations : []).toEqual([
+    { sourceMessageId: "message-m1", sentAt: "2026-10-01T00:01:00.000Z" },
   ]);
   expect(Object.fromEntries(new URL(owner.sent[0]!.url).searchParams)).toEqual({
     chatKey: CHAT_KEY,
@@ -258,7 +264,13 @@ test("owner memories, assignments and search are read with their declared fields
           sourceEndAt: "2026-10-01T00:00:00.000Z",
           speakerRef: null,
           subjectRef: null,
-          citations: [],
+          citations: [
+            {
+              sourceMessageId: "message-m1",
+              revision: "original",
+              sentAt: "2026-10-01T00:00:00.000Z",
+            },
+          ],
         },
       ],
     }),
@@ -272,6 +284,9 @@ test("owner memories, assignments and search are read with their declared fields
       status: "active",
       supersededBy: [],
       reasons: [],
+      citations: [
+        { sourceMessageId: "message-m1", sentAt: "2026-10-01T00:00:00.000Z" },
+      ],
     },
   ]);
   expect(new URL(found.sent[0]!.url).searchParams.get("q")).toBe("melur");

@@ -33,3 +33,25 @@ export const MEMORY_SOURCES_STALE_MS = 30_000;
 // A clear runs in batches on the server; the app asks how far it got this often until it ends, a few seconds
 // being as quickly as a person looks for the memories to disappear.
 export const CLEAR_STATUS_POLL_MS = 2_000;
+// The Search sheet's All scope shows a few results of each kind, then a View all row that opens that scope.
+export const SEARCH_ALL_MESSAGES = 3;
+export const SEARCH_ALL_MEMORIES = 2;
+// The memory API searches one chat per request and embeds the query for each, so a search of every chat reads the
+// memories of this many of the most recently active chats (and says so) instead of one request per chat.
+export const SEARCH_MEMORY_CHATS_MAX = 12;
+// Oldest first needs every match, but the native search reads newest first by page: it reads on to this many
+// matches (20 native pages of 50 and no further) and sorts those, so a query that matches everything stays bounded.
+export const SEARCH_SORTED_ROWS_MAX = 1_000;
+// Recent searches kept for the session, and how many show before View all recent searches.
+export const RECENT_SEARCHES_MAX = 10;
+export const RECENT_SEARCHES_SHOWN = 3;
+// A cited message's text is cut to this many characters for its one-line quote on the Sources sheet.
+export const SOURCE_SNIPPET_MAX = 160;
+// Finding the messages a memory cites reads a chat's timeline back one native page at a time until all are found.
+// A timeline holds a chat's whole history, so the read stops after this many pages (10,000 messages) and says
+// which sources it did not reach; it never calls a message deleted unless it read the whole chat.
+export const SOURCE_LOOKUP_PAGES_MAX = 100;
+// Which Space a chat is in is read from each Space's chat selection, a page of listed chats at a time (Select All
+// needs one page). A Space shares a person's chats by hand, so a couple of pages cover a real one; past this
+// many pages the chats not reached show no Space name rather than a wrong one.
+export const SPACE_SELECTION_PAGES_MAX = 20;
