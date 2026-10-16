@@ -2,17 +2,17 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import type { MediaImage } from "../api";
 import { mediaLabel, unavailableText } from "../labels";
 
-// A photo is as wide as this; its height follows the photo once it drew.
+// A photo shows in a frame of this size, filled and cropped, so its row
+// keeps its height while the photo is read and when it draws: the timeline
+// never moves under the reader.
 const PHOTO_WIDTH = 220;
+const PHOTO_HEIGHT = 165;
 
 export type MessageMediaProps = {
   /** The attachment's kind (TimelineEvent.mediaKind). */
   kind: string | null;
   /** A photo's read; null for the other kinds, which are named, not read. */
   image: MediaImage | null;
-  /** The photo's width over its height, once it drew. */
-  aspect: number | null;
-  onSize: (width: number, height: number) => void;
 };
 
 /**
@@ -36,12 +36,10 @@ export function MessageMedia(props: r<MessageMediaProps>) {
       </Text>
     );
   return (
-    <View
-      style={[styles.photo, { aspectRatio: props.aspect ?? 4 / 3 }]}
-      accessible={image.uri === null}
-      accessibilityLabel={image.uri === null ? "Loading photo" : undefined}
-    >
-      {image.uri !== null && (
+    <View style={styles.photo}>
+      {image.uri === null ? (
+        <Text style={styles.waiting}>Loading photo…</Text>
+      ) : (
         <Image
           key={image.attempt}
           source={{ uri: image.uri }}
@@ -50,17 +48,7 @@ export function MessageMedia(props: r<MessageMediaProps>) {
           accessible={image.drawn}
           accessibilityRole="image"
           accessibilityLabel={image.drawn ? "Photo" : undefined}
-          onLoad={(
-            event: r<{
-              nativeEvent: { source: { width: number; height: number } };
-            }>,
-          ) => {
-            props.onSize(
-              event.nativeEvent.source.width,
-              event.nativeEvent.source.height,
-            );
-            image.onLoad();
-          }}
+          onLoad={image.onLoad}
           onError={image.onError}
         />
       )}
@@ -72,9 +60,13 @@ const styles = StyleSheet.create({
   named: { color: "#35454f", fontSize: 15, fontStyle: "italic" },
   photo: {
     width: PHOTO_WIDTH,
+    height: PHOTO_HEIGHT,
     marginBottom: 4,
+    alignItems: "center",
+    justifyContent: "center",
     borderRadius: 10,
     overflow: "hidden",
     backgroundColor: "#c9d6df",
   },
+  waiting: { color: "#35454f", fontSize: 14 },
 });

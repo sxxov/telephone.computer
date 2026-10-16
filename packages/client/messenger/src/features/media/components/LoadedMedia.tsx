@@ -1,5 +1,4 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
-import { useState } from "react";
 import type { ReadConnection } from "../../../native/read-model";
 import { useMediaImage } from "../api";
 import { Avatar } from "./Avatar";
@@ -25,17 +24,7 @@ function TimelinePhoto(
   props: r<{ connection: ReadConnection; handle: string }>,
 ) {
   const image = useMediaImage(props.connection, props.handle);
-  const [aspect, setAspect] = useState<number | null>(null);
-  return (
-    <MessageMedia
-      kind="image"
-      image={image}
-      aspect={aspect}
-      onSize={(width: number, height: number) =>
-        setAspect(width > 0 && height > 0 ? width / height : null)
-      }
-    />
-  );
+  return <MessageMedia kind="image" image={image} />;
 }
 
 /**
@@ -49,12 +38,5 @@ export function TimelineMedia(
   if (event.media === null || event.removed) return null;
   if (event.mediaKind === "image")
     return <TimelinePhoto connection={props.connection} handle={event.media} />;
-  return (
-    <MessageMedia
-      kind={event.mediaKind}
-      image={null}
-      aspect={null}
-      onSize={() => undefined}
-    />
-  );
+  return <MessageMedia kind={event.mediaKind} image={null} />;
 }

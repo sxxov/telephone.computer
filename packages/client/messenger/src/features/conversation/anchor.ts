@@ -22,9 +22,12 @@ type ListGeometry = {
  * Where the list scrolls after its height or its content's height changes,
  * or null to stay. When the list shrinks (the keyboard opens, the composer
  * grows), its bottom edge keeps the row it showed, as an inverted list's
- * does. Otherwise the offset stays unless it would show past the end of the
- * content: a list at the bottom stays at the bottom as it grows, and a list
- * scrolled up does not move under the user's finger.
+ * does. A list that showed its end keeps showing it as content grows below
+ * (a new message, a send's record): FlashList's own autoscroll skips a
+ * change within 100 ms of its last bounds check, which the composer's
+ * resizing often is. Otherwise the offset stays unless it would show past
+ * the end of the content: a list scrolled up does not move under the
+ * user's finger.
  */
 function anchoredOffset(
   before: r<ListGeometry>,
@@ -34,9 +37,16 @@ function anchoredOffset(
   const shrunk =
     before.height > 0 ? Math.max(0, before.height - after.height) : 0;
   const end = Math.max(0, after.contentHeight - after.height);
-  const offset = Math.min(before.offset + shrunk, end);
+  const atEnd =
+    before.height > 0 &&
+    before.contentHeight > 0 &&
+    before.offset + before.height >= before.contentHeight - END_SLACK;
+  const offset = atEnd ? end : Math.min(before.offset + shrunk, end);
   return offset === before.offset ? null : offset;
 }
+
+// Within a point of the end counts as at the end: offsets are fractional.
+const END_SLACK = 1;
 
 /** The part of FlashList's handle the anchor scrolls with. */
 type ScrollTarget = {

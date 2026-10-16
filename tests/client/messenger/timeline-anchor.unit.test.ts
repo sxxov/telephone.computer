@@ -71,15 +71,23 @@ test("the keyboard closing keeps the newest at the bottom and leaves a list scro
   expect(scrolledUp.scrolled).toEqual([]);
 });
 
-test("new content moves the list only to keep it within its content", () => {
+test("new content keeps a list at its end there, and moves a list scrolled up only to stay within it", () => {
   const { anchor, scrolled, scroll } = list();
   scroll(content - open);
-  // A message arrives below: FlashList's own autoscroll decides.
+  // A message or a send's record arrives below the newest row: it shows.
   anchor.onContentSizeChange(390, content + 80);
-  expect(scrolled).toEqual([]);
+  expect(scrolled).toEqual([{ offset: content + 80 - open, animated: false }]);
   // Content shrinks under the offset: back to its end.
   anchor.onContentSizeChange(390, content - 100);
-  expect(scrolled).toEqual([{ offset: content - open - 100, animated: false }]);
+  expect(scrolled.at(-1)).toEqual({
+    offset: content - open - 100,
+    animated: false,
+  });
+
+  const up = list();
+  up.scroll(500);
+  up.anchor.onContentSizeChange(390, content + 80);
+  expect(up.scrolled).toEqual([]);
 });
 
 test("a short chat that the keyboard makes scroll ends at its newest message", () => {

@@ -172,37 +172,23 @@ test("an avatar shows initials until its photo draws, and only a drawn photo is 
 
 test("a message's attachment: a photo once drawn, the name of anything else, and why a photo is missing", () => {
   const view = (fields: r<Record<string, unknown>>) =>
-    MessageMedia({
-      kind: "image",
-      image: image({}),
-      aspect: null,
-      onSize: () => undefined,
-      ...fields,
-    });
+    MessageMedia({ kind: "image", image: image({}), ...fields });
   expect(text(view({ kind: "voice", image: null }))).toBe("Voice message");
   expect(text(view({ kind: "file", image: null }))).toBe("File");
+  // The frame keeps one size while the photo is read and once it draws.
   const waiting = view({}) as Node;
-  expect(waiting.props.accessibilityLabel).toBe("Loading photo");
+  expect(text(waiting)).toBe("Loading photo…");
   expect(nodes(waiting, "Image")).toEqual([]);
-  const sizes: number[][] = [];
-  const drawn = image({
-    state: { kind: "ready", uri: file },
-    uri: file,
-    drawn: true,
-  });
-  const photo = nodes(
-    view({
-      image: drawn,
-      aspect: 1.5,
-      onSize: (width: number, height: number) => sizes.push([width, height]),
-    }),
+  const ready = { state: { kind: "ready", uri: file }, uri: file } as const;
+  const drawing = view({ image: image(ready) }) as Node;
+  expect(drawing.props.style).toEqual(waiting.props.style);
+  expect(nodes(drawing, "Image")[0]?.props.accessibilityLabel).toBeUndefined();
+  const drawn = nodes(
+    view({ image: image({ ...ready, drawn: true }) }),
     "Image",
   )[0];
-  expect(photo?.props.accessibilityLabel).toBe("Photo");
-  (photo?.props.onLoad as (event: unknown) => void)({
-    nativeEvent: { source: { width: 480, height: 320 } },
-  });
-  expect(sizes).toEqual([[480, 320]]);
+  expect(drawn?.props.accessibilityLabel).toBe("Photo");
+  expect(drawn?.props.source).toEqual({ uri: file });
   expect(
     text(
       view({
