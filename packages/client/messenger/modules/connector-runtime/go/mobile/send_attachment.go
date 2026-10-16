@@ -74,7 +74,7 @@ func (runtime *Runtime) nativeSendAttachment(request sendAttachmentRequest) (sen
 		err = runtime.checkRoomFeatures(chat, command)
 	}
 	if err == nil {
-		view, err = runtime.dispatchSend(request.ConnectionID, request.Generation, chat, command, file, replySource(chat, request.ReplyTo))
+		view, err = runtime.dispatchPaced(request.ConnectionID, request.Generation, chat, command, file, replySource(chat, request.ReplyTo))
 	}
 	response, err := sendOutcome(view, err)
 	logSend(mediaLog(runtime.network), kind, response, err, started)

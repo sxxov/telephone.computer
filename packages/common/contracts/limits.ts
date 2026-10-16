@@ -44,6 +44,24 @@ export const NATIVE_SEND_ATTACHMENT_MAX_BYTES = 32 * 1024 * 1024;
 // One attachment send gives up after two minutes: 32 MiB uploads in about a minute at 4 Mbit/s, a slow
 // mobile link. A text send keeps its short 5 s bound in the connector runtime.
 export const NATIVE_SEND_ATTACHMENT_TIMEOUT_MS = 120_000;
+// Platform policy (C130, research 2026-10-17T00-49-32 R3 and R7). Sends are human-paced: one at a time, in the order
+// the person tapped them. After a send, a send to a different chat waits until this long has passed: reading the next
+// chat and typing a reply takes a person longer, while a script fanning one text out to many chats (the pattern
+// behind WhatsApp's temporary bans) does not. Sends within one chat are only ordered. The wait is a floor, not a
+// schedule: nothing sends on its own.
+export const NATIVE_SEND_SPACING_MS = 5_000;
+// A send waits at most this long for its turn (queue plus spacing), which is room for several text sends behind a
+// 5 s one. Past it the runtime answers "unavailable", the draft stays, and the app delivers it again; a tap is never
+// dropped.
+export const NATIVE_SEND_QUEUE_WAIT_MS = 30_000;
+// After WhatsApp rate-limits an account, its sends wait a minute, then twice as long for each limit hit in a row, to
+// at most 15 minutes, each wait cut by up to half at random so devices do not retry in step. A wait that long still
+// costs one attempt per 15 minutes at most, and a send that succeeds resets the count.
+export const NATIVE_RATE_LIMIT_BACKOFF_BASE_MS = 60_000;
+export const NATIVE_RATE_LIMIT_BACKOFF_MAX_MS = 15 * 60_000;
+// WhatsApp unlinks a companion device whose primary phone has not been online for about 14 days. Twelve days without
+// anything from the source leaves two days to open WhatsApp on the phone (C130).
+export const NATIVE_ACCOUNT_QUIET_DAYS = 12;
 // A file name, at the longest a phone's file system keeps.
 export const NATIVE_FILE_NAME_MAX_LENGTH = 255;
 // Media the app shows from the source (M3d): avatars and message photos, read on demand by content handle.

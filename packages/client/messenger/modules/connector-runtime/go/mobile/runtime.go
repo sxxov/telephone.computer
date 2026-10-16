@@ -59,6 +59,12 @@ type Runtime struct {
 	syncMu         sync.Mutex
 	syncService    *devicesync.Service
 	syncConfig     string
+
+	// policy and gate are the platform policy (account_policy.go, send_gate.go).
+	policy       *accountPolicy
+	gate         *sendGate
+	policyCancel context.CancelFunc
+
 	// attachments is this connector's attachment cache directory (C59), and
 	// avatars and databasePath its kept avatars and database (unlink.go
 	// removes all three).
@@ -241,6 +247,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		whatsAppSource.Config.OSName = "Telephone Computer"
 		whatsAppSource.Config.BrowserName = "unknown"
 		whatsAppSource.Config.InitialAutoReconnect = true
+		applyWhatsAppPolicy(&whatsAppSource.Config)
 		if err := whatsAppSource.Config.PostProcess(); err != nil {
 			return nil, errors.New("WhatsApp connector configuration unavailable")
 		}
@@ -252,6 +259,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	default:
 		return nil, errors.New("unsupported source network")
 	}
+	applyMetaPolicy(source)
 	attachments, err := attachmentCache(protectedPath, network)
 	if err != nil {
 		return nil, err
@@ -347,6 +355,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		avatars: avatars, databasePath: protectedPath,
 		pushQuiet: pushQuietFor(network), sourcePush: newSourcePush(),
 	}
+	result.startPolicy()
 	matrix.ObserveBridgeStatus(result.observeSourceStatus)
 	result.media = newMediaReads(attachments, mediaLimits{
 		fileBytes: nativeMediaMaxBytes, cacheBytes: nativeMediaCacheMaxBytes,
@@ -356,6 +365,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	store.SetChangeNotifier(result.recordLocalChange)
 	if whatsAppSource != nil {
 		whatsAppSource.changed = result.signalLocalChange
+		whatsAppSource.policy, whatsAppSource.lastDataAt = result.policy, result.lastDataAt
 		whatsAppSource.historyStore = store
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())
 	}
@@ -943,6 +953,7 @@ func (runtime *Runtime) closeWithin(wait time.Duration) error {
 			runtime.observerCancel()
 		}
 		runtime.sourcePush.cancel()
+		runtime.policyCancel()
 		go func() {
 			runtime.store.SetChangeNotifier(nil)
 			runtime.stopLocalChanges()

@@ -45,7 +45,7 @@ func (runtime *Runtime) nativeSendMessage(request sendMessageRequest) (sendMessa
 		Network: chat.Network, AccountID: chat.AccountID, PortalID: chat.ConversationID,
 		CommandID: request.CommandID, Text: request.Text,
 	}
-	view, err := runtime.dispatchSend(request.ConnectionID, request.Generation, chat, command, nil, replySource(chat, request.ReplyTo))
+	view, err := runtime.dispatchPaced(request.ConnectionID, request.Generation, chat, command, nil, replySource(chat, request.ReplyTo))
 	return sendOutcome(view, err)
 }
 
@@ -207,6 +207,10 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	evt := &event.Event{ID: id.EventID(saved.EventID), RoomID: portal.MXID, Sender: localmatrix.OwnerID, Type: event.EventMessage, Content: event.Content{Parsed: content}}
 	converted, extra, err := runtime.whatsAppSource.MsgConv.ToWhatsApp(ctx, capture.inner, evt, content, reply, nil, &bridgev2.Portal{Bridge: runtime.bridge, Portal: portal})
 	if err != nil {
+		// An upload WhatsApp rate-limited is a limit hit, not a bad message.
+		if isRateLimited(err) {
+			runtime.policy.rateLimited(chat.AccountID)
+		}
 		return view, errors.New("send conversion failed")
 	}
 	if converted == nil || extra == nil || extra.Peer || !extra.InlineBotJID.IsEmpty() || extra.Meta != nil {
@@ -236,6 +240,9 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	next := localmatrix.SendOutcomeUnknown
 	if sourceErr == nil && response.ID == types.MessageID(saved.SourceTransactionID) && response.Chat == target {
 		next = localmatrix.SendSourceConfirmed
+		runtime.policy.sendSucceeded(chat.AccountID)
+	} else if isRateLimited(sourceErr) {
+		runtime.policy.rateLimited(chat.AccountID)
 	}
 	fresh, stop := context.WithTimeout(context.Background(), time.Second)
 	defer stop()

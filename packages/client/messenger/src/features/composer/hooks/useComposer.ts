@@ -8,9 +8,14 @@ import {
 } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import type { DraftAttachment, DraftStore } from "../../../data/drafts";
 import { useReadModel } from "../../../native/context";
+import {
+  accountNotice,
+  type AccountNotice,
+} from "../../connections/account-status";
+import { useAccountStatuses } from "../../connections/account-status-api";
 import { replySource, useDeliveryNote, useDraft, useOutbox } from "../api";
 import { attach, type AttachChoice } from "../attachment";
 import { devicePickers } from "../pickers";
@@ -22,6 +27,8 @@ export type ComposerModel = {
   readonly text: string;
   readonly replyTo: r<SourceMessageRef> | null;
   readonly state: SendState;
+  /** The platform policy's line for the chat's account (a rate limit, a ban, a quiet source); null when it is fine (C130). */
+  readonly accountNotice: AccountNotice | null;
   readonly canSend: boolean;
   /** Only WhatsApp chats send from this app yet (U04). */
   readonly sends: boolean;
@@ -79,6 +86,11 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   const outbox = useOutbox(drafts);
   const draft = useDraft(drafts, owner, chat);
   const note = useDeliveryNote(outbox, owner, chat);
+  const accounts = useMemo(
+    () => [{ connection, accountId: chat.accountId }],
+    [connection, chat.accountId],
+  );
+  const [account] = useAccountStatuses(accounts);
   // A group view binds suggestions; the draft text and revision stay.
   useLayoutEffect(() => {
     drafts.selectGroup(owner, chat, groupId);
@@ -119,7 +131,8 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     network: chat.network,
     text: draft.text,
     replyTo: draft.replyTo ?? null,
-    state: sendState(draft, note),
+    state: sendState(draft, note, account?.state),
+    accountNotice: accountNotice(chat.network, account, Date.now()),
     canSend: sends && drafts.canSend(owner, chat),
     sends,
     replyProblem: replyProblem(reply.status, reply.data),

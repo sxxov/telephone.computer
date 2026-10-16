@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"sync"
+	"time"
 
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
@@ -23,6 +24,8 @@ type whatsAppCapture struct {
 	deviceID                     uint16
 	ownPN, ownLID                types.JID
 	changeHandlerID              uint32
+	// policyHandlerID is the handler that feeds the platform policy (whatsapp_policy.go).
+	policyHandlerID uint32
 }
 
 type nativeWhatsAppConnector struct {
@@ -38,6 +41,10 @@ type nativeWhatsAppConnector struct {
 	observers     map[string]*whatsAppHistoryObserver
 	changed       func()
 	offline       sourceOffline
+	// policy hears each account's events, and lastDataAt names the newest
+	// time the store heard from an account (set once, before the bridge starts).
+	policy     *accountPolicy
+	lastDataAt func(accountID string) time.Time
 }
 
 func newNativeWhatsAppConnector() *nativeWhatsAppConnector {
@@ -53,6 +60,9 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		for _, capture := range detachChanges {
 			if capture.changeHandlerID != 0 {
 				capture.inner.RemoveEventHandler(capture.changeHandlerID)
+			}
+			if capture.policyHandlerID != 0 {
+				capture.inner.RemoveEventHandler(capture.policyHandlerID)
 			}
 		}
 		for _, observer := range detach {
@@ -148,6 +158,7 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 			return true
 		})
 	}
+	source.watchPolicy(&capture)
 	var observer *whatsAppHistoryObserver
 	if version <= math.MaxInt64 && source.historyStore != nil && source.historyCtx.Err() == nil {
 		readCtx, cancel := context.WithTimeout(source.historyCtx, whatsAppHistoryCallbackLimit)

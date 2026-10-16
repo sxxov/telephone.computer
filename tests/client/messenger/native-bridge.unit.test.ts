@@ -288,6 +288,14 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     request: { ...connection },
     response: { freedBytes: 52_428_800, files: 12 },
   },
+  readAccountStatus: {
+    request: { ...connection, accountId: "15550100001" },
+    response: {
+      state: "waiting",
+      reason: "rate_limited",
+      retryAt: "2026-10-17T09:10:00.000Z",
+    },
+  },
   readImportCoverage: {
     request: { ...connection },
     response: {
@@ -541,6 +549,12 @@ test("invalid requests never reach the native module", async () => {
       },
     ],
     clearMediaCache: [{ ...connection, handle }, { network: "whatsapp" }],
+    readAccountStatus: [
+      { ...connection },
+      { ...connection, accountId: "" },
+      { ...connection, accountId: "a".repeat(257) },
+      { ...connection, accountId: "15550100001", all: true },
+    ],
     readImportCoverage: [{ ...connection, chatKey }],
     unlinkAccount: [
       { ...connection },

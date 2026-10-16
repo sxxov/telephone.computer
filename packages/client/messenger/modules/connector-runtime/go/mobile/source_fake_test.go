@@ -26,6 +26,8 @@ func openFakeRuntime(t *testing.T, path string) (*Runtime, *fakeconnector.Networ
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = runtime.Close() })
+	// These tests are about the fake source, not the send spacing (send_gate.go).
+	runtime.gate.spacing = 0
 	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
 	if !ok {
 		t.Fatalf("WhatsApp source = %T, want the fake", runtime.bridge.Network)

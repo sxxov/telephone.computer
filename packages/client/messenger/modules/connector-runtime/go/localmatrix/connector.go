@@ -39,10 +39,12 @@ type Connector struct {
 }
 
 // BridgeStatus is one connection state a source reported for a linked
-// account. It carries no content, so an observer may log it.
+// account, with the source's error code when it gave one (for example
+// "fb-checkpoint-required"). It carries no content, so an observer may log it.
 type BridgeStatus struct {
 	AccountID string
 	State     status.BridgeStateEvent
+	Error     string
 }
 
 // ObserveBridgeStatus has the connector tell observer about each connection
@@ -142,7 +144,7 @@ func (connector *Connector) SendBridgeStatus(ctx context.Context, state *status.
 		INSERT INTO local_status(kind, reference_id, state, error_code) VALUES ('bridge', ?, ?, ?)
 	`, state.RemoteID, state.StateEvent, state.Error)
 	if err == nil && connector.statusObserver != nil {
-		connector.statusObserver(BridgeStatus{AccountID: string(state.RemoteID), State: state.StateEvent})
+		connector.statusObserver(BridgeStatus{AccountID: string(state.RemoteID), State: state.StateEvent, Error: string(state.Error)})
 	}
 	return err
 }

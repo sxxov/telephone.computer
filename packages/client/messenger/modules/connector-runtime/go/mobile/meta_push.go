@@ -124,6 +124,7 @@ func (runtime *Runtime) observeSourceStatus(change localmatrix.BridgeStatus) {
 	if !metaNetwork(runtime.network) {
 		return
 	}
+	runtime.observeMetaPolicy(change)
 	account := change.AccountID
 	switch change.State {
 	case status.StateConnected:

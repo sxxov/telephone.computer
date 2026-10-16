@@ -12,9 +12,10 @@ import type {
 import * as Sentry from "@sentry/react-native";
 import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { useAccountStatuses } from "../connections/account-status-api";
 import type { ComposerDraft, DraftStore } from "../../data/drafts";
 import { useReadModel } from "../../native/context";
 import {
@@ -73,8 +74,10 @@ export function useDeliveryNote(
 
 /**
  * Delivers the phone's waiting sends when a connection opens, when the app
- * returns to the foreground and when the connector reports a change, which
- * includes the source coming back. Nothing polls.
+ * returns to the foreground, when the connector reports a change, which
+ * includes the source coming back, and when an account the platform policy
+ * held back (a rate limit's wait, a lifted restriction) is held no more.
+ * Nothing polls.
  */
 export function useOutboxDelivery(
   drafts: r<DraftStore> | undefined,
@@ -87,6 +90,10 @@ export function useOutboxDelivery(
     () => accounts.map((account: r<LinkedLocalAccount>) => account.connection),
     [accounts],
   );
+  const deliverRecovered = useCallback((): void => {
+    if (outbox !== null) void outbox.flush(connections);
+  }, [outbox, connections]);
+  useAccountStatuses(accounts, deliverRecovered);
   useEffect(() => {
     if (outbox === null) return;
     const flush = (): void => void outbox.flush(connections);

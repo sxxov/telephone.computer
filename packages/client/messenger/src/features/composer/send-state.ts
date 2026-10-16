@@ -5,6 +5,7 @@ import type {
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ComposerDraft } from "../../data/drafts";
 import { networkLabel } from "../chats/format";
+import type { AccountState } from "../connections/account-status";
 import type { DeliveryNote } from "./outbox";
 
 /**
@@ -15,26 +16,40 @@ import type { DeliveryNote } from "./outbox";
 export type SendState =
   | { kind: "none" }
   | { kind: "sending" }
-  | { kind: "queued"; reason: "waiting" | "offline" | "unreachable" }
+  | { kind: "queued"; reason: QueuedReason }
   | { kind: "sent" }
   | { kind: "unknown" }
   | { kind: "not_sent"; refused: boolean; attachment?: true }
   | { kind: "failed" };
 
+/**
+ * Why a send that has not settled waits: it is with the runtime, the source
+ * is not connected or the runtime could not be reached, or the platform
+ * policy holds the account back (`slowed`: the source asked this phone to slow
+ * down; `restricted`: the source banned the account or asked for a check).
+ */
+type QueuedReason =
+  "waiting" | "offline" | "unreachable" | "slowed" | "restricted";
+
 function waitingReason(
   note: DeliveryNote | null,
-): "waiting" | "offline" | "unreachable" {
+  account: AccountState | undefined,
+): QueuedReason {
+  if (account === "waiting") return "slowed";
+  if (account === "restricted") return "restricted";
   if (note === "unavailable") return "offline";
   return note === "failed" ? "unreachable" : "waiting";
 }
 
 /**
  * The state of the draft's latest send. A finished send is reported until
- * the draft changes again after it.
+ * the draft changes again after it. A send that waits says so with the
+ * account's platform policy state, when it is held back (C130).
  */
 export function sendState(
   draft: r<ComposerDraft>,
   note: DeliveryNote | null,
+  account?: AccountState,
 ): SendState {
   const send = draft.send;
   if (send === undefined) return { kind: "none" };
@@ -42,7 +57,7 @@ export function sendState(
   if (outcome === undefined)
     return note === "sending"
       ? { kind: "sending" }
-      : { kind: "queued", reason: waitingReason(note) };
+      : { kind: "queued", reason: waitingReason(note, account) };
   if (draft.revision > send.draftRevision + 1) return { kind: "none" };
   if (outcome.kind === "refused")
     return {
@@ -74,6 +89,10 @@ export function sendStateText(
     case "sending":
       return "Sending…";
     case "queued":
+      if (state.reason === "slowed")
+        return `${source} asked this phone to slow down. It sends when the wait ends.`;
+      if (state.reason === "restricted")
+        return `${source} limited this account. It sends when ${source} lifts it.`;
       if (state.reason === "offline")
         return `Waiting for ${source} to connect. It sends then.`;
       return state.reason === "unreachable"

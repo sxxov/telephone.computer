@@ -20,6 +20,7 @@ const (
 	maxFrameEvents                = 100
 	maxHistoryRunWindows          = 4096
 	maxSourceStatusMessages       = 1000
+	nativeAccountQuietDays        = 12
 	nativeAvatarSweepGraceMs      = 300000
 	nativeChangeChatKeysMax       = 256
 	nativeFileNameMaxLength       = 255
@@ -28,11 +29,15 @@ const (
 	nativeMediaReadTimeoutMs      = 60000
 	nativeMediaReadsMax           = 2
 	nativeProfileRefsMax          = 100
+	nativeRateLimitBackoffBaseMs  = 60000
+	nativeRateLimitBackoffMaxMs   = 900000
 	nativeRequestMaxBytes         = 262144
 	nativeSearchPageMax           = 50
 	nativeSendAttachmentMaxBytes  = 33554432
 	nativeSendAttachmentTimeoutMs = 120000
 	nativeSendPageMax             = 16
+	nativeSendQueueWaitMs         = 30000
+	nativeSendSpacingMs           = 5000
 	nativeUnlinkLogoutTimeoutMs   = 15000
 	nativeUnlinkTimeoutMs         = 30000
 	nativeUnreadCountMax          = 100
@@ -43,16 +48,40 @@ var (
 	errNativeMethod   = errors.New("unknown native method")
 	errNativeRequest  = errors.New("invalid native request")
 	errNativeResponse = errors.New("invalid native response")
-	nativePattern1    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	nativePattern2    = regexp.MustCompile(`^[a-z_]{1,64}$`)
-	nativePattern3    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	nativePattern4    = regexp.MustCompile(`^mxc:\/\/telephone\.computer\.local\/[0-9a-f]{48}$`)
-	nativePattern5    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
-	nativePattern6    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
-	nativePattern7    = regexp.MustCompile(`^file:\/\/\/`)
-	nativePattern8    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
-	nativePattern9    = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
+	nativePattern1    = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	nativePattern2    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	nativePattern3    = regexp.MustCompile(`^[a-z_]{1,64}$`)
+	nativePattern4    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+	nativePattern5    = regexp.MustCompile(`^mxc:\/\/telephone\.computer\.local\/[0-9a-f]{48}$`)
+	nativePattern6    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+	nativePattern7    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
+	nativePattern8    = regexp.MustCompile(`^file:\/\/\/`)
+	nativePattern9    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
+	nativePattern10   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
 )
+
+type accountStatus struct {
+	Reason  *string `json:"reason"`
+	RetryAt *string `json:"retryAt"`
+	State   string  `json:"state"`
+}
+
+func validateAccountStatus(value accountStatus) bool {
+	if value.Reason != nil {
+		if !nativePattern1.MatchString(*value.Reason) {
+			return false
+		}
+	}
+	if value.RetryAt != nil {
+		if !nativeLength(*value.RetryAt, 1, 64) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.State, "needs_primary_phone", "ok", "restricted", "waiting") {
+		return false
+	}
+	return true
+}
 
 type chatSummary struct {
 	AccountID      string         `json:"accountId"`
@@ -73,7 +102,7 @@ func validateChatSummary(value chatSummary) bool {
 	if !nativeLength(value.ChatKey, 0, 64) {
 		return false
 	}
-	if !nativePattern1.MatchString(value.ChatKey) {
+	if !nativePattern2.MatchString(value.ChatKey) {
 		return false
 	}
 	if !nativeLength(value.ConversationID, 1, 256) {
@@ -341,7 +370,7 @@ type jobStreamState struct {
 
 func validateJobStreamState(value jobStreamState) bool {
 	if value.Code != nil {
-		if !nativePattern2.MatchString(*value.Code) {
+		if !nativePattern3.MatchString(*value.Code) {
 			return false
 		}
 	}
@@ -473,7 +502,7 @@ func validateListSendsRequest(value listSendsRequest) bool {
 		return false
 	}
 	if value.BeforeSeq != nil {
-		if !nativePattern3.MatchString(*value.BeforeSeq) {
+		if !nativePattern4.MatchString(*value.BeforeSeq) {
 			return false
 		}
 	}
@@ -521,7 +550,7 @@ type listSendsResponse struct {
 
 func validateListSendsResponse(value listSendsResponse) bool {
 	if value.NextBeforeSeq != nil {
-		if !nativePattern3.MatchString(*value.NextBeforeSeq) {
+		if !nativePattern4.MatchString(*value.NextBeforeSeq) {
 			return false
 		}
 	}
@@ -552,7 +581,7 @@ func validateLocalChange(value localChange) bool {
 		if !nativeLength(item1, 0, 64) {
 			return false
 		}
-		if !nativePattern1.MatchString(item1) {
+		if !nativePattern2.MatchString(item1) {
 			return false
 		}
 	}
@@ -563,7 +592,7 @@ func validateLocalChange(value localChange) bool {
 		return false
 	}
 	if value.MaxSequence != nil {
-		if !nativePattern3.MatchString(*value.MaxSequence) {
+		if !nativePattern4.MatchString(*value.MaxSequence) {
 			return false
 		}
 	}
@@ -587,7 +616,7 @@ func validateMediaChange(value mediaChange) bool {
 	if !nativeLength(value.Generation, 1, 256) {
 		return false
 	}
-	if !nativePattern4.MatchString(value.Handle) {
+	if !nativePattern5.MatchString(value.Handle) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -803,6 +832,55 @@ func validateProfile(value profile) bool {
 	return true
 }
 
+type readAccountStatusRequest struct {
+	AccountID    string `json:"accountId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadAccountStatusRequest(value readAccountStatusRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadAccountStatusRequest(raw json.RawMessage) (readAccountStatusRequest, bool) {
+	var value readAccountStatusRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadAccountStatusRequest(value)
+}
+
 type readImportCoverageRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -905,7 +983,7 @@ func validateReadJobStreamRequest(value readJobStreamRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern5.MatchString(value.JobID) {
+	if !nativePattern6.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -954,7 +1032,7 @@ func validateReadMediaRequest(value readMediaRequest) bool {
 	if !nativeLength(value.Generation, 1, 256) {
 		return false
 	}
-	if !nativePattern4.MatchString(value.Handle) {
+	if !nativePattern5.MatchString(value.Handle) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -998,12 +1076,12 @@ type readMediaResponse struct {
 
 func validateReadMediaResponse(value readMediaResponse) bool {
 	if value.Code != nil {
-		if !nativePattern2.MatchString(*value.Code) {
+		if !nativePattern3.MatchString(*value.Code) {
 			return false
 		}
 	}
 	if value.Mime != nil {
-		if !nativePattern6.MatchString(*value.Mime) {
+		if !nativePattern7.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -1014,7 +1092,7 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 		if !nativeLength(*value.Uri, 0, 4096) {
 			return false
 		}
-		if !nativePattern7.MatchString(*value.Uri) {
+		if !nativePattern8.MatchString(*value.Uri) {
 			return false
 		}
 	}
@@ -1272,7 +1350,7 @@ func validateReadTimelineRequest(value readTimelineRequest) bool {
 	if !nativeLength(value.ChatKey, 0, 64) {
 		return false
 	}
-	if !nativePattern1.MatchString(value.ChatKey) {
+	if !nativePattern2.MatchString(value.ChatKey) {
 		return false
 	}
 	if !nativeLength(value.ConnectionID, 1, 256) {
@@ -1291,7 +1369,7 @@ func validateReadTimelineRequest(value readTimelineRequest) bool {
 		return false
 	}
 	if value.BeforeSeq != nil {
-		if !nativePattern3.MatchString(*value.BeforeSeq) {
+		if !nativePattern4.MatchString(*value.BeforeSeq) {
 			return false
 		}
 	}
@@ -1340,7 +1418,7 @@ func validateReadTimelineResponse(value readTimelineResponse) bool {
 	if !nativeLength(value.ChatKey, 0, 64) {
 		return false
 	}
-	if !nativePattern1.MatchString(value.ChatKey) {
+	if !nativePattern2.MatchString(value.ChatKey) {
 		return false
 	}
 	if value.Events == nil || len(value.Events) > 100 {
@@ -1352,7 +1430,7 @@ func validateReadTimelineResponse(value readTimelineResponse) bool {
 		}
 	}
 	if value.NextBeforeSeq != nil {
-		if !nativePattern3.MatchString(*value.NextBeforeSeq) {
+		if !nativePattern4.MatchString(*value.NextBeforeSeq) {
 			return false
 		}
 	}
@@ -1391,7 +1469,7 @@ func validateRegisterSourcePushRequest(value registerSourcePushRequest) bool {
 	if !nativeLength(value.Endpoint, 0, 2048) {
 		return false
 	}
-	if !nativePattern8.MatchString(value.Endpoint) {
+	if !nativePattern9.MatchString(value.Endpoint) {
 		return false
 	}
 	if !nativeLength(value.Generation, 1, 256) {
@@ -1532,7 +1610,7 @@ func validateSearchMatch(value searchMatch) bool {
 	if !nativeLength(value.ChatKey, 0, 64) {
 		return false
 	}
-	if !nativePattern1.MatchString(value.ChatKey) {
+	if !nativePattern2.MatchString(value.ChatKey) {
 		return false
 	}
 	if !nativeLength(value.ConversationID, 1, 256) {
@@ -1570,7 +1648,7 @@ func validateSearchMessagesRequest(value searchMessagesRequest) bool {
 		if !nativeLength(*value.ChatKey, 0, 64) {
 			return false
 		}
-		if !nativePattern1.MatchString(*value.ChatKey) {
+		if !nativePattern2.MatchString(*value.ChatKey) {
 			return false
 		}
 	}
@@ -1791,11 +1869,11 @@ func validateSendFile(value sendFile) bool {
 	if !nativeLength(value.Uri, 0, 4096) {
 		return false
 	}
-	if !nativePattern7.MatchString(value.Uri) {
+	if !nativePattern8.MatchString(value.Uri) {
 		return false
 	}
 	if value.Mime != nil {
-		if !nativePattern6.MatchString(*value.Mime) {
+		if !nativePattern7.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -1994,7 +2072,7 @@ func validateSendRecord(value sendRecord) bool {
 			return false
 		}
 	}
-	if !nativePattern3.MatchString(value.Sequence) {
+	if !nativePattern4.MatchString(value.Sequence) {
 		return false
 	}
 	if !nativeOneOf(value.Status, "outcome_unknown", "permanent_failure", "queued", "retryable_failure", "source_confirmed") {
@@ -2143,7 +2221,7 @@ func validateStreamJobRequest(value streamJobRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern5.MatchString(value.JobID) {
+	if !nativePattern6.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Kind, "refine", "suggest") {
@@ -2330,7 +2408,7 @@ func validateSyncStatus(value syncStatus) bool {
 		return false
 	}
 	if value.LastError != nil {
-		if !nativePattern2.MatchString(*value.LastError) {
+		if !nativePattern3.MatchString(*value.LastError) {
 			return false
 		}
 	}
@@ -2418,7 +2496,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 		}
 	}
 	if value.MediaKind != nil {
-		if !nativePattern9.MatchString(*value.MediaKind) {
+		if !nativePattern10.MatchString(*value.MediaKind) {
 			return false
 		}
 	}
@@ -2449,7 +2527,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 	if !nativeLength(value.SentAt, 1, 64) {
 		return false
 	}
-	if !nativePattern3.MatchString(value.Sequence) {
+	if !nativePattern4.MatchString(value.Sequence) {
 		return false
 	}
 	if !nativeLength(value.Text, 0, 32000) {
@@ -2561,6 +2639,7 @@ type nativeHandlers interface {
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
+	nativeReadAccountStatus(readAccountStatusRequest) (accountStatus, error)
 	nativeReadImportCoverage(readImportCoverageRequest) (readImportCoverageResponse, error)
 	nativeUnlinkAccount(unlinkAccountRequest) (unlinkAccountResponse, error)
 	nativeEraseLocalData(eraseLocalDataRequest) (eraseLocalDataResponse, error)
@@ -2715,6 +2794,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateSyncStatus)
+	case "readAccountStatus":
+		decoded, ok := decodeReadAccountStatusRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadAccountStatus(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateAccountStatus)
 	case "readImportCoverage":
 		decoded, ok := decodeReadImportCoverageRequest(json.RawMessage(request))
 		if !ok {

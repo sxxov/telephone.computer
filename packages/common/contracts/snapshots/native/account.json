@@ -1,0 +1,79 @@
+{
+  "ReadAccountStatusRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadAccountStatusResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "reason": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "retryAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "state": {
+        "enum": [
+          "needs_primary_phone",
+          "ok",
+          "restricted",
+          "waiting"
+        ]
+      }
+    },
+    "required": [
+      "reason",
+      "retryAt",
+      "state"
+    ]
+  }
+}

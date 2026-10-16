@@ -57,6 +57,12 @@ type fakeWhatsApp struct {
 	downloads int
 	// acked counts the message nodes the server acknowledged.
 	acked int
+	// limited is how many of the next messages the server refuses with
+	// error 429, WhatsApp's rate limit; presences lists the type of each
+	// presence node and chatStates counts typing nodes the client sent.
+	limited    int
+	presences  []string
+	chatStates int
 }
 
 type fakePicture struct {
@@ -114,6 +120,20 @@ func (server *fakeWhatsApp) sends() int {
 	server.mu.Lock()
 	defer server.mu.Unlock()
 	return server.acked
+}
+
+// rateLimitNext has the server refuse the next count messages with 429.
+func (server *fakeWhatsApp) rateLimitNext(count int) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.limited = count
+}
+
+// quiet reports that the client sent no presence and no typing node.
+func (server *fakeWhatsApp) quiet() (bool, []string, int) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return len(server.presences) == 0 && server.chatStates == 0, append([]string(nil), server.presences...), server.chatStates
 }
 
 // uploaded is how many files the media host has kept.
@@ -195,11 +215,26 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 			if err := transport.write(server.answer(node)); err != nil {
 				return err
 			}
+		case "presence":
+			server.mu.Lock()
+			server.presences = append(server.presences, fmt.Sprint(node.Attrs["type"]))
+			server.mu.Unlock()
+		case "chatstate":
+			server.mu.Lock()
+			server.chatStates++
+			server.mu.Unlock()
 		case "message":
 			server.mu.Lock()
 			server.acked++
+			refuse := server.limited > 0
+			if refuse {
+				server.limited--
+			}
 			server.mu.Unlock()
 			ack := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "message", "id": node.Attrs["id"], "t": strconv.FormatInt(time.Now().Unix(), 10)}}
+			if refuse {
+				ack.Attrs["error"] = "429"
+			}
 			if err := transport.write(ack); err != nil {
 				return err
 			}
