@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M8 done — 2026-10-16
+
+- **Change:** `8c5bc18`: a generated `sendAttachment` call sends one photo, video, audio, file or location. It reads the file once, after the command is claimed (32 MiB, 120 s), and holds the bytes only in memory under a one-time handle that mautrix's own conversion downloads. The send is gated by the chat's room features before anything is saved (Meta refuses locations), and the echo reconciles by command id as text does. Device migration 022 adds media name, size and duration. The composer has Photo, File and Location (expo-image-picker 57.0.20, expo-document-picker 57.0.3, expo-location 57.0.21, when-in-use location only).
+- **Evidence:** through the fake WhatsApp server, a photo, a file and a place go through `ToWhatsApp` and the upload. The decrypted wire content is checked, echoes bind by command id, and the photo reads back byte-equal. Refusals are covered (HEIC, over-bound, caption on audio, Meta location). Gate (C116): Go `localmatrix` 129, `readmodel` 23, `mobile` 136, `sync` 41 and the fakeconnector tests pass; 72 TS files, 347 pass; static checks pass, rerun on the tree rebased over P3-15.
+- **Deferred (C124):** picker and permission flows on a device, HEIC-to-JPEG on iOS, a real-account send, and the final composer UI.
+
 ## P3-15 done — 2026-10-16
 
 - **Change:** `72be5a2`–`49841e4`: `DELETE /v2/me` with the password (5 attempts per 15 min, counted in the DB) tombstones the user in one batch. It revokes devices and sessions and tombstones owned groups (both reusing P3-14), removes memberships with feed entries for the members who stay, cancels jobs, and removes the address from invitations and mail jobs. An `account-erasure` sweep then deletes the tenant DB (Turso platform or the files), the control rows (at most 500 per table per tick), and the device rows once the relay confirms them, then stamps `erased_at`. The tombstone keeps only the id, the times, consumed grants and usage cost with the tenant nulled. Migration 0015. App: Settings "Delete account" with a password confirm. Erasure is immediate (orchestrator default, raised with the owner).
