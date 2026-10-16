@@ -1,5 +1,12 @@
 # Planning ledger
 
+## M4b done (Android, fake source) — 2026-10-16
+
+- **Change:** `136470a`–`e338574`. A notification pass runs on the open connection, and the FCM data message starts the M0 service. The chat on screen stays quiet; other chats post with sound and vibration (C123). A tap opens the chat. Mute, logout, token rotation (WorkManager) and the per-device preview switch are handled. A Kotlin `SyncWorker` drains uploads in the background for up to 8 min. The API sweeps revoked devices to the relay's `DELETE /v2/devices/:id` (migrations 0013 and relay 0002).
+- **Emulator evidence (real FCM, local relay, fake source; Android 16):** background notified in 0.67 s (5/5), swipe-away in 1.30 s (5/5), Doze in 0.79 s (3/3). The tap opened the right chat about 20 times; once, on the first try, it landed on the chat list and could not be reproduced. A push with no app task committed a window job in 10.6 s. Mute and the privacy switch held. Revocation is covered only by the e2e test.
+- **Gate (C116) on the rebased tree:** 92 TS files one by one, 538 pass, 0 failing. Go `mobile`, `readmodel`, `sync`, `notify`, `localmatrix` and the fakeconnector tests pass. Static checks pass.
+- **Open:** the real-WhatsApp tunnel run is an owner step (Blockers). M4c (iOS) waits for M0b. The first push after a fresh FCM token took 17 s.
+
 ## M3d done — 2026-10-16
 
 - **Change:** `2c2602e`–`1fbc05f`: WhatsApp, Messenger and Instagram run with direct media. Avatars and attachments become local handles (migration 021, one per source media id), with nothing fetched during sync. A generated `readMedia` call downloads one on demand into the protected cache (16 MiB, 2 at a time, 128 MiB LRU, 60 s). The app shows avatars and photos in a fixed 220×165 frame. The timeline follows its end through native `scrollToEnd`, and FlashList no longer glides.

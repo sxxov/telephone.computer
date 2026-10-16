@@ -31,6 +31,8 @@ The rebuild (C94) has cut over: plan064 P3-08 deleted the v1 implementation (`le
 
    Do not run `bun run ci`, `bun run test` or a whole tier (`test:unit`, `test:db`, `test:e2e`, `test:go`); the full suite runs only when the owner asks.
 
+   Owner instruction, 2026-10-16 (C124): until the final UI lands, a card does not run the emulator, the simulator or Maestro flows, and does not rebuild an APK just to check its own work. The Maestro flows are rewritten once, against the final UI, and then run once per milestone.
+
    The gate must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass. List the test files you ran, with counts, in the ledger entry. After an edit, rerun the checks that cover the changed files. After committing, show `git status --porcelain` is empty instead of rerunning an unchanged tree.
 8. **Record.** Commit the change with the card's commit subject. Then set the task to `done` with that commit's hash, add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario), and commit that as `Record <task id> done`.
 
@@ -38,7 +40,7 @@ The rebuild (C94) has cut over: plan064 P3-08 deleted the v1 implementation (`le
 
 A change is done only when all of these hold:
 - The step 7 gate is green on exactly the committed tree (C116; the full suite runs only when the owner asks).
-- The capability is reachable from an app entrypoint and exercised by an integration or e2e test. A library card that lands before any consumer exists (for example P0-06) is done with its exports and unit evidence. The first card that consumes it supplies the entrypoint and the integration evidence (P0-13 for `platform`).
+- The capability is reachable from an app entrypoint and exercised by an integration or e2e test (for app UI, a unit test through the component or hook; device runs wait for the milestone, C124). A library card that lands before any consumer exists (for example P0-06) is done with its exports and unit evidence. The first card that consumes it supplies the entrypoint and the integration evidence (P0-13 for `platform`).
 - The phase's named scenario passes (`bun run test:scenario`) when the change affects it (plan064 phase **Exit** lines). Scenarios exercise realistic volume, for example 50,000 messages or 50 group members. A single manual run is not evidence.
 - New behaviour emits allowlisted logs or metrics at its boundary.
 - No banned pattern is introduced.
