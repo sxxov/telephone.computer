@@ -1,5 +1,14 @@
 # Planning ledger
 
+## UI-11 done — 2026-10-17
+
+- **Change:** `d8f01e7a`: from the owner's `mark.svg` and `lockup.svg` (unchanged), `bun run brand:icons` renders with @resvg/resvg-js 2.6.2:
+  - iOS light, dark and tinted 1024 icons (the mark at 58% on #F2F2F7 or #1C1C1E);
+  - an Android adaptive icon (48% foreground inside the safe circle, monochrome layer, #F5FAFB);
+  - a 200pt splash on the platform background (expo-splash-screen 57.0.9).
+  A `Logo` primitive (mark or lockup, labelled "telephone.computer") is in the UI catalogue, and knip registers the generator as gen-native is registered.
+- **Evidence:** `expo prebuild --no-install` produced the iOS appearances, the adaptive icon and the splash config (output deleted). Gate (C116): 67 messenger files one by one (383 pass) and 4 script files (41); static checks pass on the tree rebased over P3-17.
+
 ## P3-17 done — 2026-10-17
 
 - **Change:** `129cd4b6`:
