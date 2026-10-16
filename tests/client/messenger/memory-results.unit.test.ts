@@ -290,6 +290,24 @@ test("a long list of citations is looked up a native page of ids at a time", asy
   ).toEqual([100, 100, 50]);
 });
 
+test("the lookup runs with React Native's AbortSignal, which has no throwIfAborted, and stops once the signal is aborted", async () => {
+  const fake = phone(5, { 2: { text: "Quiet signal" } });
+  const options = sourceLookupQuery(
+    createReadModel(fake.native),
+    LINKED,
+    CHAT_KEY!,
+    "memory-1",
+    ["message-2"],
+  );
+  const run = options.queryFn as unknown as (
+    context: r<{ signal: unknown }>,
+  ) => Promise<{ found: ReadonlyMap<string, { snippet: string }> }>;
+  // The device's signal: `aborted` only (the Sources sheet showed every source as unchecked until this).
+  const result = await run({ signal: { aborted: false } });
+  expect(result.found.get("message-2")?.snippet).toBe("Quiet signal");
+  await expect(run({ signal: { aborted: true } })).rejects.toThrow("cancelled");
+});
+
 test("a cited message the lookup does not find is deleted from the phone; a removed one counts as gone", async () => {
   const fake = phone(250, { 100: { removed: true, text: "" } });
   const result = await lookup(fake, [

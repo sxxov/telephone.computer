@@ -73,7 +73,9 @@ async function findSourceMessages(
 ): Promise<SourceLookup> {
   const found = new Map<string, SourceMessage>();
   for (let start = 0; start < wanted.length; start += NATIVE_PAGE_MAX) {
-    signal?.throwIfAborted();
+    // React Native's AbortSignal has `aborted` but not `throwIfAborted`: calling it threw on every lookup.
+    if (signal?.aborted === true)
+      throw new Error("The source lookup was cancelled");
     const read = await readMessages(
       wanted.slice(start, start + NATIVE_PAGE_MAX),
     );
