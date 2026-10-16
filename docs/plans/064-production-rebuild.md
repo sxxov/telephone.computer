@@ -126,6 +126,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | todo | |
+| M12 | Platform policy safeguards (C130) | M10 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
@@ -2327,6 +2328,20 @@ Steps:
 Acceptance: `fly config validate`-style checks offline where the CLI allows them, or a schema test; a test that every Env key has a manifest entry; the step 7 gate.
 
 Commit: `Prepare the Fly.io deployment`
+
+### M12 Platform policy safeguards (C130)
+
+Files: `CR/go/{mobile,sync,localmatrix}/**`, `packages/client/messenger/src/features/{connections,composer,sync}/**` (logic and states only).
+
+Steps:
+1. Check and pin the bridge settings: `send_presence_on_typing`, typing indicators, `request_full_sync` and `backwards_on_demand` off for WhatsApp; bounded Meta backfill. Tests fail if any flips.
+2. Send pacing: one chat at a time, no bulk or scheduled sends, through a send gate in the runtime with limits in `limits.ts`.
+3. Rate limits and bans: back off on a WhatsApp rate-limit error and report a waiting state. On `TemporaryBan` or a Meta checkpoint, stop sends and sync for that account, report a clear state to the app, and never re-pair automatically.
+4. Upkeep: when an account has had no data for 12 days, report "open WhatsApp on your phone"; the app shows it on the account row.
+
+Acceptance: Go tests for each flag, the send gate, rate-limit backoff, ban stop and the upkeep state; TS tests for the app states; the step 7 gate.
+
+Commit: `Add platform policy safeguards`
 
 ### UI-10 Final UI flows and milestone device run
 
