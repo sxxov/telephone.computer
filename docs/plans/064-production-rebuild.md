@@ -2127,9 +2127,9 @@ Files: `packages/client/messenger/src/ui/**` (new), `packages/client/messenger/a
 
 Steps:
 1. **Tokens from ui.md:** the iOS system colours with the teal tint and the Android M3 tonal palette; the type scale (34/28/22/17/15/13/11); spacing; concentric radius helpers; no shadows. Expose them through one `useTheme()` that picks the platform.
-2. **Primitives:** `GlassSurface` (expo-glass-effect on iOS 26, with Reduce Transparency honoured; a tonal surface on Android), `PrimaryButton` (the prominent glass capsule on iOS, the M3 filled button on Android), `GlassIconButton`, `SecondaryButton`, `ListGroup`/`ListRow` (inset grouped, no borders), `SectionHeader` (sentence case), `BottomSheet` (max-height, inner scroll), `ScrollEdge` (the bottom fade), `TabCarousel` (iOS 28pt text tabs with corner badges; M3 scrollable tabs on Android), `Badge`, `Avatar`, `NetworkBadge`, `Sparkle`, and `Icon` (expo-symbols on iOS, Material Symbols on Android).
+2. **Primitives:** `GlassSurface` (expo-glass-effect on iOS 26, with Reduce Transparency honoured; a tonal surface on Android), `PrimaryButton` (the prominent glass capsule on iOS, the M3 filled button on Android), `GlassIconButton`, `SecondaryButton`, `ListGroup`/`ListRow` (inset grouped, no borders), `SectionHeader` (sentence case), `BottomSheet` (max-height, inner scroll), `ScrollEdge` (the bottom fade), `TabCarousel` (iOS 28pt text tabs with corner badges; M3 scrollable tabs on Android), `Badge`, `Avatar`, `NetworkBadge`, `Sparkle`, and `Icon` (Lucide via `lucide-react-native` on both platforms, from one semantic-name table; C128).
 3. **Navigation shell:** expo-router stack without tabs. Floating top controls, glass on iOS and an M3 top app bar on Android.
-4. Add exact versions of `@expo/ui` and `expo-symbols` (the Expo 57 bundled versions).
+4. Add exact versions of `@expo/ui` (the Expo 57 bundled version) and `lucide-react-native`.
 
 Acceptance: unit tests for theme selection, radius maths, the reduced-transparency fallback and each primitive's accessibility props; the step 7 gate.
 
@@ -2146,7 +2146,7 @@ Steps:
    - the search capsule → Search;
    - a full-bleed list with network badges.
 2. Remove the free local groups (C125): local filters, their DB tables (migration) and screens. All Chats stays.
-3. "Workspace" in all UI copy.
+3. "Space" in all UI copy (C128), and Title Case titles.
 
 Acceptance: unit tests for the carousel switching, the unread badge counts and the removal migration; the step 7 gate.
 
@@ -2162,8 +2162,8 @@ Steps:
    - stacked bubbles with concentric corners;
    - full-width media with the time pill;
    - sender names;
-   - the memory sparkle inside the bubble, top-right on the name line (P3-17 by-sources, fetched for visible rows only).
-3. The inline suggestion card, aligned with the incoming side: the first suggestion beams into the composer, and the faded second one opens the reply sheet.
+   - the memory sparkle inside the bubble, top-right on the name line (P3-17 by-sources, fetched for visible rows only). Tapping it opens the C128 popover.
+3. The inline suggestion card, aligned with the incoming side: a real reply row first when one exists (C128); the first suggestion beams into the composer, and the faded second one opens the reply sheet.
 4. The composer: attach (photo, file, location from M8), field, wand, send. No mic. The U05 send states.
 
 Acceptance: unit tests for corner selection, sparkle counts, the beam to the composer and the send-state rendering; the step 7 gate.
