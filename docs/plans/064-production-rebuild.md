@@ -110,7 +110,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M8 | Send photos, files and locations | M3f | orch | done | 8c5bc18 |
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | done | 421997a |
 | M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | done | 342db6b |
-| P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | todo | |
+| P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | done | 60caa52 |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -121,7 +121,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
 - M0 measurements (2026-10-14): FCM HTTP v1 refuses the relay's sends with 403 `IAM_PERMISSION_DENIED`; the OAuth exchange works, so the service account in `.secrets/google-fcm-service-account-key.json` lacks send permission. Owner step: grant it `roles/firebasecloudmessaging.admin` on project `telephone-computer` (with the Firebase Cloud Messaging API enabled), or replace the key with one for the `firebase-adminsdk` account from Firebase console → Project settings → Service accounts. **Resolved 2026-10-15:** the owner granted the permission; a relay send now gets 400 `INVALID_ARGUMENT` for a placeholder token instead of 403.
 - M4b (2026-10-16): the real-WhatsApp timing run (C121) is an owner step at the next milestone. The owner links a WhatsApp test account on the emulator through a Cloudflare quick tunnel to the local relay; the APK must be rebuilt with `EXPO_PUBLIC_RELAY_URL` set to the tunnel origin.
-- P3-16 (2026-10-16): Sign in with Apple needs the paid Apple Developer Program (C112) for a Services ID and key; Google sign-in needs OAuth client ids from the owner's Google Cloud project. Code and tests use a fake key set until then.
+- P3-16 (2026-10-16): Apple requires revoking its tokens at account deletion; that needs the Sign in with Apple .p8 key and the authorization code, so it waits for the key. Sign in with Apple needs the paid Apple Developer Program (C112) for a Services ID and key; Google sign-in needs OAuth client ids from the owner's Google Cloud project. Code and tests use a fake key set until then.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.
   - **M2a:** none. The Sentry DSNs are already in `.env` and `.env.example` (supplied 2026-10-11).

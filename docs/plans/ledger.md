@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-16 done (fake key sets; real providers are owner inputs) — 2026-10-16
+
+- **Change:** `60caa52`–`cb1bd92`. Better Auth's `signIn.social` takes a native ID token, which a boundary verifier checks: jose 6.2.12 RS256 checks of issuer, audience, `iat` within 5 min, and a nonce stored as a digest in `auth_nonces` (migration 0016, single-use across replicas). Only sign-in/social, sign-out and get-session are served; the password, reset and verify paths answer 404. The mail jobs, the SMTP transport and nodemailer are removed. `DELETE /v2/me` takes a fresh token of the same linked subject, behind the P3-15 throttle. App: expo-apple-authentication 57.0.2 and react-native-nitro-google-signin 2.3.0 (+ nitro-modules 0.37.1), chosen because it sets a caller nonce on both platforms. Risk recorded: released 2026-07, one maintainer.
+- **Evidence:** auth e2e (11), id-token unit (8), nonce db and deletion e2e tests: wrong audience, expiry, bad and replayed nonces, and another user's or provider's token are refused. The two-replica e2e and the scenario kill a replica inside `provision_tenant` (it replaces the mail kill point), and `retriedJobs` > 0 in 3 runs each. Go `sync` integration mints fake Apple tokens. Gate (C116): 259 files one by one, 1317 pass; static checks pass.
+- **Open:** the Apple capability and Google client ids, and Apple token revocation at deletion (Blockers); the Maestro paid-group flow still signs in with a password (it is rewritten with the final UI, C124).
+
 ## M10 done — 2026-10-16
 
 - **Change:** `342db6b`, `ed24d6d`.
