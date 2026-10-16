@@ -118,7 +118,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-02 | Chats and the workspace carousel | UI-01 | orch | done | 2a07225f |
 | UI-03 | Conversation | UI-01, P3-17 | orch | todo | |
 | UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
-| UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | todo | |
+| UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | done | 5f811e88 |
 | UI-06 | Chat settings | UI-03 | orch | todo | |
 | UI-07 | New workspace flow and plans | UI-02 | orch | todo | |
 | UI-08 | First run | UI-01, M11 | orch | done | 1362f43d |

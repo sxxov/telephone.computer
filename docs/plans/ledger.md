@@ -1,5 +1,15 @@
 # Planning ledger
 
+## UI-05 done — 2026-10-17
+
+- **Change:** `5f811e88`:
+  - `/search`, a transparent-modal sheet: a field with a chat scope token when opened with `chatKey`; scope tabs All/Messages/Memories; a sort menu; "View all" rows; session recent searches; memory results with owner, source and Space chips; superseded memories struck through.
+  - `/memories/sources`: citations, owner-only snippets and "Open in chat", "Deleted from the phone" or "Older than the messages checked here", and Delete through ConfirmDialog with P3-17.
+  - `/memories` is removed; `/memories/group` stays until UI-07 links it.
+  - New primitives: SearchField, TabRow, Menu, Chip, CardRow; BottomSheet gains docked, scroll and dim.
+- **Gaps (AP-23, recorded):** memory search covers the 12 most recent chats, shared memories have no live source, and Sources pages the timeline. These are now P3-20 and M13. Search runs on submit, since each memory search is a paid embed.
+- **Gate (C116):** rebased over UI-02, UI-09 and UI-08: 81 messenger files one by one (592 pass); static checks pass.
+
 ## UI-08 done — 2026-10-17
 
 - **Change:** `1362f43d`–`c87a9c72`. `app/onboarding/*`:
