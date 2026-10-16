@@ -275,7 +275,11 @@ func TestFakeConnectorAnswersATaggedSendOnTheOpenConnection(t *testing.T) {
 	replied := make(chan error, 2)
 	fake.Replied = func(err error) { replied <- err }
 	now := make(chan time.Time)
-	fake.ReplyAfter = func(time.Duration) <-chan time.Time { return now }
+	delays := make(chan time.Duration, 4)
+	fake.ReplyAfter = func(delay time.Duration) <-chan time.Time {
+		delays <- delay
+		return now
+	}
 	chats := listFakeChats(t, runtime)
 	aishaChat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
 	send := func(command, text string) {
@@ -287,6 +291,9 @@ func TestFakeConnectorAnswersATaggedSendOnTheOpenConnection(t *testing.T) {
 	}
 	send("command-plain", "See you at 12:30")
 	send("command-tagged", "Are we still on? "+fakeconnector.ReplyTag)
+	if delay := <-delays; delay != fakeconnector.ReplyDelay {
+		t.Fatalf("a bare tag waits %v, want %v", delay, fakeconnector.ReplyDelay)
+	}
 	// Only the tagged send is answered, after its delay.
 	close(now)
 	select {
@@ -323,7 +330,9 @@ func TestFakeConnectorMutesAChatAndLogsOutOnTaggedSends(t *testing.T) {
 	}
 	replied := make(chan error, 4)
 	fake.Replied = func(err error) { replied <- err }
-	fake.ReplyAfter = func(time.Duration) <-chan time.Time {
+	delays := make(chan time.Duration, 4)
+	fake.ReplyAfter = func(delay time.Duration) <-chan time.Time {
+		delays <- delay
 		now := make(chan time.Time)
 		close(now)
 		return now
@@ -356,7 +365,10 @@ func TestFakeConnectorMutesAChatAndLogsOutOnTaggedSends(t *testing.T) {
 	if len(first.Chats) != 1 || first.Chats[0].Title != "Aisha Rahman" {
 		t.Fatalf("notified chats before the mute = %+v, want Aisha's", first.Chats)
 	}
-	answered(aishaChat, "command-mute", "Not now "+fakeconnector.MuteTag)
+	answered(aishaChat, "command-mute", "Not now "+fakeconnector.MuteTag+"15")
+	if delay := <-delays; delay != 15*time.Second {
+		t.Fatalf("%s15 waits %v, want 15s", fakeconnector.MuteTag, delay)
+	}
 	if err := fake.Arrive(context.Background()); err != nil {
 		t.Fatal(err)
 	}

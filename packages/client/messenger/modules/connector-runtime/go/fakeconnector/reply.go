@@ -5,6 +5,8 @@ package fakeconnector
 import (
 	"context"
 	"errors"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +23,9 @@ import (
 //     mute from the owner's other device;
 //   - LogoutTag: the source logs this account out.
 //
-// Texts without a tag change nothing, so the end-to-end flows are unaffected.
+// A number right after the tag (#reply10) sets the delay in seconds, for a
+// run that needs the app away from the screen first. Texts without a tag
+// change nothing, so the end-to-end flows are unaffected.
 const (
 	ReplyTag  = "#reply"
 	MuteTag   = "#mute"
@@ -37,7 +41,7 @@ const (
 
 // replyLater answers a tagged send after ReplyDelay, on the login that sent it.
 func (network *Network) replyLater(sent Delivered) {
-	<-network.ReplyAfter(ReplyDelay)
+	<-network.ReplyAfter(tagDelay(sent.Text))
 	err := network.answer(sent)
 	if network.Replied != nil {
 		network.Replied(err)
@@ -78,6 +82,18 @@ func (network *Network) answer(sent Delivered) error {
 		})
 	}
 	return source.incoming(ctx, item, item.people[0], ReplyText, "3EB2", network.Now())
+}
+
+var delayedTag = regexp.MustCompile(`#(?:reply|mute|logout)([0-9]{1,3})`)
+
+// tagDelay is how long after the send the tag acts: its own seconds, else ReplyDelay.
+func tagDelay(text string) time.Duration {
+	if found := delayedTag.FindStringSubmatch(text); found != nil {
+		if seconds, err := strconv.Atoi(found[1]); err == nil {
+			return time.Duration(seconds) * time.Second
+		}
+	}
+	return ReplyDelay
 }
 
 func tagged(text string) bool {
