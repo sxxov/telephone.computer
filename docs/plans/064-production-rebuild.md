@@ -119,7 +119,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-03 | Conversation | UI-01, P3-17 | orch | done | 09e66ff9 |
 | UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
 | UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | done | 5f811e88 |
-| UI-06 | Chat settings | UI-03 | orch | todo | |
+| UI-06 | Chat settings | UI-03 | orch | done | 412fad05 |
 | UI-07 | New workspace flow and plans | UI-02 | orch | done | 543e84fb |
 | UI-08 | First run | UI-01, M11 | orch | done | 1362f43d |
 | UI-09 | Settings | UI-01 | orch | done | c76a1f56 |
@@ -130,7 +130,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
 | P3-21 | Space invite links and icons | P1-18 | orch | todo | |
-| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21 | orch, user | todo | |
+| M14 | Source chat features for chat settings | M13 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2396,6 +2397,22 @@ Steps:
 Acceptance: db and e2e tests for link create, join, expiry, revoke and the cap, and for icon set and read by members; the step 7 gate.
 
 Commit: `Add Space invite links and icons`
+
+### M14 Source chat features for chat settings
+
+Added by the orchestrator, 2026-10-17, from UI-06: chat settings hides every row whose data the phone lacks. The owner asked for "all the features supportable by the linked app".
+
+Files: `CR/go/{readmodel,mobile}/**`, `packages/common/contracts/native/**`, `packages/client/messenger/src/features/chat-settings/**` (pass the data into the existing gated rows).
+
+Steps:
+1. **Source features per chat** from bridgev2 room features and the connector's group info: description, the disappearing-messages timer, encryption, the caller's group permissions, invite link (when admin), leave, report. Fill UI-06's `SourceFeatures`, so its gated rows and confirmations appear. Actions go through the connector, and each one is pinned by a test.
+2. **A media, links and docs gallery query** over the local read model, with counts and thumbnails, plus a gallery screen.
+3. **Starred messages,** where the source supports them.
+4. **The members list** for group chats, with names under C122 and roles.
+
+Acceptance: Go tests through the fake WhatsApp server for each feature and action; TS tests for the rows; the step 7 gate.
+
+Commit: `Show each chat app's features in chat settings`
 
 ### UI-10 Final UI flows and milestone device run
 

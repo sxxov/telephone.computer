@@ -1,5 +1,16 @@
 # Planning ledger
 
+## UI-06 done — 2026-10-17
+
+- **Change:** `412fad05`. `app/chat-settings/[chatKey].tsx` (a flat route: the import-depth lint rule blocks the nested path):
+  - a header with a 96pt avatar, name and badge, and ActionButtons (a new primitive) for Search and Open in app (it opens the source app itself; no chat link is documented);
+  - Memories count → Search, and Clear all memories with confirmation and progress (P3-17);
+  - Space and Remove from Space;
+  - the source-feature caption.
+  The source group features (description, disappearing, encryption, permissions, invite, exit, report) are built and gated on `SourceFeatures`, which is empty today.
+- **Hidden** (no data yet, now M14 and M13): mute and notifications, members and count, media/links/docs, starred, source group features.
+- **Gate (C116):** on the tree rebased over UI-07: 96 messenger files one by one (768 pass); static checks pass.
+
 ## UI-07 done — 2026-10-17
 
 - **Change:** `543e84fb`. Flat routes `app/groups/new` (welcome), `new-chats` (A–Z jump, letter sections, Select All including future chats, avatar strip), `new-details` (name, icon picker, sharing note), `new-invite` (Skip in the header, caption with info), `new-plan` and `plans` (placeholders, C129), and `[id]` as the Space screen.
