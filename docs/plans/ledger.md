@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M3f done — 2026-10-16
+
+- **Change:** `fb85f03`: bridgev2's avatar reupload (an `UploadMedia` with no room) is accepted by the local adapter. It writes the picture to the connector's `avatars/<network>/<sha256>` (0600, atomic) and mints the handle that `readMedia` reads. Messenger and Instagram avatars now show, fetched once per picture change instead of downloaded and discarded on every refresh. The address expires, so the fetch cannot wait. Target's "media handle" row is corrected to match (orchestrator, a factual fix).
+- **Evidence:** Go tests drive mautrix-meta's own `MsgConv.ToMatrix` for Messenger and Instagram inside the bridge pipeline: an image and a voice note become handles and read back byte-equal with 0 fetches during conversion. Contact and group avatars: fetched once, a same-ID refresh fetches nothing, and a new picture gives a new handle. Gate (C116): Go `localmatrix` 126 and `mobile` 129 pass, the fakeconnector tests pass, and the static checks pass.
+- **Open:** unused avatar files are not swept yet (added to M10). Real-account check deferred to the milestone (C124).
+
 ## M4b done (Android, fake source) — 2026-10-16
 
 - **Change:** `136470a`–`e338574`. A notification pass runs on the open connection, and the FCM data message starts the M0 service. The chat on screen stays quiet; other chats post with sound and vibration (C123). A tap opens the chat. Mute, logout, token rotation (WorkManager) and the per-device preview switch are handled. A Kotlin `SyncWorker` drains uploads in the background for up to 8 min. The API sweeps revoked devices to the relay's `DELETE /v2/devices/:id` (migrations 0013 and relay 0002).

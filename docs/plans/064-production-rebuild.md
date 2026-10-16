@@ -105,7 +105,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | done | 2c2602e |
-| M3f | Meta and Instagram avatars on the device | M3d | orch | todo | |
+| M3f | Meta and Instagram avatars on the device | M3d | orch | done | fb85f03 |
 | P3-15 | Account deletion | P3-14 | orch | todo | |
 | M8 | Send photos, files and locations | M3f | orch | todo | |
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | todo | |
@@ -2639,7 +2639,7 @@ Files: `CR/go/{mobile,sync}/**`, `packages/common/contracts/native/**`, `package
 Steps:
 
 1. Unlink a source account: log out at the source, delete the local session and keys, stop its sync and release its upload locks.
-2. Clear cached media: empty the M3d read cache and report the bytes freed. Unsent media and upload obligations are kept (U15).
+2. Clear cached media: empty the M3d read cache and report the bytes freed. Unsent media and upload obligations are kept (U15). Remove kept Messenger and Instagram avatar files that no ghost or portal uses any more (M3f keeps one file per avatar change), at open and on clear.
 3. Import coverage: the sync service reports discovered, fetched, processed, failed and unavailable counts per network through the bridge, and the app exposes them through a hook.
 
 Acceptance: Go and TS unit tests through public interfaces; the step 7 gate.
