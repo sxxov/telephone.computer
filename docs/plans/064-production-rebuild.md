@@ -123,6 +123,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-07 | New workspace flow and plans | UI-02 | orch | todo | |
 | UI-08 | First run | UI-01, M11 | orch | todo | |
 | UI-09 | Settings | UI-01 | orch | todo | |
+| UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | todo | |
+| P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
+| P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
@@ -2102,7 +2105,9 @@ Files: `packages/server/{api,ingest-worker}/**`, `packages/server/common/{jobs,m
 Steps:
 1. `POST /v2/memories/remember { chatRef, messageRef }` records a request. The device's sync service uploads that message's window with priority, and a remember hint asks the extractor to produce a memory citing that message (C22: content reaches the server only inside the worker job).
 2. A finished request reports the new memory id; the app shows it under the message.
-3. **Eval:** add cases for the remember hint and pass `bun run eval` thresholds (AP-18). The paid eval run needs the owner's approval in chat (C92); record it in usage.md.
+3. **Eval:** add cases for the remember hint and pass `bun run eval` thresholds (AP-18). The owner approved the paid eval run on 2026-10-17, with a cap of US$3 for this card; record every run in usage.md. The eval must also check:
+   - that memories are actually created from many kinds of useful messages: plans and dates, recurring events, preferences and dietary rules, allergies and health notes, addresses and places, decisions, promises and to-dos, people and relationships, and money owed; in English, Chinese, Malay and code-switched text, including captions and replies;
+   - recall: later reply suggestions and memory search use the remembered memory, cite it, and are judged useful.
 
 Acceptance: an e2e from the request to a memory citing the message, with a fake model; the eval thresholds; the step 7 gate.
 
@@ -2276,6 +2281,51 @@ Steps:
 Acceptance: unit tests for each row's action and its confirmation; the step 7 gate.
 
 Commit: `Rebuild settings`
+
+### UI-11 Brand assets: app icon, splash, logo
+
+Files: `packages/client/messenger/assets/brand/**` (the owner's `mark.svg` and `lockup.svg`), `packages/client/messenger/app.config.ts` (icon and splash only), `src/ui/components/Logo.tsx` (new).
+
+Steps:
+1. **App icon** from `mark.svg`: an iOS 1024 icon, with the iOS 26 layered icon if Expo 57 supports it; an Android adaptive icon (foreground mark, light background, monochrome layer); generated PNGs committed, with the script that made them.
+2. **Splash** with the mark, on the platform background.
+3. **A `Logo` primitive:** the mark and the lockup as react-native-svg components, used on the FTUE welcome screen in place of the mock's placeholder.
+
+Acceptance: unit tests for the Logo primitive's accessibility label; app.config output carries the icon and splash paths; the step 7 gate.
+
+Commit: `Add the brand icon, splash and logo`
+
+### P3-19 Native store billing (C129)
+
+Files: `packages/server/api/src/**` (billing routes and webhooks), `packages/server/common/control-db/**` (subscriptions, entitlements), `packages/common/contracts/http/**`, `packages/client/messenger/src/features/{billing,groups}/**`.
+
+Steps:
+1. **Server:**
+   - verify App Store transactions (App Store Server API, signed JWS) and Google Play purchases (Play Developer API);
+   - App Store Server Notifications v2 and Play Real-time Developer Notifications update a subscription row;
+   - entitlements follow the existing Space entitlement model (pause on lapse, 30-day recovery, C38/C49);
+   - key fetchers and clocks are injected, and tests use fake signed payloads.
+2. **App:** the Subscription and Plans screens (UI-07) buy through the native store (an exact-version Expo-compatible IAP library), then send the transaction to the server; restore purchases; product ids from config.
+3. **Owner inputs:** App Store Connect products (needs the Apple Developer Program), a Play Console account with products, a Play Developer API service account, and the App Store Server API key. Placeholders until then.
+
+Acceptance: db and e2e tests with fake signed App Store and Play payloads (purchase, renewal, lapse, refund, restore) and entitlement transitions; the step 7 gate.
+
+Commit: `Bill Spaces through the App Store and Google Play`
+
+### P4-01 Fly.io deployment readiness (C129)
+
+Files: `deploy/**` (new), `packages/server/*/fly.toml` or `deploy/fly/*.toml`, `.github/workflows/deploy.yml`, `docs/architecture/target.md` §11 (only if it disagrees), a runbook under `docs/research/` or `deploy/README.md`.
+
+Steps:
+1. Fly configs for the API (2 replicas), the notification relay and the ingest worker machine pool (one machine per job, recreated before reuse; C96/C103), using the existing Dockerfile targets, the region `sin`, health checks and concurrency.
+2. A secrets manifest: every Env key per app, where it comes from, and who supplies it. No values.
+3. A Turso remote database plan for control-db, tenant DBs and the relay registration store.
+4. A deploy workflow file (not pushed, publication unauthorized) and a step-by-step runbook from an empty Fly org to a running stack, including rollback.
+5. No provisioning, no `fly` commands that create resources, and no spend (C70/C73).
+
+Acceptance: `fly config validate`-style checks offline where the CLI allows them, or a schema test; a test that every Env key has a manifest entry; the step 7 gate.
+
+Commit: `Prepare the Fly.io deployment`
 
 ### UI-10 Final UI flows and milestone device run
 
