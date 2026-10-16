@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M11 done (device checks at UI-10) — 2026-10-17
+
+- **Change:** `1b0b1af`. Platform calls `showPairingCode`, `endPairingCode` and `openWhatsApp` (no input, so no deep link and no code in a URL). `whatsapp-login.ts` shows the code when it is ready, re-shows it on re-issue, ends it on linked, expired, failed or cancel, and never fails the login over display. iOS: a config plugin adds the `PairingCodeWidget` Live Activity extension (Dynamic Island compact, minimal and expanded, plus the Lock Screen). Android: a text-only `PairingCodeActivity` that auto-enters PiP (16:10, no controls), a private ongoing-notification fallback, and `<queries>` for com.whatsapp. The display bound is 3 min (`WHATSAPP_PAIRING_CODE_DISPLAY_MS`); the connector's timeout stays the authority.
+- **Evidence:** 48 messenger unit files one by one (269 pass), 32 contract and importer files (154), 8 importing e2e/db files (23); static checks pass. Beyond C124: `swiftc -typecheck` of the module and widget, `kotlinc` of `pairing/*.kt`, and a real `expo prebuild` twice (both targets listed, plist lint OK, idempotent).
+- **Open (UI-10):** the extension build and signing, the island and Lock Screen on devices, PiP auto-enter on API 31+ and `onUserLeaveHint` on 26–30, and the real code lifetime. Decide at UI-10 whether the Lock Screen view should redact the code while locked.
+
 ## P3-16 done (fake key sets; real providers are owner inputs) — 2026-10-16
 
 - **Change:** `60caa52`–`cb1bd92`. Better Auth's `signIn.social` takes a native ID token, which a boundary verifier checks: jose 6.2.12 RS256 checks of issuer, audience, `iat` within 5 min, and a nonce stored as a digest in `auth_nonces` (migration 0016, single-use across replicas). Only sign-in/social, sign-out and get-session are served; the password, reset and verify paths answer 404. The mail jobs, the SMTP transport and nodemailer are removed. `DELETE /v2/me` takes a fresh token of the same linked subject, behind the P3-15 throttle. App: expo-apple-authentication 57.0.2 and react-native-nitro-google-signin 2.3.0 (+ nitro-modules 0.37.1), chosen because it sets a caller nonce on both platforms. Risk recorded: released 2026-07, one maintainer.

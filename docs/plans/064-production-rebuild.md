@@ -113,7 +113,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | done | 60caa52 |
 | P3-17 | Memory actions for the final UI | P3-16 | orch | todo | |
 | P3-18 | Remember this | P3-17 | orch, user | todo | |
-| M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | todo | |
+| M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | done | 1b0b1af |
 | UI-01 | Final UI foundation | P3-16 | orch | todo | |
 | UI-02 | Chats and the workspace carousel | UI-01 | orch | todo | |
 | UI-03 | Conversation | UI-01, P3-17 | orch | todo | |
