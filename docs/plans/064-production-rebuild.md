@@ -115,7 +115,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-18 | Remember this | P3-17 | orch, user | todo | |
 | M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | done | 1b0b1af |
 | UI-01 | Final UI foundation | P3-16 | orch | done | b34b807 |
-| UI-02 | Chats and the workspace carousel | UI-01 | orch | todo | |
+| UI-02 | Chats and the workspace carousel | UI-01 | orch | done | 2a07225f |
 | UI-03 | Conversation | UI-01, P3-17 | orch | todo | |
 | UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
 | UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | todo | |
@@ -127,7 +127,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | todo | |
-| UI-10 | Final UI flows and milestone device run | UI-02…UI-09 | orch, user | todo | |
+| M13 | Data the final UI needs | UI-02, UI-09 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2343,6 +2344,22 @@ Steps:
 Acceptance: Go tests for each flag, the send gate, rate-limit backoff, ban stop and the upkeep state; TS tests for the app states; the step 7 gate.
 
 Commit: `Add platform policy safeguards`
+
+### M13 Data the final UI needs
+
+Added by the orchestrator, 2026-10-17, from the UI-02 and UI-09 reports: the screens are built, but these fields have no source yet.
+
+Files: `CR/go/{readmodel,mobile}/**`, `packages/common/contracts/{native,http}/**`, `packages/server/api/src/**` (profile and devices only), `packages/client/messenger/src/features/{chats,account,connections}/**` (hooks only).
+
+Steps:
+1. **Read model:** `ChatSummary` carries the chat kind (direct or group) and the newest message's sender label, replacing UI-02's label heuristic. Add a muted-chat count, and mute state per chat.
+2. **Bridge:** the cached-media size before Clear; linked-account display fields (the WhatsApp phone, the Instagram handle, the Messenger name).
+3. **Server:** a profile display name (`GET/PATCH /v2/me` name; set by About You, prefilled from Google or the Apple first sign-in); devices list the model and last active time.
+4. Wire them into the existing UI-02 and UI-09 rows: the sender prefix, the muted chats row, the storage size, linked-account subtitles, the profile name, and device details.
+
+Acceptance: Go, db and TS tests for each field; the step 7 gate.
+
+Commit: `Fill in the data the final UI shows`
 
 ### UI-10 Final UI flows and milestone device run
 

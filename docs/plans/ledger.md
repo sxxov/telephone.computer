@@ -1,5 +1,16 @@
 # Planning ledger
 
+## UI-02 done — 2026-10-17
+
+- **Change:** `2a07225f`. The Chats screen from `Main`/`AndroidChats`:
+  - Space tabs (All, then usable Spaces with unread badges, and "+" → `app/groups/new` placeholder);
+  - a SearchCapsule; a full-bleed list with network badges, sender prefixes and account suffixes;
+  - Compose opens search.
+  Free local groups are removed (C125): local DB migration 3 drops `local_chat_filters` and its members, and the drawer, choices, filter screens and `useGlass` are deleted.
+- **Decisions:** swiping the list between tabs is not built (it needs a pager dependency; taps switch). The sender prefix uses a label heuristic until M13 adds the chat kind. Tab badges sum loaded rows.
+- **Gate (C116):** on the tree rebased over P3-17, UI-11 and P4-01: 69 messenger files one by one (414 pass); static checks pass.
+- **Notes for later cards:** on Android, ScreenHeader comes before content in the tree. The import-group lint rule blocks `app/groups/new/index.tsx`, so UI-07 uses package-name imports or flat route files.
+
 ## P4-01 done (prepared, nothing provisioned) — 2026-10-17
 
 - **Change:** `70ccd190`:
