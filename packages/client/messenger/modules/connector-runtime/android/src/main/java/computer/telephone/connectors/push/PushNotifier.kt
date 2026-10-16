@@ -41,8 +41,11 @@ internal object PushNotifier {
     private fun channels(context: Context) {
         val manager = NotificationManagerCompat.from(context)
         manager.createNotificationChannel(
+            // High importance is a heads-up with the default sound; vibration is off unless the channel asks (C123).
+            // Android keeps a channel's settings from its first creation, so an install made before this call
+            // keeps its channel as it was until the owner changes it in the phone's settings.
             NotificationChannelCompat.Builder(MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName("Messages").build(),
+                .setName("Messages").setVibrationEnabled(true).build(),
         )
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(FETCHING, NotificationManagerCompat.IMPORTANCE_MIN)
@@ -130,7 +133,6 @@ internal object PushNotifier {
         chat: JSONObject,
         previous: Notification?,
         previews: Boolean,
-        foreground: Boolean,
     ): Notification {
         val chatKey = chat.getString("chatKey")
         val hidden = NotificationCompat.Builder(context, MESSAGES)
@@ -146,8 +148,6 @@ internal object PushNotifier {
             // A locked phone that hides sensitive content shows only "New message".
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(hidden)
-            // While the app is on screen it lists the chat already, so the notification waits quietly.
-            .setSilent(foreground)
         if (previews) return builder.setStyle(messaging(chat, previous)).build()
         // Previews off (C61): no sender, no text, only a count.
         val count = (previous?.extras?.getInt(COUNT_EXTRA, 0) ?: 0) + chat.getJSONArray("lines").length()
@@ -159,7 +159,8 @@ internal object PushNotifier {
 
     /**
      * Posts each chat of a notify.Batch, except the chat the user is reading;
-     * returns how many it posted.
+     * returns how many it posted. While the app is on screen, other chats
+     * still notify with sound and vibration (C123).
      */
     fun post(context: Context, batch: JSONObject): Int {
         val chats = batch.getJSONArray("chats")
@@ -167,8 +168,7 @@ internal object PushNotifier {
         channels(context)
         val network = batch.getString("network")
         val previews = PushState.previews(context)
-        val foreground = inForeground()
-        val reading = if (foreground) PushState.focused() else null
+        val reading = if (inForeground()) PushState.focused() else null
         val active = context.getSystemService(NotificationManager::class.java).activeNotifications
             .filter { it.id == CHAT_NOTIFICATION && it.tag != null }
             .associate { it.tag to it.notification }
@@ -178,7 +178,7 @@ internal object PushNotifier {
             val chat = chats.getJSONObject(index)
             val chatKey = chat.getString("chatKey")
             if (chatKey == reading) continue
-            val notification = build(context, network, chat, active[chatKey], previews, foreground)
+            val notification = build(context, network, chat, active[chatKey], previews)
             try {
                 manager.notify(chatKey, CHAT_NOTIFICATION, notification)
             } catch (denied: SecurityException) {
