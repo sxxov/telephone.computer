@@ -122,7 +122,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-06 | Chat settings | UI-03 | orch | todo | |
 | UI-07 | New workspace flow and plans | UI-02 | orch | todo | |
 | UI-08 | First run | UI-01, M11 | orch | todo | |
-| UI-09 | Settings | UI-01 | orch | todo | |
+| UI-09 | Settings | UI-01 | orch | done | c76a1f56 |
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | todo | |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |

@@ -1,5 +1,19 @@
 # Planning ledger
 
+## UI-09 done — 2026-10-17
+
+- **Change:** `c76a1f56`. Settings from `Settings.dc.html`:
+  - profile with Sign out;
+  - linked apps with unlink, and "Link a chat app" → `/onboarding/link-apps`;
+  - devices, with a "This device" chip and revoke;
+  - the per-device preview switch (C123);
+  - Spaces with role and members, plus New Space and Join a Space (their only home);
+  - Clear cached media;
+  - privacy: the passcode warning, and Delete account confirmed with the provider.
+  New primitives: IconTile, RowAction, ConfirmDialog (glass sheet on iOS, M3 dialog on Android). ListRow gains chip, prominent and tinted.
+- **Gaps** (fields with no source yet, now card M13): the profile name, muted chats, the cache size before Clear, linked-account identities, and device model and last active time. The notification group is Android-only until iOS push (C112).
+- **Gate (C116):** on the tree rebased over UI-02 (icons import conflict kept both): 72 messenger files one by one (449 pass); static checks pass.
+
 ## UI-02 done — 2026-10-17
 
 - **Change:** `2a07225f`. The Chats screen from `Main`/`AndroidChats`:
