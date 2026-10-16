@@ -46,6 +46,10 @@ import {
   type ReplyablePage,
 } from "../../../packages/client/messenger/src/features/conversation/replyable";
 import {
+  createSpace,
+  liveCreationSteps,
+} from "../../../packages/client/messenger/src/features/groups/space-creation";
+import {
   chatsToRegister,
   readSelection,
   selectAll,
@@ -87,7 +91,7 @@ beforeAll(async () => {
     ),
   ).text();
   http = createAuthHttpClient(ca);
-  users = await seedGroupUsers(api.control, 8);
+  users = await seedGroupUsers(api.control, 9);
 });
 
 afterEach(async () => {
@@ -603,4 +607,64 @@ test("a member's conversation reads the chat's replyable targets a page at a tim
   expect(refused.getCurrentResult().data?.pages).toEqual([
     { kind: "not_authorized" },
   ]);
+});
+
+test("the new Space flow makes the Space, shares every chat with Select All and invites by email (UI-07)", async () => {
+  const owner = await signIn(8);
+  await seedGroupGrant(api.control, owner.user.userId, "grant-flow");
+  const db = await (await localDatabase()).open();
+  const invitee = users[3]!;
+  let settled = 0;
+  const live = liveCreationSteps({
+    client: owner.client,
+    store: new PendingGroupCreation(db, () => crypto.randomUUID()),
+    scope: { origin: api.origin, ownerId: owner.user.userId },
+    installation: {
+      read: async () => "flow-e2e-phone",
+      forget: async () => undefined,
+    },
+    settled: () => {
+      settled += 1;
+    },
+  });
+  const progress: string[] = [];
+  const result = await createSpace(
+    live,
+    {
+      name: " Flow ",
+      all: true,
+      chats: phoneChats,
+      emails: [invitee.email],
+      created: null,
+    },
+    (now) =>
+      progress.push(
+        `${now.selected ? "selected" : "created"} ${String(now.invited.length)}`,
+      ),
+  );
+  if (result.kind !== "created") throw new Error(`Space ${result.kind}`);
+  expect(progress).toEqual(["created 0", "selected 0", "selected 1"]);
+  // The Space is the owner's, under the trimmed name, and is listed.
+  const listed = await readGroupsPage(owner.client, null);
+  expect(listed.items).toEqual([
+    expect.objectContaining({
+      groupId: result.groupId,
+      name: "Flow",
+      role: "owner",
+    }),
+  ]);
+  // Select All holds every chat the phone registered.
+  const current = await selection(owner.client, result.groupId);
+  expect(current.mode).toBe("all");
+  expect([...current.keys].sort()).toEqual(
+    phoneChats.map((chat) => chat.chatKey).sort(),
+  );
+  // The sync services hear the selection settled, once.
+  expect(settled).toBe(1);
+  // The invited person joins with the code the flow issued.
+  expect(result.invitations).toHaveLength(1);
+  const member = await signIn(3);
+  expect(await joinGroup(member.client, result.invitations[0]!.token)).toBe(
+    "joined",
+  );
 });

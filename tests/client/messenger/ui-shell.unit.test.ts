@@ -154,7 +154,11 @@ test("the bottom action floats on iOS: a stacked glass capsule above the primary
       "linear-gradient",
     ),
   );
-  expect(styleOf(fade!)).toMatchObject({ bottom: 0, height: 90 + 34 });
+  // The fade also covers the stacked capsule: its 52 pt and the 8 pt gap.
+  expect(styleOf(fade!)).toMatchObject({
+    bottom: 0,
+    height: 90 + 34 + 52 + 8,
+  });
   expect(
     nodes(tree, "GlassView").some((node) => node.props.tintColor !== undefined),
   ).toBe(true);

@@ -61,3 +61,9 @@ export const BUBBLE_STACK_GAP_MS = 5 * 60_000;
 // The memories of the messages on screen are read for whole blocks of this many local sequence numbers
 // around them (about two screens), so scrolling inside a block asks once and the request keys repeat.
 export const MEMORY_WINDOW_SEQUENCES = 40;
+// The step 3 list suggests this many people from the newest chats: enough to
+// pick from on one screen, with the invite link and an address for anyone else.
+export const SUGGESTED_CONTACTS_MAX = 8;
+// Only the newest chats are looked at to find those people: the profiles of
+// their last senders are read for just these, not for every chat on the phone.
+export const SUGGESTED_CHATS_SCANNED = 30;

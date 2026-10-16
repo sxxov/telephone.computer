@@ -7,8 +7,7 @@ import {
 } from "../../../packages/client/messenger/src/api/client";
 import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
 import {
-  canRemove,
-  otherRole,
+  memberRow,
   readMembers,
   type Member,
   type MembersPage,
@@ -63,20 +62,27 @@ test("roles allow the P1-04 member actions only", () => {
   const owner = member("owner", "owner");
   const admin = member("admin", "admin");
   const plain = member("plain", "member");
-  expect(canRemove("owner", admin, "owner")).toBe(true);
-  expect(canRemove("owner", plain, "owner")).toBe(true);
-  expect(canRemove("owner", owner, "owner")).toBe(false);
-  expect(canRemove("admin", plain, "admin")).toBe(true);
-  expect(canRemove("admin", member("other-admin", "admin"), "admin")).toBe(
+  const as = (role: Member["role"], selfId: string) => ({
+    role,
+    expired: false,
+    selfId,
+  });
+  const removable = (who: r<Member>, viewer: r<ReturnType<typeof as>>) =>
+    memberRow(who, viewer).removable;
+  expect(removable(admin, as("owner", "owner"))).toBe(true);
+  expect(removable(plain, as("owner", "owner"))).toBe(true);
+  expect(removable(owner, as("owner", "owner"))).toBe(false);
+  expect(removable(plain, as("admin", "admin"))).toBe(true);
+  expect(removable(member("other-admin", "admin"), as("admin", "admin"))).toBe(
     false,
   );
-  expect(canRemove("admin", owner, "admin")).toBe(false);
-  expect(canRemove("admin", admin, "admin")).toBe(false);
-  expect(canRemove("member", plain, "someone")).toBe(false);
-  expect(otherRole("owner", admin)).toBe("member");
-  expect(otherRole("owner", plain)).toBe("admin");
-  expect(otherRole("owner", owner)).toBeNull();
-  expect(otherRole("admin", plain)).toBeNull();
+  expect(removable(owner, as("admin", "admin"))).toBe(false);
+  expect(removable(admin, as("admin", "admin"))).toBe(false);
+  expect(removable(plain, as("member", "someone"))).toBe(false);
+  expect(memberRow(admin, as("owner", "owner")).makeRole).toBe("member");
+  expect(memberRow(plain, as("owner", "owner")).makeRole).toBe("admin");
+  expect(memberRow(owner, as("owner", "owner")).makeRole).toBeNull();
+  expect(memberRow(plain, as("admin", "admin")).makeRole).toBeNull();
 });
 
 function identity(index: number): ChatIdentity {

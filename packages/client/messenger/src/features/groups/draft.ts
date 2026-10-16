@@ -1,0 +1,157 @@
+import { InviteMember } from "@common/contracts/http/groups";
+
+/** How far the creation has got once the server made the Space (C46). */
+export type CreatedProgress = {
+  groupId: string;
+  /** The chosen chats are shared with it. */
+  selected: boolean;
+  /** The addresses already invited, so a retry does not invite them twice. */
+  invited: readonly string[];
+};
+
+/**
+ * A Space being created: what the steps collect before Subscribe makes it.
+ * It lives in memory only; the one thing that must survive a failure, that
+ * the server already made the Space, is `created`.
+ */
+export type GroupDraft = {
+  name: string;
+  /** An icon was added. Nothing stores it yet: the API has no field for one. */
+  icon: boolean;
+  /** Select All: every chat, including chats linked later (C44). */
+  all: boolean;
+  /** The chats picked one by one, while Select All is off. */
+  keys: ReadonlySet<string>;
+  /** Addresses to invite once the Space exists. */
+  emails: readonly string[];
+  /** Suggested people marked "Invited". Nothing sends it yet: see `contacts.ts`. */
+  contacts: ReadonlySet<string>;
+  /** The invite link was copied. Nothing issues one yet. */
+  link: boolean;
+  created: CreatedProgress | null;
+};
+
+export function emptyDraft(): GroupDraft {
+  return {
+    name: "",
+    icon: false,
+    all: false,
+    keys: new Set(),
+    emails: [],
+    contacts: new Set(),
+    link: false,
+    created: null,
+  };
+}
+
+/** Whether a chat is chosen: Select All chooses every chat. */
+export function isPicked(draft: r<GroupDraft>, chatKey: string): boolean {
+  return draft.all || draft.keys.has(chatKey);
+}
+
+/**
+ * A chat tapped on or off. Taking one off while Select All is on keeps the
+ * other chats on this phone as a list, as the server's own change does (C55).
+ */
+export function togglePick(
+  draft: r<GroupDraft>,
+  chatKey: string,
+  loaded: readonly string[],
+): GroupDraft {
+  if (draft.all)
+    return {
+      ...draft,
+      all: false,
+      keys: new Set(loaded.filter((key: string) => key !== chatKey)),
+    };
+  const keys = new Set(draft.keys);
+  if (!keys.delete(chatKey)) keys.add(chatKey);
+  return { ...draft, keys };
+}
+
+/** Select All on, which includes chats linked later, or off with nothing chosen. */
+export function toggleAll(draft: r<GroupDraft>): GroupDraft {
+  return { ...draft, all: !draft.all, keys: new Set() };
+}
+
+/** The chosen chats among those loaded, in the loaded order. */
+export function pickedRows<T extends { readonly chatKey: string }>(
+  draft: r<GroupDraft>,
+  loaded: readonly T[],
+): readonly T[] {
+  return draft.all
+    ? loaded
+    : loaded.filter((row: T) => draft.keys.has(row.chatKey));
+}
+
+/** Step 1 asks for at least one chat. */
+export function canContinueFromChats(draft: r<GroupDraft>): boolean {
+  return draft.all || draft.keys.size > 0;
+}
+
+/** Step 2 asks for a name. */
+export function canContinueFromDetails(draft: r<GroupDraft>): boolean {
+  return draft.name.trim() !== "";
+}
+
+/** Subscribe needs what the first two steps asked for. */
+function canCreate(draft: r<GroupDraft>): boolean {
+  return canContinueFromChats(draft) && canContinueFromDetails(draft);
+}
+
+/** An address entered for an invitation, or why it was not added. */
+export type EmailEntry =
+  { kind: "added"; draft: GroupDraft } | { kind: "invalid" | "duplicate" };
+
+/** Adds one address to invite once the Space exists. */
+export function addEmail(draft: r<GroupDraft>, entered: string): EmailEntry {
+  const email = entered.trim().toLowerCase();
+  if (!InviteMember.allows({ email, role: "member" }))
+    return { kind: "invalid" };
+  if (draft.emails.includes(email)) return { kind: "duplicate" };
+  return {
+    kind: "added",
+    draft: { ...draft, emails: [...draft.emails, email] },
+  };
+}
+
+export function removeEmail(draft: r<GroupDraft>, email: string): GroupDraft {
+  return {
+    ...draft,
+    emails: draft.emails.filter((kept: string) => kept !== email),
+  };
+}
+
+/** A suggested person marked "Invited", or back again. */
+export function toggleContact(
+  draft: r<GroupDraft>,
+  contactKey: string,
+): GroupDraft {
+  const contacts = new Set(draft.contacts);
+  if (!contacts.delete(contactKey)) contacts.add(contactKey);
+  return { ...draft, contacts };
+}
+
+/** How many people the step 3 list says are invited. */
+export function invitedCount(draft: r<GroupDraft>): number {
+  return draft.emails.length + draft.contacts.size;
+}
+
+/** "All chats", or "3 chats": what the subscription step says the Space holds. */
+export function chatsSummary(draft: r<GroupDraft>): string {
+  if (draft.all) return "All chats";
+  const count = draft.keys.size;
+  return `${String(count)} ${count === 1 ? "chat" : "chats"}`;
+}
+
+/**
+ * Whether Subscribe can run: an account, a name, chats, and, with Select All
+ * (which shares every chat on this phone), every chat read from the phone.
+ */
+export function canSubscribe(
+  draft: r<GroupDraft>,
+  state: r<{ account: boolean; reading: "done" | "reading" | "failed" }>,
+): boolean {
+  if (!state.account || !canCreate(draft)) return false;
+  return !draft.all || state.reading !== "reading";
+}

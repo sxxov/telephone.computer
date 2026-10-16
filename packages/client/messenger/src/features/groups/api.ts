@@ -16,7 +16,8 @@ import {
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
-import { createPaidGroup, PendingGroupCreation } from "./creation";
+import { PendingGroupCreation } from "./creation";
+import type { CreatedProgress } from "./draft";
 import { readMembers } from "./members";
 import {
   groupKeys,
@@ -37,6 +38,11 @@ import {
   type GroupsPage,
 } from "./requests";
 import { readSelection, type SelectionChange } from "./selection";
+import {
+  createSpace,
+  liveCreationSteps,
+  type SpaceRequest,
+} from "./space-creation";
 import { isUsableGroup } from "./view";
 
 type MembershipChange = Awaited<ReturnType<typeof leaveGroup>>;
@@ -259,28 +265,61 @@ async function creationStore(): Promise<PendingGroupCreation> {
 const pendingKey = (account: ReadyAccount) =>
   [...groupKeys.account(account.userId), "pending-creation"] as const;
 
-/** A paid group creation this phone has not seen confirmed. */
-export function usePendingCreation(account: ReadyAccount) {
+/**
+ * A paid group creation this phone has not seen confirmed. Without an
+ * account there is none to read.
+ */
+export function usePendingCreation(account: ReadyAccount | null) {
   return useQuery({
-    queryKey: pendingKey(account),
+    queryKey:
+      account === null
+        ? [...groupKeys.all, "pending-creation", "signed-out"]
+        : pendingKey(account),
+    enabled: account !== null,
     queryFn: async () =>
-      (await creationStore()).read({
-        origin: account.api.origin,
-        ownerId: account.userId,
-      }),
+      account === null
+        ? null
+        : (await creationStore()).read({
+            origin: account.api.origin,
+            ownerId: account.userId,
+          }),
   });
 }
 
-/** Creates a new paid group, or confirms the pending one. */
-export function useCreateGroup(account: ReadyAccount) {
-  return useAccountMutation(account, async (name: string) =>
-    createPaidGroup(
-      await creationStore(),
-      account.api.client,
-      { origin: account.api.origin, ownerId: account.userId },
-      name,
-    ),
-  );
+/** One try at creating a Space, and where the draft learns how far it got. */
+export type CreateSpaceInput = {
+  readonly request: SpaceRequest;
+  readonly onProgress: (progress: r<CreatedProgress>) => void;
+};
+
+/**
+ * Creates a Space: a new paid group (a pending creation is confirmed, not
+ * repeated), then the chosen chats and the invitations. Without a signed-in
+ * account the try fails at once.
+ */
+export function useCreateSpace(paid: PaidAccount) {
+  const queryClient = useQueryClient();
+  const account = paid.kind === "ready" ? paid.account : null;
+  return useMutation({
+    mutationFn: async (input: r<CreateSpaceInput>) => {
+      if (account === null)
+        throw new Error("Creating a Space needs a signed-in account");
+      const steps = liveCreationSteps({
+        client: account.api.client,
+        store: await creationStore(),
+        scope: { origin: account.api.origin, ownerId: account.userId },
+        installation: { read: getInstallationId, forget: forgetInstallationId },
+        settled: selectionHints.emit,
+      });
+      return createSpace(steps, input.request, input.onProgress);
+    },
+    onSettled: () =>
+      account === null
+        ? undefined
+        : queryClient.invalidateQueries({
+            queryKey: groupKeys.account(account.userId),
+          }),
+  });
 }
 
 export function useJoinGroup(account: ReadyAccount) {

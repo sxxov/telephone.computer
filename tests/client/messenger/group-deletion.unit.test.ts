@@ -13,7 +13,7 @@ function json(body: unknown, status = 200) {
   return Response.json(body, { status });
 }
 
-test("deleting a paid group sends one DELETE and reads each answer", async () => {
+test("deleting a Space sends one DELETE and reads each answer", async () => {
   const answers = [
     json({ kind: "deleted" }),
     json({ kind: "existing" }),
@@ -34,7 +34,7 @@ test("deleting a paid group sends one DELETE and reads each answer", async () =>
   expect(kinds.map(deleteText)).toEqual([
     "",
     "",
-    "Only the group's owner can delete it.",
+    "Only the Space's owner can delete it.",
   ]);
   const signedOut = scriptedClient(() =>
     json({ kind: "unauthenticated" }, 401),

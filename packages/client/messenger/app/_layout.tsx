@@ -16,6 +16,7 @@ import { useChangeFeed } from "../src/features/change-feed/api";
 import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
+import { GROUP_SCREENS } from "../src/features/groups/steps";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import { appReadModel } from "../src/native/app";
@@ -131,7 +132,14 @@ function RootLayout() {
                 name="memories/group"
                 options={{ title: "Shared memories" }}
               />
-              <Stack.Screen name="groups/[id]" options={{ title: "Group" }} />
+              {/* The new Space flow and the Space screen bring their own headers. */}
+              {GROUP_SCREENS.map((name: string) => (
+                <Stack.Screen
+                  key={name}
+                  name={name}
+                  options={{ headerShown: false }}
+                />
+              ))}
               <Stack.Screen
                 name="settings/index"
                 options={{ headerShown: false, title: "Settings" }}

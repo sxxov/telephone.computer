@@ -1,1 +1,1 @@
-export { NewGroupScreen as default } from "../../src/features/groups/screens/NewGroupScreen";
+export { NewSpaceWelcomeScreen as default } from "../../src/features/groups/screens/NewSpaceWelcomeScreen";

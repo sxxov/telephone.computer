@@ -1,1 +1,1 @@
-export { GroupScreen as default } from "../../src/features/groups/screens/GroupScreen";
+export { SpaceScreen as default } from "../../src/features/groups/screens/SpaceScreen";

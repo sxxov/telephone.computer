@@ -26,7 +26,10 @@ const NotificationsGroup = await load(
 );
 const SpacesGroup = await load(`${dir}/SpacesGroup.tsx`, "SpacesGroup");
 const SpaceRowView = await load(`${dir}/SpacesGroup.tsx`, "SpaceRowView");
-const SpaceDialogs = await load(`${dir}/SpaceDialogs.tsx`, "SpaceDialogs");
+const JoinSpaceDialog = await load(
+  `${dir}/JoinSpaceDialog.tsx`,
+  "JoinSpaceDialog",
+);
 const StorageGroup = await load(`${dir}/StorageGroup.tsx`, "StorageGroup");
 const PrivacyGroup = await load(`${dir}/PrivacyGroup.tsx`, "PrivacyGroup");
 
@@ -317,75 +320,28 @@ test("a Space row says the role and members and opens the Space; the group says 
   expect(retried).toEqual(["retry", "more"]);
 });
 
-function dialogs(extra: r<Record<string, unknown>> = {}) {
+function dialog(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
-    open: "new",
-    name: "Family",
-    onName: (name: string) => calls.push(`name ${name}`),
+    open: true,
     code: "K7Q2",
     onCode: (code: string) => calls.push(`code ${code}`),
-    pendingName: null,
     status: "",
     busy: false,
-    onCreate: () => calls.push("create"),
     onJoin: () => calls.push("join"),
     onCancel: () => calls.push("cancel"),
     ...extra,
   };
-  return { calls, tree: draw(SpaceDialogs, props) };
+  return { calls, tree: draw(JoinSpaceDialog, props) };
 }
 
-const open = (tree: unknown, index: number) =>
-  nodes(tree, "Modal")[index]?.props.visible;
-
-test("New Space asks for a name and creates; it can be cancelled", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = dialogs();
-  expect([open(tree, 0), open(tree, 1)]).toEqual([true, false]);
-  expect(text(tree)).toContain("New Space");
-  expect(text(tree)).toContain("Choose a name for your Space.");
-  const [field] = nodes(nodes(tree, "Modal")[0], "TextInput");
-  expect(field?.props).toMatchObject({
-    accessibilityLabel: "Space name",
-    value: "Family",
-    autoCapitalize: "words",
-  });
-  call(field!, "onChangeText", "Fam");
-  call(pressable(nodes(tree, "Modal")[0], "Create"));
-  call(pressable(nodes(tree, "Modal")[0], "Cancel"));
-  expect(calls).toEqual(["name Fam", "create", "cancel"]);
-  const blank = dialogs({ name: "  " }).tree;
-  expect(pressable(nodes(blank, "Modal")[0], "Create").props.disabled).toBe(
-    true,
-  );
-  const busy = dialogs({ busy: true }).tree;
-  expect(pressable(nodes(busy, "Modal")[0], "Create").props.disabled).toBe(
-    true,
-  );
-});
-
-test("a creation that was not confirmed is tried again with its own name, and the answer is shown", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = dialogs({
-    pendingName: "Family",
-    name: "",
-    status: "The group service is busy. Try again shortly.",
-  });
-  const modal = nodes(tree, "Modal")[0];
-  expect(text(modal)).toContain("Creating “Family” was not confirmed");
-  expect(text(modal)).toContain("only one Space is made");
-  expect(text(modal)).toContain("The group service is busy.");
-  expect(nodes(modal, "TextInput")).toHaveLength(0);
-  call(pressable(modal, "Try again"));
-  expect(calls).toEqual(["create"]);
-});
-
+// A new Space is made by the new Space flow (UI-07), not by a dialog here: the
+// row only opens it.
 test("Join a Space takes the invitation code and joins, and says why a code did not work", () => {
   useThemeKind("android");
-  const { calls, tree } = dialogs({ open: "join" });
-  expect([open(tree, 0), open(tree, 1)]).toEqual([false, true]);
-  const modal = nodes(tree, "Modal")[1];
+  const { calls, tree } = dialog();
+  const modal = nodes(tree, "Modal")[0];
+  expect(modal?.props.visible).toBe(true);
   expect(text(modal)).toContain("Join a Space");
   expect(text(modal)).toContain("Enter the invitation code a member sent you.");
   expect(nodes(modal, "TextInput")[0]?.props).toMatchObject({
@@ -393,16 +349,21 @@ test("Join a Space takes the invitation code and joins, and says why a code did 
     value: "K7Q2",
     autoCapitalize: "none",
   });
+  call(nodes(modal, "TextInput")[0]!, "onChangeText", "K7Q3");
   call(pressable(modal, "Join"));
   call(pressable(modal, "Cancel"));
-  expect(calls).toEqual(["join", "cancel"]);
-  const refused = dialogs({
-    open: "join",
+  expect(calls).toEqual(["code K7Q3", "join", "cancel"]);
+  const refused = dialog({
     status: "This code is not for your account, or it has expired.",
   }).tree;
-  expect(text(nodes(refused, "Modal")[1])).toContain("has expired");
-  const empty = dialogs({ open: "join", code: "" }).tree;
-  expect(pressable(nodes(empty, "Modal")[1], "Join").props.disabled).toBe(true);
+  expect(text(nodes(refused, "Modal")[0])).toContain("has expired");
+  const empty = dialog({ code: "" }).tree;
+  expect(pressable(nodes(empty, "Modal")[0], "Join").props.disabled).toBe(true);
+  const busy = dialog({ busy: true }).tree;
+  expect(pressable(nodes(busy, "Modal")[0], "Join").props.disabled).toBe(true);
+  expect(nodes(dialog({ open: false }).tree, "Modal")[0]?.props.visible).toBe(
+    false,
+  );
 });
 
 test("Clear empties the cached photos and media, and says what it freed", () => {

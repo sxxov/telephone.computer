@@ -5,6 +5,7 @@ import { useTheme } from "../theme/useTheme";
 import { Badge } from "./Badge";
 import { Icon } from "./Icon";
 import { pressFeedback } from "./press";
+import { SelectMark } from "./SelectMark";
 import { Text } from "./Text";
 
 export type ListRowProps = {
@@ -25,6 +26,11 @@ export type ListRowProps = {
   /** A person or profile row: a semibold title over a 15 pt subtitle, as tall as a chat row. */
   prominent?: boolean;
   disabled?: boolean;
+  /**
+   * A row that is picked or not, such as a chat to share: a check mark at its
+   * end, and a checkbox to a screen reader. The row's press toggles it.
+   */
+  selected?: boolean;
   /** Without it the row is plain information. */
   onPress?: () => void;
   /** What a screen reader says; by default title, subtitle and value. */
@@ -88,6 +94,7 @@ export function ListRow(props: r<ListRowProps>) {
       {props.chevron === true && (
         <Icon name="forward" size={16} color="labelTertiary" />
       )}
+      {props.selected !== undefined && <SelectMark checked={props.selected} />}
     </>
   );
   if (props.onPress === undefined)
@@ -102,12 +109,15 @@ export function ListRow(props: r<ListRowProps>) {
     );
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={props.selected === undefined ? "button" : "checkbox"}
       accessibilityLabel={label}
       {...(props.accessibilityHint === undefined
         ? {}
         : { accessibilityHint: props.accessibilityHint })}
-      accessibilityState={{ disabled }}
+      accessibilityState={{
+        disabled,
+        ...(props.selected === undefined ? {} : { checked: props.selected }),
+      }}
       disabled={disabled}
       onPress={props.onPress}
       {...pressFeedback(theme, box)}

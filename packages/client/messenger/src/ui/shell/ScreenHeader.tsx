@@ -20,6 +20,8 @@ type HeaderAction = {
   node?: ReactNode;
   /** A plain text action in place of a round button: "Skip". It is also what is spoken. */
   text?: string;
+  /** With `text`, on iOS the word sits in a glass capsule, as "Skip" and "Not now" do in the new Space flow. */
+  glass?: boolean;
 };
 
 export type ScreenHeaderProps = {
@@ -54,15 +56,27 @@ export function useHeaderInset(extra = 0): number {
     : theme.size.headerContent;
 }
 
+/** The word as a plain text button, or on iOS with `glass` in a capsule of glass. */
+function TextAction(props: r<{ action: HeaderAction }>) {
+  const theme = useTheme();
+  const button = (
+    <SecondaryButton
+      variant="text"
+      label={props.action.text ?? props.action.label}
+      onPress={props.action.onPress}
+    />
+  );
+  if (props.action.glass !== true || theme.platform !== "ios") return button;
+  return (
+    <GlassSurface radius={HIT_TARGET / 2} interactive>
+      {button}
+    </GlassSurface>
+  );
+}
+
 function Action(props: r<{ action: HeaderAction; plain?: boolean }>) {
   if (props.action.text !== undefined)
-    return (
-      <SecondaryButton
-        variant="text"
-        label={props.action.text}
-        onPress={props.action.onPress}
-      />
-    );
+    return <TextAction action={props.action} />;
   return (
     <GlassIconButton
       label={props.action.label}

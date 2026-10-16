@@ -1,5 +1,7 @@
 import { TextInput, View } from "react-native";
+import type { IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
+import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 /** The label's column, so the fields of one list line up. */
@@ -11,13 +13,21 @@ export type FieldRowProps = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
-  /** `phone`, `code` and `name` set the keyboard and the autofill hint. */
-  kind?: "text" | "name" | "phone" | "code" | "secret";
+  /**
+   * `phone`, `code`, `name` and `email` set the keyboard and the autofill
+   * hint; `title` names a thing, such as a Space: words start with capitals,
+   * and no autofill offers the person's own name.
+   */
+  kind?: "text" | "name" | "phone" | "code" | "secret" | "email" | "title";
   maxLength?: number;
   /** The label above the field, for a long label; beside it by default. */
   stacked?: boolean;
   /** The keyboard's return key finishes the field. */
   onSubmit?: () => void;
+  /** What the return key says: "done" by default, or "send" for a field that adds what is typed. */
+  submitKey?: "done" | "send";
+  /** A glyph before a stacked field: Mail for an address. */
+  icon?: IconName;
   disabled?: boolean;
 };
 
@@ -39,6 +49,14 @@ const KINDS = {
     autoComplete: "one-time-code",
     textContentType: "oneTimeCode",
   },
+  email: {
+    keyboardType: "email-address",
+    autoCapitalize: "none",
+    autoCorrect: false,
+    autoComplete: "email",
+    textContentType: "emailAddress",
+  },
+  title: { autoCapitalize: "words" },
   secret: {
     autoCapitalize: "none",
     autoCorrect: false,
@@ -57,6 +75,33 @@ export function FieldRow(props: r<FieldRowProps>) {
   const type = theme.type.body;
   const disabled = props.disabled === true;
   const stacked = props.stacked === true;
+  const withIcon = stacked && props.icon !== undefined;
+  const input = (
+    <TextInput
+      accessibilityLabel={props.label}
+      editable={!disabled}
+      maxFontSizeMultiplier={type.maxFontSizeMultiplier}
+      maxLength={props.maxLength}
+      onChangeText={props.onChangeText}
+      onSubmitEditing={props.onSubmit}
+      placeholder={props.placeholder}
+      placeholderTextColor={theme.colors.labelSecondary}
+      returnKeyType={
+        props.onSubmit === undefined ? "default" : (props.submitKey ?? "done")
+      }
+      selectionColor={theme.colors.tint}
+      style={{
+        flex: stacked && !withIcon ? undefined : 1,
+        minWidth: 0,
+        minHeight: stacked ? theme.size.row - theme.space.xl : theme.size.row,
+        padding: 0,
+        fontSize: type.fontSize,
+        color: theme.colors[disabled ? "disabledLabel" : "label"],
+      }}
+      value={props.value}
+      {...KINDS[props.kind ?? "text"]}
+    />
+  );
   return (
     <View
       style={
@@ -82,28 +127,20 @@ export function FieldRow(props: r<FieldRowProps>) {
           {props.label}
         </Text>
       </View>
-      <TextInput
-        accessibilityLabel={props.label}
-        editable={!disabled}
-        maxFontSizeMultiplier={type.maxFontSizeMultiplier}
-        maxLength={props.maxLength}
-        onChangeText={props.onChangeText}
-        onSubmitEditing={props.onSubmit}
-        placeholder={props.placeholder}
-        placeholderTextColor={theme.colors.labelSecondary}
-        returnKeyType={props.onSubmit === undefined ? "default" : "done"}
-        selectionColor={theme.colors.tint}
-        style={{
-          flex: stacked ? undefined : 1,
-          minWidth: 0,
-          minHeight: stacked ? theme.size.row - theme.space.xl : theme.size.row,
-          padding: 0,
-          fontSize: type.fontSize,
-          color: theme.colors[disabled ? "disabledLabel" : "label"],
-        }}
-        value={props.value}
-        {...KINDS[props.kind ?? "text"]}
-      />
+      {withIcon && props.icon !== undefined ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.sm,
+          }}
+        >
+          <Icon name={props.icon} size={20} color="labelSecondary" />
+          {input}
+        </View>
+      ) : (
+        input
+      )}
     </View>
   );
 }

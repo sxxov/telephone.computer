@@ -2,34 +2,35 @@ import { ApiError } from "../../api/client";
 import type { PaidAccount } from "./api";
 import type { CreationOutcome } from "./creation";
 import { GroupSessionError } from "./requests";
+import type { CreateSpaceResult } from "./space-creation";
 
-/** Why paid groups cannot be shown, in words. */
+/** Why Spaces cannot be shown, in words. */
 export function accountText(kind: Exclude<PaidAccount["kind"], "ready">) {
   switch (kind) {
     case "unconfigured":
-      return "Paid groups are not set up in this build.";
+      return "Spaces are not set up in this build.";
     case "checking":
       return "Checking your account…";
     case "signed_out":
-      return "Sign in under Account to use paid groups.";
+      return "Sign in to use Spaces.";
     case "upgrade_required":
-      return "Update the app to use paid groups.";
+      return "Update the app to use Spaces.";
     case "failed":
       return "Could not reach your account. Try again.";
   }
 }
 
-/** A failed group request, in words. */
+/** A failed Space request, in words. */
 export function errorText(error: unknown): string {
   if (error instanceof GroupSessionError)
     return error.kind === "unauthenticated"
       ? "Your session ended. Sign in again."
-      : "Update the app to use paid groups.";
+      : "Update the app to use Spaces.";
   if (error instanceof ApiError && error.code === "invalid_request")
     return "Check what you entered and try again.";
   if (error instanceof ApiError && error.status === 503)
-    return "The group service is busy. Try again shortly.";
-  return "Could not reach the group service. Try again.";
+    return "The Space service is busy. Try again shortly.";
+  return "Could not reach the Space service. Try again.";
 }
 
 /** The answer to a selection change, in words; "" when it was applied. */
@@ -48,11 +49,11 @@ export function changeText(
     case "existing":
       return "";
     case "not_authorized":
-      return "You can no longer change this group.";
+      return "You can no longer change this Space.";
     case "unknown_chat":
-      return "The group service does not know this chat yet. Try again later.";
+      return "The Space service does not know this chat yet. Try again later.";
     case "conflict":
-      return "This group changed on another device. Check it and try again.";
+      return "This Space changed on another device. Check it and try again.";
     case "device_revoked":
       return "This phone was removed from your account. Sign in again to share its chats.";
     case "session_bound_to_other_device":
@@ -60,17 +61,17 @@ export function changeText(
   }
 }
 
-/** The question asked before the owner deletes a paid group. */
+/** The question asked before the owner deletes a Space. */
 export function deleteQuestion(name: string): string {
   return `Delete “${name}” for every member? They lose its shared memories and suggestions. Everyone's own memories stay.`;
 }
 
-/** The answer to deleting a group, in words; "" when it is gone. */
+/** The answer to deleting a Space, in words; "" when it is gone. */
 export function deleteText(
   kind: "deleted" | "existing" | "not_authorized" | undefined,
 ): string {
   return kind === "not_authorized"
-    ? "Only the group's owner can delete it."
+    ? "Only the Space's owner can delete it."
     : "";
 }
 
@@ -79,19 +80,33 @@ export function memberChangeText(
   kind: "changed" | "existing" | "not_authorized",
 ): string {
   return kind === "not_authorized"
-    ? "You cannot change this member. The group may have changed; check it and try again."
+    ? "You cannot change this member. The Space may have changed; check it and try again."
     : "";
 }
 
-export function creationText(outcome: r<CreationOutcome>): string {
+function creationText(outcome: r<CreationOutcome>): string {
   switch (outcome.kind) {
     case "created":
       return "";
     case "entitlement_required":
-      return "A paid group needs a pilot grant on this account.";
+      return "A Space needs a pilot grant on this account.";
     case "operation_conflict":
-      return "This group could not be created. Choose a name and try again.";
+      return "This Space could not be created. Choose a name and try again.";
     case "capacity_exhausted":
-      return "The group service is busy. Try again shortly.";
+      return "The Space service is busy. Try again shortly.";
+  }
+}
+
+/** What a try at creating a Space says, in words; "" when it is made. */
+export function spaceResultText(result: r<CreateSpaceResult>): string {
+  switch (result.kind) {
+    case "created":
+      return "";
+    case "create_failed":
+      return creationText({ kind: result.outcome });
+    case "select_failed":
+      return `${changeText(result.outcome)} Your Space was made: try again to finish.`;
+    case "invite_failed":
+      return `Could not invite ${result.email}. Your Space was made: try again to finish.`;
   }
 }

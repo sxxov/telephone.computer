@@ -1,0 +1,139 @@
+import type { CardRowPosition } from "../../ui/components/cardRowPosition";
+import { networkLabel } from "../chats/format";
+import type { ChatListRow } from "../chats/merge";
+
+/** A chat's title as the list shows it. */
+export function chatTitle(row: r<ChatListRow>): string {
+  return row.summary.title ?? row.summary.conversationId;
+}
+
+/**
+ * What a row says under a chat's name: its source. The chat list does not say
+ * whether a chat is a group yet (M13 adds the chat kind), so the type is not
+ * named.
+ */
+export function chatSubtitle(row: r<ChatListRow>): string {
+  return networkLabel(row.summary.network);
+}
+
+/** The letters of the index, top to bottom: A to Z, then # for any other start. */
+export const INDEX_LETTERS: readonly string[] = [
+  ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  "#",
+];
+
+/** The index letter a title sorts under: its first letter without accents, else "#". */
+function sectionLetter(title: string): string {
+  const first = title
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .charAt(0)
+    .toUpperCase();
+  return /^[A-Z]$/u.test(first) ? first : "#";
+}
+
+/** The chats under one letter. */
+export type ChooserSection = {
+  letter: string;
+  rows: readonly r<ChatListRow>[];
+};
+
+/** Whether a chat matches what was typed: its name or its source, in any case. */
+function matches(row: r<ChatListRow>, query: string): boolean {
+  if (query === "") return true;
+  const needle = query.trim().toLowerCase();
+  return `${chatTitle(row)} ${chatSubtitle(row)}`
+    .toLowerCase()
+    .includes(needle);
+}
+
+function byTitle(a: r<ChatListRow>, b: r<ChatListRow>): number {
+  return chatTitle(a).localeCompare(chatTitle(b), undefined, {
+    sensitivity: "base",
+  });
+}
+
+/**
+ * The chats that match the query, sorted by name and grouped under the letter
+ * each starts with. Chats that start with anything but a letter come last,
+ * under "#".
+ */
+export function chatSections(
+  rows: readonly r<ChatListRow>[],
+  query: string,
+): readonly ChooserSection[] {
+  const byLetter = new Map<string, r<ChatListRow>[]>();
+  for (const row of rows.filter((one: r<ChatListRow>) => matches(one, query))) {
+    const letter = sectionLetter(chatTitle(row));
+    byLetter.set(letter, [...(byLetter.get(letter) ?? []), row]);
+  }
+  return INDEX_LETTERS.flatMap((letter: string) => {
+    const group = byLetter.get(letter);
+    return group === undefined
+      ? []
+      : [{ letter, rows: [...group].sort(byTitle) }];
+  });
+}
+
+/**
+ * One item of the chooser's list: a letter, or a chat with where it sits in
+ * its letter's card. The list is flat so it can be virtualized row by row.
+ */
+export type ChooserItem =
+  | { kind: "letter"; key: string; letter: string }
+  | {
+      kind: "row";
+      key: string;
+      row: r<ChatListRow>;
+      position: CardRowPosition;
+    };
+
+function positionOf(index: number, count: number): CardRowPosition {
+  if (count === 1) return "only";
+  if (index === 0) return "first";
+  return index === count - 1 ? "last" : "middle";
+}
+
+/** The sections as a flat list: each letter, then its chats. */
+export function chooserItems(
+  sections: readonly r<ChooserSection>[],
+): readonly ChooserItem[] {
+  return sections.flatMap((section: r<ChooserSection>): ChooserItem[] => [
+    { kind: "letter", key: `letter:${section.letter}`, letter: section.letter },
+    ...section.rows.map((row: r<ChatListRow>, index: number): ChooserItem => ({
+      kind: "row",
+      key: `${row.summary.network}:${row.chatKey}`,
+      row,
+      position: positionOf(index, section.rows.length),
+    })),
+  ]);
+}
+
+/**
+ * The item a letter of the index jumps to: the first letter at or after the
+ * one tapped, or the last when none follows. "#" jumps to the last letter.
+ * Null with no chats.
+ */
+export function jumpTarget(
+  letter: string,
+  items: readonly r<ChooserItem>[],
+): number | null {
+  const letters = items.flatMap((item: r<ChooserItem>, index: number) =>
+    item.kind === "letter" ? [{ letter: item.letter, index }] : [],
+  );
+  const last = letters.at(-1);
+  if (last === undefined) return null;
+  if (letter === "#") return last.index;
+  const found = letters.find(
+    (one: r<{ letter: string; index: number }>) =>
+      one.letter !== "#" && one.letter >= letter,
+  );
+  return (found ?? last).index;
+}
+
+/** What the strip of picks calls a chat: its first word, as short as the badge allows. */
+export function shortName(row: r<ChatListRow>): string {
+  const title = chatTitle(row).trim();
+  return title.split(/\s+/u)[0] ?? title;
+}

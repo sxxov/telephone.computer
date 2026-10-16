@@ -49,20 +49,55 @@ export function readMembers(
  * removes members. Nobody removes the owner, and people leave rather than
  * remove themselves.
  */
-export function canRemove(
-  actor: Role,
-  member: r<Member>,
-  selfId: string,
-): boolean {
+function canRemove(actor: Role, member: r<Member>, selfId: string): boolean {
   if (member.memberTenantId === selfId || member.role === "owner") return false;
   return actor === "owner" || (actor === "admin" && member.role === "member");
 }
 
 /** The role the owner can give a member instead; null when it is fixed. */
-export function otherRole(
-  actor: Role,
-  member: r<Member>,
-): "admin" | "member" | null {
+function otherRole(actor: Role, member: r<Member>): "admin" | "member" | null {
   if (actor !== "owner" || member.role === "owner") return null;
   return member.role === "admin" ? "member" : "admin";
+}
+
+const ROLE_NAMES = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+} as const;
+const MEMBER_STATUS_NAMES = {
+  ready: "",
+  provisioning: " · getting ready",
+  failed: " · could not get ready",
+} as const;
+
+/** What a member's row on the Space screen says and offers. */
+export type MemberRow = {
+  memberTenantId: string;
+  /** "You", the member's name, or "Unnamed member". */
+  name: string;
+  /** "Owner", or "Member · getting ready". */
+  subtitle: string;
+  /** The role "Make admin" or "Make member" gives, or null when it is fixed. */
+  makeRole: "admin" | "member" | null;
+  /** The viewer may remove this member. */
+  removable: boolean;
+};
+
+/**
+ * One member as the viewer's role lets them act on it. An expired Space can
+ * no longer be changed.
+ */
+export function memberRow(
+  member: r<Member>,
+  viewer: r<{ role: Role; expired: boolean; selfId: string }>,
+): MemberRow {
+  const self = member.memberTenantId === viewer.selfId;
+  return {
+    memberTenantId: member.memberTenantId,
+    name: self ? "You" : (member.name ?? "Unnamed member"),
+    subtitle: `${ROLE_NAMES[member.role]}${MEMBER_STATUS_NAMES[member.status]}`,
+    makeRole: viewer.expired ? null : otherRole(viewer.role, member),
+    removable: !viewer.expired && canRemove(viewer.role, member, viewer.selfId),
+  };
 }
