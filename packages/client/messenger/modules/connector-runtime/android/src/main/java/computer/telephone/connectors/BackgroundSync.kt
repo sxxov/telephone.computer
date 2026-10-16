@@ -110,13 +110,13 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : Worker(contex
             if (isStopped) return Result.success()
             val started = !handle.runtime.syncRunning()
             if (started) handle.runtime.startSync(config)
-            val outcome = JSONObject(handle.runtime.drainSync())
-            val stopped = started && !ConnectorRuntimes.heldByUi(network)
-            if (stopped) handle.runtime.stopSync()
+            // A run the system already stopped does not start a drain; one stopped later is ended by StopDrain.
+            val outcome = if (isStopped) null else JSONObject(handle.runtime.drainSync())
+            val stopped = started && ConnectorRuntimes.unlessHeldByUi(network) { handle.runtime.stopSync() }
             Log.i(
                 BackgroundSync.TAG,
-                "sync.background_drained network=$network idle=${outcome.getBoolean("idle")} " +
-                    "state=${outcome.getString("state")} queued=${outcome.getLong("queued")} stopped=$stopped",
+                "sync.background_drained network=$network idle=${outcome?.getBoolean("idle")} " +
+                    "state=${outcome?.getString("state")} queued=${outcome?.getLong("queued")} stopped=$stopped",
             )
         } finally {
             held = null
