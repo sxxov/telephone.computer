@@ -2,6 +2,7 @@ import { type } from "arktype";
 import {
   NATIVE_CHANGE_CHAT_KEYS_MAX,
   NATIVE_CURSOR_MAX_LENGTH,
+  NATIVE_FILE_NAME_MAX_LENGTH,
   NATIVE_PAGE_MAX,
   NATIVE_PROFILE_REFS_MAX,
   NATIVE_UNREAD_COUNT_MAX,
@@ -62,6 +63,14 @@ export const TimelineEvent = type({
   media: type("string").or("null"),
   /** The attachment's kind; null when there is none. */
   mediaKind: MediaKind.or("null"),
+  /** The attachment's file name as the source gave it; null when there is none. */
+  mediaName: type("string")
+    .atMostLength(NATIVE_FILE_NAME_MAX_LENGTH)
+    .or("null"),
+  /** The attachment's size in bytes as the source declared it; null when unknown. */
+  mediaSize: type("number.integer").atLeast(0).or("null"),
+  /** The attachment's playing time in milliseconds; null for a file with none. */
+  mediaDurationMs: type("number.integer").atLeast(0).or("null"),
 });
 export type TimelineEvent = typeof TimelineEvent.infer;
 

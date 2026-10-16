@@ -31,9 +31,20 @@ const event = {
   replyTo: { messageId: "message-0", partId: null },
   media: null,
   mediaKind: null,
+  mediaName: null,
+  mediaSize: null,
+  mediaDurationMs: null,
 };
 const handle = `mxc://telephone.computer.local/${"a".repeat(48)}`;
 const photo = { ...event, sequence: "43", media: handle, mediaKind: "image" };
+const voiceNote = {
+  ...photo,
+  sequence: "44",
+  mediaKind: "voice",
+  mediaName: "Voice message.ogg",
+  mediaSize: 20480,
+  mediaDurationMs: 3000,
+};
 
 const sendChat = {
   ...connection,
@@ -76,7 +87,11 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
   },
   readTimeline: {
     request: { ...connection, chatKey, beforeSeq: "43", limit: 50 },
-    response: { chatKey, events: [photo, event], nextBeforeSeq: null },
+    response: {
+      chatKey,
+      events: [voiceNote, photo, event],
+      nextBeforeSeq: null,
+    },
   },
   readMedia: {
     request: { ...connection, handle },
@@ -110,6 +125,29 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       replyTo: { messageId: "message-1", revisionId: "2" },
     },
     response: { outcome: "saved", record: sendRecord },
+  },
+  sendAttachment: {
+    request: {
+      ...sendChat,
+      commandId: "command-2",
+      caption: "the lunch place",
+      file: {
+        kind: "image",
+        uri: "file:///data/user/0/app/cache/ImagePicker/lunch.jpg",
+        name: "lunch.jpg",
+        mime: "image/jpeg",
+      },
+      replyTo: { messageId: "message-1" },
+    },
+    response: {
+      outcome: "saved",
+      record: {
+        ...sendRecord,
+        commandId: "command-2",
+        text: "the lunch place",
+        attachment: { kind: "image", name: "lunch.jpg" },
+      },
+    },
   },
   readSendStatus: {
     request: { ...sendChat, commandId: "command-1" },
@@ -377,6 +415,49 @@ test("invalid requests never reach the native module", async () => {
         commandId: "command-1",
         text: "hi",
         replyTo: { messageId: "message-1", chat: sendChat },
+      },
+    ],
+    sendAttachment: [
+      { ...sendChat, commandId: "command-1", file: { kind: "image" } },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        file: { kind: "image", uri: "https://x.test/a.jpg", name: "a.jpg" },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        file: { kind: "sticker", uri: "file:///a.jpg", name: "a.jpg" },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        file: { kind: "file", uri: "file:///a.txt", name: "" },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        file: { kind: "file", uri: "file:///a.txt", name: "n".repeat(256) },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        file: { kind: "file", uri: "file:///a.txt", name: "a", mime: "TEXT" },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        location: { latitudeE6: 90_000_001, longitudeE6: 0 },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        location: { latitudeE6: 1.5, longitudeE6: 0 },
+      },
+      {
+        ...sendChat,
+        commandId: "command-1",
+        location: { latitudeE6: 0, longitudeE6: 0, label: "x" },
       },
     ],
     readSendStatus: [{ ...sendChat }],

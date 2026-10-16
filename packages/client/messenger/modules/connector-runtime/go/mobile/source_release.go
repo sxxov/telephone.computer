@@ -18,8 +18,8 @@ func endToEndSource() bridgev2.NetworkConnector {
 	return nil
 }
 
-func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (localmatrix.SendView, error) {
-	return runtime.sendLocal(connectionID, generation, chat, commandID, text, replyTo)
+func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, command localmatrix.SendCommand, file *outgoingFile, replyTo *sourceRef) (localmatrix.SendView, error) {
+	return runtime.sendLocal(connectionID, generation, chat, command, file, replyTo)
 }
 
 // wakeSource lets a push pass wait for the real source: connecting already

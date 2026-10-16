@@ -201,6 +201,42 @@ func TestFakeConnectorSendsOncePerCommandAndRestoresWithoutDuplicates(t *testing
 	}
 }
 
+func TestFakeConnectorSendsAnAttachmentAndALocationOncePerCommand(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runtime, fake := openFakeRuntime(t, path)
+	accountID := pairFake(t, runtime, fake)
+	chats := listFakeChats(t, runtime)
+	chat := chatRef{Network: "whatsapp", AccountID: accountID, ConversationID: chats[1].ConversationID}
+	photo := filepath.Join(t.TempDir(), "lunch.jpg")
+	if err := os.WriteFile(photo, []byte("\xff\xd8\xff\xe0 not a real picture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	photoRequest := sendRequest(runtime, chat, map[string]any{"commandId": "command-photo", "caption": "Lunch",
+		"file": map[string]any{"kind": "image", "uri": "file://" + photo, "name": "lunch.jpg", "mime": "image/jpeg"}})
+	placeRequest := sendRequest(runtime, chat, map[string]any{"commandId": "command-place",
+		"location": map[string]any{"latitudeE6": 3139000, "longitudeE6": 101686900}})
+	for _, request := range []string{photoRequest, placeRequest, photoRequest} {
+		sent := callSend[sendAttachmentResponse](t, runtime, "sendAttachment", request)
+		if sent.Outcome != "saved" || sent.Record == nil || sent.Record.Status != "source_confirmed" || sent.Record.Attachment == nil {
+			t.Fatalf("send = %+v", sent)
+		}
+	}
+	delivered := fake.Delivered()
+	if len(delivered) != 2 || delivered[0].Kind != "image" || delivered[0].FileName != "lunch.jpg" || delivered[0].Text != "Lunch" ||
+		delivered[1].Kind != "location" || delivered[1].ConversationID != chat.ConversationID {
+		t.Fatalf("delivered = %+v", delivered)
+	}
+	// A file that is not there is refused before anything is saved.
+	refused := callSend[sendAttachmentResponse](t, runtime, "sendAttachment", sendRequest(runtime, chat, map[string]any{"commandId": "command-gone",
+		"file": map[string]any{"kind": "file", "uri": "file:///no/such/file", "name": "gone.txt"}}))
+	if refused.Outcome != "refused" {
+		t.Fatalf("a missing file = %+v", refused)
+	}
+}
+
 func TestFakeConnectorPushPassShowsEachArrivalOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "whatsapp.db")
 	if err := os.WriteFile(path, nil, 0600); err != nil {

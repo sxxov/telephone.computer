@@ -298,3 +298,80 @@ func TestWhatsAppContactAndGroupAvatarsBecomeHandlesThatReadBackAndUpdate(t *tes
 	})
 	expectMediaFile(t, runtime, hints, newCrestHandle, "image/png", newCrest)
 }
+
+// An audio file, a video and a document read back like a photo, and the read
+// model carries what the source says of each file (M8).
+func TestWhatsAppAudioVideoAndFilesCarryTheirNameSizeAndDurationAndReadBack(t *testing.T) {
+	server := startFakeWhatsApp(t)
+	runtime := openWhatsAppSourceRuntime(t)
+	hints := &mediaHints{handles: make(chan string, 64), chats: make(chan struct{}, 1)}
+	runtime.SetLocalChangeSink(hints)
+	accountID := "60123456860"
+	client := connectFakeWhatsApp(t, server, runtime, accountID)
+	group := types.NewJID("120363412345678960", types.GroupServer)
+	sender := types.NewJID("60123456861", types.DefaultUserServer)
+	createGroupRoom(t, runtime, accountID, group)
+
+	ctx := context.Background()
+	song := append([]byte("ID3"), bytes.Repeat([]byte{0x11, 0x22}, 3000)...)
+	clip := append([]byte{0, 0, 0, 0x18}, append([]byte("ftypmp42"), bytes.Repeat([]byte{0x33}, 5000)...)...)
+	report := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("quarterly figures "), 400)...)
+	uploads := map[string]*whatsmeow.UploadResponse{}
+	for name, item := range map[string]struct {
+		data []byte
+		kind whatsmeow.MediaType
+	}{"song": {song, whatsmeow.MediaAudio}, "clip": {clip, whatsmeow.MediaVideo}, "report": {report, whatsmeow.MediaDocument}} {
+		uploaded, err := client.Client.Upload(ctx, item.data, item.kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		uploads[name] = &uploaded
+	}
+	keys := func(name string) (*string, *string, []byte, []byte, []byte, *uint64) {
+		u := uploads[name]
+		return proto.String(u.URL), proto.String(u.DirectPath), u.MediaKey, u.FileEncSHA256, u.FileSHA256, proto.Uint64(u.FileLength)
+	}
+	songURL, songPath, songKey, songEnc, songSum, songLength := keys("song")
+	client.Client.DangerousInternals().DispatchEvent(groupMessage(group, sender, "3EB0SONG", &waE2E.Message{AudioMessage: &waE2E.AudioMessage{
+		URL: songURL, DirectPath: songPath, MediaKey: songKey, FileEncSHA256: songEnc, FileSHA256: songSum, FileLength: songLength,
+		Mimetype: proto.String("audio/mpeg"), Seconds: proto.Uint32(7),
+	}}))
+	clipURL, clipPath, clipKey, clipEnc, clipSum, clipLength := keys("clip")
+	client.Client.DangerousInternals().DispatchEvent(groupMessage(group, sender, "3EB0CLIP", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{
+		URL: clipURL, DirectPath: clipPath, MediaKey: clipKey, FileEncSHA256: clipEnc, FileSHA256: clipSum, FileLength: clipLength,
+		Mimetype: proto.String("video/mp4"), Seconds: proto.Uint32(12),
+	}}))
+	reportURL, reportPath, reportKey, reportEnc, reportSum, reportLength := keys("report")
+	client.Client.DangerousInternals().DispatchEvent(groupMessage(group, sender, "3EB0REPORT", &waE2E.Message{DocumentMessage: &waE2E.DocumentMessage{
+		URL: reportURL, DirectPath: reportPath, MediaKey: reportKey, FileEncSHA256: reportEnc, FileSHA256: reportSum, FileLength: reportLength,
+		Mimetype: proto.String("application/pdf"), FileName: proto.String("Q3 report.pdf"),
+	}}))
+
+	chatKey := localmatrix.ChatKey("whatsapp", accountID, group.String())
+	timeline := eventually(t, "the three attachments", func() ([]timelineEvent, bool) {
+		page := callNative[readTimelineResponse](t, runtime, "readTimeline", nativeRequest(t, runtime, map[string]any{"chatKey": chatKey, "limit": 10}))
+		return page.Events, len(page.Events) == 3
+	})
+	reportEvent, clipEvent, songEvent := timeline[0], timeline[1], timeline[2]
+	want := func(event timelineEvent, kind string, size int, duration int64) {
+		t.Helper()
+		if event.Media == nil || event.MediaKind == nil || *event.MediaKind != kind || event.MediaSize == nil || *event.MediaSize != int64(size) {
+			t.Fatalf("%s: %+v", kind, event)
+		}
+		switch {
+		case duration == 0 && event.MediaDurationMs != nil:
+			t.Fatalf("%s has no playing time, the event says %d", kind, *event.MediaDurationMs)
+		case duration != 0 && (event.MediaDurationMs == nil || *event.MediaDurationMs != duration):
+			t.Fatalf("%s plays %d ms: %+v", kind, duration, event)
+		}
+	}
+	want(songEvent, "audio", len(song), 7000)
+	want(clipEvent, "video", len(clip), 12000)
+	want(reportEvent, "file", len(report), 0)
+	if reportEvent.MediaName == nil || *reportEvent.MediaName != "Q3 report.pdf" {
+		t.Fatalf("document name: %+v", reportEvent)
+	}
+	expectMediaFile(t, runtime, hints, *songEvent.Media, "audio/mpeg", song)
+	expectMediaFile(t, runtime, hints, *clipEvent.Media, "video/mp4", clip)
+	expectMediaFile(t, runtime, hints, *reportEvent.Media, "application/pdf", report)
+}

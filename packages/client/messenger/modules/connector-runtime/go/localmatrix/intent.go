@@ -119,6 +119,10 @@ func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventTy
 	}
 	if local.MediaHandle != "" {
 		local.MediaKind = mediaKind(eventType, message)
+		local.MediaName = boundName(message.FileName, MaxMediaNameUnits)
+		if info := message.Info; info != nil {
+			local.MediaSize, local.MediaDurationMs = int64(max(info.Size, 0)), int64(max(info.Duration, 0))
+		}
 	}
 	eventID, err := intent.connector.store.SaveInbound(ctx, local)
 	if err != nil {
@@ -205,7 +209,12 @@ func (intent *Intent) MarkTyping(ctx context.Context, roomID id.RoomID, typingTy
 	return errors.New("source typing has no bounded local delivery contract")
 }
 
+// DownloadMedia serves the file a send holds under a one-time handle
+// (HoldOutgoing); no other media is downloaded through the bridge bot.
 func (intent *Intent) DownloadMedia(ctx context.Context, uri id.ContentURIString, file *event.EncryptedFileInfo) ([]byte, error) {
+	if data, ok := intent.connector.heldOutgoing(uri); ok && file == nil {
+		return data, nil
+	}
 	return nil, errors.New("local media download requires a verified protected file")
 }
 

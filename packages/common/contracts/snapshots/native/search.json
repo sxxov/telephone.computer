@@ -34,11 +34,44 @@
               }
             ]
           },
+          "mediaDurationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mediaKind": {
             "anyOf": [
               {
                 "type": "string",
                 "pattern": "^(image|sticker|video|audio|voice|file)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaSize": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
               },
               {
                 "type": "null"
@@ -111,7 +144,10 @@
         "required": [
           "edited",
           "media",
+          "mediaDurationMs",
           "mediaKind",
+          "mediaName",
+          "mediaSize",
           "messageId",
           "partId",
           "removed",
@@ -230,11 +266,44 @@
                     }
                   ]
                 },
+                "mediaDurationMs": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "mediaKind": {
                   "anyOf": [
                     {
                       "type": "string",
                       "pattern": "^(image|sticker|video|audio|voice|file)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaSize": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
                     },
                     {
                       "type": "null"
@@ -307,7 +376,10 @@
               "required": [
                 "edited",
                 "media",
+                "mediaDurationMs",
                 "mediaKind",
+                "mediaName",
+                "mediaSize",
                 "messageId",
                 "partId",
                 "removed",

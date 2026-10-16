@@ -41,14 +41,29 @@ func refused(reason string) error {
 // returns its saved outcome instead of sending twice.
 func (runtime *Runtime) nativeSendMessage(request sendMessageRequest) (sendMessageResponse, error) {
 	chat := chatRef{Network: request.Network, AccountID: request.AccountID, ConversationID: request.ConversationID}
-	var reply *sourceRef
-	if request.ReplyTo != nil {
-		reply = &sourceRef{Chat: chat, MessageID: request.ReplyTo.MessageID, PartID: request.ReplyTo.PartID}
-		if request.ReplyTo.RevisionID != nil {
-			reply.RevisionID = *request.ReplyTo.RevisionID
-		}
+	command := localmatrix.SendCommand{
+		Network: chat.Network, AccountID: chat.AccountID, PortalID: chat.ConversationID,
+		CommandID: request.CommandID, Text: request.Text,
 	}
-	view, err := runtime.dispatchSend(request.ConnectionID, request.Generation, chat, request.CommandID, request.Text, reply)
+	view, err := runtime.dispatchSend(request.ConnectionID, request.Generation, chat, command, nil, replySource(chat, request.ReplyTo))
+	return sendOutcome(view, err)
+}
+
+// replySource is the message a send replies to, or nil.
+func replySource(chat chatRef, reply *sendReply) *sourceRef {
+	if reply == nil {
+		return nil
+	}
+	source := &sourceRef{Chat: chat, MessageID: reply.MessageID, PartID: reply.PartID}
+	if reply.RevisionID != nil {
+		source.RevisionID = *reply.RevisionID
+	}
+	return source
+}
+
+// sendOutcome answers a send: its saved record, or that nothing was saved
+// because the source cannot take it now (unavailable) or never (refused).
+func sendOutcome(view localmatrix.SendView, err error) (sendMessageResponse, error) {
 	switch {
 	case errors.Is(err, errSendUnavailable):
 		return sendMessageResponse{Outcome: "unavailable"}, nil
@@ -73,8 +88,7 @@ func (runtime *Runtime) savedSend(ctx context.Context, chat chatRef, commandID s
 	return *view, nil
 }
 
-func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (view localmatrix.SendView, resultErr error) {
-	command := localmatrix.SendCommand{Network: chat.Network, AccountID: chat.AccountID, PortalID: chat.ConversationID, CommandID: commandID, Text: text}
+func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef, command localmatrix.SendCommand, file *outgoingFile, replyTo *sourceRef) (view localmatrix.SendView, resultErr error) {
 	if replyTo != nil {
 		command.ReplyToMessageID = replyTo.MessageID
 		command.ReplyToPartID = replyTo.PartID
@@ -102,7 +116,7 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 		runtime.mu.Unlock()
 		return view, errors.Join(errSendUnavailable, errors.New("source send busy"))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), sendDeadline(command))
 	runtime.sendOps[capture.inner] = cancel
 	runtime.sendActive.Add(1)
 	runtime.mu.Unlock()
@@ -185,7 +199,11 @@ func (runtime *Runtime) sendLocal(connectionID, generation string, chat chatRef,
 	if _, err = hex.DecodeString(saved.SourceTransactionID); err != nil {
 		return view, errors.New("invalid saved source transaction")
 	}
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: saved.Command.Text, BeeperLinkPreviews: []*event.BeeperLinkPreview{}}
+	content, release, err := runtime.outgoingContent(saved.Command, file)
+	if err != nil {
+		return view, err
+	}
+	defer release()
 	evt := &event.Event{ID: id.EventID(saved.EventID), RoomID: portal.MXID, Sender: localmatrix.OwnerID, Type: event.EventMessage, Content: event.Content{Parsed: content}}
 	converted, extra, err := runtime.whatsAppSource.MsgConv.ToWhatsApp(ctx, capture.inner, evt, content, reply, nil, &bridgev2.Portal{Bridge: runtime.bridge, Portal: portal})
 	if err != nil {

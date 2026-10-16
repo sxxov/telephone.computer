@@ -39,6 +39,13 @@ func nativeSendRecord(view localmatrix.SendView) sendRecord {
 		if record.Command.ReplyToMessageID != "" {
 			item.ReplyTo = &replyReference{MessageID: record.Command.ReplyToMessageID, PartID: record.Command.ReplyToPartID}
 		}
+		if attachment := record.Command.Attachment; attachment != nil {
+			item.Attachment = &sendAttachmentSummary{Kind: attachment.Kind}
+			if attachment.Name != "" {
+				name := attachment.Name
+				item.Attachment.Name = &name
+			}
+		}
 	} else if view.Message != nil {
 		item.Echo = &messageRef{MessageID: view.Message.MessageID, PartID: view.Message.PartID}
 	}

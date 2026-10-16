@@ -37,6 +37,15 @@ export const NATIVE_CURSOR_MAX_LENGTH = 512;
 export const NATIVE_REQUEST_MAX_BYTES = 262_144;
 // One read of a chat's saved sends; the connector runtime pages its outbox 16 records at a time.
 export const NATIVE_SEND_PAGE_MAX = 16;
+// One attachment a person sends (M8): the connector reads the file into memory once and the source's conversion
+// holds it and its encrypted copy together, so 32 MiB (twice a photo's cap, enough for a short phone video)
+// keeps one send near 100 MiB of a phone's memory. A larger file is refused before anything is saved.
+export const NATIVE_SEND_ATTACHMENT_MAX_BYTES = 32 * 1024 * 1024;
+// One attachment send gives up after two minutes: 32 MiB uploads in about a minute at 4 Mbit/s, a slow
+// mobile link. A text send keeps its short 5 s bound in the connector runtime.
+export const NATIVE_SEND_ATTACHMENT_TIMEOUT_MS = 120_000;
+// A file name, at the longest a phone's file system keeps.
+export const NATIVE_FILE_NAME_MAX_LENGTH = 255;
 // Media the app shows from the source (M3d): avatars and message photos, read on demand by content handle.
 // One read keeps at most 16 MiB, WhatsApp's own cap for a photo, so every photo and avatar fits; a larger file
 // is a video or document the app does not show inline, and reads as too large (plan064 M3d bounds the size).

@@ -29,6 +29,10 @@ var localUpgrades = dbutil.BuildUpgradeTable().WithFSPath(
 const MaxPageEvents = 100
 const MaxTextBytes = 32_000
 const MaxSendIDBytes = 256
+
+// MaxSendNameBytes bounds a sent file's name in bytes (the contract's 255
+// characters at up to 4 bytes each, rounded up).
+const MaxSendNameBytes = 1024
 const MaxHistoryPageMessages = 100
 const MaxHistoryPageParts = 400
 const MaxHistoryExpectationBytes = 65_536
@@ -114,13 +118,29 @@ var (
 )
 
 type SendCommand struct {
-	Network          string
-	AccountID        string
-	CommandID        string
-	PortalID         string
+	Network   string
+	AccountID string
+	CommandID string
+	PortalID  string
+	// Text is the message, or an attachment's caption.
 	Text             string
 	ReplyToMessageID string
 	ReplyToPartID    *string
+	// Attachment is the file or place the command sends beside its text.
+	Attachment *SendAttachment `json:",omitempty"`
+}
+
+// SendAttachment describes what a send carries (M8). The file's bytes are
+// never saved with the command: they are read from the app's file once, when
+// the command is first dispatched.
+type SendAttachment struct {
+	Kind string // image, video, audio, file or location
+	Name string // the file's name; empty for a location
+	Mime string
+	Size int64
+	// LatitudeE6 and LongitudeE6 are a location's coordinates in millionths of a degree.
+	LatitudeE6  int64
+	LongitudeE6 int64
 }
 
 // SendStatus describes dispatch evidence, not recipient delivery.
@@ -163,6 +183,9 @@ type InboundMessage struct {
 	ReplyToPartID     *string
 	MediaHandle       string
 	MediaKind         string // image, sticker, video, audio, voice or file; empty without media
+	MediaName         string // the file name the source gave; empty when none
+	MediaSize         int64  // bytes the source declared; 0 when unknown
+	MediaDurationMs   int64  // playing time; 0 when none
 	SourceEvidence    *SourceEditEvidence
 	ownSendProof      *ownSendProof
 }
@@ -1224,15 +1247,17 @@ func (store *Store) SaveInbound(ctx context.Context, message InboundMessage) (st
 	insertResult, err := txn.ExecContext(ctx, `
 		INSERT OR IGNORE INTO local_event (
 			sequence, event_id, network, account_id, portal_id, receiver_id, message_id, part_id,
-			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, media_kind, original_message_at, link_epoch
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			revision_id, sender_id, source_time, observed_at, text, reply_to_id, reply_to_part_id, media_handle, media_kind,
+			media_name, media_size, media_duration_ms, original_message_at, link_epoch
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT epoch FROM local_account_lineage WHERE network=? AND account_id=?
 			 AND connection_id=? AND bridge_id='`+WhatsAppBridgeID+`' AND owner_id=?))
 	`, sequence, eventID, message.Network, message.AccountID, message.PortalID, message.ReceiverID,
 		message.MessageID, message.PartID, message.RevisionID, message.SenderID,
 		message.SourceTime.UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano),
 		message.Text, message.ReplyToID, message.ReplyToPartID,
-		message.MediaHandle, message.MediaKind, originalMessageAt, message.Network, message.AccountID, store.connectionID, OwnerID)
+		message.MediaHandle, message.MediaKind, message.MediaName, message.MediaSize, message.MediaDurationMs,
+		originalMessageAt, message.Network, message.AccountID, store.connectionID, OwnerID)
 	if err != nil {
 		return "", fmt.Errorf("persist local event: %w", err)
 	}
@@ -1579,8 +1604,14 @@ func validateSendCommand(command SendCommand) error {
 			return errors.New("send command has invalid source identity")
 		}
 	}
-	if len(command.Text) > MaxTextBytes || strings.TrimSpace(command.Text) == "" || strings.ContainsRune(command.Text, '\x00') {
+	if len(command.Text) > MaxTextBytes || strings.ContainsRune(command.Text, '\x00') ||
+		(strings.TrimSpace(command.Text) == "" && command.Attachment == nil) {
 		return errors.New("send text exceeds local bound or contains a NUL byte")
+	}
+	if command.Attachment != nil {
+		if err := validateSendAttachment(*command.Attachment); err != nil {
+			return err
+		}
 	}
 	if command.ReplyToPartID != nil && command.ReplyToMessageID == "" {
 		return errors.New("reply part lacks a source message")
@@ -1590,6 +1621,28 @@ func validateSendCommand(command SendCommand) error {
 	}
 	if command.ReplyToPartID != nil && (len(*command.ReplyToPartID) > MaxSendIDBytes || strings.ContainsRune(*command.ReplyToPartID, '\x00')) {
 		return errors.New("send command has invalid reply part")
+	}
+	return nil
+}
+
+func validateSendAttachment(attachment SendAttachment) error {
+	switch attachment.Kind {
+	case "location":
+		if attachment.Name != "" || attachment.Mime != "" || attachment.Size != 0 ||
+			attachment.LatitudeE6 < -90_000_000 || attachment.LatitudeE6 > 90_000_000 ||
+			attachment.LongitudeE6 < -180_000_000 || attachment.LongitudeE6 > 180_000_000 {
+			return errors.New("send location is malformed")
+		}
+	case "image", "video", "audio", "file":
+		if attachment.Name == "" || len(attachment.Name) > MaxSendNameBytes || attachment.Size <= 0 ||
+			attachment.LatitudeE6 != 0 || attachment.LongitudeE6 != 0 {
+			return errors.New("send file is malformed")
+		}
+	default:
+		return errors.New("send attachment has an unknown kind")
+	}
+	if len(attachment.Mime) > 128 || strings.ContainsRune(attachment.Name+attachment.Mime, '\x00') {
+		return errors.New("send attachment has an oversized or NUL field")
 	}
 	return nil
 }

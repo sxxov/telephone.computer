@@ -1,6 +1,7 @@
 import type {
   ReadSendStatusRequest,
   ReadSendStatusResponse,
+  SendAttachmentRequest,
   SendMessageRequest,
   SendMessageResponse,
   SendRecord,
@@ -22,6 +23,9 @@ import type { ReadConnection } from "../../native/read-model";
 /** The native send calls the outbox makes; the app passes the bridge. */
 export interface SendBridge {
   sendMessage(request: r<SendMessageRequest>): Promise<SendMessageResponse>;
+  sendAttachment(
+    request: r<SendAttachmentRequest>,
+  ): Promise<SendMessageResponse>;
   readSendStatus(
     request: r<ReadSendStatusRequest>,
   ): Promise<ReadSendStatusResponse>;
@@ -201,14 +205,26 @@ export class Outbox {
     });
     if (saved.record !== null)
       return this.#settle(owner, chat, command, saved.record);
-    const sent = await this.#bridge.sendMessage({
-      ...scope,
-      commandId: command.commandId,
-      text: command.text,
-      ...(command.replyTo === undefined
+    const replyTo =
+      command.replyTo === undefined
         ? {}
-        : { replyTo: sendReply(command.replyTo) }),
-    });
+        : { replyTo: sendReply(command.replyTo) };
+    const sent =
+      command.attachment === undefined
+        ? await this.#bridge.sendMessage({
+            ...scope,
+            commandId: command.commandId,
+            text: command.text,
+            ...replyTo,
+          })
+        : await this.#bridge.sendAttachment({
+            ...scope,
+            commandId: command.commandId,
+            // The text is the caption, or a place's comment; none is none.
+            ...(command.text === "" ? {} : { caption: command.text }),
+            ...command.attachment,
+            ...replyTo,
+          });
     if (sent.outcome === "unavailable") return "unavailable";
     if (sent.outcome === "refused") {
       this.#drafts.settleSend(owner, chat, command.commandId, {

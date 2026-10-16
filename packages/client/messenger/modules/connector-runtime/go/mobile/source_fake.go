@@ -51,15 +51,12 @@ func (runtime *Runtime) wakeSource(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, commandID, text string, replyTo *sourceRef) (localmatrix.SendView, error) {
+func (runtime *Runtime) dispatchSend(connectionID, generation string, chat chatRef, command localmatrix.SendCommand, file *outgoingFile, replyTo *sourceRef) (localmatrix.SendView, error) {
 	fake, ok := runtime.bridge.Network.(*fakeconnector.Network)
 	if !ok {
-		return runtime.sendLocal(connectionID, generation, chat, commandID, text, replyTo)
+		return runtime.sendLocal(connectionID, generation, chat, command, file, replyTo)
 	}
-	return runtime.sendFake(fake, connectionID, generation, chat, localmatrix.SendCommand{
-		Network: chat.Network, AccountID: chat.AccountID, PortalID: chat.ConversationID,
-		CommandID: commandID, Text: text,
-	}, replyTo)
+	return runtime.sendFake(fake, connectionID, generation, chat, command, replyTo)
 }
 
 // sendFake keeps the real send's durable steps (claim under the link epoch,
@@ -100,10 +97,14 @@ func (runtime *Runtime) sendFake(fake *fakeconnector.Network, connectionID, gene
 			return localmatrix.SendView{}, err
 		}
 		next := localmatrix.SendSourceConfirmed
-		if fake.Deliver(fakeconnector.Delivered{
+		delivered := fakeconnector.Delivered{
 			AccountID: chat.AccountID, ConversationID: chat.ConversationID,
 			TransactionID: saved.SourceTransactionID, Text: command.Text, ReplyTo: command.ReplyToMessageID,
-		}) != nil {
+		}
+		if attachment := command.Attachment; attachment != nil {
+			delivered.Kind, delivered.FileName = attachment.Kind, attachment.Name
+		}
+		if fake.Deliver(delivered) != nil {
 			next = localmatrix.SendOutcomeUnknown
 		}
 		if _, err := runtime.store.SetLinkedSendStatus(ctx, saved, epoch, next, true); err != nil {

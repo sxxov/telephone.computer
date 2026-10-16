@@ -29,6 +29,35 @@ const config = {
         },
       },
     ],
+    // Attachments (M8): the system photo and document pickers copy a chosen
+    // file into the app's cache and need no permission. The camera and the
+    // microphone are never asked for (the picker's Android permissions are
+    // blocked); the library string is shown only where a build asks for it.
+    [
+      "expo-image-picker",
+      {
+        photosPermission:
+          "telephone.computer reads the photo you choose to send.",
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ],
+    "expo-document-picker",
+    // Sending where you are asks for location only while the app is open,
+    // and never in the background.
+    [
+      "expo-location",
+      {
+        locationWhenInUsePermission:
+          "telephone.computer reads where you are when you choose to send your location.",
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
+        isAndroidBackgroundLocationEnabled: false,
+        isAndroidForegroundServiceEnabled: false,
+        isIosBackgroundLocationEnabled: false,
+      },
+    ],
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).

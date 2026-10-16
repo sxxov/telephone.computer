@@ -1,6 +1,7 @@
 import type { SendRecord } from "@common/contracts/native/send";
 import type { SourceNetwork } from "@common/contracts/source";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { attachmentLabel } from "../attachment";
 import { sendRecordText } from "../send-state";
 
 type SendListProps = {
@@ -28,7 +29,14 @@ export function SendList(props: r<SendListProps>) {
       {props.records.map((record: r<SendRecord>) => (
         <View key={record.commandId} style={styles.row}>
           <View style={styles.bubble}>
-            <Text style={styles.text}>{record.text}</Text>
+            {record.attachment !== undefined && (
+              <Text style={styles.attachment}>
+                {attachmentLabel(record.attachment)}
+              </Text>
+            )}
+            {record.text !== "" && (
+              <Text style={styles.text}>{record.text}</Text>
+            )}
             <Text style={styles.meta}>
               {sendRecordText(record, props.network)}
             </Text>
@@ -50,5 +58,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#dcebf7",
   },
   text: { color: "#101820", fontSize: 16 },
+  attachment: { color: "#204d75", fontSize: 14, fontWeight: "600" },
   meta: { marginTop: 4, color: "#35454f", fontSize: 12 },
 });

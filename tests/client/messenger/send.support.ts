@@ -1,4 +1,8 @@
-import type { SendRecord, SendStatus } from "@common/contracts/native/send";
+import type {
+  SendAttachmentSummary,
+  SendRecord,
+  SendStatus,
+} from "@common/contracts/native/send";
 import type { CanonicalChatRef } from "@common/contracts/source";
 import type { ComposerDraft } from "../../../packages/client/messenger/src/data/drafts";
 import type { NativeBridgeModule } from "../../../packages/client/messenger/src/native/bridge";
@@ -91,11 +95,19 @@ export class FakeSendRuntime {
       .map((call: r<Call>) => String(call.request.commandId));
   }
 
+  /** The `sendAttachment` calls, as the runtime received them. */
+  attachmentCalls(): Record<string, unknown>[] {
+    return this.calls
+      .filter((call: r<Call>) => call.method === "sendAttachment")
+      .map((call: r<Call>) => call.request);
+  }
+
   #record(
     commandId: string,
     text: string,
     status: SendStatus,
     dispatchStarted: boolean,
+    attachment?: r<SendAttachmentSummary>,
   ): SendRecord {
     this.#sequence += 1;
     return {
@@ -106,6 +118,7 @@ export class FakeSendRuntime {
       status,
       text,
       replyTo: null,
+      ...(attachment === undefined ? {} : { attachment }),
       echo: null,
       removed: false,
     };
@@ -115,10 +128,12 @@ export class FakeSendRuntime {
     const commandId = String(request.commandId);
     if (method === "readSendStatus")
       return { commandId, record: this.saved.get(commandId) ?? null };
-    if (method !== "sendMessage") throw new Error(`Unexpected ${method}`);
+    if (method !== "sendMessage" && method !== "sendAttachment")
+      throw new Error(`Unexpected ${method}`);
     if (!this.online) return { outcome: "unavailable", record: null };
     if (this.refuses) return { outcome: "refused", record: null };
-    const text = String(request.text);
+    const text = String(request.text ?? request.caption ?? "");
+    const attachment = attachmentOf(request);
     const existing = this.saved.get(commandId);
     if (existing !== undefined && existing.text !== text)
       throw new Error("send command conflicts with original payload");
@@ -129,10 +144,23 @@ export class FakeSendRuntime {
         text,
         this.next.status,
         this.next.dispatchStarted,
+        attachment,
       );
     this.saved.set(commandId, record);
     return { outcome: "saved", record };
   }
+}
+
+/** What a `sendAttachment` request carries, as a record's summary. */
+function attachmentOf(
+  request: r<Record<string, unknown>>,
+): SendAttachmentSummary | undefined {
+  const file = request.file as
+    { kind: SendAttachmentSummary["kind"]; name: string } | undefined;
+  if (file !== undefined) return { kind: file.kind, name: file.name };
+  return request.location === undefined
+    ? undefined
+    : { kind: "location", name: null };
 }
 
 /** Command ids in order, and every id handed out. */

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { draftAttachmentLabel, type AttachChoice } from "../attachment";
 import type { ComposerModel } from "../hooks/useComposer";
 import { sendStateText } from "../send-state";
 
@@ -23,6 +24,54 @@ function ReplyChip(props: r<ComposerProps>) {
       >
         <Text style={styles.link}>Cancel reply</Text>
       </Pressable>
+    </View>
+  );
+}
+
+const ATTACH_CHOICES: readonly { choice: AttachChoice; label: string }[] = [
+  { choice: "photo", label: "Photo" },
+  { choice: "file", label: "File" },
+  { choice: "location", label: "Location" },
+];
+
+/** What is attached, if anything, and how to attach or drop it. */
+function AttachBar(props: r<{ model: ComposerModel }>) {
+  const { model } = props;
+  if (!model.sends) return null;
+  return (
+    <View style={styles.attach}>
+      {model.attachment === null ? (
+        ATTACH_CHOICES.map(({ choice, label }) => (
+          <Pressable
+            accessibilityLabel={`Attach ${label.toLowerCase()}`}
+            accessibilityRole="button"
+            key={choice}
+            onPress={() => model.attach(choice)}
+            style={styles.inline}
+          >
+            <Text style={styles.link}>{label}</Text>
+          </Pressable>
+        ))
+      ) : (
+        <>
+          <Text numberOfLines={1} style={styles.replyText}>
+            {draftAttachmentLabel(model.attachment)}
+          </Text>
+          <Pressable
+            accessibilityLabel="Remove attachment"
+            accessibilityRole="button"
+            onPress={model.removeAttachment}
+            style={styles.inline}
+          >
+            <Text style={styles.link}>Remove</Text>
+          </Pressable>
+        </>
+      )}
+      {model.attachProblem !== null && (
+        <Text accessibilityLiveRegion="polite" style={styles.status}>
+          {model.attachProblem}
+        </Text>
+      )}
     </View>
   );
 }
@@ -56,6 +105,7 @@ export function Composer(props: r<ComposerProps>) {
   return (
     <View>
       <ReplyChip {...props} />
+      <AttachBar model={model} />
       <SendLine model={model} />
       <View style={styles.composer}>
         <TextInput
@@ -92,6 +142,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#e8eff3",
   },
   replyText: { flex: 1, color: "#101820", fontSize: 14 },
+  attach: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
   line: {
     flexDirection: "row",
     alignItems: "center",

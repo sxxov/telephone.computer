@@ -39,8 +39,11 @@ import (
 // whatsmeow run their own code against it: the Noise handshake, with a
 // certificate chain under a test root key (whatsmeow.WACertPubKey is swapped
 // while it runs), the login success, answers to the info queries for media
-// hosts and profile pictures, and a media host that keeps uploads and serves
-// them back. Every WhatsApp host reaches it through transport().
+// hosts, profile pictures and devices, a media host that keeps uploads and
+// serves them back, and an ack for each message a send puts on the socket.
+// Every user has no devices, so a sent message carries no ciphertext: the test
+// reads what was sent from the device's retry store (see sentMessage). Every
+// WhatsApp host reaches it through transport().
 type fakeWhatsApp struct {
 	server                     *httptest.Server
 	ctx                        context.Context
@@ -52,6 +55,8 @@ type fakeWhatsApp struct {
 	uploads  int
 	// downloads counts the media files the media host served.
 	downloads int
+	// acked counts the message nodes the server acknowledged.
+	acked int
 }
 
 type fakePicture struct {
@@ -102,6 +107,20 @@ func (server *fakeWhatsApp) setPicture(jid types.JID, id string, data []byte) {
 	server.files[path] = data
 	// whatsmeow appends its own query to a direct path, which has one.
 	server.pictures[jid.ToNonAD().String()] = fakePicture{id: id, path: path + "?ccb=11-4"}
+}
+
+// sends is how many messages the server has acknowledged.
+func (server *fakeWhatsApp) sends() int {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return server.acked
+}
+
+// uploaded is how many files the media host has kept.
+func (server *fakeWhatsApp) uploaded() int {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return server.uploads
 }
 
 // served is how many media files the media host has served.
@@ -171,11 +190,19 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 		if err != nil {
 			return err
 		}
-		if node.Tag != "iq" {
-			continue
-		}
-		if err := transport.write(server.answer(node)); err != nil {
-			return err
+		switch node.Tag {
+		case "iq":
+			if err := transport.write(server.answer(node)); err != nil {
+				return err
+			}
+		case "message":
+			server.mu.Lock()
+			server.acked++
+			server.mu.Unlock()
+			ack := waBinary.Node{Tag: "ack", Attrs: waBinary.Attrs{"class": "message", "id": node.Attrs["id"], "t": strconv.FormatInt(time.Now().Unix(), 10)}}
+			if err := transport.write(ack); err != nil {
+				return err
+			}
 		}
 	}
 }
@@ -261,12 +288,27 @@ func (server *fakeWhatsApp) answer(query *waBinary.Node) waBinary.Node {
 		if query.Attrs["type"] == "get" {
 			result.Content = []waBinary.Node{{Tag: "count", Attrs: waBinary.Attrs{"value": "50"}}}
 		}
+	case "usync":
+		return usyncAnswer(query, result)
 	case "passive", "w:p":
 	case "w:profile:picture":
 		return server.pictureAnswer(query, result)
 	default:
 		return queryError(result, "501", "feature-not-implemented")
 	}
+	return result
+}
+
+// usyncAnswer lists every user the query names with no devices.
+func usyncAnswer(query *waBinary.Node, result waBinary.Node) waBinary.Node {
+	users := []waBinary.Node{}
+	if usync, ok := query.GetOptionalChildByTag("usync", "list"); ok {
+		for _, user := range usync.GetChildren() {
+			users = append(users, waBinary.Node{Tag: "user", Attrs: waBinary.Attrs{"jid": user.Attrs["jid"]},
+				Content: []waBinary.Node{{Tag: "devices", Content: []waBinary.Node{{Tag: "device-list"}}}}})
+		}
+	}
+	result.Content = []waBinary.Node{{Tag: "usync", Content: []waBinary.Node{{Tag: "list", Content: users}}}}
 	return result
 }
 

@@ -45,6 +45,9 @@ export function message(
     replyTo: null,
     media: null,
     mediaKind: null,
+    mediaName: null,
+    mediaSize: null,
+    mediaDurationMs: null,
     ...overrides,
   };
 }

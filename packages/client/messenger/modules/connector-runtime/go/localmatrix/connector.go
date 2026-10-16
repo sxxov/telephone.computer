@@ -30,6 +30,7 @@ type Connector struct {
 	// (KeepAvatarsIn); an empty avatarDir keeps no avatar.
 	avatarDir      string
 	avatarMaxBytes int64
+	outgoing       outgoingFiles
 }
 
 var _ bridgev2.MatrixConnector = (*Connector)(nil)

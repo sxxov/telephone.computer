@@ -18,7 +18,7 @@ export type SendState =
   | { kind: "queued"; reason: "waiting" | "offline" | "unreachable" }
   | { kind: "sent" }
   | { kind: "unknown" }
-  | { kind: "not_sent"; refused: boolean }
+  | { kind: "not_sent"; refused: boolean; attachment?: true }
   | { kind: "failed" };
 
 function waitingReason(
@@ -44,7 +44,12 @@ export function sendState(
       ? { kind: "sending" }
       : { kind: "queued", reason: waitingReason(note) };
   if (draft.revision > send.draftRevision + 1) return { kind: "none" };
-  if (outcome.kind === "refused") return { kind: "not_sent", refused: true };
+  if (outcome.kind === "refused")
+    return {
+      kind: "not_sent",
+      refused: true,
+      ...(send.attachment === undefined ? {} : { attachment: true as const }),
+    };
   switch (outcome.status) {
     case "source_confirmed":
       return { kind: "sent" };
@@ -79,9 +84,10 @@ export function sendStateText(
     case "unknown":
       return `Sent, but ${source} did not confirm it. It was not sent again.`;
     case "not_sent":
-      return state.refused
-        ? "Not sent. This chat or reply cannot take it."
-        : "Not sent. Send again to retry.";
+      if (!state.refused) return "Not sent. Send again to retry.";
+      return state.attachment === true
+        ? "Not sent. This chat cannot take that file or place."
+        : "Not sent. This chat or reply cannot take it.";
     case "failed":
       return `${source} could not send this message.`;
   }

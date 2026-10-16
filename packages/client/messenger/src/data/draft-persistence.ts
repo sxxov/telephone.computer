@@ -1,3 +1,4 @@
+import { SendFile, SendLocation } from "@common/contracts/native/send";
 import {
   canonicalChatKey,
   OpaqueId,
@@ -24,11 +25,17 @@ const StoredOutcome = type({
   dispatchStarted: "boolean",
 }).or({ "+": "reject", kind: "'refused'" });
 
+const StoredAttachment = type({ "+": "reject", file: SendFile }).or({
+  "+": "reject",
+  location: SendLocation,
+});
+
 const StoredSend = type({
   "+": "reject",
   commandId: OpaqueId,
   text: "string",
   "replyTo?": SourceMessageRef,
+  "attachment?": StoredAttachment,
   draftRevision: SafeNonnegativeRevision,
   viewRevision: SafeNonnegativeRevision,
   activeGroupId: "string | null",
@@ -42,6 +49,7 @@ const StoredDraft = type({
   activeGroupId: "string | null",
   viewRevision: SafeNonnegativeRevision,
   "replyTo?": SourceMessageRef,
+  "attachment?": StoredAttachment,
   "send?": StoredSend,
 });
 const StoredKey = type(["string > 0", "string"]);

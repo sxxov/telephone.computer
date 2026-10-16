@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { NATIVE_SEND_PAGE_MAX } from "../limits";
+import { NATIVE_FILE_NAME_MAX_LENGTH, NATIVE_SEND_PAGE_MAX } from "../limits";
 import { OpaqueId } from "../source";
 import {
   LocalSequence,
@@ -43,10 +43,23 @@ export const SendReply = type({
 });
 export type SendReply = typeof SendReply.infer;
 
+const FileName = type("string > 0").atMostLength(NATIVE_FILE_NAME_MAX_LENGTH);
+
+/**
+ * What a send carries besides its text: a file of one kind, or a place. A
+ * place has no file name.
+ */
+export const SendAttachmentSummary = type({
+  kind: "'image' | 'video' | 'audio' | 'file' | 'location'",
+  name: FileName.or("null"),
+});
+export type SendAttachmentSummary = typeof SendAttachmentSummary.infer;
+
 /**
  * One saved send command and its outcome. The command's text is shown only
  * until the source echoes the message; after that the timeline shows the
- * source's copy, and a removed echo shows no text at all.
+ * source's copy, and a removed echo shows no text at all. For an attachment
+ * the text is its caption, empty when it has none.
  */
 export const SendRecord = type({
   commandId: OpaqueId,
@@ -56,6 +69,7 @@ export const SendRecord = type({
   status: SendStatus,
   text: NativeText.or("null"),
   replyTo: ReplyReference.or("null"),
+  "attachment?": SendAttachmentSummary,
   echo: MessageRef.or("null"),
   removed: "boolean",
 });
@@ -86,6 +100,49 @@ export const SendMessageResponse = type({
   record: SendRecord.or("null"),
 });
 export type SendMessageResponse = typeof SendMessageResponse.infer;
+
+/**
+ * A file to send, read from a local file URI the app holds (a picker's copy).
+ * `mime` is sniffed from the file when absent.
+ */
+export const SendFile = type({
+  "+": "reject",
+  kind: "'image' | 'video' | 'audio' | 'file'",
+  uri: type("string")
+    .matching(/^file:\/\/\//)
+    .atMostLength(4096),
+  name: FileName,
+  "mime?": type(/^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$/),
+});
+export type SendFile = typeof SendFile.infer;
+
+/** A place to send, in millionths of a degree (the bridge carries no fractions). */
+export const SendLocation = type({
+  "+": "reject",
+  latitudeE6: type("number.integer").atLeast(-90_000_000).atMost(90_000_000),
+  longitudeE6: type("number.integer").atLeast(-180_000_000).atMost(180_000_000),
+});
+export type SendLocation = typeof SendLocation.infer;
+
+/**
+ * Sends one file or one place under a command id the caller chose, as
+ * `sendMessage` sends text: the same id never sends twice. Exactly one of
+ * `file` and `location` is given. `caption` is the text that goes with it
+ * (a file's caption, a place's comment) and may be empty. The answer is
+ * `sendMessage`'s; `refused` also covers a kind, type or
+ * size the chat's network does not take (its room features), a file that
+ * cannot be read, and one larger than the send bound. Nothing is saved then.
+ */
+export const SendAttachmentRequest = type({
+  "+": "reject",
+  ...SendChat,
+  commandId: OpaqueId,
+  "caption?": NativeText,
+  "file?": SendFile,
+  "location?": SendLocation,
+  "replyTo?": SendReply,
+});
+export type SendAttachmentRequest = typeof SendAttachmentRequest.infer;
 
 export const ReadSendStatusRequest = type({
   "+": "reject",

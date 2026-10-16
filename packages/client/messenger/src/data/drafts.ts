@@ -1,4 +1,8 @@
-import type { SendStatus } from "@common/contracts/native/send";
+import type {
+  SendFile,
+  SendLocation,
+  SendStatus,
+} from "@common/contracts/native/send";
 import {
   canonicalChatKey,
   type CanonicalChatRef,
@@ -19,12 +23,19 @@ export type SendOutcome =
     }
   | { kind: "refused" };
 
+/**
+ * What a draft sends besides its text, which then is its caption: a file the
+ * app holds (a picker's copy) or the place the person chose (M8).
+ */
+export type DraftAttachment = { file: SendFile } | { location: SendLocation };
+
 /** One explicit send of a draft, kept with it until the next send. */
 export interface SendCommand {
   /** Names this send to the connector runtime and never another one. */
   commandId: string;
   text: string;
   replyTo?: SourceMessageRef;
+  attachment?: DraftAttachment;
   draftRevision: number;
   viewRevision: number;
   activeGroupId: string | null;
@@ -38,6 +49,7 @@ export interface ComposerDraft {
   activeGroupId: string | null;
   viewRevision: number;
   replyTo?: SourceMessageRef;
+  attachment?: DraftAttachment;
   send?: SendCommand;
 }
 
@@ -226,14 +238,31 @@ export class DraftStore {
     return next;
   }
 
+  setAttachment(
+    owner: string,
+    chat: r<CanonicalChatRef>,
+    attachment: r<DraftAttachment> | null,
+  ): r<ComposerDraft> {
+    const { attachment: _replaced, ...current } = this.read(owner, chat);
+    const next = {
+      ...current,
+      ...(attachment === null ? {} : { attachment }),
+      revision: current.revision + 1,
+    };
+    void this.#update(owner, chat, next);
+    return next;
+  }
+
   /**
-   * Whether an explicit send may start: the draft has text, no earlier send
-   * still waits, and a sent draft has changed since it was sent.
+   * Whether an explicit send may start: the draft has text or an attachment,
+   * no earlier send still waits, and a sent draft has changed since it was
+   * sent.
    */
   canSend(owner: string, chat: r<CanonicalChatRef>): boolean {
     const draft = this.read(owner, chat);
     const send = draft.send;
-    if (draft.text.trim() === "") return false;
+    if (draft.text.trim() === "" && draft.attachment === undefined)
+      return false;
     if (send === undefined) return true;
     if (send.outcome === undefined) return false;
     return !dispatched(send.outcome) || draft.revision !== send.draftRevision;
@@ -257,6 +286,9 @@ export class DraftStore {
       commandId,
       text: current.text,
       ...(current.replyTo === undefined ? {} : { replyTo: current.replyTo }),
+      ...(current.attachment === undefined
+        ? {}
+        : { attachment: current.attachment }),
       draftRevision: current.revision,
       viewRevision: current.viewRevision,
       activeGroupId: current.activeGroupId,
@@ -303,7 +335,7 @@ export class DraftStore {
       void this.#update(owner, chat, settled);
       return;
     }
-    const { replyTo: _sent, ...cleared } = settled;
+    const { replyTo: _sent, attachment: _attached, ...cleared } = settled;
     void this.#update(owner, chat, {
       ...cleared,
       text: "",

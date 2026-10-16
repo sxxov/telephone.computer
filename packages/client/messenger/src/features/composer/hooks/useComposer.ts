@@ -9,9 +9,11 @@ import {
 import * as Sentry from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect } from "react";
-import type { DraftStore } from "../../../data/drafts";
+import type { DraftAttachment, DraftStore } from "../../../data/drafts";
 import { useReadModel } from "../../../native/context";
 import { replySource, useDeliveryNote, useDraft, useOutbox } from "../api";
+import { attach, type AttachChoice } from "../attachment";
+import { devicePickers } from "../pickers";
 import { sendState, type SendState } from "../send-state";
 
 /** The composer of one chat: its draft, its latest send and what it can do. */
@@ -24,7 +26,13 @@ export type ComposerModel = {
   /** Only WhatsApp chats send from this app yet (U04). */
   readonly sends: boolean;
   readonly replyProblem: string | null;
+  /** The photo, file or place the next send carries; its text is the caption. */
+  readonly attachment: r<DraftAttachment> | null;
+  /** Why the last attach did not give an attachment; null when nothing is wrong. */
+  readonly attachProblem: string | null;
   setText(text: string): void;
+  attach(choice: AttachChoice): void;
+  removeAttachment(): void;
   send(): void;
   /** Delivers a waiting send now, under its own command id. */
   retry(): void;
@@ -48,6 +56,14 @@ function replyProblem(
   return status === "success" && source === null
     ? "That message can no longer be replied to."
     : null;
+}
+
+function attachProblemOf(
+  status: "idle" | "pending" | "success" | "error",
+  result: r<Awaited<ReturnType<typeof attach>>> | undefined,
+): string | null {
+  if (status === "error") return "Could not open that. Try again.";
+  return result?.kind === "problem" ? result.problem : null;
 }
 
 /**
@@ -90,6 +106,14 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     },
     onError: (error: unknown) => Sentry.captureException(error),
   });
+  const attaching = useMutation({
+    mutationFn: (choice: AttachChoice) => attach(choice, devicePickers),
+    onSuccess: (result: r<Awaited<ReturnType<typeof attach>>>) => {
+      if (result.kind === "attached")
+        drafts.setAttachment(owner, chat, result.attachment);
+    },
+    onError: (error: unknown) => Sentry.captureException(error),
+  });
   const sends = chat.network === "whatsapp";
   return {
     network: chat.network,
@@ -99,7 +123,14 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     canSend: sends && drafts.canSend(owner, chat),
     sends,
     replyProblem: replyProblem(reply.status, reply.data),
+    attachment: draft.attachment ?? null,
+    attachProblem: attachProblemOf(attaching.status, attaching.data),
     setText: (text: string) => void drafts.setText(owner, chat, text),
+    attach: (choice: AttachChoice) => attaching.mutate(choice),
+    removeAttachment: () => {
+      attaching.reset();
+      drafts.setAttachment(owner, chat, null);
+    },
     send: () => void outbox.send(owner, chat, connection),
     retry: () => void outbox.deliver(owner, chat, connection),
     selectReply: (event: r<TimelineEvent>) => reply.mutate(event),

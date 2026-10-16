@@ -11,26 +11,29 @@ import (
 )
 
 const (
-	backgroundSyncBudgetMs   = 480000
-	chatRegistrationMax      = 100
-	maxContextCallBytes      = 16384
-	maxContextCallMs         = 5000
-	maxContextResultBytes    = 81920
-	maxFrameBytes            = 1048576
-	maxFrameEvents           = 100
-	maxHistoryRunWindows     = 4096
-	maxSourceStatusMessages  = 1000
-	nativeChangeChatKeysMax  = 256
-	nativeMediaCacheMaxBytes = 134217728
-	nativeMediaMaxBytes      = 16777216
-	nativeMediaReadTimeoutMs = 60000
-	nativeMediaReadsMax      = 2
-	nativeProfileRefsMax     = 100
-	nativeRequestMaxBytes    = 262144
-	nativeSearchPageMax      = 50
-	nativeSendPageMax        = 16
-	nativeUnreadCountMax     = 100
-	suggestContextMessages   = 8
+	backgroundSyncBudgetMs        = 480000
+	chatRegistrationMax           = 100
+	maxContextCallBytes           = 16384
+	maxContextCallMs              = 5000
+	maxContextResultBytes         = 81920
+	maxFrameBytes                 = 1048576
+	maxFrameEvents                = 100
+	maxHistoryRunWindows          = 4096
+	maxSourceStatusMessages       = 1000
+	nativeChangeChatKeysMax       = 256
+	nativeFileNameMaxLength       = 255
+	nativeMediaCacheMaxBytes      = 134217728
+	nativeMediaMaxBytes           = 16777216
+	nativeMediaReadTimeoutMs      = 60000
+	nativeMediaReadsMax           = 2
+	nativeProfileRefsMax          = 100
+	nativeRequestMaxBytes         = 262144
+	nativeSearchPageMax           = 50
+	nativeSendAttachmentMaxBytes  = 33554432
+	nativeSendAttachmentTimeoutMs = 120000
+	nativeSendPageMax             = 16
+	nativeUnreadCountMax          = 100
+	suggestContextMessages        = 8
 )
 
 var (
@@ -1427,6 +1430,240 @@ func validateSearchMessagesResponse(value searchMessagesResponse) bool {
 	return true
 }
 
+type sendAttachmentRequest struct {
+	AccountID      string        `json:"accountId"`
+	CommandID      string        `json:"commandId"`
+	ConnectionID   string        `json:"connectionId"`
+	ConversationID string        `json:"conversationId"`
+	Generation     string        `json:"generation"`
+	Network        string        `json:"network"`
+	Caption        *string       `json:"caption,omitempty"`
+	File           *sendFile     `json:"file,omitempty"`
+	Location       *sendLocation `json:"location,omitempty"`
+	ReplyTo        *sendReply    `json:"replyTo,omitempty"`
+}
+
+func validateSendAttachmentRequest(value sendAttachmentRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.CommandID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.Caption != nil {
+		if !nativeLength(*value.Caption, 0, 32000) {
+			return false
+		}
+	}
+	if value.File != nil {
+		if !validateSendFile(*value.File) {
+			return false
+		}
+	}
+	if value.Location != nil {
+		if !validateSendLocation(*value.Location) {
+			return false
+		}
+	}
+	if value.ReplyTo != nil {
+		if !validateSendReply(*value.ReplyTo) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeSendAttachmentRequest(raw json.RawMessage) (sendAttachmentRequest, bool) {
+	var value sendAttachmentRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "commandId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "commandId":
+			value.CommandID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "caption":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.Caption = &decoded
+		case "file":
+			var decoded sendFile
+			decoded, ok = decodeSendFile(item)
+			value.File = &decoded
+		case "location":
+			var decoded sendLocation
+			decoded, ok = decodeSendLocation(item)
+			value.Location = &decoded
+		case "replyTo":
+			var decoded sendReply
+			decoded, ok = decodeSendReply(item)
+			value.ReplyTo = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSendAttachmentRequest(value)
+}
+
+type sendAttachmentResponse struct {
+	Outcome string      `json:"outcome"`
+	Record  *sendRecord `json:"record"`
+}
+
+func validateSendAttachmentResponse(value sendAttachmentResponse) bool {
+	if !nativeOneOf(value.Outcome, "refused", "saved", "unavailable") {
+		return false
+	}
+	if value.Record != nil {
+		if !validateSendRecord(*value.Record) {
+			return false
+		}
+	}
+	return true
+}
+
+type sendAttachmentSummary struct {
+	Kind string  `json:"kind"`
+	Name *string `json:"name"`
+}
+
+func validateSendAttachmentSummary(value sendAttachmentSummary) bool {
+	if !nativeOneOf(value.Kind, "audio", "file", "image", "location", "video") {
+		return false
+	}
+	if value.Name != nil {
+		if !nativeLength(*value.Name, 1, 255) {
+			return false
+		}
+	}
+	return true
+}
+
+type sendFile struct {
+	Kind string  `json:"kind"`
+	Name string  `json:"name"`
+	Uri  string  `json:"uri"`
+	Mime *string `json:"mime,omitempty"`
+}
+
+func validateSendFile(value sendFile) bool {
+	if !nativeOneOf(value.Kind, "audio", "file", "image", "video") {
+		return false
+	}
+	if !nativeLength(value.Name, 1, 255) {
+		return false
+	}
+	if !nativeLength(value.Uri, 0, 4096) {
+		return false
+	}
+	if !nativePattern7.MatchString(value.Uri) {
+		return false
+	}
+	if value.Mime != nil {
+		if !nativePattern6.MatchString(*value.Mime) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeSendFile(raw json.RawMessage) (sendFile, bool) {
+	var value sendFile
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("kind", "name", "uri") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "kind":
+			value.Kind, ok = nativeString(item)
+		case "name":
+			value.Name, ok = nativeString(item)
+		case "uri":
+			value.Uri, ok = nativeString(item)
+		case "mime":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.Mime = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSendFile(value)
+}
+
+type sendLocation struct {
+	LatitudeE6  int64 `json:"latitudeE6"`
+	LongitudeE6 int64 `json:"longitudeE6"`
+}
+
+func validateSendLocation(value sendLocation) bool {
+	if value.LatitudeE6 < -90000000 {
+		return false
+	}
+	if value.LatitudeE6 > 90000000 {
+		return false
+	}
+	if value.LongitudeE6 < -180000000 {
+		return false
+	}
+	if value.LongitudeE6 > 180000000 {
+		return false
+	}
+	return true
+}
+
+func decodeSendLocation(raw json.RawMessage) (sendLocation, bool) {
+	var value sendLocation
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("latitudeE6", "longitudeE6") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "latitudeE6":
+			value.LatitudeE6, ok = nativeInteger(item)
+		case "longitudeE6":
+			value.LongitudeE6, ok = nativeInteger(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSendLocation(value)
+}
+
 type sendMessageRequest struct {
 	AccountID      string     `json:"accountId"`
 	CommandID      string     `json:"commandId"`
@@ -1522,15 +1759,16 @@ func validateSendMessageResponse(value sendMessageResponse) bool {
 }
 
 type sendRecord struct {
-	CommandID       string          `json:"commandId"`
-	DispatchStarted bool            `json:"dispatchStarted"`
-	Echo            *messageRef     `json:"echo"`
-	Removed         bool            `json:"removed"`
-	ReplyTo         *replyReference `json:"replyTo"`
-	Sequence        string          `json:"sequence"`
-	Status          string          `json:"status"`
-	SubmittedAt     string          `json:"submittedAt"`
-	Text            *string         `json:"text"`
+	CommandID       string                 `json:"commandId"`
+	DispatchStarted bool                   `json:"dispatchStarted"`
+	Echo            *messageRef            `json:"echo"`
+	Removed         bool                   `json:"removed"`
+	ReplyTo         *replyReference        `json:"replyTo"`
+	Sequence        string                 `json:"sequence"`
+	Status          string                 `json:"status"`
+	SubmittedAt     string                 `json:"submittedAt"`
+	Text            *string                `json:"text"`
+	Attachment      *sendAttachmentSummary `json:"attachment,omitempty"`
 }
 
 func validateSendRecord(value sendRecord) bool {
@@ -1558,6 +1796,11 @@ func validateSendRecord(value sendRecord) bool {
 	}
 	if value.Text != nil {
 		if !nativeLength(*value.Text, 0, 32000) {
+			return false
+		}
+	}
+	if value.Attachment != nil {
+		if !validateSendAttachmentSummary(*value.Attachment) {
 			return false
 		}
 	}
@@ -1943,22 +2186,40 @@ func validateSyncStatusChange(value syncStatusChange) bool {
 }
 
 type timelineEvent struct {
-	Edited    bool            `json:"edited"`
-	Media     *string         `json:"media"`
-	MediaKind *string         `json:"mediaKind"`
-	MessageID string          `json:"messageId"`
-	PartID    string          `json:"partId"`
-	Removed   bool            `json:"removed"`
-	ReplyTo   *replyReference `json:"replyTo"`
-	SenderID  string          `json:"senderId"`
-	SentAt    string          `json:"sentAt"`
-	Sequence  string          `json:"sequence"`
-	Text      string          `json:"text"`
+	Edited          bool            `json:"edited"`
+	Media           *string         `json:"media"`
+	MediaDurationMs *int64          `json:"mediaDurationMs"`
+	MediaKind       *string         `json:"mediaKind"`
+	MediaName       *string         `json:"mediaName"`
+	MediaSize       *int64          `json:"mediaSize"`
+	MessageID       string          `json:"messageId"`
+	PartID          string          `json:"partId"`
+	Removed         bool            `json:"removed"`
+	ReplyTo         *replyReference `json:"replyTo"`
+	SenderID        string          `json:"senderId"`
+	SentAt          string          `json:"sentAt"`
+	Sequence        string          `json:"sequence"`
+	Text            string          `json:"text"`
 }
 
 func validateTimelineEvent(value timelineEvent) bool {
+	if value.MediaDurationMs != nil {
+		if *value.MediaDurationMs < 0 {
+			return false
+		}
+	}
 	if value.MediaKind != nil {
 		if !nativePattern9.MatchString(*value.MediaKind) {
+			return false
+		}
+	}
+	if value.MediaName != nil {
+		if !nativeLength(*value.MediaName, 0, 255) {
+			return false
+		}
+	}
+	if value.MediaSize != nil {
+		if *value.MediaSize < 0 {
 			return false
 		}
 	}
@@ -2020,6 +2281,7 @@ type nativeHandlers interface {
 	nativeGetProfiles(getProfilesRequest) (getProfilesResponse, error)
 	nativeReadMedia(readMediaRequest) (readMediaResponse, error)
 	nativeSendMessage(sendMessageRequest) (sendMessageResponse, error)
+	nativeSendAttachment(sendAttachmentRequest) (sendAttachmentResponse, error)
 	nativeReadSendStatus(readSendStatusRequest) (readSendStatusResponse, error)
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
@@ -2097,6 +2359,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateSendMessageResponse)
+	case "sendAttachment":
+		decoded, ok := decodeSendAttachmentRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeSendAttachment(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSendAttachmentResponse)
 	case "readSendStatus":
 		decoded, ok := decodeReadSendStatusRequest(json.RawMessage(request))
 		if !ok {

@@ -46,6 +46,7 @@ func nativeEvent(event readmodel.Event) timelineEvent {
 		Sequence: strconv.FormatInt(event.Sequence, 10), MessageID: event.MessageID, PartID: event.PartID,
 		SenderID: event.SenderID, SentAt: event.SentAt, Text: event.Text, Edited: event.Edited,
 		Removed: event.Removed, Media: event.Media, MediaKind: event.MediaKind,
+		MediaName: event.MediaName, MediaSize: event.MediaSize, MediaDurationMs: event.MediaDurationMs,
 	}
 	if event.ReplyTo != nil {
 		item.ReplyTo = &replyReference{MessageID: event.ReplyTo.MessageID, PartID: event.ReplyTo.PartID}

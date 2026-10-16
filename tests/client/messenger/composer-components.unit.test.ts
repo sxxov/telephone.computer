@@ -101,7 +101,11 @@ function composerModel(overrides: r<Record<string, unknown>> = {}) {
       canSend: true,
       sends: true,
       replyProblem: null,
+      attachment: null,
+      attachProblem: null,
       setText: (value: string) => calls.push(`text:${value}`),
+      attach: (choice: string) => calls.push(`attach:${choice}`),
+      removeAttachment: () => calls.push("remove-attachment"),
       send: () => calls.push("send"),
       retry: () => calls.push("retry"),
       selectReply: (event: r<TimelineEvent>) =>
@@ -227,4 +231,49 @@ test("the composer shows the reply being written and lets it go", () => {
   );
   (field?.props.onChangeText as (value: string) => void)("typed");
   expect(replying.calls).toEqual(["cancel", "text:typed"]);
+});
+
+test("the composer offers a photo, a file and a place, and shows what is attached", () => {
+  const empty = composer();
+  empty.press("Photo");
+  empty.press("File");
+  empty.press("Location");
+  expect(empty.calls).toEqual([
+    "attach:photo",
+    "attach:file",
+    "attach:location",
+  ]);
+  expect(text(empty.tree)).not.toContain("Remove");
+
+  const attached = composer({
+    canSend: true,
+    attachment: {
+      file: {
+        kind: "image",
+        uri: "file:///cache/lunch.jpg",
+        name: "lunch.jpg",
+      },
+    },
+  });
+  expect(text(attached.tree)).toContain("Photo: lunch.jpg");
+  // One attachment at a time: the choices give way to its removal.
+  expect(
+    walk(attached.tree).some(
+      (node: r<Node>) => node.type === "Pressable" && text(node) === "Photo",
+    ),
+  ).toBe(false);
+  attached.press("Remove");
+  expect(attached.calls).toEqual(["remove-attachment"]);
+
+  const problem = composer({
+    attachProblem: "That file is too large to send. The limit is 32 MB.",
+  });
+  expect(text(problem.tree)).toContain("too large to send");
+
+  const unsupported = composer({ sends: false, canSend: false });
+  expect(
+    walk(unsupported.tree).some(
+      (node: r<Node>) => node.type === "Pressable" && text(node) === "Photo",
+    ),
+  ).toBe(false);
 });

@@ -28,13 +28,17 @@ const PairingCode = "TEST-1234"
 // maxDelivered bounds the sends a Network remembers for Delivered.
 const maxDelivered = 100
 
-// Delivered is one text the user sent through the fake source.
+// Delivered is one message the user sent through the fake source: a text, or
+// an attachment (Kind: image, video, audio, file or location) with its caption
+// as Text.
 type Delivered struct {
 	AccountID      string
 	ConversationID string
 	TransactionID  string
 	Text           string
 	ReplyTo        string
+	Kind           string
+	FileName       string
 }
 
 // LoginMetadata is what the fake keeps with a pairing: when it happened.

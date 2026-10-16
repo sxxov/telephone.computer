@@ -55,6 +55,7 @@ import {
   ReadReplyTargetResponse,
   ReadSendStatusRequest,
   ReadSendStatusResponse,
+  SendAttachmentRequest,
   SendMessageRequest,
   SendMessageResponse,
 } from "@common/contracts/native/send";
@@ -189,6 +190,13 @@ const readMediaMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "readMedia", ReadMediaRequest, ReadMediaResponse);
 const sendMessageMethod = (native: NativeBridgeModule) =>
   nativeMethod(native, "sendMessage", SendMessageRequest, SendMessageResponse);
+const sendAttachmentMethod = (native: NativeBridgeModule) =>
+  nativeMethod(
+    native,
+    "sendAttachment",
+    SendAttachmentRequest,
+    SendMessageResponse,
+  );
 const readSendStatusMethod = (native: NativeBridgeModule) =>
   nativeMethod(
     native,
@@ -325,6 +333,7 @@ export function createNativeBridge(native: NativeBridgeModule) {
     getProfiles: getProfilesMethod(native),
     readMedia: readMediaMethod(native),
     sendMessage: sendMessageMethod(native),
+    sendAttachment: sendAttachmentMethod(native),
     readSendStatus: readSendStatusMethod(native),
     listSends: listSendsMethod(native),
     readReplyTarget: readReplyTargetMethod(native),

@@ -124,8 +124,22 @@ func (source *client) userInfo(ctx context.Context, who person) (*bridgev2.UserI
 	return info, nil
 }
 
+// GetCapabilities admits the attachments an end-to-end build sends: any
+// image, video, audio or file type with a caption, and a location.
 func (source *client) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
-	return &event.RoomFeatures{}
+	files := func(pattern string) *event.FileFeatures {
+		return &event.FileFeatures{
+			MimeTypes: map[string]event.CapabilitySupportLevel{pattern: event.CapLevelFullySupported},
+			Caption:   event.CapLevelFullySupported, MaxSize: 1 << 30,
+		}
+	}
+	return &event.RoomFeatures{
+		File: map[event.CapabilityMsgType]*event.FileFeatures{
+			event.MsgImage: files("image/*"), event.MsgVideo: files("video/*"),
+			event.MsgAudio: files("audio/*"), event.MsgFile: files("*/*"),
+		},
+		LocationMessage: event.CapLevelFullySupported,
+	}
 }
 
 // HandleMatrixMessage is never the send path: the runtime sends through its
