@@ -104,7 +104,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2g | App defects the Android flows found | M5b | orch | done | 9e752bf |
 | M2h | Direct chat titles on real WhatsApp | M2g | orch | done | 1fb4757 |
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
-| M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | todo | |
+| M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | done | 2c2602e |
+| M3f | Meta and Instagram avatars on the device | M3d | orch | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2560,6 +2561,21 @@ Acceptance:
 - The step 7 gate.
 
 Commit: `Serve avatars and media from the source on demand`
+
+### M3f Meta and Instagram avatars on the device
+
+Added by the orchestrator, 2026-10-16, from M3d. mautrix-meta v0.2609.0 implements `DirectMediableNetwork` for message attachments, but its `wrapAvatar` returns only `{ID, Get}`, with no direct-media handle, so bridgev2 still reuploads avatars through `intent.UploadMedia`, which the local adapter refuses. Messenger and Instagram chats show initials, and each avatar refresh downloads the picture and discards it. No Go test drives Meta or Instagram message media.
+
+Files: `CR/go/mobile/**`, `CR/go/localmatrix/**`, `CR/go/readmodel/**`.
+
+Steps:
+
+1. Give Meta and Instagram avatars a locally minted handle, as WhatsApp's `makeDirectMediaAvatar` does, read on demand through the M3d bridge call. Do not fork the connector if the local adapter can mint the handle from the avatar's `Get`. Stop the download-and-discard.
+2. Go tests drive mautrix-meta's own conversion with Messenger- and Instagram-shaped events: an image message, a voice note, a contact avatar and a group avatar each become a handle and read back through the bridge call.
+
+Acceptance: those Go tests; the step 7 gate.
+
+Commit: `Serve Meta and Instagram avatars from the source on demand`
 
 ### M3e Data race in the sync stream session
 

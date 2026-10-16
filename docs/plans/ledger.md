@@ -1,5 +1,11 @@
 # Planning ledger
 
+## M3d done — 2026-10-16
+
+- **Change:** `2c2602e`–`1fbc05f`: WhatsApp, Messenger and Instagram run with direct media. Avatars and attachments become local handles (migration 021, one per source media id), with nothing fetched during sync. A generated `readMedia` call downloads one on demand into the protected cache (16 MiB, 2 at a time, 128 MiB LRU, 60 s). The app shows avatars and photos in a fixed 220×165 frame. The timeline follows its end through native `scrollToEnd`, and FlashList no longer glides.
+- **Evidence:** Go tests drive mautrix-whatsapp v0.2609.0 through a fake WhatsApp server: a photo, a voice note, a sticker, contact and group avatars and their changes become handles and read back, with 0 media fetched during sync. A seeded scroll-view model: the old anchor ended short in 274 of 1,200 runs, the new one in 0. Gate (C116): 81 TS files one by one, 394 pass; Go `readmodel` 22, `localmatrix` 126, `mobile` 122 and the fakeconnector tests pass; static checks pass. Emulator: one 7/7 Maestro run on the pre-rebase tree; the flows were not repeated, because they wait for the final UI (owner, 2026-10-16).
+- **Decisions:** accounts linked before this change keep failed avatars until the picture changes (pre-release; relinking heals them). Messenger and Instagram avatars stay initials until M3f. `go test -race ./mobile` flags a race inside mautrix-whatsapp (`handleWAEvent` vs `BridgeStateQueue`), on main too, with none of our code in the stacks.
+
 ## M3e done — 2026-10-15
 
 - **Change:** `b2b0d43`: `streamSession.streamed` is an `atomic.Int64`. Each `next_window` request streams on its own goroutine, and the worker asks for the next window as soon as it receives `window_end`, so two increments had no happens-before edge and could lose a count.
