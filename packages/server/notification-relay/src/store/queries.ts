@@ -20,6 +20,10 @@ export type EndpointRegistration = {
   revoked: boolean;
   destination: PushDestination;
 };
+export type DoorbellRegistration = {
+  id: string;
+  destination: PushDestination;
+};
 export type ManagedRegistration = { manageDigest: string; revoked: boolean };
 export type Delivery = { registrationId: string; messageDigest: string };
 export type ClaimResult =
@@ -154,6 +158,31 @@ export class RelayQueries {
       revoked: row.revoked_at !== null,
       destination: storedDestination(row),
     };
+  }
+
+  /**
+   * A user's active registrations on `platforms`, up to `limit`, for a
+   * doorbell (M4d): through the device index, whose first column is the user.
+   */
+  async doorbellRegistrations(
+    userId: string,
+    platforms: readonly PushDestination["platform"][],
+    limit: number,
+  ): Promise<DoorbellRegistration[]> {
+    if (platforms.length === 0) return [];
+    const rows = await this.#store.db
+      .selectFrom("push_registrations")
+      .select(["id", "platform", "environment", "destination"])
+      .where("user_id", "=", userId)
+      .where("revoked_at", "is", null)
+      .where("platform", "in", platforms)
+      .orderBy("id")
+      .limit(limit)
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      destination: storedDestination(row),
+    }));
   }
 
   async managed(id: string): Promise<ManagedRegistration | undefined> {

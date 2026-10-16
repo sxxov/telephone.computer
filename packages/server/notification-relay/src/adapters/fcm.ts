@@ -1,4 +1,8 @@
-import type { PushData } from "@common/contracts/http/push";
+import type {
+  DoorbellData,
+  PushData,
+  PushDestination,
+} from "@common/contracts/http/push";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
 import {
@@ -23,6 +27,7 @@ const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 
 type FcmPolicy = {
   dataBytes: number;
+  doorbellTtlSeconds: number;
   assertionTtlSeconds: number;
   renewBeforeMs: number;
   requestTimeoutMs: number;
@@ -112,6 +117,26 @@ function message(
 }
 
 /**
+ * The feed doorbell (M4d): data with a type and nothing else. Normal priority
+ * costs no foreground-service rights and lets Doze batch it; the collapse key
+ * keeps one doorbell queued for a phone that is offline.
+ */
+function doorbell(token: string, ttlSeconds: number): string {
+  const data: DoorbellData = { type: "feed" };
+  return JSON.stringify({
+    message: {
+      token,
+      data,
+      android: {
+        priority: "NORMAL",
+        ttl: `${ttlSeconds}s`,
+        collapse_key: "feed",
+      },
+    },
+  });
+}
+
+/**
  * Sends a source push to an Android device as an FCM HTTP v1 data message,
  * which wakes the app's messaging service whatever the app's state. It
  * authenticates with the service account's OAuth assertion and keeps the
@@ -161,16 +186,34 @@ class FcmSender implements PushSender {
       throw new AppError("fcm_destination_invalid", {});
     const wake =
       Buffer.byteLength(JSON.stringify(forward.data)) > this.#policy.dataBytes;
+    return this.#post(
+      message(forward, wake ? forward.wake : forward.data, destination.token),
+      wake,
+      signal,
+    );
+  }
+
+  ring(destination: r<PushDestination>, signal: AbortSignal) {
+    if (destination.platform !== "fcm")
+      throw new AppError("fcm_destination_invalid", {});
+    return this.#post(
+      doorbell(destination.token, this.#policy.doorbellTtlSeconds),
+      false,
+      signal,
+    );
+  }
+
+  async #post(
+    body: string,
+    wake: boolean,
+    signal: AbortSignal,
+  ): Promise<SendOutcome> {
     const authorization = `Bearer ${await this.#accessToken()}`;
     const response = await this.#request(
       new Request(this.#endpoint, {
         method: "POST",
         headers: { authorization, "content-type": "application/json" },
-        body: message(
-          forward,
-          wake ? forward.wake : forward.data,
-          destination.token,
-        ),
+        body,
         redirect: "error",
         signal,
       }),

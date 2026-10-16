@@ -66,11 +66,15 @@ async function endpoint(
   return new URL(body.endpoint).pathname;
 }
 
+// The tokens source pushes went to. The revocation also moves the user's change feed, so the relay may be sent a
+// feed doorbell (M4d) for the remaining device, whenever the doorbell sweep runs; those are not source pushes.
 const sentTo = (calls: readonly r<{ body: string }>[]) =>
-  calls.map(
-    (call: r<{ body: string }>) =>
-      (JSON.parse(call.body) as { message: { token: string } }).message.token,
-  );
+  calls.flatMap((call: r<{ body: string }>) => {
+    const { message } = JSON.parse(call.body) as {
+      message: { token: string; data: { type?: string } };
+    };
+    return message.data.type === undefined ? [message.token] : [];
+  });
 
 test("revoking a device on the API revokes its relay registrations, and its earlier capability registers nothing", async () => {
   const keys = capabilityKeys();

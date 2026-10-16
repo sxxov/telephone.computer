@@ -299,6 +299,10 @@ export interface ControlSchema {
     user_id: string;
     head_seq: number;
     swept_through: Generated<number>;
+    /** The head position the API last rang the user's devices for; the feed is due when its head is past this (M4d). */
+    rung_seq: Generated<number>;
+    /** When it last rang; null before the first ring. */
+    rung_at: number | null;
   };
   change_entries: {
     user_id: string;

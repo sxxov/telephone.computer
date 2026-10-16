@@ -93,6 +93,14 @@ export const PUSH_REVOCATION_BATCH_SIZE = 10;
 // After the relay fails, this replica waits this long before its next attempt instead of calling every sweep.
 export const PUSH_REVOCATION_RETRY_MS = 30_000;
 
+// A feed doorbell (M4d) is used at once, like a device revocation.
+export const PUSH_DOORBELL_TTL_MS = 60_000;
+// Users one sweep rings, one relay call each, so a sweep stays short; the next sweep takes the following users.
+export const FEED_DOORBELL_BATCH_SIZE = 50;
+// A user's devices are rung at most this often, so a burst of changes becomes one doorbell. A change waits out
+// the interval after the last ring and then rings once; the first change after quiet rings at the next sweep.
+export const FEED_DOORBELL_MIN_INTERVAL_MS = 5000;
+
 // Bound tenant database DDL across every API replica, rather than per-process runners.
 const FLEET_MIGRATION_CONCURRENCY = 8;
 // Admit a page of durable work per sweep; subsequent sweeps retain saturated candidates.

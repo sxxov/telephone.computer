@@ -71,6 +71,7 @@ test("a sweep sends a batch of revoked devices to the relay, oldest first, and r
     const sent: string[] = [];
     let failing: string | undefined = middle;
     const relay: NotificationRelay = {
+      ringUser: () => Promise.reject(new Error("Unexpected doorbell")),
       revokeDevice: (_userId: string, deviceId: string) => {
         sent.push(deviceId);
         return deviceId === failing

@@ -8,6 +8,7 @@ import type { RelayEnv } from "./env";
 import {
   APNS_PAYLOAD_BYTES,
   APNS_TOKEN_REFRESH_MS,
+  DOORBELL_TTL_SECONDS,
   FCM_ASSERTION_TTL_SECONDS,
   FCM_DATA_BYTES,
   FCM_TOKEN_RENEW_BEFORE_MS,
@@ -58,6 +59,7 @@ export function createSenders(
       transports.clock,
       {
         dataBytes: FCM_DATA_BYTES,
+        doorbellTtlSeconds: DOORBELL_TTL_SECONDS,
         assertionTtlSeconds: FCM_ASSERTION_TTL_SECONDS,
         renewBeforeMs: FCM_TOKEN_RENEW_BEFORE_MS,
         requestTimeoutMs: PLATFORM_REQUEST_TIMEOUT_MS,

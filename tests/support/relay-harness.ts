@@ -18,6 +18,7 @@ import {
   apnsKey,
   capabilityKeys,
   capabilityMinter,
+  doorbellMinter,
   revocationMinter,
   serviceAccount,
 } from "./relay-keys";
@@ -150,13 +151,13 @@ export async function startRelayHarness(options: r<HarnessOptions> = {}) {
     strict: true,
   });
   const clock = createManualClock(options.now ?? RELAY_NOW);
-  /** Resolves once the relay has logged `event`. */
-  const logs = (event: string) =>
+  /** Resolves once the relay has logged `event` `times` times. */
+  const logs = (event: string, times = 1) =>
     new Promise<void>((resolve) => {
       const seen = () =>
-        lines.some(
+        lines.filter(
           (line) => (JSON.parse(line) as { event?: string }).event === event,
-        );
+        ).length >= times;
       if (seen()) return resolve();
       const check = () => {
         if (!seen()) return;
@@ -189,6 +190,8 @@ export async function startRelayHarness(options: r<HarnessOptions> = {}) {
     privateOrigin: `http://127.0.0.1:${relay.privatePort}`,
     /** The API's device revocation for (user, device), as an Authorization header. */
     revocation: revocationMinter(keys.signingKey, clock),
+    /** The API's feed doorbell for a user, as an Authorization header (M4d). */
+    doorbell: doorbellMinter(keys.signingKey, clock),
     ...relayClient(
       `http://127.0.0.1:${relay.publicPort}`,
       capabilityMinter(keys.signingKey, clock),

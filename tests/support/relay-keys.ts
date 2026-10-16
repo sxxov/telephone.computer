@@ -1,5 +1,6 @@
 import {
   createDeviceRevocationMinter,
+  createFeedDoorbellMinter,
   createPushCapabilityMinter,
 } from "@server/api/auth/push-capability";
 import type { Clock } from "@server/common/platform/clock";
@@ -38,6 +39,16 @@ export function revocationMinter(
   const mint = createDeviceRevocationMinter(signingKey, clock, ttlMs);
   return (userId: string, deviceId: string) =>
     `Bearer ${mint(userId, deviceId).capability}`;
+}
+
+/** Mints feed doorbells with the API's own minter, as its doorbell sweep does (M4d). */
+export function doorbellMinter(
+  signingKey: string,
+  clock: Clock,
+  ttlMs = 600_000,
+) {
+  const mint = createFeedDoorbellMinter(signingKey, clock, ttlMs);
+  return (userId: string) => `Bearer ${mint(userId).capability}`;
 }
 
 /** An APNs .p8-style P-256 key: base64 PKCS#8 DER, and its PEM public key to check provider tokens. */

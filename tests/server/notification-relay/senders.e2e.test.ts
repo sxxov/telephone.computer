@@ -261,6 +261,7 @@ async function fcmHarness() {
     clock,
     {
       dataBytes: FCM_DATA_BYTES,
+      doorbellTtlSeconds: 3600,
       assertionTtlSeconds: 3600,
       renewBeforeMs: 300_000,
       requestTimeoutMs: 5000,
@@ -305,6 +306,41 @@ describe("FCM HTTP v1 sender", () => {
           android: { priority: "HIGH", ttl: "120s", collapse_key: "chat-7" },
         },
       });
+    } finally {
+      await fcm.fake.close();
+    }
+  });
+
+  test("rings a feed doorbell: a type and nothing else, at normal priority, collapsed (M4d)", async () => {
+    const fcm = await fcmHarness();
+    try {
+      const destination = { platform: "fcm", token: "fcm-token-1" } as const;
+      expect(await fcm.sender.ring!(destination, signal())).toEqual({
+        kind: "sent",
+        wake: false,
+      });
+      expect(JSON.parse(fcm.fake.calls[0]?.body ?? "")).toEqual({
+        message: {
+          token: "fcm-token-1",
+          data: { type: "feed" },
+          android: { priority: "NORMAL", ttl: "3600s", collapse_key: "feed" },
+        },
+      });
+      fcm.fake.reply({
+        status: 404,
+        body: JSON.stringify({ error: { status: "NOT_FOUND" } }),
+      });
+      expect(await fcm.sender.ring!(destination, signal())).toEqual({
+        kind: "destination_invalid",
+        code: "NOT_FOUND",
+      });
+      // APNs shows only alerts until M4c, so its sender has no doorbell, and an FCM one refuses an APNs token.
+      expect(() =>
+        fcm.sender.ring!(
+          { platform: "apns", environment: "sandbox", token: "ab".repeat(32) },
+          signal(),
+        ),
+      ).toThrow("fcm_destination_invalid");
     } finally {
       await fcm.fake.close();
     }

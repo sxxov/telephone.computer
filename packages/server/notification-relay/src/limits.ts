@@ -40,6 +40,14 @@ export const IN_FLIGHT_RETRY_AFTER_SECONDS = 5;
 // APNs or FCM refused or failed without a Retry-After; the source retries the push after this.
 export const FAILED_RETRY_AFTER_SECONDS = 30;
 
+// Doorbells (M4d, C120).
+// A doorbell wakes a device to read its change feed. One FCM cannot deliver within an hour is stale: the device
+// reads the feed at its next start, and the sync service rechecks parked chats hourly. FCM drops it after this.
+export const DOORBELL_TTL_SECONDS = 3600;
+// Registrations one doorbell reads for a user: devices times source networks, with room to spare. Registrations
+// past it get no doorbell; they are read at the next start like any missed one.
+export const DOORBELL_REGISTRATION_LIMIT = 100;
+
 // Platforms.
 // APNs accepts at most 4 KiB of payload for a remote notification; a larger forward becomes a wake-up.
 export const APNS_PAYLOAD_BYTES = 4096;

@@ -26,6 +26,15 @@ export type SendOutcome =
 
 export interface PushSender {
   send(request: r<ForwardRequest>, signal: AbortSignal): Promise<SendOutcome>;
+  /**
+   * Sends the payload-free feed doorbell (M4d) at normal priority. A platform
+   * without one leaves it out: APNs only shows alerts until the iOS doorbell
+   * (M4c), so it gets none.
+   */
+  ring?(
+    destination: r<PushDestination>,
+    signal: AbortSignal,
+  ): Promise<SendOutcome>;
   close(): Promise<void>;
 }
 

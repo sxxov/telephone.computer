@@ -7,9 +7,11 @@ import { sql } from "kysely";
 import { createRelayApp } from "./app";
 import {
   createCapabilityVerifier,
+  createDoorbellVerifier,
   createRevocationVerifier,
 } from "./capability";
 import { createDelivery } from "./deliver";
+import { createDoorbells } from "./doorbell";
 import type { RelayEnv } from "./env";
 import {
   DELIVERIES_PER_DESTINATION,
@@ -21,6 +23,7 @@ import {
 } from "./limits";
 import { createRegistrations } from "./registrations";
 import { createDeviceRoutes } from "./routes/devices";
+import { createDoorbellRoutes } from "./routes/doorbells";
 import { createPushRoutes } from "./routes/push";
 import { createRegistrationRoutes } from "./routes/registrations";
 import type { Platform, Senders } from "./sender";
@@ -38,7 +41,7 @@ type RelayDependencies = {
   connect?: Connect;
 };
 
-/** The public routes: device registrations, the API's device revocations, and source pushes. */
+/** The public routes: device registrations, the API's device revocations and doorbells, and source pushes. */
 function mountRoutes(
   app: r<ReturnType<typeof createRelayApp>>,
   env: r<RelayEnv>,
@@ -67,6 +70,19 @@ function mountRoutes(
     createRegistrationRoutes(registrations, logger),
   );
   app.public.route("/v2/devices", createDeviceRoutes(registrations, logger));
+  app.public.route(
+    "/v2/doorbells",
+    createDoorbellRoutes(
+      createDoorbells({
+        queries: state.queries,
+        senders,
+        verify: createDoorbellVerifier(env.PUSH_CAPABILITY_PUBLIC_KEY, clock),
+        clock,
+        logger,
+        registry: state.registry,
+      }),
+    ),
+  );
   app.public.route(
     "/push",
     createPushRoutes(

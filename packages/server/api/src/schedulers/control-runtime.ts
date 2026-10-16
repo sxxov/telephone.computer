@@ -20,6 +20,8 @@ import {
   APPLY_OUTBOX_PRIORITY,
   CHANGE_FEED_RETENTION_MS,
   CHANGE_FEED_SWEEP_BATCH_SIZE,
+  FEED_DOORBELL_BATCH_SIZE,
+  FEED_DOORBELL_MIN_INTERVAL_MS,
   GROUP_DISPOSAL_BATCH_SIZE,
   INVALIDATION_MARKER_LEASES,
   OUTBOX_REPAIR_BATCH_SIZE,
@@ -27,6 +29,7 @@ import {
   PUSH_REVOCATION_BATCH_SIZE,
   PUSH_REVOCATION_RETRY_MS,
 } from "../limits";
+import { startFeedDoorbells } from "./feed-doorbells";
 import { startPushRevocations } from "./push-revocations";
 import { startReaper } from "./reaper";
 import type { FleetMigrationPolicy } from "./fleet-migrator";
@@ -60,6 +63,7 @@ class ControlRuntime {
   #runner: ReturnType<typeof startControlJobs> | undefined;
   #reaper: ReturnType<typeof startReaper> | undefined;
   #pushRevocations: ReturnType<typeof startPushRevocations> | undefined;
+  #feedDoorbells: ReturnType<typeof startFeedDoorbells> | undefined;
 
   constructor(
     db: ControlDb,
@@ -111,7 +115,11 @@ class ControlRuntime {
     );
   }
 
-  /** Starts the handlers and sweeps; with a relay, also revokes revoked devices' push registrations (M4b). */
+  /**
+   * Starts the handlers and sweeps; with a relay, also revokes revoked devices'
+   * push registrations (M4b) and rings the devices of users whose change feed
+   * moved (M4d).
+   */
   start(
     handlers: ReadonlyMap<ControlKind, ControlHandler>,
     relay?: NotificationRelay,
@@ -161,7 +169,7 @@ class ControlRuntime {
           signal,
         ),
     });
-    if (relay !== undefined)
+    if (relay !== undefined) {
       this.#pushRevocations = startPushRevocations({
         db: this.#db,
         relay,
@@ -173,6 +181,18 @@ class ControlRuntime {
         batchSize: PUSH_REVOCATION_BATCH_SIZE,
         retryMs: PUSH_REVOCATION_RETRY_MS,
       });
+      this.#feedDoorbells = startFeedDoorbells({
+        db: this.#db,
+        relay,
+        clock: this.#clock,
+        registry: this.#registry,
+        ticks: this.#ticks.events,
+        signal: this.#signal.signal,
+        logger: this.#logger,
+        batchSize: FEED_DOORBELL_BATCH_SIZE,
+        minIntervalMs: FEED_DOORBELL_MIN_INTERVAL_MS,
+      });
+    }
     return {
       ticks: this.#ticks.events,
       signal: this.#signal.signal,
@@ -187,6 +207,7 @@ class ControlRuntime {
       this.#runner?.stop(),
       this.#reaper?.stop(),
       this.#pushRevocations?.stop(),
+      this.#feedDoorbells?.stop(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {

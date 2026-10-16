@@ -1,8 +1,10 @@
 import {
   PUSH_CAPABILITY_DOMAIN,
   PUSH_DEVICE_REVOCATION_DOMAIN,
+  PUSH_DOORBELL_DOMAIN,
   PushCapability,
   PushCapabilityClaims,
+  PushDoorbellClaims,
 } from "@common/contracts/http/push";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError } from "@server/common/platform/errors";
@@ -16,15 +18,15 @@ export type VerifyCapability = (
 ) => CapabilityHolder | null;
 
 /**
- * Checks claims the API signed over `${domain}.<claims>` with its Ed25519 key.
- * The relay holds only the public key: it can check, never mint, and it
- * never sees a session.
+ * Reads claims the API signed over `${domain}.<claims>` with its Ed25519 key:
+ * the signed JSON, or null when the bearer token is absent, malformed or not
+ * signed for the domain. The relay holds only the public key: it can check,
+ * never mint, and it never sees a session.
  */
-function createClaimsVerifier(
+function createClaimsReader(
   publicKeyBase64: string,
-  clock: Clock,
   domain: string,
-): VerifyCapability {
+): (authorization: string | undefined) => unknown {
   const key = createPublicKey({
     key: Buffer.from(publicKeyBase64, "base64"),
     format: "der",
@@ -42,11 +44,23 @@ function createClaimsVerifier(
       key,
       Buffer.from(signature, "base64url"),
     );
-    if (!signed) return null;
     // The API signed these bytes, so they are its JSON.
-    const parsed = PushCapabilityClaims(
-      JSON.parse(Buffer.from(claims, "base64url").toString("utf8")),
-    );
+    return signed
+      ? JSON.parse(Buffer.from(claims, "base64url").toString("utf8"))
+      : null;
+  };
+}
+
+function createClaimsVerifier(
+  publicKeyBase64: string,
+  clock: Clock,
+  domain: string,
+): VerifyCapability {
+  const read = createClaimsReader(publicKeyBase64, domain);
+  return (authorization) => {
+    const claims = read(authorization);
+    if (claims === null) return null;
+    const parsed = PushCapabilityClaims(claims);
     if (parsed instanceof type.errors || parsed.expiresAt <= clock.now())
       return null;
     return { userId: parsed.userId, deviceId: parsed.deviceId };
@@ -71,4 +85,23 @@ export function createRevocationVerifier(
     clock,
     PUSH_DEVICE_REVOCATION_DOMAIN,
   );
+}
+
+/**
+ * Checks the API's word that a user's change feed moved (M4d); neither a push
+ * capability nor a device revocation is one. Returns the user's id.
+ */
+export function createDoorbellVerifier(
+  publicKeyBase64: string,
+  clock: Clock,
+): (authorization: string | undefined) => string | null {
+  const read = createClaimsReader(publicKeyBase64, PUSH_DOORBELL_DOMAIN);
+  return (authorization) => {
+    const claims = read(authorization);
+    if (claims === null) return null;
+    const parsed = PushDoorbellClaims(claims);
+    if (parsed instanceof type.errors || parsed.expiresAt <= clock.now())
+      return null;
+    return parsed.userId;
+  };
 }

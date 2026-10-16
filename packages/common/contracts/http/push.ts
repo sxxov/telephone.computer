@@ -34,6 +34,21 @@ export const PushCapability = type("string > 0")
  */
 export const PUSH_DEVICE_REVOCATION_DOMAIN = "push_device_revocation.v1";
 
+/**
+ * The feed doorbell is signed over `${PUSH_DOORBELL_DOMAIN}.<claims>` and names
+ * only a user: the API's word that the user's change feed moved (M4d, C120),
+ * so the relay sends every device of the user a payload-free wake-up. The
+ * relay never mints one.
+ */
+export const PUSH_DOORBELL_DOMAIN = "push_doorbell.v1";
+
+export const PushDoorbellClaims = type({
+  "+": "reject",
+  userId: OpaqueId,
+  expiresAt: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+});
+export type PushDoorbellClaims = typeof PushDoorbellClaims.infer;
+
 /** `POST /v2/devices/push-capability` on the API. */
 export const PushCapabilityResult = type({
   "+": "reject",
@@ -116,6 +131,32 @@ export const DeviceRegistrationsRevoked = type({
 }).or(Unauthenticated);
 export type DeviceRegistrationsRevoked =
   typeof DeviceRegistrationsRevoked.infer;
+
+/**
+ * `POST /v2/doorbells` on the relay, with `Authorization: Bearer <doorbell>` and
+ * no body: the user's devices were sent a doorbell. Best effort, so the answer
+ * only counts: `devices` the platform accepted a doorbell for, `failed` ones it
+ * refused or did not answer. Nothing is retried, because the change feed, not
+ * the doorbell, is the source of truth.
+ */
+const DoorbellCount = type("number.integer >= 0").atMost(
+  Number.MAX_SAFE_INTEGER,
+);
+export const DoorbellRung = type({
+  "+": "reject",
+  kind: "'rung'",
+  devices: DoorbellCount,
+  failed: DoorbellCount,
+}).or(Unauthenticated);
+export type DoorbellRung = typeof DoorbellRung.infer;
+
+/**
+ * The FCM data of a doorbell, as the device's messaging service sees it: a
+ * type and nothing else, so it carries no id and no content. A source push
+ * never has a `type` key.
+ */
+export const DoorbellData = type({ "+": "reject", type: "'feed'" });
+export type DoorbellData = typeof DoorbellData.infer;
 
 export const InvalidPushRequest = type({
   "+": "reject",

@@ -13,6 +13,7 @@ import { canonicalChatsMigration } from "./migrations/0010-canonical-chats";
 import { changeFeedMigration } from "./migrations/0011-change-feed";
 import { groupDeletionMigration } from "./migrations/0012-group-deletion";
 import { pushRevocationMigration } from "./migrations/0013-push-revocation";
+import { feedDoorbellMigration } from "./migrations/0014-feed-doorbell";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -37,6 +38,7 @@ export async function migrateControlDb(
         "0011-change-feed": changeFeedMigration,
         "0012-group-deletion": groupDeletionMigration,
         "0013-push-revocation": pushRevocationMigration,
+        "0014-feed-doorbell": feedDoorbellMigration,
       }),
     },
   });
