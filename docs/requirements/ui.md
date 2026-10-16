@@ -338,7 +338,7 @@ Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`
   - A glass card: "Memories from the chats you add are shared with the members you invite. Raw messages never leave your phone."
 - Step 3, "Invite Members":
   - "Skip" is a text button at the top right and goes to step 4.
-  - A "Share invite link" row with the caption "Anyone with the link can ask to join". Its state reads "Link copied". An "Invite by email" field.
+  - A "Share invite link" row with the caption "Anyone with the link can ask to join". Its state reads "Ready to share once your Space is made". An "Invite by email" field.
   - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps. Don't see your contact?" An Info button (44px hit area) toggles a glass note: "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
   - Each person has an avatar, a name, "From WhatsApp" (or Instagram or Messenger) and an Invite button, which shows "Invited" when pressed.
 - Step 4, "Your Space":

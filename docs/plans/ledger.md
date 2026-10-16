@@ -1,5 +1,16 @@
 # Planning ledger
 
+## P3-21 done — 2026-10-17
+
+- **Change:** `be6c2e08`–`26c2eab2`. Control migration 0019:
+  - `group_invite_links` (32-byte token, SHA-256 only, 7 days, 50 uses) and `group_link_joins`; owner and admin routes under `/v2/groups/{id}/invite-links`.
+  - Join by link through the existing `/v2/groups/join` (shared `group-join.ts` batch with the email path).
+  - `groups.icon_glyph`/`icon_color` (12×6 strict enum, `PUT /v2/groups/{id}/icon`, owner only).
+  - App: IconPicker glyph and colour, a `SpaceIcon` primitive; the Space screen's invite-link and icon sections; the invite step records intent ("Ready to share once your Space is made"), and creation makes the link last.
+  - `app/join/[token]` holds the token through first run, then joins and opens the Space.
+- **Evidence:** db and e2e tests: create, join, expiry, revoke, the cap including a 2-client race and 50 concurrent joins (the 51st refused), rejoin rules, disposal and erasure, no token in logs, icon authorization. Gate (C116): 59 control-db and contract files (288 pass), 102 messenger files (845), API e2e/db sets green (provisioning.e2e flaked once under load, passed 17/17 alone); static checks pass.
+- **Open:** the `telephone-computer://join/` link opening on a device (UI-10); the held token is in memory only.
+
 ## UI-04 done — 2026-10-17
 
 - **Change:** `846fb4e5`:
