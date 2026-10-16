@@ -2440,8 +2440,9 @@ Steps:
    - M4b/M4d/M9 notification timings;
    - M11 on device;
    - the owner's real-WhatsApp tunnel run (C121) and the Meta account checks.
+3. **Owner run budget (2026-10-17):** the owner approved up to US$10 of OpenAI spend for the real-WhatsApp run, importing full history, and every call is logged in usage.md. This is a one-off validation authorization under C92, temporary until pricing is set properly. It is not a product pricing or import-scope decision.
 
-3. Delete the UI-01 catalogue route (`app/ui-catalogue.tsx`, `src/ui/catalogue/`) once every primitive has a screen consumer, and remove the old `useGlass`.
+4. Delete the UI-01 catalogue route (`app/ui-catalogue.tsx`, `src/ui/catalogue/`) once every primitive has a screen consumer, and remove the old `useGlass`.
 
 Acceptance: the flows pass on both platforms 3 times in a row, with the output in the ledger; the owner steps recorded.
 
