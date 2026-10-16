@@ -1,0 +1,76 @@
+import { GlassView } from "expo-glass-effect";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { withAlpha } from "../theme/color";
+import type { Colors } from "../theme/palette";
+import { corners, cornerStyle, type CornerRadii } from "../theme/radius";
+import { useTheme } from "../theme/useTheme";
+import { HIDDEN } from "./a11y";
+import type { Layout } from "./layout";
+
+/** The tint of a prominent glass control (the primary button). */
+const TINT_GLASS_ALPHA = 0.88;
+
+/**
+ * What the surface is: a floating control or bar, a sheet (the more opaque
+ * glass), or a prominent control tinted with the app's colour.
+ */
+type GlassTone = "control" | "sheet" | "tint";
+
+export type GlassSurfaceProps = {
+  tone?: GlassTone;
+  /** One radius for every corner, or each corner's own. */
+  radius?: number | CornerRadii;
+  /** The glass reacts to touches (controls). */
+  interactive?: boolean;
+  layout?: Layout | undefined;
+  children?: ReactNode;
+};
+
+/** The opaque colour that stands in for glass: Android and Reduce Transparency. */
+function fallbackFill(colors: r<Colors>, tone: GlassTone): string {
+  if (tone === "tint") return colors.tint;
+  return tone === "sheet" ? colors.surfaceSheet : colors.surfaceFloating;
+}
+
+/**
+ * A native Liquid Glass surface on iOS 26. With Reduce Transparency, and on
+ * Android, it is an opaque tonal surface from the theme. It has no shadow or
+ * border on either platform. The glass sits behind the children as its own
+ * layer so it never takes touches or screen-reader focus.
+ */
+export function GlassSurface(props: r<GlassSurfaceProps>) {
+  const theme = useTheme();
+  const tone = props.tone ?? "control";
+  const shape = {
+    ...cornerStyle(corners(props.radius ?? theme.radius.card)),
+    overflow: "hidden" as const,
+  };
+  if (!theme.glass)
+    return (
+      <View
+        style={[
+          shape,
+          { backgroundColor: fallbackFill(theme.colors, tone) },
+          props.layout,
+        ]}
+      >
+        {props.children}
+      </View>
+    );
+  return (
+    <View style={[shape, props.layout]}>
+      <GlassView
+        {...HIDDEN}
+        pointerEvents="none"
+        glassEffectStyle="regular"
+        isInteractive={props.interactive === true}
+        {...(tone === "tint"
+          ? { tintColor: withAlpha(theme.colors.tint, TINT_GLASS_ALPHA) }
+          : {})}
+        style={[StyleSheet.absoluteFill, shape]}
+      />
+      {props.children}
+    </View>
+  );
+}

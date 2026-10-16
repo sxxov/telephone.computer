@@ -1,0 +1,234 @@
+import { mock } from "bun:test";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  selectTheme,
+  type Theme,
+} from "../../../packages/client/messenger/src/ui/theme/theme";
+
+// React Native, the native UI modules and the theme hook do not load outside
+// the app. The primitives are render-only (AP-21): they are rendered to host
+// elements by calling them, with the theme the test picks.
+
+export type ThemeKind = "ios-glass" | "ios-opaque" | "android";
+
+const THEMES: Record<ThemeKind, Theme> = {
+  "ios-glass": selectTheme("ios", true),
+  "ios-opaque": selectTheme("ios", false),
+  android: selectTheme("android", false),
+};
+
+/** What the mocked hooks return; tests set it before rendering. */
+export const env = {
+  theme: THEMES["ios-glass"],
+  window: { width: 390, height: 800, fontScale: 1 },
+  insets: { top: 54, bottom: 34, left: 0, right: 0 },
+};
+
+export function useThemeKind(kind: ThemeKind): void {
+  env.theme = THEMES[kind];
+}
+
+const messenger = (path: string) =>
+  fileURLToPath(
+    new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
+  );
+const anchor = messenger("src/ui/components/Icon.tsx");
+const resolved = (specifier: string) =>
+  realpathSync(Bun.resolveSync(specifier, anchor));
+
+await mock.module(resolved("react-native"), () => ({
+  View: "View",
+  Text: "Text",
+  Pressable: "Pressable",
+  ScrollView: "ScrollView",
+  StyleSheet: {
+    create: (styles: unknown) => styles,
+    hairlineWidth: 1,
+    absoluteFill: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    },
+  },
+  useWindowDimensions: () => env.window,
+}));
+// Each Lucide icon the app imports renders as a host element named after it,
+// so a test can see which glyph was drawn and how.
+const lucideNames = [
+  ...(
+    readFileSync(messenger("src/ui/icons.ts"), "utf8").match(
+      /import \{([^}]+)\} from "lucide-react-native"/u,
+    )?.[1] ?? ""
+  ).matchAll(/\b([A-Z]\w*)\b/gu),
+].map((match: r<RegExpMatchArray>) => match[1] ?? "");
+await mock.module(resolved("lucide-react-native"), () =>
+  Object.fromEntries(
+    lucideNames.map((name: string) => [
+      name,
+      (props: r<Record<string, unknown>>) => ({
+        type: `Lucide:${name}`,
+        props,
+      }),
+    ]),
+  ),
+);
+await mock.module(resolved("expo-glass-effect"), () => ({
+  GlassView: "GlassView",
+}));
+await mock.module(resolved("react-native-safe-area-context"), () => ({
+  useSafeAreaInsets: () => env.insets,
+}));
+await mock.module(resolved("@expo/ui"), () => ({
+  Host: "Host",
+  Switch: "Switch",
+}));
+await mock.module(resolved("expo-router"), () => ({ Stack: "Stack" }));
+await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({
+  useTheme: () => env.theme,
+}));
+
+const react = (await import(resolved("react"))) as {
+  createElement: (type: unknown, props: r<Record<string, unknown>>) => unknown;
+};
+
+/** A React element, from the app's own copy of React. */
+export const createElement = react.createElement;
+
+/** A component, loaded by path: the root typecheck does not compile the app's TSX. */
+export type Component = (props: r<Record<string, unknown>>) => unknown;
+
+export async function load<Name extends string>(
+  path: string,
+  name: Name,
+): Promise<Component> {
+  const module = (await import(messenger(`src/ui/${path}`))) as Record<
+    string,
+    Component
+  >;
+  const component = module[name];
+  if (component === undefined) throw new Error(`No export ${name} in ${path}`);
+  return component;
+}
+
+export type Node = { type: unknown; props: Record<string, unknown> };
+
+function isNode(value: unknown): value is Node {
+  return typeof value === "object" && value !== null && "props" in value;
+}
+
+/** Calls function components down to host elements. */
+export function render(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(render);
+  if (!isNode(value)) return value;
+  if (typeof value.type === "function")
+    return render((value.type as (props: unknown) => unknown)(value.props));
+  return {
+    type: value.type,
+    props: { ...value.props, children: render(value.props.children) },
+  };
+}
+
+/** Renders a component to host elements. */
+export function draw(component: Component, props: r<Record<string, unknown>>) {
+  return render(component(props));
+}
+
+/** Every host element of a type, in document order. */
+export function nodes(value: unknown, type: string): Node[] {
+  if (Array.isArray(value))
+    return value.flatMap((item: unknown) => nodes(item, type));
+  if (!isNode(value)) return [];
+  return [
+    ...(value.type === type ? [value] : []),
+    ...nodes(value.props.children, type),
+  ];
+}
+
+/** Every host element, in document order. */
+export function everyNode(value: unknown): Node[] {
+  if (Array.isArray(value))
+    return value.flatMap((item: unknown) => everyNode(item));
+  if (!isNode(value)) return [];
+  return [value, ...everyNode(value.props.children)];
+}
+
+export function text(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number")
+    return String(value);
+  if (Array.isArray(value)) return value.map(text).join("");
+  return isNode(value) ? text(value.props.children) : "";
+}
+
+function flatten(style: unknown): Record<string, unknown> {
+  if (Array.isArray(style))
+    return Object.assign({}, ...style.map(flatten)) as Record<string, unknown>;
+  return typeof style === "object" && style !== null
+    ? (style as Record<string, unknown>)
+    : {};
+}
+
+/** A host element's style, flattened; a function style is read unpressed. */
+export function styleOf(node: r<Node>): Record<string, unknown> {
+  const style = node.props.style;
+  return flatten(
+    typeof style === "function"
+      ? (style as (state: unknown) => unknown)({ pressed: false })
+      : style,
+  );
+}
+
+/** The element's style while pressed. */
+export function pressedStyle(node: r<Node>): Record<string, unknown> {
+  const style = node.props.style;
+  return typeof style === "function"
+    ? flatten((style as (state: unknown) => unknown)({ pressed: true }))
+    : {};
+}
+
+/** The first host element of a type whose text contains the string. */
+export function withText(value: unknown, type: string, label: string): Node {
+  const found = nodes(value, type).find((node: r<Node>) =>
+    text(node).includes(label),
+  );
+  if (found === undefined) throw new Error(`No ${type} with text ${label}`);
+  return found;
+}
+
+/** The first Pressable with this accessibility label. */
+export function pressable(value: unknown, label: string): Node {
+  const found = nodes(value, "Pressable").find(
+    (node: r<Node>) => node.props.accessibilityLabel === label,
+  );
+  if (found === undefined) throw new Error(`No Pressable labelled ${label}`);
+  return found;
+}
+
+/** The shadow, border and elevation props the design never uses. */
+const FORBIDDEN_STYLE = [
+  "shadowColor",
+  "shadowOpacity",
+  "shadowRadius",
+  "shadowOffset",
+  "boxShadow",
+  "elevation",
+  "borderWidth",
+  "borderColor",
+];
+
+/** Style props of any host element that give a shadow or a border. */
+export function decorations(value: unknown): string[] {
+  return everyNode(value).flatMap((node: r<Node>) =>
+    FORBIDDEN_STYLE.filter((key: string) => key in styleOf(node)),
+  );
+}
+
+/** A pressable's touch height: its drawn height plus the slop above and below. */
+export function touchHeight(node: r<Node>): number {
+  const style = styleOf(node);
+  const drawn = Number(style.height ?? style.minHeight ?? 0);
+  const slop = (node.props.hitSlop ?? {}) as { top?: number; bottom?: number };
+  return drawn + (slop.top ?? 0) + (slop.bottom ?? 0);
+}

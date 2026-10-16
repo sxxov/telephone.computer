@@ -19,6 +19,7 @@ import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
+import { ShellStack } from "../src/ui/shell/ShellStack";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
 const sentry = sentryOptions(
@@ -96,9 +97,7 @@ function RootLayout() {
             <OutboxDelivery />
             <DeviceSync />
             <ChangeFeed />
-            <Stack
-              screenOptions={{ contentStyle: { backgroundColor: "#ffffff" } }}
-            >
+            <ShellStack>
               <Stack.Screen
                 name="index"
                 options={{ headerShown: false, title: "Chats" }}
@@ -139,7 +138,12 @@ function RootLayout() {
                 options={{ title: "Sign in" }}
               />
               <Stack.Screen name="update" options={{ title: "Update" }} />
-            </Stack>
+              {/* The UI primitives, for developers; it brings its own header. */}
+              <Stack.Screen
+                name="ui-catalogue"
+                options={{ headerShown: false, title: "UI Catalogue" }}
+              />
+            </ShellStack>
           </SafeAreaProvider>
         </QueryClientProvider>
       </ReadModelContext>

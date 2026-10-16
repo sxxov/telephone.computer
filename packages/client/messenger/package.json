@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@common/contracts": "workspace:*",
+    "@expo/ui": "57.0.23",
     "@sentry/react-native": "7.11.0",
     "@shopify/flash-list": "2.0.2",
     "@tanstack/react-query": "5.104.2",
@@ -27,12 +28,14 @@
     "expo-router": "57.0.26",
     "expo-secure-store": "57.0.4",
     "expo-sqlite": "57.0.3",
+    "lucide-react-native": "1.58.0",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-nitro-google-signin": "2.3.0",
     "react-native-nitro-modules": "0.37.1",
     "react-native-safe-area-context": "5.7.0",
-    "react-native-screens": "4.26.2"
+    "react-native-screens": "4.26.2",
+    "react-native-svg": "15.15.4"
   },
   "devDependencies": {
     "@sentry/cli": "2.58.4",

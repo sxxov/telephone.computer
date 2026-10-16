@@ -20,3 +20,13 @@ export const SUGGESTION_STALE_MS = 60_000;
 // 15 s is stalled (React Native's fetch on Android waits forever), so the read
 // stops and the next start, return to the foreground or push reads again.
 export const CHANGE_FEED_PAGE_TIMEOUT_MS = 15_000;
+// Large text (Dynamic Type, Android font scale) grows running text up to this
+// multiple of its size, which keeps a long line readable without breaking the
+// screen's layout (C127).
+export const FONT_SCALE_MAX = 2;
+// Text in a fixed-size box (tabs, badges, buttons) stops growing sooner so the
+// box still holds it.
+export const FONT_SCALE_MAX_COMPACT = 1.35;
+// A bottom sheet covers at most this share of the window; the rest of its
+// content scrolls inside it (C127).
+export const SHEET_MAX_HEIGHT_RATIO = 0.55;
