@@ -2638,7 +2638,7 @@ Files: `CR/go/{mobile,sync}/**`, `packages/common/contracts/native/**`, `package
 
 Steps:
 
-1. Unlink a source account: log out at the source, delete the local session and keys, stop its sync and release its upload locks.
+1. Unlink a source account: log out at the source, delete the local session and keys, stop its sync and release its upload locks. The same native wipe runs for every account when the user deletes their account (P3-15 leaves the connector runtime's sessions, keys and the local DB on the phone until this lands).
 2. Clear cached media: empty the M3d read cache and report the bytes freed. Unsent media and upload obligations are kept (U15). Remove kept Messenger and Instagram avatar files that no ghost or portal uses any more (M3f keeps one file per avatar change), at open and on clear.
 3. Import coverage: the sync service reports discovered, fetched, processed, failed and unavailable counts per network through the bridge, and the app exposes them through a hook.
 
