@@ -170,7 +170,10 @@ export function MetaEndedPage(
       actions={{ primary: { label: "Try again", onPress: props.onRetry } }}
     >
       <ListGroup inset="icon">
-        <ListRow leading={<IconTile round icon="info" />} title={props.message} />
+        <ListRow
+          leading={<IconTile round icon="info" />}
+          title={props.message}
+        />
       </ListGroup>
     </FirstRunPage>
   );

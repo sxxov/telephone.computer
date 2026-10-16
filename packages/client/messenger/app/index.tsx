@@ -18,8 +18,6 @@ export default function Index() {
     if (target !== null) firstRun.begin();
   }, [target]);
   if (entry.kind === "wait")
-    return (
-      <View style={{ flex: 1, backgroundColor: theme.colors.pageList }} />
-    );
+    return <View style={{ flex: 1, backgroundColor: theme.colors.pageList }} />;
   return <Redirect href={target ?? "/chats"} />;
 }

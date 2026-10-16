@@ -9,6 +9,7 @@ import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useFirstRunActive } from "../../auth/api";
 import { pathAfter } from "../../auth/first-run";
+import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useLinkedAccounts } from "../api";
 import {
   appRows,
@@ -63,6 +64,8 @@ export function LinkAppsScreen() {
         },
       }}
     >
+      {/* Linking brings chats onto the phone; warn first if it has no passcode. */}
+      <PasscodeNotice />
       <ListGroup
         inset="app"
         footer="Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings."

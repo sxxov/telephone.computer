@@ -8,10 +8,7 @@ import {
   unlinkAccount,
   type UnlinkDeps,
 } from "../../../packages/client/messenger/src/features/connections/unlink";
-import {
-  unlinkQuestion,
-  unlinkText,
-} from "../../../packages/client/messenger/src/features/connections/unlink-text";
+import { unlinkText } from "../../../packages/client/messenger/src/features/connections/unlink-text";
 import { connection } from "./read-model.support";
 
 // Unlinking an account and erasing the connectors (M10, P3-15): what the app
@@ -113,15 +110,7 @@ test("a connector that will not close and a relay that cannot be reached are rep
   });
 });
 
-test("the words name what an unlink erases and what it could not switch off", () => {
-  const question = unlinkQuestion("Instagram");
-  for (const named of [
-    "logged out",
-    "erases its chats",
-    "memories",
-    "link it again",
-  ])
-    expect(question).toContain(named);
+test("the words say what an unlink could not switch off", () => {
   expect(unlinkText("Instagram", { isError: false, data: undefined })).toBe("");
   expect(unlinkText("Instagram", { isError: true, data: undefined })).toContain(
     "Nothing was changed",

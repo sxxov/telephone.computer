@@ -41,7 +41,7 @@ export function NotificationCards() {
             }}
           >
             <IconTile
- round
+              round
               icon={card.reply === true ? "memory" : "bell"}
               size={40}
             />

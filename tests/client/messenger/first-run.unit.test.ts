@@ -78,16 +78,48 @@ test("a returning signed-in person goes straight to Chats, whatever the connecto
   expect(decideEntry(settled)).toEqual({ kind: "stay" });
   // Unlinking the last app in Settings does not send them back: the check ran once.
   expect(decideEntry({ ...settled, linked: "none" })).toEqual({ kind: "stay" });
-  // Nothing is decided while the session and the connectors are still being read.
   expect(
     decideEntry({
       ...settled,
-      session: "unknown",
-      account: "unknown",
-      linked: "unknown",
+      linked: "some",
       linkedChecked: false,
     }),
   ).toEqual({ kind: "stay" });
+});
+
+test("nothing is decided, and nothing is shown, until the keychain has answered and a signed-in phone's connectors are read", () => {
+  const start: EntryInput = {
+    inFirstRun: false,
+    session: "unknown",
+    account: "unknown",
+    linked: "loading",
+    linkedChecked: false,
+  };
+  expect(decideEntry(start)).toEqual({ kind: "wait" });
+  expect(decideEntry({ ...start, session: "present" })).toEqual({
+    kind: "wait",
+  });
+  expect(decideEntry({ ...start, session: "present", linked: "some" })).toEqual(
+    { kind: "stay" },
+  );
+  // A signed-out phone needs no connectors to know where it goes.
+  expect(decideEntry({ ...start, session: "none" })).toEqual({
+    kind: "go",
+    path: "/onboarding",
+  });
+});
+
+test("a build with no API, or a keychain that would not answer, opens Chats as it always did", () => {
+  for (const session of ["unconfigured", "unreadable"] as const)
+    expect(
+      decideEntry({
+        inFirstRun: false,
+        session,
+        account: "unknown",
+        linked: "loading",
+        linkedChecked: false,
+      }),
+    ).toEqual({ kind: "stay" });
 });
 
 test("signed out, from the keychain or from the API, opens the welcome screen at any time", () => {
@@ -118,7 +150,8 @@ test("signed in with no chat app linked opens Link Your Chat Apps once, when the
   expect(decideEntry({ ...fresh, linkedChecked: true })).toEqual({
     kind: "stay",
   });
-  expect(decideEntry({ ...fresh, linked: "unknown" })).toEqual({
+  // Connectors that could not be read say nothing about what is linked.
+  expect(decideEntry({ ...fresh, linked: "failed" })).toEqual({
     kind: "stay",
   });
 });
@@ -135,8 +168,8 @@ test("a screen already in the first run is never sent anywhere", () => {
 });
 
 test("the connectors count as read once a chat app is found or every network was read without one", () => {
-  expect(linkedState("loading", 0)).toBe("unknown");
-  expect(linkedState("failed", 0)).toBe("unknown");
+  expect(linkedState("loading", 0)).toBe("loading");
+  expect(linkedState("failed", 0)).toBe("failed");
   expect(linkedState("ready", 0)).toBe("none");
   expect(linkedState("loading", 1)).toBe("some");
   expect(linkedState("failed", 2)).toBe("some");

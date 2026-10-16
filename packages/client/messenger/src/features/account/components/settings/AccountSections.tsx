@@ -78,7 +78,10 @@ export function ProfileSection() {
             }),
         };
       case "signed_out":
-        return { kind: "signed_out", onSignIn: () => router.push("/onboarding") };
+        return {
+          kind: "signed_out",
+          onSignIn: () => router.push("/onboarding"),
+        };
     }
   })();
   return <ProfileGroup view={view} />;

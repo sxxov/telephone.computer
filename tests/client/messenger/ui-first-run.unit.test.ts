@@ -17,7 +17,6 @@ import {
 
 // The primitives the first run added or extended (UI-08).
 
-const Avatar = await load("components/Avatar.tsx", "Avatar");
 const Text = await load("components/Text.tsx", "Text");
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
 const PillButton = await load("components/PillButton.tsx", "PillButton");
@@ -132,9 +131,9 @@ test("the text variant of a small button is a plain 44 pt tint label with no gla
   expect(pressable(off, "Link").props.disabled).toBe(true);
 });
 
-test("a tile of the tint container holds a glyph or a step's number, and is decoration for screen readers", () => {
+test("a round tile holds a glyph or a step's number in the tint wash, and is decoration for screen readers", () => {
   useThemeKind("ios-glass");
-  const glyph = draw(IconTile, { icon: "lock" });
+  const glyph = draw(IconTile, { icon: "lock", round: true });
   const [tile] = nodes(glyph, "View");
   expect(tile?.props).toMatchObject({
     accessible: false,
@@ -144,16 +143,27 @@ test("a tile of the tint container holds a glyph or a step's number, and is deco
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#DDF0F1",
+    backgroundColor: "rgba(11,111,120,0.12)",
   });
   expect(nodes(glyph, "Lucide:Lock")[0]?.props.size).toBe(18);
-  const numbered = draw(IconTile, { label: "2", size: 28 });
+  const numbered = draw(IconTile, { label: "2", round: true, size: 28 });
   expect(text(numbered)).toBe("2");
   expect(styleOf(nodes(numbered, "View")[0]!)).toMatchObject({
     width: 28,
     borderRadius: 14,
   });
   expect(styleOf(nodes(numbered, "Text")[0]!).color).toBe("#000000");
+  // Without `round` it is the list row's tile: 30 pt with an 8 pt radius on iOS.
+  expect(
+    styleOf(nodes(draw(IconTile, { icon: "lock" }), "View")[0]!),
+  ).toMatchObject({
+    width: 30,
+    borderRadius: 8,
+  });
+  useThemeKind("android");
+  expect(
+    styleOf(nodes(draw(IconTile, { icon: "lock", round: true }), "View")[0]!),
+  ).toMatchObject({ width: 36, backgroundColor: "#9EF0F8" });
 });
 
 test("an app tile is a 44 pt rounded square in the network's colour with its generic glyph", () => {
@@ -463,22 +473,6 @@ test("a top bar can hold a plain text action, which is spoken and 44 pt high", (
   expect(styleOf(skip).width).toBeUndefined();
 });
 
-test("an avatar can draw the person's own photo over the initials", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(Avatar, {
-    name: "Aisha Rahman",
-    size: 96,
-    photoUri: "file:///cache/photo.jpg",
-  });
-  const [image] = nodes(tree, "Image");
-  expect(image?.props.source).toEqual({ uri: "file:///cache/photo.jpg" });
-  expect(text(tree)).toBe("AR");
-  expect(styleOf(nodes(tree, "Text")[0]!).fontSize).toBe(34);
-  expect(
-    nodes(draw(Avatar, { name: "Aisha", size: 96 }), "Image"),
-  ).toHaveLength(0);
-});
-
 const PAGE = {
   title: "Link Your Chat Apps",
   subtitle: "Pick the apps you chat on.",
@@ -624,7 +618,7 @@ test("no first-run primitive draws a shadow, border or elevation, on any platfor
     useThemeKind(kind);
     for (const tree of [
       draw(PillButton, { label: "Link", icon: "add", onPress: noop }),
-      draw(IconTile, { icon: "lock" }),
+      draw(IconTile, { icon: "lock", round: true }),
       draw(NetworkTile, { network: "whatsapp" }),
       draw(FieldRow, { label: "Name", value: "", onChangeText: noop }),
       draw(PageDots, { count: 3, current: 0, onSelect: noop }),

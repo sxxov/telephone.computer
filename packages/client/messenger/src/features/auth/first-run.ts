@@ -108,11 +108,7 @@ export function pathAfterSignIn(linkedCount: number): {
  * app opens Chats as it always did.
  */
 type SessionState =
-  | "unknown"
-  | "none"
-  | "present"
-  | "unconfigured"
-  | "unreadable";
+  "unknown" | "none" | "present" | "unconfigured" | "unreadable";
 
 export type EntryInput = {
   /** The screen on show is already in the first run. */
@@ -132,9 +128,7 @@ export type EntryInput = {
 
 /** `wait`: not known yet, so the app shows nothing rather than the wrong screen. */
 export type Entry =
-  | { kind: "wait" }
-  | { kind: "stay" }
-  | { kind: "go"; path: string };
+  { kind: "wait" } | { kind: "stay" } | { kind: "go"; path: string };
 
 /**
  * Whether the app opens the first run. Signed out means the welcome screen,

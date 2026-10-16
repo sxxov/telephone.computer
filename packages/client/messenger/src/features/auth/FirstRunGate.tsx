@@ -14,7 +14,8 @@ export function FirstRunGate() {
   const segments = useSegments();
   const navigationReady = useRootNavigationState()?.key !== undefined;
   const { entry, linkedKnown } = useEntry(segments[0] === "onboarding");
-  const atStart = segments.length === 0;
+  // The opening screen has no segments; the router types them as at least one.
+  const atStart = (segments as readonly string[]).length === 0;
   const path = entry.kind === "go" && !atStart ? entry.path : null;
   // The first read of the connectors decides, once; later changes do not.
   useEffect(() => {

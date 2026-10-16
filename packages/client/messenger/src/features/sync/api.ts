@@ -109,24 +109,8 @@ export function useSyncStatusChanges(): void {
   }, [queryClient]);
 }
 
-/** Each connection's sync status, read through the generated bridge. */
-export function useSyncStatuses(connections: readonly r<LocalConnection>[]) {
-  const { bridge } = useReadModel();
-  return useQueries({
-    queries: connections.map((connection: r<LocalConnection>) => ({
-      queryKey: syncKeys.status(connection),
-      queryFn: () =>
-        bridge.readSyncStatus({
-          network: connection.network,
-          connectionId: connection.connectionId,
-          generation: connection.generation,
-        }),
-    })),
-  });
-}
-
 /** Each connection's history import coverage (M10), read again when its sync status changes. */
-export function useImportCoverage(connections: readonly r<LocalConnection>[]) {
+function useImportCoverage(connections: readonly r<LocalConnection>[]) {
   const { bridge } = useReadModel();
   return useQueries({
     queries: connections.map((connection: r<LocalConnection>) => ({
