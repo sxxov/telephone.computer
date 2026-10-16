@@ -13,7 +13,7 @@ Read [requirements](../../../docs/requirements/memories-and-retention.md) and cu
 
 2. Keep trusted source processing bounds and recorded time distinct from mentioned calendar time. Memories have no fact-effective date column (C84). Append linked calendar date/instant/range/cancel history in the memory transaction; preserve date-only precision and require cited explicit timezone evidence for timed entries (C86/C87). Append supersession and invalidation history; active/vector projections may change without mutating original events. Source invalidation never asserts a calendar cancellation or resurrects an earlier range.
 
-3. Use one-to-many FK invalidation rows. A source deletion affects only memories citing that full source identity; preserve metadata tombstones and invalidate dependent group caches. Source edits invalidate old evidence and automatically regenerate; reject stale revision results. Do not add manual memory invalidation in MVP.
+3. Use one-to-many FK invalidation rows. A source deletion affects only memories citing that full source identity; preserve metadata tombstones and invalidate dependent group caches. Source edits invalidate old evidence and automatically regenerate; reject stale revision results. The owner can delete one of their memories or clear a chat's memories (C127, P3-17): each writes a `user_deleted` invalidation through the same path; there is no hard delete.
 
 4. Show superseded history struck through with replacement links. Source-invalid reasons are distinct; ordinary retrieval excludes invalid/superseded records.
 

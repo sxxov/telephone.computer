@@ -111,7 +111,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | done | 421997a |
 | M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | done | 342db6b |
 | P3-16 | Sign in with Apple and Google only (C126) | P3-15 | orch | done | 60caa52 |
-| P3-17 | Memory actions for the final UI | P3-16 | orch | todo | |
+| P3-17 | Memory actions for the final UI | P3-16 | orch | done | 129cd4b6 |
 | P3-18 | Remember this | P3-17 | orch, user | todo | |
 | M11 | Pairing code in a Live Activity and an Android PiP window | M10 | orch | done | 1b0b1af |
 | UI-01 | Final UI foundation | P3-16 | orch | done | b34b807 |
@@ -137,6 +137,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
 - M0 measurements (2026-10-14): FCM HTTP v1 refuses the relay's sends with 403 `IAM_PERMISSION_DENIED`; the OAuth exchange works, so the service account in `.secrets/google-fcm-service-account-key.json` lacks send permission. Owner step: grant it `roles/firebasecloudmessaging.admin` on project `telephone-computer` (with the Firebase Cloud Messaging API enabled), or replace the key with one for the `firebase-adminsdk` account from Firebase console → Project settings → Service accounts. **Resolved 2026-10-15:** the owner granted the permission; a relay send now gets 400 `INVALID_ARGUMENT` for a placeholder token instead of 403.
 - M4b (2026-10-16): the real-WhatsApp timing run (C121) is an owner step at the next milestone. The owner links a WhatsApp test account on the emulator through a Cloudflare quick tunnel to the local relay; the APK must be rebuilt with `EXPO_PUBLIC_RELAY_URL` set to the tunnel origin.
+- Google sign-in (2026-10-17): the owner signed in and approved; the orchestrator created the consent setup (External, Testing, the owner as the only test user) and three OAuth clients in project telephone-computer: Web (the token audience), iOS (`computer.telephone.messenger`) and Android with the public React Native debug SHA-1. The IDs are in the local `.env` only. A release Android client with the Play signing SHA-1 is still needed before launch.
 - P3-16 (2026-10-16): Apple requires revoking its tokens at account deletion; that needs the Sign in with Apple .p8 key and the authorization code, so it waits for the key. Sign in with Apple needs the paid Apple Developer Program (C112) for a Services ID and key; Google sign-in needs OAuth client ids from the owner's Google Cloud project. Code and tests use a fake key set until then.
 - Owner inputs needed when their cards come up:
   - **M0:** an Android phone or a Google Play emulator. The FCM credentials are already in `.secrets/` (supplied 2026-10-11): `google-services.json` (project `telephone-computer`, package `computer.telephone.messenger`) and `google-fcm-service-account-key.json`.

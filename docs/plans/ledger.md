@@ -1,5 +1,16 @@
 # Planning ledger
 
+## P3-17 done — 2026-10-17
+
+- **Change:** `129cd4b6`:
+  - `POST /v2/memories/by-sources`: up to 100 message ids per call, giving per id a count and up to 20 memory ids. It reads the caller's own memories plus memories shared through Spaces on the same canonical chat, with bounded fan-out and coverage reported.
+  - `DELETE /v2/memories/{id}`: owner only; a `user_deleted` invalidation per cited source plus outbox, idempotent.
+  - `POST /v2/memories/clear`: a `clear_chat_memories` control job (batch 500, resumable), with `GET /v2/memories/clear/{jobId}` for progress.
+  - Migrations: tenant 5 adds `user_deleted`; control 0017 rebuilds `jobs` (new kind; `send_email` dropped).
+  - Hooks in `features/memories/api.ts`.
+- **Evidence:** e2e covers owner, member and outsider for each action. A db test clears 2,000 of 2,050 memories in bounded batches with a crash and resume, drops the dependent caches, and refuses a stale cache write. Gate (C116): 175 covering files one by one (789 pass, then the 1 migration-list fix rerun with 35 files, 141 pass); static checks pass on the tree rebased over M11 and UI-01 (additive limits conflicts kept both sides).
+- **Docs:** the memory-history skill no longer forbids manual invalidation (C127). target.md §3 and §5.3 still need the new job kind and reason (follow-up).
+
 ## UI-01 done — 2026-10-17
 
 - **Change:** `b34b807`: `src/ui/`:
