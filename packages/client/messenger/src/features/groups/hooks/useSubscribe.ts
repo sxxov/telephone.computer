@@ -8,6 +8,7 @@ import { useEveryChat } from "./useEveryChat";
 import {
   resetDraft,
   setIssuedInvitations,
+  setIssuedLink,
   updateDraft,
   useGroupDraft,
 } from "./useGroupDraft";
@@ -15,8 +16,8 @@ import {
 /**
  * Subscribe on the subscription step and Continue on All Plans: both run the
  * pilot-grant creation until billing is built. On success the flow ends at
- * Chats; when the server issued invitation codes, the new Space opens after
- * it, where the owner sends them.
+ * Chats; when the server issued invitation codes or the invite link, the new
+ * Space opens after it, where the owner sends them.
  */
 export function useSubscribe() {
   const router = useRouter();
@@ -33,7 +34,10 @@ export function useSubscribe() {
           name: draft.name.trim(),
           all: draft.all,
           chats: pickedRows(draft, chats.rows),
+          icon: draft.icon,
           emails: draft.emails,
+          // People marked "Invited" get the link too: the server knows no contact's address.
+          link: draft.link || draft.contacts.size > 0,
           created: draft.created,
         },
         onProgress: (created: r<CreatedProgress>) =>
@@ -48,8 +52,9 @@ export function useSubscribe() {
           if (result.kind !== "created") return;
           resetDraft();
           setIssuedInvitations(result.invitations);
+          setIssuedLink(result.link);
           router.dismissTo("/chats");
-          if (result.invitations.length > 0)
+          if (result.invitations.length > 0 || result.link !== null)
             router.push({
               pathname: "/groups/[id]",
               params: { id: result.groupId },

@@ -3,9 +3,11 @@ import type { ApiClient } from "../../api/client";
 import type { MembersPage } from "./members";
 import {
   readGroupsPage,
+  readInviteLinksPage,
   readMembersPage,
   readSelectionPage,
   type GroupsPage,
+  type InviteLinksPage,
 } from "./requests";
 import type { SelectionCursor } from "./routes";
 import type { SelectionPage } from "./selection";
@@ -19,6 +21,8 @@ export const groupKeys = {
     ["groups", userId, "selection", groupId] as const,
   members: (userId: string, groupId: string) =>
     ["groups", userId, "members", groupId] as const,
+  inviteLinks: (userId: string, groupId: string) =>
+    ["groups", userId, "invite-links", groupId] as const,
 };
 
 function signedIn(client: ApiClient | null): ApiClient {
@@ -78,5 +82,25 @@ export function membersQuery(
     initialPageParam: null as string | null,
     getNextPageParam: (last: r<MembersPage>) =>
       last.kind === "members" ? last.next : null,
+  });
+}
+
+/**
+ * A paid group's invite links that can still admit people, newest first. A
+ * feed entry naming the group reads them again, so a link another admin made
+ * or revoked shows here.
+ */
+export function inviteLinksQuery(
+  client: ApiClient,
+  userId: string,
+  groupId: string,
+) {
+  return infiniteQueryOptions({
+    queryKey: groupKeys.inviteLinks(userId, groupId),
+    queryFn: ({ pageParam, signal }) =>
+      readInviteLinksPage(client, groupId, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<InviteLinksPage>) =>
+      last.kind === "listed" ? last.next : null,
   });
 }

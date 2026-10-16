@@ -46,7 +46,7 @@ export function InviteMembersScreen() {
   };
   return (
     <InviteView
-      linkCopied={draft.link}
+      linkChosen={draft.link}
       onLink={() => updateDraft((now) => ({ ...now, link: !now.link }))}
       email={email}
       onEmail={(typed: string) => {

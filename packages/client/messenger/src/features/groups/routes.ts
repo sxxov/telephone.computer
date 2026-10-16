@@ -1,4 +1,12 @@
 import {
+  SetGroupIcon,
+  SetGroupIconResult,
+} from "@common/contracts/http/group-icons";
+import {
+  CreateInviteLinkResult,
+  ListInviteLinksResult,
+} from "@common/contracts/http/group-invite-links";
+import {
   AssignmentChangeResult,
   ChangeMemberRole,
   CreateGroup,
@@ -109,6 +117,40 @@ export const groupRoutes = {
       `${groupPath(groupId)}/invitations/${encodeURIComponent(OpaqueId.assert(invitationId))}`,
       null,
       RevokeInviteResult,
+    ),
+  /** The owner or an admin makes a Space invite link; its token is in this answer only. */
+  createInviteLink: (groupId: string) =>
+    route(
+      "POST",
+      `${groupPath(groupId)}/invite-links`,
+      null,
+      CreateInviteLinkResult,
+    ),
+  /** A page of the Space's links that can still admit people, newest first. */
+  inviteLinks: (groupId: string, cursor: string | null) =>
+    route(
+      "GET",
+      `${groupPath(groupId)}/invite-links${searchParams({
+        limit: String(GROUP_PAGE_MAX),
+        after: cursor ?? undefined,
+      })}`,
+      null,
+      ListInviteLinksResult,
+    ),
+  revokeInviteLink: (groupId: string, linkId: string) =>
+    route(
+      "DELETE",
+      `${groupPath(groupId)}/invite-links/${encodeURIComponent(OpaqueId.assert(linkId))}`,
+      null,
+      RevokeInviteResult,
+    ),
+  /** The owner sets the Space's preset icon, or takes it away. */
+  setIcon: (groupId: string) =>
+    route(
+      "PUT",
+      `${groupPath(groupId)}/icon`,
+      SetGroupIcon,
+      SetGroupIconResult,
     ),
   leave: (groupId: string) =>
     route("POST", `${groupPath(groupId)}/leave`, null, MembershipChangeResult),

@@ -23,7 +23,8 @@ const PageLimit = type("string.numeric.parse").narrow(
  *   All, or a chat registered under Select All);
  * - `group_entitlement`: the group's entitlement or status changed;
  * - `group_members`: a member joined, left, was removed or changed role,
- *   including the reader;
+ *   including the reader, or the group's icon changed (the entry says the
+ *   group's own reads are stale, not which one);
  * - `device_revoked`: one of the reader's devices was revoked.
  */
 export const ChangeKind = type(

@@ -106,7 +106,11 @@ export function spaceResultText(result: r<CreateSpaceResult>): string {
       return creationText({ kind: result.outcome });
     case "select_failed":
       return `${changeText(result.outcome)} Your Space was made: try again to finish.`;
+    case "icon_failed":
+      return "Could not set the Space's icon. Your Space was made: try again to finish.";
     case "invite_failed":
       return `Could not invite ${result.email}. Your Space was made: try again to finish.`;
+    case "link_failed":
+      return "Could not make the invite link. Your Space was made: try again to finish.";
   }
 }

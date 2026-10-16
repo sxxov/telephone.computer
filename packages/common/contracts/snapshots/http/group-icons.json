@@ -1,0 +1,143 @@
+{
+  "GroupIcon": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "color": {
+        "enum": [
+          "blue",
+          "green",
+          "orange",
+          "purple",
+          "red",
+          "teal"
+        ]
+      },
+      "glyph": {
+        "enum": [
+          "food",
+          "games",
+          "heart",
+          "home",
+          "music",
+          "pets",
+          "school",
+          "space",
+          "star",
+          "travel",
+          "trophy",
+          "work"
+        ]
+      }
+    },
+    "required": [
+      "color",
+      "glyph"
+    ],
+    "additionalProperties": false
+  },
+  "GroupIconRead": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "color": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      },
+      "glyph": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      }
+    },
+    "required": [
+      "color",
+      "glyph"
+    ],
+    "additionalProperties": false
+  },
+  "SetGroupIcon": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "icon": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "color": {
+                "enum": [
+                  "blue",
+                  "green",
+                  "orange",
+                  "purple",
+                  "red",
+                  "teal"
+                ]
+              },
+              "glyph": {
+                "enum": [
+                  "food",
+                  "games",
+                  "heart",
+                  "home",
+                  "music",
+                  "pets",
+                  "school",
+                  "space",
+                  "star",
+                  "travel",
+                  "trophy",
+                  "work"
+                ]
+              }
+            },
+            "required": [
+              "color",
+              "glyph"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "icon"
+    ],
+    "additionalProperties": false
+  },
+  "SetGroupIconResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "changed",
+              "existing"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_authorized"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

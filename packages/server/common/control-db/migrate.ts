@@ -18,6 +18,7 @@ import { accountDeletionMigration } from "./migrations/0015-account-deletion";
 import { authNoncesMigration } from "./migrations/0016-auth-nonces";
 import { clearChatMemoriesMigration } from "./migrations/0017-clear-chat-memories";
 import { rememberRequestsMigration } from "./migrations/0018-remember-requests";
+import { inviteLinksAndIconsMigration } from "./migrations/0019-invite-links-and-icons";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -47,6 +48,7 @@ export async function migrateControlDb(
         "0016-auth-nonces": authNoncesMigration,
         "0017-clear-chat-memories": clearChatMemoriesMigration,
         "0018-remember-requests": rememberRequestsMigration,
+        "0019-invite-links-and-icons": inviteLinksAndIconsMigration,
       }),
     },
   });

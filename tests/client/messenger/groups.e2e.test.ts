@@ -28,15 +28,23 @@ import {
 } from "../../../packages/client/messenger/src/features/groups/queries";
 import { changeRegisteredSelection } from "../../../packages/client/messenger/src/features/groups/registration";
 import {
+  inviteMessage,
+  inviteToken,
+} from "../../../packages/client/messenger/src/features/groups/invite-link";
+import {
   changeSelection,
+  createInviteLink,
   inviteMember,
   joinGroup,
   leaveGroup,
   readGroupsPage,
+  readInviteLinksPage,
   readMembersPage,
   readSelectionPage,
   removeMember,
   revokeInvitation,
+  revokeInviteLink,
+  setGroupIcon,
   setMemberRole,
 } from "../../../packages/client/messenger/src/features/groups/requests";
 import {
@@ -91,7 +99,7 @@ beforeAll(async () => {
     ),
   ).text();
   http = createAuthHttpClient(ca);
-  users = await seedGroupUsers(api.control, 9);
+  users = await seedGroupUsers(api.control, 12);
 });
 
 afterEach(async () => {
@@ -246,6 +254,7 @@ test("a paid group is created once when its answer is lost and the app restarts"
       status: "active",
       role: "owner",
       accessEpoch: expect.any(Number),
+      icon: null,
     },
   ]);
 });
@@ -634,7 +643,9 @@ test("the new Space flow makes the Space, shares every chat with Select All and 
       name: " Flow ",
       all: true,
       chats: phoneChats,
+      icon: null,
       emails: [invitee.email],
+      link: false,
       created: null,
     },
     (now) =>
@@ -667,4 +678,92 @@ test("the new Space flow makes the Space, shares every chat with Select All and 
   expect(await joinGroup(member.client, result.invitations[0]!.token)).toBe(
     "joined",
   );
+});
+
+test("a Space made with an icon and an invite link: members read the icon, and a pasted link admits people until it is revoked (P3-21)", async () => {
+  const owner = await signIn(9);
+  await seedGroupGrant(api.control, owner.user.userId, "grant-links");
+  const db = await (await localDatabase()).open();
+  const live = liveCreationSteps({
+    client: owner.client,
+    store: new PendingGroupCreation(db, () => crypto.randomUUID()),
+    scope: { origin: api.origin, ownerId: owner.user.userId },
+    installation: {
+      read: async () => "links-e2e-phone",
+      forget: async () => undefined,
+    },
+    settled: () => undefined,
+  });
+  const icon = { glyph: "trophy", color: "purple" } as const;
+  const result = await createSpace(
+    live,
+    {
+      name: "Links",
+      all: false,
+      chats: phoneChats.slice(0, 1),
+      icon,
+      emails: [],
+      link: true,
+      created: null,
+    },
+    () => undefined,
+  );
+  if (result.kind !== "created" || result.link === null)
+    throw new Error(`Space ${result.kind}`);
+  const { groupId } = result;
+  const { link } = result;
+  expect((await readGroupsPage(owner.client, null)).items[0]?.icon).toEqual(
+    icon,
+  );
+  // The link is listed with its uses and never with its token.
+  const listed = await readInviteLinksPage(owner.client, groupId, null);
+  expect(listed).toMatchObject({
+    kind: "listed",
+    items: [{ linkId: link.linkId, uses: 0, maxUses: link.maxUses }],
+  });
+  expect(JSON.stringify(listed)).not.toContain(link.token);
+
+  // A person pastes the message the share sheet sent; the token is found in it.
+  const message = inviteMessage("Links", link.token);
+  expect(message).toContain("Links");
+  expect(inviteToken(message)).toBe(link.token);
+  const member = await signIn(10);
+  expect(await joinGroup(member.client, inviteToken(message))).toBe("joined");
+  expect((await readGroupsPage(member.client, null)).items[0]).toMatchObject({
+    groupId,
+    role: "member",
+    icon,
+  });
+  expect(await joinGroup(member.client, inviteToken(message))).toBe("existing");
+  expect((await readInviteLinksPage(owner.client, groupId, null)).kind).toBe(
+    "listed",
+  );
+
+  // A member reads no links, makes none and cannot change the icon; the owner can take it away.
+  expect(await readInviteLinksPage(member.client, groupId, null)).toEqual({
+    kind: "not_authorized",
+  });
+  expect(await createInviteLink(member.client, groupId)).toEqual({
+    kind: "not_authorized",
+  });
+  expect(
+    await setGroupIcon(member.client, groupId, { glyph: "home", color: "red" }),
+  ).toBe("not_authorized");
+  expect(await setGroupIcon(owner.client, groupId, null)).toBe("changed");
+  expect((await readGroupsPage(member.client, null)).items[0]?.icon).toBeNull();
+
+  // Revoked, the link admits nobody, and the member it admitted stays.
+  expect(await revokeInviteLink(owner.client, groupId, link.linkId)).toBe(
+    "revoked",
+  );
+  const outsider = await signIn(11);
+  expect(await joinGroup(outsider.client, inviteToken(message))).toBe(
+    "invalid_invitation",
+  );
+  expect(await readInviteLinksPage(owner.client, groupId, null)).toEqual({
+    kind: "listed",
+    items: [],
+    next: null,
+  });
+  expect((await readGroupsPage(member.client, null)).items).toHaveLength(1);
 });

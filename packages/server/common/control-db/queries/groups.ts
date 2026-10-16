@@ -1,3 +1,4 @@
+import type { SetGroupIcon } from "@common/contracts/http/group-icons";
 import type {
   CreateGroup,
   CreateGroupResult,
@@ -13,7 +14,9 @@ import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import { CHANGED, changeStatements, groupRecipients } from "./changes";
 import { deleteGroup } from "./group-deletion";
+import { setGroupIcon } from "./group-icons";
 import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
+import { createInviteLinkQueries } from "./group-links";
 import { createMembershipQueries, listGroupMembers } from "./group-members";
 import {
   activateReadyGroup,
@@ -26,7 +29,12 @@ import {
 import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 
 export type { GroupProvisioning } from "./group-provisioning";
-type GroupPolicy = { invitationTtlMs: number; requiredSchemaVersion: number };
+type GroupPolicy = {
+  invitationTtlMs: number;
+  inviteLinkTtlMs: number;
+  inviteLinkMaxUses: number;
+  requiredSchemaVersion: number;
+};
 type InvitationRecipient = { email: string; emailVerified: boolean };
 
 export function createGroupQueries(
@@ -86,6 +94,16 @@ export function createGroupQueries(
       signal: AbortSignal,
     ) =>
       revokeInvite(control, actor, groupId, invitationId, clock.now(), signal),
+    ...createInviteLinkQueries(control, clock, {
+      ttlMs: policy.inviteLinkTtlMs,
+      maxUses: policy.inviteLinkMaxUses,
+    }),
+    setIcon: (
+      actor: string,
+      groupId: string,
+      input: r<SetGroupIcon>,
+      signal: AbortSignal,
+    ) => setGroupIcon(control, actor, groupId, input, clock.now(), signal),
     listMembers: (actor: string, groupId: string, page: r<MembersPage>) =>
       listGroupMembers(control, actor, groupId, page, policy),
     delete: (actor: string, groupId: string, signal: AbortSignal) =>
@@ -108,6 +126,8 @@ async function listGroups(
       "groups.status",
       "group_members.role",
       "groups.access_epoch as accessEpoch",
+      "groups.icon_glyph",
+      "groups.icon_color",
     ])
     .where("group_members.tenant_id", "=", actor)
     .where("groups.deleted_at", "is", null)
@@ -116,7 +136,17 @@ async function listGroups(
   if (input.after !== undefined)
     query = query.where("groups.id", ">", input.after);
   const rows = await query.execute();
-  const items = rows.slice(0, input.limit);
+  const items = rows.slice(0, input.limit).map((row) => ({
+    groupId: row.groupId,
+    name: row.name,
+    status: row.status,
+    role: row.role,
+    accessEpoch: row.accessEpoch,
+    icon:
+      row.icon_glyph === null || row.icon_color === null
+        ? null
+        : { glyph: row.icon_glyph, color: row.icon_color },
+  }));
   return {
     kind: "listed",
     items,

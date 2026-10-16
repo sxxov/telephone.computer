@@ -15,6 +15,8 @@ import type { createLogger } from "@server/common/platform/logger";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import { createGroupIconRoutes } from "./groups-icon";
+import { createGroupLinkRoutes } from "./groups-links";
 import { createGroupMemberRoutes } from "./groups-members";
 import { createGroupReplyableRoutes } from "./groups-replyable";
 import { createGroupSelectionRoutes } from "./groups-selection";
@@ -69,6 +71,8 @@ export function createGroupsRoutes(
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<{
     invitationTtlMs: number;
+    inviteLinkTtlMs: number;
+    inviteLinkMaxUses: number;
     requiredSchemaVersion: number;
     capacityRetryAfterSeconds: number;
   }>,
@@ -123,6 +127,8 @@ export function createGroupsRoutes(
     "/",
     createGroupMemberRoutes(groups, logger, policy.capacityRetryAfterSeconds),
   );
+  routes.route("/", createGroupLinkRoutes(groups, logger));
+  routes.route("/", createGroupIconRoutes(groups, logger));
   routes.route("/", createGroupSelectionRoutes(assignments, logger));
   routes.route("/", createGroupReplyableRoutes(control, logger));
   return routes;

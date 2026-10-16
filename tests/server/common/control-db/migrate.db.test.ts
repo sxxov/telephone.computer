@@ -18,6 +18,8 @@ const tables = [
   "group_assignments",
   "group_creation_operations",
   "group_invitations",
+  "group_invite_links",
+  "group_link_joins",
   "group_members",
   "groups",
   "history_run_windows",
@@ -53,7 +55,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(18);
+    expect(await migrateControlDb(fixture.control.db)).toBe(19);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -84,6 +86,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0016-auth-nonces",
       "0017-clear-chat-memories",
       "0018-remember-requests",
+      "0019-invite-links-and-icons",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

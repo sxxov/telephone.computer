@@ -79,7 +79,8 @@ export type DisposalBatch = {
 /**
  * Removes one bounded batch of the oldest deleted group's server state: at
  * most `limit` rows from each of its suggestion dependencies, suggestion
- * cache rows, chat and Select All assignments, invitations and memberships.
+ * cache rows, chat and Select All assignments, invitations, invite links (with
+ * the people they admitted) and memberships.
  * The batch that finds none left marks the group disposed and replaces its
  * user-typed name, and the copy in its creation receipt, with
  * `DISPOSED_GROUP_NAME`. Its ids, timestamps, consumed grant and inactive
@@ -122,6 +123,14 @@ export async function disposeDeletedGroups(
         sql`DELETE FROM group_assignments WHERE id IN (${assignments("select_all")} LIMIT ${limit})`,
         sql`DELETE FROM group_invitations WHERE id IN (
           SELECT id FROM group_invitations WHERE group_id = ${id} LIMIT ${limit})`,
+        sql`DELETE FROM group_link_joins WHERE rowid IN (
+          SELECT joins.rowid FROM group_invite_links AS link
+          JOIN group_link_joins AS joins ON joins.link_id = link.id
+          WHERE link.group_id = ${id} LIMIT ${limit})`,
+        sql`DELETE FROM group_invite_links WHERE id IN (
+          SELECT id FROM group_invite_links AS link WHERE group_id = ${id}
+            AND NOT EXISTS (SELECT 1 FROM group_link_joins WHERE link_id = link.id)
+          LIMIT ${limit})`,
         sql`DELETE FROM group_members WHERE rowid IN (
           SELECT rowid FROM group_members WHERE group_id = ${id} LIMIT ${limit})`,
         sql`UPDATE groups SET disposed_at = ${sweep.now}, name = ${DISPOSED_GROUP_NAME}
@@ -130,6 +139,7 @@ export async function disposeDeletedGroups(
             AND NOT EXISTS (${assignments("chat")})
             AND NOT EXISTS (${assignments("select_all")})
             AND NOT EXISTS (SELECT 1 FROM group_invitations WHERE group_id = ${id})
+            AND NOT EXISTS (SELECT 1 FROM group_invite_links WHERE group_id = ${id})
             AND NOT EXISTS (SELECT 1 FROM group_members WHERE group_id = ${id})`,
         sql`UPDATE group_creation_operations SET name = ${DISPOSED_GROUP_NAME}
           WHERE group_id = ${id} AND changes() > 0`,

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { usePaidAccount, usePendingCreation } from "../api";
 import { DetailsView } from "../components/flow/DetailsView";
 import { canContinueFromDetails } from "../draft";
+import { chooseIcon } from "../icon";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { updateDraft, useGroupDraft } from "../hooks/useGroupDraft";
 
@@ -25,7 +26,9 @@ export function SpaceDetailsScreen() {
       name={draft.name}
       onName={(name: string) => updateDraft((now) => ({ ...now, name }))}
       icon={draft.icon}
-      onToggleIcon={() => updateDraft((now) => ({ ...now, icon: !now.icon }))}
+      onIcon={(choice) =>
+        chooseIcon(choice, (icon) => updateDraft((now) => ({ ...now, icon })))
+      }
       pendingName={pendingName}
       canContinue={canContinueFromDetails(draft)}
       onContinue={nav.next}

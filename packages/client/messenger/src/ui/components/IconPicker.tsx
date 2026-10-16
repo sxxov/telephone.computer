@@ -1,53 +1,192 @@
 import { Pressable, View } from "react-native";
+import type { IconName } from "../icons";
+import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
-import { Avatar } from "./Avatar";
+import { AVATAR_TINTS } from "../theme/palette";
 import { GlassSurface } from "./GlassSurface";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
 import { SecondaryButton } from "./SecondaryButton";
+import { SpaceIcon } from "./SpaceIcon";
 
-/** The picker circle's size, and the Camera glyph inside it. */
+/** The default circle's size, and the Camera glyph inside it. */
 const SIZE = 112;
 const GLYPH = 36;
+/** A glyph or colour choice is a 44 pt target; the colour's swatch inside it is smaller. */
+const SWATCH = 28;
+/** The ring round a swatch is a larger fill under it, never a border. */
+const RING = 2;
+
+/** One Space icon: a glyph key and a colour key, as the API stores them. */
+export type IconChoice = { glyph: string; color: string };
+type GlyphOption = { key: string; icon: IconName; label: string };
+type ColorOption = { key: string; tone: number; label: string };
 
 export type IconPickerProps = {
-  /** The Space's name: with an icon chosen the circle shows its first letter. */
+  /** The Space's name: it names the picker and, with no icon, gives the circle's letter. */
   name: string;
-  chosen: boolean;
-  /** Adds the icon, or takes it away. */
-  onToggle: () => void;
+  glyphs: readonly r<GlyphOption>[];
+  colors: readonly r<ColorOption>[];
+  /** The icon chosen now, or null for none. */
+  value: r<IconChoice> | null;
+  /** The icon chosen, or null when it was taken away. */
+  onChange: (value: r<IconChoice> | null) => void;
+  /** The circle's size; 112 by default. */
+  size?: number;
   layout?: Layout | undefined;
 };
 
+/** What the swatches and the glyph grid need: the options, the choice made and how to change it. */
+type Choices = Pick<IconPickerProps, "glyphs" | "colors" | "onChange"> & {
+  value: r<IconChoice>;
+};
+
+/** The colours, as a row of swatches; the chosen one holds a check. */
+function Colors(props: r<Choices>) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "center" }}>
+      {props.colors.map((color: r<ColorOption>) => {
+        const chosen = props.value.color === color.key;
+        const tint = AVATAR_TINTS[color.tone % AVATAR_TINTS.length];
+        return (
+          <Pressable
+            key={color.key}
+            accessibilityRole="radio"
+            accessibilityLabel={`${color.label} colour`}
+            accessibilityState={{ checked: chosen }}
+            onPress={() =>
+              props.onChange({ glyph: props.value.glyph, color: color.key })
+            }
+            {...pressFeedback(theme, {
+              width: HIT_TARGET,
+              height: HIT_TARGET,
+              borderRadius: HIT_TARGET / 2,
+              alignItems: "center",
+              justifyContent: "center",
+            })}
+          >
+            <View
+              style={{
+                width: SWATCH,
+                height: SWATCH,
+                borderRadius: SWATCH / 2,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: chosen
+                  ? theme.colors.tint
+                  : theme.colors.separator,
+              }}
+            >
+              <View
+                style={{
+                  width: SWATCH - 2 * RING,
+                  height: SWATCH - 2 * RING,
+                  borderRadius: (SWATCH - 2 * RING) / 2,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: tint?.background,
+                }}
+              >
+                {chosen && <Icon name="check" size={16} color="tint" />}
+              </View>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The glyphs, as a wrapping grid of tiles; the chosen one is tinted. */
+function Glyphs(props: r<Choices>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        gap: theme.space.sm,
+      }}
+    >
+      {props.glyphs.map((glyph: r<GlyphOption>) => {
+        const chosen = props.value.glyph === glyph.key;
+        return (
+          <Pressable
+            key={glyph.key}
+            accessibilityRole="radio"
+            accessibilityLabel={`${glyph.label} icon`}
+            accessibilityState={{ checked: chosen }}
+            onPress={() =>
+              props.onChange({ glyph: glyph.key, color: props.value.color })
+            }
+            {...pressFeedback(theme, {
+              width: HIT_TARGET,
+              height: HIT_TARGET,
+              borderRadius: HIT_TARGET / 2,
+              alignItems: "center",
+              justifyContent: "center",
+            })}
+          >
+            <View
+              style={{
+                width: HIT_TARGET,
+                height: HIT_TARGET,
+                borderRadius: HIT_TARGET / 2,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: chosen ? theme.colors.tint : theme.colors.fill,
+              }}
+            >
+              <Icon name={glyph.icon} color={chosen ? "onTint" : "label"} />
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
- * The large round icon of a Space with the word under it that adds or removes
+ * The large round icon of a Space, with the word under it that adds or removes
  * it. Until one is chosen the circle is a glass button with the Camera icon;
- * once chosen it shows the name's first letter, as an avatar does.
+ * choosing one draws it and shows what to change: a colour and a glyph from a
+ * small fixed set, never a photo.
  */
 export function IconPicker(props: r<IconPickerProps>) {
   const theme = useTheme();
+  const size = props.size ?? SIZE;
   const name = props.name.trim() === "" ? "Space" : props.name.trim();
+  const first = {
+    glyph: props.glyphs[0]?.key ?? "",
+    color: props.colors[0]?.key ?? "",
+  };
+  const tone = props.colors.find(
+    (color: r<ColorOption>) => color.key === props.value?.color,
+  )?.tone;
+  const icon = props.glyphs.find(
+    (glyph: r<GlyphOption>) => glyph.key === props.value?.glyph,
+  )?.icon;
+  const chosen =
+    props.value === null || tone === undefined || icon === undefined
+      ? null
+      : { value: props.value, look: { icon, tone } };
   return (
     <View style={[{ alignItems: "center", gap: theme.space.xs }, props.layout]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          props.chosen
-            ? "Space icon chosen. Tap to remove"
-            : "Choose Space icon"
-        }
-        onPress={props.onToggle}
-        {...pressFeedback(theme, { width: SIZE, height: SIZE })}
-      >
-        {props.chosen ? (
-          <Avatar name={name} seed={name} size={SIZE} />
-        ) : (
-          <GlassSurface radius={SIZE / 2} interactive>
+      {chosen === null ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Choose Space icon"
+          onPress={() => props.onChange(first)}
+          {...pressFeedback(theme, { width: size, height: size })}
+        >
+          <GlassSurface radius={size / 2} interactive>
             <View
               style={{
-                width: SIZE,
-                height: SIZE,
+                width: size,
+                height: size,
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -55,12 +194,42 @@ export function IconPicker(props: r<IconPickerProps>) {
               <Icon name="camera" size={GLYPH} color="tint" />
             </View>
           </GlassSurface>
-        )}
-      </Pressable>
+        </Pressable>
+      ) : (
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`${name} icon`}
+        >
+          <SpaceIcon look={chosen.look} name={name} size={size} />
+        </View>
+      )}
+      {chosen !== null && (
+        <View
+          style={{
+            alignSelf: "stretch",
+            gap: theme.space.sm,
+            paddingHorizontal: theme.space.lg,
+          }}
+        >
+          <Colors
+            glyphs={props.glyphs}
+            colors={props.colors}
+            onChange={props.onChange}
+            value={chosen.value}
+          />
+          <Glyphs
+            glyphs={props.glyphs}
+            colors={props.colors}
+            onChange={props.onChange}
+            value={chosen.value}
+          />
+        </View>
+      )}
       <SecondaryButton
         variant="text"
-        label={props.chosen ? "Remove icon" : "Add icon"}
-        onPress={props.onToggle}
+        label={chosen === null ? "Add icon" : "Remove icon"}
+        onPress={() => props.onChange(chosen === null ? first : null)}
       />
     </View>
   );

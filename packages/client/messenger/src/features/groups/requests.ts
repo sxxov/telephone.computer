@@ -1,4 +1,12 @@
 import type {
+  GroupIcon,
+  SetGroupIconResult,
+} from "@common/contracts/http/group-icons";
+import type {
+  CreateInviteLinkResult,
+  ListInviteLinksResult,
+} from "@common/contracts/http/group-invite-links";
+import type {
   AssignmentChangeResult,
   CreateGroup,
   CreateGroupResult,
@@ -64,6 +72,10 @@ export async function readGroupsPage(
       status: item.status,
       role: item.role,
       accessEpoch: item.accessEpoch,
+      icon:
+        item.icon === undefined || item.icon === null
+          ? null
+          : { glyph: item.icon.glyph, color: item.icon.color },
     })),
     next: body.next,
   };
@@ -156,6 +168,88 @@ export async function inviteMember(
         expiresAt: body.expiresAt,
       }
     : { kind: body.kind };
+}
+
+export type InviteLink = Extract<CreateInviteLinkResult, { kind: "created" }>;
+
+/** Makes a Space invite link; the token it carries is shown once and is never listed again. */
+export async function createInviteLink(
+  client: ApiClient,
+  groupId: string,
+): Promise<InviteLink | { kind: "not_authorized" }> {
+  const body = await call(
+    client,
+    groupRoutes.createInviteLink(groupId),
+    undefined,
+  );
+  return body.kind === "created"
+    ? {
+        kind: "created",
+        linkId: body.linkId,
+        token: body.token,
+        expiresAt: body.expiresAt,
+        maxUses: body.maxUses,
+      }
+    : { kind: body.kind };
+}
+
+/** One of a Space's links that can still admit people, with how many it admitted. */
+export type ActiveLink = Extract<
+  ListInviteLinksResult,
+  { kind: "listed" }
+>["items"][number];
+export type InviteLinksPage =
+  | { kind: "listed"; items: readonly ActiveLink[]; next: string | null }
+  | { kind: "not_authorized" };
+
+/** One page of a Space's active links, newest first. */
+export async function readInviteLinksPage(
+  client: ApiClient,
+  groupId: string,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<InviteLinksPage> {
+  const body = await call(
+    client,
+    groupRoutes.inviteLinks(groupId, cursor),
+    undefined,
+    signal,
+  );
+  if (body.kind !== "listed") return { kind: body.kind };
+  return {
+    kind: "listed",
+    items: body.items.map((item: r<ActiveLink>) => ({
+      linkId: item.linkId,
+      createdAt: item.createdAt,
+      expiresAt: item.expiresAt,
+      maxUses: item.maxUses,
+      uses: item.uses,
+    })),
+    next: body.next,
+  };
+}
+
+export async function revokeInviteLink(
+  client: ApiClient,
+  groupId: string,
+  linkId: string,
+): Promise<RevokeInviteResult["kind"]> {
+  return (
+    await call(client, groupRoutes.revokeInviteLink(groupId, linkId), undefined)
+  ).kind;
+}
+
+/** Sets a Space's icon, or takes it away with `null`; only its owner may. */
+export async function setGroupIcon(
+  client: ApiClient,
+  groupId: string,
+  icon: r<GroupIcon> | null,
+): Promise<SetGroupIconResult["kind"]> {
+  return (
+    await call(client, groupRoutes.setIcon(groupId), {
+      icon: icon === null ? null : { glyph: icon.glyph, color: icon.color },
+    })
+  ).kind;
 }
 
 export async function revokeInvitation(

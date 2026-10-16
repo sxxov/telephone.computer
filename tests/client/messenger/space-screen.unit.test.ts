@@ -24,6 +24,10 @@ const IssuedInvitationsView = await feature(
   `${space}/IssuedInvitationsView.tsx`,
   "IssuedInvitationsView",
 );
+const InviteLinkView = await feature(
+  `${space}/InviteLinkView.tsx`,
+  "InviteLinkView",
+);
 const LeaveDeleteView = await feature(
   `${space}/LeaveDeleteView.tsx`,
   "LeaveDeleteView",
@@ -48,6 +52,7 @@ test("the top names the Space as the large title on iOS, says its status, and op
       const tree = draw(SpaceTop, {
         name: "Family",
         status,
+        icon: null,
         notice: "",
         onMemories: () => opened.push("memories"),
       });
@@ -65,11 +70,131 @@ test("the top names the Space as the large title on iOS, says its status, and op
   const missing = draw(SpaceTop, {
     name: null,
     status: null,
+    icon: null,
     notice: "Loading Space…",
     onMemories: noop,
   });
   expect(text(missing)).toBe("Loading Space…");
   expect(nodes(missing, "Pressable")).toHaveLength(0);
+});
+
+test("the top draws the Space's chosen icon, or its first letter until it has one", () => {
+  useThemeKind("ios-glass");
+  const top = (icon: unknown) =>
+    draw(SpaceTop, {
+      name: "Family",
+      status: "active",
+      icon,
+      notice: "",
+      onMemories: noop,
+    });
+  const chosen = top({ icon: "trophy", tone: 2 });
+  expect(nodes(chosen, "Lucide:Trophy")).toHaveLength(1);
+  const circle = nodes(chosen, "View").find(
+    (node) => (node.props.style as { width?: number })?.width === 64,
+  );
+  expect(circle).toBeDefined();
+  // No icon: the first letter, as an avatar draws it, and no glyph.
+  const bare = top(null);
+  expect(nodes(bare, "Lucide:Trophy")).toHaveLength(0);
+  expect(nodes(bare, "Text").some((node) => text(node) === "F")).toBe(true);
+  // Android draws it too.
+  useThemeKind("android");
+  expect(nodes(top({ icon: "heart", tone: 0 }), "Lucide:Heart")).toHaveLength(
+    1,
+  );
+});
+
+const LINKS = [
+  {
+    linkId: "link-2",
+    subtitle: "3 of 50 joined · Expires Oct 24",
+    revokeLabel: "Revoke the invite link, 3 of 50 joined",
+  },
+  {
+    linkId: "link-1",
+    subtitle: "0 of 50 joined · Expires Oct 20",
+    revokeLabel: "Revoke the invite link, 0 of 50 joined",
+  },
+];
+
+function linkView(extra: r<Record<string, unknown>> = {}) {
+  const calls: string[] = [];
+  const props = {
+    state: "ready",
+    onRetry: () => calls.push("retry"),
+    shareable: false,
+    onShare: () => calls.push("share"),
+    rows: LINKS,
+    more: null,
+    busy: false,
+    onCreate: () => calls.push("create"),
+    onRevoke: (linkId: string) => calls.push(`revoke ${linkId}`),
+    status: "",
+    ...extra,
+  };
+  return { calls, tree: draw(InviteLinkView, props) };
+}
+
+test("the owner makes an invite link, shares the one just made, and revokes any listed link", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = linkView({ shareable: true });
+    expect(text(tree)).toContain("Invite link");
+    expect(text(tree)).toContain("Share invite link");
+    expect(text(tree)).toContain("3 of 50 joined · Expires Oct 24");
+    expect(text(tree)).toContain("Revoke a link to stop it");
+    call(pressable(tree, "Share"));
+    call(pressable(tree, "Create invite link"));
+    call(pressable(tree, "Revoke the invite link, 0 of 50 joined"));
+    expect(calls).toEqual(["share", "create", "revoke link-1"]);
+    for (const label of ["Share", "Revoke the invite link, 3 of 50 joined"])
+      expect(touchHeight(pressable(tree, label))).toBeGreaterThanOrEqual(44);
+    expect(decorations(tree)).toEqual([]);
+  }
+});
+
+test("only a link whose token this phone holds can be shared, and a try in flight, a failed read and more pages are each said", () => {
+  useThemeKind("ios-glass");
+  const plain = linkView();
+  expect(text(plain.tree)).not.toContain("Share invite link");
+  expect(
+    nodes(plain.tree, "Pressable").some(
+      (node) => node.props.accessibilityLabel === "Share",
+    ),
+  ).toBe(false);
+  const busy = linkView({ busy: true });
+  expect(pressable(busy.tree, "Create invite link").props.disabled).toBe(true);
+  expect(
+    pressable(busy.tree, "Revoke the invite link, 3 of 50 joined").props
+      .disabled,
+  ).toBe(true);
+  const loading = linkView({ state: "loading", rows: [] });
+  expect(text(loading.tree)).toContain("Reading invite links…");
+  const failed = linkView({ state: "failed", rows: [] });
+  expect(text(failed.tree)).toContain("Could not read the invite links.");
+  call(pressable(failed.tree, "Try again"));
+  expect(failed.calls).toEqual(["retry"]);
+  const loaded: string[] = [];
+  const more = linkView({
+    more: { loading: false, onLoad: () => loaded.push("more") },
+  });
+  call(pressable(more.tree, "Show more links"));
+  expect(loaded).toEqual(["more"]);
+  expect(
+    pressable(
+      linkView({ more: { loading: true, onLoad: noop } }).tree,
+      "Reading links…",
+    ).props.disabled,
+  ).toBe(true);
+  expect(
+    text(
+      linkView({ status: "You cannot manage invite links in this Space." })
+        .tree,
+    ),
+  ).toContain("You cannot manage invite links in this Space.");
+  // No links and a settled read: just the make row, with no empty list under it.
+  expect(nodes(linkView({ rows: [] }).tree, "Pressable")).toHaveLength(1);
 });
 
 const MEMBERS = [

@@ -440,7 +440,12 @@ test("the wording says Space where the screens address a Space, never paid group
     expect(line.length).toBeGreaterThan(0);
   }
   expect(
-    spaceResultText({ kind: "created", groupId: "g", invitations: [] }),
+    spaceResultText({
+      kind: "created",
+      groupId: "g",
+      invitations: [],
+      link: null,
+    }),
   ).toBe("");
   expect(
     spaceResultText({ kind: "create_failed", outcome: "entitlement_required" }),

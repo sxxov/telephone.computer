@@ -1,0 +1,32 @@
+import type { IconName } from "../icons";
+import { Avatar } from "./Avatar";
+import { IconTile } from "./IconTile";
+
+export type SpaceIconProps = {
+  /**
+   * The icon the Space chose: a glyph from the icon table on the avatar tint
+   * at `tone`. Null draws the name's first letter, as an avatar does.
+   */
+  look: r<{ icon: IconName; tone: number }> | null;
+  /** The Space's name, for the first letter. */
+  name: string;
+  size: number;
+};
+
+/**
+ * A Space's round icon: its chosen glyph on a tint, or the first letter of its
+ * name until it has one. It is decoration: the name beside it says which Space.
+ */
+export function SpaceIcon(props: r<SpaceIconProps>) {
+  const name = props.name.trim() === "" ? "Space" : props.name.trim();
+  if (props.look === null)
+    return <Avatar name={name} seed={name} size={props.size} />;
+  return (
+    <IconTile
+      round
+      size={props.size}
+      icon={props.look.icon}
+      tone={{ kind: props.look.tone }}
+    />
+  );
+}

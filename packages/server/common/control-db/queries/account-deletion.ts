@@ -126,6 +126,10 @@ export async function deleteAccount(
       sql`DELETE FROM group_invitations WHERE ${live} AND (consumed_by = ${userId}
         OR (invited_by = ${userId} AND consumed_at IS NULL)
         OR lower(email) = lower(${email}))`,
+      // Invite links the user made, and the record that a link admitted them, name their account.
+      sql`DELETE FROM group_link_joins WHERE ${live} AND (tenant_id = ${userId}
+        OR link_id IN (SELECT id FROM group_invite_links WHERE created_by = ${userId}))`,
+      sql`DELETE FROM group_invite_links WHERE ${live} AND created_by = ${userId}`,
       sql`DELETE FROM verification WHERE ${live}
         AND (identifier = ${email} OR value = ${userId})`,
       sql`DELETE FROM account WHERE "userId" = ${userId} AND ${live}`,

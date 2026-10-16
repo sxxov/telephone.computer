@@ -307,8 +307,11 @@ function detailsView(extra: r<Record<string, unknown>> = {}) {
   const props = {
     name: "Family",
     onName: (name: string) => calls.push(`name ${name}`),
-    icon: false,
-    onToggleIcon: () => calls.push("icon"),
+    icon: null,
+    onIcon: (icon: r<{ glyph: string; color: string }> | null) =>
+      calls.push(
+        icon === null ? "icon none" : `icon ${icon.glyph} ${icon.color}`,
+      ),
     pendingName: null,
     canContinue: true,
     onContinue: () => calls.push("continue"),
@@ -344,7 +347,8 @@ test("Space Details: the icon picker, a visibly labelled name field, and the not
     call(field!, "onChangeText", "Fam");
     call(pressable(tree, "Choose Space icon"));
     call(pressable(tree, "Add icon"));
-    expect(calls).toEqual(["name Fam", "icon", "icon"]);
+    // Choosing starts from the first glyph on the first colour.
+    expect(calls).toEqual(["name Fam", "icon space blue", "icon space blue"]);
     expect(nodes(tree, "Lucide:Camera")).toHaveLength(1);
     call(primary(tree));
     expect(calls.at(-1)).toBe("continue");
@@ -360,9 +364,26 @@ test("Continue waits for a name, and an unconfirmed creation fixes the name it w
   expect(text(waiting.tree)).toContain("Creating “Family” was not confirmed");
   expect(text(waiting.tree)).toContain("only one Space is made");
   expect(text(waiting.tree)).not.toContain("You can change it any time");
-  const withIcon = detailsView({ icon: true });
+  const withIcon = detailsView({ icon: { glyph: "heart", color: "teal" } });
   expect(text(withIcon.tree)).toContain("Remove icon");
   expect(nodes(withIcon.tree, "Lucide:Camera")).toHaveLength(0);
+});
+
+test("a chosen Space icon is changed by colour and glyph, or taken away", () => {
+  useThemeKind("ios-glass");
+  const { calls, tree } = detailsView({
+    icon: { glyph: "heart", color: "teal" },
+  });
+  expect(pressable(tree, "Teal colour").props.accessibilityState).toEqual({
+    checked: true,
+  });
+  expect(pressable(tree, "Heart icon").props.accessibilityState).toEqual({
+    checked: true,
+  });
+  call(pressable(tree, "Orange colour"));
+  call(pressable(tree, "Briefcase icon"));
+  call(pressable(tree, "Remove icon"));
+  expect(calls).toEqual(["icon heart orange", "icon work teal", "icon none"]);
 });
 
 const CONTACTS = [
@@ -378,7 +399,7 @@ const CONTACTS = [
 function inviteView(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
-    linkCopied: false,
+    linkChosen: false,
     onLink: () => calls.push("link"),
     email: "",
     onEmail: (email: string) => calls.push(`email ${email}`),
@@ -452,17 +473,24 @@ test("Invite Members: Skip in the top bar, the link, an address and suggested pe
   }
 });
 
-test("the invite link says it was copied, invited people say Invited, and the count follows", () => {
+test("the invite link says it will be ready once the Space is made, invited people say Invited, and the count follows", () => {
   useThemeKind("ios-glass");
   const { tree } = inviteView({
-    linkCopied: true,
+    linkChosen: true,
     invited: new Set(["mum"]),
     invitedCount: 2,
     emails: ["mei@example.com"],
   });
-  expect(text(tree)).toContain("Link copied");
+  // No link exists before the Space does: the row says so, never "Link copied".
+  expect(text(tree)).toContain("Ready to share once your Space is made");
+  expect(text(tree)).not.toContain("Link copied");
   expect(text(tree)).not.toContain("Anyone with the link can ask to join");
   expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  // Someone marked to invite gets the link, and the list says so.
+  expect(text(tree)).toContain(
+    "People you invite get the invite link, ready to share once your Space is made.",
+  );
+  expect(text(inviteView().tree).includes("get the invite link")).toBe(false);
   expect(text(tree)).toContain("2 invited");
   expect(pressable(tree, "Invited Mum. Tap to undo")).toBeDefined();
   expect(pressable(tree, "Invite Priya Nair")).toBeDefined();

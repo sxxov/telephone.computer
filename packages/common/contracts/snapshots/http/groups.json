@@ -270,6 +270,11 @@
       "invitationId"
     ]
   },
+  "InvitationToken": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "pattern": "^[A-Za-z0-9_-]{43}$"
+  },
   "InviteMember": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -435,6 +440,31 @@
                 "expired",
                 "paused",
                 "provisioning"
+              ]
+            },
+            "icon": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                    },
+                    "glyph": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                    }
+                  },
+                  "required": [
+                    "color",
+                    "glyph"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
               ]
             }
           },

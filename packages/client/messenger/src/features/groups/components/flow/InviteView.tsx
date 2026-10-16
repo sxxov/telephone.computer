@@ -15,8 +15,11 @@ import type { SuggestedContact } from "../../contacts";
 import { StepFrame, StepHeading, useFrameInsets } from "./StepFrame";
 
 export type InviteViewProps = {
-  /** The invite link row says it was copied. */
-  linkCopied: boolean;
+  /**
+   * The owner wants the invite link. It cannot exist before the Space does, so
+   * the row says it will be ready then, and the Space screen shares it.
+   */
+  linkChosen: boolean;
   onLink: () => void;
   /** What is typed in the email field, and the addresses added so far. */
   email: string;
@@ -41,6 +44,8 @@ export type InviteViewProps = {
 
 const CONTACTS_CAPTION =
   "People you have chatted with recently on your linked chat apps. Don't see your contact?";
+const CONTACTS_FOOTER =
+  "People you invite get the invite link, ready to share once your Space is made.";
 const CONTACTS_NOTE =
   "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link.";
 
@@ -48,7 +53,7 @@ function countText(count: number): string {
   return count === 0 ? "No one invited" : `${String(count)} invited`;
 }
 
-function InviteLink(props: r<Pick<InviteViewProps, "linkCopied" | "onLink">>) {
+function InviteLink(props: r<Pick<InviteViewProps, "linkChosen" | "onLink">>) {
   const theme = useTheme();
   return (
     <View style={{ paddingHorizontal: theme.space.lg }}>
@@ -56,13 +61,13 @@ function InviteLink(props: r<Pick<InviteViewProps, "linkCopied" | "onLink">>) {
         <ListRow
           title="Share invite link"
           subtitle={
-            props.linkCopied
-              ? "Link copied"
+            props.linkChosen
+              ? "Ready to share once your Space is made"
               : "Anyone with the link can ask to join"
           }
           leading={<IconTile icon="link" tone="tint" />}
           trailing={
-            <Icon name={props.linkCopied ? "check" : "copy"} color="tint" />
+            <Icon name={props.linkChosen ? "check" : "add"} color="tint" />
           }
           onPress={props.onLink}
         />
@@ -123,6 +128,42 @@ function ByEmail(props: r<InviteViewProps>) {
   );
 }
 
+/** One suggested person, with the button that marks them invited, or takes the mark back. */
+function ContactItem(
+  props: r<{
+    contact: SuggestedContact;
+    invited: boolean;
+    onToggle: (contact: r<SuggestedContact>) => void;
+  }>,
+) {
+  const { contact } = props;
+  return (
+    <ListRow
+      title={contact.name}
+      subtitle={contact.source}
+      leading={
+        <Avatar
+          name={contact.name}
+          seed={contact.chatKey}
+          size={40}
+          network={contact.network}
+        />
+      }
+      trailing={
+        <RowAction
+          label={props.invited ? "Invited" : "Invite"}
+          accessibilityLabel={
+            props.invited
+              ? `Invited ${contact.name}. Tap to undo`
+              : `Invite ${contact.name}`
+          }
+          onPress={() => props.onToggle(contact)}
+        />
+      }
+    />
+  );
+}
+
 function Suggested(props: r<InviteViewProps>) {
   const theme = useTheme();
   return (
@@ -167,33 +208,16 @@ function Suggested(props: r<InviteViewProps>) {
         </GlassCard>
       )}
       {props.contacts.length > 0 && (
-        <ListGroup inset="app">
+        <ListGroup
+          inset="app"
+          {...(props.invited.size > 0 ? { footer: CONTACTS_FOOTER } : {})}
+        >
           {props.contacts.map((contact: r<SuggestedContact>) => (
-            <ListRow
+            <ContactItem
               key={contact.chatKey}
-              title={contact.name}
-              subtitle={contact.source}
-              leading={
-                <Avatar
-                  name={contact.name}
-                  seed={contact.chatKey}
-                  size={40}
-                  network={contact.network}
-                />
-              }
-              trailing={
-                <RowAction
-                  label={
-                    props.invited.has(contact.chatKey) ? "Invited" : "Invite"
-                  }
-                  accessibilityLabel={
-                    props.invited.has(contact.chatKey)
-                      ? `Invited ${contact.name}. Tap to undo`
-                      : `Invite ${contact.name}`
-                  }
-                  onPress={() => props.onToggleContact(contact)}
-                />
-              }
+              contact={contact}
+              invited={props.invited.has(contact.chatKey)}
+              onToggle={props.onToggleContact}
             />
           ))}
         </ListGroup>
@@ -231,7 +255,7 @@ export function InviteView(props: r<InviteViewProps>) {
       >
         <StepHeading title="Invite Members" step="invite" />
         <View style={{ height: theme.space.xl }} />
-        <InviteLink linkCopied={props.linkCopied} onLink={props.onLink} />
+        <InviteLink linkChosen={props.linkChosen} onLink={props.onLink} />
         <ByEmail {...props} />
         <Suggested {...props} />
       </ScrollView>

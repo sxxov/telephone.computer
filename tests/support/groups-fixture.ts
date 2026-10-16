@@ -128,7 +128,14 @@ export async function seedFutureGroupChat(
   );
 }
 
-export async function makeGroupsFixture(count = 3, maxQueuedJobs = 100) {
+/** Short invite links, so a test crosses a link's expiry and its cap with a few steps of the clock. */
+const TEST_INVITE_LINKS = { ttlMs: 10, maxUses: 2 };
+
+export async function makeGroupsFixture(
+  count = 3,
+  maxQueuedJobs = 100,
+  inviteLinks: r<typeof TEST_INVITE_LINKS> = TEST_INVITE_LINKS,
+) {
   const fixture = await makeControlDb();
   try {
     await migrateControlDb(fixture.control.db);
@@ -145,6 +152,8 @@ export async function makeGroupsFixture(count = 3, maxQueuedJobs = 100) {
       clock,
       {
         invitationTtlMs: 10,
+        inviteLinkTtlMs: inviteLinks.ttlMs,
+        inviteLinkMaxUses: inviteLinks.maxUses,
         requiredSchemaVersion: 1,
       },
       provisioning.provisioning,

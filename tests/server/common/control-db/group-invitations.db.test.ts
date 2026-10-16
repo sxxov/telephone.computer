@@ -132,6 +132,8 @@ test("two clients racing invitation revocation and consumption only grant the wi
       fixture.clock,
       {
         invitationTtlMs: 10,
+        inviteLinkTtlMs: 10,
+        inviteLinkMaxUses: 2,
         requiredSchemaVersion: 1,
       },
       makeGroupProvisioning(second, fixture.clock, fixture.logger).provisioning,

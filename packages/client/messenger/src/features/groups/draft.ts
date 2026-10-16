@@ -1,3 +1,4 @@
+import type { GroupIcon } from "@common/contracts/http/group-icons";
 import { InviteMember } from "@common/contracts/http/groups";
 
 /** How far the creation has got once the server made the Space (C46). */
@@ -5,6 +6,8 @@ export type CreatedProgress = {
   groupId: string;
   /** The chosen chats are shared with it. */
   selected: boolean;
+  /** The chosen icon is stored on it. */
+  icon: boolean;
   /** The addresses already invited, so a retry does not invite them twice. */
   invited: readonly string[];
 };
@@ -16,17 +19,21 @@ export type CreatedProgress = {
  */
 export type GroupDraft = {
   name: string;
-  /** An icon was added. Nothing stores it yet: the API has no field for one. */
-  icon: boolean;
+  /** The preset icon chosen on the details step, stored once the Space exists. */
+  icon: GroupIcon | null;
   /** Select All: every chat, including chats linked later (C44). */
   all: boolean;
   /** The chats picked one by one, while Select All is off. */
   keys: ReadonlySet<string>;
   /** Addresses to invite once the Space exists. */
   emails: readonly string[];
-  /** Suggested people marked "Invited". Nothing sends it yet: see `contacts.ts`. */
+  /**
+   * Suggested people marked "Invited". The server knows no contact's address, so
+   * they get the Space's invite link: it is made with the Space, and the Space
+   * screen shares it.
+   */
   contacts: ReadonlySet<string>;
-  /** The invite link was copied. Nothing issues one yet. */
+  /** The owner wants the invite link; it can only exist once the Space does. */
   link: boolean;
   created: CreatedProgress | null;
 };
@@ -34,7 +41,7 @@ export type GroupDraft = {
 export function emptyDraft(): GroupDraft {
   return {
     name: "",
-    icon: false,
+    icon: null,
     all: false,
     keys: new Set(),
     emails: [],

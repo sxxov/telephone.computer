@@ -35,6 +35,7 @@ const RemovableAvatar = await load(
 );
 const LetterIndex = await load("components/LetterIndex.tsx", "LetterIndex");
 const IconPicker = await load("components/IconPicker.tsx", "IconPicker");
+const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
 const InfoButton = await load("components/InfoButton.tsx", "InfoButton");
 const ListRow = await load("components/ListRow.tsx", "ListRow");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
@@ -395,32 +396,116 @@ test("the letter index lists its letters in order, each jumping the list", () =>
   expect(jumped).toEqual(["A", "#"]);
 });
 
-test("the icon picker is a glass Camera button until an icon is added, then the name's first letter", () => {
+const GLYPHS = [
+  { key: "home", icon: "home", label: "Home" },
+  { key: "heart", icon: "heart", label: "Heart" },
+];
+const COLORS = [
+  { key: "blue", tone: 0, label: "Blue" },
+  { key: "teal", tone: 5, label: "Teal" },
+];
+const picker = (extra: r<Record<string, unknown>> = {}) => {
+  const chosen: unknown[] = [];
+  const tree = draw(IconPicker, {
+    name: "Family",
+    glyphs: GLYPHS,
+    colors: COLORS,
+    value: null,
+    onChange: (value: unknown) => chosen.push(value),
+    ...extra,
+  });
+  return { chosen, tree };
+};
+
+test("the icon picker is a glass Camera button until an icon is added, then its colours and glyphs and a way to remove it", () => {
   useThemeKind("ios-glass");
-  const toggled: string[] = [];
-  const empty = draw(IconPicker, {
-    name: "Family",
-    chosen: false,
-    onToggle: () => toggled.push("toggle"),
-  });
-  const circle = pressable(empty, "Choose Space icon");
+  const empty = picker();
+  const circle = pressable(empty.tree, "Choose Space icon");
   expect(styleOf(circle)).toMatchObject({ width: 112, height: 112 });
-  expect(nodes(empty, "Lucide:Camera")).toHaveLength(1);
-  call(pressable(empty, "Add icon"));
-  const chosen = draw(IconPicker, {
-    name: "Family",
-    chosen: true,
-    onToggle: () => toggled.push("toggle"),
-  });
-  expect(text(chosen)).toContain("F");
-  expect(nodes(chosen, "Lucide:Camera")).toHaveLength(0);
-  call(pressable(chosen, "Space icon chosen. Tap to remove"));
-  call(pressable(chosen, "Remove icon"));
-  expect(toggled).toEqual(["toggle", "toggle", "toggle"]);
-  // With no name yet the circle still has a letter.
+  expect(nodes(empty.tree, "Lucide:Camera")).toHaveLength(1);
+  // Nothing to choose from until an icon is added; adding starts from the first glyph and colour.
   expect(
-    text(draw(IconPicker, { name: " ", chosen: true, onToggle: noop })),
-  ).toContain("S");
+    nodes(empty.tree, "Pressable").map((node) => node.props.accessibilityLabel),
+  ).toEqual(["Choose Space icon", "Add icon"]);
+  call(circle);
+  call(pressable(empty.tree, "Add icon"));
+  expect(empty.chosen).toEqual([
+    { glyph: "home", color: "blue" },
+    { glyph: "home", color: "blue" },
+  ]);
+
+  const { chosen, tree } = picker({ value: { glyph: "heart", color: "teal" } });
+  expect(nodes(tree, "Lucide:Camera")).toHaveLength(0);
+  expect(
+    nodes(tree, "View").some(
+      (node) => node.props.accessibilityLabel === "Family icon",
+    ),
+  ).toBe(true);
+  // The chosen glyph is drawn large and again in its tile.
+  expect(nodes(tree, "Lucide:Heart")).toHaveLength(2);
+  expect(nodes(tree, "Lucide:House")).toHaveLength(1);
+  const state = (label: string) =>
+    pressable(tree, label).props.accessibilityState;
+  expect(state("Teal colour")).toEqual({ checked: true });
+  expect(state("Blue colour")).toEqual({ checked: false });
+  expect(state("Heart icon")).toEqual({ checked: true });
+  expect(state("Home icon")).toEqual({ checked: false });
+  call(pressable(tree, "Blue colour"));
+  call(pressable(tree, "Home icon"));
+  call(pressable(tree, "Remove icon"));
+  expect(chosen).toEqual([
+    { glyph: "heart", color: "blue" },
+    { glyph: "home", color: "teal" },
+    null,
+  ]);
+  for (const label of ["Blue colour", "Home icon", "Remove icon"])
+    expect(touchHeight(pressable(tree, label))).toBeGreaterThanOrEqual(44);
+  expect(decorations(tree)).toEqual([]);
+});
+
+test("an icon the picker does not offer reads as none, the circle takes a size, and every platform draws it", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    expect(
+      nodes(
+        picker({ value: { glyph: "rocket", color: "teal" } }).tree,
+        "Pressable",
+      ).map((node) => node.props.accessibilityLabel),
+    ).toContain("Choose Space icon");
+    const small = picker({
+      size: 72,
+      value: { glyph: "home", color: "blue" },
+    });
+    expect(
+      nodes(small.tree, "View").some(
+        (node) =>
+          (node.props.style as { width?: number } | undefined)?.width === 72,
+      ),
+    ).toBe(true);
+    expect(nodes(small.tree, "Pressable").length).toBeGreaterThan(4);
+  }
+});
+
+test("a Space icon is a round glyph on an avatar tint, or the name's first letter until it has one", () => {
+  useThemeKind("ios-glass");
+  const chosen = draw(SpaceIcon, {
+    look: { icon: "trophy", tone: 2 },
+    name: "Family",
+    size: 64,
+  });
+  expect(nodes(chosen, "Lucide:Trophy")).toHaveLength(1);
+  expect(styleOf(nodes(chosen, "View")[0]!)).toMatchObject({
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#E3F1E6",
+  });
+  expect(decorations(chosen)).toEqual([]);
+  const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });
+  expect(text(bare)).toBe("F");
+  expect(nodes(bare, "Lucide:Trophy")).toHaveLength(0);
+  // With no name yet the circle still has a letter.
+  expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
 });
 
 test("the info button shows whether its note is open and keeps a 44 pt touch area", () => {

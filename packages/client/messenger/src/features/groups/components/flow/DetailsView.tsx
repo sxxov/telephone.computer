@@ -1,19 +1,24 @@
 import { ScrollView, View } from "react-native";
 import { GlassCard } from "../../../../ui/components/GlassCard";
 import { Icon } from "../../../../ui/components/Icon";
-import { IconPicker } from "../../../../ui/components/IconPicker";
+import {
+  IconPicker,
+  type IconChoice,
+} from "../../../../ui/components/IconPicker";
 import { Text } from "../../../../ui/components/Text";
 import { FieldRow } from "../../../../ui/components/FieldRow";
 import { ListGroup } from "../../../../ui/components/ListGroup";
 import { GROUP_NAME_MAX_LENGTH } from "@common/contracts/limits";
 import { useTheme } from "../../../../ui/theme/useTheme";
+import { COLOR_OPTIONS, GLYPH_OPTIONS } from "../../icon";
 import { StepFrame, StepHeading, useFrameInsets } from "./StepFrame";
 
 export type DetailsViewProps = {
   name: string;
   onName: (name: string) => void;
-  icon: boolean;
-  onToggleIcon: () => void;
+  /** The icon chosen, or null for none. */
+  icon: r<IconChoice> | null;
+  onIcon: (icon: r<IconChoice> | null) => void;
   /**
    * The name of a creation this phone has not seen confirmed. While one
    * waits, trying again repeats that request, so the name cannot change.
@@ -60,8 +65,10 @@ export function DetailsView(props: r<DetailsViewProps>) {
         <StepHeading title="Space Details" step="details" />
         <IconPicker
           name={props.name}
-          chosen={props.icon}
-          onToggle={props.onToggleIcon}
+          glyphs={GLYPH_OPTIONS}
+          colors={COLOR_OPTIONS}
+          value={props.icon}
+          onChange={props.onIcon}
           layout={{ marginTop: theme.space.xxl }}
         />
         <View

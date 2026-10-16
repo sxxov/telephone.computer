@@ -79,7 +79,19 @@ export const AUTH_JWKS_COOLDOWN_MS = 30_000;
 export const AUTH_JWKS_CACHE_MS = 60 * 60_000;
 
 // Give targeted invitations a week to be accepted without retaining live tokens indefinitely.
-export const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const GROUP_INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// A Space invite link sits in chats for days after it is shared, but a leaked one should stop working by itself:
+// a week, like an email invitation. The owner makes another link when it lapses.
+const GROUP_INVITE_LINK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// Each person a link admits gets a tenant database provisioned, so one link admits at most fifty: the Space size the
+// scenarios exercise, and a bound on what a leaked link can cost. This is not a Space size cap (C19): a Space takes
+// any number of links and email invitations, and the owner revokes a full or leaked link and makes another.
+const GROUP_INVITE_LINK_MAX_USES = 50;
+export const GROUP_INVITE_POLICY = {
+  invitationTtlMs: GROUP_INVITATION_TTL_MS,
+  inviteLinkTtlMs: GROUP_INVITE_LINK_TTL_MS,
+  inviteLinkMaxUses: GROUP_INVITE_LINK_MAX_USES,
+};
 
 // The change feed keeps an entry thirty days (C120). Coalescing leaves at most one entry per group aspect or device, so
 // the feed stays small; a device unopened for longer gets `reset` and refreshes everything once.

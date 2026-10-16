@@ -114,6 +114,9 @@ export interface ControlSchema {
     deleted_at: number | null;
     /** When disposal removed the deleted group's last dependent row. */
     disposed_at: number | null;
+    /** The Space's icon (P3-21): a preset glyph key and colour key, both or neither. */
+    icon_glyph: string | null;
+    icon_color: string | null;
   };
   group_members: {
     group_id: string;
@@ -139,6 +142,22 @@ export interface ControlSchema {
     consumed_by: string | null;
     consumed_at: number | null;
     revoked_at: number | null;
+  };
+  group_invite_links: {
+    id: string;
+    group_id: string;
+    created_by: string;
+    token_hash: string;
+    created_at: number;
+    expires_at: number;
+    max_uses: number;
+    revoked_at: number | null;
+  };
+  /** One row per person a link admitted: the link's uses. */
+  group_link_joins: {
+    link_id: string;
+    tenant_id: string;
+    joined_at: number;
   };
   group_assignments: {
     id: string;

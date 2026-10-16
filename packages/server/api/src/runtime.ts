@@ -37,7 +37,7 @@ import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { controlHandlers } from "./jobs/control-handlers";
 import type { SentryReporter } from "./sentry";
 import {
-  GROUP_INVITATION_TTL_MS,
+  GROUP_INVITE_POLICY,
   TENANT_MIGRATION_WAIT_MS,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
@@ -180,7 +180,7 @@ function createAuthenticatedApp(
       clock,
       logger,
       {
-        invitationTtlMs: GROUP_INVITATION_TTL_MS,
+        ...GROUP_INVITE_POLICY,
         ...groupPolicy,
       },
       jobs,

@@ -25,6 +25,7 @@ import { fileSqliteDriver } from "./sqlite-driver";
 const ORIGIN = "https://api.example.test";
 const SCOPE = { origin: ORIGIN, ownerId: "user-a" };
 const TOKEN = "T".repeat(43);
+const LINK_TOKEN = "L".repeat(43);
 
 let directory: string;
 let opened: SqliteConnection[];
@@ -117,6 +118,17 @@ function scriptedApi(answer: Answer = () => undefined) {
         },
         { status: 201 },
       );
+    if (request.path.endsWith("/invite-links"))
+      return Response.json(
+        {
+          kind: "created",
+          linkId: "link-1",
+          token: LINK_TOKEN,
+          expiresAt: 99,
+          maxUses: 50,
+        },
+        { status: 201 },
+      );
     return Response.json({ kind: "changed", accessEpoch: 3 });
   };
   const memory = new Map<string, string>();
@@ -171,7 +183,9 @@ function request(extra: Partial<SpaceRequest> = {}): SpaceRequest {
     name: "Family",
     all: false,
     chats: [chat(1), chat(2)],
+    icon: null,
     emails: [],
+    link: false,
     created: null,
     ...extra,
   };
@@ -195,6 +209,7 @@ test("Select All creates the group, registers every loaded chat, then switches t
     kind: "created",
     groupId: "group-a",
     invitations: [{ email: "mei@example.com", token: TOKEN }],
+    link: null,
   });
   expect(lines(api.sent)).toEqual([
     "POST /v2/groups",
@@ -218,9 +233,14 @@ test("Select All creates the group, registers every loaded chat, then switches t
   // The sync services hear the selection settled, once.
   expect(hints).toEqual([4]);
   expect(progress).toEqual([
-    { groupId: "group-a", selected: false, invited: [] },
-    { groupId: "group-a", selected: true, invited: [] },
-    { groupId: "group-a", selected: true, invited: ["mei@example.com"] },
+    { groupId: "group-a", selected: false, icon: false, invited: [] },
+    { groupId: "group-a", selected: true, icon: false, invited: [] },
+    {
+      groupId: "group-a",
+      selected: true,
+      icon: false,
+      invited: ["mei@example.com"],
+    },
   ]);
   // The confirmed creation is forgotten.
   expect(await new PendingGroupCreation(db, () => "x").read(SCOPE)).toBeNull();
@@ -262,6 +282,7 @@ test("a failure after the group exists never makes a second group: the retry car
   expect(state.progress).toEqual({
     groupId: "group-a",
     selected: false,
+    icon: false,
     invited: [],
   });
 
@@ -279,6 +300,7 @@ test("a failure after the group exists never makes a second group: the retry car
   expect(state.progress).toEqual({
     groupId: "group-a",
     selected: true,
+    icon: false,
     invited: [],
   });
 });
@@ -314,6 +336,7 @@ test("an invitation that fails is the only one tried again, and none is sent twi
     kind: "created",
     groupId: "group-a",
     invitations: [{ email: "late@example.com", token: TOKEN }],
+    link: null,
   });
   const invited = api.sent
     .filter((sent) => sent.path.endsWith("/invitations"))
@@ -372,4 +395,120 @@ test("a creation whose answer is lost is kept and sent again with the same opera
     { operationId: "operation-1", name: "Family" },
     { operationId: "operation-1", name: "Family" },
   ]);
+});
+
+test("the chosen icon is stored after the chats and the invite link is made last, its token handed to the owner", async () => {
+  const db = await open();
+  const api = scriptedApi();
+  const { live } = await steps(db, api.client, api.sent);
+  const progress: CreatedProgress[] = [];
+  const result = await createSpace(
+    live,
+    request({
+      icon: { glyph: "heart", color: "teal" },
+      emails: ["mei@example.com"],
+      link: true,
+    }),
+    (now) => progress.push({ ...now, invited: [...now.invited] }),
+  );
+  expect(result).toEqual({
+    kind: "created",
+    groupId: "group-a",
+    invitations: [{ email: "mei@example.com", token: TOKEN }],
+    link: {
+      groupId: "group-a",
+      linkId: "link-1",
+      token: LINK_TOKEN,
+      expiresAt: 99,
+      maxUses: 50,
+    },
+  });
+  expect(lines(api.sent)).toEqual([
+    "POST /v2/groups",
+    "PUT /v2/chats",
+    `PUT /v2/groups/group-a/assignments/${chat(1).chatKey}`,
+    `PUT /v2/groups/group-a/assignments/${chat(2).chatKey}`,
+    "PUT /v2/groups/group-a/icon",
+    "POST /v2/groups/group-a/invitations",
+    "POST /v2/groups/group-a/invite-links",
+  ]);
+  expect(api.sent[4]!.body).toEqual({
+    icon: { glyph: "heart", color: "teal" },
+  });
+  // The link is the last stage, so it reports no progress of its own.
+  expect(progress.map((now) => [now.selected, now.icon, now.invited])).toEqual([
+    [false, false, []],
+    [true, false, []],
+    [true, true, []],
+    [true, true, ["mei@example.com"]],
+  ]);
+});
+
+test("an icon the server refuses stops the creation there, and the retry stores it without repeating the earlier stages", async () => {
+  const db = await open();
+  let refuse = true;
+  const api = scriptedApi((sent) =>
+    refuse && sent.path.endsWith("/icon")
+      ? Response.json({ kind: "not_authorized" }, { status: 403 })
+      : undefined,
+  );
+  const { live } = await steps(db, api.client, api.sent);
+  const state: { progress: CreatedProgress | null } = { progress: null };
+  const remember = (now: r<CreatedProgress>) => {
+    state.progress = { ...now, invited: [...now.invited] };
+  };
+  const icon = { glyph: "star", color: "blue" } as const;
+  expect(await createSpace(live, request({ icon }), remember)).toEqual({
+    kind: "icon_failed",
+  });
+  expect(state.progress).toMatchObject({ selected: true, icon: false });
+  refuse = false;
+  const retry = await createSpace(
+    live,
+    request({ icon, created: state.progress }),
+    remember,
+  );
+  expect(retry).toMatchObject({ kind: "created", link: null });
+  expect(state.progress).toMatchObject({ icon: true });
+  const sent = lines(api.sent);
+  expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);
+  expect(sent.filter((line) => line.includes("/assignments/"))).toHaveLength(2);
+  expect(sent.filter((line) => line.endsWith("/icon"))).toHaveLength(2);
+});
+
+test("a link that fails is the only stage tried again", async () => {
+  const db = await open();
+  let refuse = true;
+  const api = scriptedApi((sent) =>
+    refuse && sent.path.endsWith("/invite-links")
+      ? Response.json({ kind: "not_authorized" }, { status: 403 })
+      : undefined,
+  );
+  const { live } = await steps(db, api.client, api.sent);
+  const state: { progress: CreatedProgress | null } = { progress: null };
+  const remember = (now: r<CreatedProgress>) => {
+    state.progress = { ...now, invited: [...now.invited] };
+  };
+  const emails = ["mei@example.com"];
+  const icon = { glyph: "home", color: "green" } as const;
+  const first = request({ emails, icon, link: true });
+  expect(await createSpace(live, first, remember)).toEqual({
+    kind: "link_failed",
+  });
+  refuse = false;
+  const retry = await createSpace(
+    live,
+    { ...first, created: state.progress },
+    remember,
+  );
+  expect(retry).toMatchObject({
+    kind: "created",
+    invitations: [],
+    link: { linkId: "link-1", token: LINK_TOKEN },
+  });
+  const sent = lines(api.sent);
+  expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);
+  expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(1);
+  expect(sent.filter((line) => line.endsWith("/icon"))).toHaveLength(1);
+  expect(sent.filter((line) => line.endsWith("/invite-links"))).toHaveLength(2);
 });

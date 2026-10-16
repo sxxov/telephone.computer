@@ -16,12 +16,15 @@ import {
 import { chatSections, chooserItems } from "../chooser";
 import { ChooserControls, ChooserList } from "../components/flow/ChooserParts";
 import { StepFrame, useFrameInsets } from "../components/flow/StepFrame";
+import { InviteLinkSection } from "../components/space/InviteLinkSection";
 import { InviteSection } from "../components/space/InviteSection";
 import { IssuedInvitations } from "../components/space/IssuedInvitations";
 import { LeaveDeleteSection } from "../components/space/LeaveDeleteSection";
 import { MembersSection } from "../components/space/MembersSection";
+import { SpaceIconSection } from "../components/space/SpaceIconSection";
 import { SpaceTop } from "../components/space/SpaceTop";
 import { useEveryChat } from "../hooks/useEveryChat";
+import { iconLook } from "../icon";
 import type { GroupItem } from "../requests";
 import {
   chatsToRegister,
@@ -169,6 +172,7 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
           <SpaceTop
             name={group.name}
             status={group.status}
+            icon={iconLook(group.icon)}
             notice=""
             onMemories={() =>
               router.push({
@@ -178,8 +182,10 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
             }
           />
           <MembersSection account={account} group={group} />
+          <InviteLinkSection account={account} group={group} />
           <InviteSection account={account} group={group} />
           <IssuedInvitations />
+          <SpaceIconSection account={account} group={group} />
           <SharedChatsHeading caption={space.caption} status={space.status} />
           <ChooserControls
             query={space.query}

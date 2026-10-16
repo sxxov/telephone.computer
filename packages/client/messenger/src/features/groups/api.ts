@@ -17,6 +17,7 @@ import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
 import { PendingGroupCreation } from "./creation";
+import { inviteToken } from "./invite-link";
 import type { CreatedProgress } from "./draft";
 import { readMembers } from "./members";
 import {
@@ -182,7 +183,8 @@ export function useSelection(
   };
 }
 
-function useAccountMutation<In, Out>(
+/** A call for a signed-in account; the account's cached group reads are read again once it settles. */
+export function useAccountMutation<In, Out>(
   account: ReadyAccount,
   run: (input: In) => Promise<Out>,
 ) {
@@ -322,9 +324,10 @@ export function useCreateSpace(paid: PaidAccount) {
   });
 }
 
+/** Joins with an invitation code or a Space invite link, as pasted: the token is taken from it. */
 export function useJoinGroup(account: ReadyAccount) {
-  return useAccountMutation(account, (token: string) =>
-    joinGroup(account.api.client, token),
+  return useAccountMutation(account, (pasted: string) =>
+    joinGroup(account.api.client, inviteToken(pasted)),
   );
 }
 

@@ -14,6 +14,7 @@ import {
   SafeNonnegativeRevision,
 } from "../source";
 import { HexSha256 } from "../upload";
+import { GroupIconRead } from "./group-icons";
 
 const PageLimit = type("string.numeric.parse").narrow(
   (value) => Number.isInteger(value) && value >= 1 && value <= GROUP_PAGE_MAX,
@@ -24,7 +25,7 @@ const PageEpoch = type("string.numeric.parse").narrow(
 const Role = type("'owner' | 'admin' | 'member'");
 const AssignableRole = type("'admin' | 'member'");
 const GroupStatus = type("'provisioning' | 'active' | 'paused' | 'expired'");
-const InvitationToken = type("string").matching(/^[A-Za-z0-9_-]{43}$/);
+export const InvitationToken = type("string").matching(/^[A-Za-z0-9_-]{43}$/);
 const MemberStatus = type("'ready' | 'provisioning' | 'failed'");
 
 // The server writes `${accessEpoch}.${joinedAt}.${memberTenantId}`; clients
@@ -119,6 +120,11 @@ export const InviteMember = type({
   role: AssignableRole,
 });
 export type InviteMember = typeof InviteMember.infer;
+/**
+ * `POST /v2/groups/join`: the code of an email invitation, or the token of a
+ * Space invite link (`group-invite-links.ts`). Both are 43-character random
+ * tokens; the server tells them apart by their hash.
+ */
 export const JoinGroup = type({ "+": "reject", token: InvitationToken });
 export type JoinGroup = typeof JoinGroup.infer;
 export const ChangeMemberRole = type({ "+": "reject", role: AssignableRole });
@@ -143,6 +149,8 @@ export const ListGroupsResult = type({
     status: GroupStatus,
     role: Role,
     accessEpoch: SafeNonnegativeRevision,
+    // The Space's icon, or `null`; absent from a server that predates icons.
+    "icon?": GroupIconRead.or("null"),
   })
     .array()
     .atMostLength(GROUP_PAGE_MAX),
