@@ -27,6 +27,8 @@ import {
   SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
 import {
+  ClearPushRegistrationRequest,
+  ClearPushRegistrationResponse,
   EmptyPlatformRequest,
   NotificationSettings,
   PrepareLocalDatabaseDirectoryResponse,
@@ -203,6 +205,10 @@ export const nativeBridge = {
     setPushRegistration: {
       request: SetPushRegistrationRequest,
       response: SetPushRegistrationResponse,
+    },
+    clearPushRegistration: {
+      request: ClearPushRegistrationRequest,
+      response: ClearPushRegistrationResponse,
     },
     setNotificationFocus: {
       request: SetNotificationFocusRequest,

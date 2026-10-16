@@ -63,6 +63,25 @@ export type SetPushRegistrationResponse =
   typeof SetPushRegistrationResponse.infer;
 
 /**
+ * Forgets the relay registrations that serve a network, after its account was
+ * unlinked (M10): a push naming one wakes nothing, and the network no longer
+ * counts as one this phone holds a registration for. Answers how many it
+ * removed. Android only: iOS keeps no such record until its push lands.
+ */
+export const ClearPushRegistrationRequest = type({
+  "+": "reject",
+  network: SourceNetwork,
+});
+export type ClearPushRegistrationRequest =
+  typeof ClearPushRegistrationRequest.infer;
+
+export const ClearPushRegistrationResponse = type({
+  cleared: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
+});
+export type ClearPushRegistrationResponse =
+  typeof ClearPushRegistrationResponse.infer;
+
+/**
  * The app shows one chat (`focused`), or stopped showing it (M4b). While the
  * app is on screen, that chat gets no notification and opening it clears its
  * own. Leaving a chat clears the focus only if it is still that chat.

@@ -17,7 +17,12 @@ function json(body: unknown, status = 200) {
   return Response.json(body, { status });
 }
 
-function forgetting(unerased: readonly SourceNetwork[] = []) {
+function forgetting(
+  options: {
+    unerased?: readonly SourceNetwork[];
+    databaseErased?: boolean;
+  } = {},
+) {
   const forgotten: string[] = [];
   const mark = (name: string) => async () => {
     forgotten.push(name);
@@ -30,7 +35,11 @@ function forgetting(unerased: readonly SourceNetwork[] = []) {
       clearCaches: mark("caches"),
       eraseConnectors: async () => {
         forgotten.push("connectors");
-        return unerased;
+        return options.unerased ?? [];
+      },
+      eraseDatabase: async () => {
+        forgotten.push("database");
+        return options.databaseErased ?? true;
       },
     },
   };
@@ -40,10 +49,11 @@ test("a confirmed deletion sends the password once and the phone forgets the acc
   const { client, sent } = scriptedClient(() => json({ kind: "deleted" }));
   const { forgotten, local } = forgetting();
   expect(await deleteAccount(client, "correct horse", local)).toBe("deleted");
-  // The session and installation go first, the connectors are erased, and the
-  // caches are cleared last so the screens read the erased phone.
+  // The session goes first, then the connectors are erased, then the local
+  // database is deleted, and the caches are cleared last so the screens read
+  // the erased phone.
   expect(forgotten.slice(0, 2).sort()).toEqual(["installation", "session"]);
-  expect(forgotten.slice(2)).toEqual(["connectors", "caches"]);
+  expect(forgotten.slice(2)).toEqual(["connectors", "database", "caches"]);
   expect(sent).toEqual([
     {
       url: `${ORIGIN}/v2/me`,
@@ -58,21 +68,29 @@ test("a confirmed deletion sends the password once and the phone forgets the acc
   );
 });
 
-test("an account deleted while a connector could not be erased says so", async () => {
-  const { client } = scriptedClient(() => json({ kind: "deleted" }));
-  const { forgotten, local } = forgetting(["instagram"]);
-  const outcome = await deleteAccount(client, "correct horse", local);
-  expect(outcome).toBe("deleted_unerased");
-  // Everything else was still forgotten, and the words name what remains.
-  expect(forgotten.sort()).toEqual([
-    "caches",
-    "connectors",
-    "installation",
-    "session",
-  ]);
-  expect(deletionText(outcome)).toContain(
-    "not every linked chat could be erased",
-  );
+const everyStep = [
+  "caches",
+  "connectors",
+  "database",
+  "installation",
+  "session",
+];
+
+test("an account deleted while a step could not be erased says so, and the other steps still ran", async () => {
+  const failures = [
+    { unerased: ["instagram"] as const },
+    { databaseErased: false },
+    { unerased: ["whatsapp", "instagram"] as const, databaseErased: false },
+  ];
+  for (const failure of failures) {
+    const { client } = scriptedClient(() => json({ kind: "deleted" }));
+    const { forgotten, local } = forgetting(failure);
+    const outcome = await deleteAccount(client, "correct horse", local);
+    expect(outcome).toBe("deleted_unerased");
+    // A failed step does not stop the rest, and the words name what remains.
+    expect([...forgotten].sort()).toEqual(everyStep);
+    expect(deletionText(outcome)).toContain("linked chats, drafts or filters");
+  }
 });
 
 test("a wrong password and an ended session forget nothing", async () => {

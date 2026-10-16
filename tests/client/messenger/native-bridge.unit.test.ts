@@ -623,6 +623,7 @@ test("platform calls round-trip through the native module without naming a netwo
     "prepareLocalDatabaseDirectory",
     "readPushToken",
     "setPushRegistration",
+    "clearPushRegistration",
     "setNotificationFocus",
     "readNotificationSettings",
     "setNotificationSettings",
@@ -690,11 +691,22 @@ test("push platform calls carry the FCM token and a registration's network, and 
       manageToken: "secret",
     } as never),
   ).rejects.toThrow("Invalid native setPushRegistration request");
+  reply = JSON.stringify({ cleared: 1 });
+  expect(await platform.clearPushRegistration({ network: "whatsapp" })).toEqual(
+    { cleared: 1 },
+  );
+  await expect(
+    platform.clearPushRegistration({
+      network: "whatsapp",
+      registrationId: "registration-1",
+    } as never),
+  ).rejects.toThrow("Invalid native clearPushRegistration request");
   expect(calls.map((call: r<{ method: string }>) => call.method)).toEqual([
     "readPushToken",
     "readPushToken",
     "readPushToken",
     "setPushRegistration",
+    "clearPushRegistration",
   ]);
 });
 

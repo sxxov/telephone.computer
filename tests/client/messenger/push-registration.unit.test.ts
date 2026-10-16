@@ -113,6 +113,10 @@ function setup(
       native.push({ setRegistration: request });
       return Promise.resolve({ armed: true });
     },
+    clearRegistration: (request) => {
+      native.push({ clearRegistration: request });
+      return Promise.resolve({ cleared: 1 });
+    },
     registerSource: (request) => {
       native.push({ registerSource: request });
       return Promise.resolve(
@@ -375,6 +379,10 @@ describe("removing a registration (M10)", () => {
     expect(run.sent[0]?.url).toBe(`${RELAY}/v2/registrations/registration-1`);
     expect(run.sent[0]?.headers.authorization).toBe(`Bearer ${MANAGE}`);
     expect(await run.store.read("whatsapp")).toBeNull();
+    // The native receiver forgot the network's registrations too.
+    expect(run.native).toEqual([
+      { clearRegistration: { network: "whatsapp" } },
+    ]);
   });
 
   test("a registration the relay already revoked, and one with none stored, leave nothing behind", async () => {
@@ -386,6 +394,9 @@ describe("removing a registration (M10)", () => {
     const none = setup([]);
     expect(await removePushRegistration(none.deps, "whatsapp")).toBe("none");
     expect(none.sent).toEqual([]);
+    expect(none.native).toEqual([
+      { clearRegistration: { network: "whatsapp" } },
+    ]);
   });
 
   test("a relay that cannot be reached keeps the stored registration for the next link", async () => {
@@ -394,6 +405,10 @@ describe("removing a registration (M10)", () => {
       TypeError,
     );
     expect(await run.store.read("whatsapp")).toEqual(stored());
+    // The native record is local and went first, so a relay that is down does not keep it.
+    expect(run.native).toEqual([
+      { clearRegistration: { network: "whatsapp" } },
+    ]);
   });
 
   test("a registration made on another relay is forgotten without calling this one", async () => {

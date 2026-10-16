@@ -22,6 +22,7 @@ import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
 import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
+import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
@@ -190,6 +191,15 @@ export function useDeleteAccount(account: r<SignedInAccount>) {
       deleteAccount(account.api.client, password, {
         forgetSession: () => account.api.cookies.clear(),
         forgetInstallation: forgetInstallationId,
+        eraseDatabase: async () => {
+          try {
+            await eraseLocalDatabase();
+            return true;
+          } catch (error) {
+            Sentry.captureException(error);
+            return false;
+          }
+        },
         clearCaches: async () => queryClient.clear(),
         eraseConnectors: () =>
           eraseConnectors({

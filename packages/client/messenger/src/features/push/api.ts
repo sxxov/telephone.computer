@@ -46,6 +46,7 @@ function pushDeps(
       return result.kind === "response" ? result.body : { kind: "unsupported" };
     },
     setRegistration: (request) => appPlatform.setPushRegistration(request),
+    clearRegistration: (request) => appPlatform.clearPushRegistration(request),
     registerSource: (request) => bridge.registerSourcePush(request),
   };
 }
@@ -55,11 +56,22 @@ function pushDeps(
  * account was unlinked (M10). Runs in the network's registration order, so it
  * cannot interleave with a registration being made.
  */
-export function removeRelayRegistration(
+export async function removeRelayRegistration(
   network: LocalConnection["network"],
 ): Promise<"removed" | "none"> {
-  if (relayOrigin === null) return Promise.resolve("none");
+  // The registration record is kept only on Android (C112): iOS has none to clear.
+  const clearRegistration = (
+    request: r<{ network: LocalConnection["network"] }>,
+  ) =>
+    Platform.OS === "android"
+      ? appPlatform.clearPushRegistration(request)
+      : Promise.resolve({ cleared: 0 });
+  if (relayOrigin === null) {
+    await clearRegistration({ network });
+    return "none";
+  }
   const deps = {
+    clearRegistration,
     relay: createRelayClient(relayOrigin, relayFetch),
     store: registrationStore(secureStore),
   };

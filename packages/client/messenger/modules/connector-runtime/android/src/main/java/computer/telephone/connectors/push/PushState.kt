@@ -55,6 +55,25 @@ internal object PushState {
     }
 
     /**
+     * Forgets the relay registrations that serve `network`, after its account
+     * was unlinked (M10): a push naming one then wakes nothing, and the network
+     * no longer counts in `networks`. Returns how many it removed.
+     */
+    fun unregister(context: Context, network: String): Int {
+        val stored = preferences(context)
+        val editor = stored.edit()
+        var removed = 0
+        for ((key, value) in stored.all) {
+            if (key.startsWith("registration.") && value == network) {
+                editor.remove(key)
+                removed += 1
+            }
+        }
+        check(editor.commit()) { "Push registration not removed" }
+        return removed
+    }
+
+    /**
      * Arms the connection's notification cursor the first time this phone
      * opens it: at the newest message and the current time, so only messages
      * sent from now on notify, never the history a source hands over later.

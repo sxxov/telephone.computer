@@ -1,4 +1,35 @@
 {
+  "ClearPushRegistrationRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ClearPushRegistrationResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "cleared": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "cleared"
+    ]
+  },
   "EmptyPlatformRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

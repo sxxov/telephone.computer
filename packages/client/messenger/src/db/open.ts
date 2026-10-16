@@ -2,7 +2,7 @@ import { migrations } from "./migrations";
 import type { SqliteConnection, SqliteDriver } from "./sqlite";
 
 /** The app's one local database: filters, drafts and pending operations. */
-const LOCAL_DB_FILE = "telephone.computer.db";
+export const LOCAL_DB_FILE = "telephone.computer.db";
 
 async function inTransaction(
   db: SqliteConnection,

@@ -16,8 +16,8 @@ const deleteRoute = route(
 
 /**
  * What deleting the account answered; `signed_out` when this phone's session
- * had already ended, and `deleted_unerased` when the account is gone but the
- * connector runtime could not erase every linked source from this phone.
+ * had already ended, and `deleted_unerased` when the account is gone but a step
+ * of erasing this phone failed: a linked source or the app's local database.
  */
 export type DeleteOutcome =
   | "deleted"
@@ -40,6 +40,12 @@ export type LocalForgetting = {
   readonly forgetSession: () => Promise<void>;
   /** Its installation id: the account and its devices are gone, so the next sign-in registers anew. */
   readonly forgetInstallation: () => Promise<void>;
+  /**
+   * The app's local database: drafts, local filters and the change feed's
+   * cursors (M10). True when its file is gone; a failure is reported and
+   * answers false.
+   */
+  readonly eraseDatabase: () => Promise<boolean>;
   /** The answers the app cached for the account. */
   readonly clearCaches: () => Promise<void>;
   /**
@@ -52,10 +58,11 @@ export type LocalForgetting = {
 
 /**
  * Deletes the signed-in account after the user confirmed with their password.
- * Once the server deleted it, this phone forgets its session, its installation
- * id and what the app cached, and the connector runtime logs every linked
- * source out and erases its sessions, keys and local database (M10). A wrong
- * password forgets and erases nothing.
+ * Once the server deleted it, this phone forgets its session and installation
+ * id, the connector runtime logs every linked source out and erases its
+ * sessions, keys and local database, the app's own local database is deleted,
+ * and what the app cached is dropped (M10). A failed step does not stop the
+ * others. A wrong password forgets and erases nothing.
  */
 export async function deleteAccount(
   client: ApiClient,
@@ -78,9 +85,12 @@ export async function deleteAccount(
             local.forgetInstallation(),
           ]);
           const unerased = await local.eraseConnectors();
+          const databaseErased = await local.eraseDatabase();
           // Last, so what the screens read again is read from the erased phone.
           await local.clearCaches();
-          return unerased.length === 0 ? "deleted" : "deleted_unerased";
+          return unerased.length === 0 && databaseErased
+            ? "deleted"
+            : "deleted_unerased";
         }
       }
       break;
@@ -105,7 +115,7 @@ export function deletionText(outcome: DeleteOutcome | undefined): string {
     case "deleted":
       return "";
     case "deleted_unerased":
-      return "Your account is deleted, but not every linked chat could be erased from this phone. Clear this app's data in your phone's settings to remove them.";
+      return "Your account is deleted, but not everything it left on this phone could be erased: linked chats, drafts or filters. Clear this app's data in your phone's settings to remove them.";
     case "password_incorrect":
       return "That is not your password. Nothing was deleted.";
     case "too_many_attempts":

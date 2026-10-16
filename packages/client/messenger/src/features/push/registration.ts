@@ -5,6 +5,8 @@ import type {
   RegisterSourcePushResponse,
 } from "@common/contracts/native/push";
 import type {
+  ClearPushRegistrationRequest,
+  ClearPushRegistrationResponse,
   SetPushRegistrationRequest,
   SetPushRegistrationResponse,
 } from "@common/contracts/native/device";
@@ -64,6 +66,10 @@ export type PushDeps = {
   setRegistration(
     request: r<SetPushRegistrationRequest>,
   ): Promise<SetPushRegistrationResponse>;
+  /** Makes the native receiver forget the network's registrations (M10). */
+  clearRegistration(
+    request: r<ClearPushRegistrationRequest>,
+  ): Promise<ClearPushRegistrationResponse>;
   registerSource(
     request: r<RegisterSourcePushRequest>,
   ): Promise<RegisterSourcePushResponse>;
@@ -212,18 +218,21 @@ export function perNetwork() {
 }
 
 /**
- * Removes a network's relay registration (M10): the relay revokes it and the
- * phone forgets it, so an account unlinked from the network no longer wakes
- * this phone. Whatever the relay answers, it holds no live registration for
- * this one afterwards. A relay that cannot be reached rejects and leaves the
+ * Removes a network's relay registration (M10): the native receiver forgets
+ * which network it serves, the relay revokes it and the phone forgets it, so
+ * an account unlinked from the network no longer wakes this phone. The native
+ * record goes first, because it cannot fail on a network and it ends what a
+ * push does here. Whatever the relay answers, it holds no live registration
+ * for this one afterwards. A relay that cannot be reached rejects and leaves the
  * stored record, which the next link to the network reuses; the API's revoke
  * of this device ends it too. A registration made on another relay is only
  * forgotten: that relay is not this build's to reach.
  */
 export async function removePushRegistration(
-  deps: r<Pick<PushDeps, "relay" | "store">>,
-  network: string,
+  deps: r<Pick<PushDeps, "relay" | "store" | "clearRegistration">>,
+  network: LocalConnection["network"],
 ): Promise<"removed" | "none"> {
+  await deps.clearRegistration({ network });
   const stored = await deps.store.read(network);
   if (stored === null) return "none";
   if (stored.relayOrigin === deps.relay.origin)

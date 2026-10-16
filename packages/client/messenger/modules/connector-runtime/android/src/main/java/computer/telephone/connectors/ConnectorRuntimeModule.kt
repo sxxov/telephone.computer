@@ -78,6 +78,14 @@ class ConnectorRuntimeModule : Module() {
                             PushState.register(context, registration.getString("network"), registration.getString("registrationId")),
                         ).toString()
                     }
+                    // An unlinked network no longer has a relay registration here (M10).
+                    "clearPushRegistration" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        JSONObject().put(
+                            "cleared",
+                            PushState.unregister(context, JSONObject(request).getString("network")),
+                        ).toString()
+                    }
                     // The chat on screen gets no notification, and opening it clears its own (M4b).
                     "setNotificationFocus" -> {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
