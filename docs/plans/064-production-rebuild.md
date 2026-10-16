@@ -106,7 +106,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M2i | Timeline polish the Android runs found | M2h | orch | done | 0566942 |
 | M3d | Direct media on the device: avatars and message media on real WhatsApp | M2i | orch | done | 2c2602e |
 | M3f | Meta and Instagram avatars on the device | M3d | orch | done | fb85f03 |
-| P3-15 | Account deletion | P3-14 | orch | todo | |
+| P3-15 | Account deletion | P3-14 | orch | done | 72be5a2 |
 | M8 | Send photos, files and locations | M3f | orch | todo | |
 | M9 | Instagram and Messenger notifications | M4b, M8 | orch | todo | |
 | M10 | Unlink accounts, clear cached media, report import coverage | M9 | orch | todo | |

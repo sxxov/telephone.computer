@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P3-15 done — 2026-10-16
+
+- **Change:** `72be5a2`–`49841e4`: `DELETE /v2/me` with the password (5 attempts per 15 min, counted in the DB) tombstones the user in one batch. It revokes devices and sessions and tombstones owned groups (both reusing P3-14), removes memberships with feed entries for the members who stay, cancels jobs, and removes the address from invitations and mail jobs. An `account-erasure` sweep then deletes the tenant DB (Turso platform or the files), the control rows (at most 500 per table per tick), and the device rows once the relay confirms them, then stamps `erased_at`. The tombstone keeps only the id, the times, consumed grants and usage cost with the tenant nulled. Migration 0015. App: Settings "Delete account" with a password confirm. Erasure is immediate (orchestrator default, raised with the owner).
+- **Evidence:** e2e: 2 devices, 2 owned groups, a joined group and 200 memories. Afterwards sign-in fails, the tenant file is gone, the other user's groups and memories are untouched, a second call answers 401, and no log carries the email. db tests: bounded batches, the lease gate, platform retry, a second replica, the throttle (8 racing calls, exactly 5 attempts). Gate (C116): 209 files one by one, 978 pass, 0 failing; static checks pass.
+- **Open:** the on-device wipe of connector sessions and the local DB is in M10. The Turso platform delete has only a fake-platform test.
+
 ## M4d done (Android; emulator run deferred, C124) — 2026-10-16
 
 - **Change:** `f49371a`, `3686b7e`. Migration 0014 adds `change_feeds.rung_seq`. A scheduler on the existing tick claims due feeds (at most 50 users, at most one ring per feed every 5 s; the claim is the write, so two replicas never ring the same change). It rings each user through the relay's signed `POST /v2/doorbells`, which sends one payload-free FCM data message per device token (`{type:"feed"}`, normal priority, collapse key `feed`). On Android a doorbell resumes parked chats through `resumeSync` and drains through `SyncWorker`, with no notification. APNs waits for M4c.
