@@ -59,6 +59,25 @@ internal object BackgroundSync {
     }
 
     /**
+     * The feed doorbell (M4d) asks the next run of `network` to end the sync
+     * service's `not_entitled` parking first, then schedules one. The hint is
+     * kept in the preferences, so a run that is already waiting takes it too,
+     * and one that has passed its check leaves it for the run queued after.
+     */
+    fun scheduleResume(context: Context, network: String) {
+        check(preferences(context).edit().putBoolean("resume.$network", true).commit()) { "Resume hint not saved" }
+        schedule(context, network)
+    }
+
+    /** Whether a doorbell asked for a resume since the last run took it; taking it clears it. */
+    fun takeResume(context: Context, network: String): Boolean {
+        val stored = preferences(context)
+        if (!stored.getBoolean("resume.$network", false)) return false
+        stored.edit().remove("resume.$network").apply()
+        return true
+    }
+
+    /**
      * Schedules one background run for `network`: after the running one when
      * one runs, never a second waiting one. Expedited while quota allows.
      */
@@ -110,19 +129,43 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : Worker(contex
             if (isStopped) return Result.success()
             val started = !handle.runtime.syncRunning()
             if (started) handle.runtime.startSync(config)
+            // A feed doorbell (M4d): paid groups may fund the parked chats now, so they are asked about again first.
+            val resumed = !isStopped &&
+                BackgroundSync.takeResume(applicationContext, network) &&
+                resumeSync(handle, network)
             // A run the system already stopped does not start a drain; one stopped later is ended by StopDrain.
             val outcome = if (isStopped) null else JSONObject(handle.runtime.drainSync())
             val stopped = started && ConnectorRuntimes.unlessHeldByUi(network) { handle.runtime.stopSync() }
             Log.i(
                 BackgroundSync.TAG,
                 "sync.background_drained network=$network idle=${outcome?.getBoolean("idle")} " +
-                    "state=${outcome?.getString("state")} queued=${outcome?.getLong("queued")} stopped=$stopped",
+                    "state=${outcome?.getString("state")} queued=${outcome?.getLong("queued")} " +
+                    "resumed=$resumed stopped=$stopped",
             )
         } finally {
             held = null
             ConnectorRuntimes.release(network, ConnectorRuntimes.Holder.PUSH)
         }
         return Result.success()
+    }
+
+    /**
+     * The `resumeSync` call the app's own hint makes, from the handle's identity: the sync service ends its
+     * `not_entitled` parking and plans those chats again. A failure is logged and the drain goes on.
+     */
+    private fun resumeSync(handle: ConnectorRuntimes.Handle, network: String): Boolean {
+        val identity = handle.identity
+        val request = JSONObject()
+            .put("network", identity.getString("network"))
+            .put("connectionId", identity.getString("connectionId"))
+            .put("generation", identity.getString("generation"))
+        return try {
+            handle.runtime.call("resumeSync", request.toString())
+            true
+        } catch (failure: Exception) {
+            Log.w(BackgroundSync.TAG, "sync.resume_failed network=$network error=${failure.javaClass.simpleName}")
+            false
+        }
     }
 
     // The system is ending the run: the drain returns, and doWork stops the service it started.

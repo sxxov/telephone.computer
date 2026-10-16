@@ -66,6 +66,14 @@ internal object PushState {
         }
     }
 
+    /** The source networks this phone holds a relay registration for: the ones whose chats its sync service may park. */
+    fun networks(context: Context): Set<String> =
+        preferences(context).all
+            .filter { (key, _) -> key.startsWith("registration.") }
+            .values
+            .filterIsInstance<String>()
+            .toSet()
+
     /** The source network a push's registration serves, or null for one this phone no longer holds. */
     fun network(context: Context, registrationId: String): String? =
         preferences(context).getString("registration.$registrationId", null)
