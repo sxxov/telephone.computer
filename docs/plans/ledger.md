@@ -1,5 +1,15 @@
 # Planning ledger
 
+## UI-10 part 1: flows on the final UI — 2026-10-17
+
+- **Change:** `656080b3`–`9612078a`:
+  - Six Maestro flows rewritten for the final UI: first run, space, chats, conversation, search, settings.
+  - E2e builds sign in through the local stack with `EXPO_PUBLIC_E2E_SIGN_IN=1` (a dynamic import behind a literal flag; a real Metro release-bundle test shows the module is absent unless the flag is "1").
+  - Three app bugs fixed: `signal.throwIfAborted` is missing on React Native, so every Sources lookup failed; the search keyboard covered Sources; Settings' Android app bar was drawn at the bottom.
+- **Emulator evidence (Android 16, AVD telephone-android-36, arm64 Release fake-connector APK built from main 1b160bfd plus these fixes, `EXPO_PUBLIC_PILOT_GRANTS=1`):** three consecutive passes, each 6/6 in about 4m 1s, on a fresh stack and cleared app.
+- **Gate (C116):** 24 covering files and gen-native pass; static checks pass.
+- **Open:** part 2 is the owner's real-WhatsApp run (US$10 budget), the iOS Simulator, and notification timings. Noted: a send from the sheet doesn't scroll to the new message; Importing with no Space reads "0, none found yet"; the Muted chats row overlaps the footer; the catalogue route still exists.
+
 ## M15 done (code; real-account sends at UI-10) — 2026-10-17
 
 - **Change:** `5bca949d`:
