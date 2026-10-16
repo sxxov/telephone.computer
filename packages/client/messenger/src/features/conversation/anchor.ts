@@ -16,47 +16,57 @@ type ListGeometry = {
   offset: number;
   height: number;
   contentHeight: number;
+  /** Whether the list showed its end at its last scroll, layout or content change. */
+  atEnd: boolean;
 };
-
-/**
- * Where the list scrolls after its height or its content's height changes,
- * or null to stay. When the list shrinks (the keyboard opens, the composer
- * grows), its bottom edge keeps the row it showed, as an inverted list's
- * does. A list that showed its end keeps showing it as content grows below
- * (a new message, a send's record): FlashList's own autoscroll skips a
- * change within 100 ms of its last bounds check, which the composer's
- * resizing often is. Otherwise the offset stays unless it would show past
- * the end of the content: a list scrolled up does not move under the
- * user's finger.
- */
-function anchoredOffset(
-  before: r<ListGeometry>,
-  after: r<Omit<ListGeometry, "offset">>,
-): number | null {
-  // The first layout is no change of height.
-  const shrunk =
-    before.height > 0 ? Math.max(0, before.height - after.height) : 0;
-  const end = Math.max(0, after.contentHeight - after.height);
-  const atEnd =
-    before.height > 0 &&
-    before.contentHeight > 0 &&
-    before.offset + before.height >= before.contentHeight - END_SLACK;
-  const offset = atEnd ? end : Math.min(before.offset + shrunk, end);
-  return offset === before.offset ? null : offset;
-}
 
 // Within a point of the end counts as at the end: offsets are fractional.
 const END_SLACK = 1;
 
+function showsEnd(offset: number, height: number, contentHeight: number) {
+  return offset + height >= contentHeight - END_SLACK;
+}
+
+/**
+ * Where the list scrolls after its height or its content's height changes.
+ * When the list shrinks (the keyboard opens, the composer grows), its bottom
+ * edge keeps the row it showed, as an inverted list's does. A list that
+ * showed its end (`follow`) keeps showing it as content grows below (a new
+ * message, a send's record): FlashList's own autoscroll skips a change
+ * within 100 ms of its last bounds check, which the commit that grew the
+ * content has just made, and it does not count the footer. Otherwise the
+ * offset stays unless it would show past the end of the content: a list
+ * scrolled up does not move under the user's finger.
+ */
+function anchoredOffset(
+  before: r<ListGeometry>,
+  after: r<Pick<ListGeometry, "height" | "contentHeight">>,
+): { offset: number; follow: boolean } {
+  // The first layout is no change of height.
+  const shrunk =
+    before.height > 0 ? Math.max(0, before.height - after.height) : 0;
+  const end = Math.max(0, after.contentHeight - after.height);
+  const follow = before.atEnd && before.height > 0 && before.contentHeight > 0;
+  return {
+    offset: follow ? end : Math.min(before.offset + shrunk, end),
+    follow,
+  };
+}
+
 /** The part of FlashList's handle the anchor scrolls with. */
 type ScrollTarget = {
   scrollToOffset(params: r<{ offset: number; animated: boolean }>): void;
+  /** The native scroll view, which scrolls to its end as it is when it runs. */
+  getNativeScrollRef(): {
+    scrollToEnd(params: r<{ animated: boolean }>): void;
+  } | null;
 };
 
 type ScrollEvent = {
   nativeEvent: {
     contentOffset: { y: number };
     contentSize: { height: number };
+    layoutMeasurement: { height: number };
   };
 };
 
@@ -74,27 +84,53 @@ export type BottomAnchor = {
 /**
  * One timeline list's anchor. It follows the list's geometry from the
  * list's own events and scrolls it at once (no animation) when a change of
- * height or content calls for it (anchoredOffset).
+ * height or content calls for it (anchoredOffset). Events reach it late and
+ * out of step with the native view, so two rules keep it right:
+ * - a scroll event says whether the list showed its end from its own
+ *   offset, height and content (the layout events may be newer), and
+ * - a list that follows scrolls to its end as the native view finds it when
+ *   the command runs, not to an offset computed from numbers that a later
+ *   change may have outdated.
  */
 export function bottomAnchor(): BottomAnchor {
   let list: r<ScrollTarget> | null = null;
-  const geometry: ListGeometry = { offset: 0, height: 0, contentHeight: 0 };
+  const geometry: ListGeometry = {
+    offset: 0,
+    height: 0,
+    contentHeight: 0,
+    atEnd: false,
+  };
   const settle = (height: number, contentHeight: number) => {
-    const offset = anchoredOffset(geometry, { height, contentHeight });
+    const { offset, follow } = anchoredOffset(geometry, {
+      height,
+      contentHeight,
+    });
+    const changed =
+      height !== geometry.height || contentHeight !== geometry.contentHeight;
+    const moves = (follow && changed) || offset !== geometry.offset;
     geometry.height = height;
     geometry.contentHeight = contentHeight;
-    if (offset === null || list === null) return;
+    geometry.atEnd = showsEnd(offset, height, contentHeight);
+    if (!moves || list === null) return;
     // A second change before the scroll event arrives builds on this one.
     geometry.offset = offset;
-    list.scrollToOffset({ offset, animated: false });
+    const native = follow ? list.getNativeScrollRef() : null;
+    if (native === null) list.scrollToOffset({ offset, animated: false });
+    else native.scrollToEnd({ animated: false });
   };
   return {
     attach: (target) => {
       list = target;
     },
     onScroll: (event) => {
-      geometry.offset = event.nativeEvent.contentOffset.y;
-      geometry.contentHeight = event.nativeEvent.contentSize.height;
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      geometry.offset = contentOffset.y;
+      geometry.atEnd = showsEnd(
+        contentOffset.y,
+        layoutMeasurement.height,
+        contentSize.height,
+      );
     },
     onLayout: (event) =>
       settle(event.nativeEvent.layout.height, geometry.contentHeight),

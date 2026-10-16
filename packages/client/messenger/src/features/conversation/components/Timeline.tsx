@@ -123,6 +123,9 @@ export function Timeline(props: r<TimelineProps>) {
       maintainVisibleContentPosition={{
         startRenderingFromBottom: true,
         autoscrollToBottomThreshold: 0.2,
+        // A gliding scroll reports positions short of the end on its way,
+        // which the anchor would take for the reader scrolling away.
+        animateAutoScrollToBottom: false,
       }}
       onStartReached={
         props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
