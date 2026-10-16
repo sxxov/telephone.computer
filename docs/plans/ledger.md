@@ -1,5 +1,14 @@
 # Planning ledger
 
+## UI-07 done — 2026-10-17
+
+- **Change:** `543e84fb`. Flat routes `app/groups/new` (welcome), `new-chats` (A–Z jump, letter sections, Select All including future chats, avatar strip), `new-details` (name, icon picker, sharing note), `new-invite` (Skip in the header, caption with info), `new-plan` and `plans` (placeholders, C129), and `[id]` as the Space screen.
+  - Subscribe runs the pilot-grant creation, then shares chats and sends email invites. Progress is kept in the draft, so a retry never makes a second Space.
+  - The old PaidGroup/Group/NewGroup screens and their helpers are removed. Settings' New Space opens the flow.
+  - New primitives: SelectMark, StepProgress (on ProgressBar), SegmentedControl, GlassCard/SelectableCard, PlanCard, RemovableAvatar, LetterIndex, IconPicker, InfoButton; FieldRow gains email and title kinds.
+- **Gaps (P3-21):** the invite link, suggested-contact invites and the Space icon keep state only.
+- **Gate (C116):** on the tree rebased over UI-03, M12, P3-18 and UI-05: 93 messenger files one by one (726 pass); static checks pass.
+
 ## UI-03 done — 2026-10-17
 
 - **Change:** `09e66ff9`. The conversation from `Conversation.dc.html`:

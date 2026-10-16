@@ -120,7 +120,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
 | UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | done | 5f811e88 |
 | UI-06 | Chat settings | UI-03 | orch | todo | |
-| UI-07 | New workspace flow and plans | UI-02 | orch | todo | |
+| UI-07 | New workspace flow and plans | UI-02 | orch | done | 543e84fb |
 | UI-08 | First run | UI-01, M11 | orch | done | 1362f43d |
 | UI-09 | Settings | UI-01 | orch | done | c76a1f56 |
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
