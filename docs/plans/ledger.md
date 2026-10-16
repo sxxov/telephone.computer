@@ -1,5 +1,15 @@
 # Planning ledger
 
+## UI-04 done — 2026-10-17
+
+- **Change:** `846fb4e5`:
+  - Reply sheet: 55% max, no blur; the timeline lifts the original bubble above it; "already replied" first; glass suggestion rows; a refine row (prompt → composer); opening sets the reply context. Dragging collapses it to the strip (2-line clone, sparkle + count); tapping expands it.
+  - Long-press menu: lifted bubble, Reply, Copy, Remember this (P3-18: pending, then "Saved to … memories" with Undo deleting the memory), and a Memories group → Sources.
+  - New primitives: ActionMenu and ActionRow; GlassSurface gains a backdrop tone.
+  - Fixed a render loop: MemoriesProvider used `usePaidAccount()` (a new object each render); now `useSignedInAccount()`.
+- **Hidden (AP-23):** reactions, Forward, Message info and Delete for me (no bridge calls; now M14); suggestion source chips (no sources in the API; M14); Reply on Instagram and Messenger (the app only sends on WhatsApp; now M15). Swipe-down to dismiss is not built.
+- **Gate (C116):** on the tree rebased over UI-06 (limits conflict kept both): 100 messenger files one by one (824 pass); static checks pass.
+
 ## UI-06 done — 2026-10-17
 
 - **Change:** `412fad05`. `app/chat-settings/[chatKey].tsx` (a flat route: the import-depth lint rule blocks the nested path):

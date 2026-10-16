@@ -117,7 +117,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-01 | Final UI foundation | P3-16 | orch | done | b34b807 |
 | UI-02 | Chats and the workspace carousel | UI-01 | orch | done | 2a07225f |
 | UI-03 | Conversation | UI-01, P3-17 | orch | done | 09e66ff9 |
-| UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | todo | |
+| UI-04 | Reply sheet and long-press menu | UI-03, P3-18 | orch | done | 846fb4e5 |
 | UI-05 | Search, chat search and memory sources | UI-01, P3-17 | orch | done | 5f811e88 |
 | UI-06 | Chat settings | UI-03 | orch | done | 412fad05 |
 | UI-07 | New workspace flow and plans | UI-02 | orch | done | 543e84fb |
@@ -131,7 +131,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-20 | Memory search for the triage screen | P3-17 | orch | todo | |
 | P3-21 | Space invite links and icons | P1-18 | orch | todo | |
 | M14 | Source chat features for chat settings | M13 | orch | todo | |
-| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14 | orch, user | todo | |
+| M15 | Send on Instagram and Messenger | M12 | orch | todo | |
+| UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14, M15 | orch, user | todo | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 
 ## Blockers
@@ -2409,10 +2410,26 @@ Steps:
 2. **A media, links and docs gallery query** over the local read model, with counts and thumbnails, plus a gallery screen.
 3. **Starred messages,** where the source supports them.
 4. **The members list** for group chats, with names under C122 and roles.
+5. **From UI-04:** message reactions, forward, delete for me, and message info (delivery and read receipts) where the source supports them, so the long-press menu can show them. Suggestion options carry their memory sources (an API change to the suggestion response) for the reply sheet's source chips.
 
 Acceptance: Go tests through the fake WhatsApp server for each feature and action; TS tests for the rows; the step 7 gate.
 
 Commit: `Show each chat app's features in chat settings`
+
+### M15 Send on Instagram and Messenger
+
+Added by the orchestrator, 2026-10-17, from UI-04: the composer only sends on WhatsApp (`useComposer`: `sends = chat.network === "whatsapp"`, since M2c), so Instagram and Messenger chats are read-only in the app. That is a gap for the core networks.
+
+Files: `CR/go/{mobile,localmatrix}/**`, `packages/client/messenger/src/features/composer/**`, `packages/common/contracts/native/**`.
+
+Steps:
+1. Prove the runtime's send path for Messenger and Instagram: text, reply-to, and attachments within each network's room features (M8 gating), through mautrix-meta's own outgoing conversion. Echo reconciliation by command id. The M12 send gate and policy apply.
+2. Replace the WhatsApp-only rule with a capability from the runtime (per account and chat), so the composer, Reply and the reply sheet follow what each network supports.
+3. Messenger stays gated in first run until the owner's Meta check (UI-08); the composer still follows capability.
+
+Acceptance: Go tests driving mautrix-meta's outgoing conversion for text, reply and an image on Messenger and Instagram, with echo binding; TS tests for capability-driven composer states; the step 7 gate. Real-account sends are checked in UI-10.
+
+Commit: `Send on Instagram and Messenger`
 
 ### UI-10 Final UI flows and milestone device run
 
