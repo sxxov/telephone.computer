@@ -92,6 +92,51 @@ describe("notification relay end to end", () => {
     }
   });
 
+  test("Instagram and Messenger pushes (legacy aesgcm with a VAPID key, as mautrix-meta registers) reach an Android phone as the same data message", async () => {
+    const relay = await startRelayHarness();
+    try {
+      const networks = ["instagram", "facebook_messenger"] as const;
+      const sent = [];
+      for (const [index, network] of networks.entries()) {
+        const android = await relay.register(
+          { platform: "fcm", token: `${ANDROID}-${network}` },
+          `device-${index + 2}`,
+          network,
+        );
+        const ciphertext = randomBytes(450);
+        const headers = {
+          "content-encoding": "aesgcm",
+          "crypto-key": `dh=${randomBytes(65).toString("base64url")};p256ecdsa=${randomBytes(65).toString("base64url")}`,
+          encryption: `salt=${randomBytes(16).toString("base64url")}`,
+          authorization: "vapid t=header.claims.signature, k=publicKey",
+          ttl: "86400",
+          urgency: "high",
+        };
+        const response = await relay.push(android.path, ciphertext, headers);
+        expect(response.status).toBe(201);
+        const message = JSON.parse(relay.fcm.calls[index]?.body ?? "").message;
+        expect(message.token).toBe(`${ANDROID}-${network}`);
+        expect(message.android).toMatchObject({
+          priority: "HIGH",
+          ttl: "86400s",
+        });
+        expect(PushData.assert(message.data)).toEqual({
+          registration: android.registrationId,
+          encoding: "aesgcm",
+          body: ciphertext.toString("base64url"),
+          cryptoKey: headers["crypto-key"],
+          encryption: headers.encryption,
+        });
+        sent.push(headers.encryption, ciphertext.toString("base64url"));
+      }
+      const logs = relay.lines.join("");
+      for (const secret of sent.map((value) => value.slice(0, 24)))
+        expect(logs).not.toContain(secret);
+    } finally {
+      await relay.close();
+    }
+  });
+
   test("refuses malformed pushes and unknown endpoints, and wakes the device for a payload-free push", async () => {
     const relay = await startRelayHarness();
     try {

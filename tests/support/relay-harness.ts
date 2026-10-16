@@ -91,14 +91,18 @@ function relayClient(
     origin,
     mint,
     call,
-    register: async (destination: r<Destination>, deviceId = "device-1") => {
+    register: async (
+      destination: r<Destination>,
+      deviceId = "device-1",
+      network: "whatsapp" | "instagram" | "facebook_messenger" = "whatsapp",
+    ) => {
       const response = await call("/v2/registrations", {
         method: "POST",
         headers: {
           authorization: mint("user-1", deviceId),
           "content-type": "application/json",
         },
-        body: JSON.stringify({ network: "whatsapp", destination }),
+        body: JSON.stringify({ network, destination }),
       });
       const result = await created(response);
       // The source posts to the public origin; the test reaches the same path on loopback.

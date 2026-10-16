@@ -31,6 +31,24 @@ type Connector struct {
 	avatarDir      string
 	avatarMaxBytes int64
 	outgoing       outgoingFiles
+	// statusObserver is set once, before the bridge starts (ObserveBridgeStatus).
+	statusObserver func(BridgeStatus)
+}
+
+// BridgeStatus is one connection state a source reported for a linked
+// account. It carries no content, so an observer may log it.
+type BridgeStatus struct {
+	AccountID string
+	State     status.BridgeStateEvent
+}
+
+// ObserveBridgeStatus has the connector tell observer about each connection
+// state the bridge records, after it is stored (M9: a push pass waits for a
+// source that has no catch-up signal of its own). Call it once, before the
+// bridge starts; the observer runs on the bridge's state goroutine, so it
+// must not block.
+func (connector *Connector) ObserveBridgeStatus(observer func(BridgeStatus)) {
+	connector.statusObserver = observer
 }
 
 var _ bridgev2.MatrixConnector = (*Connector)(nil)
@@ -120,6 +138,9 @@ func (connector *Connector) SendBridgeStatus(ctx context.Context, state *status.
 	_, err := connector.store.db.ExecContext(ctx, `
 		INSERT INTO local_status(kind, reference_id, state, error_code) VALUES ('bridge', ?, ?, ?)
 	`, state.RemoteID, state.StateEvent, state.Error)
+	if err == nil && connector.statusObserver != nil {
+		connector.statusObserver(BridgeStatus{AccountID: string(state.RemoteID), State: state.StateEvent})
+	}
 	return err
 }
 

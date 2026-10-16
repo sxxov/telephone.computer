@@ -80,7 +80,7 @@ func (runtime *Runtime) TakePushNotifications(after string, timeoutMs int) (stri
 	defer stop()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
-	caughtUp := notify.Settle(ctx, notify.SystemClock, notify.Quiet, runtime.wakeSource(ctx), changed)
+	caughtUp := notify.Settle(ctx, notify.SystemClock, runtime.passQuiet(), runtime.wakeSource(ctx), changed)
 	return runtime.notificationBatch(cursor, caughtUp)
 }
 
@@ -136,13 +136,12 @@ func (runtime *Runtime) NotificationCursor() (string, error) {
 }
 
 // sourceCaughtUp closes once every linked WhatsApp account has finished its
-// offline sync since it last connected. Other sources report no such point,
-// so their passes wait only for the store to go quiet.
+// offline sync since it last connected. Instagram and Messenger report only
+// that they connected (metaCaughtUp); other sources report no such point, so
+// their passes wait only for the store to go quiet.
 func (runtime *Runtime) sourceCaughtUp(ctx context.Context) <-chan struct{} {
 	if runtime.whatsAppSource == nil {
-		done := make(chan struct{})
-		close(done)
-		return done
+		return runtime.metaCaughtUp(ctx)
 	}
 	return runtime.whatsAppSource.caughtUp(ctx)
 }
@@ -214,6 +213,13 @@ func (offline *sourceOffline) logOut(accountID string) {
 	offline.wake()
 }
 
+// isSynced reports whether the account has synced since it last connected.
+func (offline *sourceOffline) isSynced(accountID string) bool {
+	offline.mu.Lock()
+	defer offline.mu.Unlock()
+	return offline.synced[accountID]
+}
+
 func (offline *sourceOffline) linked(accountID string) {
 	offline.mu.Lock()
 	defer offline.mu.Unlock()
@@ -270,36 +276,39 @@ func (source *nativeWhatsAppConnector) caughtUp(ctx context.Context) <-chan stru
 
 // nativeRegisterSourcePush registers the notification relay's endpoint for
 // this device with every linked account whose source takes web push
-// (WhatsApp). The endpoint is a secret URL; it is never logged.
+// (WhatsApp, Instagram, Messenger). The endpoint is a secret URL; it is never
+// logged. An Instagram or Messenger account that has not connected yet is
+// registered by its first connection (registerPushOnConnect).
 func (runtime *Runtime) nativeRegisterSourcePush(request registerSourcePushRequest) (registerSourcePushResponse, error) {
 	if request.Network != runtime.network || request.ConnectionID != runtime.connectionID ||
 		request.Generation != runtime.generation || runtime.readsClosed.Load() {
 		return registerSourcePushResponse{}, errors.New("stale or foreign local connector handle")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
-	defer cancel()
+	endpoint := request.Endpoint
+	runtime.sourcePush.endpoint.Store(&endpoint)
 	var response registerSourcePushResponse
 	failures := 0
 	for _, login := range runtime.bridge.GetAllCachedUserLogins() {
-		pushable, ok := login.Client.(bridgev2.PushableNetworkAPI)
-		if !ok || pushable.GetPushConfigs() == nil || pushable.GetPushConfigs().Web == nil {
-			response.Unsupported++
-			continue
-		}
-		// The source's error may echo the request, so only the count leaves.
-		err := pushable.RegisterPushNotifications(ctx, bridgev2.PushTypeWeb, request.Endpoint)
+		outcome, err := runtime.registerOne(login, endpoint)
 		switch {
-		case err == nil:
-			response.Registered++
-		case errors.Is(err, bridgev2.ErrNotLoggedIn):
-			// The source logged this account out; it pushes nothing until the owner links it again.
-			response.LoggedOut++
-		default:
+		case err != nil:
 			failures++
+		case outcome == pushRegistered:
+			response.Registered++
+		case outcome == pushUnsupported:
+			response.Unsupported++
+		case outcome == pushLoggedOut:
+			response.LoggedOut++
 		}
 	}
 	if failures > 0 {
 		return registerSourcePushResponse{}, fmt.Errorf("source push registration failed for %d accounts", failures)
 	}
 	return response, nil
+}
+
+func (runtime *Runtime) registerOne(login *bridgev2.UserLogin, endpoint string) (pushOutcome, error) {
+	ctx, cancel := context.WithTimeout(runtime.sourcePush.ctx, sourcePushTimeout)
+	defer cancel()
+	return runtime.registerLoginPush(ctx, login, endpoint)
 }

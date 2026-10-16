@@ -67,6 +67,12 @@ type Runtime struct {
 	// source; a first push pass shows only what arrived after it.
 	openedSequence int64
 	pushWatch      pushWatch
+	// pushQuiet is how long a push pass waits for the store to stay quiet
+	// after the source caught up (pushQuietFor).
+	pushQuiet time.Duration
+	// metaOnline and sourcePush serve Instagram and Messenger push (meta_push.go).
+	metaOnline sourceOffline
+	sourcePush sourcePush
 	// drainStops ends background sync drains (background_sync.go).
 	drainStops pushWatch
 }
@@ -331,7 +337,9 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		connectionID: store.ConnectionID(), generation: hex.EncodeToString(generation),
 		identityJSON: string(identity), closeDone: make(chan struct{}),
 		whatsAppSource: whatsAppSource, attachments: attachments, openedSequence: openedSequence,
+		pushQuiet: pushQuietFor(network), sourcePush: newSourcePush(),
 	}
+	matrix.ObserveBridgeStatus(result.observeSourceStatus)
 	result.media = newMediaReads(attachments, mediaLimits{
 		fileBytes: nativeMediaMaxBytes, cacheBytes: nativeMediaCacheMaxBytes,
 		concurrent: nativeMediaReadsMax, timeout: nativeMediaReadTimeoutMs * time.Millisecond,
@@ -919,6 +927,7 @@ func (runtime *Runtime) Close() error {
 		if runtime.observerCancel != nil {
 			runtime.observerCancel()
 		}
+		runtime.sourcePush.cancel()
 		go func() {
 			runtime.store.SetChangeNotifier(nil)
 			runtime.stopLocalChanges()
