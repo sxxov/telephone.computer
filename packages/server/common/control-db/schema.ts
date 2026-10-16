@@ -168,6 +168,7 @@ export interface ControlSchema {
       | "apply_outbox"
       | "source_delete"
       | "embed_backfill"
+      | "clear_chat_memories"
       | "window"
       | "history"
       | "source_change"

@@ -38,7 +38,7 @@ export interface TenantSchema {
     id: string;
     memory_id: string;
     source_ref_id: string;
-    reason: "source_deleted" | "source_edited";
+    reason: "source_deleted" | "source_edited" | "user_deleted";
     invalidated_at: number;
   };
   memory_active: {

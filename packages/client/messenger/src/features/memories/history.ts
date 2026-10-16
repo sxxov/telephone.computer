@@ -29,6 +29,7 @@ const unavailableText = {
 const reasonText: Record<InvalidationReason, string> = {
   source_deleted: "a message it cites was deleted",
   source_edited: "a message it cites was edited",
+  user_deleted: "you deleted it",
 };
 
 /** Why an invalidated memory is no longer used (C31, C33). */

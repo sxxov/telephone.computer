@@ -1,3 +1,5 @@
+import { MEMORY_IDS_PER_SOURCE_MAX } from "@common/contracts/limits";
+
 // Bound each HTTP request body without limiting the number of requests.
 export const BODY_LIMIT_BYTES = 1024 * 1024;
 
@@ -273,6 +275,12 @@ export const OUTBOX_STRANDED_AFTER_MS = 30_000;
 export const INVALIDATION_MARKER_LEASES = 2;
 // Tenants re-enqueued and markers swept per reaper sweep; later sweeps continue.
 export const OUTBOX_REPAIR_BATCH_SIZE = 100;
+// A clear invalidates this many of a chat's memories per claim and per tenant batch: three statements of 500 ids
+// and at most 20 citations each, about 10,000 invalidation rows, so a claim ends in well under a second and the
+// job yields to other work. The batch, and its outbox rows, are also what `apply_outbox` takes in one page.
+export const CLEAR_MEMORIES_BATCH_SIZE = 500;
+// The user is looking at the chat when they clear it, so the job ranks with the other control jobs; age breaks ties.
+export const CLEAR_MEMORIES_PRIORITY = 0;
 // A suggest job regenerates options a member is waiting to see, so it goes before history (target §4.1 order).
 export const SUGGEST_PRIORITY = 0;
 // A refine job revises a draft the user is waiting on in the composer; its kind already goes before suggestions
@@ -315,6 +323,18 @@ const GROUP_SEARCH_K = 20;
 // envelope take 5,475 bytes and the target up to 4,000 (the legacy target bound), so 5 KiB of memories (about 25
 // at a typical 200 bytes) leaves about 1.7 KiB for observed replies and the request's second JSON escaping.
 export const SUGGESTION_CONTEXT_BYTES = 5 * 1024;
+// Memories by source (P3-17) read the members who share a chat's conversation like a group search reads its owners,
+// with the same 16 at once and 300 ms each, and the same 2 s for the whole request: the chat screen asks as the user
+// scrolls, so a slow member must not hold it. Up to 100 members are read, which seven rounds of 16 within the
+// deadline cover; more are reported as truncated, and the screen shows what was read (C19).
+const MEMORY_SOURCES_MAX_MEMBERS = 100;
+export const MEMORY_SOURCES_POLICY = {
+  concurrency: GROUP_SEARCH_CONCURRENCY,
+  memberTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,
+  deadlineMs: GROUP_SEARCH_DEADLINE_MS,
+  maxMembers: MEMORY_SOURCES_MAX_MEMBERS,
+  idsPerSource: MEMORY_IDS_PER_SOURCE_MAX,
+};
 export const GROUP_SEARCH_POLICY = {
   concurrency: GROUP_SEARCH_CONCURRENCY,
   tenantTimeoutMs: GROUP_SEARCH_TENANT_TIMEOUT_MS,

@@ -17,7 +17,8 @@ import { GroupSessionError } from "../groups/requests";
 import { groupPath, searchParams } from "../groups/routes";
 
 /** Why a memory is no longer used (C33). */
-export type InvalidationReason = "source_deleted" | "source_edited";
+export type InvalidationReason =
+  "source_deleted" | "source_edited" | "user_deleted";
 
 /** One memory as the browser shows it: derived text, never a raw message (C31). */
 export type MemoryItem = {

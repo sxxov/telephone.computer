@@ -11,6 +11,7 @@ export const JOB_CLASSES = {
   apply_outbox: "control",
   source_delete: "control",
   embed_backfill: "control",
+  clear_chat_memories: "control",
   window: "worker",
   history: "worker",
   source_change: "worker",
@@ -19,7 +20,7 @@ export const JOB_CLASSES = {
 } as const;
 
 export const JobKind = type(
-  "'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
+  "'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'clear_chat_memories' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
 );
 export type JobKind = typeof JobKind.infer;
 export type ControlKind = {
@@ -43,6 +44,7 @@ const Policies = type({
   apply_outbox: Policy,
   source_delete: Policy,
   embed_backfill: Policy,
+  clear_chat_memories: Policy,
   window: Policy,
   history: Policy,
   source_change: Policy,
@@ -133,6 +135,18 @@ export const EmbedBackfillPayload = type({
   tenantId: JobToken,
   model: JobToken,
 });
+/**
+ * A clear_chat_memories job's payload (P3-17): the owner and the chat whose
+ * valid memories the user cleared. The job walks the chat's active memories
+ * by id, so its progress holds the last id it invalidated. Content-free; it
+ * runs inside the API.
+ */
+export const ClearChatMemoriesPayload = type({
+  "+": "reject",
+  tenantId: JobToken,
+  chatKey: ChatKey,
+});
+export type ClearChatMemoriesPayload = typeof ClearChatMemoriesPayload.infer;
 /** A history job's payload: its run and the window index range it covers (at most 64 windows). */
 export const HistoryPayload = type({
   "+": "reject",
@@ -230,6 +244,7 @@ const Payloads = {
   apply_outbox: ApplyOutboxPayload,
   source_delete: SourceDeletePayload,
   embed_backfill: EmbedBackfillPayload,
+  clear_chat_memories: ClearChatMemoriesPayload,
   window: WindowPayload,
   history: HistoryPayload,
   source_change: SourceChangePayload,
@@ -277,6 +292,7 @@ export function createKindRegistry(
     ["apply_outbox", entry("apply_outbox")],
     ["source_delete", entry("source_delete")],
     ["embed_backfill", entry("embed_backfill")],
+    ["clear_chat_memories", entry("clear_chat_memories")],
     ["window", entry("window")],
     ["history", entry("history")],
     ["source_change", entry("source_change")],

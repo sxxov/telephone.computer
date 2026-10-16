@@ -42,7 +42,8 @@ test("a committed memory's full-text tokens match the shared C105 vectors", asyn
 });
 
 test("the text index migration is expand-only: a version 3 reader still opens a version 4 tenant", async () => {
-  const tenant = await makeTenantDb(tenantMigrations(8), {
+  // Version 5 came after it: the list ends at version 4, the migration under test.
+  const tenant = await makeTenantDb(tenantMigrations(8).slice(0, 4), {
     oldestSchema: 1,
     readerVersion: 3,
   });

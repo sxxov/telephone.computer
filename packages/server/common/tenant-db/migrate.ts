@@ -4,6 +4,7 @@ import { baselineStatements } from "./migrations/0001-baseline";
 import { sourceChangeStatements } from "./migrations/0002-source-changes";
 import { revisionOrderStatements } from "./migrations/0003-revision-order";
 import { memoryTextSearchStatements } from "./migrations/0004-memory-text-search";
+import { userDeletedMemoriesStatements } from "./migrations/0005-user-deleted-memories";
 
 export interface TenantMigration {
   version: number;
@@ -30,6 +31,8 @@ export function tenantMigrations(
     { version: 3, minSupported: 1, statements: revisionOrderStatements },
     // Expand-only: replaces a full-text table no reader version ever used, and adds its content rows.
     { version: 4, minSupported: 1, statements: memoryTextSearchStatements },
+    // Expand-only: widens the invalidation reasons by rebuilding the table; version 1 to 4 code still reads and writes it.
+    { version: 5, minSupported: 1, statements: userDeletedMemoriesStatements },
   ];
 }
 

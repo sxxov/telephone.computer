@@ -158,3 +158,10 @@ export const MAX_SOURCE_STATUS_MESSAGES = 1000;
 // Android window count down to it, and the connector's own timeout failure is what ends them. Three minutes
 // matches the owner's mock-up; a code that dies earlier is ended at once by that failure.
 export const WHATSAPP_PAIRING_CODE_DISPLAY_MS = 180_000;
+// Memories by source (P3-17): the chat screen asks only for the messages on screen. A screen shows about 30
+// bubbles; 100 covers it with room to scroll, and at 256-character ids a request is about 26 KB, inside the
+// 1 MiB body. The app asks again for the next rows as it scrolls, so no chat is capped.
+export const MAX_MEMORIES_BY_SOURCES_REFS = 100;
+// A message is rarely cited by more than a few memories; 20 ids are listed per message and `count` says the
+// rest, which the memory browser pages through.
+export const MEMORY_IDS_PER_SOURCE_MAX = 20;

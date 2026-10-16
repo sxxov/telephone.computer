@@ -26,6 +26,10 @@ const payloads = {
     tenantId: "tenant-1",
     model: "embedding-1",
   },
+  clear_chat_memories: {
+    tenantId: "tenant-1",
+    chatKey: digest,
+  },
   window: {
     tenantId: "tenant-1",
     chatKey: digest,

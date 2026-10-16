@@ -92,11 +92,12 @@
                 },
                 "reasons": {
                   "type": "array",
-                  "maxItems": 2,
+                  "maxItems": 3,
                   "items": {
                     "enum": [
                       "source_deleted",
-                      "source_edited"
+                      "source_edited",
+                      "user_deleted"
                     ]
                   }
                 },
@@ -515,11 +516,12 @@
                 },
                 "reasons": {
                   "type": "array",
-                  "maxItems": 2,
+                  "maxItems": 3,
                   "items": {
                     "enum": [
                       "source_deleted",
-                      "source_edited"
+                      "source_edited",
+                      "user_deleted"
                     ]
                   }
                 },

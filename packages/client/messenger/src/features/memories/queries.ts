@@ -1,5 +1,7 @@
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
+import { CLEAR_STATUS_POLL_MS, MEMORY_SOURCES_STALE_MS } from "../../limits";
+import { readClearProgress, readMemoriesBySources } from "./actions";
 import {
   readAssignments,
   readGroupMemories,
@@ -9,6 +11,17 @@ import {
 } from "./requests";
 
 export const memoryKeys = {
+  /** Everything the user's memory screens cached. */
+  all: (userId: string) => ["memories", userId] as const,
+  /** The memories citing a set of messages of one chat (P3-17). */
+  sources: (
+    userId: string,
+    chatKey: string,
+    sourceMessageIds: readonly string[],
+  ) => ["memories", userId, "sources", chatKey, ...sourceMessageIds] as const,
+  /** How far a clear of a chat's memories got. */
+  clear: (userId: string, jobId: string) =>
+    ["memories", userId, "clear", jobId] as const,
   owner: (userId: string, chatKey: string) =>
     ["memories", userId, "chat", chatKey] as const,
   search: (userId: string, chatKey: string, text: string) =>
@@ -71,5 +84,38 @@ export function groupMemoriesQuery(
       ),
     initialPageParam: null as string | null,
     getNextPageParam: nextCursor,
+  });
+}
+
+/** The valid memories citing each of up to one request's worth of messages of one chat. */
+export function memoriesForMessagesQuery(
+  client: ApiClient,
+  userId: string,
+  chatKey: string,
+  sourceMessageIds: readonly string[],
+) {
+  return queryOptions({
+    queryKey: memoryKeys.sources(userId, chatKey, sourceMessageIds),
+    queryFn: ({ signal }) =>
+      readMemoriesBySources(client, chatKey, sourceMessageIds, signal),
+    staleTime: MEMORY_SOURCES_STALE_MS,
+  });
+}
+
+/** How far a clear got; read again every few seconds until it ends. */
+export function clearProgressQuery(
+  client: ApiClient,
+  userId: string,
+  jobId: string,
+) {
+  return queryOptions({
+    queryKey: memoryKeys.clear(userId, jobId),
+    queryFn: ({ signal }) => readClearProgress(client, jobId, signal),
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data?.kind === "status" && data.state === "pending"
+        ? CLEAR_STATUS_POLL_MS
+        : false;
+    },
   });
 }

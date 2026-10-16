@@ -16,6 +16,7 @@ import { pushRevocationMigration } from "./migrations/0013-push-revocation";
 import { feedDoorbellMigration } from "./migrations/0014-feed-doorbell";
 import { accountDeletionMigration } from "./migrations/0015-account-deletion";
 import { authNoncesMigration } from "./migrations/0016-auth-nonces";
+import { clearChatMemoriesMigration } from "./migrations/0017-clear-chat-memories";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -43,6 +44,7 @@ export async function migrateControlDb(
         "0014-feed-doorbell": feedDoorbellMigration,
         "0015-account-deletion": accountDeletionMigration,
         "0016-auth-nonces": authNoncesMigration,
+        "0017-clear-chat-memories": clearChatMemoriesMigration,
       }),
     },
   });

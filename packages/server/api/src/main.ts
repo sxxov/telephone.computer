@@ -147,12 +147,13 @@ try {
     providerFactory,
     provisioning,
     tenantMigrations(EMBEDDING_DIMS),
-    // Versions 2 to 4 (source changes, revision order, memory text search) are expand-only, so this code still
-    // reads version 1 tenants. It writes only tenants at version 4, whose text index its commits write; a write
-    // to an older tenant queues that tenant's migration and waits (P3-09).
+    // Versions 2 to 5 (source changes, revision order, memory text search, user-deleted memories) are expand-only,
+    // so this code still reads version 1 tenants. It writes only tenants at version 5, whose text index its commits
+    // write and whose invalidations take the reason `user_deleted`; a write to an older tenant queues that
+    // tenant's migration and waits (P3-09).
     {
       oldestSchema: 1,
-      readerVersion: 4,
+      readerVersion: 5,
     },
     FLEET_MIGRATION_POLICY,
     createLlmGateway(env.OPENAI_API_KEY, openAiTransport, systemClock, logger),

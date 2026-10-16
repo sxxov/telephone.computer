@@ -129,7 +129,9 @@ export const GroupMemoriesPage = type({
 });
 export type GroupMemoriesPage = typeof GroupMemoriesPage.infer;
 
-const InvalidationReason = type("'source_deleted' | 'source_edited'");
+const InvalidationReason = type(
+  "'source_deleted' | 'source_edited' | 'user_deleted'",
+);
 
 /**
  * A memory's history (C31, C33): `active`; `superseded` by the memories in
@@ -139,7 +141,7 @@ const InvalidationReason = type("'source_deleted' | 'source_edited'");
 const MemoryHistory = {
   status: "'active' | 'superseded' | 'invalidated'",
   supersededBy: OpaqueId.array(),
-  reasons: InvalidationReason.array().atMostLength(2),
+  reasons: InvalidationReason.array().atMostLength(3),
 } as const;
 
 const MemoryShape = {

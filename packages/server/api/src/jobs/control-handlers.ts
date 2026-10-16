@@ -8,12 +8,14 @@ import type { SchemaWait } from "../commit/tenant";
 import {
   APPLY_OUTBOX_BATCH_SIZE,
   APPLY_OUTBOX_PRIORITY,
+  CLEAR_MEMORIES_BATCH_SIZE,
   EMBED_BACKFILL_PAGE_SIZE,
 } from "../limits";
 import type { ApiJobOptions } from "../runtime";
 import type { ControlHandler } from "../schedulers/control-jobs";
 import type { createControlRuntime } from "../schedulers/control-runtime";
 import { createApplyOutboxHandler } from "./apply-outbox";
+import { createClearChatMemoriesHandler } from "./clear-chat-memories";
 import { createEmbedBackfillHandler } from "./embed-backfill";
 import { createMigrateTenantHandler } from "./migrate-tenant";
 import { createProvisionTenantHandler } from "./provision-tenant";
@@ -56,37 +58,32 @@ export function controlHandlers(
     options.logger,
     clock,
   );
+  const shared = { pool, jobs, clock, logger: options.logger, schemaWait };
   const applyOutbox = createApplyOutboxHandler(
     {
-      pool,
-      jobs,
-      clock,
-      logger: options.logger,
+      ...shared,
       batchSize: APPLY_OUTBOX_BATCH_SIZE,
       priority: APPLY_OUTBOX_PRIORITY,
-      schemaWait,
     },
     db,
   );
   const embedBackfill = createEmbedBackfillHandler(
     {
-      pool,
+      ...shared,
       embedder: options.embedder,
-      clock,
-      logger: options.logger,
       pageSize: EMBED_BACKFILL_PAGE_SIZE,
-      schemaWait,
     },
     db,
   );
   const sourceDelete = createSourceDeleteHandler(
+    { ...shared, applyOutboxPriority: APPLY_OUTBOX_PRIORITY },
+    db,
+  );
+  const clearChatMemories = createClearChatMemoriesHandler(
     {
-      pool,
-      jobs,
-      clock,
-      logger: options.logger,
+      ...shared,
+      batchSize: CLEAR_MEMORIES_BATCH_SIZE,
       applyOutboxPriority: APPLY_OUTBOX_PRIORITY,
-      schemaWait,
     },
     db,
   );
@@ -96,5 +93,6 @@ export function controlHandlers(
     ["apply_outbox", applyOutbox],
     ["source_delete", sourceDelete],
     ["embed_backfill", embedBackfill],
+    ["clear_chat_memories", clearChatMemories],
   ]);
 }

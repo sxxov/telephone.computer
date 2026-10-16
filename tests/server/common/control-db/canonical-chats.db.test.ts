@@ -97,7 +97,11 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
   try {
     const db = fixture.control.db;
     await migrateControlDb(db);
-    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0016 go too).
+    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0017 go too).
+    // 0017 rebuilt the jobs table, which stays as it is: the rebuild runs again over it.
+    await sql`DELETE FROM control_migrations WHERE name = '0017-clear-chat-memories'`.execute(
+      db,
+    );
     await sql`DROP INDEX user_erasure`.execute(db);
     await sql`DROP INDEX group_assignments_owner`.execute(db);
     await sql`DROP INDEX jobs_tenant`.execute(db);
@@ -151,7 +155,7 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
         ),
       )}`.execute(db);
 
-    expect(await migrateControlDb(db)).toBe(7);
+    expect(await migrateControlDb(db)).toBe(8);
 
     const rows = new Map(
       (

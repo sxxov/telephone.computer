@@ -20,7 +20,7 @@ export type MemoryPageRequest = {
   after?: MemoryPosition;
   limit: number;
 };
-type InvalidationReason = "source_deleted" | "source_edited";
+type InvalidationReason = "source_deleted" | "source_edited" | "user_deleted";
 type BrowsedCitation = {
   sourceMessageId: string;
   revision: string;

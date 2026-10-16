@@ -24,7 +24,9 @@
     "./commit/apply": "./src/commit/apply.ts",
     "./commit/fail": "./src/commit/fail.ts",
     "./commit/source-edit-invalidate": "./src/commit/source-edit-invalidate.ts",
+    "./commit/memory-delete": "./src/commit/memory-delete.ts",
     "./jobs/apply-outbox": "./src/jobs/apply-outbox.ts",
+    "./jobs/clear-chat-memories": "./src/jobs/clear-chat-memories.ts",
     "./jobs/embed-backfill": "./src/jobs/embed-backfill.ts",
     "./jobs/migrate-tenant": "./src/jobs/migrate-tenant.ts",
     "./jobs/source-delete": "./src/jobs/source-delete.ts"

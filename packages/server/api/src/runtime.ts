@@ -118,6 +118,8 @@ function controlDbReadiness(db: ControlDb) {
 type GroupPolicy = {
   requiredSchemaVersion: number;
   capacityRetryAfterSeconds: number;
+  /** How long a job whose tenant write waits for the tenant's migration is put back. */
+  tenantMigrationWaitMs: number;
 };
 
 function createAuthenticatedApp(
@@ -186,7 +188,7 @@ function createAuthenticatedApp(
   );
   app.public.route(
     "/v2",
-    createMemoryRoutes(db, tenants, embedder, clock, logger, groupPolicy),
+    createMemoryRoutes(db, tenants, jobs, embedder, clock, logger, groupPolicy),
   );
   if (workerRoutes !== undefined) {
     app.public.route("/v2/chats", workerRoutes.windows);
@@ -364,6 +366,7 @@ export async function startApi(
       {
         requiredSchemaVersion: range.readerVersion,
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),
+        tenantMigrationWaitMs,
       },
       uploadLockTtlMs,
       running.pool,
