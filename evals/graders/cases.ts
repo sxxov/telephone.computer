@@ -36,6 +36,28 @@ export const REQUIRED_TAGS = [
   "attribution",
 ] as const;
 
+// The kinds of useful message a memory is made from (P3-18): extract_window's cases in every language
+// cover each, and the remember behaviour: a hint on a message worth keeping, one on small talk (which
+// must give no memory), captions and replies.
+export const MEMORY_KIND_TAGS = [
+  "plan_date",
+  "recurring_event",
+  "preference_diet",
+  "allergy_health",
+  "address_place",
+  "decision",
+  "promise_todo",
+  "relationship",
+  "money_owed",
+] as const;
+export const REQUIRED_EXTRACT_TAGS = [
+  ...MEMORY_KIND_TAGS,
+  "remember",
+  "small_talk",
+  "caption",
+  "reply",
+] as const;
+
 const CaseId = type("string").matching(/^[a-z]{2}-[a-z0-9-]{1,32}$/);
 const Tag = type("string").matching(/^[a-z_]{1,32}$/);
 const Text = type("string > 0");
@@ -43,6 +65,22 @@ const Text = type("string > 0");
 // One message before the target as the worker quotes it (suggest/generate.ts).
 const RenderedMessage = type("string").matching(
   /^<message sender="[^"<>]*" time="[^"<>]*">[^<>]*<\/message>$/u,
+);
+
+// The memories a later reply is written from, found by searching for the target (P3-18): the
+// remembered memory among others, as the worker would quote them. The run embeds the target and
+// every memory's text with the embedding model, ranks them by cosine similarity, as the vector
+// search does, and shows the call the `k` best, so one case measures whether search finds the
+// remembered memory and whether the reply then uses it.
+const MemorySearch = type({
+  "+": "reject",
+  memories: RenderedMemory.array().atLeastLength(5),
+  remembered: "number.integer >= 0",
+  k: "number.integer >= 1",
+}).narrow(
+  (search: r<{ memories: readonly string[]; remembered: number; k: number }>) =>
+    search.remembered < search.memories.length &&
+    search.k < search.memories.length,
 );
 
 const SuggestionInput = type({
@@ -76,6 +114,8 @@ export const SuggestionCase = type({
   tags: Tag.array().atLeastLength(1),
   input: SuggestionInput,
   "device?": DeviceChat,
+  // A recall case (P3-18): `input.memories` is empty and the run fills it by searching.
+  "search?": MemorySearch,
   expect: {
     "+": "reject",
     // Reference for the judge: what a good set of options does in this case.
@@ -84,10 +124,21 @@ export const SuggestionCase = type({
     "forbidden?": Text.array().atLeastLength(1),
     // Markers of a fact only an earlier message holds; some option must contain one.
     "uses?": Text.array().atLeastLength(1),
+    // Markers of the remembered fact; some option must contain one (recall cases only).
+    "remembered?": Text.array().atLeastLength(1),
   },
 }).narrow(
-  (value: r<{ input: { targetId?: string }; device?: unknown }>) =>
-    (value.input.targetId === undefined) === (value.device === undefined),
+  (
+    value: r<{
+      input: { targetId?: string; memories: readonly unknown[] };
+      device?: unknown;
+      search?: unknown;
+      expect: { remembered?: unknown };
+    }>,
+  ) =>
+    (value.input.targetId === undefined) === (value.device === undefined) &&
+    (value.search === undefined) === (value.expect.remembered === undefined) &&
+    (value.search === undefined || value.input.memories.length === 0),
 );
 export type SuggestionCase = typeof SuggestionCase.infer;
 
@@ -165,8 +216,21 @@ export const ExtractCase = type({
       .atLeastLength(1),
   },
 }).narrow(
-  (value: r<{ expect: { memories: string; calendar: readonly unknown[] } }>) =>
-    value.expect.memories === "some" || value.expect.calendar.length === 0,
+  (
+    value: r<{
+      input: { remember?: string };
+      expect: {
+        memories: string;
+        calendar: readonly unknown[];
+        cites?: readonly string[];
+      };
+    }>,
+  ) =>
+    (value.expect.memories === "some" || value.expect.calendar.length === 0) &&
+    // A remember hint on a message worth keeping must end in a memory citing that message.
+    (value.input.remember === undefined ||
+      value.expect.memories === "none" ||
+      value.expect.cites?.includes(value.input.remember) === true),
 );
 export type ExtractCase = typeof ExtractCase.infer;
 

@@ -127,6 +127,22 @@ function unlessSettled(step: PipelineStep): PipelineStep {
 }
 
 /**
+ * `step`, skipped for a window that carries a remember request (P3-18). Such
+ * a window holds one message and a few before it, which earlier windows
+ * already processed, so it never checks for an upload by another device,
+ * classifies replyability or generates suggestions: it only extracts.
+ */
+export function unlessRemember(step: PipelineStep): PipelineStep {
+  return {
+    name: step.name,
+    run: (state, signal) =>
+      state.job.remember === undefined
+        ? step.run(state, signal)
+        : Promise.resolve({ kind: "skipped" }),
+  };
+}
+
+/**
  * The ordered steps of one window: validation, the steps that produce
  * results (media normalization, P2-11; extraction, P2-05; replyability
  * arrives in P2-06), embedding

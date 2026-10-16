@@ -70,7 +70,17 @@ export const ExtractWindowInput = type({
   participants: Participant.array(),
   messages: Message.array().atLeastLength(1),
   memories: PriorMemory.array(),
-});
+  /**
+   * The message the user asked to remember (P3-18): the call returns a memory
+   * citing it when it holds anything worth remembering, whatever else the
+   * window holds. A call whose segment does not hold that message has none.
+   */
+  "remember?": Ref,
+}).narrow(
+  (input) =>
+    input.remember === undefined ||
+    input.messages.some((message) => message.id === input.remember),
+);
 export type ExtractWindowInput = typeof ExtractWindowInput.infer;
 
 /** The window's source range: its messages' first send to just after its last, end exclusive. */
@@ -121,13 +131,19 @@ export function scopeOf(
   };
 }
 
-/** The idempotency key of a window's results (target §3): its inputs, model and prompt. */
+/**
+ * The idempotency key of a window's results (target §3): its inputs, model and
+ * prompt. A remember request's window (P3-18) adds the request, so a second
+ * request for the same message is extracted afresh and never answered from the
+ * first one's receipt.
+ */
 export function extractionKey(
   inputs: r<{
     chatKey: string;
     windowDigest: string;
     model: string;
     promptRev: string;
+    rememberRequestId?: string;
   }>,
 ): string {
   return digest("extraction.v1", {
@@ -135,6 +151,9 @@ export function extractionKey(
     windowDigest: inputs.windowDigest,
     model: inputs.model,
     promptRev: inputs.promptRev,
+    ...(inputs.rememberRequestId === undefined
+      ? {}
+      : { rememberRequestId: inputs.rememberRequestId }),
   });
 }
 
@@ -293,13 +312,21 @@ class SegmentPlanner {
   readonly participants: ParticipantRefs;
   readonly #refByMessage = new Map<string, string>();
   readonly #limits: r<ExtractionLimits>;
+  /** The ref of the message a remember request names, once the window shows it. */
+  rememberRef: string | undefined;
+  readonly #remember: string | undefined;
   #current: Segment = { messages: [], participants: [], bytes: 0 };
   mediaSkipped = 0;
   textTruncated = 0;
 
-  constructor(window: r<ExtractionWindow>, limits: r<ExtractionLimits>) {
+  constructor(
+    window: r<ExtractionWindow>,
+    limits: r<ExtractionLimits>,
+    remember: string | undefined,
+  ) {
     this.participants = new ParticipantRefs(window);
     this.#limits = limits;
+    this.#remember = remember;
   }
 
   add(message: r<WindowMessage>): void {
@@ -323,6 +350,7 @@ class SegmentPlanner {
     };
     this.messages.set(ref, message);
     this.#refByMessage.set(message.sourceMessageId, ref);
+    if (message.sourceMessageId === this.#remember) this.rememberRef = ref;
     this.#place(entry, participant);
   }
 
@@ -355,14 +383,17 @@ class SegmentPlanner {
  * `segmentBytes`, each with its senders, the prior memories that fit
  * `contextBytes` and the participants they name, and each allowed an equal
  * share of `maxMemories` (at least one). A window without text plans no call
- * and yields no memories.
+ * and yields no memories. `remember` names the source message of a remember
+ * request (P3-18): the call whose segment holds it carries the hint; a message
+ * without text is not shown, so no call does.
  */
 export function planExtraction(
   window: r<ExtractionWindow>,
   prior: readonly r<ContextMemory>[],
   limits: r<ExtractionLimits>,
+  remember?: string,
 ): ExtractionPlan {
-  const planner = new SegmentPlanner(window, limits);
+  const planner = new SegmentPlanner(window, limits, remember);
   for (const message of window.messages) planner.add(message);
   const segments = planner.finish();
   const memories = new Map<string, string>();
@@ -396,6 +427,10 @@ export function planExtraction(
         ],
         messages: segment.messages,
         memories: context.entries,
+        ...(planner.rememberRef !== undefined &&
+        segment.messages.some((item) => item.id === planner.rememberRef)
+          ? { remember: planner.rememberRef }
+          : {}),
       };
       return { input, scope: scopeOf(input, window.chatKey, range!) };
     }),

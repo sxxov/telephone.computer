@@ -59,6 +59,10 @@ type heldLock struct {
 type locks struct {
 	mu   stdsync.Mutex
 	held map[string]*heldLock
+	// gates serialize the asking for one chat's lock: two lanes working the
+	// same chat at once must not both ask, or the second is told that the
+	// first, the same device, holds it and its item waits out the lease.
+	gates map[string]*stdsync.Mutex
 	// releases counts the releases in flight, which Stop waits for.
 	releases stdsync.WaitGroup
 	api      *apiClient
@@ -80,9 +84,26 @@ func (l *locks) remaining(result answer, expiresAt int64) time.Duration {
 	return time.UnixMilli(expiresAt).Sub(now)
 }
 
+// gate is the mutex that serializes the asking for the chat's lock.
+func (l *locks) gate(key string) *stdsync.Mutex {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.gates == nil {
+		l.gates = map[string]*stdsync.Mutex{}
+	}
+	if l.gates[key] == nil {
+		l.gates[key] = &stdsync.Mutex{}
+	}
+	return l.gates[key]
+}
+
 // ensure holds the chat's lock: the one held already, a recorded one that
-// still renews, or a new one.
+// still renews, or a new one. The lanes working a chat share its lock, and
+// the one that asks first holds the others back until the answer.
 func (l *locks) ensure(ctx context.Context, state chatState) (lockResult, error) {
+	gate := l.gate(state.Key)
+	gate.Lock()
+	defer gate.Unlock()
 	l.mu.Lock()
 	held := l.held[state.Key]
 	l.mu.Unlock()

@@ -183,3 +183,8 @@ export const MAX_MEMORIES_BY_SOURCES_REFS = 100;
 // A message is rarely cited by more than a few memories; 20 ids are listed per message and `count` says the
 // rest, which the memory browser pages through.
 export const MEMORY_IDS_PER_SOURCE_MAX = 20;
+// Remember this (P3-18): requests the device has not turned into a window yet. One person taps Remember this
+// on a few messages at a time; 32 is more than a screen of taps, and the device reads them in one answer, so
+// no pagination is needed. The next tap answers `too_many_open` until the device has taken some, which it does
+// within seconds of the app's hint.
+export const MAX_OPEN_REMEMBER_REQUESTS = 32;

@@ -139,7 +139,7 @@ test("only the device holding the chat's upload lock enqueues a window, once per
       chat_key: chatKey,
       group_id: api.groupId,
       // Live windows sort first in assignment order.
-      priority: 0,
+      priority: 1,
       payload: {
         tenantId: api.tenantId,
         chatKey,

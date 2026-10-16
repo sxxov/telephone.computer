@@ -7,6 +7,7 @@ import {
   EVAL_LANGUAGES,
   EVAL_TASKS,
   parseCases,
+  REQUIRED_EXTRACT_TAGS,
   REQUIRED_TAGS,
   type EvalCase,
   type ExpectedEntry,
@@ -298,4 +299,70 @@ test("an invalid dataset line reports its line number", () => {
     kind: "invalid",
     line: 1,
   });
+});
+
+test("extraction covers every kind of useful message, the remember request, small talk, captions and replies in each language, and recall cases keep their search", async () => {
+  const { cases } = await loadDataset(evalsDir, "extract_window");
+  for (const lang of EVAL_LANGUAGES) {
+    const own = cases.filter((item: r<EvalCase>) => item.lang === lang);
+    const tags = new Set(own.flatMap((item: r<EvalCase>) => item.case.tags));
+    for (const tag of REQUIRED_EXTRACT_TAGS)
+      expect([lang, tag, tags.has(tag)]).toEqual([lang, tag, true]);
+    // Hinted cases carry the hint on a shown message; those that must give a memory require its citation.
+    const hinted = own.filter(
+      (item: r<EvalCase>) =>
+        item.task === "extract_window" &&
+        item.case.input.remember !== undefined,
+    );
+    expect(hinted.length).toBeGreaterThanOrEqual(15);
+  }
+  const suggestions = await loadDataset(evalsDir, "generate_suggestion");
+  for (const lang of EVAL_LANGUAGES)
+    expect(
+      suggestions.cases.filter(
+        (item: r<EvalCase>) =>
+          item.lang === lang &&
+          item.task === "generate_suggestion" &&
+          item.case.search !== undefined &&
+          item.case.tags.includes("recall"),
+      ).length,
+    ).toBeGreaterThanOrEqual(4);
+});
+
+test("an extraction dataset without a required remember or kind tag is refused", async () => {
+  const root = await makeTempDir("telephone-computer-evals-");
+  try {
+    const line = (lang: string, index: number, tags: readonly string[]) =>
+      JSON.stringify({
+        id: `${lang}-${index}`,
+        tags,
+        input: {
+          maxMemories: 32,
+          participants: [{ id: "p1", name: "A", self: false }],
+          messages: [
+            {
+              id: "s1",
+              sentAt: "2026-09-30T01:00:00.000Z",
+              sender: "p1",
+              text: "hello",
+            },
+          ],
+          memories: [],
+        },
+        expect: { memories: "none", calendar: [] },
+      });
+    await mkdir(join(root, "datasets", "extract_window"), { recursive: true });
+    for (const lang of EVAL_LANGUAGES)
+      await writeFile(
+        join(root, "datasets", "extract_window", `${lang}.jsonl`),
+        `${Array.from({ length: 30 }, (_, index) =>
+          line(lang, index, index === 0 ? [...REQUIRED_TAGS] : ["fact"]),
+        ).join("\n")}\n`,
+      );
+    await expect(loadDataset(root, "extract_window")).rejects.toThrow(
+      /lacks plan_date/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

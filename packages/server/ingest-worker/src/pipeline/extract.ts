@@ -196,7 +196,13 @@ export function extractStep(llm: Llm, api: r<ApiClient>): PipelineStep {
         ? await priorMemories(run, api, window)
         : { kind: "found" as const, memories: [] };
       if (prior.kind !== "found") return prior;
-      const plan = planExtraction(window, prior.memories, LIMITS);
+      const remember = state.job.remember;
+      const plan = planExtraction(
+        window,
+        prior.memories,
+        LIMITS,
+        remember?.sourceMessageId,
+      );
       const extracted = await extractSegments(run, plan);
       if (extracted.kind === "failed") return extracted;
       state.results = {
@@ -205,6 +211,9 @@ export function extractStep(llm: Llm, api: r<ApiClient>): PipelineStep {
           windowDigest: state.ref.digest,
           model: revision.model,
           promptRev: revision.promptRev,
+          ...(remember === undefined
+            ? {}
+            : { rememberRequestId: remember.requestId }),
         }),
         modelRev: revision.model,
         promptRev: revision.promptRev,

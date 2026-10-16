@@ -1,3 +1,5 @@
+import type { Kysely } from "kysely";
+import type { TenantSchema } from "../schema";
 import { indexMemoryText } from "./memory-index";
 import { insertRows, placeholders, type TenantStatement } from "./statements";
 
@@ -105,4 +107,31 @@ export function invalidateCiting(
       args: [sourceRefId],
     },
   ];
+}
+
+/**
+ * The first memory (by id) that one extraction made citing a source message
+ * of the chat: what a remember request ends with when its commit was replayed
+ * (P3-18). Null when no memory of that extraction cites it.
+ */
+export async function memoryFromExtraction(
+  db: Kysely<TenantSchema>,
+  input: r<{ extractionKey: string; chatKey: string; sourceMessageId: string }>,
+): Promise<string | null> {
+  const row = await db
+    .selectFrom("memories")
+    .innerJoin("memory_citations", "memory_citations.memory_id", "memories.id")
+    .innerJoin(
+      "source_messages",
+      "source_messages.id",
+      "memory_citations.source_ref_id",
+    )
+    .select("memories.id")
+    .where("memories.extraction_key", "=", input.extractionKey)
+    .where("source_messages.chat_key", "=", input.chatKey)
+    .where("source_messages.source_message_id", "=", input.sourceMessageId)
+    .orderBy("memories.id")
+    .limit(1)
+    .executeTakeFirst();
+  return row?.id ?? null;
 }

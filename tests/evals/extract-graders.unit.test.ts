@@ -5,6 +5,8 @@ import {
   gradeExtractCalendar,
   gradeExtractCandidate,
   gradeExtractCitations,
+  gradeExtractCreated,
+  gradeExtractRemember,
   gradeExtractSchema,
 } from "../../evals/graders/extract-window";
 import { failure, ok } from "../support/eval-results";
@@ -314,4 +316,99 @@ test("all memories' calendar entries together equal the expected entries exactly
     pass: false,
     code: "extra_entry",
   });
+});
+
+// A remember request (P3-18): the user asked for s2, a message among others.
+const asked: ExtractCase = {
+  id: "en-test-remember",
+  tags: ["remember", "allergy_health"],
+  input: { ...item.input, memories: [], remember: "s2" },
+  expect: { memories: "some", calendar: [], cites: ["s2"] },
+};
+const memoryAbout = (...sources: readonly string[]): Memory => ({
+  content: "Ben brings the projector.",
+  sourceRefIds: [...sources],
+  speakerRef: "p2",
+  subjectRef: null,
+  supersedesIds: [],
+  calendar: [],
+});
+
+test("a remember case passes only when every memory cites the hinted message, and small talk passes with none", () => {
+  expect(gradeExtractRemember(item, ok({ memories: [] }))).toBeUndefined();
+  expect(
+    gradeExtractRemember(asked, ok({ memories: [memoryAbout("s2")] })),
+  ).toEqual({
+    pass: true,
+    code: "ok",
+  });
+  expect(
+    gradeExtractRemember(asked, ok({ memories: [memoryAbout("s2", "s1")] })),
+  ).toEqual({ pass: true, code: "ok" });
+  expect(gradeExtractRemember(asked, ok({ memories: [] }))).toEqual({
+    pass: false,
+    code: "missing",
+  });
+  // A memory about the context only, or one more that ignores the hint, misses the request.
+  expect(
+    gradeExtractRemember(asked, ok({ memories: [memoryAbout("s1")] })),
+  ).toEqual({ pass: false, code: "hint_not_cited" });
+  expect(
+    gradeExtractRemember(
+      asked,
+      ok({ memories: [memoryAbout("s2"), memoryAbout("s1")] }),
+    ),
+  ).toEqual({ pass: false, code: "hint_not_cited" });
+  expect(
+    gradeExtractRemember(
+      { ...asked, expect: { ...asked.expect, minMemories: 2 } },
+      ok({ memories: [memoryAbout("s2")] }),
+    ),
+  ).toEqual({ pass: false, code: "too_few" });
+  const smallTalk: ExtractCase = {
+    ...asked,
+    tags: ["remember", "small_talk"],
+    expect: { memories: "none", calendar: [] },
+  };
+  expect(gradeExtractRemember(smallTalk, ok({ memories: [] }))).toEqual({
+    pass: true,
+    code: "ok",
+  });
+  expect(
+    gradeExtractRemember(smallTalk, ok({ memories: [memoryAbout("s2")] })),
+  ).toEqual({ pass: false, code: "unexpected" });
+  expect(gradeExtractRemember(asked, failure("timeout"))).toEqual({
+    pass: false,
+    code: "timeout",
+  });
+});
+
+test("memories are created for each kind of useful message, asked for or not, and other cases do not apply", () => {
+  expect(gradeExtractCreated(item, ok({ memories: [] }))).toBeUndefined();
+  const kind: ExtractCase = {
+    ...asked,
+    input: { ...asked.input, remember: undefined } as never,
+    expect: { memories: "some", calendar: [], cites: ["s1"] },
+  };
+  expect(
+    gradeExtractCreated(kind, ok({ memories: [memoryAbout("s1")] })),
+  ).toEqual({ pass: true, code: "ok" });
+  expect(gradeExtractCreated(kind, ok({ memories: [] }))).toEqual({
+    pass: false,
+    code: "missing",
+  });
+  expect(
+    gradeExtractCreated(kind, ok({ memories: [memoryAbout("s2")] })),
+  ).toEqual({ pass: false, code: "required_not_cited" });
+  // Small talk is not a kind of useful message.
+  expect(
+    gradeExtractCreated(
+      {
+        ...kind,
+        tags: ["small_talk"],
+        expect: { memories: "none", calendar: [] },
+      },
+      ok({ memories: [] }),
+    ),
+  ).toBeUndefined();
 });

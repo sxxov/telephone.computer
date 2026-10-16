@@ -21,6 +21,8 @@ import {
   GROUP_SEARCH_POLICY,
   HISTORY_POLICY,
   LIVE_WINDOW_PRIORITY,
+  REMEMBER_REQUEST_TTL_MS,
+  REMEMBER_WINDOW_PRIORITY,
   MEMORY_CONTEXT_K,
   OWNER_SEARCH_POLICY,
   REFINE_PRIORITY,
@@ -259,6 +261,8 @@ export function createWorkerRoutes(
     ),
     windows: createWindowRoutes(createWindowQueries(db), jobs, clock, logger, {
       priority: LIVE_WINDOW_PRIORITY,
+      rememberPriority: REMEMBER_WINDOW_PRIORITY,
+      rememberTtlMs: REMEMBER_REQUEST_TTL_MS,
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     }),
     sourceStatus: sourceStatusRoutes(db, clock, logger, worker),

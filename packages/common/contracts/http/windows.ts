@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { ChatKey } from "../primitives";
+import { OpaqueId } from "../source";
 import { HexSha256 } from "../upload";
 import { Unauthenticated } from "./errors";
 import { JobId } from "./stream";
@@ -18,6 +19,12 @@ export const EnqueueWindow = type({
   throughSeq: Count,
   messageCount: Count,
   digest: HexSha256,
+  /**
+   * The window carries a remember request (P3-18): the id the device read
+   * from `GET /v2/memories/remember`. The worker's extraction is asked to
+   * cite that request's message.
+   */
+  "rememberRequestId?": OpaqueId,
 }).narrow(
   (window) =>
     window.throughSeq >= window.fromSeq &&
@@ -29,7 +36,9 @@ export type EnqueueWindow = typeof EnqueueWindow.infer;
  * `enqueued` is a new job and `existing` the job already enqueued for the same
  * window; either way the device streams it through `jobId`. `not_entitled`:
  * no paid group the chat is assigned to can fund it (C46). `capacity_exhausted`
- * comes with `Retry-After`.
+ * comes with `Retry-After`. `remember_unavailable`: the window names a remember
+ * request that is not the caller's, is for another chat, or has finished or
+ * expired; the device drops it.
  */
 export const EnqueueWindowResult = type({
   "+": "reject",
@@ -40,6 +49,7 @@ export const EnqueueWindowResult = type({
   .or({ "+": "reject", kind: "'upload_lock_required'" })
   .or({ "+": "reject", kind: "'not_entitled'" })
   .or({ "+": "reject", kind: "'capacity_exhausted'" })
+  .or({ "+": "reject", kind: "'remember_unavailable'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })
   .or(Unauthenticated);
 export type EnqueueWindowResult = typeof EnqueueWindowResult.infer;

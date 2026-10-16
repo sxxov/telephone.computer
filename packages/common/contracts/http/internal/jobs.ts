@@ -105,6 +105,16 @@ export const ClaimJobResult = type({
     sourceMessageId: OpaqueId,
     draftRevision: Count,
   },
+  /**
+   * A window job that carries a remember request (P3-18): the request and
+   * the message the user asked to remember. Content-free; the worker's
+   * extraction cites that message when it holds anything worth keeping.
+   */
+  "remember?": {
+    "+": "reject",
+    requestId: Token,
+    sourceMessageId: OpaqueId,
+  },
   /** A fencing job's write fence for its chat, bumped by this claim; its commit carries it back. */
   "fenceGeneration?": Positive,
 })

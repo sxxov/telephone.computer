@@ -155,6 +155,8 @@ type fakeAPI struct {
 	// signalled as that request arrives.
 	staleNotEntitled chan struct{}
 	lockStarted      chan struct{}
+	// remember is the Remember this side of the fake (fake_remember_test.go).
+	remember rememberFake
 }
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
@@ -190,6 +192,9 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.answer(w, 401, map[string]any{"kind": "unauthenticated"})
 		return
 	}
+	if f.heldRequest(r) {
+		return
+	}
 	if r.Method == http.MethodDelete && len(parts) == 4 && parts[3] == "upload-lock" && f.releaseGate != nil {
 		signal(f.releaseStarted)
 		select {
@@ -211,8 +216,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.registerChats(w, body)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "upload-lock":
 		f.lock(w, r.Method, parts[2], body)
+	case r.Method == http.MethodGet && r.URL.Path == "/v2/memories/remember":
+		f.rememberList(w)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "windows":
-		f.enqueue(w, parts[2], "window", []descriptor{decodeDescriptor(body)}, fmt.Sprint(body["digest"]))
+		f.enqueueWindow(w, parts[2], body)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "history-runs":
 		f.historyRun(w, parts[2], body)
 	case len(parts) == 4 && parts[1] == "chats" && parts[3] == "source-changes":

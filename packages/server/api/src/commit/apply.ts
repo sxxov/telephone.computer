@@ -25,6 +25,12 @@ import {
 import { isSourceChanged } from "@server/common/tenant-db/queries/source-changes";
 import { runTenantBatch } from "@server/common/tenant-db/queries/statements";
 import { controlEffects, type CommitScope } from "./control-effects";
+import {
+  rememberEnd,
+  rememberEndFromTenant,
+  rememberRefOf,
+  type RememberEnd,
+} from "./remember";
 import { commitEdit, refusedEdit, sameEdit } from "./source-change";
 import {
   awaitWriteSchema,
@@ -130,7 +136,7 @@ async function settle(
   lease: r<Lease>,
   outcome: "committed" | "already_committed",
   signal: AbortSignal,
-  outbox: r<{ remark: boolean }> = { remark: false },
+  outbox: r<{ remark: boolean; remember?: RememberEnd }> = { remark: false },
 ): Promise<CommitOutcome> {
   const applyOutbox = deps.jobs.prepare({
     kind: "apply_outbox",
@@ -142,7 +148,11 @@ async function settle(
     control,
     scope,
     body,
-    { outcome, remarkOutbox: outbox.remark },
+    {
+      outcome,
+      remarkOutbox: outbox.remark,
+      ...(outbox.remember === undefined ? {} : { remember: outbox.remember }),
+    },
     applyOutbox.job,
     deps.clock.now(),
   );
@@ -215,7 +225,11 @@ async function writeResults(
     { jobId: scope.job.id, tenantId: scope.tenantId },
     signal,
   );
-  return { written, writesOutbox: plan.writesOutbox };
+  return {
+    written,
+    writesOutbox: plan.writesOutbox,
+    memoryIds: plan.memoryIds,
+  };
 }
 
 /**
@@ -271,6 +285,50 @@ async function scopeOf(
 }
 
 /**
+ * A commit whose extraction key has a receipt: its first commit stored the rows, so only the control batch
+ * runs. A remember request's end is read from the memories that commit stored (their ids are not known here).
+ */
+async function settleReplay(
+  deps: r<CommitDeps>,
+  control: ControlDb,
+  scope: r<CommitScope>,
+  body: r<CommitJob>,
+  lease: r<Lease>,
+  signal: AbortSignal,
+): Promise<CommitOutcome> {
+  const remember = rememberRefOf(scope.job);
+  const end =
+    remember === undefined
+      ? undefined
+      : await rememberEndFromTenant(
+          deps,
+          {
+            tenantId: scope.tenantId,
+            chatKey: scope.chatKey,
+            jobId: scope.job.id,
+          },
+          remember,
+          body.extractionKey,
+          signal,
+        );
+  // The tenant could not be read for the request's end: the job's retry replays again.
+  if (end === null) return { kind: "tenant_unavailable" };
+  return settle(
+    deps,
+    control,
+    scope,
+    body,
+    lease,
+    "already_committed",
+    signal,
+    {
+      remark: false,
+      ...(end === undefined ? {} : { remember: end }),
+    },
+  );
+}
+
+/**
  * Applies one window's results (target §5.4): the receipt decides. A commit
  * whose extraction key already has a receipt is `already_committed` whatever
  * its digest; it records the attempt's usage and ends the job, which also
@@ -319,16 +377,8 @@ export async function applyCommit(
   if (read.value.refused !== null)
     return { kind: "source_rejected", code: read.value.refused };
   if (read.value.receipt !== undefined)
-    return settle(
-      deps,
-      control,
-      scope,
-      body,
-      lease,
-      "already_committed",
-      signal,
-    );
-  const { written, writesOutbox } = await writeResults(
+    return settleReplay(deps, control, scope, body, lease, signal);
+  const { written, writesOutbox, memoryIds } = await writeResults(
     deps,
     control,
     scope,
@@ -338,7 +388,13 @@ export async function applyCommit(
   if (written.kind !== "ready") return written;
   if (written.value === "stale_fence" || written.value === "source_changed")
     return { kind: written.value };
+  if (written.value === "already_committed")
+    return settleReplay(deps, control, scope, body, lease, signal);
+  const remember = rememberRefOf(job);
   return settle(deps, control, scope, body, lease, written.value, signal, {
-    remark: written.value === "committed" && writesOutbox,
+    remark: writesOutbox,
+    ...(remember === undefined
+      ? {}
+      : { remember: rememberEnd(remember, body, memoryIds) }),
   });
 }

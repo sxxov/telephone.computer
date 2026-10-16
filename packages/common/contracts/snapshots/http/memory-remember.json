@@ -1,0 +1,273 @@
+{
+  "OpenRememberRequestsResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "properties": {
+                "chatKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                "requestId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "sourceMessageId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "chatKey",
+                "requestId",
+                "sourceMessageId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "requests"
+          }
+        },
+        "required": [
+          "items",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "RememberMessageRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "sourceMessageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "chatKey",
+      "sourceMessageId"
+    ],
+    "additionalProperties": false
+  },
+  "RememberMessageResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "existing"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "processing"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "requestId",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_found"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "requested"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "status": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "kind",
+          "requestId",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "too_many_open"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "RememberRequestParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "requestId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "requestId"
+    ],
+    "additionalProperties": false
+  },
+  "RememberRequestResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "chatKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "maxLength": 64
+          },
+          "kind": {
+            "const": "request"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "sourceMessageId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "done",
+              "failed",
+              "nothing_to_remember",
+              "pending",
+              "processing"
+            ]
+          },
+          "memoryId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "chatKey",
+          "kind",
+          "requestId",
+          "sourceMessageId",
+          "status"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_found"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unauthenticated"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "RememberStatus": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "done",
+      "failed",
+      "nothing_to_remember",
+      "pending",
+      "processing"
+    ]
+  }
+}

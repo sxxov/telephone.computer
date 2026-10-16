@@ -213,6 +213,46 @@ func (a *apiClient) enqueueWindow(ctx context.Context, chatKey string, window de
 	return readJob(a.call(ctx, http.MethodPost, chatPath(chatKey, "/windows"), window))
 }
 
+// rememberWindowRequest is EnqueueWindow with its rememberRequestId (P3-18).
+type rememberWindowRequest struct {
+	descriptor
+	RememberRequestID string `json:"rememberRequestId"`
+}
+
+// enqueueRememberWindow is `POST /v2/chats/{chatKey}/windows` for a window
+// that carries a Remember this request (P3-18). Its answers are a live
+// window's and `remember_unavailable`.
+func (a *apiClient) enqueueRememberWindow(ctx context.Context, chatKey string, window descriptor, requestID string) (jobAnswer, error) {
+	body := rememberWindowRequest{descriptor: window, RememberRequestID: requestID}
+	return readJob(a.call(ctx, http.MethodPost, chatPath(chatKey, "/windows"), body))
+}
+
+// rememberRequest is one open Remember this request the API lists.
+type rememberRequest struct {
+	RequestID       string `json:"requestId"`
+	ChatKey         string `json:"chatKey"`
+	SourceMessageID string `json:"sourceMessageId"`
+}
+
+type rememberList struct {
+	answer
+	Items []rememberRequest
+}
+
+// openRemembers is `GET /v2/memories/remember` (P3-18): the caller's
+// requests no window was enqueued for yet, oldest first.
+func (a *apiClient) openRemembers(ctx context.Context) (rememberList, error) {
+	result, err := a.call(ctx, http.MethodGet, "/v2/memories/remember", nil)
+	list := rememberList{answer: result}
+	if err != nil || result.Kind != "requests" {
+		return list, err
+	}
+	if err := result.field("items", &list.Items); err != nil {
+		return rememberList{}, err
+	}
+	return list, nil
+}
+
 // sourceChange is `POST /v2/chats/{chatKey}/source-changes` (P2-07, P2-13).
 func (a *apiClient) sourceChange(ctx context.Context, chatKey string, change changePayload) (jobAnswer, error) {
 	body := map[string]any{

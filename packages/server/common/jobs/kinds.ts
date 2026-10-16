@@ -113,7 +113,11 @@ export const ProvisionTenantPayload = type({
   tenantId: JobToken,
 });
 
-/** A window job's payload: the device's content-free window descriptor and lock generation. */
+/**
+ * A window job's payload: the device's content-free window descriptor and lock
+ * generation. A window that carries a remember request (P3-18) also names the
+ * request and the message the user asked to remember, both ids.
+ */
 export const WindowPayload = type({
   "+": "reject",
   tenantId: JobToken,
@@ -123,7 +127,15 @@ export const WindowPayload = type({
   messageCount: Count,
   digest: ChatKey,
   uploadLockGeneration: Count,
-}).narrow((payload) => payload.throughSeq >= payload.fromSeq);
+  "rememberRequestId?": JobToken,
+  "rememberSourceMessageId?": OpaqueId,
+}).narrow(
+  (payload) =>
+    payload.throughSeq >= payload.fromSeq &&
+    (payload.rememberRequestId === undefined) ===
+      (payload.rememberSourceMessageId === undefined),
+);
+export type WindowPayload = typeof WindowPayload.infer;
 
 /**
  * An embed_backfill job's payload: the tenant whose active memories it embeds

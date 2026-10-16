@@ -9,10 +9,12 @@ import {
   APPLY_OUTBOX_PRIORITY,
   CLEAR_MEMORIES_PRIORITY,
   MEMORY_SOURCES_POLICY,
+  REMEMBER_REQUEST_TTL_MS,
 } from "../limits";
 import { createGroupMemoryRoutes } from "./group-memories";
 import { createMemoriesRoutes } from "./memories";
 import { createMemoryActionRoutes } from "./memory-actions";
+import { createRememberRoutes } from "./memory-remember";
 import { createMemorySearchRoutes } from "./memory-search";
 
 /** What the memory routes need of the API's policy: the tenant schema it writes, and how long to ask a client to wait. */
@@ -44,7 +46,8 @@ function actionPolicy(policy: r<MemoryRoutePolicy>, jobs: ActionJobs) {
  * Memory browsing and search under `/v2`, read from owners' tenant DBs: an
  * owner's chats (`/memories`, `/memories/search`) and a group's shared
  * assignments (`/groups/…`); and the memory actions of the final UI
- * (`/memories/by-sources`, `/memories/{id}`, `/memories/clear`).
+ * (`/memories/by-sources`, `/memories/{id}`, `/memories/clear`) and Remember
+ * this (`/memories/remember`, P3-18).
  */
 export function createMemoryRoutes(
   db: ControlDb,
@@ -71,6 +74,13 @@ export function createMemoryRoutes(
         logger,
         actionPolicy(policy, jobs),
       ),
+    )
+    .route(
+      "/memories",
+      createRememberRoutes(db, clock, logger, {
+        ttlMs: REMEMBER_REQUEST_TTL_MS,
+        retryAfterSeconds: policy.capacityRetryAfterSeconds,
+      }),
     )
     .route("/groups", createGroupMemoryRoutes(db, tenants, logger, policy));
 }

@@ -68,6 +68,24 @@ function sourceMessagesOf(
   });
 }
 
+/**
+ * What a commit lists as its sources. A window that carries a remember request (P3-18) lists only the
+ * messages its memories cite: its other messages were processed by earlier windows or will be by their
+ * own live window, which skips any message the owner's tenant already holds.
+ */
+function listedSources(
+  state: r<WindowState>,
+  window: r<AdmittedWindow>,
+  results: r<WindowResults>,
+): CommitJob["sourceMessages"] {
+  const all = sourceMessagesOf(window);
+  if (state.job.remember === undefined) return all;
+  const cited = new Set(
+    results.citations.map((citation) => citation.sourceMessageId),
+  );
+  return all.filter((message) => cited.has(message.sourceMessageId));
+}
+
 /** The commit request for one window: results, lease, fence, window, checkpoint and digest. */
 function commitBody(
   state: r<WindowState>,
@@ -84,7 +102,7 @@ function commitBody(
     leaseGeneration: job.leaseGeneration,
     fenceGeneration: job.fenceGeneration,
     windowRef: state.ref,
-    sourceMessages: sourceMessagesOf(window),
+    sourceMessages: listedSources(state, window, results),
     ...(state.progress === undefined ? {} : { progress: state.progress }),
     resultDigest: "",
   };

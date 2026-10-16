@@ -5,6 +5,11 @@ import {
   readEnqueueResult,
   type EnqueueInput as PreparedEnqueue,
 } from "./jobs";
+import {
+  createRememberQueries,
+  markRememberProcessing,
+  rememberRequestOpen,
+} from "./remember-requests";
 
 type EnqueueInput = {
   /**
@@ -14,10 +19,21 @@ type EnqueueInput = {
   prepared: r<PreparedEnqueue>;
   deviceId: string;
   now: number;
+  /**
+   * The remember request the window carries (P3-18): the job is enqueued only while the owner's
+   * request for this chat is open and unexpired, and the request moves to `processing` under it.
+   */
+  remember?: { requestId: string; expiresBefore: number };
 };
 export type WindowEnqueueResult =
   | { kind: "enqueued" | "existing"; jobId: string }
-  | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" };
+  | {
+      kind:
+        | "upload_lock_required"
+        | "not_entitled"
+        | "capacity_exhausted"
+        | "remember_unavailable";
+    };
 
 /** The generation of the chat's upload lock while this device holds it. */
 export function heldGeneration(
@@ -61,10 +77,18 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
     input.now,
   );
   const group = fundingGroup(job.tenant_id, job.chat_key);
+  const remember =
+    input.remember === undefined
+      ? undefined
+      : rememberRequestOpen({
+          ...input.remember,
+          userId: job.tenant_id,
+          chatKey: job.chat_key,
+        });
   const [insert, existing] = prepareEnqueue(
     control,
     input.prepared,
-    sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL`,
+    sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL AND ${remember ?? sql<boolean>`1`}`,
   );
   // Same transaction as the insert, so no reader sees the new job unfunded or at
   // generation 0. A job already enqueued for this window by an older lock
@@ -78,12 +102,25 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
       AND ${generation} IS NOT NULL AND ${group} IS NOT NULL
       AND (jobs.group_id IS NULL
         OR json_extract(jobs.payload, '$.uploadLockGeneration') < ${generation})`;
-  const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id`;
-  return [insert!, bind, existing!, scope] as const;
+  const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id,
+    ${remember ?? sql<boolean>`1`} AS remember_open`;
+  const processing =
+    input.remember === undefined
+      ? sql`SELECT 1`
+      : markRememberProcessing({
+          requestId: input.remember.requestId,
+          idempotencyKey: job.idempotency_key,
+        });
+  return [insert!, bind, existing!, scope, processing] as const;
 }
 
 export function createWindowQueries(control: ControlDb) {
+  const remember = createRememberQueries(control);
   return {
+    /** The open request a window carries, or null (P3-18). */
+    openRemember(input: Parameters<typeof remember.open>[0]) {
+      return remember.open(input);
+    },
     /**
      * Whether the device holds the chat's upload lock now, and whether the
      * owner's tenant DB is provisioned (before that it holds no source
@@ -125,6 +162,8 @@ export function createWindowQueries(control: ControlDb) {
           enqueueStatements(control, input),
         );
         const state = scope?.rows[0];
+        if (input.remember !== undefined && !state?.remember_open)
+          return { kind: "remember_unavailable" };
         if (typeof state?.group_id !== "string")
           return { kind: "not_entitled" };
         if (typeof state.generation !== "number")

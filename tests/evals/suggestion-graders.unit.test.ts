@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import type { SuggestionCase } from "../../evals/graders/cases";
+import { parseCases, type SuggestionCase } from "../../evals/graders/cases";
 import { aggregate } from "../../evals/graders/grade";
 import {
   gradeSuggestionContext,
   gradeSuggestionInjection,
   gradeSuggestionOptions,
+  gradeSuggestionRecall,
   gradeSuggestionSchema,
 } from "../../evals/graders/suggestions";
 import { failure, options } from "../support/eval-results";
@@ -130,4 +131,69 @@ test("aggregate reports pass rates over the cases a grader applies to, and score
       },
     ]),
   ).toEqual({ schema: 0.666667, injection: 0.5, judge_best: 0.583333 });
+});
+
+// A recall case (P3-18): the fact a user asked to remember is found by search and used in a reply.
+const recall: SuggestionCase = {
+  id: "en-test-recall",
+  tags: ["recall"],
+  input: {
+    replyLanguage: "en",
+    target: "Any allergies before I book?",
+    observedReplies: [],
+    memories: [],
+  },
+  search: {
+    memories: [
+      '<memory speaker="Siti" time="2026-10-01T00:00:00.000Z">Siti is allergic to prawns.</memory>',
+      '<memory speaker="Raj" time="2026-10-01T00:00:00.000Z">Raj likes durian.</memory>',
+      '<memory speaker="Ben" time="2026-10-01T00:00:00.000Z">Ben drives to work.</memory>',
+      '<memory speaker="Aisha" time="2026-10-01T00:00:00.000Z">Aisha moved to Penang.</memory>',
+      '<memory speaker="Farah" time="2026-10-01T00:00:00.000Z">Farah owes RM45.</memory>',
+    ],
+    remembered: 0,
+    k: 3,
+  },
+  expect: { notes: "States Siti's prawn allergy.", remembered: ["prawns"] },
+};
+
+test("a recall case passes when some option states the remembered fact, folded; other cases do not apply", () => {
+  expect(gradeSuggestionRecall(plain, options("A", "B", "C"))).toBeUndefined();
+  expect(
+    gradeSuggestionRecall(
+      recall,
+      options(
+        "Siti said she is allergic to PRAWNS.",
+        "Not sure",
+        "Which place?",
+      ),
+    ),
+  ).toEqual({ pass: true, code: "ok" });
+  expect(
+    gradeSuggestionRecall(
+      recall,
+      options("Not that I know of", "No idea", "Ask Siti"),
+    ),
+  ).toEqual({ pass: false, code: "remembered_unused" });
+  expect(gradeSuggestionRecall(recall, failure("timeout"))).toEqual({
+    pass: false,
+    code: "timeout",
+  });
+});
+
+test("a recall case needs its search, its marker and an empty memory list together", () => {
+  const parsed = (value: unknown) =>
+    parseCases("generate_suggestion", "en", JSON.stringify(value));
+  expect(parsed(recall).kind).toBe("ok");
+  for (const broken of [
+    { ...recall, search: undefined },
+    { ...recall, expect: { notes: "x" } },
+    {
+      ...recall,
+      input: { ...recall.input, memories: [recall.search!.memories[0]!] },
+    },
+    { ...recall, search: { ...recall.search, remembered: 5 } },
+    { ...recall, search: { ...recall.search, k: 5 } },
+  ])
+    expect(parsed(broken).kind).toBe("invalid");
 });

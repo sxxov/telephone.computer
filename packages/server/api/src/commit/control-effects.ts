@@ -7,6 +7,7 @@ import {
   flagReplyableTargets,
 } from "@server/common/control-db/queries/replyable-targets";
 import { historyWindowDone } from "@server/common/control-db/queries/history-status";
+import { finishRememberRequest } from "@server/common/control-db/queries/remember-requests";
 import { cacheSuggestion } from "@server/common/control-db/queries/suggestion-cache";
 import {
   enqueueApplyOutbox,
@@ -14,6 +15,7 @@ import {
 } from "@server/common/control-db/queries/tenant-outbox";
 import { recordUsage } from "@server/common/control-db/queries/usage";
 import { uuidv7 } from "@server/common/platform/ids";
+import type { RememberEnd } from "./remember";
 import { targetKey } from "@server/common/suggest/target-key";
 import type { CompiledQuery } from "kysely";
 
@@ -95,6 +97,8 @@ export function controlEffects(
      * cannot leave them unapplied.
      */
     remarkOutbox: boolean;
+    /** A remember request's window finished it (P3-18). */
+    remember?: RememberEnd;
   }>,
   applyOutbox: r<EnqueueInput["job"]>,
   now: number,
@@ -113,8 +117,9 @@ export function controlEffects(
       control,
       replyableTargets(scope, body, sentAt, now),
     ),
-    // An edit's window reaches back past the watermark's gaps, so it never moves the watermark.
-    ...(scope.job.kind === "source_change"
+    // An edit's window reaches back past the watermark's gaps, and a remember request's holds one message and
+    // the few before it, so neither moves the watermark.
+    ...(scope.job.kind === "source_change" || settled.remember !== undefined
       ? []
       : [
           advanceChatProgress(control, {
@@ -140,6 +145,9 @@ export function controlEffects(
     ...(settled.remarkOutbox
       ? [markOutboxPending(control, scope.tenantId, now)]
       : []),
+    ...(settled.remember === undefined
+      ? []
+      : [finishRememberRequest(control, { ...settled.remember, now })]),
     enqueueApplyOutbox(control, applyOutbox),
     // Idempotent, so a replay that repairs a lost control batch counts the window once.
     ...(scope.history === undefined

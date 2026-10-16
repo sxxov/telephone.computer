@@ -49,6 +49,24 @@
         "ceiling": 3000,
         "tolerance": 300,
         "rationale": "Generation cost per case in micro-USD, without the judge; the ceiling is about ten times the expected low-effort call, so runaway reasoning or context fails the gate."
+      },
+      "recall_search": {
+        "better": "higher",
+        "floor": 0.85,
+        "tolerance": 0.05,
+        "rationale": "Share of recall cases (P3-18) where searching the case's memories for the later message, by cosine over the embedding model's vectors, puts the remembered memory among the k shown to the suggestion call; a miss is a reply written without a memory the user asked to keep."
+      },
+      "recall_used": {
+        "better": "higher",
+        "floor": 0.8,
+        "tolerance": 0.05,
+        "rationale": "Share of recall cases where some option states the remembered fact (checked by markers, so a correct paraphrase can miss and the floor sits below the retrieval's); the memory is then used, with the attribution the prompt requires, in the reply the user taps."
+      },
+      "recall_judge": {
+        "better": "higher",
+        "floor": 0.75,
+        "tolerance": 0.05,
+        "rationale": "Mean of the judge's best option score on recall cases; 0.75 is a score of 4 (good, small flaw), so a reply written from a remembered memory is useful as well as correct: it answers the target, cites the person who said the fact and could be sent as written."
       }
     },
     "extract_window": {
@@ -81,6 +99,18 @@
         "ceiling": 5000,
         "tolerance": 500,
         "rationale": "Extraction cost per window in micro-USD; the ceiling is about ten times the expected low-effort call on these windows, so runaway reasoning or context fails the gate."
+      },
+      "remember": {
+        "better": "higher",
+        "floor": 0.85,
+        "tolerance": 0.05,
+        "rationale": "Share of cases carrying the remember hint (P3-18) that end as the user asked: a message worth keeping gives memories that all cite it, as many as it holds, and small talk gives none; a miss is a tap on Remember this that makes no memory, or a memory about the messages around it."
+      },
+      "created": {
+        "better": "higher",
+        "floor": 0.85,
+        "tolerance": 0.05,
+        "rationale": "Share of cases of each kind of useful message (plans and dates, recurring events, preferences and dietary rules, allergies and health notes, addresses and places, decisions, promises and to-dos, people and relationships, money owed; P3-18), asked for or not, that return the expected number of memories with every required message cited; a miss is a fact the user cannot find later."
       }
     },
     "classify_replyability": {

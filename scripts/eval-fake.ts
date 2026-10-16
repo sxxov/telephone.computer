@@ -89,8 +89,38 @@ function contextCall(userContent: string, input: readonly unknown[]) {
   };
 }
 
+// The embeddings endpoint: each text gets a fixed vector of the requested width, so recall cases'
+// searches run offline too. The vectors say nothing about which memory a message is near.
+const EmbeddingsBody = type({
+  input: "string[]",
+  dimensions: "number.integer > 0",
+});
+
+function embeddings(text: string): Response {
+  const body = EmbeddingsBody(JSON.parse(text));
+  if (body instanceof type.errors) return new Response("{}", { status: 400 });
+  return Response.json({
+    object: "list",
+    model: "text-embedding-3-small",
+    data: body.input.map((_: string, index: number) => ({
+      object: "embedding",
+      index,
+      embedding: Array.from(
+        { length: body.dimensions },
+        (__: unknown, at: number) => ((index + at) % 7) + 1,
+      ),
+    })),
+    usage: {
+      prompt_tokens: Math.ceil(Buffer.byteLength(text, "utf8") / 4),
+      total_tokens: Math.ceil(Buffer.byteLength(text, "utf8") / 4),
+    },
+  });
+}
+
 export const dryRunTransport: LlmTransport = async (request: Request) => {
   const text = await request.text();
+  if (new URL(request.url).pathname.endsWith("/embeddings"))
+    return embeddings(text);
   const body = RequestBody(JSON.parse(text));
   const user = Message(body instanceof type.errors ? null : body.input[1]);
   if (body instanceof type.errors || user instanceof type.errors)

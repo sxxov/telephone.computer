@@ -23,6 +23,11 @@
         "type": "integer",
         "maximum": 9007199254740991,
         "minimum": 0
+      },
+      "rememberRequestId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
       }
     },
     "required": [
@@ -106,6 +111,18 @@
         "properties": {
           "kind": {
             "const": "not_entitled"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "remember_unavailable"
           }
         },
         "required": [

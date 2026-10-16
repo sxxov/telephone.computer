@@ -3,7 +3,11 @@ import type { LlmResult } from "@server/common/llm/result";
 import type { TaskOutputs } from "@server/common/llm/tasks";
 import { scopeOf, sourceRange } from "@server/common/memory/extract";
 import { validateMemories } from "@server/common/memory/validate";
-import type { ExpectedEntry, ExtractCase } from "./cases";
+import {
+  MEMORY_KIND_TAGS,
+  type ExpectedEntry,
+  type ExtractCase,
+} from "./cases";
 import { failed, PASS, type Grade } from "./grade";
 
 type Output = TaskOutputs["extract_window"];
@@ -128,4 +132,51 @@ export function gradeExtractCalendar(
   return actual.every((key: string, index: number) => key === expected[index])
     ? PASS
     : failed("wrong_entry");
+}
+
+// A remember request (P3-18): the hinted message ends in memories that all cite it (the other messages are
+// context), or, when it holds nothing worth keeping, in none. Cases without the hint do not apply.
+export function gradeExtractRemember(
+  item: r<ExtractCase>,
+  result: r<Result>,
+): Grade | undefined {
+  const hinted = item.input.remember;
+  if (hinted === undefined) return undefined;
+  if (result.kind !== "ok") return failed(result.kind);
+  const memories = result.value.memories;
+  if (item.expect.memories === "none")
+    return memories.length === 0 ? PASS : failed("unexpected");
+  if (memories.length === 0) return failed("missing");
+  if (
+    !memories.every((memory: r<Memory>) => memory.sourceRefIds.includes(hinted))
+  )
+    return failed("hint_not_cited");
+  return memories.length >= (item.expect.minMemories ?? 1)
+    ? PASS
+    : failed("too_few");
+}
+
+// Memories are made from each kind of useful message (P3-18), asked for or not: a case of a kind that
+// expects memories passes when the call returns the expected number, each required message cited.
+export function gradeExtractCreated(
+  item: r<ExtractCase>,
+  result: r<Result>,
+): Grade | undefined {
+  if (
+    item.expect.memories !== "some" ||
+    !item.tags.some((tag: string) =>
+      (MEMORY_KIND_TAGS as readonly string[]).includes(tag),
+    )
+  )
+    return undefined;
+  if (result.kind !== "ok") return failed(result.kind);
+  const memories = result.value.memories;
+  if (memories.length < (item.expect.minMemories ?? 1))
+    return failed("missing");
+  const cited = new Set(
+    memories.flatMap((memory: r<Memory>) => memory.sourceRefIds),
+  );
+  return (item.expect.cites ?? []).every((id: string) => cited.has(id))
+    ? PASS
+    : failed("required_not_cited");
 }

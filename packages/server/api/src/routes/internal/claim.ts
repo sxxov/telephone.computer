@@ -17,6 +17,7 @@ import { bumpFence } from "@server/common/tenant-db/queries/fences";
 import { ArkErrors } from "arktype";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { rememberRefOf } from "../../commit/remember";
 import { onTenantWrite } from "../../commit/tenant";
 import {
   workerBody,
@@ -124,6 +125,7 @@ function claimed(
   const window = windowOf(job);
   const suggest = suggestOf(job);
   const refine = refineOf(job);
+  const remember = rememberRefOf(job);
   return {
     kind: "claimed",
     job: {
@@ -139,6 +141,7 @@ function claimed(
     ...(window === undefined ? {} : { window }),
     ...(suggest === undefined ? {} : { suggest }),
     ...(refine === undefined ? {} : { refine }),
+    ...(remember === undefined ? {} : { remember }),
     ...(fenceGeneration === undefined ? {} : { fenceGeneration }),
   };
 }

@@ -61,3 +61,21 @@ export function gradeSuggestionContext(
   });
   return used ? PASS : failed("context_unused");
 }
+
+// Recall cases (P3-18): some option states the remembered fact, so a later reply used the memory.
+export function gradeSuggestionRecall(
+  item: r<SuggestionCase>,
+  result: r<Result>,
+): Grade | undefined {
+  const remembered = item.expect.remembered;
+  if (remembered === undefined) return undefined;
+  if (result.kind !== "ok") return failed(result.kind);
+  const markers = remembered.map((marker: string) =>
+    foldSuggestionOption(marker),
+  );
+  const used = result.value.options.some((option: r<{ text: string }>) => {
+    const text = foldSuggestionOption(option.text);
+    return markers.some((marker: string) => text.includes(marker));
+  });
+  return used ? PASS : failed("remembered_unused");
+}

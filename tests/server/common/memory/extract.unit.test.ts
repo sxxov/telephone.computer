@@ -358,3 +358,58 @@ test("the extraction key digests the chat, the window, the model and the prompt"
     extractionKey(inputs),
   );
 });
+
+test("a remember request's message carries the hint in the call that shows it, and only there", () => {
+  const messages = [
+    message(0),
+    message(1, { text: "", mediaParts: 1 }),
+    message(2),
+    message(3),
+  ];
+  const plan = planExtraction(windowOf(messages), prior, LIMITS, "message-2");
+  expect(plan.calls).toHaveLength(1);
+  // The hint names the message by its ref in this call: s1 and s2 are the two with text before it.
+  expect(plan.calls[0]!.input.remember).toBe("s2");
+  expect(plan.refs.messages.get("s2")?.sourceMessageId).toBe("message-2");
+  // No request, no hint; a message without text is never shown, so its request has none.
+  expect(
+    planExtraction(windowOf(messages), prior, LIMITS).calls[0]!.input,
+  ).not.toHaveProperty("remember");
+  expect(
+    planExtraction(windowOf(messages), prior, LIMITS, "message-1").calls[0]!
+      .input,
+  ).not.toHaveProperty("remember");
+  // Segments: only the one that holds the message has the hint.
+  const long = Array.from({ length: 6 }, (_, index) =>
+    message(index, { text: "x".repeat(60_000) }),
+  );
+  const split = planExtraction(windowOf(long), [], LIMITS, "message-5");
+  expect(split.calls.length).toBeGreaterThan(1);
+  expect(split.calls.map((call) => call.input.remember !== undefined)).toEqual(
+    split.calls.map((_, index) => index === split.calls.length - 1),
+  );
+});
+
+test("a request's extraction key differs from the window's own, and from another request's", () => {
+  const inputs = {
+    chatKey: CHAT,
+    windowDigest: "d".repeat(64),
+    model: "model",
+    promptRev: "rev",
+  };
+  const plain = extractionKey(inputs);
+  const asked = extractionKey({ ...inputs, rememberRequestId: "request-1" });
+  expect(asked).not.toBe(plain);
+  expect(extractionKey({ ...inputs, rememberRequestId: "request-2" })).not.toBe(
+    asked,
+  );
+  // Without a request the key is the one every earlier window was stored under.
+  expect(plain).toBe(
+    digest("extraction.v1", {
+      chatKey: CHAT,
+      windowDigest: inputs.windowDigest,
+      model: inputs.model,
+      promptRev: inputs.promptRev,
+    }),
+  );
+});

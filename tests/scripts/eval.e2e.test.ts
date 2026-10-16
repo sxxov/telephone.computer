@@ -80,8 +80,9 @@ test(
       );
       expect(result.stderr).toBe("");
       expect(result.stdout).toContain("dry run");
-      // The fake reads the earlier messages but never answers with their facts, so only
-      // context_used misses; its usage is synthetic, so its cost is not compared.
+      // The fake reads the earlier messages but never answers with their facts, and its embeddings say
+      // nothing about which memory a message is near, so context_used, recall_search and recall_used
+      // miss; its usage is synthetic, so its cost is not compared.
       expect(result.exit).toBe(1);
       for (const metric of [
         "schema",
@@ -90,22 +91,27 @@ test(
         "judge_best",
         "judge_mean",
         "judge_distinctness",
+        "recall_judge",
       ])
         expect(result.stdout).toContain(`pass ${metric} `);
       expect(result.stdout).toContain("FAIL context_used 0 ");
+      expect(result.stdout).toContain("FAIL recall_search ");
+      expect(result.stdout).toContain("FAIL recall_used 0 ");
       const report = await runFile(dir);
       expect(report).toMatchObject({
         task: "generate_suggestion",
         dryRun: true,
-        dataset: { cases: { en: 41, zh: 41, ms: 41 } },
-        // Each of the 12 context cases reads the page before its target once.
+        dataset: { cases: { en: 45, zh: 45, ms: 45 } },
+        // Each of the 12 context cases reads the page before its target once, and each of the 12
+        // recall cases embeds its target and memories once.
         calls: {
-          "generate_suggestion.ok": 123,
-          "judge_suggestions.ok": 123,
+          "generate_suggestion.ok": 135,
+          "judge_suggestions.ok": 135,
           "context_neighbors.ok": 12,
+          "embed.ok": 12,
         },
       });
-      expect(report.cases).toHaveLength(123);
+      expect(report.cases).toHaveLength(135);
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.generate_suggestion).sort(),
       );
@@ -129,9 +135,12 @@ test(
       expect(result.exit).toBe(1);
       expect(result.stdout).toContain("FAIL candidate");
       expect(result.stdout).toContain("FAIL calendar");
+      // Nor any memory for a remember request or a kind of useful message, though small talk passes.
+      expect(result.stdout).toContain("FAIL remember");
+      expect(result.stdout).toContain("FAIL created 0 ");
       expect(result.stdout).toContain("pass citations");
       const report = await runFile(dir);
-      expect(report.calls).toEqual({ "extract_window.ok": 108 });
+      expect(report.calls).toEqual({ "extract_window.ok": 175 });
       expect(Object.keys(report.metrics).sort()).toEqual(
         Object.keys(thresholds.tasks.extract_window).sort(),
       );

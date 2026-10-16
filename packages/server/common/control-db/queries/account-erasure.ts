@@ -57,7 +57,7 @@ type Removal = {
  * that name the deleted user, and returns how many it removed: cache rows
  * that cite their memories (their dependencies go with them), invalidation
  * markers, chats and source accounts, history runs (and their windows),
- * processing progress, upload locks, feed entries, mail and jobs that no
+ * processing progress, upload locks, feed entries, remember requests, mail and jobs that no
  * worker holds, unused pilot grants, the outbox mark, and the devices whose
  * registrations the relay confirmed revoked. Usage rows keep their cost but
  * lose the user's id. The tenant row goes last, so the caller erases the
@@ -88,6 +88,7 @@ export async function removeUserRows(
         some("chat_progress", sql`tenant_id = ${userId}`),
         some("upload_locks", sql`tenant_id = ${userId}`),
         some("change_entries", sql`user_id = ${userId}`),
+        some("remember_requests", sql`user_id = ${userId}`),
         sql`DELETE FROM change_feeds WHERE user_id = ${userId}
           AND NOT EXISTS (SELECT 1 FROM change_entries WHERE user_id = ${userId})`,
         some(

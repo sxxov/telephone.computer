@@ -84,6 +84,11 @@ const readPage = 1000
 // (M3b), far under SQLite's host parameter limit: one history window at most.
 const knownLookupPage = historyWindowMessages
 
+// rememberListMax is MAX_OPEN_REMEMBER_REQUESTS: the API never has more open
+// Remember this requests than this, so a longer list is not one it sent and
+// the rest is ignored.
+const rememberListMax = 32
+
 // mediaMaxBytes: an attachment larger than the worker's window buffer
 // (WINDOW_BUFFER_BYTES, 16 MiB) could never be kept, so it is not fetched.
 const mediaMaxBytes = 16 << 20

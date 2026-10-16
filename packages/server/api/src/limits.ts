@@ -201,7 +201,14 @@ export const MACHINE_POOL_POLICY = {
 };
 
 // Worker jobs order by kind first (`@server/common/jobs/assignment-order`); within a kind, equal priority keeps age order.
-export const LIVE_WINDOW_PRIORITY = 0;
+export const LIVE_WINDOW_PRIORITY = 1;
+// A window that carries a remember request (P3-18) is what the user just asked for, so it goes before the live
+// windows of the same kind; age breaks ties among requests.
+export const REMEMBER_WINDOW_PRIORITY = 0;
+// A remember request lives a day: the device takes it within seconds of the app's hint, and a phone that was
+// off for the day is not worth a model call for a tap the user has forgotten. After it the request reads as
+// failed and asking again opens a new one.
+export const REMEMBER_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
 // Source edits keep age order among themselves, so an older edit of a message is applied before a newer one.
 export const SOURCE_CHANGE_PRIORITY = 0;
 // A delete's invalidations hide memories of a message the user removed, so it ranks with the other control

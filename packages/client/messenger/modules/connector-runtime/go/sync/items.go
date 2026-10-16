@@ -98,6 +98,8 @@ func (s *Service) run(ctx context.Context, current *item, state chatState) outco
 		return s.runEdit(ctx, current, state)
 	case kindDelete:
 		return s.runDelete(ctx, current, state)
+	case kindRemember:
+		return s.runRemember(ctx, current, state)
 	}
 	return outcome{kind: outcomeFailed, code: "unknown_kind"}
 }

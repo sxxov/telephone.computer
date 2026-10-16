@@ -85,6 +85,8 @@ type Service struct {
 	workers      stdsync.WaitGroup
 	wakePlanner  chan struct{}
 	wakeLanes    []chan struct{}
+	// wakeRemember asks the remember loop to read the open requests again.
+	wakeRemember chan struct{}
 	mu           stdsync.Mutex
 	// dirty holds chats to plan and the earliest time to plan each.
 	dirty  map[string]time.Time
@@ -101,6 +103,13 @@ type Service struct {
 	activity activity
 }
 
+// The positions of the lanes' wake channels in Service.wakeLanes.
+const (
+	liveWake = iota
+	historyWake
+	rememberWake
+)
+
 func validConfig(cfg Config) error {
 	origin, err := url.Parse(cfg.Origin)
 	if err != nil || (origin.Scheme != "https" && origin.Scheme != "http") || origin.Host == "" ||
@@ -116,8 +125,8 @@ func validConfig(cfg Config) error {
 	return nil
 }
 
-// Start starts the service: it plans every chat with unplanned observations
-// and resumes the queue.
+// Start starts the service: it plans every chat with unplanned observations,
+// resumes the queue and reads the open Remember this requests.
 func Start(cfg Config) (*Service, error) {
 	if err := validConfig(cfg); err != nil {
 		return nil, err
@@ -145,20 +154,24 @@ func Start(cfg Config) (*Service, error) {
 		chats:        chats{db: cfg.Writer},
 		known:        knownSources{db: cfg.Writer},
 		ctx:          ctx, cancel: cancel,
-		wakePlanner: make(chan struct{}, 1),
-		wakeLanes:   []chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)},
-		dirty:       map[string]time.Time{},
+		wakePlanner:  make(chan struct{}, 1),
+		wakeLanes:    []chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)},
+		wakeRemember: make(chan struct{}, 1),
+		dirty:        map[string]time.Time{},
 	}
 	service.locks = &locks{held: map[string]*heldLock{}, api: service.api, chats: service.chats, clock: cfg.Clock,
 		log: cfg.Log, changed: service.changed, base: ctx}
 	service.status.state = "running"
-	// The planner's first scan of every chat counts as work, so a drain
-	// started with the service waits for it.
-	service.busy = 1
-	service.workers.Add(3)
+	// The planner's first scan of every chat and the first read of the open
+	// Remember this requests count as work, so a drain started with the
+	// service waits for them.
+	service.busy = 2
+	service.workers.Add(5)
 	go service.planLoop()
-	go service.laneLoop(liveLane, service.wakeLanes[0])
-	go service.laneLoop(historyLane, service.wakeLanes[1])
+	go service.laneLoop(liveLane, service.wakeLanes[liveWake])
+	go service.laneLoop(historyLane, service.wakeLanes[historyWake])
+	go service.laneLoop(rememberLane, service.wakeLanes[rememberWake])
+	go service.rememberLoop()
 	service.log("sync.started", Fields{"network": cfg.Network})
 	service.changed()
 	return service, nil
@@ -235,7 +248,9 @@ func (s *Service) halt(kind string) {
 // (C120, M7). A service halted on an unregistered device takes work again,
 // and the chats parked because no paid group funded them are asked about
 // again at once. The other halts end only with a new start (a new session
-// or a newer app).
+// or a newer app). The hint also asks for the open Remember this requests
+// (P3-18), since the user may just have asked for one: the read runs on its
+// own goroutine, and Resume does not wait for the network.
 func (s *Service) Resume() error {
 	s.mu.Lock()
 	resumed := s.status.state == "device_unregistered"
@@ -250,6 +265,7 @@ func (s *Service) Resume() error {
 	if err != nil {
 		s.recordError("queue_write")
 	}
+	signal(s.wakeRemember)
 	if resumed || unparked > 0 || err != nil {
 		signal(s.wakePlanner)
 		s.wakeAllLanes()

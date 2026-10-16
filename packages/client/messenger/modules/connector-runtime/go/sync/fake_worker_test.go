@@ -53,6 +53,9 @@ func (f *fakeAPI) work(ctx context.Context, conn *websocket.Conn, job *fakeJob, 
 	if job.target != nil {
 		return f.workTarget(ctx, conn, job)
 	}
+	if err := f.holdJob(ctx, job); err != nil {
+		return err
+	}
 	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"kind":"ready"}`)); err != nil {
 		return err
 	}
@@ -78,6 +81,10 @@ func (f *fakeAPI) work(ctx context.Context, conn *websocket.Conn, job *fakeJob, 
 			job.received = append(job.received, events)
 		}
 		f.mu.Unlock()
+	}
+	if code := f.takeRememberFailure(job); code != "" {
+		_ = conn.Write(ctx, websocket.MessageText, []byte(fmt.Sprintf(`{"kind":"error","code":%q}`, code)))
+		return errTargetFailed
 	}
 	if query != nil {
 		return f.contextCall(ctx, conn, query)

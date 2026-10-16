@@ -17,6 +17,10 @@ import type { ApiEnvironment } from "../app";
 type WindowPolicy = {
   /** Assignment order for live windows; history jobs use a larger number (target §4.1). */
   priority: number;
+  /** A window that carries a remember request goes before the live ones (P3-18). */
+  rememberPriority: number;
+  /** How long a remember request stays open. */
+  rememberTtlMs: number;
   capacityRetryAfterSeconds: number;
 };
 type WindowJobs = Pick<
@@ -37,6 +41,7 @@ const status = {
   upload_lock_required: 409,
   not_entitled: 403,
   capacity_exhausted: 503,
+  remember_unavailable: 409,
   device_registration_required: 409,
   unauthenticated: 401,
 } satisfies Record<EnqueueWindowResult["kind"], ContentfulStatusCode>;
@@ -61,35 +66,83 @@ async function windowInput(context: Context<ApiEnvironment>) {
   return input instanceof ArkErrors ? undefined : input;
 }
 
+/**
+ * The job's key, priority and extra payload fields. A window that carries a remember request (P3-18) is
+ * keyed by the request too, so the same messages asked about twice are two extractions, and names the
+ * message the user asked to remember.
+ */
+function windowJob(
+  input: r<EnqueueInput>,
+  remember: r<{ sourceMessageId: string }> | undefined,
+) {
+  const { tenantId, chatKey, window } = input;
+  if (remember === undefined || window.rememberRequestId === undefined)
+    return {
+      // One job per (tenant, chat, window digest); the key stays a bounded token.
+      idempotencyKey: `window:${digest("window_job.v1", [tenantId, chatKey, window.digest])}`,
+      priority: input.priority,
+      extra: {},
+    };
+  return {
+    idempotencyKey: `window:${digest("remember_window_job.v1", [tenantId, chatKey, window.rememberRequestId, window.digest])}`,
+    priority: input.rememberPriority,
+    extra: { rememberSourceMessageId: remember.sourceMessageId },
+  };
+}
+
+type EnqueueInput = {
+  tenantId: string;
+  deviceId: string;
+  chatKey: string;
+  window: EnqueueWindow;
+  priority: number;
+  rememberPriority: number;
+  rememberTtlMs: number;
+  now: number;
+};
+
 /** Enqueues the window for the device; the job library logs and wakes the machine manager. */
 async function enqueue(
   windows: ReturnType<typeof createWindowQueries>,
   jobs: r<WindowJobs>,
-  input: r<{
-    tenantId: string;
-    deviceId: string;
-    chatKey: string;
-    window: EnqueueWindow;
-    priority: number;
-    now: number;
-  }>,
+  input: r<EnqueueInput>,
   signal: AbortSignal,
 ) {
+  const expiresBefore = input.now - input.rememberTtlMs;
+  const requestId = input.window.rememberRequestId;
+  const remember =
+    requestId === undefined
+      ? undefined
+      : await windows.openRemember({
+          requestId,
+          userId: input.tenantId,
+          chatKey: input.chatKey,
+          expiresBefore,
+        });
+  if (remember === null) return { kind: "remember_unavailable" as const };
+  const job = windowJob(input, remember);
   const prepared = jobs.prepare({
     kind: "window",
-    // One job per (tenant, chat, window digest); the key stays a bounded token.
-    idempotencyKey: `window:${digest("window_job.v1", [input.tenantId, input.chatKey, input.window.digest])}`,
-    priority: input.priority,
+    idempotencyKey: job.idempotencyKey,
+    priority: job.priority,
     // The enqueue batch sets the lock generation the device holds and the funding group.
     payload: {
       tenantId: input.tenantId,
       chatKey: input.chatKey,
       ...input.window,
+      ...job.extra,
       uploadLockGeneration: 0,
     },
   });
   const result = await windows.enqueue(
-    { prepared, deviceId: input.deviceId, now: input.now },
+    {
+      prepared,
+      deviceId: input.deviceId,
+      now: input.now,
+      ...(requestId === undefined
+        ? {}
+        : { remember: { requestId, expiresBefore } }),
+    },
     signal,
   );
   if (result.kind === "enqueued" || result.kind === "existing")
@@ -130,6 +183,8 @@ export function createWindowRoutes(
               chatKey: input.params.chatKey,
               window: input.body,
               priority: policy.priority,
+              rememberPriority: policy.rememberPriority,
+              rememberTtlMs: policy.rememberTtlMs,
               now: clock.now(),
             },
             context.req.raw.signal,

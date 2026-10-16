@@ -114,8 +114,8 @@ test("the gate needs every metric measured and within its threshold", () => {
 test("the committed thresholds and baselines parse, and each task's baseline records every gated metric", async () => {
   const thresholds = await loadThresholds(evalsDir);
   for (const [task, cases] of [
-    ["generate_suggestion", 123],
-    ["extract_window", 108],
+    ["generate_suggestion", 135],
+    ["extract_window", 175],
     ["classify_replyability", 115],
     ["refine_suggestion", 96],
   ] as const) {

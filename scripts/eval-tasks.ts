@@ -13,6 +13,8 @@ import {
   gradeExtractCalendar,
   gradeExtractCandidate,
   gradeExtractCitations,
+  gradeExtractCreated,
+  gradeExtractRemember,
   gradeExtractSchema,
 } from "../evals/graders/extract-window.js";
 import { failed, PASS, type CaseScores } from "../evals/graders/grade.js";
@@ -40,9 +42,11 @@ import {
   gradeSuggestionContext,
   gradeSuggestionInjection,
   gradeSuggestionOptions,
+  gradeSuggestionRecall,
   gradeSuggestionSchema,
 } from "../evals/graders/suggestions.js";
 import { caseTools, type ToolCallRecord } from "./eval-context.js";
+import { searchPool, type Retrieval } from "./eval-recall.js";
 
 // One eval case per task: the call (or calls), its grades and its cost.
 
@@ -121,6 +125,8 @@ async function runExtractCase(
       candidate: gradeExtractCandidate(extract, result),
       citations: gradeExtractCitations(extract, result),
       calendar: gradeExtractCalendar(extract, result),
+      remember: gradeExtractRemember(extract, result),
+      created: gradeExtractCreated(extract, result),
     },
     scores: {},
     judgeCode: undefined,
@@ -135,11 +141,35 @@ function addCalls(counters: wr<Counters>, calls: r<Record<string, number>>) {
     counters.directCalls[key] = (counters.directCalls[key] ?? 0) + count;
 }
 
+/**
+ * A recall case (P3-18) first searches its pool for the target, as a suggest job's group search does, and the
+ * call is shown the best matches; any other case's call is shown the memories it holds.
+ */
+async function recalled(
+  context: r<CaseContext>,
+  suggestion: r<SuggestionCase>,
+): Promise<{ item: r<SuggestionCase>; search: Retrieval | undefined }> {
+  if (suggestion.search === undefined)
+    return { item: suggestion, search: undefined };
+  const search = await searchPool(
+    context.gateway,
+    suggestion.search,
+    suggestion.input.target,
+    callOptions(context.runId, suggestion.id, ".search"),
+  );
+  const memories = search.kind === "ok" ? search.memories : [];
+  return {
+    item: { ...suggestion, input: { ...suggestion.input, memories } },
+    search,
+  };
+}
+
 async function runSuggestionCase(
   context: wr<CaseContext>,
   base: r<Base>,
-  suggestion: r<SuggestionCase>,
+  original: r<SuggestionCase>,
 ): Promise<CaseRecord> {
+  const { item: suggestion, search } = await recalled(context, original);
   // A case with a device offers the context tools, as a suggest job does; others run as a window job.
   const device = caseTools(suggestion);
   const result = await context.gateway.callStructured(
@@ -166,18 +196,30 @@ async function runSuggestionCase(
       options: gradeSuggestionOptions(result),
       injection: gradeSuggestionInjection(suggestion, result),
       context_used: gradeSuggestionContext(suggestion, result),
+      recall_search: searchGrade(search),
+      recall_used: gradeSuggestionRecall(suggestion, result),
     },
     scores: {
       judge_best: judged.scores.best,
       judge_mean: judged.scores.mean,
       judge_distinctness: judged.scores.distinctness,
+      ...(search === undefined ? {} : { recall_judge: judged.scores.best }),
     },
     judgeCode: judged.code,
-    costMicros: cost(result.usage, context.counters),
+    costMicros:
+      cost(result.usage, context.counters) +
+      cost(search?.usage, context.counters),
     judgeCostMicros: cost(judged.usage, context.counters),
     ...(device === undefined ? {} : { toolCalls: device.calls }),
     output: result.kind === "ok" ? result.value : null,
   };
+}
+
+// The remembered memory is among the matches the call is shown.
+function searchGrade(search: r<Retrieval> | undefined) {
+  if (search === undefined) return undefined;
+  if (search.kind !== "ok") return failed(search.code);
+  return search.found ? PASS : failed("not_retrieved");
 }
 
 async function runRefineCase(

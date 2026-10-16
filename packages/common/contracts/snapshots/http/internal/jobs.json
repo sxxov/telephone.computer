@@ -305,6 +305,27 @@
             ],
             "additionalProperties": false
           },
+          "remember": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:/-]+$",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "sourceMessageId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "requestId",
+              "sourceMessageId"
+            ],
+            "additionalProperties": false
+          },
           "suggest": {
             "type": "object",
             "properties": {

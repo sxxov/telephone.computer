@@ -321,6 +321,21 @@ export interface ControlSchema {
     seq: number;
     created_at: number;
   };
+  remember_requests: {
+    id: string;
+    user_id: string;
+    chat_key: string;
+    source_message_id: string;
+    status:
+      "pending" | "processing" | "done" | "nothing_to_remember" | "failed";
+    /** The window job that carries the request, once the device enqueued it. */
+    job_id: string | null;
+    /** The first memory citing the message; set exactly when the status is `done`. */
+    memory_id: string | null;
+    created_at: number;
+    /** When the request reached a final status. */
+    finished_at: number | null;
+  };
   auth_nonces: {
     nonce_digest: string;
     expires_at: number;

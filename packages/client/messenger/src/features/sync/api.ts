@@ -10,6 +10,7 @@ import { appApi } from "../../api/app";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
+import { invalidateRememberRequests } from "../memories/remember";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
@@ -103,6 +104,7 @@ export function useSyncStatusChanges(): void {
           queryKey: syncKeys.coverage(change),
         });
         void invalidateJobStreams(queryClient, change);
+        void invalidateRememberRequests(queryClient);
       },
     );
     return () => subscription.remove();

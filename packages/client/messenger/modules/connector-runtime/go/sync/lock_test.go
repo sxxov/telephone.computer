@@ -180,3 +180,43 @@ func TestStoppingRightAfterAnItemStillReleasesItsLockOnTheServer(t *testing.T) {
 			held, released, saved.LockGeneration, err, events)
 	}
 }
+
+func TestLanesWorkingOneChatAskForItsLockOnce(t *testing.T) {
+	clock := newFakeClock(time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC))
+	api := newFakeAPI(t, clock)
+	api.registered[testChat.Key()] = true
+	api.remember.lockGate, api.remember.lockStarted = make(chan struct{}), make(chan struct{}, 4)
+	l, store := newTestLocks(t, api, clock)
+	state, err := store.ensure(context.Background(), testChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type asked struct {
+		result lockResult
+		err    error
+	}
+	answers := make(chan asked, 2)
+	for range 2 {
+		go func() {
+			result, err := l.ensure(context.Background(), state)
+			answers <- asked{result, err}
+		}()
+	}
+	// The first lane's request is in flight; the second lane waits for its answer.
+	select {
+	case <-api.remember.lockStarted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no lane asked for the lock")
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(api.remember.lockGate)
+	for range 2 {
+		answer := <-answers
+		if answer.err != nil || answer.result.Outcome != lockHeld {
+			t.Fatalf("lock answer = %+v, %v", answer.result, answer.err)
+		}
+	}
+	if posts := api.count("POST " + chatPath(testChat.Key(), "/upload-lock")); posts != 1 || l.count() != 1 {
+		t.Fatalf("%d lock requests, %d locks held", posts, l.count())
+	}
+}
