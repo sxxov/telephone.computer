@@ -1,0 +1,57 @@
+# Fly config for the notification relay (target section 11). Prepared, not deployed: Fly provisioning
+# and deploys stay deferred until the owner lifts C70/C71/C73/C80 (C129). The runbook is deploy/README.md.
+#
+# Deploy from the repository root so the Dockerfile and .dockerignore are the build context:
+#   fly deploy --config deploy/fly/notification-relay.fly.toml
+#
+# Every key the relay reads is listed in deploy/secrets.md; tests/deploy checks that this file and
+# the manifest agree. The relay holds push-only credentials and its registration database, nothing
+# else (C21). Replicas share one remote Turso database and agree through it, so two machines are
+# safe. The relay migrates that database itself at start-up under Kysely's migration lock, so it
+# has no release command.
+
+app = "telephone-computer-relay"
+primary_region = "sin"
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  # The notification-relay target of the repository Dockerfile.
+  build-target = "notification-relay"
+
+[env]
+  # Public listener: /v2/registrations, /v2/devices (the API's revocations, over 6PN), /push/* and /health.
+  PORT = "8080"
+  PRIVATE_PORT = "8081"
+  PRIVATE_HOST = "fly-local-6pn"
+  SHUTDOWN_GRACE_MS = "10000"
+  # Push endpoints handed to sources are <origin>/push/<token>; WhatsApp requires HTTPS.
+  PUBLIC_ORIGIN = "https://telephone-computer-relay.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Two machines always run so a deploy or a crash never leaves sources without an endpoint.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 2
+
+  # Source pushes and registrations are at most 4 KiB (MAX_SOURCE_PUSH_BYTES, REGISTRATION_BODY_BYTES),
+  # so more requests fit than on the API. The soft limit spreads load across both machines first.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 200
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "5s"
+
+[[vm]]
+  # No measurement exists for the relay yet. 512 MB matches the API; 256 MB is the cheaper option
+  # once a run on Fly shows its peak.
+  size = "shared-cpu-1x"
+  memory = "512mb"

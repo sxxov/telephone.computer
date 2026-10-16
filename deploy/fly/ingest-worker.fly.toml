@@ -1,0 +1,26 @@
+# Image build config for the ingest worker pool (target sections 4.1 and 11). Prepared, not deployed:
+# Fly provisioning stays deferred until the owner lifts C70/C71/C73/C80 (C129).
+#
+# The worker is not a standing app. This app only holds the worker image in Fly's registry and hosts
+# the machines that the API's machine manager (packages/server/api/src/schedulers/machine-actions.ts)
+# creates, recreates and destroys through the Machines API, one job per machine (C96, C103):
+#   - FLY_WORKER_APP is this app's name, and WORKER_IMAGE is the pinned digest of the image below,
+#     both set as secrets of the API app (deploy/secrets.md).
+#   - The machine's whole config comes from workerMachineConfig() in the API's fly-machines adapter:
+#     the pinned image, restart policy "no", persist_rootfs "never", no volumes, the guest
+#     (MACHINE_POOL_POLICY.guest: shared-cpu-1x, 1024 MB), the job port 8080 behind an http service
+#     (so the Fly proxy can replay a device's upgrade with `fly-replay: app=...;instance=<machine>`),
+#     and the job's environment. None of that belongs in this file.
+#   - The pool size is MAX_WORKER_MACHINES and machines idle past WORKER_IDLE_TTL_MS are destroyed
+#     (packages/server/api/src/limits.ts), so an idle pool costs nothing.
+#   - The image is built and pushed, never deployed. NEVER run `fly deploy` on this file without
+#     `--build-only`: it would create a standing machine with no job, which breaks the isolation rule.
+#       fly deploy --config deploy/fly/ingest-worker.fly.toml --build-only --push --image-label <label>
+#     Run it from the repository root. The runbook (deploy/README.md) then pins the digest.
+
+app = "telephone-computer-workers"
+primary_region = "sin"
+
+[build]
+  # The ingest-worker target of the repository Dockerfile.
+  build-target = "ingest-worker"
