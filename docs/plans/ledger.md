@@ -1,5 +1,17 @@
 # Planning ledger
 
+## UI-03 done — 2026-10-17
+
+- **Change:** `09e66ff9`. The conversation from `Conversation.dc.html`:
+  - a header with the avatar above a glass capsule → chat settings, and search → chat search;
+  - bubbles with stacked concentric corners, full-width 4:3 media with a time pill, sender names, and send states including "Couldn't send" and Retry;
+  - memory sparkles inside bubbles (P3-17 by-sources, visible rows only), opening the C128 Popover (a new primitive: iOS glass with an arrow scale-in, M3 popup on Android) → `/memories/sources`, plus "View all message memories…" → `/search?scope=memories`;
+  - the inline suggestion card: a real reply first, the first suggestion beams into the composer, the faded second opens the reply sheet (`useReplySheet`, for UI-04);
+  - the composer: attach menu, field, wand, send, no mic.
+  The old message actions, reply slot and send list are removed.
+- **Gaps:** another member's memory text needs P3-20; the member count and group flag need M13.
+- **Gate (C116):** on the tree rebased over M12 and P3-18: 88 messenger files one by one (667 pass); static checks pass.
+
 ## P3-18 done — 2026-10-17
 
 - **Change:** `d0aec6aa`:
