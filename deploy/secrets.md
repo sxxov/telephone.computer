@@ -56,6 +56,17 @@ Fly rejects names that start with `FLY_` in `[env]`, so the Fly keys are `fly-se
 | `WORKER_LLM_API_KEY` | fly-secret | yes | owner | Restricted OpenAI project key (model allowlist, budget cap) the API passes to each worker job (C118). A different key from `OPENAI_API_KEY`. |
 | `PUSH_CAPABILITY_SIGNING_KEY` | fly-secret | yes | generated | Ed25519 private key (base64 PKCS#8 DER) that signs push capabilities. Without it the route stays off. |
 | `NOTIFICATION_RELAY_URL` | toml | no | derived | The relay's private origin, `http://telephone-computer-relay.internal:8080`; the API asks it to revoke a revoked device's registrations. Required with the signing key. |
+| `APP_STORE_BUNDLE_ID` | fly-secret-optional | no | owner | The iOS app's bundle id (C129; needs the Apple Developer Program, C112). A transaction for another app is refused. Needed with `APP_STORE_PRODUCT_IDS`. |
+| `APP_STORE_PRODUCT_IDS` | fly-secret-optional | no | owner | Comma-separated App Store subscription product ids the owner creates in App Store Connect. Empty or unset turns App Store billing off: purchases and notifications answer unavailable. |
+| `APP_STORE_API_KEY_ID` | fly-secret-optional | no | owner | Key id of the App Store Connect API key the owner creates. All three `APP_STORE_API_*` values or none. |
+| `APP_STORE_API_ISSUER_ID` | fly-secret-optional | no | owner | Issuer id (a UUID) shown with the App Store Connect API keys. |
+| `APP_STORE_API_KEY` | fly-secret-optional | yes | owner | The `.p8` key's base64 body on one line. With it the API asks Apple for a subscription's current status; without it the API trusts the signed transaction and notification alone. |
+| `PLAY_PACKAGE_NAME` | fly-secret-optional | no | owner | The Android app's package name in the Play Console. Needed with `PLAY_PRODUCT_IDS`. |
+| `PLAY_PRODUCT_IDS` | fly-secret-optional | no | owner | Comma-separated Play subscription ids (one subscription with one base plan each) the owner creates. Empty or unset turns Google Play billing off. |
+| `PLAY_SERVICE_ACCOUNT` | fly-secret-optional | yes | owner | The Play Developer API service account's JSON key on one line, granted access to the app in the Play Console; the API reads purchases with it. |
+| `PLAY_PUBSUB_AUDIENCE` | fly-secret-optional | no | derived | The push endpoint URL the Pub/Sub subscription is set to, `https://<api host>/webhooks/google-play`: the audience of Google's token. With `PLAY_PUBSUB_SERVICE_ACCOUNT`, or neither (then notifications are off and only the sweep and purchases keep subscriptions current). |
+| `PLAY_PUBSUB_SERVICE_ACCOUNT` | fly-secret-optional | no | owner | The service account the Pub/Sub subscription pushes as; only its messages are accepted. |
+| `STORE_ALLOW_SANDBOX` | default | no | owner | `true` (the default) accepts test purchases (the App Store sandbox, Play licence testers), which App Review and TestFlight make; `false` refuses them. |
 
 ## @server/notification-relay
 

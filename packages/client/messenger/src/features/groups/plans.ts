@@ -1,7 +1,7 @@
-// What the subscription step and All Plans show until billing is built. The
-// owner sets prices and limits later (C129), so each shows as a bracketed
-// placeholder, as the design does. The plan choice and the period have no
-// effect yet: Subscribe runs the pilot-grant creation (P3-19 adds billing).
+// What the subscription step and All Plans show. The owner sets prices and
+// limits later (C129), so each shows as a bracketed placeholder, as the design
+// does. The plan and the period choose the store product Subscribe buys
+// (features/billing).
 
 export type PlanKey = "space" | "plus";
 export type Period = "monthly" | "yearly";

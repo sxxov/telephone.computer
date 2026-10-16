@@ -1,4 +1,5 @@
 import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
+import { createStoreVerifiers } from "@server/api/billing";
 import { Env } from "@server/api/env";
 import { startApi } from "@server/api/runtime";
 import type { startServers } from "@server/api/server";
@@ -15,6 +16,7 @@ import {
 import { createManualClock } from "./clock";
 import { fakeEmbedder } from "./embedder-fake";
 import { FAKE_ID_TOKENS } from "./fake-provider";
+import { APPLE_FIXTURE_ROOT } from "./store-apple";
 
 function send(event: r<AuthHarnessEvent>) {
   if (process.send === undefined) throw new Error("Auth harness requires IPC");
@@ -63,6 +65,26 @@ const listen: typeof startServers = (app, settings) => {
     },
   };
 };
+// Store billing (P3-19): the stores the environment configures, trusting the test certificate chain and asking
+// the fake store server the test started (its origin is FAKE_STORE_ORIGIN) instead of Apple and Google.
+const storeOrigin = process.env.FAKE_STORE_ORIGIN;
+const stores = createStoreVerifiers({
+  env,
+  appleRoots: [APPLE_FIXTURE_ROOT],
+  googleKeys: FAKE_ID_TOKENS.keys.google,
+  clock,
+  logger,
+  request: fetch,
+  ...(storeOrigin === undefined
+    ? {}
+    : {
+        endpoints: {
+          appStoreProduction: `${storeOrigin}/apple-production/`,
+          appStoreSandbox: `${storeOrigin}/apple-sandbox/`,
+          playApi: `${storeOrigin}/play/`,
+        },
+      }),
+});
 const runtime = await startApi(
   env,
   logger,
@@ -94,11 +116,17 @@ const runtime = await startApi(
   { oldestSchema: 1, readerVersion: 1 },
   { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
   fakeEmbedder(),
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  stores,
 );
 process.on("message", (message: unknown) => {
   const command = AuthHarnessCommand.assert(message);
   clock.advance(command.ms);
   ticks.dispatchEvent(new Event("tick"));
+  send({ event: "advanced" });
 });
 process.once("SIGTERM", () => {
   void runtime.shutdown().then(

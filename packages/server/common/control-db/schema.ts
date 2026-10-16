@@ -121,6 +121,8 @@ export interface ControlSchema {
     /** The Space's icon (P3-21): a preset glyph key and colour key, both or neither. */
     icon_glyph: string | null;
     icon_color: string | null;
+    /** The end of a paused group's 30-day recovery (C38, C49); null unless the group is paused. */
+    recovery_until: number | null;
   };
   group_members: {
     group_id: string;
@@ -176,6 +178,27 @@ export interface ControlSchema {
     grant_id: string;
     active: 0 | 1;
     activated_at: number;
+  };
+  /** A store subscription (P3-19): the state and paid-through time of its latest store event. */
+  store_subscriptions: {
+    id: string;
+    store: "app_store" | "google_play";
+    store_ref: string;
+    tenant_id: string;
+    product_id: string;
+    state: "active" | "grace" | "lapsed" | "refunded" | "revoked";
+    access_until: number;
+    event_at: number;
+    group_id: string | null;
+    grant_id: string | null;
+    checked_at: number;
+    created_at: number;
+    updated_at: number;
+  };
+  store_events: {
+    store: "app_store" | "google_play";
+    event_id: string;
+    received_at: number;
   };
   pilot_grants: {
     id: string;

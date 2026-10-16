@@ -198,3 +198,14 @@ export const MEMORIES_PER_SOURCE_MAX = 3;
 // no pagination is needed. The next tap answers `too_many_open` until the device has taken some, which it does
 // within seconds of the app's hint.
 export const MAX_OPEN_REMEMBER_REQUESTS = 32;
+// A store's proof of one purchase (P3-19): an App Store transaction is a compact JWS carrying Apple's three-certificate
+// chain, about 4 KiB, and a Play purchase token is a few hundred characters. These bounds are well above both and keep
+// one request small; the server verifies the proof against the store, so the bound is only a guard on size.
+export const STORE_SIGNED_TRANSACTION_MAX_LENGTH = 8_192;
+export const STORE_PURCHASE_TOKEN_MAX_LENGTH = 2_048;
+// One restore lists the purchases the store still holds for the account. A person holds a handful of Space
+// subscriptions, so a restore of 25 covers everyone; the app sends further ones in more requests.
+export const STORE_RESTORE_MAX = 25;
+// One page of a user's store subscriptions; the cursor pages on.
+export const SUBSCRIPTION_PAGE_DEFAULT = 25;
+export const SUBSCRIPTION_PAGE_MAX = 100;

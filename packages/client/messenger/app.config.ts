@@ -117,6 +117,11 @@ const config = {
         ),
       },
     ],
+    // Native store billing (C129): StoreKit 2 on iOS, Play Billing on Android (expo-iap 5.8.2, the newest version
+    // two weeks old that builds on Expo 57; it picks the store at build time, Google Play for a release build). The
+    // App Store and Play products are owner inputs; the app reads their ids from the store product settings in
+    // .env.example.
+    "expo-iap",
     // Sending where you are asks for location only while the app is open,
     // and never in the background.
     [

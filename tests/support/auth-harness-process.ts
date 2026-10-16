@@ -12,13 +12,14 @@ import { createAuthHttpClient } from "./auth-http-client";
 const LogEvent = type({ event: "string" });
 const TransportFailure = type({ code: "'ConnectionRefused' | 'ECONNRESET'" });
 
-export async function spawnAuthApi() {
+/** `extraEnv` adds settings to the API process, such as the store billing keys (P3-19). */
+export async function spawnAuthApi(extraEnv: r<Record<string, string>> = {}) {
   const fixture = await makeControlDb();
   let launched: ReturnType<typeof launchAuthApi> | undefined;
   let client: ReturnType<typeof createAuthHttpClient> | undefined;
   try {
     await migrateControlDb(fixture.control.db);
-    const process = launchAuthApi(fixture.url);
+    const process = launchAuthApi(fixture.url, extraEnv);
     launched = process;
     const origin = await process.ready;
     const ca = await Bun.file(
@@ -104,12 +105,22 @@ class AuthEvents {
     ReturnType<typeof Promise.withResolvers<void>>
   >();
   #failure: Error | undefined;
+  readonly #advances: ReturnType<typeof Promise.withResolvers<void>>[] = [];
 
   receive(message: unknown) {
     const event = AuthHarnessEvent(message);
     if (event instanceof type.errors)
       throw new Error("Invalid auth harness event");
-    this.ready.resolve(`https://127.0.0.1:${event.port}`);
+    if (event.event === "advanced") this.#advances.shift()?.resolve();
+    else this.ready.resolve(`https://127.0.0.1:${event.port}`);
+  }
+
+  /** Runs `command`, which makes the API advance its clock, and resolves once the API has done so. */
+  advanced(command: () => void): Promise<void> {
+    const pending = Promise.withResolvers<void>();
+    this.#advances.push(pending);
+    command();
+    return pending.promise;
   }
 
   log(line: string) {
@@ -125,6 +136,7 @@ class AuthEvents {
     this.#failure = error;
     this.ready.reject(error);
     for (const pending of this.#waitingLogs.values()) pending.reject(error);
+    for (const pending of this.#advances) pending.reject(error);
   }
 
   waitForLog(event: string, count: number) {
@@ -136,7 +148,7 @@ class AuthEvents {
   }
 }
 
-function launchAuthApi(url: string) {
+function launchAuthApi(url: string, extraEnv: r<Record<string, string>>) {
   const events = new AuthEvents();
   const child = Bun.spawn(
     [
@@ -154,6 +166,7 @@ function launchAuthApi(url: string) {
         SHUTDOWN_GRACE_MS: "1000",
         CONTROL_DB_URL: url,
         TENANT_DB_FILE_ROOT: fileURLToPath(new URL("./tenants/", url)),
+        ...extraEnv,
       },
       stdin: "ignore",
       stdout: "pipe",
@@ -189,5 +202,8 @@ function launchAuthApi(url: string) {
       if (!complete) throw new Error("Auth API fixture output failed");
     },
     advance: (ms: number) => child.send({ kind: "advance", ms }),
+    /** Advances the API's clock and its ticks, and resolves once it has. */
+    advanceAndWait: (ms: number) =>
+      events.advanced(() => child.send({ kind: "advance", ms })),
   };
 }

@@ -33,7 +33,8 @@ import { startFakeSource, startRelay } from "../tests/support/mobile-e2e-push";
 // fake Apple (tests/support/fake-provider.ts: the stack serves its public key set on loopback as APPLE_JWKS_URL),
 // holding two pilot grants, so the app can create paid groups. The app's native sign-in prompts cannot be driven,
 // so a flow that needs a signed-in app starts from a session the stack hands out (C126). Build the app with
-// EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> (on an Android emulator, `adb reverse tcp:<port> tcp:<port>`).
+// EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port> (on an Android emulator, `adb reverse tcp:<port> tcp:<port>`) and
+// EXPO_PUBLIC_PILOT_GRANTS=1, which creates Spaces with those pilot grants; without it the app buys through the store (P3-19).
 // Nothing calls a paid service. The databases and the API log live under --root (TEST_TMP) and are deleted
 // when it stops (Ctrl-C or SIGTERM) unless --keep.
 // --relay also runs the notification relay on <port>+3 and the fake source's push server (tests/support/mobile-e2e-push.ts,

@@ -415,7 +415,7 @@ test("the wording says Space where the screens address a Space, never paid group
   ).toBe("");
   expect(
     spaceResultText({ kind: "create_failed", outcome: "entitlement_required" }),
-  ).toBe("A Space needs a pilot grant on this account.");
+  ).toBe("A Space needs an active subscription on this account.");
   // A failure after the Space exists says so, and that trying again finishes it.
   expect(
     spaceResultText({ kind: "select_failed", outcome: "conflict" }),

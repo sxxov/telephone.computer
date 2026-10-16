@@ -89,7 +89,7 @@ function creationText(outcome: r<CreationOutcome>): string {
     case "created":
       return "";
     case "entitlement_required":
-      return "A Space needs a pilot grant on this account.";
+      return "A Space needs an active subscription on this account.";
     case "operation_conflict":
       return "This Space could not be created. Choose a name and try again.";
     case "capacity_exhausted":

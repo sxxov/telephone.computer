@@ -377,3 +377,37 @@ export const GROUP_SEARCH_POLICY = {
   deadlineMs: GROUP_SEARCH_DEADLINE_MS,
   k: GROUP_SEARCH_K,
 };
+
+// How long a paused Space can still be restored after its paid access ended (C38, C49). It is owner-set policy
+// that decides when paused state is deleted, so it is a named constant and never a literal in a query.
+export const GROUP_RECOVERY_MS = 30 * 24 * 60 * 60 * 1000;
+// Bound each call to the App Store Server API or the Play Developer API (and the token exchange before it): the
+// request is a signed read the store answers in well under a second, and a longer wait only holds a webhook open.
+export const STORE_REQUEST_TIMEOUT_MS = 10_000;
+// The App Store Server API token lives five minutes, the shortest useful time for one request (Apple allows an hour).
+export const APP_STORE_API_TOKEN_TTL_S = 300;
+// A Google access token is requested for an hour, and renewed this long before it ends so one in use never lapses.
+export const PLAY_TOKEN_TTL_S = 3600;
+export const PLAY_TOKEN_RENEW_BEFORE_MS = 60_000;
+// A store signs the time it sends an event; one dated this far ahead of this replica's clock is refused as forged.
+export const STORE_CLOCK_SKEW_MS = 5 * 60_000;
+// Pub/Sub's push token is Google's OpenID token; the clock may differ from Google's by this much.
+export const PUBSUB_CLOCK_TOLERANCE_S = 30;
+// Subscriptions whose paid period ended that one sweep asks the store about. Each is one signed read, and a store
+// that cannot answer leaves the rest to the next sweep, so a backlog never blocks a lapse.
+export const STORE_SWEEP_BATCH_SIZE = 25;
+// After asking the store about a subscription, no replica asks again for this long: the store told it still pays
+// (and the notification is late), or it could not answer. An hour keeps a store outage from becoming a request storm.
+export const STORE_RECHECK_INTERVAL_MS = 60 * 60_000;
+// Paused Spaces one sweep expires. One batch of statements covers all of them, so this bounds the statement size.
+export const STORE_EXPIRY_BATCH_SIZE = 20;
+// Notification ids are kept long enough to recognise a redelivery: both stores stop retrying within a few days.
+export const STORE_EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const STORE_EVENT_PRUNE_BATCH_SIZE = 500;
+// A store notification is one small signed message; this bounds the body a webhook reads.
+export const STORE_WEBHOOK_BODY_LIMIT_BYTES = 64 * 1024;
+// A store that cannot answer is believed for a day past the end of a subscription's paid period (its notification
+// may only be late), then the period decides; a renewal that arrives later restores the Space within its recovery.
+export const STORE_UNREACHABLE_GRACE_MS = 24 * 60 * 60 * 1000;
+// After a failed billing sweep this replica waits a minute before it asks the stores again.
+export const BILLING_SWEEP_RETRY_MS = 60_000;

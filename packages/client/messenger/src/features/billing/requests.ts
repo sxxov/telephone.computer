@@ -1,0 +1,110 @@
+import {
+  ListSubscriptionsResult,
+  RestorePurchases,
+  RestorePurchasesResult,
+  SubmitPurchase,
+  SubmitPurchaseResult,
+  type PurchaseAnswer,
+  type StorePurchase,
+} from "@common/contracts/http/billing";
+import { SUBSCRIPTION_PAGE_MAX } from "@common/contracts/limits";
+import type { Type } from "arktype";
+import type { ApiClient, ApiRoute } from "../../api/client";
+import { call } from "../groups/requests";
+
+function route<Req, Res extends Type>(
+  method: ApiRoute<Req, Res>["method"],
+  path: string,
+  request: Type<Req> | null,
+  response: Res,
+): ApiRoute<Req, Res> {
+  return { method, path, request, response };
+}
+
+/** The billing routes (`/v2/billing`). */
+const billingRoutes = {
+  submit: route(
+    "POST",
+    "/v2/billing/purchases",
+    SubmitPurchase,
+    SubmitPurchaseResult,
+  ),
+  restore: route(
+    "POST",
+    "/v2/billing/restore",
+    RestorePurchases,
+    RestorePurchasesResult,
+  ),
+  subscriptions: route(
+    "GET",
+    `/v2/billing/subscriptions?limit=${String(SUBSCRIPTION_PAGE_MAX)}`,
+    null,
+    ListSubscriptionsResult,
+  ),
+};
+
+export type Subscription = Extract<
+  PurchaseAnswer,
+  { kind: "verified" }
+>["subscription"];
+
+/** What the server made of one purchase. */
+export type PurchaseOutcome = PurchaseAnswer | { kind: "group_not_billable" };
+
+/** A subscription's declared fields only: the cache keeps no field this app did not read. */
+function subscriptionOf(item: r<Subscription>): Subscription {
+  return {
+    subscriptionId: item.subscriptionId,
+    store: item.store,
+    productId: item.productId,
+    state: item.state,
+    accessUntil: item.accessUntil,
+    groupId: item.groupId,
+    spaceAvailable: item.spaceAvailable,
+  };
+}
+
+function answerOf(body: r<PurchaseOutcome>): PurchaseOutcome {
+  if (body.kind === "verified")
+    return {
+      kind: "verified",
+      subscription: subscriptionOf(body.subscription),
+    };
+  if (body.kind === "refused") return { kind: "refused", reason: body.reason };
+  return { kind: body.kind };
+}
+
+/** Sends one purchase the store gave the app; the server checks it with the store. */
+export async function submitPurchase(
+  client: ApiClient,
+  purchase: r<StorePurchase>,
+  signal?: AbortSignal,
+): Promise<PurchaseOutcome> {
+  return answerOf(
+    await call(client, billingRoutes.submit, { purchase }, signal),
+  );
+}
+
+/** Sends the purchases the store still holds, one answer each in the order sent. */
+export async function restorePurchases(
+  client: ApiClient,
+  purchases: readonly r<StorePurchase>[],
+  signal?: AbortSignal,
+): Promise<readonly PurchaseOutcome[]> {
+  const body = await call(client, billingRoutes.restore, { purchases }, signal);
+  return body.results.map(answerOf);
+}
+
+/** The caller's store subscriptions, newest first. One page: a person has a handful, never a hundred. */
+export async function readSubscriptions(
+  client: ApiClient,
+  signal?: AbortSignal,
+): Promise<readonly Subscription[]> {
+  const body = await call(
+    client,
+    billingRoutes.subscriptions,
+    undefined,
+    signal,
+  );
+  return body.items.map(subscriptionOf);
+}

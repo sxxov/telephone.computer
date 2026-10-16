@@ -8,7 +8,6 @@ import {
   billingNote,
   periodText,
   PRICE,
-  restoreText,
   SPACE_PLAN_FEATURES,
 } from "../../plans";
 import { StepFrame, StepHeading, useFrameInsets } from "./StepFrame";
@@ -27,7 +26,8 @@ export type SubscriptionViewProps = {
   /** The last try's answer, or "". */
   status: string;
   onRestore: () => void;
-  restored: boolean;
+  /** What the person is waiting on, or what a restore found, or "". */
+  note: string;
 };
 
 /** Step 4's subtitle: "Your new Space · 3 chats". */
@@ -59,19 +59,17 @@ function SpaceHeader(props: r<Pick<SubscriptionViewProps, "name" | "chats">>) {
   );
 }
 
-/** The billing note, the restore answer and the last try's answer. */
-function FinePrint(
-  props: r<Pick<SubscriptionViewProps, "restored" | "status">>,
-) {
+/** The billing note, what the person is waiting on or a restore found, and the last try's answer. */
+function FinePrint(props: r<Pick<SubscriptionViewProps, "note" | "status">>) {
   const theme = useTheme();
   return (
     <View style={{ marginHorizontal: theme.space.xxxl, gap: theme.space.sm }}>
       <Text role="caption" color="labelSecondary" center>
         {billingNote(theme.platform)}
       </Text>
-      {props.restored && (
+      {props.note !== "" && (
         <Text role="caption" color="labelSecondary" center>
-          {restoreText(theme.platform)}
+          {props.note}
         </Text>
       )}
       {props.status !== "" && (
@@ -84,9 +82,9 @@ function FinePrint(
 }
 
 /**
- * Step 4: the Space's header, its plan (prices and limits are placeholders,
- * and Subscribe runs the pilot-grant creation until billing is built), and
- * the ways to see other plans, restore a purchase or skip for now.
+ * Step 4: the Space's header, its plan (prices and limits are placeholders
+ * until the owner sets them, C129; Subscribe buys through the store), and the
+ * ways to see other plans, restore a purchase or skip for now.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
@@ -137,7 +135,7 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
             onPress={props.onPlans}
           />
         </View>
-        <FinePrint restored={props.restored} status={props.status} />
+        <FinePrint note={props.note} status={props.status} />
       </ScrollView>
     </StepFrame>
   );

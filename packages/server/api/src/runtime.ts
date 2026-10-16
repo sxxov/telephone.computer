@@ -31,6 +31,9 @@ import { createApp } from "./app";
 import { actorContext } from "./auth/actor";
 import type { ControlAuth } from "./auth/auth";
 import { createApiAuth } from "./auth/api-auth";
+import { createBilling, NO_STORES } from "./billing/wiring";
+import type { StoreVerifiers } from "./billing";
+import type { BillingService } from "./billing/service";
 import type { IdTokenSource } from "./auth/id-token";
 import type { Env } from "./env";
 import type { TenantProvisioning } from "./jobs/provision-tenant";
@@ -43,6 +46,10 @@ import {
 } from "./limits";
 import { createAccountDeletionRoutes } from "./routes/account-deletion";
 import { createChangesRoutes } from "./routes/changes";
+import {
+  createBillingRoutes,
+  createBillingWebhookRoutes,
+} from "./routes/billing";
 import { createChatsRoutes } from "./routes/chats";
 import { createDevicesRoutes } from "./routes/devices";
 import { createPushRoutes } from "./routes/push-capability";
@@ -222,6 +229,8 @@ export type ApiJobOptions = {
   relay: NotificationRelay | undefined;
   /** Erases a deleted account's tenant database (P3-15). */
   eraser: ReturnType<typeof createTenantEraser>;
+  /** Store billing: its sweep lapses and expires store-funded Spaces (P3-19). */
+  billing: BillingService;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -274,7 +283,7 @@ async function startApiJobs(
     const queries = createTenantFleetQueries(db, clock, canaryPercent);
     const running = control.start(
       controlHandlers(db, clock, pool, control.jobs, queries, options),
-      { relay: options.relay, eraser: options.eraser },
+      options,
     );
     fleet = startFleetMigrator(
       queries,
@@ -310,6 +319,24 @@ async function startApiJobs(
   }
 }
 
+/** Stops what a failed start began and closes the control DB; a failure here is logged, the start's error is thrown. */
+async function releaseAfterFailure(
+  running: r<{ stop: () => Promise<void> }> | undefined,
+  db: ControlDb,
+  logger: r<ReturnType<typeof createLogger>>,
+) {
+  try {
+    await running?.stop();
+  } catch (closeError) {
+    logger.error("api.shutdown_failed", errorFields(closeError));
+  }
+  try {
+    await db.close();
+  } catch (closeError) {
+    logger.error("api.shutdown_failed", errorFields(closeError));
+  }
+}
+
 export async function startApi(
   env: r<Env>,
   logger: r<ReturnType<typeof createLogger>>,
@@ -329,6 +356,7 @@ export async function startApi(
   sentry?: r<SentryReporter>,
   machinePool?: r<WorkerPool>,
   tenantMigrationWaitMs: number = TENANT_MIGRATION_WAIT_MS,
+  stores: r<StoreVerifiers> = NO_STORES,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -340,6 +368,7 @@ export async function startApi(
   let running: Awaited<ReturnType<typeof startApiJobs>> | undefined;
   try {
     const registry = createRegistry();
+    const billing = createBilling(db, clock, registry, stores, logger, range);
     running = await startApiJobs(db, clock, registry, {
       logger,
       startTicks,
@@ -354,6 +383,7 @@ export async function startApi(
       tenantMigrationWaitMs,
       relay: notificationRelay(env, fetch, clock, logger),
       eraser: createTenantEraser(env, provisioning, db),
+      billing,
     });
     const app = createAuthenticatedApp(
       env,
@@ -374,19 +404,14 @@ export async function startApi(
       workerSide(machinePool, policy.workerLeaseMs, tenantMigrationWaitMs),
       sentry,
     );
+    // The signed-in billing routes sit behind the session middleware; the stores' webhooks carry no session
+    // and each message is checked against the store's own signature (C129).
+    app.public.route("/v2/billing", createBillingRoutes(billing));
+    app.public.route("/webhooks", createBillingWebhookRoutes(billing, logger));
     const servers = listen(app, env);
     return new ApiRuntime(db, running.stop, servers.shutdown);
   } catch (error) {
-    try {
-      await running?.stop();
-    } catch (closeError) {
-      logger.error("api.shutdown_failed", errorFields(closeError));
-    }
-    try {
-      await db.close();
-    } catch (closeError) {
-      logger.error("api.shutdown_failed", errorFields(closeError));
-    }
+    await releaseAfterFailure(running, db, logger);
     throw error;
   }
 }

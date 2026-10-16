@@ -46,6 +46,8 @@ const SubscriptionView = await feature(
 );
 const PlansView = await feature(`${flow}/PlansView.tsx`, "PlansView");
 
+import { restoreText } from "../../../packages/client/messenger/src/features/groups/plans";
+
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
@@ -540,7 +542,7 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
     canSubscribe: true,
     status: "",
     onRestore: () => calls.push("restore"),
-    restored: false,
+    note: "",
     ...extra,
   };
   return { calls, tree: draw(SubscriptionView, props) };
@@ -586,7 +588,7 @@ test("Your Space: the Space's header, a plan card of placeholders, See all plans
   }
 });
 
-test("Subscribe waits while it runs or when something is missing, and a restore answers that there is no earlier purchase", () => {
+test("Subscribe waits while it runs or when something is missing, and the note under it says what a restore found or what the person waits on", () => {
   useThemeKind("ios-glass");
   const busy = subscriptionView({ subscribing: true });
   expect(primary(busy.tree).props).toMatchObject({
@@ -599,14 +601,17 @@ test("Subscribe waits while it runs or when something is missing, and a restore 
   });
   expect(primary(missing.tree).props.disabled).toBe(true);
   expect(text(missing.tree)).toContain("Sign in to use Spaces.");
-  const restored = subscriptionView({ restored: true });
+  const restored = subscriptionView({ note: restoreText("ios") });
   expect(text(restored.tree)).toContain(
     "No earlier purchase found for this Apple Account.",
   );
   useThemeKind("android");
-  expect(text(subscriptionView({ restored: true }).tree)).toContain(
-    "Google Account",
-  );
+  expect(
+    text(subscriptionView({ note: restoreText("android") }).tree),
+  ).toContain("Google Account");
+  // A note is neutral, not an error; an error shows in the error colour.
+  const waiting = subscriptionView({ note: "Your purchase is waiting." });
+  expect(text(waiting.tree)).toContain("Your purchase is waiting.");
 });
 
 function plansView(extra: r<Record<string, unknown>> = {}) {
@@ -622,7 +627,7 @@ function plansView(extra: r<Record<string, unknown>> = {}) {
     canContinue: true,
     status: "",
     onRestore: () => calls.push("restore"),
-    restored: false,
+    note: "",
     legal: null,
     onLegal: (page: string) => calls.push(`legal ${page}`),
     ...extra,
@@ -719,7 +724,7 @@ test("Continue waits while creating or without an account, a restore says so, an
   expect(primary(plansView({ canContinue: false }).tree).props.disabled).toBe(
     true,
   );
-  expect(text(plansView({ restored: true }).tree)).toContain(
+  expect(text(plansView({ note: restoreText("ios") }).tree)).toContain(
     "No earlier purchase found for this Apple Account.",
   );
   expect(text(plansView({ status: "Sign in to use Spaces." }).tree)).toContain(

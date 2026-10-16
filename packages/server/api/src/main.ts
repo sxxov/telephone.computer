@@ -26,6 +26,8 @@ import {
   TURSO_PLATFORM_API_URL,
 } from "./adapters/turso-platform";
 import { createRemoteKeys } from "./auth/id-token";
+import { createStoreVerifiers } from "./billing";
+import { APPLE_ROOT_CERTIFICATES } from "./billing/apple-roots";
 import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { Env } from "./env";
 import {
@@ -36,6 +38,7 @@ import {
   LOCAL_ROUTER_CONNECT_TIMEOUT_MS,
   MACHINE_POOL_POLICY,
   STREAM_RETRY_POLICY,
+  TENANT_MIGRATION_WAIT_MS,
   TURSO_PLATFORM_POLICY,
   UPLOAD_LOCK_TTL_MS,
 } from "./limits";
@@ -126,16 +129,14 @@ try {
       );
     provisioning = { kind: "turso", platform, group: env.TURSO_GROUP };
   }
+  const keys = createRemoteKeys({
+    apple: env.APPLE_JWKS_URL,
+    google: env.GOOGLE_JWKS_URL,
+  });
   const runtime = await startApi(
     env,
     logger,
-    {
-      keys: createRemoteKeys({
-        apple: env.APPLE_JWKS_URL,
-        google: env.GOOGLE_JWKS_URL,
-      }),
-      clock: systemClock,
-    },
+    { keys, clock: systemClock },
     systemClock,
     startJobTicks,
     startServers,
@@ -160,6 +161,16 @@ try {
     UPLOAD_LOCK_TTL_MS,
     sentry,
     machinePool(env),
+    TENANT_MIGRATION_WAIT_MS,
+    // Native store billing (C129): off for a store whose product ids the owner has not set.
+    createStoreVerifiers({
+      env,
+      appleRoots: APPLE_ROOT_CERTIFICATES,
+      googleKeys: keys.google,
+      clock: systemClock,
+      logger,
+      request: fetch,
+    }),
   );
   process.once("SIGTERM", () => {
     void runtime

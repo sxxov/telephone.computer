@@ -1,7 +1,16 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { usePaidAccount, useCreateSpace } from "../api";
-import { canSubscribe, pickedRows, type CreatedProgress } from "../draft";
+import { creditText, restoreNote } from "../../billing/text";
+import { useStoreBilling } from "../../billing/useStoreBilling";
+import { usePaidAccount, useCreateSpace, type CreateSpaceInput } from "../api";
+import {
+  canSubscribe,
+  pickedRows,
+  type CreatedProgress,
+  type GroupDraft,
+} from "../draft";
+import type { Period, PlanKey } from "../plans";
+import type { ChatIdentity } from "../registration";
 import type { CreateSpaceResult } from "../space-creation";
 import { accountText, errorText, spaceResultText } from "../text";
 import { useEveryChat } from "./useEveryChat";
@@ -13,69 +22,125 @@ import {
   useGroupDraft,
 } from "./useGroupDraft";
 
+/** The plan the subscription step offers: Space, billed monthly. */
+const DEFAULT_CHOICE = { plan: "space", period: "monthly" } as const;
+
+/** What one try at creating the Space carries: the draft's choices, and where the draft learns how far it got. */
+function createInput(
+  draft: r<GroupDraft>,
+  rows: readonly r<ChatIdentity>[],
+): r<CreateSpaceInput> {
+  return {
+    request: {
+      name: draft.name.trim(),
+      all: draft.all,
+      chats: pickedRows(draft, rows),
+      icon: draft.icon,
+      emails: draft.emails,
+      // People marked "Invited" get the link too: the server knows no contact's address.
+      link: draft.link || draft.contacts.size > 0,
+      created: draft.created,
+    },
+    onProgress: (created: r<CreatedProgress>) =>
+      updateDraft((now) => ({
+        ...now,
+        created: { ...created, invited: [...created.invited] },
+      })),
+  };
+}
+
 /**
- * Subscribe on the subscription step and Continue on All Plans: both run the
- * pilot-grant creation until billing is built. On success the flow ends at
- * Chats; when the server issued invitation codes or the invite link, the new
- * Space opens after it, where the owner sends them.
+ * What happens when creating the Space answers: the flow ends at Chats, and when the server issued invitation
+ * codes or the invite link the new Space opens after it, where the owner sends them.
  */
-export function useSubscribe() {
+function createHandlers(
+  go: r<{ toChats: () => void; toSpace: (groupId: string) => void }>,
+  setStatus: (text: string) => void,
+) {
+  return {
+    onSuccess: (result: r<CreateSpaceResult>) => {
+      setStatus(spaceResultText(result));
+      if (result.kind !== "created") return;
+      resetDraft();
+      setIssuedInvitations(result.invitations);
+      setIssuedLink(result.link);
+      go.toChats();
+      if (result.invitations.length > 0 || result.link !== null)
+        go.toSpace(result.groupId);
+    },
+    onError: (error: unknown) => setStatus(errorText(error)),
+  };
+}
+
+/**
+ * Subscribe on the subscription step and Continue on All Plans (C129): the plan and period are bought through
+ * the native store, whose transaction the server turns into a Space to create, and the Space is then created.
+ * A build with `EXPO_PUBLIC_PILOT_GRANTS=1` skips the purchase and runs the operator-granted creation, for the
+ * end-to-end stack. On success the flow ends at Chats; when the server issued invitation codes or the invite
+ * link, the new Space opens after it, where the owner sends them. `status` is what went wrong; `note` is what the person is
+ * waiting on, or what a restore found.
+ */
+export function useSubscribe(
+  choice: r<{ plan: PlanKey; period: Period }> = DEFAULT_CHOICE,
+) {
   const router = useRouter();
   const paid = usePaidAccount();
   const draft = useGroupDraft();
   const { chats, reading } = useEveryChat();
   const create = useCreateSpace(paid);
+  const billing = useStoreBilling(paid);
   const [status, setStatus] = useState("");
-  const subscribe = () => {
-    setStatus("");
+  const [note, setNote] = useState("");
+  const createSpace = () =>
     create.mutate(
-      {
-        request: {
-          name: draft.name.trim(),
-          all: draft.all,
-          chats: pickedRows(draft, chats.rows),
-          icon: draft.icon,
-          emails: draft.emails,
-          // People marked "Invited" get the link too: the server knows no contact's address.
-          link: draft.link || draft.contacts.size > 0,
-          created: draft.created,
+      createInput(draft, chats.rows),
+      createHandlers(
+        {
+          toChats: () => router.dismissTo("/chats"),
+          toSpace: (id) =>
+            router.push({ pathname: "/groups/[id]", params: { id } }),
         },
-        onProgress: (created: r<CreatedProgress>) =>
-          updateDraft((now) => ({
-            ...now,
-            created: { ...created, invited: [...created.invited] },
-          })),
-      },
-      {
-        onSuccess: (result: r<CreateSpaceResult>) => {
-          setStatus(spaceResultText(result));
-          if (result.kind !== "created") return;
-          resetDraft();
-          setIssuedInvitations(result.invitations);
-          setIssuedLink(result.link);
-          router.dismissTo("/chats");
-          if (result.invitations.length > 0 || result.link !== null)
-            router.push({
-              pathname: "/groups/[id]",
-              params: { id: result.groupId },
-            });
-        },
-        onError: (error: unknown) => setStatus(errorText(error)),
-      },
+        setStatus,
+      ),
     );
+  const subscribe = async () => {
+    setStatus("");
+    setNote("");
+    try {
+      const outcome = await billing.buy(choice);
+      if (outcome.kind === "ready") return createSpace();
+      if (outcome.kind === "pending")
+        setNote(creditText(outcome, billing.platform));
+      else setStatus(creditText(outcome, billing.platform));
+    } catch (error) {
+      setStatus(errorText(error));
+    }
   };
+  const restore = async () => {
+    if (billing.busy) return;
+    setStatus("");
+    try {
+      setNote(restoreNote(await billing.restore(), billing.platform));
+    } catch (error) {
+      setStatus(errorText(error));
+    }
+  };
+  const offered = billing.offers(choice.plan, choice.period);
   return {
-    subscribe,
-    subscribing: create.isPending,
-    canSubscribe: canSubscribe(draft, {
-      account: paid.kind === "ready",
-      reading,
-    }),
+    subscribe: () => void subscribe(),
+    restore: () => void restore(),
+    subscribing: billing.busy || create.isPending,
+    canSubscribe:
+      offered &&
+      canSubscribe(draft, { account: paid.kind === "ready", reading }),
     status:
       status !== ""
         ? status
-        : paid.kind === "ready"
-          ? ""
-          : accountText(paid.kind),
+        : paid.kind !== "ready"
+          ? accountText(paid.kind)
+          : offered
+            ? ""
+            : creditText({ kind: "unavailable" }, billing.platform),
+    note,
   };
 }

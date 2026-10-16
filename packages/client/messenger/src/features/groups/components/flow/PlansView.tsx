@@ -11,7 +11,6 @@ import {
   PERIODS,
   PLANS,
   PRICE,
-  restoreText,
   YEARLY_SAVING,
   type Period,
   type Plan,
@@ -31,7 +30,8 @@ export type PlansViewProps = {
   /** The last try's answer, or "". */
   status: string;
   onRestore: () => void;
-  restored: boolean;
+  /** What the person is waiting on, or what a restore found, or "". */
+  note: string;
   /** The legal link just pressed, whose page is not published yet; null when none. */
   legal: "terms" | "privacy" | null;
   onLegal: (page: "terms" | "privacy") => void;
@@ -69,9 +69,9 @@ function Legal(props: r<Pick<PlansViewProps, "legal" | "onLegal">>) {
 
 /**
  * All Plans: a monthly or yearly period and two plans, one chosen. Prices and
- * limits are placeholders until the owner sets them, and Continue runs the
- * pilot-grant creation until billing is built; the period and the plan have
- * no effect yet. Terms and Privacy sit at the very bottom of the content.
+ * limits are placeholders until the owner sets them (C129); Continue buys the
+ * chosen plan and period through the store. Terms and Privacy sit at the very
+ * bottom of the content.
  */
 export function PlansView(props: r<PlansViewProps>) {
   const theme = useTheme();
@@ -134,9 +134,9 @@ export function PlansView(props: r<PlansViewProps>) {
             }}
           />
         ))}
-        {props.restored && (
+        {props.note !== "" && (
           <Text role="caption" color="labelSecondary" center>
-            {restoreText(platform)}
+            {props.note}
           </Text>
         )}
         {props.status !== "" && (

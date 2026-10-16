@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The sign-in config plugins (C126): they carry no secrets, and the config still builds with the
+// The sign-in config plugins (C126) and the store billing plugin (C129): they carry no secrets, and the config still builds with the
 // Google client ids unset.
 
 const messenger = fileURLToPath(
@@ -78,4 +78,9 @@ test("the sign-in plugins take no secret", async () => {
   expect(Array.isArray(google) && Object.keys(google[1] as object)).toEqual([
     "iosUrlScheme",
   ]);
+});
+
+test("the config adds the store billing plugin (C129), which takes no option and so no secret", async () => {
+  const config = await loadConfig(undefined);
+  expect(config.plugins).toContain("expo-iap");
 });

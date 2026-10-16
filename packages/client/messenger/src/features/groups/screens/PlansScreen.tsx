@@ -8,10 +8,9 @@ import type { Period, PlanKey } from "../plans";
 /** All Plans: the period and plan to continue with. */
 export function PlansScreen() {
   const router = useRouter();
-  const subscribe = useSubscribe();
   const [period, setPeriod] = useState<Period>("monthly");
   const [plan, setPlan] = useState<PlanKey>("space");
-  const [restored, setRestored] = useState(false);
+  const subscribe = useSubscribe({ plan, period });
   const [legal, setLegal] = useState<"terms" | "privacy" | null>(null);
   return (
     <PlansView
@@ -26,9 +25,8 @@ export function PlansScreen() {
       subscribing={subscribe.subscribing}
       canContinue={subscribe.canSubscribe}
       status={subscribe.status}
-      // Billing is not built (P3-19): there is never an earlier purchase.
-      onRestore={() => setRestored(true)}
-      restored={restored}
+      onRestore={subscribe.restore}
+      note={subscribe.note}
       legal={legal}
       onLegal={setLegal}
     />

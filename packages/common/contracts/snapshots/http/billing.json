@@ -1,0 +1,769 @@
+{
+  "InvalidBillingRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "invalid_request"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "ListSubscriptionsResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "accessUntil": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "groupId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "productId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "spaceAvailable": {
+              "type": "boolean"
+            },
+            "state": {
+              "enum": [
+                "active",
+                "grace",
+                "lapsed",
+                "refunded",
+                "revoked"
+              ]
+            },
+            "store": {
+              "enum": [
+                "app_store",
+                "google_play"
+              ]
+            },
+            "subscriptionId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "accessUntil",
+            "groupId",
+            "productId",
+            "spaceAvailable",
+            "state",
+            "store",
+            "subscriptionId"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "kind": {
+        "const": "subscriptions"
+      },
+      "next": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "kind",
+      "next"
+    ],
+    "additionalProperties": false
+  },
+  "PurchaseAnswer": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "refused"
+          },
+          "reason": {
+            "enum": [
+              "invalid_proof",
+              "sandbox_refused",
+              "unknown_product",
+              "wrong_account",
+              "wrong_app"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unavailable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "verified"
+          },
+          "subscription": {
+            "type": "object",
+            "properties": {
+              "accessUntil": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "groupId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "productId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "spaceAvailable": {
+                "type": "boolean"
+              },
+              "state": {
+                "enum": [
+                  "active",
+                  "grace",
+                  "lapsed",
+                  "refunded",
+                  "revoked"
+                ]
+              },
+              "store": {
+                "enum": [
+                  "app_store",
+                  "google_play"
+                ]
+              },
+              "subscriptionId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "accessUntil",
+              "groupId",
+              "productId",
+              "spaceAvailable",
+              "state",
+              "store",
+              "subscriptionId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "kind",
+          "subscription"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "PurchaseRefusal": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "invalid_proof",
+      "sandbox_refused",
+      "unknown_product",
+      "wrong_account",
+      "wrong_app"
+    ]
+  },
+  "RestorePurchases": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "purchases": {
+        "type": "array",
+        "maxItems": 25,
+        "minItems": 1,
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "purchaseToken": {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x7e]+$",
+                  "maxLength": 2048,
+                  "minLength": 1
+                },
+                "store": {
+                  "const": "google_play"
+                }
+              },
+              "required": [
+                "purchaseToken",
+                "store"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "signedTransaction": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                  "maxLength": 8192
+                },
+                "store": {
+                  "const": "app_store"
+                }
+              },
+              "required": [
+                "signedTransaction",
+                "store"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "required": [
+      "purchases"
+    ],
+    "additionalProperties": false
+  },
+  "RestorePurchasesResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "const": "restored"
+      },
+      "results": {
+        "type": "array",
+        "maxItems": 25,
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "pending"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "refused"
+                },
+                "reason": {
+                  "enum": [
+                    "invalid_proof",
+                    "sandbox_refused",
+                    "unknown_product",
+                    "wrong_account",
+                    "wrong_app"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "unavailable"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "verified"
+                },
+                "subscription": {
+                  "type": "object",
+                  "properties": {
+                    "accessUntil": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    },
+                    "groupId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 256,
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "productId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    },
+                    "spaceAvailable": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "enum": [
+                        "active",
+                        "grace",
+                        "lapsed",
+                        "refunded",
+                        "revoked"
+                      ]
+                    },
+                    "store": {
+                      "enum": [
+                        "app_store",
+                        "google_play"
+                      ]
+                    },
+                    "subscriptionId": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "accessUntil",
+                    "groupId",
+                    "productId",
+                    "spaceAvailable",
+                    "state",
+                    "store",
+                    "subscriptionId"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "kind",
+                "subscription"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "required": [
+      "kind",
+      "results"
+    ],
+    "additionalProperties": false
+  },
+  "StoreName": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "app_store",
+      "google_play"
+    ]
+  },
+  "StorePurchase": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "purchaseToken": {
+            "type": "string",
+            "pattern": "^[\\x21-\\x7e]+$",
+            "maxLength": 2048,
+            "minLength": 1
+          },
+          "store": {
+            "const": "google_play"
+          }
+        },
+        "required": [
+          "purchaseToken",
+          "store"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "signedTransaction": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "maxLength": 8192
+          },
+          "store": {
+            "const": "app_store"
+          }
+        },
+        "required": [
+          "signedTransaction",
+          "store"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SubmitPurchase": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "purchase": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "purchaseToken": {
+                "type": "string",
+                "pattern": "^[\\x21-\\x7e]+$",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              "store": {
+                "const": "google_play"
+              }
+            },
+            "required": [
+              "purchaseToken",
+              "store"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "signedTransaction": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                "maxLength": 8192
+              },
+              "store": {
+                "const": "app_store"
+              }
+            },
+            "required": [
+              "signedTransaction",
+              "store"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "groupId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "purchase"
+    ],
+    "additionalProperties": false
+  },
+  "SubmitPurchaseResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "group_not_billable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "pending"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "refused"
+          },
+          "reason": {
+            "enum": [
+              "invalid_proof",
+              "sandbox_refused",
+              "unknown_product",
+              "wrong_account",
+              "wrong_app"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "unavailable"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "verified"
+          },
+          "subscription": {
+            "type": "object",
+            "properties": {
+              "accessUntil": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              },
+              "groupId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "productId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              "spaceAvailable": {
+                "type": "boolean"
+              },
+              "state": {
+                "enum": [
+                  "active",
+                  "grace",
+                  "lapsed",
+                  "refunded",
+                  "revoked"
+                ]
+              },
+              "store": {
+                "enum": [
+                  "app_store",
+                  "google_play"
+                ]
+              },
+              "subscriptionId": {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "accessUntil",
+              "groupId",
+              "productId",
+              "spaceAvailable",
+              "state",
+              "store",
+              "subscriptionId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "kind",
+          "subscription"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SubscriptionState": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "active",
+      "grace",
+      "lapsed",
+      "refunded",
+      "revoked"
+    ]
+  },
+  "SubscriptionView": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accessUntil": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "groupId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "productId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "spaceAvailable": {
+        "type": "boolean"
+      },
+      "state": {
+        "enum": [
+          "active",
+          "grace",
+          "lapsed",
+          "refunded",
+          "revoked"
+        ]
+      },
+      "store": {
+        "enum": [
+          "app_store",
+          "google_play"
+        ]
+      },
+      "subscriptionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "accessUntil",
+      "groupId",
+      "productId",
+      "spaceAvailable",
+      "state",
+      "store",
+      "subscriptionId"
+    ],
+    "additionalProperties": false
+  },
+  "SubscriptionsPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "string",
+        "pattern": "^(?:(?!^-0\\.?0*$)(?:-?(?:(?:0|[1-9]\\d*)(?:\\.\\d+)?)|\\.\\d+?))$",
+        "x-unjsonifiable": [
+          "morph"
+        ],
+        "default": "25"
+      },
+      "after": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -59,6 +59,55 @@ const KeysUrl = type("string.url")
       url.hash === ""
     );
   });
+// A store's product ids as one comma-separated line, in the same form as the client ids. Empty, or unset,
+// leaves that store's billing off (C129): the owner creates the products (owner inputs).
+const ProductIds = ClientIds;
+// An app or package name: dot-separated words. Empty leaves the store off, as .env.example documents.
+const AppId = type("''").or(
+  type(/^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+$/).atMostLength(155),
+);
+// App Store Connect API key: its ten-character key id, its issuer id (a UUID) and the .p8 key's base64 body on one line.
+const AppStoreKeyId = type("''").or(type(/^[A-Z0-9]{10}$/));
+// Apple's issuer ids are UUID-shaped but not always valid UUIDs (the variant digit can be any hex digit).
+const AppStoreIssuerId = type("''").or(
+  type(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i),
+);
+const AppStoreKeyBody = type("''").or(
+  type(/^[A-Za-z0-9+/]+={0,2}$/).atMostLength(4096),
+);
+/** The fields of a Google service account's JSON key the Play Developer API adapter uses. */
+export const PlayServiceAccount = type({
+  client_email: "string.email",
+  private_key: type("string > 0").atMostLength(8192),
+  token_uri: "string.url",
+});
+export type PlayServiceAccount = typeof PlayServiceAccount.infer;
+/** The service account in a JSON key on one line, or null when the text is not one. */
+export function parsePlayServiceAccount(
+  text: string,
+): PlayServiceAccount | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  const account = PlayServiceAccount(json);
+  return account instanceof type.errors ? null : account;
+}
+// The service account's JSON key on one line; empty leaves Play off.
+const PlayAccountJson = type("string").narrow(
+  (value) => value === "" || parsePlayServiceAccount(value) !== null,
+);
+// The push endpoint URL the Pub/Sub subscription is set to (the audience of Google's token), and its service account.
+const PubSubAudience = type("''").or(
+  type("string.url").narrow((value) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.hash === "";
+  }),
+);
+const PubSubAccount = type("''").or(type("string.email"));
 const APPLE_KEYS_URL = "https://appleid.apple.com/auth/keys";
 const GOOGLE_KEYS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 // An empty DSN leaves Sentry off, as .env.example documents.
@@ -168,6 +217,22 @@ export const Env = type(
     GOOGLE_CLIENT_IDS: ClientIds.default(""),
     APPLE_JWKS_URL: KeysUrl.default(APPLE_KEYS_URL),
     GOOGLE_JWKS_URL: KeysUrl.default(GOOGLE_KEYS_URL),
+    // Native store billing (C129; owner inputs). Each store's product ids, and the app it belongs to, turn that
+    // store on; the App Store Connect API key (all three values) and the Play service account let the API ask the
+    // stores for a subscription's current state, and the Pub/Sub values let it accept Play's notifications.
+    "APP_STORE_BUNDLE_ID?": AppId,
+    "APP_STORE_PRODUCT_IDS?": ProductIds,
+    "APP_STORE_API_KEY_ID?": AppStoreKeyId,
+    "APP_STORE_API_ISSUER_ID?": AppStoreIssuerId,
+    "APP_STORE_API_KEY?": AppStoreKeyBody,
+    "PLAY_PACKAGE_NAME?": AppId,
+    "PLAY_PRODUCT_IDS?": ProductIds,
+    "PLAY_SERVICE_ACCOUNT?": PlayAccountJson,
+    "PLAY_PUBSUB_AUDIENCE?": PubSubAudience,
+    "PLAY_PUBSUB_SERVICE_ACCOUNT?": PubSubAccount,
+    // Whether test purchases (App Store sandbox, Play licence testers) are accepted; default true, because App
+    // Review and TestFlight buy in the sandbox.
+    "STORE_ALLOW_SANDBOX?": "'true' | 'false'",
     // The API embeds memories for embed_backfill through the LLM gateway.
     OPENAI_API_KEY: Credential,
     TENANT_DB_PROVIDER: "'file' | 'turso'",

@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { SubscriptionView } from "../components/flow/SubscriptionView";
 import { chatsSummary } from "../draft";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
@@ -13,7 +12,6 @@ export function SubscriptionScreen() {
   const nav = useFlowNavigation("plan");
   const draft = useGroupDraft();
   const subscribe = useSubscribe();
-  const [restored, setRestored] = useState(false);
   return (
     <SubscriptionView
       name={draft.name.trim() === "" ? "Your Space" : draft.name.trim()}
@@ -24,9 +22,8 @@ export function SubscriptionScreen() {
       subscribing={subscribe.subscribing}
       canSubscribe={subscribe.canSubscribe}
       status={subscribe.status}
-      // Billing is not built (P3-19): there is never an earlier purchase.
-      onRestore={() => setRestored(true)}
-      restored={restored}
+      onRestore={subscribe.restore}
+      note={subscribe.note}
     />
   );
 }

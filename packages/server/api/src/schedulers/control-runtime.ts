@@ -21,6 +21,7 @@ import {
   ACCOUNT_ERASURE_BATCH_SIZE,
   ACCOUNT_ERASURE_RETRY_MS,
   APPLY_OUTBOX_PRIORITY,
+  BILLING_SWEEP_RETRY_MS,
   CHANGE_FEED_RETENTION_MS,
   CHANGE_FEED_SWEEP_BATCH_SIZE,
   FEED_DOORBELL_BATCH_SIZE,
@@ -32,7 +33,9 @@ import {
   PUSH_REVOCATION_BATCH_SIZE,
   PUSH_REVOCATION_RETRY_MS,
 } from "../limits";
+import type { BillingService } from "../billing/service";
 import { startAccountErasure } from "./account-erasure";
+import { startBillingSweep } from "./billing-sweep";
 import { startFeedDoorbells } from "./feed-doorbells";
 import { startPushRevocations } from "./push-revocations";
 import { startReaper } from "./reaper";
@@ -69,6 +72,7 @@ class ControlRuntime {
   #pushRevocations: ReturnType<typeof startPushRevocations> | undefined;
   #feedDoorbells: ReturnType<typeof startFeedDoorbells> | undefined;
   #accountErasure: ReturnType<typeof startAccountErasure> | undefined;
+  #billingSweep: ReturnType<typeof startBillingSweep> | undefined;
 
   constructor(
     db: ControlDb,
@@ -122,13 +126,18 @@ class ControlRuntime {
 
   /**
    * Starts the handlers and sweeps, with the erasure of deleted accounts'
-   * tenant databases (P3-15); with a relay, also revokes revoked devices'
+   * tenant databases (P3-15) and the billing sweep that lapses and expires
+   * store-funded Spaces (P3-19); with a relay, also revokes revoked devices'
    * push registrations (M4b) and rings the devices of users whose change feed
    * moved (M4d).
    */
   start(
     handlers: ReadonlyMap<ControlKind, ControlHandler>,
-    sweeps: r<{ relay: NotificationRelay | undefined; eraser: TenantDbEraser }>,
+    sweeps: r<{
+      relay: NotificationRelay | undefined;
+      eraser: TenantDbEraser;
+      billing: BillingService;
+    }>,
   ) {
     const { relay } = sweeps;
     this.#ticks = this.#startTicks(this.#policy.sweepMs, this.#signal.signal);
@@ -188,12 +197,25 @@ class ControlRuntime {
       relay: relay !== undefined,
       retryMs: ACCOUNT_ERASURE_RETRY_MS,
     });
+    this.#startBillingSweep(sweeps.billing, this.#ticks.events);
     if (relay !== undefined) this.#startRelaySweeps(relay, this.#ticks.events);
     return {
       ticks: this.#ticks.events,
       signal: this.#signal.signal,
       enqueued: this.#enqueued,
     };
+  }
+
+  /** The sweep that asks the stores about lapsed subscriptions and expires Spaces (C38, P3-19). */
+  #startBillingSweep(billing: r<BillingService>, ticks: EventTarget) {
+    this.#billingSweep = startBillingSweep({
+      billing,
+      clock: this.#clock,
+      ticks,
+      signal: this.#signal.signal,
+      logger: this.#logger,
+      retryMs: BILLING_SWEEP_RETRY_MS,
+    });
   }
 
   /** The sweeps that talk to the notification relay: device revocations (M4b) and feed doorbells (M4d). */
@@ -231,6 +253,7 @@ class ControlRuntime {
       this.#pushRevocations?.stop(),
       this.#feedDoorbells?.stop(),
       this.#accountErasure?.stop(),
+      this.#billingSweep?.stop(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {

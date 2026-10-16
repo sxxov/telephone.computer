@@ -53,6 +53,7 @@
     "./control-db/queries/account-deletion": "./control-db/queries/account-deletion.ts",
     "./control-db/queries/account-erasure": "./control-db/queries/account-erasure.ts",
     "./control-db/queries/auth-nonces": "./control-db/queries/auth-nonces.ts",
+    "./control-db/queries/store-subscriptions": "./control-db/queries/store-subscriptions.ts",
     "./tenant-db/provider": "./tenant-db/provider.ts",
     "./tenant-db/eraser": "./tenant-db/eraser.ts",
     "./tenant-db/turso-provider": "./tenant-db/turso-provider.ts",

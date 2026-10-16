@@ -116,6 +116,33 @@ export async function mintIdToken(
   return { token, nonce };
 }
 
+/**
+ * The OpenID token Google's Pub/Sub signs a push with (P3-19): its issuer, an audience (the push endpoint's URL)
+ * and the subscription's service account as the verified email.
+ */
+export async function mintPubSubToken(
+  options: r<{
+    audience: string;
+    email: string;
+    emailVerified?: boolean;
+    issuedAtMs?: number;
+    lifetimeS?: number;
+  }>,
+): Promise<string> {
+  const issuedAt = Math.floor((options.issuedAtMs ?? Date.now()) / 1000);
+  return new SignJWT({
+    email: options.email,
+    email_verified: options.emailVerified ?? true,
+  })
+    .setProtectedHeader({ alg: "RS256", kid })
+    .setIssuer(ISSUERS.google)
+    .setAudience(options.audience)
+    .setSubject("pubsub-service-account")
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(issuedAt + (options.lifetimeS ?? 3600))
+    .sign(await importJWK(privateJwk, "RS256"));
+}
+
 /** The body of `POST /api/auth/sign-in/social` for the user. */
 export async function signInBody(
   user: r<FakeUser>,
