@@ -124,8 +124,11 @@ test("the avatar block is the form's first row with no card behind it on iOS, an
   // The avatar is hosted by the form, which gives it the row's width and the height it needs.
   const [host] = nodes(block, "SwiftRNHostView");
   expect(host?.props.matchContents).toEqual({ vertical: true });
+  // The views the test gave an id; the width root Android hosts a view in (FormCustom) has none.
   const testIds = (tree: unknown) =>
-    nodes(tree, "View").map((node) => node.props.testID);
+    nodes(tree, "View")
+      .map((node) => node.props.testID)
+      .filter((id) => id !== undefined);
   expect(testIds(host)).toEqual(["profile"]);
   // The actions are a row of the same section, outside the hosted view.
   expect(testIds(section)).toEqual(["profile", "actions"]);

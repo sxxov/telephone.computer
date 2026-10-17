@@ -463,6 +463,18 @@ test("a form fills its screen in a host, ends above the bottom action, and hosts
       (node) => node.props.testID === "picker",
     ),
   ).toBe(true);
+  // Compose lays the hosted view out at the view's own width, so on Android it sits in a root of the form's
+  // width, the screen less the list's side padding; iOS's host needs no such root.
+  const widths = (kind: "ios" | "android") => {
+    useThemeKind(kind);
+    return everyNode(draw(FormCustom, { children: custom }))
+      .map(
+        (node) => (node.props.style as { width?: number } | undefined)?.width,
+      )
+      .filter((width) => width !== undefined);
+  };
+  expect(widths("android")).toEqual([env.window.width - 32]);
+  expect(widths("ios")).toEqual([]);
 });
 
 test("a confirmation becomes a dialog whose every action closes it first and runs with the text typed", () => {
