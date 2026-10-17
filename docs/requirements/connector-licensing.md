@@ -15,3 +15,11 @@ Authority: C63/C74/C75. The user selects the `mautrix` bridge family for the thr
 | L07 | Preserve architecture while evaluating compatible reuse | No source-token hosting, new backend runtime, helper process or unsupported mobile IPC introduced solely to claim a license boundary without plan review |
 
 Current direction: evaluate on-device reuse of `mautrix/whatsapp` and the separate Messenger/Instagram bridges in `mautrix/meta`. The direct `whatsmeow` binding spike is stopped, unexecuted. The three core networks and background notifications remain MVP requirements. The exact embedded mobile linkage, disclosure boundary and source/notice package are release gates under C75; first-party Bun services are intended to remain independent and must be assessed against the actual integration.
+
+## Copied and modified files (L01, L03)
+
+The list of files copied from a connector or its libraries into this repository, or changed from upstream, that L01 asks F01 to record. This section states facts only; it decides nothing. Add a row whenever a file is copied.
+
+| File | Upstream path | Version | Licence |
+| --- | --- | --- | --- |
+| `packages/client/messenger/modules/connector-runtime/go/mobile/bridgev2_defaults.yaml` (the `bridge:` and `backfill:` sections, reindented) | `maunium.net/go/mautrix`, `bridgev2/matrix/mxmain/example-config.yaml` | v0.31.0 | MPL-2.0 |

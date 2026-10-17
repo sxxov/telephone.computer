@@ -1,9 +1,12 @@
-# The bridge: and backfill: sections of bridgev2's shipped example config,
-# from maunium.net/go/mautrix v0.31.0 (bridgev2/matrix/mxmain/example-config.yaml,
-# lines 1-171 and 367-401), reindented by the repository's prettier.
-# bridgev2 exposes that file only through the mxmain command package, which a
-# mobile library cannot import (it needs the mauflag module, and pulls in the
-# appservice stack), so the sections live here.
+# Copied from maunium.net/go/mautrix v0.31.0,
+# bridgev2/matrix/mxmain/example-config.yaml (lines 1-171 and 367-401), and
+# reindented by the repository's prettier. It remains under the Mozilla Public
+# License 2.0 (https://mozilla.org/MPL/2.0/).
+#
+# These are the bridge: and backfill: sections of bridgev2's shipped example
+# config. bridgev2 exposes that file only through the mxmain command package,
+# which a mobile library cannot import (it needs the mauflag module, and pulls
+# in the appservice stack), so the sections live here.
 # TestBridgeDefaultsAreUpstreamsShippedSections compares them by value with the
 # pinned module's file and fails when the version changes them; copy the
 # sections again after reading the difference.
