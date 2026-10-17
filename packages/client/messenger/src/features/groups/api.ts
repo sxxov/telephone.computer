@@ -6,14 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
-import { Platform } from "react-native";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
-import { deviceModel } from "../../data/device-model";
-import {
-  forgetInstallationId,
-  getInstallationId,
-} from "../../data/installation";
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
@@ -214,11 +208,6 @@ export function useChangeSelection(account: ReadyAccount, groupId: string) {
       groupId,
       input.change,
       input.chats,
-      {
-        read: getInstallationId,
-        forget: forgetInstallationId,
-        model: deviceModel(Platform),
-      },
       selectionHints.emit,
     ),
   );

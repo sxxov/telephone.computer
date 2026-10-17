@@ -8,11 +8,7 @@ import { AppState, Platform } from "react-native";
 import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import { appApi } from "../../api/app";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
-import { deviceModel } from "../../data/device-model";
-import {
-  forgetInstallationId,
-  getInstallationId,
-} from "../../data/installation";
+import { getInstallationId } from "../../data/installation";
 import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { invalidateRememberRequests } from "../memories/remember";
@@ -21,7 +17,6 @@ import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import { scheduleBackgroundSync } from "./background";
 import { readImportCoverage } from "./coverage";
-import { registerDeviceAtStart } from "./device-registration";
 import {
   importOverall,
   importRow,
@@ -94,22 +89,6 @@ export function useDeviceSync(
     });
     return () => subscription.remove();
   }, [connections, userId]);
-  // This phone is a device of the account from the first start signed in, not
-  // only once it first shares a chat: the sync service and the push
-  // capability both need it, and a Space can be created before any chat exists.
-  useEffect(() => {
-    if (appApi === null || userId === null) return;
-    void registerDeviceAtStart(
-      appApi.client,
-      {
-        read: getInstallationId,
-        forget: forgetInstallationId,
-        model: deviceModel(Platform),
-      },
-      selectionHints.emit,
-      (error: unknown) => Sentry.captureException(error),
-    );
-  }, [userId]);
   useEffect(() => {
     if (appApi === null) return;
     const abort = new AbortController();

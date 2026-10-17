@@ -13,10 +13,6 @@ test("a creation that went past its budget says why, and that nothing is repeate
 });
 
 test("a creation refused before anything was made says what to do, for each refusal", () => {
-  for (const outcome of [
-    "unknown_chat",
-    "device_revoked",
-    "session_bound_to_other_device",
-  ] as const)
+  for (const outcome of ["unknown_chat", "device_not_registered"] as const)
     expect(spaceResultText({ kind: "create_failed", outcome })).not.toBe("");
 });

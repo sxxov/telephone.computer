@@ -7,7 +7,7 @@ const listeners = new Set<Listener>();
 
 /**
  * Hints that paid groups may fund different chats: a selection change on
- * this phone settled, which also registered this phone, or the change feed
+ * this phone settled, or the change feed
  * reported a group's chats or entitlement changed elsewhere (C120). A sync
  * service halted on `device_unregistered` runs again (M2f), and chats it
  * parked because no paid group funded them are asked about again (M3c), at

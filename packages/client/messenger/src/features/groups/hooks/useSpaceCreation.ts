@@ -3,10 +3,6 @@ import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { deadline } from "../../../api/deadline";
 import { SPACE_CREATION_BUDGET_MS } from "../../../limits";
-import {
-  forgetInstallationId,
-  getInstallationId,
-} from "../../../data/installation";
 import { selectionHints } from "../../sync/resume";
 import type { PaidAccount, ReadyAccount } from "../api";
 import { creationStore } from "../creation-store";
@@ -27,7 +23,6 @@ async function creationRun(account: ReadyAccount): Promise<CreationRun> {
     scope: { origin: account.api.origin, ownerId: account.userId },
     steps: liveCreationSteps({
       client: account.api.client,
-      installation: { read: getInstallationId, forget: forgetInstallationId },
       settled: selectionHints.emit,
     }),
   };

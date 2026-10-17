@@ -177,10 +177,6 @@ function runOver(
     scope: SCOPE,
     steps: liveCreationSteps({
       client,
-      installation: {
-        read: async () => "phone-1",
-        forget: async () => undefined,
-      },
       settled: () => hints.push(sent.length),
     }),
   };

@@ -16,7 +16,6 @@ import {
   registerChats,
   type ChatIdentity,
   type DeviceRefusal,
-  type Installation,
 } from "./registration";
 import {
   createInviteLink,
@@ -69,7 +68,6 @@ export type CreationSteps = {
 /** What the app must have to create a Space. */
 export type LiveDeps = {
   readonly client: ApiClient;
-  readonly installation: r<Installation>;
   /** Tells the sync services a selection change settled. */
   readonly settled: () => void;
 };
@@ -90,7 +88,6 @@ async function registerAhead(
     const outcome = await registerChats(
       deps.client,
       chats.slice(start, start + CHAT_REGISTRATION_MAX),
-      deps.installation,
     );
     if (outcome !== "registered") return outcome;
   }
@@ -127,7 +124,6 @@ async function assignRest(
       groupId,
       { kind: "assign", chatKey: chat.chatKey },
       [],
-      deps.installation,
       deps.settled,
     );
     if (outcome !== "changed" && outcome !== "existing") return outcome;

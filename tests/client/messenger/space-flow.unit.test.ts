@@ -398,7 +398,10 @@ test("the wording says Space where the screens address a Space, never paid group
     spaceResultText({ kind: "create_failed", outcome: "operation_conflict" }),
     spaceResultText({ kind: "create_failed", outcome: "capacity_exhausted" }),
     spaceResultText({ kind: "select_failed", outcome: "conflict" }),
-    spaceResultText({ kind: "select_failed", outcome: "device_revoked" }),
+    spaceResultText({
+      kind: "select_failed",
+      outcome: "device_not_registered",
+    }),
     spaceResultText({ kind: "invite_failed", email: "mei@example.com" }),
   ];
   for (const line of spoken) {

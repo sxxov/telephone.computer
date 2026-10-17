@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { ApiError } from "../../../packages/client/messenger/src/api/client";
-import { deviceModel } from "../../../packages/client/messenger/src/data/device-model";
 import {
   deviceErrorText,
   deviceName,
@@ -148,16 +147,4 @@ test("the words name the device by its model, and say when another was last acti
   expect(at(30 * DAY)).toBe(`Last active at ${String(now - 30 * DAY)}`);
   // A clock that runs behind the server's reads as just now, never as a time in the future.
   expect(at(-5 * 60_000)).toBe("Last active just now");
-});
-
-test("an Android phone names its model and an iPhone, which React Native cannot name, reports none", () => {
-  expect(
-    deviceModel({ OS: "android", constants: { Model: " Pixel 8 " } }),
-  ).toBe("Pixel 8");
-  expect(
-    deviceModel({ OS: "android", constants: { Model: "m".repeat(80) } }),
-  ).toBe("m".repeat(64));
-  expect(deviceModel({ OS: "android", constants: { Model: "  " } })).toBeNull();
-  expect(deviceModel({ OS: "android", constants: {} })).toBeNull();
-  expect(deviceModel({ OS: "ios", constants: { Model: "iPhone" } })).toBeNull();
 });

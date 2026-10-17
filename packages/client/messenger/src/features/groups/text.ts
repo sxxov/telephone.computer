@@ -43,8 +43,7 @@ export function changeText(
     | "not_authorized"
     | "unknown_chat"
     | "conflict"
-    | "device_revoked"
-    | "session_bound_to_other_device",
+    | "device_not_registered",
 ): string {
   switch (kind) {
     case "changed":
@@ -56,10 +55,8 @@ export function changeText(
       return "The Space service does not know this chat yet. Try again later.";
     case "conflict":
       return "This Space changed on another device. Check it and try again.";
-    case "device_revoked":
-      return "This phone was removed from your account. Sign in again to share its chats.";
-    case "session_bound_to_other_device":
-      return "This sign-in belongs to another installation. Sign in again to share chats from this phone.";
+    case "device_not_registered":
+      return "This phone is still being set up. Try again in a moment.";
   }
 }
 
@@ -97,8 +94,7 @@ function creationText(outcome: r<CreationOutcome>): string {
     case "capacity_exhausted":
       return "The Space service is busy. Try again shortly.";
     case "unknown_chat":
-    case "device_revoked":
-    case "session_bound_to_other_device":
+    case "device_not_registered":
       return changeText(outcome.kind);
   }
 }

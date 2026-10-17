@@ -23,9 +23,11 @@ import {
   seedGroupGrant,
   seedGroupUsers,
 } from "../../support/groups-fixture";
+import { registerPhone } from "./register-phone.support";
 
-// A revoked phone signs in again as a new device (P3-14), through the app's own client and
-// registration against the real API: the revoked row stays revoked and its id is never reused.
+// A revoked phone signs in again as a new device (P3-14), against the real API: the revoked row
+// stays revoked and its id is never reused. The sync service registers the device (C131); here the
+// test plays it: register, and on `device_revoked` forget the id and register once more.
 
 let api: Awaited<ReturnType<typeof spawnAuthApi>>;
 let http: ReturnType<typeof createAuthHttpClient>;
@@ -128,14 +130,29 @@ function phone(name: string) {
 
 type Phone = ReturnType<typeof phone>;
 
-/** Shares the phone's chat with the group, registering this phone when the API asks. */
-function share(device: r<Phone>, groupId: string) {
+/** What the sync service does for a signed-in phone: registers it, under a fresh id once the account revoked its id. */
+async function registerDevice(device: r<Phone>): Promise<void> {
+  const first = await registerPhone(
+    device.client,
+    await device.installation.read(),
+  );
+  if (first.kind !== "device_revoked") return;
+  await device.installation.forget();
+  const again = await registerPhone(
+    device.client,
+    await device.installation.read(),
+  );
+  expect(again.kind).toBe("registered");
+}
+
+/** Shares the phone's chat with the group, once the phone is registered. */
+async function share(device: r<Phone>, groupId: string) {
+  await registerDevice(device);
   return changeRegisteredSelection(
     device.client,
     groupId,
     { kind: "assign", chatKey: phoneChat.chatKey },
     [phoneChat],
-    device.installation,
     () => undefined,
   );
 }

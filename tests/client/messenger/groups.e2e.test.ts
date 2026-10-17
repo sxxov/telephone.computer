@@ -84,6 +84,7 @@ import {
 } from "../../support/groups-fixture";
 import { makeTempDir } from "../../support/tmp";
 import { queryHarness, until, idle, readAll } from "./query.support";
+import { registerPhone } from "./register-phone.support";
 import { fileSqliteDriver } from "./sqlite-driver";
 
 let api: Awaited<ReturnType<typeof spawnAuthApi>>;
@@ -132,6 +133,8 @@ function appClient(cookies: SessionCookies, fetch: ApiFetch): ApiClient {
 }
 
 /** Signs a seeded user in through the app's own client. */
+let phones = 0;
+
 async function signIn(index: number) {
   const memory = new Map<string, string>();
   const cookies = createSessionCookies(
@@ -154,6 +157,13 @@ async function signIn(index: number) {
     await signInBody(groupUser(user.email)),
   );
   expect(result).toMatchObject({ kind: "response", status: 200 });
+  // The sync service registers the phone right after sign-in; this client does not.
+  phones += 1;
+  const phone = await registerPhone(
+    client,
+    `groups-e2e-phone-${String(phones)}`,
+  );
+  expect(phone.kind).toBe("registered");
   return { client, cookies, user };
 }
 
@@ -222,10 +232,6 @@ function creationRun(
     scope: { origin: api.origin, ownerId: owner },
     steps: liveCreationSteps({
       client,
-      installation: {
-        read: async () => "creation-e2e-phone",
-        forget: async () => undefined,
-      },
       settled,
     }),
   };
@@ -480,14 +486,6 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
   });
   if (invited.kind !== "invited") throw new Error("Expected an invitation");
   expect(await joinGroup(member.client, invited.token)).toBe("joined");
-  let installationReads = 0;
-  const installation = {
-    read: async () => {
-      installationReads += 1;
-      return "groups-e2e-phone";
-    },
-    forget: async () => undefined,
-  };
   // The sync hint: the selection the server holds when it runs.
   const hinted: Promise<Selection>[] = [];
   const hint = () => {
@@ -506,13 +504,10 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
       owner.groupId,
       add,
       named,
-      installation,
       hint,
     ),
   ).toBe("changed");
-  // The first registration asked for this phone's device; later ones reuse it.
-  expect(installationReads).toBe(1);
-  // The phone registered: the sync hears it once, after the chat is assigned.
+  // The sync hears it once, after the chat is assigned.
   expect(hinted).toHaveLength(1);
   expect([...(await hinted[0]!).keys]).toEqual([target.chatKey]);
   const registered = await api.control.db
@@ -533,11 +528,9 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
       owner.groupId,
       drop,
       chatsToRegister(current, drop, phoneChats),
-      installation,
       hint,
     ),
   ).toBe("changed");
-  expect(installationReads).toBe(1);
   // Removing a chat registers it again too; the hint follows the change.
   expect(hinted).toHaveLength(2);
   expect((await hinted[1]!).keys.size).toBe(0);
