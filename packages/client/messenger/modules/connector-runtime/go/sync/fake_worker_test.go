@@ -39,7 +39,11 @@ func (f *fakeAPI) stream(w http.ResponseWriter, r *http.Request, id string) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := f.work(ctx, conn, job, query); err != nil {
-		f.t.Logf("fake worker: %v", err)
+		// A worker that ends after its test has no test to log to: its error is kept, and the
+		// test's cleanup reports it while the test still exists.
+		f.mu.Lock()
+		f.workerErrors = append(f.workerErrors, err.Error())
+		f.mu.Unlock()
 		return
 	}
 	f.mu.Lock()

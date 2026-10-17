@@ -103,7 +103,7 @@ func (s *Service) ensureDevice(ctx context.Context, step int) (factResult, strin
 // said the phone is not registered. A fact failing waits for its backoff, one
 // that needs the person for a hard trigger (the app's hint, a new start).
 func (s *Service) factDevice(ctx context.Context, p *setupPass) error {
-	unauthenticated, upgrade, required := s.setup.gate.snapshot()
+	unauthenticated, upgrade, required, until := s.setup.gate.deviceWait()
 	if unauthenticated || upgrade {
 		return nil
 	}
@@ -122,6 +122,11 @@ func (s *Service) factDevice(ctx context.Context, p *setupPass) error {
 		if err := s.record(ctx, p, FactDeviceRegistered, factResult{State: StateWorking, Code: codeRegistrationNeeded, Step: row.Step}); err != nil {
 			return err
 		}
+	}
+	if required && !p.hard && millis(p.now) < until {
+		// The API said the phone is not registered right after it was: wait out the backoff.
+		p.later(until)
+		return nil
 	}
 	result, kind, err := s.ensureDevice(ctx, row.Step)
 	if err != nil {

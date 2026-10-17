@@ -175,8 +175,13 @@ func (s *Service) releaseIdle(current *item) {
 }
 
 // register sends up to one page of the chats the API does not know (P1-18)
-// and returns how many it confirmed.
+// and returns how many it confirmed. Two callers want it at once, the
+// checklist's chats fact and a lane that found its chat unregistered: one
+// registers at a time, and the other then finds nothing left to send, so a
+// chat is sent once.
 func (s *Service) register(ctx context.Context) (int, error) {
+	s.registering.Lock()
+	defer s.registering.Unlock()
 	pending, err := s.chats.unregistered(ctx, s.cfg.Limits.ChatRegistration)
 	if err != nil || len(pending) == 0 {
 		return 0, err

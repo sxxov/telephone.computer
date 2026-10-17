@@ -90,14 +90,34 @@ func TestAListAnsweredUnauthenticatedHaltsTheService(t *testing.T) {
 	}
 }
 
-func TestAListThatSaysThePhoneIsUnregisteredHaltsUntilTheAppsHint(t *testing.T) {
+// The API answers the remember list that the phone is not registered. FT-03 does
+// not halt on that answer: the device fact registers the phone again at once and
+// the list is asked again. An API that keeps saying so after the phone was
+// registered, as this one does, is asked on the service's backoff (1 s, then
+// 2 s), not in a loop, and the app's hint lifts the wait. (Before FT-03 the
+// service halted at the first answer and asked nothing until the hint.)
+func TestAListThatKeepsSayingThePhoneIsUnregisteredIsAskedOnTheBackoffUntilTheAppsHint(t *testing.T) {
 	rig := startRememberWith(t, rememberOptions{saved: 1, setup: func(api *fakeAPI) {
 		api.remember.listKind = "device_registration_required"
 		api.addRemember("r1", testChat, "m0")
 	}})
-	awaitStatus(t, rig.hints, func() bool { return stateOf(rig.service) == "device_unregistered" })
-	if rig.clock.waiting() || rig.listed() != 1 || itemsIn(t, rig.db, "done") != 0 {
-		t.Fatalf("a halted service works or polls: timer %v, lists %d", rig.clock.waiting(), rig.listed())
+	listedAndHalted := func(lists int) bool {
+		return rig.listed() == lists && stateOf(rig.service) == "device_unregistered"
+	}
+	// The first answer registers the phone again at once; the answer that follows it waits a second.
+	awaitStatus(t, rig.hints, func() bool { return listedAndHalted(2) })
+	frozen := rig.clock.Now()
+	awaitTimer(t, rig.clock, time.UnixMilli(millis(frozen)+time.Second.Milliseconds()))
+	if got := rig.listed(); got != 2 {
+		t.Fatalf("%d lists before the first wait ended", got)
+	}
+	// The wait ends: one more registration and one more list, whose answer waits twice as long. A
+	// pass that was already running when the clock moved sets its timer a millisecond out, so the
+	// clock keeps moving in milliseconds until the third list is answered.
+	rig.clock.Advance(time.Second)
+	advanceUntil(t, rig.clock, time.Millisecond, func() bool { return listedAndHalted(3) })
+	if got := rig.listed(); got != 3 {
+		t.Fatalf("%d lists after the first wait ended, want one more", got)
 	}
 	// The phone registers and the app says so: the request is learned and worked with the live window.
 	rig.api.mu.Lock()

@@ -162,6 +162,8 @@ type fakeAPI struct {
 	device deviceFake
 	// summary is the setup summary side of the fake (fake_summary_test.go).
 	summary summaryFake
+	// workerErrors are the errors the fake workers ended on, logged at cleanup.
+	workerErrors []string
 	// silentWorker makes every job's worker send nothing on its socket.
 	silentWorker bool
 	// upgradeRequired answers every request 426 upgrade_required.
@@ -179,6 +181,15 @@ func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
 	api.server = httptest.NewServer(http.HandlerFunc(api.serve))
 	t.Cleanup(api.server.Close)
+	// Cleanups run last in first out: this one reports before the server closes.
+	t.Cleanup(func() {
+		api.mu.Lock()
+		errs := append([]string(nil), api.workerErrors...)
+		api.mu.Unlock()
+		for _, err := range errs {
+			t.Logf("fake worker: %s", err)
+		}
+	})
 	return api
 }
 

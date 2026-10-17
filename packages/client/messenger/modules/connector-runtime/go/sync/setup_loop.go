@@ -27,10 +27,22 @@ type setupGate struct {
 	unauthenticated bool
 	upgrade         bool
 	device          bool
+
+	// The device registrations a `device_registration_required` answer asks
+	// for are spaced out: the answer re-runs the device fact at once, but an
+	// API that keeps saying the phone is not registered right after it was
+	// would make that a loop with no pause. Each answer that follows one
+	// waits on the service's backoff (1 s, doubling to ten minutes), and the
+	// app's hints lift the wait. reranAt is when a registration last ended
+	// such an answer; notBefore is the earliest the next one runs without a
+	// hint, in milliseconds.
+	reranAt   time.Time
+	streak    int
+	notBefore int64
 }
 
 // set records the answer kind and reports whether it was news.
-func (g *setupGate) set(kind string) bool {
+func (g *setupGate) set(kind string, now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	switch kind {
@@ -45,18 +57,46 @@ func (g *setupGate) set(kind string) bool {
 	case "device_registration_required":
 		known := g.device
 		g.device = true
+		if !known {
+			g.paceRequired(now)
+		}
 		return !known
 	}
 	return false
 }
 
-// clearDevice reports whether the device gate was set.
-func (g *setupGate) clearDevice() bool {
+// paceRequired sets when the registration a new answer asks for may run: at
+// once for the first, after the backoff for one that follows a registration
+// the last answer asked for. The caller holds the lock.
+func (g *setupGate) paceRequired(now time.Time) {
+	if g.reranAt.IsZero() || now.Sub(g.reranAt) >= retryMax {
+		g.streak, g.notBefore = 0, 0
+		return
+	}
+	g.notBefore = millis(now) + backoff(g.streak).Milliseconds()
+	g.streak++
+}
+
+// clearDevice reports whether the device gate was set: a registration that
+// clears it ended the answer that asked for it.
+func (g *setupGate) clearDevice(now time.Time) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	was := g.device
 	g.device = false
+	if was {
+		g.reranAt = now
+	}
 	return was
+}
+
+// deviceWait is the snapshot the device fact acts on: the answers that stop
+// the service, whether the API said the phone is not registered, and until
+// when (milliseconds) its registration waits on the backoff.
+func (g *setupGate) deviceWait() (unauthenticated, upgrade, required bool, until int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.unauthenticated, g.upgrade, g.device, g.notBefore
 }
 
 func (g *setupGate) snapshot() (unauthenticated, upgrade, device bool) {
@@ -143,7 +183,7 @@ func (s *Service) triggerSetup(kind triggerKind) { s.setup.trigger.fire(kind) }
 // answerSeen records an API answer that stops the lanes, wakes the
 // reconciler to say so in the checklist, and wakes drains.
 func (s *Service) answerSeen(kind string) {
-	if !s.setup.gate.set(kind) {
+	if !s.setup.gate.set(kind, s.clock.Now()) {
 		return
 	}
 	s.log("sync.blocked", Fields{"kind": kind})
@@ -160,7 +200,7 @@ func (s *Service) blocked() bool { return s.blockedState() != "" }
 
 // unblock wakes everything that waited on the device gate.
 func (s *Service) unblock() {
-	if !s.setup.gate.clearDevice() {
+	if !s.setup.gate.clearDevice(s.clock.Now()) {
 		return
 	}
 	s.log("sync.unblocked", Fields{"kind": "device_registered"})

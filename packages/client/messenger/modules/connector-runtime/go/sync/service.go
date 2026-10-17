@@ -124,6 +124,9 @@ type Service struct {
 	// wakes drains (drain.go).
 	busy     int
 	activity activity
+	// registering makes one registration of chats at a time (items.go), so
+	// the checklist's fact and a lane's item never send the same chat twice.
+	registering stdsync.Mutex
 	// setup is the setup checklist's reconciler (setup_loop.go).
 	setup setupRun
 	// summary sends the setup summary to the API (setup_summary.go); nil when
