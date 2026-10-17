@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,8 +15,30 @@ import (
 )
 
 // The setup summary the sync service sends the API (FT-08, setup_summary.go).
+//
+// The sender's tests run on the injected clock and on events, never on wall
+// time. A rig runs the sender alone (no reconciler), so the test is the only
+// thing that changes a fact or the clock. It waits for the sender's own log
+// lines (an outcome per request) and for the timer the sender sets on the fake
+// clock, at the exact time it owes, before it moves the clock; a test that
+// asserts "nothing was sent" asserts what the clock and the sender's state
+// forbid, not what a pause failed to show. The wall-clock deadlines below only
+// end a test that would otherwise hang.
 
-const summaryInterval = 10 * time.Second
+const (
+	summaryInterval = 10 * time.Second
+	hangGuard       = 20 * time.Second
+)
+
+// summaryRig is one sender on a fake clock and a fake API.
+type summaryRig struct {
+	t       *testing.T
+	service *Service
+	api     *fakeAPI
+	clock   *fakeClock
+	db      *sql.DB
+	events  chan loggedLine
+}
 
 func summaryConfig(db *sql.DB, api *fakeAPI, clock Clock) Config {
 	cfg := testConfig(db, api, clock)
@@ -23,204 +46,222 @@ func summaryConfig(db *sql.DB, api *fakeAPI, clock Clock) Config {
 	return cfg
 }
 
-// awaitSummaries waits until the API has stored n summaries.
-func awaitSummaries(t *testing.T, api *fakeAPI, n int) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for len(api.summaries()) < n {
-		if time.Now().After(deadline) {
-			t.Fatalf("%d summaries stored, want %d (%d requests)", len(api.summaries()), n, api.summaryRequests())
+// captureLog gives a config a logger that keeps every line for the test.
+func captureLog(cfg *Config) chan loggedLine {
+	events := make(chan loggedLine, 4096)
+	cfg.Log = func(event string, fields Fields) {
+		select {
+		case events <- loggedLine{event: event, fields: fields}:
+		default:
 		}
-		time.Sleep(5 * time.Millisecond)
 	}
+	return events
 }
 
-// awaitCondition polls until condition holds.
-func awaitCondition(t *testing.T, condition func() bool) {
+// newSummaryRig builds a service with only its sender to run: a registered
+// device, a fake API that keeps the real bound, and a checklist the test fills.
+func newSummaryRig(t *testing.T) *summaryRig {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for !condition() {
-		if time.Now().After(deadline) {
-			t.Fatal("condition not met in time")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-// awaitSenderRested waits until the sender has taken the API's answer to its
-// last send and has no summary due: the clock may then move without racing it.
-func awaitSenderRested(t *testing.T, service *Service) {
-	t.Helper()
-	awaitCondition(t, func() bool {
-		m := service.summary
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		return !m.last.IsZero() && (!m.dirty || m.parked)
-	})
-}
-
-// settle gives a send that should not happen time to show itself.
-func settle() { time.Sleep(80 * time.Millisecond) }
-
-// awaitTimer waits until something waits on the clock: a sender owed a wait.
-func awaitTimer(t *testing.T, clock *fakeClock) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for !clock.waiting() {
-		if time.Now().After(deadline) {
-			t.Fatal("nothing waits on the clock")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-// startSummaryService starts a service that sends summaries, waits for its
-// first one and for the checklist to settle, and returns with the clock at the
-// moment of the last send, so the next change is within the interval.
-func startSummaryService(t *testing.T, mutate func(*Config)) (*Service, *fakeAPI, *fakeClock, *sql.DB) {
-	t.Helper()
-	db, store := openTestStore(t)
-	clock := newFakeClock(time.Now().Add(time.Hour))
+	db, _ := openTestStore(t)
+	clock := newFakeClock(time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC))
 	api := newFakeAPI(t, clock)
 	cfg := summaryConfig(db, api, clock)
-	if mutate != nil {
-		mutate(&cfg)
-	}
-	service, hints := startTestService(t, cfg, store)
-	awaitFact(t, hints, db, clock, FactSyncRunning, StateDone, "")
-	awaitSummaries(t, api, 1)
-	awaitSenderRested(t, service)
-	// Any summary the first passes still owe goes out at the interval.
-	clock.Advance(summaryInterval)
-	settle()
-	awaitSenderRested(t, service)
-	return service, api, clock, db
+	events := captureLog(&cfg)
+	cfg.OnStatus, cfg.OnSetup = func() {}, func([]FactID) {}
+	ctx, cancel := context.WithCancel(context.Background())
+	service := &Service{cfg: cfg, clock: clock, log: cfg.Log, ctx: ctx, cancel: cancel,
+		api: &apiClient{origin: cfg.Origin, appVersion: cfg.AppVersion, session: cfg.Session, client: &http.Client{}}}
+	service.setup.trigger.wake = make(chan struct{}, 1)
+	service.setup.deviceVerified.Store(true)
+	t.Cleanup(func() {
+		cancel()
+		service.workers.Wait()
+	})
+	return &summaryRig{t: t, service: service, api: api, clock: clock, db: db, events: events}
 }
 
-func report(t *testing.T, service *Service, fact FactID, state FactState, code string) {
+// put writes a fact's row as the reconciler does, and says nothing of it.
+func (r *summaryRig) put(id FactID, state FactState, code string, counts ...Count) {
+	r.t.Helper()
+	ctx := context.Background()
+	rows, err := readFactRows(ctx, r.db)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	prev, found := rows[id]
+	if counts == nil {
+		counts = []Count{}
+	}
+	row, _ := settleRow(prev, found, id, factResult{State: state, Code: code, Counts: counts, Hold: true}, r.clock.Now())
+	if err := putFactRow(ctx, r.db, row); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// set is put and the hint the reconciler and the app's reports give: a fact changed.
+func (r *summaryRig) set(id FactID, state FactState, code string, counts ...Count) {
+	r.t.Helper()
+	r.put(id, state, code, counts...)
+	r.service.cfg.OnSetup([]FactID{id})
+}
+
+// start runs the sender, whose first summary is due at once.
+func (r *summaryRig) start() { r.service.startSummary() }
+
+// firstSummary starts the sender on a checklist of a signed-in, registered
+// device with no chat app linked, and returns once the API stored the first
+// summary and the sender took its answer: the clock is at its time.
+func (r *summaryRig) firstSummary() {
+	r.t.Helper()
+	r.put(FactSignedIn, StateDone, "")
+	r.put(FactDeviceRegistered, StateDone, "")
+	r.put(FactChatAppLinked, StateNeedsUser, "link_chat_app")
+	r.start()
+	r.outcome("sync.summary_sent")
+}
+
+func (r *summaryRig) script(steps ...string) {
+	r.api.mu.Lock()
+	r.api.summary.script = steps
+	r.api.mu.Unlock()
+}
+
+func (r *summaryRig) advance(d time.Duration) { r.clock.Advance(d) }
+
+// outcome waits for the sender's next outcome line, which must be want.
+func (r *summaryRig) outcome(want string) loggedLine {
+	r.t.Helper()
+	deadline := time.After(hangGuard)
+	for {
+		select {
+		case line := <-r.events:
+			switch line.event {
+			case "sync.summary_sent", "sync.summary_deferred", "sync.summary_failed", "sync.blocked", "sync.unblocked":
+				if line.event != want {
+					r.t.Fatalf("the sender logged %s %v, want %s", line.event, line.fields, want)
+				}
+				return line
+			}
+		case <-deadline:
+			r.t.Fatalf("no %s line", want)
+		}
+	}
+}
+
+// awaitTimer waits until something waits on the clock for exactly at: the
+// sender, owed that wait, has gone to sleep until then.
+func awaitTimer(t *testing.T, clock *fakeClock, at time.Time) {
 	t.Helper()
-	if err := service.ReportFact(context.Background(), Report{Fact: fact, State: state, Code: code}); err != nil {
-		t.Fatal(err)
+	deadline := time.After(hangGuard)
+	for !clock.hasWaiter(at) {
+		select {
+		case <-clock.added:
+		case <-deadline:
+			t.Fatalf("nothing waits on the clock for %v", at)
+		}
 	}
 }
 
-// The first summary is the whole checklist of the connection, once the phone
-// is a registered device, and nothing is sent again while nothing changes.
-func TestTheServiceSendsItsChecklistOnceTheDeviceIsRegistered(t *testing.T) {
-	_, api, clock, _ := startSummaryService(t, nil)
-	stored := api.summaries()
-	first := stored[0]
-	if first["network"] != testChat.Network || len(summaryFacts(first)) != len(factOrder) {
+// requests is how many summary requests the API received.
+func (r *summaryRig) requests() int { return r.api.summaryRequests() }
+
+// quiet moves the clock a long way and checks that nothing more is sent.
+func (r *summaryRig) quiet(want int) {
+	r.t.Helper()
+	for range 5 {
+		r.advance(30 * time.Minute)
+	}
+	if got := r.requests(); got != want {
+		r.t.Fatalf("%d summary requests, want %d", got, want)
+	}
+}
+
+// The first summary is the whole checklist of the connection, and nothing is
+// sent again while nothing changes.
+func TestTheSenderSendsTheWholeChecklistAndThenNothingUntilAFactChanges(t *testing.T) {
+	r := newSummaryRig(t)
+	r.firstSummary()
+	first := r.api.summaries()[0]
+	facts := summaryFacts(first)
+	if first["network"] != testChat.Network || len(facts) != len(factOrder) {
 		t.Fatalf("first summary = %v", first)
 	}
-	facts := summaryFacts(first)
 	for id, want := range map[string]string{"signed_in": "done", "device_registered": "done", "chat_app_linked": "needs_user",
-		"sync_running": "done", "push_registered": "working"} {
+		"push_registered": "working"} {
 		if facts[id]["state"] != want {
 			t.Errorf("%s = %v, want %s", id, facts[id]["state"], want)
 		}
 	}
-	if code := facts["chat_app_linked"]["code"]; code != "link_chat_app" || facts["signed_in"]["code"] != nil {
-		t.Errorf("codes = %v, %v", code, facts["signed_in"]["code"])
+	if facts["chat_app_linked"]["code"] != "link_chat_app" || facts["signed_in"]["code"] != nil {
+		t.Errorf("codes = %v, %v", facts["chat_app_linked"]["code"], facts["signed_in"]["code"])
 	}
-	if _, err := time.Parse(time.RFC3339Nano, facts["device_registered"]["since"].(string)); err != nil {
-		t.Errorf("since is not RFC 3339: %v", err)
+	if since, err := time.Parse(time.RFC3339Nano, facts["device_registered"]["since"].(string)); err != nil || !since.Equal(r.clock.Now()) {
+		t.Errorf("since = %v, %v", facts["device_registered"]["since"], err)
 	}
-	before := api.summaryRequests()
-	for range 5 {
-		clock.Advance(30 * time.Minute)
-		settle()
-	}
-	if after := api.summaryRequests(); after != before {
-		t.Fatalf("%d more summary requests with nothing changed", after-before)
-	}
+	r.quiet(1)
 }
 
 // One fact changing state sends one summary, carrying that change, and no more.
 func TestOneStateChangeSendsOneSummary(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	before := len(api.summaries())
-	report(t, service, FactPushRegistered, StateDone, "")
-	awaitSummaries(t, api, before+1)
-	settle()
-	clock.Advance(summaryInterval)
-	settle()
-	stored := api.summaries()
-	if len(stored) != before+1 || api.summaryRequests() != before+1 {
-		t.Fatalf("%d summaries stored in %d requests, want %d", len(stored), api.summaryRequests(), before+1)
-	}
-	if got := summaryFacts(stored[before])["push_registered"]["state"]; got != "done" {
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	r.set(FactPushRegistered, StateDone, "")
+	r.outcome("sync.summary_sent")
+	r.quiet(2)
+	if got := summaryFacts(r.api.summaries()[1])["push_registered"]["state"]; got != "done" {
 		t.Fatalf("the summary carries push_registered %v", got)
 	}
 }
 
 // A burst of changes inside the interval is one summary with the newest facts,
-// sent when the interval ends.
+// sent when the interval ends and not before.
 func TestABurstOfChangesIsOneSummaryAtTheEndOfTheInterval(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	report(t, service, FactPushRegistered, StateDone, "")
-	awaitSummaries(t, api, len(api.summaries())+1)
-	before := api.summaryRequests()
-	report(t, service, FactSpaceActive, StateWorking, "creating")
-	report(t, service, FactSpaceActive, StateFailing, "provisioning_failed")
-	report(t, service, FactSpaceActive, StateDone, "")
-	report(t, service, FactFirstSuggestionReady, StateWorking, "generating")
-	settle()
-	if api.summaryRequests() != before {
-		t.Fatalf("%d requests inside the interval", api.summaryRequests()-before)
+	r := newSummaryRig(t)
+	r.firstSummary()
+	sent := r.clock.Now()
+	r.set(FactPushRegistered, StateDone, "")
+	r.set(FactSpaceActive, StateWorking, "creating")
+	r.set(FactSpaceActive, StateFailing, "provisioning_failed")
+	r.set(FactSpaceActive, StateDone, "")
+	r.set(FactFirstSuggestionReady, StateWorking, "generating")
+	awaitTimer(t, r.clock, sent.Add(summaryInterval))
+	r.advance(summaryInterval - time.Millisecond)
+	if got := r.requests(); got != 1 {
+		t.Fatalf("%d requests inside the interval, want the first only", got)
 	}
-	awaitTimer(t, clock)
-	clock.Advance(summaryInterval)
-	awaitSummaries(t, api, len(api.summaries())+1)
-	settle()
-	clock.Advance(summaryInterval)
-	settle()
-	if api.summaryRequests() != before+1 {
-		t.Fatalf("%d requests for the burst, want 1", api.summaryRequests()-before)
-	}
-	newest := summaryFacts(api.summaries()[len(api.summaries())-1])
-	if newest["space_active"]["state"] != "done" || newest["first_suggestion_ready"]["code"] != "generating" {
+	r.advance(time.Millisecond)
+	r.outcome("sync.summary_sent")
+	r.quiet(2)
+	newest := summaryFacts(r.api.summaries()[1])
+	if newest["push_registered"]["state"] != "done" || newest["space_active"]["state"] != "done" ||
+		newest["first_suggestion_ready"]["code"] != "generating" {
 		t.Fatalf("the summary is not the newest facts: %v", newest)
 	}
 }
 
 // too_soon is answered with one trailing send after the wait the API named,
-// and that send carries the newest facts.
+// and that send carries the newest facts, changes made during the wait included.
 func TestTooSoonSendsOneTrailingSummaryAfterTheNamedWait(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	api.mu.Lock()
-	api.summary.script = []string{"too_soon:4000"}
-	api.mu.Unlock()
-	before, stored := api.summaryRequests(), len(api.summaries())
-	report(t, service, FactPushRegistered, StateDone, "")
-	deadline := time.Now().Add(15 * time.Second)
-	for api.summaryRequests() == before {
-		if time.Now().After(deadline) {
-			t.Fatal("the summary was not sent")
-		}
-		time.Sleep(5 * time.Millisecond)
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	refused := r.clock.Now()
+	r.script("too_soon:4000")
+	r.set(FactPushRegistered, StateDone, "")
+	if wait := r.outcome("sync.summary_deferred").fields["durationMs"]; wait != int64(4000) {
+		t.Fatalf("deferred for %v ms", wait)
 	}
-	settle()
-	if len(api.summaries()) != stored {
-		t.Fatal("a refused summary was stored")
+	r.set(FactSpaceActive, StateDone, "")
+	awaitTimer(t, r.clock, refused.Add(4*time.Second))
+	r.advance(4*time.Second - time.Millisecond)
+	if got := r.requests(); got != 2 || len(r.api.summaries()) != 1 {
+		t.Fatalf("%d requests, %d stored before the named wait ended", got, len(r.api.summaries()))
 	}
-	// A change during the wait is folded into the trailing send.
-	report(t, service, FactSpaceActive, StateDone, "")
-	awaitTimer(t, clock)
-	clock.Advance(3999 * time.Millisecond)
-	settle()
-	if api.summaryRequests() != before+1 {
-		t.Fatalf("sent before the named wait ended: %d requests", api.summaryRequests()-before)
-	}
-	clock.Advance(time.Millisecond)
-	awaitSummaries(t, api, stored+1)
-	settle()
-	clock.Advance(time.Hour)
-	settle()
-	if api.summaryRequests() != before+2 {
-		t.Fatalf("%d requests after too_soon, want the refused one and one trailing send", api.summaryRequests()-before)
-	}
-	facts := summaryFacts(api.summaries()[stored])
+	r.advance(time.Millisecond)
+	r.outcome("sync.summary_sent")
+	r.quiet(3)
+	facts := summaryFacts(r.api.summaries()[1])
 	if facts["push_registered"]["state"] != "done" || facts["space_active"]["state"] != "done" {
 		t.Fatalf("the trailing summary is not the newest facts: %v", facts)
 	}
@@ -228,104 +269,229 @@ func TestTooSoonSendsOneTrailingSummaryAfterTheNamedWait(t *testing.T) {
 
 // A trailing send that is refused too waits for the next change: no loop.
 func TestTooSoonTwiceWaitsForTheNextChange(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	api.mu.Lock()
-	api.summary.script = []string{"too_soon:3000", "too_soon:3000"}
-	api.mu.Unlock()
-	before, stored := api.summaryRequests(), len(api.summaries())
-	report(t, service, FactPushRegistered, StateDone, "")
-	awaitTimer(t, clock)
-	clock.Advance(3 * time.Second)
-	deadline := time.Now().Add(15 * time.Second)
-	for api.summaryRequests() < before+2 {
-		if time.Now().After(deadline) {
-			t.Fatal("the trailing summary was not sent")
-		}
-		time.Sleep(5 * time.Millisecond)
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	r.script("too_soon:3000", "too_soon:3000")
+	refused := r.clock.Now()
+	r.set(FactPushRegistered, StateDone, "")
+	r.outcome("sync.summary_deferred")
+	awaitTimer(t, r.clock, refused.Add(3*time.Second))
+	r.advance(3 * time.Second)
+	r.outcome("sync.summary_deferred")
+	r.quiet(3)
+	r.set(FactSpaceActive, StateDone, "")
+	r.outcome("sync.summary_sent")
+	if got := r.requests(); got != 4 || len(r.api.summaries()) != 2 {
+		t.Fatalf("%d requests, %d stored", got, len(r.api.summaries()))
 	}
-	for range 5 {
-		clock.Advance(30 * time.Minute)
-		settle()
-	}
-	if api.summaryRequests() != before+2 || len(api.summaries()) != stored {
-		t.Fatalf("%d requests, %d stored: the sender looped", api.summaryRequests()-before, len(api.summaries())-stored)
-	}
-	report(t, service, FactSpaceActive, StateDone, "")
-	awaitSummaries(t, api, stored+1)
 }
 
-// A request the network loses is sent again with the service's bounded
-// backoff until the API stores it.
-func TestALostSummaryIsSentAgainWithBackoff(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	api.mu.Lock()
-	api.summary.script = []string{"drop", "drop"}
-	api.mu.Unlock()
-	before, stored := api.summaryRequests(), len(api.summaries())
-	report(t, service, FactPushRegistered, StateDone, "")
-	advanceUntil(t, clock, time.Second, func() bool { return len(api.summaries()) > stored })
-	if got := api.summaryRequests() - before; got != 3 {
-		t.Fatalf("%d requests for a summary lost twice, want 3", got)
+// An answer this version cannot read is sent again on the service's bounded
+// backoff, 1 s then 2 s, until the API stores it.
+func TestAnUnreadableAnswerIsSentAgainWithBackoff(t *testing.T) {
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	failed := r.clock.Now()
+	r.script("garbage", "garbage")
+	r.set(FactPushRegistered, StateDone, "")
+	if line := r.outcome("sync.summary_failed"); line.fields["code"] != codeUnsupportedAnswer || line.fields["attempts"] != 1 {
+		t.Fatalf("first failure = %v", line.fields)
 	}
+	awaitTimer(t, r.clock, failed.Add(time.Second))
+	r.advance(time.Second - time.Millisecond)
+	if got := r.requests(); got != 2 {
+		t.Fatalf("%d requests before the backoff ended", got)
+	}
+	r.advance(time.Millisecond)
+	if line := r.outcome("sync.summary_failed"); line.fields["attempts"] != 2 {
+		t.Fatalf("second failure = %v", line.fields)
+	}
+	awaitTimer(t, r.clock, failed.Add(3*time.Second))
+	r.advance(2*time.Second - time.Millisecond)
+	if got := r.requests(); got != 3 {
+		t.Fatalf("%d requests before the second backoff ended", got)
+	}
+	r.advance(time.Millisecond)
+	r.outcome("sync.summary_sent")
+	r.quiet(4)
 }
 
 // An answer that stops the service (here, a session the API no longer knows)
 // is recorded in the checklist and stops the sender: nothing retries.
 func TestAnAnswerThatStopsTheServiceStopsTheSender(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	api.mu.Lock()
-	api.summary.script = []string{"unauthenticated"}
-	api.mu.Unlock()
-	before := api.summaryRequests()
-	report(t, service, FactPushRegistered, StateDone, "")
-	awaitCondition(t, func() bool { return service.blockedState() == "signed_out" })
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	r.script("unauthenticated")
+	r.set(FactPushRegistered, StateDone, "")
+	if line := r.outcome("sync.blocked"); line.fields["kind"] != "unauthenticated" {
+		t.Fatalf("blocked = %v", line.fields)
+	}
+	if r.service.blockedState() != "signed_out" {
+		t.Fatalf("state = %q", r.service.blockedState())
+	}
 	for range 3 {
-		clock.Advance(time.Hour)
-		report(t, service, FactSpaceActive, StateDone, "")
-		settle()
+		r.advance(time.Hour)
+		r.set(FactSpaceActive, StateDone, "")
 	}
-	if got := api.summaryRequests() - before; got != 1 {
-		t.Fatalf("%d summary requests after the service was stopped by an answer, want 1", got)
-	}
+	r.quiet(2)
 }
 
 // Nothing is sent before the phone is a registered device, and the first
-// summary goes once it is.
+// summary goes the moment it is.
 func TestNoSummaryIsSentWhileTheDeviceIsUnregistered(t *testing.T) {
+	r := newSummaryRig(t)
+	r.service.setup.deviceVerified.Store(false)
+	r.put(FactSignedIn, StateDone, "")
+	r.put(FactDeviceRegistered, StateWorking, "registering")
+	r.start()
+	r.set(FactChatAppLinked, StateNeedsUser, "link_chat_app")
+	r.advance(summaryInterval)
+	r.set(FactDeviceRegistered, StateFailing, codeRequestFailed)
+	r.quiet(0)
+	// The device fact registers the phone, as factDevice does, and says so.
+	r.put(FactDeviceRegistered, StateDone, "")
+	r.service.setup.deviceVerified.Store(true)
+	r.service.cfg.OnSetup([]FactID{FactDeviceRegistered})
+	r.outcome("sync.summary_sent")
+	if got := summaryFacts(r.api.summaries()[0])["device_registered"]["state"]; got != "done" {
+		t.Fatalf("the first summary has device_registered %v", got)
+	}
+	r.quiet(1)
+}
+
+// The API says the phone is not registered: the sender waits for the device
+// fact, and sends once it has registered the phone again.
+func TestDeviceRegistrationRequiredWaitsForTheDeviceFact(t *testing.T) {
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	r.api.mu.Lock()
+	r.api.unregisteredDevice = true
+	r.api.mu.Unlock()
+	r.set(FactPushRegistered, StateDone, "")
+	if line := r.outcome("sync.blocked"); line.fields["kind"] != "device_registration_required" {
+		t.Fatalf("blocked = %v", line.fields)
+	}
+	if r.service.blockedState() != "device_unregistered" {
+		t.Fatalf("state = %q", r.service.blockedState())
+	}
+	r.set(FactSpaceActive, StateDone, "")
+	r.quiet(2)
+	// The device fact registers the phone again, and the gate lifts.
+	r.api.mu.Lock()
+	r.api.unregisteredDevice = false
+	r.api.mu.Unlock()
+	r.service.unblock()
+	r.outcome("sync.unblocked")
+	r.outcome("sync.summary_sent")
+	facts := summaryFacts(r.api.summaries()[1])
+	if facts["push_registered"]["state"] != "done" || facts["space_active"]["state"] != "done" {
+		t.Fatalf("the summary sent after the registration = %v", facts)
+	}
+	r.quiet(3)
+}
+
+// A fact that crosses its budget changes `stuck` with no event of its own, and
+// the summary says so when it does, not before.
+func TestAFactPastItsBudgetIsSentAsStuck(t *testing.T) {
+	r := newSummaryRig(t)
+	r.firstSummary()
+	r.advance(summaryInterval)
+	r.set(FactPushRegistered, StateWorking, "registering")
+	r.outcome("sync.summary_sent")
+	working := summaryFacts(r.api.summaries()[1])["push_registered"]
+	if working["stuck"] != false || working["budgetMs"] != float64(setupBudgetPush.Milliseconds()) {
+		t.Fatalf("the working fact = %v", working)
+	}
+	crossing := r.clock.Now().Add(setupBudgetPush + time.Millisecond)
+	awaitTimer(t, r.clock, crossing)
+	r.advance(setupBudgetPush)
+	if got := r.requests(); got != 2 {
+		t.Fatalf("%d requests with the fact at its budget, want 2", got)
+	}
+	r.advance(time.Millisecond)
+	r.outcome("sync.summary_sent")
+	r.quiet(3)
+	got := summaryFacts(r.api.summaries()[2])["push_registered"]
+	if got["stuck"] != true || got["state"] != "working" {
+		t.Fatalf("the fact past its budget = %v", got)
+	}
+}
+
+// The running service, reconciler and all: its first summary is the checklist
+// with the device registered, sent once the device fact is done.
+func TestTheServiceSendsItsChecklistOnceTheDeviceIsRegistered(t *testing.T) {
+	db, store := openTestStore(t)
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	cfg := summaryConfig(db, api, clock)
+	events := captureLog(&cfg)
+	startTestService(t, cfg, store)
+	awaitLine(t, events, "sync.summary_sent")
+	facts := summaryFacts(api.summaries()[0])
+	if len(facts) != len(factOrder) || facts["device_registered"]["state"] != "done" || facts["signed_in"]["state"] != "done" ||
+		facts["chat_app_linked"]["code"] != "link_chat_app" {
+		t.Fatalf("first summary = %v", facts)
+	}
+}
+
+// The device registration fails twice, and the first summary waits for the
+// registration the service's backoff retries, with the clock moved on as its
+// timers register.
+func TestTheServiceSendsNoSummaryUntilTheDeviceIsRegistered(t *testing.T) {
 	db, store := openTestStore(t)
 	clock := newFakeClock(time.Now().Add(time.Hour))
 	api := newFakeAPI(t, clock)
 	api.mu.Lock()
 	api.device.failures = 2
 	api.mu.Unlock()
-	_, hints := startTestService(t, summaryConfig(db, api, clock), store)
+	cfg := summaryConfig(db, api, clock)
+	events := captureLog(&cfg)
+	_, hints := startTestService(t, cfg, store)
 	awaitFact(t, hints, db, clock, FactDeviceRegistered, StateFailing, codeRequestFailed)
-	settle()
 	if got := api.summaryRequests(); got != 0 {
 		t.Fatalf("%d summary requests before the device was registered", got)
 	}
-	advanceUntil(t, clock, time.Second, func() bool { return len(api.summaries()) >= 1 })
+	// Each timer the service sets for the registration's backoff is a minute away at most.
+	deadline := time.After(hangGuard)
+	for sent := false; !sent; {
+		select {
+		case line := <-events:
+			sent = line.event == "sync.summary_sent"
+		case <-clock.added:
+			clock.Advance(time.Minute)
+		case <-deadline:
+			t.Fatal("no summary after the device registered")
+		}
+	}
 	if got := summaryFacts(api.summaries()[0])["device_registered"]["state"]; got != "done" {
 		t.Fatalf("the first summary has device_registered %v", got)
 	}
 }
 
-// The API says the phone is not registered: the device fact registers it again
-// and only then is the summary sent. The registration moves facts of its own,
-// so a further summary may follow, but none goes out in between.
-func TestDeviceRegistrationRequiredWaitsForTheDeviceFact(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
+// The API says the phone is not registered while the service runs: the device
+// fact registers it again, and the summary follows that registration.
+func TestARunningServiceSendsTheSummaryAfterItRegistersTheDeviceAgain(t *testing.T) {
+	db, store := openTestStore(t)
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	cfg := summaryConfig(db, api, clock)
+	events := captureLog(&cfg)
+	service, _ := startTestService(t, cfg, store)
+	awaitLine(t, events, "sync.summary_sent")
+	mark := len(requestsOf(api))
 	api.mu.Lock()
 	api.unregisteredDevice = true
 	api.mu.Unlock()
-	stored, mark := len(api.summaries()), len(requestsOf(api))
-	report(t, service, FactPushRegistered, StateDone, "")
-	awaitSummaries(t, api, stored+1)
+	// The interval has passed, so a summary the first passes owed goes now, and a change makes one due.
 	clock.Advance(summaryInterval)
-	settle()
-	if got := api.deviceRequests(); len(got) != 2 {
-		t.Fatalf("device requests = %v, want the registration and one more", got)
-	}
+	report(t, service, FactPushRegistered, StateDone, "")
+	awaitLine(t, events, "sync.blocked")
+	awaitLine(t, events, "sync.unblocked")
+	awaitLine(t, events, "sync.summary_sent")
 	var order []string
 	for _, request := range requestsOf(api)[mark:] {
 		if strings.Contains(request, "setup") || strings.HasSuffix(request, "/v2/devices") {
@@ -333,35 +499,8 @@ func TestDeviceRegistrationRequiredWaitsForTheDeviceFact(t *testing.T) {
 		}
 	}
 	const put, post = "PUT /v2/devices/self/setup", "POST /v2/devices"
-	if len(order) < 3 || order[0] != put || order[1] != post || order[2] != put {
+	if len(order) != 3 || order[0] != put || order[1] != post || order[2] != put {
 		t.Fatalf("the requests were %v, want the refused summary, the registration, then the summary", order)
-	}
-	if facts := summaryFacts(api.summaries()[stored]); facts["device_registered"]["state"] != "done" {
-		t.Fatalf("the summary sent after the registration = %v", facts["device_registered"])
-	}
-}
-
-// A fact that crosses its budget changes `stuck` with no event of its own, and
-// the summary says so when it does.
-func TestAFactPastItsBudgetIsSentAsStuck(t *testing.T) {
-	service, api, clock, _ := startSummaryService(t, nil)
-	report(t, service, FactPushRegistered, StateWorking, "registering")
-	awaitSummaries(t, api, len(api.summaries())+1)
-	last := summaryFacts(api.summaries()[len(api.summaries())-1])["push_registered"]
-	if last["stuck"] != false || last["budgetMs"] != float64(setupBudgetPush.Milliseconds()) {
-		t.Fatalf("the working fact = %v", last)
-	}
-	stored := len(api.summaries())
-	advanceUntil(t, clock, 30*time.Second, func() bool { return len(api.summaries()) > stored })
-	settle()
-	clock.Advance(time.Hour)
-	settle()
-	if got := len(api.summaries()) - stored; got != 1 {
-		t.Fatalf("%d summaries for one fact going stuck, want 1", got)
-	}
-	got := summaryFacts(api.summaries()[stored])["push_registered"]
-	if got["stuck"] != true || got["state"] != "working" {
-		t.Fatalf("the fact past its budget = %v", got)
 	}
 }
 
@@ -370,11 +509,33 @@ func TestNoSummaryIsSentWithoutAnInterval(t *testing.T) {
 	db, store := openTestStore(t)
 	clock := newFakeClock(time.Now().Add(time.Hour))
 	api := newFakeAPI(t, clock)
-	_, hints := startTestService(t, testConfig(db, api, clock), store)
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
 	awaitFact(t, hints, db, clock, FactSyncRunning, StateDone, "")
-	settle()
-	if api.summaryRequests() != 0 {
-		t.Fatalf("%d summary requests with no interval", api.summaryRequests())
+	if service.summary != nil || api.summaryRequests() != 0 {
+		t.Fatalf("a sender with no interval: %v, %d requests", service.summary, api.summaryRequests())
+	}
+}
+
+// awaitLine waits for the service's next line named event.
+func awaitLine(t *testing.T, events chan loggedLine, event string) loggedLine {
+	t.Helper()
+	deadline := time.After(hangGuard)
+	for {
+		select {
+		case line := <-events:
+			if line.event == event {
+				return line
+			}
+		case <-deadline:
+			t.Fatalf("no %s line", event)
+		}
+	}
+}
+
+func report(t *testing.T, service *Service, fact FactID, state FactState, code string) {
+	t.Helper()
+	if err := service.ReportFact(context.Background(), Report{Fact: fact, State: state, Code: code}); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -17,9 +17,9 @@ type summaryFake struct {
 	stored    []map[string]any
 	attempts  int
 	lastWrite time.Time
-	// script answers the next requests first: "drop" loses the connection,
-	// "too_soon:<ms>" refuses with that wait, "invalid" answers 400, and
-	// "unauthenticated" answers 401.
+	// script answers the next requests first: "garbage" answers 500 with no
+	// kind (an answer this version cannot read), "too_soon:<ms>" refuses with
+	// that wait, "invalid" answers 400, and "unauthenticated" answers 401.
 	script []string
 }
 
@@ -31,8 +31,8 @@ func (f *fakeAPI) putSummary(w http.ResponseWriter, body map[string]any) {
 		step := d.script[0]
 		d.script = d.script[1:]
 		switch {
-		case step == "drop":
-			dropConnection(w)
+		case step == "garbage":
+			w.WriteHeader(500)
 			return
 		case step == "invalid":
 			f.answer(w, 400, map[string]any{"kind": "invalid_request"})
