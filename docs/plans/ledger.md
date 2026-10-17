@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-10 done — 2026-10-17
+
+- **Change:** `a9dc4ab1`, `28de08b3`: chat settings is one native form (SwiftUI `Form`, Compose list) with the avatar block, header actions drawn natively in the form row (SwiftUI buttons on iOS, tonal icon buttons on Android; no nested host), M14's members, starred messages, gallery and group options in form sections, native confirmations, Clear progress, segmented gallery scopes and paged rows; Open in app checks `canOpenURL` against declared schemes (one `android-app-queries` plugin, WhatsApp folded in); failures are announced. The media grid's `onOpen` waits for NU-08's viewer.
+- **Evidence:** second pass by the review session; after rebase onto NU-09 all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## NU-09 done — 2026-10-17
 
 - **Change:** `88b9d346`, `a89cab5c`: Settings is a large-title route on NU-11's form (SwiftUI `Form`, Compose list), with native destructive actions (Revoke also a swipe), Join a Space as a native alert with a field and a plain alert on failure, Sign out confirmed, Sign in as a formSheet, and the delete confirmation loading P3-22's subscription message on open. The native `NotificationAuthorization` call now returns iOS's status, so a never-asked app shows "Turn on notifications" and raises the real prompt (in Settings and the first run), and a denied one opens system Settings. A place for BP-05's sync status group is marked.

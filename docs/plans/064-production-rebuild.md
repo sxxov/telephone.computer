@@ -164,7 +164,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | done | eba2cd59 |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
 | NU-09 | Settings as a native list | NU-04, P3-22 | orch | done | 88b9d346 |
-| NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
+| NU-10 | Chat settings as a native list | NU-04, M14 | orch | done | a9dc4ab1 |
 | NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | done | adc6de2a |
 | NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | done | eee5519c |
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | done | b3b81bdc |
