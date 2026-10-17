@@ -66,6 +66,45 @@ export function groupRecipients(
     : sql`${members} UNION SELECT ${departed}, ${groupId}`;
 }
 
+/**
+ * The entries a finished clear of a chat's memories writes (P3-23, C120), for the job's completing batch, so
+ * they exist exactly when the clear's last batch committed: the chat's owner gets `chat_memories` naming the
+ * chat, and every other member who reads that chat's memories through a Space gets `group_memories` naming the
+ * Space, never the owner's chat (a member's chats are not named to others, C17). The members are the ones
+ * the memory reads authorize: the Space is active, entitled and not deleted, the owner is its member, and the
+ * chat is assigned to it, directly or by the owner's Select All. Four statements for any number of members
+ * (AP-05, C19).
+ */
+export function memoriesClearedStatements(
+  cleared: r<{ tenantId: string; chatKey: string; now: number }>,
+): readonly RawBuilder<unknown>[] {
+  const { tenantId, chatKey, now } = cleared;
+  return [
+    ...changeStatements({
+      kind: "chat_memories",
+      recipients: sql`SELECT ${tenantId} AS user_id, ${chatKey} AS subject_id`,
+      when: sql<boolean>`1`,
+      now,
+    }),
+    ...changeStatements({
+      kind: "group_memories",
+      recipients: sql`SELECT member.tenant_id AS user_id, shared.id AS subject_id
+        FROM group_assignments AS assignment
+        JOIN groups AS shared ON shared.id = assignment.group_id
+          AND shared.status = 'active' AND shared.deleted_at IS NULL
+        JOIN entitlements ON entitlements.group_id = shared.id AND entitlements.active = 1
+        JOIN group_members AS owner ON owner.group_id = shared.id
+          AND owner.tenant_id = assignment.owner_tenant_id
+        JOIN group_members AS member ON member.group_id = shared.id
+          AND member.tenant_id <> assignment.owner_tenant_id
+        WHERE assignment.owner_tenant_id = ${tenantId}
+          AND (assignment.mode = 'select_all' OR assignment.chat_key = ${chatKey})`,
+      when: sql<boolean>`1`,
+      now,
+    }),
+  ];
+}
+
 type FeedRow = {
   head_seq: number | null;
   swept_through: number | null;
@@ -75,10 +114,20 @@ type FeedRow = {
 };
 type ChangesRead = Exclude<ChangesResult, { kind: "unauthenticated" }>;
 
+/** The field that names the subject, by kind: a device, one of the reader's own chats, or a group. */
 function entryOf(kind: ChangeKind, subjectId: string) {
-  return kind === "device_revoked"
-    ? { kind, deviceId: subjectId }
-    : { kind, groupId: subjectId };
+  switch (kind) {
+    case "device_revoked":
+      return { kind, deviceId: subjectId };
+    case "chat_memories":
+      return { kind, chatKey: subjectId };
+    case "group_chats":
+    case "group_entitlement":
+    case "group_usage":
+    case "group_members":
+    case "group_memories":
+      return { kind, groupId: subjectId };
+  }
 }
 
 /**

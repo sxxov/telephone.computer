@@ -1,4 +1,5 @@
 import type { ControlDb } from "@server/common/control-db/client";
+import { memoriesClearedStatements } from "@server/common/control-db/queries/changes";
 import {
   enqueueApplyOutbox,
   markOutboxPending,
@@ -80,12 +81,18 @@ export function createClearChatMemoriesHandler(
       throw new AppError("tenant_schema_unsupported", {});
     const ids = read.value;
     const cleared = (progress.processedCount ?? 0) + ids.length;
+    const now = deps.clock.now();
+    // The clear's end, written with its completion and with nothing else: a yield or a failure tells nobody.
+    const ended = () =>
+      memoriesClearedStatements({ tenantId, chatKey, now }).map((statement) =>
+        statement.compile(control.db),
+      );
     if (ids.length === 0)
       return {
         kind: "complete",
         resultSummary: { tenantId, invalidatedCount: cleared },
+        effects: ended(),
       };
-    const now = deps.clock.now();
     // Step 1 of target §5.4: mark before the outbox rows exist.
     await control.withWriteRetry(
       () => control.run(markOutboxPending(control, tenantId, now)),
@@ -114,7 +121,7 @@ export function createClearChatMemoriesHandler(
       return {
         kind: "complete",
         resultSummary: { tenantId, invalidatedCount: cleared },
-        effects,
+        effects: [...effects, ...ended()],
       };
     return {
       kind: "yield",

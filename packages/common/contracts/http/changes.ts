@@ -1,5 +1,6 @@
 import { type } from "arktype";
 import { CHANGE_PAGE_DEFAULT, CHANGE_PAGE_MAX } from "../limits";
+import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
 import { Unauthenticated } from "./errors";
 
@@ -27,10 +28,15 @@ const PageLimit = type("string.numeric.parse").narrow(
  * - `group_members`: a member joined, left, was removed or changed role,
  *   including the reader, or the group's icon changed (the entry says the
  *   group's own reads are stale, not which one);
- * - `device_revoked`: one of the reader's devices was revoked.
+ * - `device_revoked`: one of the reader's devices was revoked;
+ * - `chat_memories`: a clear of one of the reader's own chats' memories
+ *   finished (P3-23); the subject is that chat, which only its owner is told;
+ * - `group_memories`: a clear finished of a chat a member of the group
+ *   shares with it, so the memories the reader reads through the group
+ *   changed; the subject is the group, never the member's chat.
  */
 export const ChangeKind = type(
-  "'group_chats' | 'group_entitlement' | 'group_usage' | 'group_members' | 'device_revoked'",
+  "'group_chats' | 'group_entitlement' | 'group_usage' | 'group_members' | 'device_revoked' | 'chat_memories' | 'group_memories'",
 );
 export type ChangeKind = typeof ChangeKind.infer;
 
@@ -46,8 +52,8 @@ export const ChangesPage = type({
 export type ChangesPage = typeof ChangesPage.infer;
 
 /**
- * One change entry: its kind and the id of the group or device it names,
- * never what changed. `kind` is a `ChangeKind`, or a kind a newer server
+ * One change entry: its kind and the id of the group, device or own chat it
+ * names, never what changed. `kind` is a `ChangeKind`, or a kind a newer server
  * added; a device reads an entry of a kind it does not know as `reset`.
  */
 const ChangeEntry = type({
@@ -55,6 +61,7 @@ const ChangeEntry = type({
   kind: type("string").matching(/^[a-z][a-z0-9_]{0,63}$/),
   "groupId?": OpaqueId,
   "deviceId?": OpaqueId,
+  "chatKey?": ChatKey,
 });
 
 /**

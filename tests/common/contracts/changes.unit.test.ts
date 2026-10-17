@@ -39,6 +39,8 @@ test("a change feed page reads entries of kinds a newer server adds, and an unkn
     items: [
       { kind: "group_chats", groupId: "group-1" },
       { kind: "device_revoked", deviceId: "device-1" },
+      { kind: "chat_memories", chatKey: "b".repeat(64) },
+      { kind: "group_memories", groupId: "group-1" },
       { kind: "chat_renamed", chatKey: "a".repeat(64) },
     ],
     cursor: "12",
@@ -52,6 +54,8 @@ test("a change feed page reads entries of kinds a newer server adds, and an unkn
     items: [
       { kind: "group_chats", groupId: "group-1" },
       { kind: "device_revoked", deviceId: "device-1" },
+      { kind: "chat_memories", chatKey: "b".repeat(64) },
+      { kind: "group_memories", groupId: "group-1" },
       { kind: "chat_renamed", chatKey: "a".repeat(64) },
     ],
     cursor: "12",
@@ -70,6 +74,9 @@ test("a change feed page reads entries of kinds a newer server adds, and an unkn
     { ...page, cursor: "01" },
     { ...page, items: [{ kind: "Group Chats", groupId: "group-1" }] },
     { ...page, items: [{ kind: "group_chats", groupId: "" }] },
+    // A chat is named by its key: a title, or a key of another length, is not one.
+    { ...page, items: [{ kind: "chat_memories", chatKey: "Family chat" }] },
+    { ...page, items: [{ kind: "chat_memories", chatKey: "b".repeat(63) }] },
     { ...page, more: "no" },
   ])
     expect(parseResponse(ChangesResult, invalid)).toBeInstanceOf(type.errors);
@@ -79,6 +86,8 @@ test("a change feed page reads entries of kinds a newer server adds, and an unkn
     "group_usage",
     "group_members",
     "device_revoked",
+    "chat_memories",
+    "group_memories",
   ])
     expect(ChangeKind.allows(kind)).toBe(true);
   expect(ChangeKind.allows("chat_renamed")).toBe(false);

@@ -1,12 +1,14 @@
 import type { ChangeKind } from "@common/contracts/http/changes";
 import type { ApiClient } from "../../api/client";
 import { routes } from "../../api/routes";
+import { clearedMemoryReads } from "../memories/queries";
 
 /** One feed entry as the API sends it: ids only, never what changed. */
 type ChangeItem = {
   readonly kind: string;
   readonly groupId?: string;
   readonly deviceId?: string;
+  readonly chatKey?: string;
 };
 
 /** One read of the feed: a page of entries, or `reset` (refresh everything). */
@@ -16,7 +18,9 @@ export type FeedChange =
 
 type QueryFilter = r<{
   queryKey?: readonly unknown[];
-  predicate?: (query: r<{ queryKey: readonly unknown[] }>) => boolean;
+  predicate?: (
+    query: r<{ queryKey: readonly unknown[]; state: { data: unknown } }>,
+  ) => boolean;
 }>;
 
 /** The part of TanStack's QueryClient the appliers use. */
@@ -40,11 +44,18 @@ type Effects = {
   wake: boolean;
   groups: Set<string>;
   devices: boolean;
+  /** Own chats whose memories finished clearing (`chat_memories`), by chat key. */
+  chats: Set<string>;
+  /** A member's chat shared with a Space finished clearing (`group_memories`). */
+  sharedMemories: boolean;
 };
 
 // Per group kind: whether it changes which chats the group funds, so chats
 // the sync services parked as unfunded may sync now.
-const groupKinds: Record<Exclude<ChangeKind, "device_revoked">, boolean> = {
+const groupKinds: Record<
+  Exclude<ChangeKind, "device_revoked" | "chat_memories" | "group_memories">,
+  boolean
+> = {
   group_chats: true,
   group_entitlement: true,
   // A Space's monthly usage ran out or work became possible again (BP-03): chats parked for it ask again.
@@ -66,6 +77,8 @@ function effectsOf(change: r<FeedChange>): Effects {
     wake: false,
     groups: new Set(),
     devices: false,
+    chats: new Set(),
+    sharedMemories: false,
   };
   if (change.kind === "reset") return effects;
   for (const item of change.items) {
@@ -73,6 +86,10 @@ function effectsOf(change: r<FeedChange>): Effects {
       effects.groups.add(item.groupId);
       effects.wake ||= groupKinds[item.kind];
     } else if (item.kind === "device_revoked") effects.devices = true;
+    else if (item.kind === "chat_memories" && item.chatKey !== undefined)
+      effects.chats.add(item.chatKey);
+    else if (item.kind === "group_memories" && item.groupId !== undefined)
+      effects.sharedMemories = true;
     else effects.refreshAll = true;
   }
   return effects;
@@ -116,6 +133,10 @@ async function sessionStands(client: ApiClient): Promise<boolean> {
  * - a group's chats, entitlement or usage changed: the sync services' parked chats
  *   are asked about again (M3c's hint), and the group's reads are refreshed;
  * - a group's members changed: the group's reads are refreshed;
+ * - a clear of memories finished (P3-23): reads of the cleared chat's memories
+ *   (`chat_memories`, the phone's own chat) or of the memories members share
+ *   through a Space (`group_memories`) are refreshed, and so are the clears
+ *   still pending;
  * - a device was revoked: the API is asked whether this session still
  *   stands, which signs this phone out if it was the one; account reads
  *   are refreshed;
@@ -136,11 +157,20 @@ export async function applyChange(
       predicate: (query: r<{ queryKey: readonly unknown[] }>) =>
         isServerQuery(query.queryKey, targets.userId),
     });
-  else if (effects.groups.size > 0 || effects.devices)
-    await cache.invalidateQueries({
-      predicate: (query: r<{ queryKey: readonly unknown[] }>) =>
-        (effects.devices && query.queryKey[0] === "account") ||
-        isGroupQuery(query.queryKey, targets.userId, effects.groups),
-    });
+  else {
+    if (effects.groups.size > 0 || effects.devices)
+      await cache.invalidateQueries({
+        predicate: (query: r<{ queryKey: readonly unknown[] }>) =>
+          (effects.devices && query.queryKey[0] === "account") ||
+          isGroupQuery(query.queryKey, targets.userId, effects.groups),
+      });
+    if (effects.chats.size > 0 || effects.sharedMemories)
+      await cache.invalidateQueries({
+        predicate: clearedMemoryReads(targets.userId, {
+          chatKeys: effects.chats,
+          shared: effects.sharedMemories,
+        }),
+      });
+  }
   return "applied";
 }

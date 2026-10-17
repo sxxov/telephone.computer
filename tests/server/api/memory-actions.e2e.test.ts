@@ -1,3 +1,4 @@
+import { ChangesResult } from "@common/contracts/http/changes";
 import {
   GroupMemoriesResult,
   InvalidMemoriesRequest,
@@ -161,6 +162,12 @@ const clear = (user: number, chatKey: string) =>
   call(user, ClearChatMemoriesResult, "/v2/memories/clear", { chatKey });
 const progress = (user: number, jobId: string) =>
   call(user, ClearMemoriesStatusResult, `/v2/memories/clear/${jobId}`);
+/** What `user`'s change feed says about finished clears: the entries of the two memory kinds, oldest first. */
+async function clearEntries(user: number) {
+  const page = await call(user, ChangesResult, "/v2/changes?after=0&limit=500");
+  if (page.body.kind !== "changes") throw new Error(page.body.kind);
+  return page.body.items.filter((item) => item.kind.endsWith("_memories"));
+}
 const message = (row: r<(typeof history)[number]>) =>
   historyCitation(row).sourceMessageId;
 
@@ -510,6 +517,12 @@ test("clear: only the chat's owner starts it, it invalidates every valid memory 
       memory.reasons.includes("user_deleted"),
     ).length,
   ).toBe(1);
+  // The outsider's clear told the outsider about their own chat and nobody in the workspace.
+  expect(await clearEntries(2)).toEqual([
+    { kind: "chat_memories", chatKey: api.chatKeys[0]! },
+  ]);
+  expect(await clearEntries(0)).toEqual([]);
+  expect(await clearEntries(1)).toEqual([]);
   // The owner's.
   const started = await clear(0, api.chatKeys[0]!);
   expect(started.status).toBe(202);
@@ -531,6 +544,17 @@ test("clear: only the chat's owner starts it, it invalidates every valid memory 
   expect((await progress(0, "no-such-job")).body).toEqual({
     kind: "not_found",
   });
+  // The clear's end reached the owner by chat and the workspace's member by workspace, never by the owner's
+  // chat; the outsider heard nothing more.
+  expect(await clearEntries(0)).toEqual([
+    { kind: "chat_memories", chatKey: api.chatKeys[0]! },
+  ]);
+  expect(await clearEntries(1)).toEqual([
+    { kind: "group_memories", groupId: workspace },
+  ]);
+  expect(await clearEntries(2)).toEqual([
+    { kind: "chat_memories", chatKey: api.chatKeys[0]! },
+  ]);
   // Every chat memory is now invalidated or superseded; the first batch never ran twice, and the second chat is untouched.
   const browsed = await ownerBrowse(api.chatKeys[0]!);
   const states = new Map<string, number>();

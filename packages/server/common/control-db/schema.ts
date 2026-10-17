@@ -394,7 +394,7 @@ export interface ControlSchema extends SpaceUsageTables {
   change_entries: {
     user_id: string;
     kind: ChangeKind;
-    /** The group or device the entry names. */
+    /** The group, device or own chat (its key) the entry names. */
     subject_id: string;
     seq: number;
     created_at: number;

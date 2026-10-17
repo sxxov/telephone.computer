@@ -316,7 +316,7 @@ test("migrations 0023 and 0024 leave existing devices without a summary, and the
     );
     await sql`INSERT INTO devices (id, user_id, installation_id, created_at)
       VALUES ('d1', 'u1', 'i1', 4321)`.execute(db);
-    expect(await migrateControlDb(db)).toBe(4);
+    expect(await migrateControlDb(db)).toBe(5);
     expect(
       (await sql`SELECT setup_summary FROM devices`.execute(db)).rows,
     ).toEqual([{ setup_summary: null }]);
@@ -355,7 +355,7 @@ test("migration 0024 keeps the summaries a device already sent, and their own ti
     await sql`DELETE FROM control_migrations WHERE name = '0024-setup-summary-per-network'`.execute(
       db,
     );
-    expect(await migrateControlDb(db)).toBe(3);
+    expect(await migrateControlDb(db)).toBe(4);
     await expect(
       sql`SELECT setup_summary_at FROM devices`.execute(db),
     ).rejects.toThrow();

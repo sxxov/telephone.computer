@@ -21,7 +21,11 @@ import {
   cachedTargets,
 } from "../../support/memory-actions-cache";
 import { chatHistory, seedHistory } from "../../support/memory-history";
-import { seedActiveGroup } from "../../support/group-search-fixture";
+import {
+  seedActiveGroup,
+  seedGroupOwners,
+} from "../../support/group-search-fixture";
+import { entriesOf, headOf } from "../../support/change-feed";
 import { uuidv7 } from "@server/common/platform/ids";
 import { digest } from "@server/common/platform/digest";
 
@@ -48,6 +52,15 @@ function sinkLogger() {
     },
   });
   return { logger, lines };
+}
+
+/** The change-feed heads of the owner, the member of the Space sharing the chat, and a member of another. */
+function feedHeads(fixture: Fixture) {
+  return Promise.all(
+    [TENANT, "member-g-cleared", "member-g-other"].map((user) =>
+      headOf(fixture.control, user),
+    ),
+  );
 }
 
 function handlers(
@@ -172,6 +185,13 @@ test("2,000 memories are cleared in bounded batches, a crash between a batch and
     // one on a memory a deleted source had already invalidated.
     for (const group of ["g-cleared", "g-other", "g-gone"])
       await seedActiveGroup(fixture.control, group, `member-${group}`, 1000);
+    // The owner shares the chat with one of them, whose member reads its memories there.
+    await seedGroupOwners(
+      fixture.control,
+      "g-cleared",
+      [{ tenantId: TENANT, assigned: [CHAT], unassigned: [] }],
+      1000,
+    );
     const valid = mine.slice(GONE);
     await cacheOptions(fixture.control, "g-cleared", 0, [
       { ownerTenantId: TENANT, chatKey: CHAT, memoryId: valid[5]!.id },
@@ -211,6 +231,8 @@ test("2,000 memories are cleared in bounded batches, a crash between a batch and
         (await claimOnce(fixture, "clear_chat_memories", run.clear))?.result
           .kind,
       ).toBe("yield");
+    // A clear that is still running tells nobody.
+    expect(await feedHeads(fixture)).toEqual([0, 0, 0]);
     expect(await actions.clearStatus(TENANT, enqueued.jobId)).toEqual({
       state: "pending",
       clearedCount: 4 * BATCH,
@@ -226,6 +248,7 @@ test("2,000 memories are cleared in bounded batches, a crash between a batch and
     const afterCrash = await tenantState(fixture);
     expect(afterCrash.mineActive).toBe(VALID - 5 * BATCH);
     expect(afterCrash.outbox).toBe(5 * BATCH);
+    expect(await feedHeads(fixture)).toEqual([0, 0, 0]);
     // The mark was written before the batch, so the reaper can still find the tenant's outbox.
     expect(await readOutboxPending(fixture.control, TENANT)).not.toBeNull();
     expect(await actions.clearStatus(TENANT, enqueued.jobId)).toEqual({
@@ -247,6 +270,14 @@ test("2,000 memories are cleared in bounded batches, a crash between a batch and
     }
     expect(kinds.at(-1)).toBe("complete");
     expect(kinds.slice(0, -1).every((kind) => kind === "yield")).toBe(true);
+    // Its completion told the owner which chat and the Space's member which Space, once each.
+    expect(await entriesOf(fixture.control, TENANT)).toEqual([
+      { kind: "chat_memories", chatKey: CHAT },
+    ]);
+    expect(await entriesOf(fixture.control, "member-g-cleared")).toEqual([
+      { kind: "group_memories", groupId: "g-cleared" },
+    ]);
+    expect(await entriesOf(fixture.control, "member-g-other")).toEqual([]);
     // Every batch was at most BATCH memories, and together they are exactly the valid ones, once each.
     const batches = lines
       .filter((line) => line.event === "memory.clear_batch")
@@ -333,11 +364,70 @@ test("a clear of a chat with nothing valid completes at once without marking the
       );
     await enqueue("clear:empty");
     const empty = await claimOnce(fixture, "clear_chat_memories", run.clear);
-    expect(empty?.result).toEqual({
+    expect(empty?.result).toMatchObject({
       kind: "complete",
       resultSummary: { tenantId: TENANT, invalidatedCount: 0 },
     });
     expect(await readOutboxPending(fixture.control, TENANT)).toBeNull();
+    // Ending is the news, however little it cleared: the phone that asked for it stops waiting.
+    expect(await entriesOf(fixture.control, TENANT)).toEqual([
+      { kind: "chat_memories", chatKey: CHAT },
+    ]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a clear that fails for good tells nobody, whatever batches it had already written", async () => {
+  const fixture = await makeCommitFixture();
+  try {
+    const { logger } = sinkLogger();
+    const run = handlers(fixture, logger);
+    await fixture.tenant.write((_db, client) =>
+      seedHistory(client, {
+        memories: chatHistory("mine", CHAT, BATCH + 20),
+        invalidations: [],
+      }),
+    );
+    const enqueued = await fixture.jobs.enqueue(
+      {
+        kind: "clear_chat_memories",
+        idempotencyKey: "clear:failing",
+        priority: 0,
+        payload: { tenantId: TENANT, chatKey: CHAT },
+      },
+      signal,
+    );
+    if (enqueued.kind !== "enqueued") throw new Error("Clear not enqueued");
+    const first = await claimOnce(fixture, "clear_chat_memories", run.clear);
+    expect(first?.result.kind).toBe("yield");
+    // The next claim cannot finish and the job is out of attempts.
+    const job = await fixture.jobs.claim(
+      { kinds: ["clear_chat_memories"], owner: OWNER, leaseMs: 60_000 },
+      signal,
+    );
+    expect(
+      await fixture.jobs.fail(
+        {
+          jobId: job!.id,
+          owner: OWNER,
+          leaseGeneration: job!.lease_generation,
+          retryable: false,
+          errorCode: "tenant_unavailable",
+        },
+        signal,
+      ),
+    ).toEqual({ kind: "ok" });
+    expect(
+      (
+        await fixture.control.db
+          .selectFrom("jobs")
+          .select("state")
+          .where("id", "=", enqueued.jobId)
+          .executeTakeFirstOrThrow()
+      ).state,
+    ).toBe("failed_final");
+    expect(await entriesOf(fixture.control, TENANT)).toEqual([]);
   } finally {
     await fixture.cleanup();
   }

@@ -2,10 +2,12 @@
   "ChangeKind": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "enum": [
+      "chat_memories",
       "device_revoked",
       "group_chats",
       "group_entitlement",
       "group_members",
+      "group_memories",
       "group_usage"
     ]
   },
@@ -50,6 +52,11 @@
                 "kind": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                },
+                "chatKey": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
                 },
                 "deviceId": {
                   "type": "string",

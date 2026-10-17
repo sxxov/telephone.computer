@@ -398,6 +398,104 @@ test("reset, an unknown kind or an entry without its group refreshes every serve
   }
 });
 
+// What the memory screens cached, one query per kind of memory key, and what a finished clear leaves stale (P3-23).
+const PENDING = { kind: "status", state: "pending", clearedCount: 3 };
+const ENDED = { kind: "status", state: "done", clearedCount: 9 };
+const MEMORY_READS: Record<string, readonly [readonly unknown[], unknown]> = {
+  sourcesCleared: [["memories", USER, "sources", "chat-x", "m-1"], "cached"],
+  sourcesOther: [["memories", USER, "sources", "chat-y", "m-1"], "cached"],
+  foundCleared: [["memories", USER, "found", "chat-x", "dinner"], "cached"],
+  foundAcross: [["memories", USER, "found", "", "dinner"], "cached"],
+  foundOther: [["memories", USER, "found", "chat-y", "dinner"], "cached"],
+  space: [["memories", USER, "group", "group-1", "assignment-1"], "cached"],
+  one: [["memories", USER, "one", "memory-1", ""], "cached"],
+  pendingClear: [["memories", USER, "clear", "job-1"], PENDING],
+  endedClear: [["memories", USER, "clear", "job-2"], ENDED],
+  otherUser: [["memories", "user-b", "sources", "chat-x", "m-1"], "cached"],
+  suggestions: [
+    ["suggestions", USER, "group-1", "chat-x", "target-1"],
+    "cached",
+  ],
+  groups: [["groups", USER, "list"], "cached"],
+};
+
+function memoryCache(): Cache {
+  const cache = harness.client() as Cache;
+  for (const [key, data] of Object.values(MEMORY_READS))
+    cache.setQueryData(key, () => data);
+  return cache;
+}
+
+function staleReads(cache: Cache): string[] {
+  return Object.entries(MEMORY_READS)
+    .filter(([, [key]]) => cache.getQueryState(key)?.isInvalidated === true)
+    .map(([name]) => name)
+    .sort();
+}
+
+test("a clear of the phone's own chat finished: that chat's memory reads and the clears still pending are read again, nothing wakes", async () => {
+  const server = scriptedClient(me);
+  const cache = memoryCache();
+  const { targets, woken } = targetsOver(server.client);
+  const outcome = await applyChange(cache, targets, {
+    kind: "changes",
+    items: [{ kind: "chat_memories", chatKey: "chat-x" }],
+  });
+  expect(outcome).toBe("applied");
+  expect(woken()).toBe(0);
+  expect(server.sent).toEqual([]);
+  // Not another chat's reads, a finished clear, another account's, or reads that carry no memories.
+  expect(staleReads(cache)).toEqual(
+    [
+      "sourcesCleared",
+      "foundCleared",
+      "foundAcross",
+      "space",
+      "one",
+      "pendingClear",
+    ].sort(),
+  );
+});
+
+test("members' memories shared with a Space finished clearing: every memory read of the phone is read again, and its own pending clears are left", async () => {
+  const server = scriptedClient(me);
+  const cache = memoryCache();
+  const { targets, woken } = targetsOver(server.client);
+  await applyChange(cache, targets, {
+    kind: "changes",
+    items: [{ kind: "group_memories", groupId: "group-1" }],
+  });
+  expect(woken()).toBe(0);
+  // The entry names a Space, never the member's chat, so a read of any chat may show the cleared memories.
+  expect(staleReads(cache)).toEqual(
+    [
+      "sourcesCleared",
+      "sourcesOther",
+      "foundCleared",
+      "foundAcross",
+      "foundOther",
+      "space",
+      "one",
+    ].sort(),
+  );
+});
+
+test("an entry of a clear without the id its kind needs refreshes every server read, as an unknown kind does", async () => {
+  for (const item of [{ kind: "chat_memories" }, { kind: "group_memories" }]) {
+    const server = scriptedClient(me);
+    const cache = memoryCache();
+    const { targets, woken } = targetsOver(server.client);
+    await applyChange(cache, targets, { kind: "changes", items: [item] });
+    expect(woken()).toBe(1);
+    expect(staleReads(cache)).toEqual(
+      Object.keys(MEMORY_READS)
+        .filter((name) => name !== "otherUser")
+        .sort(),
+    );
+    harness.reset();
+  }
+});
+
 /** AppState as a test drives it. */
 function fakeAppState() {
   const listeners = new Set<(state: string) => void>();

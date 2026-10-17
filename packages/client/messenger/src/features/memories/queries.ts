@@ -105,12 +105,12 @@ export function memoriesForMessagesQuery(
 }
 
 /**
- * How far a clear got. Nothing polls it, and nothing tells the phone that the
- * server finished (the change feed has no such entry): the read is made when
- * the clear starts, and again on events, until it ends. Those are a sync
- * status hint (`invalidatePendingClears`), the screen coming into focus
- * (`rereadClearsOnFocus`) and the app returning to the foreground
- * (`rereadClearsOnForeground`).
+ * How far a clear got. Nothing polls it: the read is made when the clear
+ * starts, and again on events, until it ends. Those are a sync status hint
+ * (`invalidatePendingClears`), the screen coming into focus
+ * (`rereadClearsOnFocus`), the app returning to the foreground
+ * (`rereadClearsOnForeground`) and the change feed's entry that the server
+ * finished the clear (`clearedMemoryReads`, P3-23).
  */
 export function clearProgressQuery(
   client: ApiClient,
@@ -131,6 +131,21 @@ function clearEnded(data: r<ClearProgress> | undefined): boolean {
   );
 }
 
+/** A cached query as TanStack hands it to a predicate: its key and what it last read. */
+type CachedQuery = r<{
+  queryKey: readonly unknown[];
+  state: { data: unknown };
+}>;
+
+/** Whether the query is a read of a clear that has not ended (a finished one has nothing more to say). */
+function isPendingClear(query: CachedQuery): boolean {
+  return (
+    query.queryKey[0] === "memories" &&
+    query.queryKey[2] === "clear" &&
+    !clearEnded(query.state.data as ClearProgress | undefined)
+  );
+}
+
 /**
  * A sync status hint reaches the phone while the app is open: the clears that
  * are still pending are read again, and no others (the same hint
@@ -139,16 +154,39 @@ function clearEnded(data: r<ClearProgress> | undefined): boolean {
 export function invalidatePendingClears(cache: QueryClient): Promise<void> {
   // A read already on its way is let finish: several events at once ask for one read.
   return cache.invalidateQueries(
-    {
-      predicate: (
-        query: r<{ queryKey: readonly unknown[]; state: { data: unknown } }>,
-      ) =>
-        query.queryKey[0] === "memories" &&
-        query.queryKey[2] === "clear" &&
-        !clearEnded(query.state.data as ClearProgress | undefined),
-    },
+    { predicate: isPendingClear },
     { cancelRefetch: false },
   );
+}
+
+/**
+ * The predicate of the cached memory reads that a finished clear leaves stale (P3-23), from what the change
+ * feed said:
+ * - `chatKeys`, the person's own chats: reads of those chats (the memories of their messages, searches in
+ *   them), searches across chats, Space lists and single memories (which carry no chat), and the clears
+ *   still pending, one of which is the clear that finished;
+ * - `shared`, members' chats shared with a Space the person is in: every read except clears, since the entry
+ *   names the Space and never the member's chat, so a read of any chat may show those memories.
+ */
+export function clearedMemoryReads(
+  userId: string,
+  cleared: r<{ chatKeys: ReadonlySet<string>; shared: boolean }>,
+): (query: CachedQuery) => boolean {
+  return (query) => {
+    const key = query.queryKey;
+    if (key[0] !== "memories" || key[1] !== userId) return false;
+    if (key[2] === "clear")
+      return cleared.chatKeys.size > 0 && isPendingClear(query);
+    if (cleared.shared) return true;
+    const chat = key[3];
+    if (key[2] === "sources")
+      return typeof chat === "string" && cleared.chatKeys.has(chat);
+    if (key[2] === "found")
+      return (
+        chat === "" || (typeof chat === "string" && cleared.chatKeys.has(chat))
+      );
+    return true;
+  };
 }
 
 /**

@@ -61,7 +61,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(26);
+    expect(await migrateControlDb(fixture.control.db)).toBe(27);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -100,6 +100,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0024-setup-summary-per-network",
       "0025-plan-terms",
       "0026-space-usage",
+      "0027-change-feed-memories",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(
