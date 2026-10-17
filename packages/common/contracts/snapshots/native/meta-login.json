@@ -34,79 +34,6 @@
     ],
     "additionalProperties": false
   },
-  "MetaLoginField": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "maxLength": 256,
-        "minLength": 1
-      },
-      "label": {
-        "type": "string",
-        "maxLength": 128,
-        "minLength": 1
-      },
-      "options": {
-        "type": "array",
-        "maxItems": 20,
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "maxLength": 256,
-              "minLength": 1
-            },
-            "label": {
-              "type": "string",
-              "maxLength": 128,
-              "minLength": 1
-            }
-          },
-          "required": [
-            "id",
-            "label"
-          ]
-        }
-      },
-      "type": {
-        "enum": [
-          "identifier",
-          "password",
-          "select",
-          "verification_code"
-        ]
-      }
-    },
-    "required": [
-      "id",
-      "label",
-      "options",
-      "type"
-    ]
-  },
-  "MetaLoginOption": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "maxLength": 256,
-        "minLength": 1
-      },
-      "label": {
-        "type": "string",
-        "maxLength": 128,
-        "minLength": 1
-      }
-    },
-    "required": [
-      "id",
-      "label"
-    ]
-  },
   "MetaLoginStep": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -120,62 +47,6 @@
         "type": "string",
         "maxLength": 256,
         "minLength": 1
-      },
-      "fields": {
-        "type": "array",
-        "maxItems": 4,
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "maxLength": 256,
-              "minLength": 1
-            },
-            "label": {
-              "type": "string",
-              "maxLength": 128,
-              "minLength": 1
-            },
-            "options": {
-              "type": "array",
-              "maxItems": 20,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
-                  },
-                  "label": {
-                    "type": "string",
-                    "maxLength": 128,
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "id",
-                  "label"
-                ]
-              }
-            },
-            "type": {
-              "enum": [
-                "identifier",
-                "password",
-                "select",
-                "verification_code"
-              ]
-            }
-          },
-          "required": [
-            "id",
-            "label",
-            "options",
-            "type"
-          ]
-        }
       },
       "generation": {
         "type": "string",
@@ -194,10 +65,9 @@
           "cancelled",
           "cancelling",
           "failed",
-          "input_required",
           "linked",
           "starting",
-          "waiting_for_approval"
+          "web_login_required"
         ]
       },
       "accountId": {
@@ -205,11 +75,9 @@
         "maxLength": 256,
         "minLength": 1
       },
-      "canGoBack": {
-        "type": "boolean"
-      },
       "code": {
         "enum": [
+          "checkpoint",
           "rate_limited",
           "source_disconnected",
           "source_login_failed",
@@ -217,20 +85,54 @@
           "unsupported_auth_step"
         ]
       },
-      "instructions": {
-        "type": "string",
-        "maxLength": 512
+      "notice": {
+        "const": "not_signed_in"
       },
       "stepToken": {
         "type": "string",
         "maxLength": 256,
         "minLength": 1
+      },
+      "web": {
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            }
+          },
+          "finishedPattern": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https:\\/\\/\\S+$",
+            "maxLength": 512
+          },
+          "userAgent": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "domains",
+          "finishedPattern",
+          "url"
+        ],
+        "additionalProperties": false
       }
     },
     "required": [
       "attemptId",
       "connectionId",
-      "fields",
       "generation",
       "network",
       "status"
@@ -269,6 +171,43 @@
       "generation",
       "network"
     ]
+  },
+  "MetaWebPage": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "domains": {
+        "type": "array",
+        "maxItems": 4,
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
+        }
+      },
+      "finishedPattern": {
+        "type": "string",
+        "maxLength": 512,
+        "minLength": 1
+      },
+      "url": {
+        "type": "string",
+        "pattern": "^https:\\/\\/\\S+$",
+        "maxLength": 512
+      },
+      "userAgent": {
+        "type": "string",
+        "maxLength": 512,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "domains",
+      "finishedPattern",
+      "url"
+    ],
+    "additionalProperties": false
   },
   "StartMetaLoginRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -313,29 +252,6 @@
         "maxLength": 256,
         "minLength": 1
       },
-      "fields": {
-        "type": "array",
-        "maxItems": 4,
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "maxLength": 256,
-              "minLength": 1
-            },
-            "value": {
-              "type": "string",
-              "maxLength": 2048
-            }
-          },
-          "required": [
-            "id",
-            "value"
-          ],
-          "additionalProperties": false
-        }
-      },
       "generation": {
         "type": "string",
         "maxLength": 256,
@@ -357,7 +273,6 @@
     "required": [
       "attemptId",
       "connectionId",
-      "fields",
       "generation",
       "network",
       "stepToken"

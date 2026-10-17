@@ -1,7 +1,6 @@
-import {
-  MetaLoginSubmission,
-  type LocalConnection,
-  type MetaLoginStatus,
+import type {
+  LocalConnection,
+  MetaLoginStatus,
 } from "@common/contracts/connector";
 
 export type MetaNetwork = "instagram" | "facebook_messenger";
@@ -17,10 +16,17 @@ export interface MetaLoginRuntime {
     connection: r<LocalConnection>,
     attemptId: string,
   ): Promise<MetaLoginStatus>;
-  submit(
+  /**
+   * The person finished on the provider's page: the connector reads the
+   * window's cookies on this phone and goes on with them. The cookies are not
+   * a parameter and not an answer; a window that does not hold the sign-in yet
+   * answers with the same step and a notice.
+   */
+  finish(
     connection: r<LocalConnection>,
-    submission: r<MetaLoginSubmission>,
-  ): Promise<void>;
+    attemptId: string,
+    stepToken: string,
+  ): Promise<MetaLoginStatus>;
   cancel(
     connection: r<LocalConnection>,
     attemptId: string,
@@ -50,11 +56,7 @@ type Attempt = { connection: LocalConnection; attemptId: string };
 
 /** The source is still moving this step on; the user has nothing to do. */
 function changing(status: r<MetaLoginStatus> | null): boolean {
-  return (
-    status?.status === "starting" ||
-    status?.status === "waiting_for_approval" ||
-    status?.status === "cancelling"
-  );
+  return status?.status === "starting" || status?.status === "cancelling";
 }
 
 /** The attempt ended: linked, cancelled or failed. */
@@ -68,7 +70,9 @@ export function settled(status: r<MetaLoginStatus> | null): boolean {
 
 /**
  * One Instagram or Messenger sign-in at a time, outside any screen's
- * lifetime, so leaving the screen does not lose a step in progress.
+ * lifetime, so leaving the screen does not lose a step in progress. The
+ * sign-in is the provider's own page in a window: nothing typed there, and
+ * none of the window's cookies, is ever in this state.
  */
 export class MetaLogin {
   readonly #runtime: r<MetaLoginRuntime>;
@@ -152,38 +156,32 @@ export class MetaLogin {
     }
   }
 
-  /** Sends the values typed for the current step, one per field. */
-  async submit(values: r<Record<string, string>>): Promise<void> {
+  /**
+   * The person finished on the provider's page, or the page reached the signed-in
+   * address: the connector reads the window's cookies and goes on. One finish at a time.
+   */
+  async finish(): Promise<void> {
     const attempt = this.#attempt;
     const status = this.#state.status;
-    if (attempt === null || status?.status !== "input_required") return;
-    const fields = status.fields.map((field: r<{ id: string }>) => ({
-      id: field.id,
-      value: values[field.id] ?? "",
-    }));
-    if (fields.some((field: r<{ value: string }>) => field.value === "")) {
-      this.#set({ error: "Complete every field before continuing" });
+    if (
+      attempt === null ||
+      status?.status !== "web_login_required" ||
+      this.#state.busy
+    )
       return;
-    }
     this.#set({ busy: true, error: "" });
     try {
-      const submission = MetaLoginSubmission.assert({
-        version: 1,
-        connectionId: attempt.connection.connectionId,
-        generation: attempt.connection.generation,
-        network: status.network,
-        attemptId: attempt.attemptId,
-        stepToken: status.stepToken,
-        fields,
-      });
-      await this.#runtime.submit(attempt.connection, submission);
       this.#show(
         attempt,
-        await this.#runtime.read(attempt.connection, attempt.attemptId),
+        await this.#runtime.finish(
+          attempt.connection,
+          attempt.attemptId,
+          status.stepToken,
+        ),
       );
     } catch (error) {
       if (!(error instanceof Error)) throw error;
-      this.#set({ error: "Could not submit this sign-in step" });
+      this.#set({ error: "Could not finish this sign-in" });
     } finally {
       this.#set({ busy: false });
     }

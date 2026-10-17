@@ -3,16 +3,20 @@ import { NETWORKS } from "../../ui/networks";
 import { settled, type MetaLoginState, type MetaNetwork } from "./meta-login";
 
 // What the Instagram and Messenger link screen shows (FTUE06, FTUE07), read
-// from the sign-in the connector runs. The screen draws the connector's own
-// steps: the person types what each step asks for, and the source's answer
-// moves the sign-in on.
+// from the sign-in the connector runs. The sign-in is the provider's own page
+// in a window: the person signs in there, with whatever the provider asks for,
+// and the screen only frames it.
 
-export type InputStep = Extract<MetaLoginStatus, { status: "input_required" }>;
+/** The provider's page, as the connector asks for it. */
+export type WebStep = Extract<
+  MetaLoginStatus,
+  { status: "web_login_required" }
+>;
 
 export type MetaStage =
   | { kind: "intro" }
   | { kind: "working" }
-  | { kind: "step"; step: r<InputStep> }
+  | { kind: "web"; step: r<WebStep> }
   | { kind: "linked" }
   | { kind: "ended"; message: string }
   | { kind: "other" };
@@ -25,7 +29,9 @@ function failureText(
   const name = NETWORKS[network].label;
   switch (code) {
     case "source_login_failed":
-      return `${name} did not accept this sign-in. Check what you typed and try again.`;
+      return `${name} did not accept this sign-in. Try again.`;
+    case "checkpoint":
+      return `${name} wants you to check something in its own app or website first. Open it, follow what it asks, then try again.`;
     case "unsupported_auth_step":
       return `${name} asked for a step this app cannot do yet.`;
     case "rate_limited":
@@ -43,11 +49,10 @@ function stageOfStatus(
 ): MetaStage {
   switch (status.status) {
     case "starting":
-    case "waiting_for_approval":
     case "cancelling":
       return { kind: "working" };
-    case "input_required":
-      return { kind: "step", step: status };
+    case "web_login_required":
+      return { kind: "web", step: status };
     case "linked":
       return { kind: "linked" };
     case "cancelled":

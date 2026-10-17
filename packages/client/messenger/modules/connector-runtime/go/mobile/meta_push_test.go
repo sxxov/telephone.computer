@@ -32,8 +32,8 @@ const relayEndpoint = "https://relay.example.test/push/A1b2C3d4E5f6G7h8I9j0K1l2M
 
 var metaPushSources = []metaSource{
 	{network: "instagram", platform: types.Instagram},
-	// The app signs Messenger in with the Messenger iOS API flow ("messenger-lite").
-	{network: "facebook_messenger", platform: types.MessengerLiteIOS},
+	// The app signs Messenger in on messenger.com's own page, with the connector's cookie flow ("messenger", NU-13).
+	{network: "facebook_messenger", platform: types.Messenger},
 }
 
 // pushRecorder stands in for the source's push registration.

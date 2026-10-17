@@ -1,52 +1,35 @@
 import { type } from "arktype";
-import {
-  MAX_META_LOGIN_FIELDS,
-  MAX_META_LOGIN_INSTRUCTIONS_LENGTH,
-  MAX_META_LOGIN_LABEL_LENGTH,
-  MAX_META_LOGIN_OPTIONS,
-  MAX_META_LOGIN_VALUE_LENGTH,
-} from "../connector";
+import { MetaWebPage } from "../connector";
 import { OpaqueId } from "../source";
 import { NativeConnection } from "./read-model";
 
-// The Instagram and Messenger sign-in on the generated bridge. One flat step
-// shape carries every status; the values a status does not use are absent,
-// and its fields list is empty.
+// The Instagram and Messenger sign-in on the generated bridge: the provider's
+// own page in a window inside the app. One flat step shape carries every
+// status; the values a status does not use are absent. No call or step ever
+// carries a cookie or a password: the connector reads the window's cookies on
+// this phone.
 
-const Label = type("string > 0").atMostLength(MAX_META_LOGIN_LABEL_LENGTH);
-
-export const MetaLoginOption = type({ id: OpaqueId, label: Label });
-export type MetaLoginOption = typeof MetaLoginOption.infer;
-
-/** One input of a step; only `select` fields have options. */
-export const MetaLoginField = type({
-  id: OpaqueId,
-  type: "'identifier' | 'password' | 'verification_code' | 'select'",
-  label: Label,
-  options: MetaLoginOption.array().atMostLength(MAX_META_LOGIN_OPTIONS),
-});
-export type MetaLoginField = typeof MetaLoginField.infer;
+// The page's shape is the shared contract's (connector.ts); the bridge names it too.
+export { MetaWebPage };
 
 /**
- * The attempt's current step. `input_required` names the fields to fill and
- * the token to submit them under; `linked` the account; `failed` its code.
- * `starting`, `waiting_for_approval` and `cancelling` change on their own,
- * and `onMetaLoginStep` says when.
+ * The attempt's current step. `web_login_required` names the provider's page
+ * (`web`) and the token to finish it under; `linked` the account; `failed` its
+ * code. `starting` and `cancelling` change on their own, and `onMetaLoginStep`
+ * says when. A finish before the window holds the sign-in answers with the
+ * same `web_login_required` step and the `not_signed_in` notice.
  */
 export const MetaLoginStep = type({
   ...NativeConnection,
   attemptId: OpaqueId,
   status:
-    "'starting' | 'waiting_for_approval' | 'input_required' | 'cancelling' | 'cancelled' | 'linked' | 'failed'",
+    "'starting' | 'web_login_required' | 'cancelling' | 'cancelled' | 'linked' | 'failed'",
   "stepToken?": OpaqueId,
-  "instructions?": type("string").atMostLength(
-    MAX_META_LOGIN_INSTRUCTIONS_LENGTH,
-  ),
-  fields: MetaLoginField.array().atMostLength(MAX_META_LOGIN_FIELDS),
-  "canGoBack?": "boolean",
+  "web?": MetaWebPage,
+  "notice?": "'not_signed_in'",
   "accountId?": OpaqueId,
   "code?":
-    "'source_login_failed' | 'unsupported_auth_step' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
+    "'source_login_failed' | 'unsupported_auth_step' | 'checkpoint' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
 });
 export type MetaLoginStep = typeof MetaLoginStep.infer;
 
@@ -64,19 +47,16 @@ export const MetaLoginAttemptRequest = type({
 });
 export type MetaLoginAttemptRequest = typeof MetaLoginAttemptRequest.infer;
 
-/** The values typed for the step `stepToken` names, one per field. */
+/**
+ * The person finished on the provider's page, for the step `stepToken` names.
+ * The connector reads the window's cookies on this phone; they are not in the
+ * request.
+ */
 export const SubmitMetaLoginStepRequest = type({
   "+": "reject",
   ...NativeConnection,
   attemptId: OpaqueId,
   stepToken: OpaqueId,
-  fields: type({
-    "+": "reject",
-    id: OpaqueId,
-    value: type("string").atMostLength(MAX_META_LOGIN_VALUE_LENGTH),
-  })
-    .array()
-    .atMostLength(MAX_META_LOGIN_FIELDS),
 });
 export type SubmitMetaLoginStepRequest =
   typeof SubmitMetaLoginStepRequest.infer;

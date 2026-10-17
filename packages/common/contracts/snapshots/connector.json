@@ -1292,151 +1292,9 @@
             "maxLength": 256,
             "minLength": 1
           },
-          "canGoBack": {
-            "type": "boolean"
-          },
-          "connectionId": {
-            "type": "string",
-            "maxLength": 256,
-            "minLength": 1
-          },
-          "fields": {
-            "type": "array",
-            "maxItems": 4,
-            "items": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "maxLength": 256,
-                      "minLength": 1
-                    },
-                    "label": {
-                      "type": "string",
-                      "maxLength": 128,
-                      "minLength": 1
-                    },
-                    "options": {
-                      "type": "array",
-                      "maxItems": 20,
-                      "minItems": 1,
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "maxLength": 256,
-                            "minLength": 1
-                          },
-                          "label": {
-                            "type": "string",
-                            "maxLength": 128,
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "label"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "type": {
-                      "const": "select"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "label",
-                    "options",
-                    "type"
-                  ],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "maxLength": 256,
-                      "minLength": 1
-                    },
-                    "label": {
-                      "type": "string",
-                      "maxLength": 128,
-                      "minLength": 1
-                    },
-                    "type": {
-                      "enum": [
-                        "identifier",
-                        "password",
-                        "verification_code"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "label",
-                    "type"
-                  ],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "generation": {
-            "type": "string",
-            "maxLength": 256,
-            "minLength": 1
-          },
-          "instructions": {
-            "type": "string",
-            "maxLength": 512
-          },
-          "network": {
-            "enum": [
-              "facebook_messenger",
-              "instagram"
-            ]
-          },
-          "status": {
-            "const": "input_required"
-          },
-          "stepToken": {
-            "type": "string",
-            "maxLength": 256,
-            "minLength": 1
-          },
-          "version": {
-            "const": 1
-          }
-        },
-        "required": [
-          "attemptId",
-          "canGoBack",
-          "connectionId",
-          "fields",
-          "generation",
-          "instructions",
-          "network",
-          "status",
-          "stepToken",
-          "version"
-        ],
-        "additionalProperties": false
-      },
-      {
-        "type": "object",
-        "properties": {
-          "attemptId": {
-            "type": "string",
-            "maxLength": 256,
-            "minLength": 1
-          },
           "code": {
             "enum": [
+              "checkpoint",
               "rate_limited",
               "source_disconnected",
               "source_login_failed",
@@ -1588,10 +1446,54 @@
             ]
           },
           "status": {
-            "const": "waiting_for_approval"
+            "const": "web_login_required"
+          },
+          "stepToken": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
           },
           "version": {
             "const": 1
+          },
+          "web": {
+            "type": "object",
+            "properties": {
+              "domains": {
+                "type": "array",
+                "maxItems": 4,
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "minLength": 1
+                }
+              },
+              "finishedPattern": {
+                "type": "string",
+                "maxLength": 512,
+                "minLength": 1
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https:\\/\\/\\S+$",
+                "maxLength": 512
+              },
+              "userAgent": {
+                "type": "string",
+                "maxLength": 512,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "domains",
+              "finishedPattern",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          "notice": {
+            "const": "not_signed_in"
           }
         },
         "required": [
@@ -1600,77 +1502,48 @@
           "generation",
           "network",
           "status",
-          "version"
+          "stepToken",
+          "version",
+          "web"
         ],
         "additionalProperties": false
       }
     ]
   },
-  "MetaLoginSubmission": {
+  "MetaWebPage": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "attemptId": {
-        "type": "string",
-        "maxLength": 256,
-        "minLength": 1
-      },
-      "connectionId": {
-        "type": "string",
-        "maxLength": 256,
-        "minLength": 1
-      },
-      "fields": {
+      "domains": {
         "type": "array",
         "maxItems": 4,
+        "minItems": 1,
         "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "maxLength": 256,
-              "minLength": 1
-            },
-            "value": {
-              "type": "string",
-              "maxLength": 2048
-            }
-          },
-          "required": [
-            "id",
-            "value"
-          ],
-          "additionalProperties": false
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
         }
       },
-      "generation": {
+      "finishedPattern": {
         "type": "string",
-        "maxLength": 256,
+        "maxLength": 512,
         "minLength": 1
       },
-      "network": {
-        "enum": [
-          "facebook_messenger",
-          "instagram"
-        ]
-      },
-      "stepToken": {
+      "url": {
         "type": "string",
-        "maxLength": 256,
-        "minLength": 1
+        "pattern": "^https:\\/\\/\\S+$",
+        "maxLength": 512
       },
-      "version": {
-        "const": 1
+      "userAgent": {
+        "type": "string",
+        "maxLength": 512,
+        "minLength": 1
       }
     },
     "required": [
-      "attemptId",
-      "connectionId",
-      "fields",
-      "generation",
-      "network",
-      "stepToken",
-      "version"
+      "domains",
+      "finishedPattern",
+      "url"
     ],
     "additionalProperties": false
   },

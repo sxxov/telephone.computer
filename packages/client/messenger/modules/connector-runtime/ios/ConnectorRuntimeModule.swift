@@ -139,6 +139,8 @@ public class ConnectorRuntimeModule: Module {
             })
           self.runtimeQueue.sync { slot.identity = identity; slot.sink = sink }
           runtime.setLocalChangeSink(sink)
+          // The Instagram and Messenger sign-in window's cookies go from here to Go, never to JavaScript (NU-13).
+          runtime.setCookieSource(MetaLoginCookies.shared)
         } catch {
           self.runtimeQueue.sync { slot.state = .closing }
           defer { self.retireClosedRuntime(network, slot, runtime) }

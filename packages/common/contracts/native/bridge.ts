@@ -79,10 +79,9 @@ import {
 } from "./message-actions";
 import {
   MetaLoginAttemptRequest,
-  MetaLoginField,
-  MetaLoginOption,
   MetaLoginStep,
   MetaLoginStepChange,
+  MetaWebPage,
   StartMetaLoginRequest,
   SubmitMetaLoginStepRequest,
 } from "./meta-login";
@@ -249,10 +248,9 @@ export const nativeBridge = {
     messageReceipts: MessageReceipts,
     messageRef: MessageRef,
     metaLoginAttempt: MetaLoginAttemptRequest,
-    metaLoginField: MetaLoginField,
-    metaLoginOption: MetaLoginOption,
     metaLoginStep: MetaLoginStep,
     metaLoginStepChange: MetaLoginStepChange,
+    metaWebPage: MetaWebPage,
     profile: Profile,
     reactionCount: ReactionCount,
     refinedDraft: RefinedDraft,

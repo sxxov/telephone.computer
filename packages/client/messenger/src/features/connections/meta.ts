@@ -1,7 +1,4 @@
-import type {
-  LocalConnection,
-  MetaLoginSubmission,
-} from "@common/contracts/connector";
+import type { LocalConnection } from "@common/contracts/connector";
 import { useSyncExternalStore } from "react";
 import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import { queryClient } from "../../api/query";
@@ -34,21 +31,18 @@ export const metaLogin = new MetaLogin(
       statusOf(
         await bridge.readMetaLoginStep(attemptRequest(connection, attemptId)),
       ),
-    submit: async (
+    // The window's cookies are read by the connector on this phone; the call carries none.
+    finish: async (
       connection: r<LocalConnection>,
-      submission: r<MetaLoginSubmission>,
-    ) => {
-      await bridge.submitMetaLoginStep({
-        ...attemptRequest(connection, submission.attemptId),
-        stepToken: submission.stepToken,
-        fields: submission.fields.map(
-          (entry: r<{ id: string; value: string }>) => ({
-            id: entry.id,
-            value: entry.value,
-          }),
-        ),
-      });
-    },
+      attemptId: string,
+      stepToken: string,
+    ) =>
+      statusOf(
+        await bridge.submitMetaLoginStep({
+          ...attemptRequest(connection, attemptId),
+          stepToken,
+        }),
+      ),
     cancel: async (connection: r<LocalConnection>, attemptId: string) =>
       statusOf(
         await bridge.cancelMetaLogin(attemptRequest(connection, attemptId)),

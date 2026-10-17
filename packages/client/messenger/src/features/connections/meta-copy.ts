@@ -2,9 +2,9 @@ import { NETWORKS } from "../../ui/networks";
 import type { IconName } from "../../ui/icons";
 import type { MetaNetwork } from "./meta-login";
 
-// What the Instagram and Messenger screens say (FTUE06, FTUE07). The two
-// differ in the app's name and in what its button says: Messenger signs in
-// with a Facebook account.
+// What the Instagram and Messenger screens say (FTUE06, FTUE07, ui.md 3.11).
+// The two differ in the app's name and in what its button says: Messenger
+// signs in with a Facebook account.
 
 type Fact = { icon: IconName; title: string; detail: string };
 
@@ -15,6 +15,8 @@ export type MetaCopy = {
   /** The intro's primary button. */
   button: string;
   facts: readonly Fact[];
+  /** What the app asks to do with the account, as the consent reads (ui.md 3.11). */
+  consent: { title: string; permissions: readonly string[] };
 };
 
 /** The words for one network's link screens. */
@@ -23,24 +25,31 @@ export function metaCopy(network: MetaNetwork): MetaCopy {
   const provider = network === "instagram" ? "Instagram" : "Facebook";
   return {
     name,
-    subtitle: `You sign in with your ${provider} account. The steps are the ones ${provider} asks for.`,
+    subtitle: `You sign in on ${provider}'s own page, in a secure window, then come back here.`,
     button: `Continue with ${provider}`,
     facts: [
       {
         icon: "lock",
-        title: `You sign in to ${provider}`,
-        detail: "Use the account you chat with.",
+        title: "Opens in a secure window on this phone",
+        detail: `You type your password on ${provider}'s page, never in this app.`,
       },
       {
         icon: "phone",
-        title: `Your login stays with ${provider}`,
-        detail: "Only a sign-in token stays on this phone.",
+        title: "Only a sign-in token stays on this phone",
+        detail: "Your password is not kept anywhere.",
       },
       {
         icon: "memory",
-        title: "Chats stay on this phone",
-        detail: "Only memories you choose to share ever leave it.",
+        title: "Only memories you choose to share leave it",
+        detail: "Your chats are read on this phone.",
       },
     ],
+    consent: {
+      title: "telephone.computer is asking to link this account.",
+      permissions: [
+        "Read your messages, on this phone",
+        "Send a message only when you tap Send",
+      ],
+    },
   };
 }

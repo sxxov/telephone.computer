@@ -94,6 +94,9 @@ type Runtime struct {
 	sourcePush sourcePush
 	// drainStops ends background sync drains (background_sync.go).
 	drainStops pushWatch
+
+	// cookies is the sign-in window's cookie jar, set by the app (meta_web.go).
+	cookies CookieSource
 }
 
 const maxPageBytes = 1_000_000

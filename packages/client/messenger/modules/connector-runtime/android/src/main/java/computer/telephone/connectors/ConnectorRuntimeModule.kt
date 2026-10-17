@@ -45,6 +45,8 @@ class ConnectorRuntimeModule : Module() {
                 // Only messages sent from the first open on notify (M4b).
                 PushState.arm(context, network, handle)
                 handle.runtime.setLocalChangeSink(changeSink(context.applicationContext, network, handle))
+                // The Instagram and Messenger sign-in window's cookies go from here to Go, never to JavaScript (NU-13).
+                handle.runtime.setCookieSource(MetaLoginCookies)
                 handle.runtime.identity()
             }
 

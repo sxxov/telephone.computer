@@ -58,13 +58,14 @@ var (
 	nativePattern3    = regexp.MustCompile(`^[a-z_]{1,64}$`)
 	nativePattern4    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 	nativePattern5    = regexp.MustCompile(`^mxc:\/\/telephone\.computer\.local\/[0-9a-f]{48}$`)
-	nativePattern6    = regexp.MustCompile(`^https:\/\/`)
-	nativePattern7    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
-	nativePattern8    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
-	nativePattern9    = regexp.MustCompile(`^file:\/\/\/`)
-	nativePattern10   = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
-	nativePattern11   = regexp.MustCompile(`^[a-z_]{1,32}$`)
-	nativePattern12   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
+	nativePattern6    = regexp.MustCompile(`^https:\/\/\S+$`)
+	nativePattern7    = regexp.MustCompile(`^https:\/\/`)
+	nativePattern8    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+	nativePattern9    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
+	nativePattern10   = regexp.MustCompile(`^file:\/\/\/`)
+	nativePattern11   = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
+	nativePattern12   = regexp.MustCompile(`^[a-z_]{1,32}$`)
+	nativePattern13   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
 )
 
 type accountStatus struct {
@@ -1016,61 +1017,17 @@ func decodeMetaLoginAttempt(raw json.RawMessage) (metaLoginAttempt, bool) {
 	return value, validateMetaLoginAttempt(value)
 }
 
-type metaLoginField struct {
-	ID      string            `json:"id"`
-	Label   string            `json:"label"`
-	Options []metaLoginOption `json:"options"`
-	Type    string            `json:"type"`
-}
-
-func validateMetaLoginField(value metaLoginField) bool {
-	if !nativeLength(value.ID, 1, 256) {
-		return false
-	}
-	if !nativeLength(value.Label, 1, 128) {
-		return false
-	}
-	if value.Options == nil || len(value.Options) > 20 {
-		return false
-	}
-	for _, item1 := range value.Options {
-		if !validateMetaLoginOption(item1) {
-			return false
-		}
-	}
-	if !nativeOneOf(value.Type, "identifier", "password", "select", "verification_code") {
-		return false
-	}
-	return true
-}
-
-type metaLoginOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-}
-
-func validateMetaLoginOption(value metaLoginOption) bool {
-	if !nativeLength(value.ID, 1, 256) {
-		return false
-	}
-	if !nativeLength(value.Label, 1, 128) {
-		return false
-	}
-	return true
-}
-
 type metaLoginStep struct {
-	AttemptID    string           `json:"attemptId"`
-	ConnectionID string           `json:"connectionId"`
-	Fields       []metaLoginField `json:"fields"`
-	Generation   string           `json:"generation"`
-	Network      string           `json:"network"`
-	Status       string           `json:"status"`
-	AccountID    *string          `json:"accountId,omitempty"`
-	CanGoBack    *bool            `json:"canGoBack,omitempty"`
-	Code         *string          `json:"code,omitempty"`
-	Instructions *string          `json:"instructions,omitempty"`
-	StepToken    *string          `json:"stepToken,omitempty"`
+	AttemptID    string       `json:"attemptId"`
+	ConnectionID string       `json:"connectionId"`
+	Generation   string       `json:"generation"`
+	Network      string       `json:"network"`
+	Status       string       `json:"status"`
+	AccountID    *string      `json:"accountId,omitempty"`
+	Code         *string      `json:"code,omitempty"`
+	Notice       *string      `json:"notice,omitempty"`
+	StepToken    *string      `json:"stepToken,omitempty"`
+	Web          *metaWebPage `json:"web,omitempty"`
 }
 
 func validateMetaLoginStep(value metaLoginStep) bool {
@@ -1080,21 +1037,13 @@ func validateMetaLoginStep(value metaLoginStep) bool {
 	if !nativeLength(value.ConnectionID, 1, 256) {
 		return false
 	}
-	if value.Fields == nil || len(value.Fields) > 4 {
-		return false
-	}
-	for _, item1 := range value.Fields {
-		if !validateMetaLoginField(item1) {
-			return false
-		}
-	}
 	if !nativeLength(value.Generation, 1, 256) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
 		return false
 	}
-	if !nativeOneOf(value.Status, "cancelled", "cancelling", "failed", "input_required", "linked", "starting", "waiting_for_approval") {
+	if !nativeOneOf(value.Status, "cancelled", "cancelling", "failed", "linked", "starting", "web_login_required") {
 		return false
 	}
 	if value.AccountID != nil {
@@ -1103,17 +1052,22 @@ func validateMetaLoginStep(value metaLoginStep) bool {
 		}
 	}
 	if value.Code != nil {
-		if !nativeOneOf(*value.Code, "rate_limited", "source_disconnected", "source_login_failed", "source_timeout", "unsupported_auth_step") {
+		if !nativeOneOf(*value.Code, "checkpoint", "rate_limited", "source_disconnected", "source_login_failed", "source_timeout", "unsupported_auth_step") {
 			return false
 		}
 	}
-	if value.Instructions != nil {
-		if !nativeLength(*value.Instructions, 0, 512) {
+	if value.Notice != nil {
+		if !nativeOneOf(*value.Notice, "not_signed_in") {
 			return false
 		}
 	}
 	if value.StepToken != nil {
 		if !nativeLength(*value.StepToken, 1, 256) {
+			return false
+		}
+	}
+	if value.Web != nil {
+		if !validateMetaWebPage(*value.Web) {
 			return false
 		}
 	}
@@ -1139,6 +1093,39 @@ func validateMetaLoginStepChange(value metaLoginStepChange) bool {
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
 		return false
+	}
+	return true
+}
+
+type metaWebPage struct {
+	Domains         []string `json:"domains"`
+	FinishedPattern string   `json:"finishedPattern"`
+	Url             string   `json:"url"`
+	UserAgent       *string  `json:"userAgent,omitempty"`
+}
+
+func validateMetaWebPage(value metaWebPage) bool {
+	if value.Domains == nil || len(value.Domains) < 1 || len(value.Domains) > 4 {
+		return false
+	}
+	for _, item1 := range value.Domains {
+		if !nativeLength(item1, 1, 64) {
+			return false
+		}
+	}
+	if !nativeLength(value.FinishedPattern, 1, 512) {
+		return false
+	}
+	if !nativeLength(value.Url, 0, 512) {
+		return false
+	}
+	if !nativePattern6.MatchString(value.Url) {
+		return false
+	}
+	if value.UserAgent != nil {
+		if !nativeLength(*value.UserAgent, 1, 512) {
+			return false
+		}
 	}
 	return true
 }
@@ -1884,7 +1871,7 @@ func validateReadInviteLinkResponse(value readInviteLinkResponse) bool {
 		if !nativeLength(*value.Url, 0, 512) {
 			return false
 		}
-		if !nativePattern6.MatchString(*value.Url) {
+		if !nativePattern7.MatchString(*value.Url) {
 			return false
 		}
 	}
@@ -1908,7 +1895,7 @@ func validateReadJobStreamRequest(value readJobStreamRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern7.MatchString(value.JobID) {
+	if !nativePattern8.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -2070,7 +2057,7 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 		}
 	}
 	if value.Mime != nil {
-		if !nativePattern8.MatchString(*value.Mime) {
+		if !nativePattern9.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -2081,7 +2068,7 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 		if !nativeLength(*value.Uri, 0, 4096) {
 			return false
 		}
-		if !nativePattern9.MatchString(*value.Uri) {
+		if !nativePattern10.MatchString(*value.Uri) {
 			return false
 		}
 	}
@@ -3101,7 +3088,7 @@ func validateRegisterSourcePushRequest(value registerSourcePushRequest) bool {
 	if !nativeLength(value.Endpoint, 0, 2048) {
 		return false
 	}
-	if !nativePattern10.MatchString(value.Endpoint) {
+	if !nativePattern11.MatchString(value.Endpoint) {
 		return false
 	}
 	if !nativeLength(value.Generation, 1, 256) {
@@ -3577,11 +3564,11 @@ func validateSendFile(value sendFile) bool {
 	if !nativeLength(value.Uri, 0, 4096) {
 		return false
 	}
-	if !nativePattern9.MatchString(value.Uri) {
+	if !nativePattern10.MatchString(value.Uri) {
 		return false
 	}
 	if value.Mime != nil {
-		if !nativePattern8.MatchString(*value.Mime) {
+		if !nativePattern9.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -3859,7 +3846,7 @@ type setupCount struct {
 }
 
 func validateSetupCount(value setupCount) bool {
-	if !nativePattern11.MatchString(value.Name) {
+	if !nativePattern12.MatchString(value.Name) {
 		return false
 	}
 	if value.Value < 0 {
@@ -4140,7 +4127,7 @@ func validateStreamJobRequest(value streamJobRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern7.MatchString(value.JobID) {
+	if !nativePattern8.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Kind, "refine", "suggest") {
@@ -4198,12 +4185,11 @@ func decodeStreamJobRequest(raw json.RawMessage) (streamJobRequest, bool) {
 }
 
 type submitMetaLoginStepRequest struct {
-	AttemptID    string                             `json:"attemptId"`
-	ConnectionID string                             `json:"connectionId"`
-	Fields       []submitMetaLoginStepRequestFields `json:"fields"`
-	Generation   string                             `json:"generation"`
-	Network      string                             `json:"network"`
-	StepToken    string                             `json:"stepToken"`
+	AttemptID    string `json:"attemptId"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+	StepToken    string `json:"stepToken"`
 }
 
 func validateSubmitMetaLoginStepRequest(value submitMetaLoginStepRequest) bool {
@@ -4212,14 +4198,6 @@ func validateSubmitMetaLoginStepRequest(value submitMetaLoginStepRequest) bool {
 	}
 	if !nativeLength(value.ConnectionID, 1, 256) {
 		return false
-	}
-	if value.Fields == nil || len(value.Fields) > 4 {
-		return false
-	}
-	for _, item1 := range value.Fields {
-		if !validateSubmitMetaLoginStepRequestFields(item1) {
-			return false
-		}
 	}
 	if !nativeLength(value.Generation, 1, 256) {
 		return false
@@ -4236,7 +4214,7 @@ func validateSubmitMetaLoginStepRequest(value submitMetaLoginStepRequest) bool {
 func decodeSubmitMetaLoginStepRequest(raw json.RawMessage) (submitMetaLoginStepRequest, bool) {
 	var value submitMetaLoginStepRequest
 	fields, ok := nativeObject(raw)
-	if !ok || !fields.has("attemptId", "connectionId", "fields", "generation", "network", "stepToken") {
+	if !ok || !fields.has("attemptId", "connectionId", "generation", "network", "stepToken") {
 		return value, false
 	}
 	for key, item := range fields {
@@ -4245,8 +4223,6 @@ func decodeSubmitMetaLoginStepRequest(raw json.RawMessage) (submitMetaLoginStepR
 			value.AttemptID, ok = nativeString(item)
 		case "connectionId":
 			value.ConnectionID, ok = nativeString(item)
-		case "fields":
-			value.Fields, ok = decodeSubmitMetaLoginStepRequestFieldsList(item)
 		case "generation":
 			value.Generation, ok = nativeString(item)
 		case "network":
@@ -4261,43 +4237,6 @@ func decodeSubmitMetaLoginStepRequest(raw json.RawMessage) (submitMetaLoginStepR
 		}
 	}
 	return value, validateSubmitMetaLoginStepRequest(value)
-}
-
-type submitMetaLoginStepRequestFields struct {
-	ID    string `json:"id"`
-	Value string `json:"value"`
-}
-
-func validateSubmitMetaLoginStepRequestFields(value submitMetaLoginStepRequestFields) bool {
-	if !nativeLength(value.ID, 1, 256) {
-		return false
-	}
-	if !nativeLength(value.Value, 0, 2048) {
-		return false
-	}
-	return true
-}
-
-func decodeSubmitMetaLoginStepRequestFields(raw json.RawMessage) (submitMetaLoginStepRequestFields, bool) {
-	var value submitMetaLoginStepRequestFields
-	fields, ok := nativeObject(raw)
-	if !ok || !fields.has("id", "value") {
-		return value, false
-	}
-	for key, item := range fields {
-		switch key {
-		case "id":
-			value.ID, ok = nativeString(item)
-		case "value":
-			value.Value, ok = nativeString(item)
-		default:
-			ok = false
-		}
-		if !ok {
-			return value, false
-		}
-	}
-	return value, validateSubmitMetaLoginStepRequestFields(value)
 }
 
 type syncStatus struct {
@@ -4415,7 +4354,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 		}
 	}
 	if value.MediaKind != nil {
-		if !nativePattern12.MatchString(*value.MediaKind) {
+		if !nativePattern13.MatchString(*value.MediaKind) {
 			return false
 		}
 	}
@@ -4536,19 +4475,6 @@ func decodeStringList(raw json.RawMessage) ([]string, bool) {
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, valid := nativeString(item)
-		if !valid {
-			return nil, false
-		}
-		values = append(values, value)
-	}
-	return values, ok
-}
-
-func decodeSubmitMetaLoginStepRequestFieldsList(raw json.RawMessage) ([]submitMetaLoginStepRequestFields, bool) {
-	items, ok := nativeArray(raw)
-	values := make([]submitMetaLoginStepRequestFields, 0, len(items))
-	for _, item := range items {
-		value, valid := decodeSubmitMetaLoginStepRequestFields(item)
 		if !valid {
 			return nil, false
 		}

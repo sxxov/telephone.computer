@@ -62,10 +62,6 @@ const MetaEndedPage = await loadSource(
   "features/connections/components/MetaPages.tsx",
   "MetaEndedPage",
 );
-const MetaStepForm = await loadSource(
-  "features/connections/components/MetaStepForm.tsx",
-  "MetaStepForm",
-);
 const art = Object.fromEntries(
   await Promise.all(
     [
@@ -417,9 +413,15 @@ test("the Instagram page says what signing in does, and Messenger's button waits
     onStart: () => started.push("start"),
   });
   expect(titleOf(instagram)).toBe("Link Instagram");
+  expect(text(instagram)).toContain("Only a sign-in token stays on this phone");
+  // The consent: what the app asks to do with the account, as ui.md 3.11 words it.
   expect(text(instagram)).toContain(
-    "Only a sign-in token stays on this phone.",
+    "telephone.computer is asking to link this account.",
   );
+  expect(text(instagram)).toContain("Read your messages, on this phone");
+  expect(text(instagram)).toContain("Send a message only when you tap Send");
+  // No username or password field of the app's own: the page is the provider's.
+  expect(nodes(instagram, "TextInput")).toHaveLength(0);
   (
     pressable(instagram, "Continue with Instagram").props.onPress as () => void
   )();
@@ -479,75 +481,13 @@ test("a sign-in that ended says why and offers a new try", () => {
   const tries: string[] = [];
   const tree = draw(MetaEndedPage, {
     copy: copy.metaCopy("instagram"),
-    message:
-      "Instagram did not accept this sign-in. Check what you typed and try again.",
+    message: "Instagram did not accept this sign-in. Try again.",
     onRetry: () => tries.push("retry"),
   });
   expect(titleOf(tree)).toBe("Sign-In Stopped");
   expect(text(tree)).toContain("did not accept this sign-in");
   (pressable(tree, "Try again").props.onPress as () => void)();
   expect(tries).toEqual(["retry"]);
-});
-
-const step = {
-  status: "input_required",
-  stepToken: "step-a",
-  instructions: "Sign in",
-  canGoBack: false,
-  fields: [
-    { id: "user", type: "identifier", label: "Username, email or phone" },
-    { id: "pass", type: "password", label: "Password" },
-    { id: "code", type: "verification_code", label: "Security code" },
-    {
-      id: "choice",
-      type: "select",
-      label: "Where should we send the code?",
-      options: [
-        { id: "sms", label: "Text message" },
-        { id: "email", label: "Email" },
-      ],
-    },
-  ],
-};
-
-test("a sign-in step draws the fields the source asks for, with the right keyboard each, and a choice as rows with the picked one checked", () => {
-  useThemeKind("ios-glass");
-  const changes: [string, string][] = [];
-  const tree = draw(MetaStepForm, {
-    step,
-    values: { user: "aisha.r", choice: "email" },
-    onChange: (id: string, value: string) => changes.push([id, value]),
-    onSubmit: noop,
-    error: "Complete every field before continuing",
-  });
-  const inputs = nodes(tree, "TextInput");
-  expect(inputs.map((input) => input.props.accessibilityLabel)).toEqual([
-    "Username, email or phone",
-    "Password",
-    "Security code",
-  ]);
-  expect(inputs.map((input) => Boolean(input.props.secureTextEntry))).toEqual([
-    false,
-    true,
-    false,
-  ]);
-  expect(inputs[2]?.props.autoComplete).toBe("one-time-code");
-  expect(inputs[0]?.props.value).toBe("aisha.r");
-  (inputs[1]?.props.onChangeText as (value: string) => void)("hunter2");
-  const email = nodes(tree, "Pressable").find((node) =>
-    String(node.props.accessibilityLabel).startsWith("Email"),
-  );
-  (email?.props.onPress as () => void)();
-  expect(changes).toEqual([
-    ["pass", "hunter2"],
-    ["choice", "email"],
-  ]);
-  expect(symbols(tree, "check")).toHaveLength(1);
-  expect(text(tree)).toContain("Where should we send the code?");
-  expect(text(tree)).toContain("Complete every field before continuing");
-  expect(styleOf(nodes(tree, "Text").at(-1)!).color).toBe(
-    env.theme.colors.error,
-  );
 });
 
 test("every illustration draws on every platform in a frame scaled to the width, holding no text, glass, emoji, shadow or border", () => {

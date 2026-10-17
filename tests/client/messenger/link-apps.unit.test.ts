@@ -25,7 +25,7 @@ test("the list has the three apps in the design's order, each with how it is lin
   expect(rows.map((row) => row.detail)).toEqual([
     "Phone number and a pairing code",
     "Sign in with Instagram",
-    "Temporarily unavailable",
+    "Sign in with Facebook",
   ]);
   expect(LINK_ROUTES).toEqual({
     whatsapp: "/onboarding/whatsapp",
@@ -34,7 +34,7 @@ test("the list has the three apps in the design's order, each with how it is lin
   });
 });
 
-test("an app with a linked account reads Linked; Messenger stays unavailable until its sign-in is fixed", () => {
+test("an app with a linked account reads Linked, and every app can be linked from its own sign-in", () => {
   const rows = appRows(
     new Set<SourceNetwork>(["whatsapp", "facebook_messenger"]),
   );
@@ -46,11 +46,12 @@ test("an app with a linked account reads Linked; Messenger stays unavailable unt
   expect(appRows(none).map((row) => row.state)).toEqual([
     "available",
     "available",
-    "unavailable",
+    "available",
   ]);
+  // Messenger signs in on messenger.com's own page, which does not use the flow that aborted the app (NU-13).
   expect(linkingAvailable("whatsapp")).toBe(true);
   expect(linkingAvailable("instagram")).toBe(true);
-  expect(linkingAvailable("facebook_messenger")).toBe(false);
+  expect(linkingAvailable("facebook_messenger")).toBe(true);
 });
 
 test("in the first run Continue waits for one linked app; from Settings the button only closes the screen", () => {
@@ -90,12 +91,14 @@ function login(
   };
 }
 
-const passwordStep = {
-  status: "input_required",
+const webStep = {
+  status: "web_login_required",
   stepToken: "step-a",
-  instructions: "Enter your Instagram password",
-  fields: [{ id: "password", type: "password", label: "Password" }],
-  canGoBack: false,
+  web: {
+    url: "https://www.instagram.com/accounts/login/",
+    finishedPattern: "^https://www\\.instagram\\.com/",
+    domains: ["instagram.com", "facebook.com"],
+  },
 };
 
 test("the screen shows what signing in does before any sign-in has started, and for a network whose last attempt ended", () => {
@@ -108,17 +111,19 @@ test("the screen shows what signing in does before any sign-in has started, and 
   ).toEqual({ kind: "intro" });
 });
 
-test("the sign-in moves through working, the steps the source asks for, and linked", () => {
+test("the sign-in moves through working, the provider's page, and linked", () => {
   expect(
     metaStage(login("instagram", null, { busy: true }), "instagram"),
   ).toEqual({ kind: "working" });
-  for (const status of ["starting", "waiting_for_approval", "cancelling"])
+  for (const status of ["starting", "cancelling"])
     expect(metaStage(login("instagram", { status }), "instagram")).toEqual({
       kind: "working",
     });
-  const step = metaStage(login("instagram", passwordStep), "instagram");
-  expect(step.kind).toBe("step");
-  expect(step).toMatchObject({ step: { stepToken: "step-a" } });
+  const page = metaStage(login("instagram", webStep), "instagram");
+  expect(page.kind).toBe("web");
+  expect(page).toMatchObject({
+    step: { stepToken: "step-a", web: { url: webStep.web.url } },
+  });
   expect(
     metaStage(
       login("instagram", { status: "linked", accountId: "a" }),
@@ -137,6 +142,7 @@ test("a sign-in that ended says why in words, not in the connector's codes", () 
   const codes = [
     "source_login_failed",
     "unsupported_auth_step",
+    "checkpoint",
     "rate_limited",
     "source_timeout",
     "source_disconnected",
@@ -150,6 +156,8 @@ test("a sign-in that ended says why in words, not in the connector's codes", () 
   for (const [index, message] of messages.entries())
     expect(message).not.toContain(codes[index]!);
   expect(messages[0]).toContain("Instagram");
+  // A checkpoint sends the person to the official app first, and does not ask for another try at once.
+  expect(messages[2]).toContain("Open it");
   expect(
     (
       metaStage(
@@ -167,9 +175,9 @@ test("a sign-in that ended says why in words, not in the connector's codes", () 
 });
 
 test("a sign-in for the other network that has not ended holds this screen; one that has ended does not", () => {
-  expect(
-    metaStage(login("instagram", passwordStep), "facebook_messenger"),
-  ).toEqual({ kind: "other" });
+  expect(metaStage(login("instagram", webStep), "facebook_messenger")).toEqual({
+    kind: "other",
+  });
   expect(
     metaStage(login("instagram", { status: "starting" }), "facebook_messenger"),
   ).toEqual({ kind: "other" });
@@ -181,20 +189,30 @@ test("a sign-in for the other network that has not ended holds this screen; one 
   ).toEqual({ kind: "intro" });
 });
 
-test("each network's words: Instagram signs in with Instagram, Messenger with Facebook, and both keep the privacy facts", () => {
+test("each network's words: Instagram signs in with Instagram, Messenger with Facebook, and both keep the privacy facts and the consent", () => {
   const instagram = metaCopy("instagram");
   const messenger = metaCopy("facebook_messenger");
   expect(instagram.name).toBe("Instagram");
   expect(instagram.button).toBe("Continue with Instagram");
   expect(messenger.name).toBe("Messenger");
   expect(messenger.button).toBe("Continue with Facebook");
+  expect(instagram.subtitle).toBe(
+    "You sign in on Instagram's own page, in a secure window, then come back here.",
+  );
+  expect(messenger.subtitle).toContain("Facebook's own page");
   for (const copy of [instagram, messenger]) {
-    expect(copy.facts.map((fact) => fact.detail)).toContain(
-      "Only a sign-in token stays on this phone.",
-    );
-    expect(copy.facts.map((fact) => fact.detail)).toContain(
-      "Only memories you choose to share ever leave it.",
-    );
+    expect(copy.facts.map((fact) => fact.title)).toEqual([
+      "Opens in a secure window on this phone",
+      "Only a sign-in token stays on this phone",
+      "Only memories you choose to share leave it",
+    ]);
+    expect(copy.consent).toEqual({
+      title: "telephone.computer is asking to link this account.",
+      permissions: [
+        "Read your messages, on this phone",
+        "Send a message only when you tap Send",
+      ],
+    });
     expect(copy.subtitle.length).toBeLessThan(110);
   }
 });

@@ -1,21 +1,18 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { useState } from "react";
 import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
 import { ListGroup } from "../../../ui/components/ListGroup";
 import { ListRow } from "../../../ui/components/ListRow";
+import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
-import type { InputStep } from "../meta-stage";
 import type { MetaCopy } from "../meta-copy";
 import { LinkedArt } from "./LinkedArt";
-import { MetaStepForm } from "./MetaStepForm";
 
-type Values = Record<string, string>;
 type Back = { onBack?: () => void };
 
-/** FTUE06 and FTUE07's first page: what signing in does, and the button that starts it. */
+/** FTUE06 and FTUE07's first page: what signing in does, what the app asks, and the button that opens the provider's page. */
 export function MetaIntroPage(
   props: r<
     Back & {
@@ -50,6 +47,16 @@ export function MetaIntroPage(
           />
         ))}
       </ListGroup>
+      <SectionHeader title={props.copy.consent.title} />
+      <ListGroup inset="icon">
+        {props.copy.consent.permissions.map((permission: string) => (
+          <ListRow
+            key={permission}
+            leading={<IconTile round icon="check" />}
+            title={permission}
+          />
+        ))}
+      </ListGroup>
       {!props.available && (
         <View style={{ marginTop: theme.space.md }}>
           <Text role="callout" color="labelSecondary">
@@ -61,7 +68,7 @@ export function MetaIntroPage(
   );
 }
 
-/** A sign-in the source is still moving on: nothing for the person to type. */
+/** A sign-in the connector is still moving on, after the provider's page: nothing for the person to do. */
 export function MetaWorkingPage(
   props: r<Back & { copy: MetaCopy; onCancel: () => void }>,
 ) {
@@ -77,50 +84,9 @@ export function MetaWorkingPage(
       <ListGroup inset="icon">
         <ListRow
           leading={<IconTile round icon="clock" />}
-          title={`Waiting for ${props.copy.name}…`}
-          subtitle="If it asks you to approve this sign-in in its app, do that now."
+          title={`Checking your ${props.copy.name} sign-in…`}
         />
       </ListGroup>
-    </FirstRunPage>
-  );
-}
-
-/** One input step of the sign-in: the fields the source asks for. Key it by the step's token. */
-export function MetaStepPage(
-  props: r<
-    Back & {
-      copy: MetaCopy;
-      step: InputStep;
-      busy: boolean;
-      error: string;
-      onSubmit: (values: r<Values>) => void;
-      onCancel: () => void;
-    }
-  >,
-) {
-  const [values, setValues] = useState<Values>({});
-  const submit = () => props.onSubmit(values);
-  return (
-    <FirstRunPage
-      title={`Sign In to ${props.copy.name}`}
-      {...(props.step.instructions === ""
-        ? {}
-        : { subtitle: props.step.instructions })}
-      {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      actions={{
-        primary: { label: "Continue", disabled: props.busy, onPress: submit },
-        secondary: { label: "Cancel sign-in", onPress: props.onCancel },
-      }}
-    >
-      <MetaStepForm
-        step={props.step}
-        values={values}
-        onChange={(id: string, value: string) =>
-          setValues((current: r<Values>) => ({ ...current, [id]: value }))
-        }
-        onSubmit={submit}
-        error={props.error}
-      />
     </FirstRunPage>
   );
 }

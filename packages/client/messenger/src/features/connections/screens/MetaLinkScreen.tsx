@@ -6,9 +6,9 @@ import {
   MetaEndedPage,
   MetaIntroPage,
   MetaLinkedPage,
-  MetaStepPage,
   MetaWorkingPage,
 } from "../components/MetaPages";
+import { MetaSignInWindow } from "../components/MetaSignInWindow";
 import { linkingAvailable } from "../meta-availability";
 import { metaCopy } from "../meta-copy";
 import { metaLogin, useMetaLogin } from "../meta";
@@ -17,8 +17,8 @@ import { metaStage } from "../meta-stage";
 
 /**
  * FTUE06 and FTUE07, linking Instagram or Messenger: what signing in does,
- * then the steps the source asks for, then the result. The sign-in runs in the
- * connector on this phone and goes on when the screen is left.
+ * then the provider's own login page in a window, then the result. The sign-in
+ * runs in the connector on this phone and goes on when the screen is left.
  */
 export function MetaLinkScreen(props: r<{ network: MetaNetwork }>) {
   const { network } = props;
@@ -51,18 +51,14 @@ export function MetaLinkScreen(props: r<{ network: MetaNetwork }>) {
           onCancel={() => void metaLogin.cancel()}
         />
       );
-    case "step":
+    case "web":
       return (
-        <MetaStepPage
-          key={stage.step.stepToken}
-          {...back}
+        <MetaSignInWindow
           copy={copy}
           step={stage.step}
           busy={login.busy}
           error={login.error}
-          onSubmit={(values: r<Record<string, string>>) =>
-            void metaLogin.submit(values)
-          }
+          onFinish={() => void metaLogin.finish()}
           onCancel={() => void metaLogin.cancel()}
         />
       );

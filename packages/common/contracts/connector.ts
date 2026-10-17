@@ -207,38 +207,35 @@ export type WhatsAppLoginStatus = typeof WhatsAppLoginStatus.infer;
 export const WhatsAppPhoneNumber =
   type("string").matching(/^\+[1-9][0-9]{6,14}$/);
 
-export const MAX_META_LOGIN_FIELDS = 4;
-export const MAX_META_LOGIN_OPTIONS = 20;
-export const MAX_META_LOGIN_INSTRUCTIONS_LENGTH = 512;
-export const MAX_META_LOGIN_LABEL_LENGTH = 128;
-export const MAX_META_LOGIN_VALUE_LENGTH = 2048;
+const MAX_META_WEB_URL_LENGTH = 512;
+const MAX_META_WEB_PATTERN_LENGTH = 512;
+const MAX_META_WEB_AGENT_LENGTH = 512;
+const MAX_META_WEB_DOMAINS = 4;
+const MAX_META_WEB_DOMAIN_LENGTH = 64;
 
 const MetaLoginNetwork = type("'instagram' | 'facebook_messenger'");
-const MetaLoginLabel = type("string > 0").atMostLength(
-  MAX_META_LOGIN_LABEL_LENGTH,
-);
-const MetaLoginOption = type({
+
+/**
+ * The provider's own sign-in page, for the window the app opens on it: the
+ * address to load, the browser identity the connector asks for, the pattern
+ * of the address that means the person is signed in, and the registered
+ * domains the window may open. Never a cookie: the window's cookies are read
+ * on the phone by the connector and go nowhere else.
+ */
+export const MetaWebPage = type({
   "+": "reject",
-  id: OpaqueId,
-  label: MetaLoginLabel,
+  url: type("string")
+    .matching(/^https:\/\/\S+$/)
+    .atMostLength(MAX_META_WEB_URL_LENGTH),
+  "userAgent?": type("string > 0").atMostLength(MAX_META_WEB_AGENT_LENGTH),
+  finishedPattern: type("string > 0").atMostLength(MAX_META_WEB_PATTERN_LENGTH),
+  domains: type("string > 0")
+    .atMostLength(MAX_META_WEB_DOMAIN_LENGTH)
+    .array()
+    .atLeastLength(1)
+    .atMostLength(MAX_META_WEB_DOMAINS),
 });
-const MetaLoginField = type({
-  "+": "reject",
-  id: OpaqueId,
-  type: "'identifier' | 'password' | 'verification_code'",
-  label: MetaLoginLabel,
-})
-  .or({
-    "+": "reject",
-    id: OpaqueId,
-    type: "'select'",
-    label: MetaLoginLabel,
-    options: MetaLoginOption.array()
-      .atLeastLength(1)
-      .atMostLength(MAX_META_LOGIN_OPTIONS),
-  })
-  .array()
-  .atMostLength(MAX_META_LOGIN_FIELDS);
+export type MetaWebPage = typeof MetaWebPage.infer;
 
 const MetaLoginEnvelope = {
   version: "1",
@@ -248,6 +245,12 @@ const MetaLoginEnvelope = {
   attemptId: OpaqueId,
 } as const;
 
+/**
+ * Where an Instagram or Messenger sign-in is. `web_login_required` is the
+ * provider's page: the person signs in on it, and `stepToken` names the one
+ * step to finish; a finish before the window holds the sign-in answers with
+ * the same step and the `not_signed_in` notice.
+ */
 export const MetaLoginStatus = type({
   "+": "reject",
   ...MetaLoginEnvelope,
@@ -256,18 +259,10 @@ export const MetaLoginStatus = type({
   .or({
     "+": "reject",
     ...MetaLoginEnvelope,
-    status: "'input_required'",
+    status: "'web_login_required'",
     stepToken: OpaqueId,
-    instructions: type("string").atMostLength(
-      MAX_META_LOGIN_INSTRUCTIONS_LENGTH,
-    ),
-    fields: MetaLoginField,
-    canGoBack: "boolean",
-  })
-  .or({
-    "+": "reject",
-    ...MetaLoginEnvelope,
-    status: "'waiting_for_approval'",
+    web: MetaWebPage,
+    "notice?": "'not_signed_in'",
   })
   .or({
     "+": "reject",
@@ -284,22 +279,7 @@ export const MetaLoginStatus = type({
     "+": "reject",
     ...MetaLoginEnvelope,
     status: "'failed'",
-    code: "'source_login_failed' | 'unsupported_auth_step' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
+    code: "'source_login_failed' | 'unsupported_auth_step' | 'checkpoint' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
   });
 
 export type MetaLoginStatus = typeof MetaLoginStatus.infer;
-
-export const MetaLoginSubmission = type({
-  "+": "reject",
-  ...MetaLoginEnvelope,
-  stepToken: OpaqueId,
-  fields: type({
-    "+": "reject",
-    id: OpaqueId,
-    value: type("string").atMostLength(MAX_META_LOGIN_VALUE_LENGTH),
-  })
-    .array()
-    .atMostLength(MAX_META_LOGIN_FIELDS),
-});
-
-export type MetaLoginSubmission = typeof MetaLoginSubmission.infer;

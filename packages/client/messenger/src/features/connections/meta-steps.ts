@@ -1,29 +1,8 @@
-import type {
-  LocalConnection,
+import {
   MetaLoginStatus,
+  type LocalConnection,
 } from "@common/contracts/connector";
 import type { MetaLoginStep } from "@common/contracts/native/meta-login";
-
-type Field = Extract<
-  MetaLoginStatus,
-  { status: "input_required" }
->["fields"][number];
-
-function field(input: r<MetaLoginStep["fields"][number]>): Field {
-  return input.type === "select"
-    ? {
-        id: input.id,
-        type: "select",
-        label: input.label,
-        options: input.options.map(
-          (option: r<{ id: string; label: string }>) => ({
-            id: option.id,
-            label: option.label,
-          }),
-        ),
-      }
-    : { id: input.id, type: input.type, label: input.label };
-}
 
 /** The bridge's flat step as the login's status, one shape per status. */
 export function statusOf(step: r<MetaLoginStep>): MetaLoginStatus {
@@ -35,15 +14,16 @@ export function statusOf(step: r<MetaLoginStep>): MetaLoginStatus {
     attemptId: step.attemptId,
   } as const;
   switch (step.status) {
-    case "input_required":
-      return {
+    case "web_login_required":
+      // A page step without its page or token is the connector's mistake: the
+      // contract says which one is missing, and the login reports it as a failed read.
+      return MetaLoginStatus.assert({
         ...envelope,
-        status: "input_required",
-        stepToken: step.stepToken ?? "",
-        instructions: step.instructions ?? "",
-        fields: step.fields.map(field),
-        canGoBack: step.canGoBack ?? false,
-      };
+        status: "web_login_required",
+        stepToken: step.stepToken,
+        web: step.web,
+        ...(step.notice === undefined ? {} : { notice: step.notice }),
+      });
     case "linked":
       return { ...envelope, status: "linked", accountId: step.accountId ?? "" };
     case "failed":
@@ -53,7 +33,6 @@ export function statusOf(step: r<MetaLoginStep>): MetaLoginStatus {
         code: step.code ?? "source_login_failed",
       };
     case "starting":
-    case "waiting_for_approval":
     case "cancelling":
     case "cancelled":
       return { ...envelope, status: step.status };

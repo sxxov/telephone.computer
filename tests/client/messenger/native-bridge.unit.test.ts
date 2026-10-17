@@ -286,28 +286,19 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
   readMetaLoginStep: {
     request: { ...connection, attemptId: "attempt-1" },
     response: {
-      ...metaStep("input_required"),
+      ...metaStep("web_login_required"),
       stepToken: "token-1",
-      instructions: "Sign in",
-      fields: [
-        { id: "username", type: "identifier", label: "Username", options: [] },
-        {
-          id: "consent",
-          type: "select",
-          label: "Cookies",
-          options: [{ id: "required", label: "Required only" }],
-        },
-      ],
-      canGoBack: false,
+      web: {
+        url: "https://www.instagram.com/accounts/login/",
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+        finishedPattern: "^https://www\\.instagram\\.com/(?:\\?.*)?$",
+        domains: ["instagram.com", "facebook.com"],
+      },
+      notice: "not_signed_in",
     },
   },
   submitMetaLoginStep: {
-    request: {
-      ...connection,
-      attemptId: "attempt-1",
-      stepToken: "token-1",
-      fields: [{ id: "username", value: "person" }],
-    },
+    request: { ...connection, attemptId: "attempt-1", stepToken: "token-1" },
     response: metaStep("starting"),
   },
   cancelMetaLogin: {
@@ -344,7 +335,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
 };
 
 function metaStep(status: string) {
-  return { ...connection, attemptId: "attempt-1", status, fields: [] };
+  return { ...connection, attemptId: "attempt-1", status };
 }
 
 interface FakeCall {
@@ -574,12 +565,15 @@ test("invalid requests never reach the native module", async () => {
     startMetaLogin: [{ ...connection, attemptId: "attempt-1" }],
     readMetaLoginStep: [{ ...connection }, { ...connection, attemptId: "" }],
     submitMetaLoginStep: [
-      { ...connection, attemptId: "attempt-1", stepToken: "t", fields: "x" },
+      { ...connection, attemptId: "attempt-1" },
+      { ...connection, attemptId: "attempt-1", stepToken: "" },
+      // The finish carries no cookie and no field of any kind.
+      { ...connection, attemptId: "attempt-1", stepToken: "t", cookies: "x" },
       {
         ...connection,
         attemptId: "attempt-1",
         stepToken: "t",
-        fields: [{ id: "a", value: "x".repeat(2049) }],
+        fields: [{ id: "a", value: "x" }],
       },
     ],
     cancelMetaLogin: [{ ...connection, attemptId: "attempt-1", extra: 1 }],

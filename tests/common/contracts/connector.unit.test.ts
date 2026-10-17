@@ -6,13 +6,9 @@ import {
   LocalRecentSequence,
   LinkedAccountPage,
   MetaLoginStatus,
-  MetaLoginSubmission,
+  MetaWebPage,
   MAX_LOCAL_PAGE_EVENTS,
   MAX_LOCAL_TEXT_LENGTH,
-  MAX_META_LOGIN_FIELDS,
-  MAX_META_LOGIN_INSTRUCTIONS_LENGTH,
-  MAX_META_LOGIN_OPTIONS,
-  MAX_META_LOGIN_VALUE_LENGTH,
   WhatsAppLoginStatus,
   WhatsAppPhoneNumber,
 } from "@common/contracts/connector";
@@ -383,7 +379,7 @@ test("WhatsApp phone pairing statuses carry only bounded display data", () => {
   expect(WhatsAppPhoneNumber.allows("+1234567890123456")).toBe(false);
 });
 
-test("Meta login statuses expose bounded current-step fields only", () => {
+test("Meta login statuses carry the provider's page and a token, never a cookie or a password field", () => {
   const envelope = {
     version: 1,
     connectionId: "local-connection",
@@ -391,32 +387,30 @@ test("Meta login statuses expose bounded current-step fields only", () => {
     network: "instagram",
     attemptId: "attempt-1",
   };
-  const input = {
+  const page = {
+    url: "https://www.instagram.com/accounts/login/",
+    finishedPattern: "^https://www\\.instagram\\.com/(?:\\?.*)?$",
+    domains: ["instagram.com", "facebook.com"],
+  };
+  const web = {
     ...envelope,
-    status: "input_required",
+    status: "web_login_required",
     stepToken: "step-1",
-    instructions: "Enter your password",
-    canGoBack: false,
-    fields: [
-      { id: "password", type: "password", label: "Password" },
-      {
-        id: "challenge",
-        type: "select",
-        label: "Choose a verification method",
-        options: [
-          { id: "sms", label: "Text message" },
-          { id: "email", label: "Email" },
-        ],
-      },
-    ],
+    web: page,
   };
 
   expect(MetaLoginStatus.allows({ ...envelope, status: "starting" })).toBe(
     true,
   );
-  expect(MetaLoginStatus.allows(input)).toBe(true);
+  expect(MetaLoginStatus.allows(web)).toBe(true);
+  expect(MetaLoginStatus.allows({ ...web, notice: "not_signed_in" })).toBe(
+    true,
+  );
   expect(
-    MetaLoginStatus.allows({ ...envelope, status: "waiting_for_approval" }),
+    MetaLoginStatus.allows({
+      ...web,
+      web: { ...page, userAgent: "Mozilla/5.0 (X11; Linux x86_64)" },
+    }),
   ).toBe(true);
   expect(
     MetaLoginStatus.allows({
@@ -425,19 +419,30 @@ test("Meta login statuses expose bounded current-step fields only", () => {
       accountId: "verified-account",
     }),
   ).toBe(true);
-  expect(MetaLoginStatus.allows({ ...envelope, status: "cancelling" })).toBe(
-    true,
-  );
-  expect(MetaLoginStatus.allows({ ...envelope, status: "cancelled" })).toBe(
-    true,
-  );
+  for (const status of ["cancelling", "cancelled"])
+    expect(MetaLoginStatus.allows({ ...envelope, status })).toBe(true);
+  for (const code of [
+    "source_login_failed",
+    "unsupported_auth_step",
+    "checkpoint",
+    "rate_limited",
+    "source_timeout",
+    "source_disconnected",
+  ])
+    expect(
+      MetaLoginStatus.allows({ ...envelope, status: "failed", code }),
+    ).toBe(true);
   expect(
-    MetaLoginStatus.allows({
-      ...envelope,
-      status: "failed",
-      code: "unsupported_auth_step",
-    }),
-  ).toBe(true);
+    MetaLoginStatus.allows({ ...envelope, status: "failed", code: "other" }),
+  ).toBe(false);
+  // The old in-app credential steps are gone, and nothing else rides along.
+  for (const status of ["input_required", "waiting_for_approval"])
+    expect(MetaLoginStatus.allows({ ...web, status })).toBe(false);
+  expect(MetaLoginStatus.allows({ ...web, fields: [{ id: "password" }] })).toBe(
+    false,
+  );
+  expect(MetaLoginStatus.allows({ ...web, cookies: "secret" })).toBe(false);
+  expect(MetaLoginStatus.allows({ ...web, notice: "other" })).toBe(false);
   expect(
     MetaLoginStatus.allows({
       ...envelope,
@@ -445,79 +450,55 @@ test("Meta login statuses expose bounded current-step fields only", () => {
       status: "starting",
     }),
   ).toBe(false);
-  expect(MetaLoginStatus.allows({ ...input, cookies: "secret" })).toBe(false);
-  expect(MetaLoginStatus.allows({ ...input, rawHttp: "response" })).toBe(false);
-  expect(
-    MetaLoginStatus.allows({
-      ...input,
-      instructions: "x".repeat(MAX_META_LOGIN_INSTRUCTIONS_LENGTH + 1),
-    }),
-  ).toBe(false);
-  expect(
-    MetaLoginStatus.allows({
-      ...input,
-      fields: Array(MAX_META_LOGIN_FIELDS + 1).fill(input.fields[0]),
-    }),
-  ).toBe(false);
-  expect(
-    MetaLoginStatus.allows({
-      ...input,
-      fields: [
-        {
-          id: "choice",
-          type: "select",
-          label: "Choose",
-          options: Array(MAX_META_LOGIN_OPTIONS + 1).fill({
-            id: "option",
-            label: "Option",
-          }),
-        },
-      ],
-    }),
-  ).toBe(false);
+  const { stepToken: _stepToken, ...withoutToken } = web;
+  expect(MetaLoginStatus.allows(withoutToken)).toBe(false);
+  const { web: _web, ...withoutPage } = web;
+  expect(MetaLoginStatus.allows(withoutPage)).toBe(false);
 });
 
-test("Meta login submissions are attempt and current-step bound and bounded", () => {
-  const submission = {
-    version: 1,
-    connectionId: "local-connection",
-    generation: "opening-1",
-    network: "facebook_messenger",
-    attemptId: "attempt-1",
-    stepToken: "step-2",
-    fields: [
-      { id: "identifier", value: "person@example.test" },
-      { id: "verification-code", value: "123456" },
-    ],
+test("a Meta sign-in page is https, bounded and takes no script or cookie", () => {
+  const page = {
+    url: "https://www.messenger.com/?no_redirect=true",
+    finishedPattern: "^https://www\\.messenger\\.com/",
+    domains: ["messenger.com"],
   };
-
-  expect(MetaLoginSubmission.allows(submission)).toBe(true);
-  expect(MetaLoginSubmission.allows({ ...submission, cookies: "secret" })).toBe(
+  expect(MetaWebPage.allows(page)).toBe(true);
+  expect(
+    MetaWebPage.allows({ ...page, url: "http://www.messenger.com/" }),
+  ).toBe(false);
+  expect(
+    MetaWebPage.allows({
+      ...page,
+      url: `https://www.messenger.com/${"a".repeat(512)}`,
+    }),
+  ).toBe(false);
+  expect(MetaWebPage.allows({ ...page, url: "https://a b.test/" })).toBe(false);
+  expect(
+    MetaWebPage.allows({
+      ...page,
+      finishedPattern: "a".repeat(513),
+    }),
+  ).toBe(false);
+  expect(MetaWebPage.allows({ ...page, finishedPattern: "" })).toBe(false);
+  expect(MetaWebPage.allows({ ...page, domains: [] })).toBe(false);
+  expect(
+    MetaWebPage.allows({
+      ...page,
+      domains: Array(5).fill("messenger.com"),
+    }),
+  ).toBe(false);
+  expect(
+    MetaWebPage.allows({
+      ...page,
+      userAgent: "x".repeat(513),
+    }),
+  ).toBe(false);
+  expect(MetaWebPage.allows({ ...page, extractJs: "document.cookie" })).toBe(
     false,
   );
-  expect(
-    MetaLoginSubmission.allows({
-      ...submission,
-      fields: Array(MAX_META_LOGIN_FIELDS + 1).fill(submission.fields[0]),
-    }),
-  ).toBe(false);
-  expect(
-    MetaLoginSubmission.allows({
-      ...submission,
-      fields: [
-        { id: "password", value: "x".repeat(MAX_META_LOGIN_VALUE_LENGTH + 1) },
-      ],
-    }),
-  ).toBe(false);
-  expect(
-    MetaLoginSubmission.allows({ ...submission, network: "whatsapp" }),
-  ).toBe(false);
-  expect(
-    MetaLoginSubmission.allows({
-      ...submission,
-      fields: [{ id: "password", value: "", extra: "rejected" }],
-    }),
-  ).toBe(false);
+  expect(MetaWebPage.allows({ ...page, cookies: { xs: "secret" } })).toBe(
+    false,
+  );
 });
 
 test("local source instance IDs stay exactly lowercase 48-hex strings", () => {
