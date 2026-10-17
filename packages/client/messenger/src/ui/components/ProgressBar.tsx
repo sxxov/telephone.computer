@@ -16,7 +16,7 @@ export type ProgressBarProps = {
 };
 
 /** A share of 0..1 as a whole percentage, clamped. */
-function percentOf(value: number): number {
+export function percentOf(value: number): number {
   return Math.round(Math.min(1, Math.max(0, value)) * 100);
 }
 
