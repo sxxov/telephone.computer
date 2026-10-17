@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pairing window's dark scheme: the same roles from the app's teal at the dark tones. -->
+<resources>
+    <color name="pairing_surface">#252B2C</color>
+    <color name="pairing_code_container">#004F55</color>
+    <color name="pairing_on_code_container">#9EF0F8</color>
+    <color name="pairing_on_surface">#DEE3E4</color>
+    <color name="pairing_on_surface_variant">#BEC8CA</color>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pairing window's colours (plan064 NU-14): Material 3 roles of the app's teal, light.
+     values-night has the dark scheme; values-v31 and values-night-v31 follow the system's
+     dynamic (Material You) palette. Every file defines the same names. -->
+<resources>
+    <!-- Surface container: the window's background. -->
+    <color name="pairing_surface">#E3E9EA</color>
+    <!-- Primary container and its content: the code's chip. -->
+    <color name="pairing_code_container">#9EF0F8</color>
+    <color name="pairing_on_code_container">#002023</color>
+    <!-- On surface and on surface variant: the title and the step line. -->
+    <color name="pairing_on_surface">#171D1E</color>
+    <color name="pairing_on_surface_variant">#3F484A</color>
+</resources>

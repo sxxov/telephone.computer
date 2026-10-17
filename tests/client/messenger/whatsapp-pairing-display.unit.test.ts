@@ -181,3 +181,86 @@ test("Open WhatsApp waits for the code to be shown, and says when WhatsApp is mi
   );
   expect(reported).toEqual([]);
 });
+
+// NU-14: the screen says where the platform put the code, from what the
+// show call answers, so it never promises a window the phone did not draw.
+
+/** Lets the login's queued display calls and their answers run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("the login keeps where the platform put the code until the attempt ends", async () => {
+  for (const presentation of [
+    "live_activity",
+    "picture_in_picture",
+    "notification",
+    "none",
+  ] as const) {
+    const { display } = fakeDisplay({ presentation });
+    const held = scriptedRuntime([phone, ready], null, { hold: true });
+    const { login, reported } = loginWith(held.runtime, undefined, display);
+    expect(login.getState().presentation).toBeNull();
+    void issueCode(login);
+    await settle();
+    expect(login.getState().presentation).toBe(presentation);
+    await login.cancel();
+    expect(login.getState().presentation).toBeNull();
+    expect(reported).toEqual([]);
+  }
+});
+
+test("nothing is said before the platform answers, and an answer for an ended code is ignored", async () => {
+  let answer: (value: r<{ presentation: "none" }>) => void = () => {};
+  const display: PairingCodeDisplay = {
+    show: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    end: async () => ({ ended: true }),
+    openWhatsApp: async () => ({ opened: true }),
+  };
+  const held = scriptedRuntime([phone, ready], null, { hold: true });
+  const { login } = loginWith(held.runtime, undefined, display);
+  void issueCode(login);
+  await settle();
+  // The show call is still on its way.
+  expect(login.getState().pairingCode).toBe(code);
+  expect(login.getState().presentation).toBeNull();
+  await login.cancel();
+  // Its late answer belongs to a code that is gone: it neither shows nor lingers.
+  answer({ presentation: "none" });
+  await login.openWhatsApp();
+  expect(login.getState().presentation).toBeNull();
+});
+
+test("a display that fails is reported and the screen is told nothing is shown", async () => {
+  const failure = new Error("native display failed");
+  const { display } = fakeDisplay({}, failure);
+  const held = scriptedRuntime([phone, ready], null, { hold: true });
+  const { login, reported } = loginWith(held.runtime, undefined, display);
+  void issueCode(login);
+  await settle();
+  expect(login.getState().presentation).toBe("none");
+  expect(reported).toEqual([failure]);
+  await login.cancel();
+});
+
+test("a re-issued code takes the platform's new answer", async () => {
+  const answers = ["notification", "picture_in_picture"] as const;
+  let shown = 0;
+  const display: PairingCodeDisplay = {
+    show: async () => ({ presentation: answers[shown++] ?? "none" }),
+    end: async () => ({ ended: true }),
+    openWhatsApp: async () => ({ opened: true }),
+  };
+  const held = scriptedRuntime(
+    [phone, ready, { ...ready, pairingCode: reissued }],
+    null,
+    { hold: true },
+  );
+  const { login } = loginWith(held.runtime, undefined, display);
+  void issueCode(login);
+  await settle();
+  expect(login.getState().pairingCode).toBe(reissued);
+  expect(login.getState().presentation).toBe("picture_in_picture");
+  await login.cancel();
+});

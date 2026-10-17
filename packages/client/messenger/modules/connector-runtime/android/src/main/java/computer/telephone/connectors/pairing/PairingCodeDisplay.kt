@@ -15,6 +15,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import computer.telephone.connectors.R
 import org.json.JSONObject
 
 /**
@@ -22,7 +23,8 @@ import org.json.JSONObject
  * contracts/native/pairing.ts). "Open WhatsApp" opens [PairingCodeActivity], which opens WhatsApp
  * and enters picture-in-picture as it leaves, so the code floats over WhatsApp. Where that is
  * unavailable, or did not happen, an ongoing notification shows the code instead; its lock screen
- * version hides it.
+ * version hides it. Both versions use the monochrome `ic_stat_pairing` small icon, which the status
+ * bar tints itself (NU-14).
  *
  * The code lives in this object's memory and in the views that draw it. It is never written,
  * logged, put in an intent or sent anywhere; log lines are fixed strings.
@@ -165,14 +167,14 @@ internal object PairingCodeDisplay {
         // A locked phone that hides sensitive content shows this version, without the code.
         val hidden =
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(context.applicationInfo.icon)
+                .setSmallIcon(R.drawable.ic_stat_pairing)
                 .setContentTitle("telephone.computer")
                 .setContentText("Unlock to see your WhatsApp link code")
                 .build()
         val remaining = maxOf(1L, code.expiresAt - System.currentTimeMillis())
         val notification =
             NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(context.applicationInfo.icon)
+                .setSmallIcon(R.drawable.ic_stat_pairing)
                 .setContentTitle(code.value)
                 .setContentText("Tap Link with phone number instead")
                 .setCategory(NotificationCompat.CATEGORY_STATUS)

@@ -8,6 +8,7 @@ import { PillButton } from "../../../ui/components/PillButton";
 import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { displayNote } from "../pairing-display-copy";
 import { countdownText, type CodeView } from "../whatsapp-stages";
 import { CopyCodeButton } from "./CopyCodeButton";
 import { LinkedArt } from "./LinkedArt";
@@ -51,14 +52,13 @@ function Waiting(
     code: string;
     remainingMs: number;
     note: string | null;
+    presentation: Extract<CodeView, { kind: "waiting" }>["presentation"];
     onNewCode: () => void;
   }>,
 ) {
   const theme = useTheme();
-  const where =
-    theme.platform === "ios"
-      ? "your Dynamic Island shows this code"
-      : "a small floating window shows this code";
+  // Where the platform put the code, as it answered (NU-14): nothing is promised that it did not draw.
+  const where = displayNote(props.presentation, theme.platform);
   return (
     <>
       <GlassSurface radius={22}>
@@ -105,7 +105,7 @@ function Waiting(
         </View>
       )}
       <View style={{ marginTop: theme.space.lg }}>
-        <ListGroup inset="icon" footer={`While you're in WhatsApp, ${where}.`}>
+        <ListGroup inset="icon" {...(where === null ? {} : { footer: where })}>
           <ListRow
             leading={<IconTile round icon="clock" />}
             title="Waiting for WhatsApp…"
@@ -164,6 +164,7 @@ export function WhatsAppCodeStage(props: r<CodeStageProps>) {
           code={view.code}
           remainingMs={view.remainingMs}
           note={view.note}
+          presentation={view.presentation}
           onNewCode={props.onNewCode}
         />
       )}

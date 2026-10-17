@@ -217,7 +217,10 @@ export class App {
   /** The app's WhatsApp login over the device's runtime; `linked` runs once the account is linked. */
   whatsAppLogin(login: r<WhatsAppLoginRuntime>, linked: () => void) {
     const display: PairingCodeDisplay = {
-      show: async () => void this.displayCalls.push("show"),
+      show: async () => {
+        this.displayCalls.push("show");
+        return { presentation: "live_activity" };
+      },
       end: async () => void this.displayCalls.push("end"),
       openWhatsApp: async () => ({ opened: true }),
     };

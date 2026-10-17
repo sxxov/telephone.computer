@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -19,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.RequiresApi
+import computer.telephone.connectors.R
 
 /**
  * The window that keeps WhatsApp's pairing code in view (plan064 M11, mock-up FTUE05e): text only,
@@ -26,10 +26,15 @@ import androidx.annotation.RequiresApi
  * WhatsApp and enters picture-in-picture as it leaves (Android 12+ enters by itself, setAutoEnterEnabled;
  * older versions enter from onUserLeaveHint). Expanding the window returns to the app; closing it
  * ends it. The code is read from [PairingCodeDisplay] and drawn here, never kept in an intent.
+ *
+ * Colours are theme resources (res/values pairing_colors.xml): light, dark by `values-night`, and the
+ * system's dynamic palette on Android 12 and later. A change of appearance re-colours the views in
+ * place (`uiMode` is handled here), because recreating the activity would open WhatsApp again.
  */
 @RequiresApi(Build.VERSION_CODES.O)
 internal class PairingCodeActivity : Activity(), PairingCodeDisplay.Window {
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var root: LinearLayout
     private lateinit var title: TextView
     private lateinit var code: TextView
     private lateinit var step: TextView
@@ -45,6 +50,12 @@ internal class PairingCodeActivity : Activity(), PairingCodeDisplay.Window {
         setContentView(buildLayout())
         setPictureInPictureParams(pictureInPictureParams(true))
         render()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The dark or light scheme, or the dynamic palette, changed: the resources now resolve to the new ones.
+        applyColors()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -173,48 +184,51 @@ internal class PairingCodeActivity : Activity(), PairingCodeDisplay.Window {
         handler.postDelayed({ finishAndRemoveTask() }, visibleMs)
     }
 
-    // Material 3 tonal colours of the mock-up: surface container, primary container, on-surface.
+    // The Material 3 roles of the colour resources: surface container, primary container, on-surface.
+    private fun applyColors() {
+        root.setBackgroundColor(getColor(R.color.pairing_surface))
+        title.setTextColor(getColor(R.color.pairing_on_surface))
+        code.setTextColor(getColor(R.color.pairing_on_code_container))
+        (code.background as GradientDrawable).setColor(getColor(R.color.pairing_code_container))
+        step.setTextColor(getColor(R.color.pairing_on_surface_variant))
+    }
+
     private fun buildLayout(): View {
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         title = TextView(this).apply {
             text = "telephone.computer"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.parseColor("#171D1E"))
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 1
         }
         code = TextView(this).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(Color.parseColor("#002023"))
             gravity = Gravity.CENTER
             maxLines = 1
             setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#9EF0F8"))
-                cornerRadius = dp(12).toFloat()
-            }
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
             // The window can be as small as the system allows: the code shrinks to fit.
             setAutoSizeTextTypeUniformWithConfiguration(12, 34, 1, TypedValue.COMPLEX_UNIT_SP)
         }
         step = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(Color.parseColor("#3F484A"))
             gravity = Gravity.CENTER
             maxLines = 2
         }
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
         val match = ViewGroup.LayoutParams.MATCH_PARENT
-        return LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(Color.parseColor("#E3E9EA"))
             addView(title, LinearLayout.LayoutParams(match, wrap))
             addView(code, LinearLayout.LayoutParams(match, 0, 1f).apply { topMargin = dp(6); bottomMargin = dp(6) })
             addView(step, LinearLayout.LayoutParams(match, wrap))
         }
+        applyColors()
+        return root
     }
 
     private companion object {

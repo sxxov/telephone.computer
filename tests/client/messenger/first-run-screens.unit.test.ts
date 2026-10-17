@@ -152,6 +152,7 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
       code: "K7Q2-9XMB",
       remainingMs: 161_000,
       note: null,
+      presentation: "live_activity",
     },
   });
   const page = text(tree);
@@ -186,12 +187,66 @@ test("on Android the wait says a small floating window shows the code", () => {
       code: "K7Q2-9XMB",
       remainingMs: 5_000,
       note: "WhatsApp is not installed on this phone",
+      presentation: "picture_in_picture",
     },
   });
   expect(text(tree)).toContain("WhatsApp is not installed on this phone");
   expect(text(tree)).toContain("a small floating window shows this code");
   expect(text(tree)).toContain("Expires in 0:05");
   expect(text(tree)).not.toContain("Dynamic Island");
+});
+
+// NU-14: the wait says where the platform put the code, and when it put it nowhere it says so.
+test("the wait says what the platform did with the code, and never promises a window it did not draw", () => {
+  const waiting = (presentation: string | null) => ({
+    kind: "waiting",
+    code: "K7Q2-9XMB",
+    remainingMs: 60_000,
+    note: null,
+    presentation,
+  });
+  const page = (kind: ThemeKind, presentation: string | null) => {
+    useThemeKind(kind);
+    return text(
+      draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting(presentation) }),
+    );
+  };
+  // Android's notification fallback is named as a notification, not a window.
+  const notified = page("android", "notification");
+  expect(notified).toContain("a notification shows this code");
+  expect(notified).not.toContain("floating window");
+  // Nothing was shown: iOS with Live Activities off, Android with picture-in-picture
+  // unavailable and notifications refused. The screen says so and says to copy the code.
+  const iosNone = page("ios-glass", "none");
+  expect(iosNone).toContain("Live Activities are off for this app");
+  expect(iosNone).toContain("nothing will show this code");
+  expect(iosNone).toContain("Copy it before you open WhatsApp");
+  expect(iosNone).not.toContain("Dynamic Island");
+  const androidNone = page("android", "none");
+  expect(androidNone).toContain(
+    "Floating windows and notifications are off for this app",
+  );
+  expect(androidNone).toContain("Copy it before you open WhatsApp");
+  expect(androidNone).not.toContain("a small floating window shows");
+  // Before the platform answers, nothing is promised; the code and its checklist still show.
+  for (const kind of ["ios-glass", "android"] as const) {
+    const waitingText = page(kind, null);
+    expect(waitingText).toContain("Waiting for WhatsApp…");
+    for (const promise of [
+      "Dynamic Island",
+      "floating window",
+      "notification shows",
+      "While you're in WhatsApp",
+    ])
+      expect(waitingText).not.toContain(promise);
+  }
+  // The Copy button is still there to take the code to WhatsApp.
+  expect(
+    nodes(
+      draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting("none") }),
+      "CopyCodeButton",
+    )[0]?.props.code,
+  ).toBe("K7Q2-9XMB");
 });
 
 test("while the code is requested the button waits; an expired code offers a new one; a failure says why and offers one", () => {

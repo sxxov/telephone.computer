@@ -36,6 +36,7 @@ test("phone number, pairing code and link complete one attempt and refresh accou
     phoneNumber: "",
     pairingCode: "",
     codeExpiresAt: null,
+    presentation: null,
     outcome: "linked",
     message: "WhatsApp account linked",
   });

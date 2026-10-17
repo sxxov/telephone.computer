@@ -5,15 +5,18 @@
 //   - ios/PairingCodeWidget/ gets the extension's Swift sources
 //     (plugins/pairing-widget/), the attributes type the app module also
 //     compiles (modules/connector-runtime/ios/PairingCodeAttributes.swift),
-//     its Info.plist and its entitlements file;
+//     its Info.plist, its entitlements file and its asset catalogue: the tint
+//     colours with a dark variant each, and the app's icon in light and dark
+//     (NU-14);
 //   - the Xcode project gets the PairingCodeWidget app-extension target, its
-//     sources, system frameworks and build settings, and the app embeds it;
+//     sources, asset catalogue, system frameworks and build settings, and the
+//     app embeds it;
 //   - the app's Info.plist says it supports Live Activities;
 //   - EAS is told the extension's bundle id and entitlements, so it creates a
 //     provisioning profile for it.
 // `deploymentTarget` is the app's iOS deployment target; the extension uses it.
 const { copyFile, mkdir, writeFile } = require("node:fs/promises");
-const { join } = require("node:path");
+const { join, resolve } = require("node:path");
 const {
   withDangerousMod,
   withInfoPlist,
@@ -33,6 +36,7 @@ const SHARED_FILE = "PairingCodeAttributes.swift";
 // could be mistaken for the app's on a prebuild that does not start clean.
 const INFO_PLIST = `${TARGET}-Info.plist`;
 const ENTITLEMENTS = `${TARGET}.entitlements`;
+const ASSETS = "Assets.xcassets";
 // Frameworks the extension uses. ActivityKit comes with SwiftUI's imports.
 const FRAMEWORKS = ["WidgetKit.framework", "SwiftUI.framework"];
 
@@ -79,6 +83,99 @@ const ENTITLEMENTS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
+// The Live Activity's colours, by the names the Swift sources read (NU-14).
+// Each has a light and a dark value, so the activity follows the system's
+// appearance: the teal tint of ui.md section 1.2 and the colour of the text
+// on it. The dark tint is the same hue, lighter, so it stays visible on the
+// dark Lock Screen and the black island; 4.5:1 holds for text on the tint in
+// both appearances.
+const COLORS = {
+  AppTint: { light: [0x0b, 0x6f, 0x78], dark: [0x62, 0xc7, 0xd1] },
+  AppOnTint: { light: [0xff, 0xff, 0xff], dark: [0x00, 0x36, 0x3b] },
+};
+
+const hex = (value) => `0x${value.toString(16).toUpperCase().padStart(2, "0")}`;
+
+function colorEntry(rgb, dark) {
+  const [red, green, blue] = rgb.map(hex);
+  return {
+    ...(dark
+      ? { appearances: [{ appearance: "luminosity", value: "dark" }] }
+      : {}),
+    color: {
+      "color-space": "srgb",
+      components: { red, green, blue, alpha: "1.000" },
+    },
+    idiom: "universal",
+  };
+}
+
+const CATALOG_INFO = { author: "xcode", version: 1 };
+
+function colorSet(values) {
+  return {
+    colors: [colorEntry(values.light, false), colorEntry(values.dark, true)],
+    info: CATALOG_INFO,
+  };
+}
+
+// The icon the app's own build uses, light and dark, so the activity shows the
+// app's icon instead of a symbol. Paths are relative to the project root, as
+// in the app config; the dark icon is optional.
+function appIcons(config) {
+  const ios = config.ios?.icon;
+  const light = typeof ios === "string" ? ios : (ios?.light ?? config.icon);
+  if (typeof light !== "string" || light === "")
+    throw new Error("The Live Activity needs the app's icon");
+  const dark = typeof ios === "object" ? ios?.dark : undefined;
+  return { light, dark: typeof dark === "string" ? dark : undefined };
+}
+
+function imageSet(hasDark) {
+  return {
+    images: [
+      { filename: "AppMark.png", idiom: "universal" },
+      ...(hasDark
+        ? [
+            {
+              appearances: [{ appearance: "luminosity", value: "dark" }],
+              filename: "AppMark-dark.png",
+              idiom: "universal",
+            },
+          ]
+        : []),
+    ],
+    info: CATALOG_INFO,
+  };
+}
+
+async function writeJson(path, value) {
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+async function writeAssets(directory, projectRoot, icons) {
+  const catalog = join(directory, ASSETS);
+  await mkdir(catalog, { recursive: true });
+  await writeJson(join(catalog, "Contents.json"), { info: CATALOG_INFO });
+  for (const [name, values] of Object.entries(COLORS)) {
+    const set = join(catalog, `${name}.colorset`);
+    await mkdir(set, { recursive: true });
+    await writeJson(join(set, "Contents.json"), colorSet(values));
+  }
+  const marks = join(catalog, "AppMark.imageset");
+  await mkdir(marks, { recursive: true });
+  await writeJson(
+    join(marks, "Contents.json"),
+    imageSet(icons.dark !== undefined),
+  );
+  await copyFile(resolve(projectRoot, icons.light), join(marks, "AppMark.png"));
+  if (icons.dark !== undefined)
+    await copyFile(
+      resolve(projectRoot, icons.dark),
+      join(marks, "AppMark-dark.png"),
+    );
+}
+
 function bundleIdentifier(config) {
   const id = config.ios?.bundleIdentifier;
   if (typeof id !== "string" || id === "")
@@ -87,11 +184,13 @@ function bundleIdentifier(config) {
 }
 
 function withWidgetFiles(config) {
+  const icons = appIcons(config);
   return withDangerousMod(config, [
     "ios",
     async (modConfig) => {
       const directory = join(modConfig.modRequest.platformProjectRoot, TARGET);
       await mkdir(directory, { recursive: true });
+      await writeAssets(directory, modConfig.modRequest.projectRoot, icons);
       await writeFile(join(directory, INFO_PLIST), INFO_PLIST_XML);
       await writeFile(join(directory, ENTITLEMENTS), ENTITLEMENTS_XML);
       for (const file of SWIFT_FILES)
@@ -153,7 +252,8 @@ function dropUndefinedAttributes(project) {
 
 // The library also gives every group file a build file, and types the
 // entitlements file "unknown". Type it, and drop the build files of the two
-// files no build phase may copy.
+// files no build phase may copy. The asset catalogue keeps its build file: the
+// Resources phase copies it.
 function tidyGroupFiles(project, group) {
   const references = project.pbxFileReferenceSection();
   const buildFiles = project.pbxBuildFileSection();
@@ -179,7 +279,7 @@ function addExtensionTarget(project, config, deploymentTarget) {
     bundleIdentifier(config),
   );
   const group = project.addPbxGroup(
-    [...SWIFT_FILES, SHARED_FILE, INFO_PLIST, ENTITLEMENTS],
+    [...SWIFT_FILES, SHARED_FILE, INFO_PLIST, ENTITLEMENTS, ASSETS],
     TARGET,
     TARGET,
   );
@@ -194,7 +294,12 @@ function addExtensionTarget(project, config, deploymentTarget) {
     "Sources",
     target.uuid,
   );
-  project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
+  project.addBuildPhase(
+    [ASSETS],
+    "PBXResourcesBuildPhase",
+    "Resources",
+    target.uuid,
+  );
   project.addBuildPhase(
     [],
     "PBXFrameworksBuildPhase",

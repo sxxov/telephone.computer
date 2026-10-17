@@ -106,6 +106,8 @@ export type CodeView =
       remainingMs: number;
       /** Why "Open WhatsApp" did not work, when it did not. */
       note: string | null;
+      /** Where the platform shows the code outside the app; null until it answers (NU-14). */
+      presentation: WhatsAppLoginState["presentation"];
     }
   | { kind: "expired" }
   | {
@@ -153,7 +155,13 @@ export function codeView(
       : null;
     return remainingMs <= 0
       ? { kind: "expired" }
-      : { kind: "waiting", code: login.pairingCode, remainingMs, note };
+      : {
+          kind: "waiting",
+          code: login.pairingCode,
+          remainingMs,
+          note,
+          presentation: login.presentation,
+        };
   }
   if (requesting || login.busy) return { kind: "requesting" };
   return {

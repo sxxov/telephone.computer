@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pairing window's theme (plan064 NU-14): no action bar, the device's own light theme by
+     day; values-night switches to its dark theme. The window background is the surface colour,
+     so no white shows before the first draw. -->
+<resources>
+    <style name="PairingCodeTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pairing_surface</item>
+    </style>
+</resources>

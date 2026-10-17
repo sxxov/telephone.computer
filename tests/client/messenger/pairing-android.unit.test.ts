@@ -12,6 +12,7 @@ const pairing = join(
   module,
   "android/src/main/java/computer/telephone/connectors/pairing",
 );
+const res = join(module, "android/src/main/res");
 
 type ExpoConfig = Record<string, unknown> & { plugins?: unknown[] };
 type ConfigPlugins = {
@@ -115,12 +116,16 @@ test("the pairing activity is declared for picture-in-picture, in its own task, 
   expect(activity).toContain('android:resizeableActivity="true"');
   expect(activity).toContain('android:exported="false"');
   expect(activity).toContain('android:launchMode="singleInstance"');
+  // The theme is the module's own, light or dark by the system (NU-14).
+  expect(activity).toContain('android:theme="@style/PairingCodeTheme"');
   // A resize into or out of picture-in-picture must not recreate the activity.
   for (const change of [
     "screenSize",
     "smallestScreenSize",
     "screenLayout",
     "orientation",
+    // Light to dark re-colours the views in place: recreating would open WhatsApp again.
+    "uiMode",
   ])
     expect(activity).toMatch(
       new RegExp(`android:configChanges="[^"]*\\b${change}\\b`),
@@ -209,4 +214,127 @@ test("opening WhatsApp uses its launch intent alone: no deep link, no extras", a
   );
   expect(ios).toContain('URL(string: "whatsapp://app")');
   expect(ios).not.toMatch(/whatsapp:\/\/(send|settings|linked)/);
+});
+
+// NU-14: platform conventions on the Android surfaces.
+
+/** The `<color>` entries of one resource file, by name. */
+async function colors(directory: string) {
+  const xml = await readFile(
+    join(res, directory, "pairing_colors.xml"),
+    "utf8",
+  );
+  return Object.fromEntries(
+    [...xml.matchAll(/<color name="(\w+)">([^<]+)<\/color>/g)].map(
+      (match) => [match[1]!, match[2]!] as const,
+    ),
+  );
+}
+
+/** WCAG contrast ratio of two `#RRGGBB` colours. */
+function contrast(a: string, b: string) {
+  const luminance = (hex: string) => {
+    const [red, green, blue] = [1, 3, 5].map((at) => {
+      const unit = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+      return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+test("the notification's small icon is a monochrome ic_stat drawable, not the launcher icon", async () => {
+  const display = await readFile(
+    join(pairing, "PairingCodeDisplay.kt"),
+    "utf8",
+  );
+  expect(display.match(/\.setSmallIcon\(([^)]*)\)/g)).toEqual([
+    ".setSmallIcon(R.drawable.ic_stat_pairing)",
+    ".setSmallIcon(R.drawable.ic_stat_pairing)",
+  ]);
+  expect(display).not.toContain("applicationInfo.icon");
+  const icon = await readFile(
+    join(res, "drawable/ic_stat_pairing.xml"),
+    "utf8",
+  );
+  expect(icon).toContain("<vector");
+  // One colour: the status bar tints the icon, so only its shape matters.
+  const fills = [...icon.matchAll(/android:fillColor="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
+  expect(fills.length).toBeGreaterThan(0);
+  expect(new Set(fills)).toEqual(new Set(["#FFFFFFFF"]));
+  expect(icon).not.toMatch(/gradient|aapt:attr|strokeColor|<bitmap|<group/);
+  expect(icon).toContain('android:width="24dp"');
+});
+
+test("the window takes its colours from theme resources: light, dark, and the system's dynamic palette", async () => {
+  const activity = await readFile(
+    join(pairing, "PairingCodeActivity.kt"),
+    "utf8",
+  );
+  // No colour literals in the activity: every colour is a resource.
+  expect(activity).not.toMatch(/Color\.parseColor|Color\.rgb|#[0-9A-Fa-f]{6}/);
+  const used = new Set<string>(
+    [...activity.matchAll(/R\.color\.(\w+)/g)].map((match) => match[1]!),
+  );
+  expect([...used].sort()).toEqual([
+    "pairing_code_container",
+    "pairing_on_code_container",
+    "pairing_on_surface",
+    "pairing_on_surface_variant",
+    "pairing_surface",
+  ]);
+  // Every qualifier defines every name the activity reads.
+  const light = await colors("values");
+  const dark = await colors("values-night");
+  const dynamicLight = await colors("values-v31");
+  const dynamicDark = await colors("values-night-v31");
+  for (const set of [light, dark, dynamicLight, dynamicDark])
+    expect(Object.keys(set).sort()).toEqual([...used].sort());
+  // The dynamic schemes read the system palette; the static ones differ by appearance.
+  for (const set of [dynamicLight, dynamicDark])
+    for (const value of Object.values(set))
+      expect(value).toMatch(
+        /^@android:color\/system_(accent1|neutral1|neutral2)_\d+$/,
+      );
+  for (const name of used) expect(dark[name]).not.toBe(light[name]);
+  // Text reads on its background in both static appearances (4.5:1).
+  for (const set of [light, dark]) {
+    expect(
+      contrast(set.pairing_on_surface!, set.pairing_surface!),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(set.pairing_on_surface_variant!, set.pairing_surface!),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(set.pairing_on_code_container!, set.pairing_code_container!),
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+  // Appearance changes re-colour the views in place; recreating would open WhatsApp again.
+  expect(activity).toMatch(
+    /override fun onConfigurationChanged[\s\S]*applyColors\(\)/,
+  );
+  expect(activity).not.toContain("recreate()");
+});
+
+test("the window's theme is the device's light theme by day and its dark theme by night, on the surface colour", async () => {
+  const day = await readFile(join(res, "values/pairing_themes.xml"), "utf8");
+  const night = await readFile(
+    join(res, "values-night/pairing_themes.xml"),
+    "utf8",
+  );
+  expect(day).toContain('<style name="PairingCodeTheme"');
+  expect(day).toContain(
+    'parent="@android:style/Theme.DeviceDefault.Light.NoActionBar"',
+  );
+  expect(night).toContain('<style name="PairingCodeTheme"');
+  expect(night).toContain(
+    'parent="@android:style/Theme.DeviceDefault.NoActionBar"',
+  );
+  for (const theme of [day, night])
+    expect(theme).toContain(
+      '<item name="android:windowBackground">@color/pairing_surface</item>',
+    );
 });

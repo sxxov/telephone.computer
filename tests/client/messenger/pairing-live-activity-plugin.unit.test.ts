@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { LINK_ROUTES } from "../../../packages/client/messenger/src/features/connections/link-apps";
 import { makeTempDir } from "../../support/tmp";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -99,11 +100,23 @@ async function prebuildIos(project: string, config: r<ExpoConfig>) {
   });
 }
 
+// The app's own icons, as the app config names them (relative to the app); the
+// plugin resolves them against the project root, so the test gives absolute paths.
+const configuredIcons = (
+  appConfig.default.ios as { icon: { light: string; dark: string } }
+).icon;
+const lightIcon = join(messenger, configuredIcons.light);
+const darkIcon = join(messenger, configuredIcons.dark);
+
 const app = {
   name: "telephone.computer",
   slug: "telephone-computer",
   version: "0.1.0",
-  ios: { bundleIdentifier: "computer.telephone.messenger" },
+  icon: lightIcon,
+  ios: {
+    bundleIdentifier: "computer.telephone.messenger",
+    icon: { light: lightIcon, dark: darkIcon },
+  },
 } as const;
 
 function parse(project: string): Objects {
@@ -291,10 +304,187 @@ test("a prebuild over an existing project adds nothing twice", async () => {
   );
 });
 
-test("the plugin refuses a build with no bundle id or no deployment target", async () => {
+test("the plugin refuses a build with no bundle id, no deployment target or no app icon", async () => {
   const { plugin, options } = await configuredPlugin();
   expect(() => plugin(app, {})).toThrow("needs a deploymentTarget");
   expect(() => plugin({ name: "x", slug: "x" }, options)).toThrow(
     "needs ios.bundleIdentifier",
   );
+  expect(() =>
+    plugin(
+      { name: "x", slug: "x", ios: { bundleIdentifier: "computer.x" } },
+      options,
+    ),
+  ).toThrow("needs the app's icon");
+});
+
+// NU-14: the activity's colours and the app's icon come from the extension's
+// asset catalogue, so they follow the system's appearance.
+
+type Rgb = readonly [number, number, number];
+type ColorEntry = {
+  appearances?: { appearance: string; value: string }[];
+  color: { components: Record<"red" | "green" | "blue", string> };
+};
+
+/** Reads one colour set of the written catalogue: its light and its dark value. */
+async function colorSet(widget: string, name: string) {
+  const parsed = JSON.parse(
+    await readFile(
+      join(widget, `Assets.xcassets/${name}.colorset/Contents.json`),
+      "utf8",
+    ),
+  ) as { colors: ColorEntry[] };
+  const rgb = (entry: r<ColorEntry>): Rgb => [
+    Number(entry.color.components.red),
+    Number(entry.color.components.green),
+    Number(entry.color.components.blue),
+  ];
+  const dark = parsed.colors.filter(
+    (entry) => entry.appearances?.[0]?.value === "dark",
+  );
+  const light = parsed.colors.filter(
+    (entry) => entry.appearances === undefined,
+  );
+  expect(light).toHaveLength(1);
+  expect(dark).toHaveLength(1);
+  expect(parsed.colors).toHaveLength(2);
+  return { light: rgb(light[0]!), dark: rgb(dark[0]!) };
+}
+
+/** WCAG relative luminance and contrast ratio of two 8-bit sRGB colours. */
+function contrast(a: Rgb, b: Rgb) {
+  const luminance = ([red, green, blue]: Rgb) => {
+    const linear = (value: number) => {
+      const unit = value / 255;
+      return unit <= 0.04045 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+    };
+    return (
+      0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    );
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+test("the extension's asset catalogue has the tint with a dark variant and the app's icon in light and dark", async () => {
+  const project = await makeTempDir("telephone-computer-live-activity-");
+  await writeProject(project);
+  await prebuildIos(project, app);
+  const widget = join(project, "ios/PairingCodeWidget");
+
+  const tint = await colorSet(widget, "AppTint");
+  const onTint = await colorSet(widget, "AppOnTint");
+  // The light tint is the app's teal (ui.md section 1.2).
+  expect(tint.light).toEqual([0x0b, 0x6f, 0x78]);
+  expect(tint.dark).not.toEqual(tint.light);
+  // Text on the tint reads in both appearances; the tint itself shows on the
+  // black Dynamic Island and the dark Lock Screen as a glyph (3:1).
+  expect(contrast(tint.light, onTint.light)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(tint.dark, onTint.dark)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(tint.dark, [0, 0, 0])).toBeGreaterThanOrEqual(3);
+
+  // The app's icon: its light file as the universal image and its dark file for dark.
+  const images = JSON.parse(
+    await readFile(
+      join(widget, "Assets.xcassets/AppMark.imageset/Contents.json"),
+      "utf8",
+    ),
+  ) as { images: { filename: string; appearances?: { value: string }[] }[] };
+  expect(images.images.map((image) => image.filename)).toEqual([
+    "AppMark.png",
+    "AppMark-dark.png",
+  ]);
+  expect(images.images[0]?.appearances).toBeUndefined();
+  expect(images.images[1]?.appearances?.[0]?.value).toBe("dark");
+  for (const [written, source] of [
+    ["AppMark.png", lightIcon],
+    ["AppMark-dark.png", darkIcon],
+  ] as const)
+    expect(
+      Buffer.compare(
+        await readFile(
+          join(widget, "Assets.xcassets/AppMark.imageset", written),
+        ),
+        await readFile(source),
+      ),
+    ).toBe(0);
+
+  // The Xcode project compiles the catalogue into the extension, and into nothing else.
+  const objects = parse(project);
+  const extension = targetNamed(objects, "PairingCodeWidget");
+  const [, resources] = extension.buildPhases.map(
+    (phase: r<{ value: string }>) => phase.value,
+  );
+  expect(phaseFiles(objects, "PBXResourcesBuildPhase", resources)).toEqual([
+    "Assets.xcassets",
+  ]);
+  const catalogue = Object.values(objects.PBXFileReference ?? {}).filter(
+    (reference) =>
+      typeof reference === "object" &&
+      unquote(reference.path) === "Assets.xcassets",
+  );
+  expect(catalogue).toHaveLength(1);
+  expect(unquote(catalogue[0]!.lastKnownFileType)).toBe("folder.assetcatalog");
+  // A build without a dark icon still writes the light one alone.
+  const lightOnly = await makeTempDir("telephone-computer-live-activity-");
+  await writeProject(lightOnly);
+  await prebuildIos(lightOnly, {
+    ...app,
+    ios: { ...app.ios, icon: lightIcon },
+  });
+  const only = JSON.parse(
+    await readFile(
+      join(
+        lightOnly,
+        "ios/PairingCodeWidget/Assets.xcassets/AppMark.imageset/Contents.json",
+      ),
+      "utf8",
+    ),
+  ) as { images: { filename: string }[] };
+  expect(only.images.map((image) => image.filename)).toEqual(["AppMark.png"]);
+});
+
+test("the Live Activity follows the platform: text styles, catalogue colours, the app's icon, and a tap that opens the pairing screen", async () => {
+  const source = await readFile(
+    join(messenger, "plugins/pairing-widget/PairingCodeLiveActivity.swift"),
+    "utf8",
+  );
+  // Text styles and scaled metrics, never fixed point sizes; no colour literals; no iPhone symbol.
+  expect(source).not.toMatch(/\.font\(\.system\(size:/);
+  expect(source).not.toMatch(/Color\(red:|UIColor\(|#colorLiteral/);
+  expect(source).not.toContain('"iphone"');
+  expect(source).toContain("@ScaledMetric");
+  expect(source).toMatch(
+    /\.font\(\.largeTitle\b|\.font\(\.system\(\.largeTitle/,
+  );
+  // Every catalogue name the Swift reads is one the plugin writes.
+  const project = await makeTempDir("telephone-computer-live-activity-");
+  await writeProject(project);
+  await prebuildIos(project, app);
+  for (const [, kind, name] of source.matchAll(/\b(Color|Image)\("(\w+)"\)/g)) {
+    const directory =
+      kind === "Color" ? `${name}.colorset` : `${name}.imageset`;
+    expect(
+      await readFile(
+        join(
+          project,
+          "ios/PairingCodeWidget/Assets.xcassets",
+          directory,
+          "Contents.json",
+        ),
+        "utf8",
+      ),
+    ).toContain("universal");
+  }
+  expect(source).toContain('Color("AppTint")');
+  expect(source).toContain('Image("AppMark")');
+  // widgetURL is the tap target of both presentations, and it is the app's WhatsApp link route.
+  expect(source.match(/\.widgetURL\(openApp\)/g)).toHaveLength(2);
+  const url = source.match(/openApp = URL\(string: "([^"]+)"\)/)?.[1];
+  expect(url).toBe(
+    `${String(appConfig.default.scheme)}://${LINK_ROUTES.whatsapp.slice(1)}`,
+  );
+  // The URL names no code, and a route is all it carries.
+  expect(url).not.toMatch(/[?#=]/);
 });

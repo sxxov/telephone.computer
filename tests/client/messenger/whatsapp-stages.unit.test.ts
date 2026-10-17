@@ -100,6 +100,7 @@ const idle: WhatsAppLoginState = {
   phoneNumber: "",
   pairingCode: "",
   codeExpiresAt: null,
+  presentation: null,
   outcome: null,
   message: "",
 };
@@ -121,6 +122,7 @@ test("the code screen shows the request, then the code with its countdown, then 
     code: "K7Q2-9XMB",
     remainingMs: 161_000,
     note: null,
+    presentation: null,
   });
   // The source may still hold the login open; the countdown on screen is over.
   expect(codeView(shown, false, NOW + 161_000)).toEqual({ kind: "expired" });
@@ -282,6 +284,8 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
     code: "K7Q2-9XMB",
     remainingMs: WHATSAPP_PAIRING_CODE_DISPLAY_MS,
     note: null,
+    // The platform said a Live Activity shows the code.
+    presentation: "live_activity",
   });
   clock.advance(19_000);
   expect(codeScreen(login, clock)).toMatchObject({

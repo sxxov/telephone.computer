@@ -2,7 +2,10 @@ import type {
   LocalConnection,
   WhatsAppLoginStatus,
 } from "@common/contracts/connector";
-import type { OpenWhatsAppResponse } from "@common/contracts/native/pairing";
+import type {
+  OpenWhatsAppResponse,
+  ShowPairingCodeResponse,
+} from "@common/contracts/native/pairing";
 import {
   WhatsAppLogin,
   type PairingCodeDisplay,
@@ -73,11 +76,17 @@ export type DisplayCall = r<
 
 /**
  * A platform display that records its calls. `failing` makes every call
- * fail; `opened` is what the open call answers; `delay` holds each call for
- * that many microtask turns, so the login's ordering can be checked.
+ * fail; `opened` is what the open call answers; `presentation` is where the
+ * show call says the code can be seen (a Live Activity by default); `delay`
+ * holds each call for that many microtask turns, so the login's ordering can
+ * be checked.
  */
 export function fakeDisplay(
-  options: r<{ opened?: boolean; delay?: number }> = {},
+  options: r<{
+    opened?: boolean;
+    delay?: number;
+    presentation?: ShowPairingCodeResponse["presentation"];
+  }> = {},
   failing: Error | null = null,
 ) {
   const calls: DisplayCall[] = [];
@@ -90,7 +99,7 @@ export function fakeDisplay(
   const display: PairingCodeDisplay = {
     show: (request) => {
       calls.push({ call: "show", ...request });
-      return answer({ presentation: "live_activity" });
+      return answer({ presentation: options.presentation ?? "live_activity" });
     },
     end: (request) => {
       calls.push({ call: "end", reason: request.reason });

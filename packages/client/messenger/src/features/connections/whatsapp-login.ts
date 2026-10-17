@@ -9,6 +9,7 @@ import type {
   OpenWhatsAppResponse,
   PairingEndReason,
   ShowPairingCodeRequest,
+  ShowPairingCodeResponse,
 } from "@common/contracts/native/pairing";
 import type { StuckReport } from "../../stuck";
 import { Watchdog, type Timers } from "../../timers";
@@ -40,11 +41,12 @@ export interface WhatsAppLoginRuntime {
 /**
  * The platform calls that keep the code in view while the person is in
  * WhatsApp (M11): a Live Activity on iOS, a picture-in-picture window or a
- * notification on Android. Their answers are not read here, and a display
- * that fails never fails the login.
+ * notification on Android. `show` answers where the code can be seen, which
+ * the screen says (NU-14), so it never promises a window the phone will not
+ * draw. A display that fails never fails the login.
  */
 export interface PairingCodeDisplay {
-  show(request: r<ShowPairingCodeRequest>): Promise<unknown>;
+  show(request: r<ShowPairingCodeRequest>): Promise<ShowPairingCodeResponse>;
   end(request: r<EndPairingCodeRequest>): Promise<unknown>;
   openWhatsApp(): Promise<OpenWhatsAppResponse>;
 }
@@ -61,6 +63,12 @@ export type WhatsAppLoginState = {
    * promise from WhatsApp); null without a code.
    */
   codeExpiresAt: number | null;
+  /**
+   * Where the code can be seen outside the app, as the platform answered when
+   * it showed the code; `none` when it could not be shown (or the call
+   * failed). Null until the platform answers, and without a code.
+   */
+  presentation: ShowPairingCodeResponse["presentation"] | null;
   /** How the last attempt ended; null while one is open or none ran. */
   outcome: PairingEndReason | null;
   message: string;
@@ -73,6 +81,7 @@ const idle: WhatsAppLoginState = {
   phoneNumber: "",
   pairingCode: "",
   codeExpiresAt: null,
+  presentation: null,
   outcome: null,
   message: "",
 };
@@ -220,15 +229,26 @@ export class WhatsAppLogin {
     }
   }
 
-  #enqueueDisplay(call: () => Promise<unknown>): void {
+  // `failed` runs when the call fails, before the error is reported.
+  #enqueueDisplay(call: () => Promise<unknown>, failed = () => {}): void {
     this.#displayCalls = this.#displayCalls.then(async () => {
       try {
         await call();
       } catch (error) {
+        failed();
         if (!(error instanceof Error)) throw error;
         this.#report(error);
       }
     });
+  }
+
+  // Records where the platform put `code`. An answer for a code that has
+  // since been replaced or ended is ignored.
+  #present(
+    code: string,
+    presentation: ShowPairingCodeResponse["presentation"],
+  ): void {
+    if (this.#shownCode === code) this.#set({ presentation });
   }
 
   // A code the display already shows is not shown again: its countdown would restart.
@@ -239,7 +259,14 @@ export class WhatsAppLogin {
     this.#set({ codeExpiresAt: expiresAt });
     // The countdown reaching zero ends the attempt: that code is no longer good to type.
     this.#watch("link", WHATSAPP_PAIRING_CODE_DISPLAY_MS);
-    this.#enqueueDisplay(() => this.#display.show({ code, expiresAt }));
+    this.#enqueueDisplay(
+      async () => {
+        const shown = await this.#display.show({ code, expiresAt });
+        this.#present(code, shown.presentation);
+      },
+      // A display that failed shows nothing outside the app, and the screen says so.
+      () => this.#present(code, "none"),
+    );
   }
 
   #hideCode(reason: PairingEndReason): void {
