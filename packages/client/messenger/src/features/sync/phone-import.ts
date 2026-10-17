@@ -11,17 +11,22 @@ import { findFact, type SetupFact, type SetupStatus } from "./setup-status";
 // screen to draw). What the server has read of the history for memories is the
 // memory progress (memory-progress.ts).
 
-export type PhoneImportPhase =
+type PhoneImportPhase =
   "waiting_for_phone" | "receiving" | "creating_chats" | "done";
 
 /** Why an import is stuck and the fix the person can take. */
-export type PhoneImportStuck = {
+type PhoneImportStuck = {
   /** The fact's reason code, or null. */
   code: string | null;
   reason: string;
   fix: string;
 };
 
+/**
+ * One linked app's import.
+ *
+ * @public No screen names it yet: remove this tag when NU-12 imports it.
+ */
 export type PhoneImport = {
   network: SourceNetwork;
   /** "WhatsApp". */

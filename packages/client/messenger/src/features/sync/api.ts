@@ -1,5 +1,8 @@
 import type { LocalConnection } from "@common/contracts/connector";
-import type { SyncStatusChange } from "@common/contracts/native/sync";
+import type {
+  ReadImportCoverageResponse,
+  SyncStatusChange,
+} from "@common/contracts/native/sync";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
@@ -11,6 +14,8 @@ import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { getInstallationId } from "../../data/installation";
 import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
+import { useLinkedAccounts } from "../connections/api";
+import type { GroupItem } from "../groups/requests";
 import { invalidateRememberRequests } from "../memories/remember";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
@@ -23,8 +28,15 @@ import {
   type ImportOverall,
   type ImportRow,
 } from "./import-progress";
+import {
+  allSetMemoryProgress,
+  spaceMemoryProgress,
+  type MemoryProgress,
+} from "./memory-progress";
+import { phoneImports, type PhoneImports } from "./phone-import";
 import { resumeOnForeground, resumeSync, selectionHints } from "./resume";
 import { runSync } from "./start";
+import { useSetupStatus } from "./setup";
 import { setupReports } from "./setup-reports";
 import { syncedConnections } from "./status";
 
@@ -158,4 +170,47 @@ export function useImportProgress(accounts: readonly r<LinkedLocalAccount>[]): {
       importRow(connection.network, coverages[index]?.data),
   );
   return { rows, overall: importOverall(rows) };
+}
+
+/**
+ * The import onto the phone of each linked chat app, with the screen's copy:
+ * the counts, the phase and, past the budget, why it is stuck and the fix. It
+ * reads the setup checklist and never waits on a Space or the server.
+ *
+ * @public No screen uses it yet: remove this tag when NU-12 imports it.
+ */
+export function usePhoneImports(): PhoneImports {
+  const status = useSetupStatus();
+  return useMemo(() => phoneImports(status), [status]);
+}
+
+/** Each synced connection's import coverage, none until it answers; read again on a sync status hint. */
+function useCoverages(): readonly (
+  r<ReadImportCoverageResponse> | undefined
+)[] {
+  const { accounts } = useLinkedAccounts();
+  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
+  return useImportCoverage(connections).map((read) => read.data);
+}
+
+/**
+ * Messages read of messages found for a Space, for its screen's line under
+ * the status line. Null while the Space is not active (nothing is read).
+ *
+ * @public No screen uses it yet: remove this tag when NU-11 imports it.
+ */
+export function useSpaceMemoryProgress(
+  status: GroupItem["status"],
+): MemoryProgress | null {
+  return spaceMemoryProgress(status, useCoverages());
+}
+
+/**
+ * FTUE11's reading progress; null unless a Space was created.
+ *
+ * @public No screen uses it yet: remove this tag when NU-12 imports it.
+ */
+export function useAllSetMemoryProgress(): MemoryProgress | null {
+  const { facts } = useSetupStatus();
+  return allSetMemoryProgress(facts, useCoverages());
 }
