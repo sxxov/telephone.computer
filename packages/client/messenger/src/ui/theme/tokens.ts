@@ -319,3 +319,20 @@ export const SPACE_ICON_TINTS: readonly AvatarTintSpec[] = [
     { light: "#21505A", dark: "#B5DAE2" },
   ),
 ];
+
+/**
+ * Google's sign-in button artwork, in Google's two published themes: a white
+ * button with a dark label and a dark one with a pale label, with the
+ * four-colour "G". These are Google's brand colours, not the app's tokens, and
+ * they live here only so that no hex colour is written in a component.
+ */
+export const GOOGLE_BUTTON = {
+  light: { fill: "#FFFFFF", ink: "#1F1F1F", edge: "#747775" },
+  dark: { fill: "#131314", ink: "#E3E3E3", edge: "#8E918F" },
+  logo: {
+    blue: "#4285F4",
+    green: "#34A853",
+    yellow: "#FBBC05",
+    red: "#EA4335",
+  },
+} as const;
