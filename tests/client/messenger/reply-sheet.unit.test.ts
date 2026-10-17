@@ -1,15 +1,14 @@
 import { expect, test } from "bun:test";
+// The sheet's state module reads the router; the shared stand-ins come first.
+import "./native-conversation.support";
 import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
 import {
   messageRowIndex,
   timelineRows,
 } from "../../../packages/client/messenger/src/features/conversation/bubbles";
-import {
-  CLOSED,
-  collapseOnDrag,
-  replySheetState,
-  type SheetAction,
-  type SheetState,
+import type {
+  SheetAction,
+  SheetState,
 } from "../../../packages/client/messenger/src/features/conversation/reply-sheet";
 import {
   openSheetFor,
@@ -18,6 +17,10 @@ import {
 } from "../../../packages/client/messenger/src/features/conversation/reply-start";
 import { message } from "./read-model.support";
 import { ScrollViewModel } from "./scroll-view.support";
+
+// The sheet's state module reads the router, so it loads after the stand-ins.
+const { CLOSED, collapseOnDrag, replySheetState } =
+  await import("../../../packages/client/messenger/src/features/conversation/reply-sheet");
 
 // The reply sheet (ui.md 3.4): its states, what a scroll of the timeline does to
 // it, how a reply starts, and that a tapped suggestion only fills the composer.
@@ -40,7 +43,7 @@ test("the sheet opens expanded for a message, and closing puts it all away", () 
   const open = run([{ kind: "open", target: target("a"), refine: false }]);
   expect(open).toEqual({
     target: target("a"),
-    collapsed: false,
+    expanded: true,
     refine: false,
   });
   expect(run([{ kind: "close" }], open)).toBe(CLOSED);
@@ -48,35 +51,37 @@ test("the sheet opens expanded for a message, and closing puts it all away", () 
   expect(run([{ kind: "close" }])).toBe(CLOSED);
 });
 
-test("scrolling collapses the open sheet to the strip, and the strip expands it again", () => {
+test("dragging the timeline puts the half sheet away and leaves the strip, and the strip opens it again", () => {
   const open = run([{ kind: "open", target: target("a"), refine: false }]);
   const strip = run([{ kind: "collapse" }], open);
-  expect(strip).toMatchObject({ target: target("a"), collapsed: true });
-  expect(run([{ kind: "expand" }], strip)).toMatchObject({ collapsed: false });
-  // Neither applies where there is nothing to collapse or expand, and the same state comes back, so nothing is drawn again.
+  expect(strip).toMatchObject({ target: target("a"), expanded: false });
+  expect(run([{ kind: "expand" }], strip)).toMatchObject({ expanded: true });
+  // Neither applies where there is nothing to put away or open, and the same state comes back, so nothing is drawn again.
   expect(run([{ kind: "collapse" }])).toBe(CLOSED);
   expect(run([{ kind: "expand" }])).toBe(CLOSED);
   expect(run([{ kind: "collapse" }], strip)).toBe(strip);
   expect(run([{ kind: "expand" }], open)).toBe(open);
+  // Closing the strip ends the reply's sheet.
+  expect(run([{ kind: "close" }], strip)).toBe(CLOSED);
 });
 
-test("opening another message starts fresh; opening the open one expands it and the wand opens its refine row", () => {
+test("opening another message starts fresh; opening the open one keeps it and the wand opens its refine row", () => {
   const a = run([{ kind: "open", target: target("a"), refine: false }]);
   const refining = run(
     [{ kind: "open", target: target("a"), refine: true }],
     a,
   );
   expect(refining).toMatchObject({ target: target("a"), refine: true });
-  // The refine row stays open while the sheet collapses and is opened again for the same message.
+  // The refine row stays open while the sheet is put away and opened again for the same message.
   const strip = run([{ kind: "collapse" }], refining);
   expect(strip.refine).toBe(true);
   expect(
     run([{ kind: "open", target: target("a"), refine: false }], strip),
-  ).toEqual({ target: target("a"), collapsed: false, refine: true });
-  // Another message is a new sheet: expanded, refine closed.
+  ).toEqual({ target: target("a"), expanded: true, refine: true });
+  // Another message is a new sheet: open, refine closed.
   expect(
     run([{ kind: "open", target: target("b"), refine: false }], strip),
-  ).toEqual({ target: target("b"), collapsed: false, refine: false });
+  ).toEqual({ target: target("b"), expanded: true, refine: false });
 });
 
 test("only a drag of the timeline collapses the sheet; the scroll that lifts a message does not", () => {

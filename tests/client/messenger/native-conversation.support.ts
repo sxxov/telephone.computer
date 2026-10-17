@@ -12,8 +12,8 @@ export { onAndroid, onIos } from "./message-menu.support";
 // of the composer's glass group and the sheet. A module's stand-in cannot gain
 // an export once something has imported it, so each is written out whole here
 // (the shared entries first, then this card's): a control is a host element
-// named for the platform it is from ("SwiftHost", "BottomSheet"), with the
-// parts of a compound control as `BottomSheet.Anchor` and the like, so a test
+// named for the platform it is from ("SwiftHost", "ContextMenu"), with the
+// parts of a compound control as `ContextMenu.Items` and the like, so a test
 // sees which control a component chose and what it was given.
 
 const anchor = fileURLToPath(
@@ -69,8 +69,6 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Form: host("Form"),
   LabeledContent: host("LabeledContent"),
   GlassEffectContainer: host("GlassEffectContainer"),
-  BottomSheet: host("BottomSheet"),
-  Group: host("Group"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
@@ -92,26 +90,16 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
-  presentationBackgroundInteraction: modifier(
-    "presentationBackgroundInteraction",
-    "interaction",
-  ),
-  // The detents and the selection the sheet rests at: the change callback is the one the app gave.
-  presentationDetents: (
-    detents: unknown,
-    options?: r<{ selection?: unknown; onSelectionChange?: unknown }>,
-  ) => ({
-    $type: "presentationDetents",
-    detents,
-    selection: options?.selection,
-    onSelectionChange: options?.onSelectionChange,
-  }),
-  presentationDragIndicator: modifier(
-    "presentationDragIndicator",
-    "visibility",
-  ),
   progressViewStyle: modifier("progressViewStyle", "style"),
-  shapes: { rectangle: () => ({ shape: "rectangle" }) },
+  background: (style: unknown, shape?: unknown) => ({
+    $type: "background",
+    style,
+    shape,
+  }),
+  shapes: {
+    rectangle: () => ({ shape: "rectangle" }),
+    capsule: () => ({ shape: "capsule" }),
+  },
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   lineLimit: modifier("lineLimit", "limit"),
@@ -157,7 +145,6 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "TrailingContent",
     "SupportingContent",
   ]),
-  ModalBottomSheet: host("ModalBottomSheet"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),
@@ -243,9 +230,15 @@ const useReducer = <State, Action>(
     (action: Action) => set((previous: State) => reducer(previous, action)),
   ] as const;
 };
+// An external store is read as it stands: the rig draws again when a test says so.
+const useSyncExternalStore = (
+  _subscribe: unknown,
+  getSnapshot: () => unknown,
+) => getSnapshot();
 const added = {
   useContext,
   useReducer,
+  useSyncExternalStore,
   useLayoutEffect: withContext.useEffect,
 };
 await mock.module(resolved("react"), () => ({

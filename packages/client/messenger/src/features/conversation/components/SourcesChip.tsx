@@ -13,6 +13,8 @@ export type SourcesChipProps = {
    * so there is a memory to open only when exactly one was read.
    */
   onOpen: (() => void) | null;
+  /** The press opens a menu of the memories, not their sources: what a screen reader says it does. */
+  menu?: boolean;
 };
 
 /**
@@ -35,7 +37,7 @@ export function SourcesChip(props: r<SourcesChipProps>) {
     <View style={{ alignSelf: "flex-start" }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${props.caption}. Opens its sources`}
+        accessibilityLabel={`${props.caption}. ${props.menu === true ? "Lists its memories" : "Opens its sources"}`}
         onPress={props.onOpen}
         {...pressFeedback(theme, {
           minWidth: theme.size.hit,

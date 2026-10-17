@@ -3,7 +3,6 @@ import type { SourceMessageRef } from "@common/contracts/source";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useWindowDimensions } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ComposerModel } from "../composer/hooks/useComposer";
 import type { ScrollHandlers } from "../media/api";
 import type { SuggestionScope } from "../suggestions/api";
@@ -20,7 +19,8 @@ import {
   type SheetOpener,
 } from "./reply-sheet";
 import { openSheetFor, replyTo } from "./reply-start";
-import { sheetHeight } from "./sheet-detents";
+import { halfSheetHeight } from "./reply-sheet-route";
+import type { ChatRoute } from "./routes";
 
 type FlowInput = {
   sheet: ReplySheet;
@@ -92,38 +92,40 @@ type RevealInput = {
 };
 
 /**
- * Lifts the message above the open sheet: the timeline scrolls so the message
- * sits just above the sheet's top edge, and again when the sheet is expanded.
- * The original bubble is the one in the timeline; nothing is drawn twice.
+ * Lifts the message above the half sheet: the timeline scrolls so the message
+ * sits just above the sheet's top edge, each time the sheet opens. The
+ * original bubble is the one in the timeline; nothing is drawn twice.
  */
 function useRevealAboveSheet(input: r<RevealInput>): void {
-  const { target, collapsed } = input.sheet.state;
+  const { target, expanded } = input.sheet.state;
   useEffect(() => {
-    if (target === null || collapsed) return;
+    if (target === null || !expanded) return;
     const index = messageRowIndex(input.rows, target.messageId);
     if (index >= 0) input.anchor.reveal(index, input.clearance);
-  }, [target?.targetKey, collapsed]);
+  }, [target?.targetKey, expanded]);
 }
 
 type UiInput = {
+  /** The chat the sheet is for: its route is pushed over the conversation. */
+  chat: ChatRoute;
   composer: ComposerModel;
   events: readonly r<TimelineEvent>[];
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
   /** The timeline's own scroll handlers, which a drag also collapses the sheet through. */
   scroll: ScrollHandlers;
-  keyboard: boolean;
 };
 
 /**
  * The reply sheet and how the conversation drives it: its state, how a reply
- * opens it, the timeline's scroll handlers that collapse it, and the two
- * things that put it away: the reply ending, and the keyboard (which leaves no
- * room for the full sheet, so it collapses to the strip, unless the person is
- * typing the refine prompt, which lives in the sheet).
+ * opens it, the timeline's scroll handlers that put the half sheet away
+ * (leaving the strip), and what ends it: the reply ending (the reply context
+ * dropped, or sent). The half sheet covers the composer, so a keyboard left up
+ * from typing there goes when the sheet opens; the refine prompt asks for its
+ * own.
  */
 export function useReplyUi(input: r<UiInput>) {
-  const sheet = useReplySheet();
+  const sheet = useReplySheet(input.chat);
   const flow = useReplyFlow({
     sheet,
     composer: input.composer,
@@ -133,18 +135,15 @@ export function useReplyUi(input: r<UiInput>) {
   });
   const { scroll } = input;
   const { collapse } = sheet;
-  const refining = sheet.state.refine;
   const handlers = useMemo(
     () => collapseOnDrag(scroll, collapse),
     [scroll, collapse],
   );
   useCloseWhenReplyEnds(sheet, input.composer.replyTo);
-  // The refine prompt is in the sheet, so typing it keeps the sheet (compact, above the keyboard).
-  useEffect(() => {
-    if (input.keyboard && !refining) collapse();
-  }, [input.keyboard]);
-  // The sheet covers the composer, so a keyboard left up from typing there goes when the sheet opens (the refine prompt asks for its own).
-  const opened = sheet.state.target?.targetKey ?? null;
+  const opened = sheet.state.expanded
+    ? (sheet.state.target?.targetKey ?? null)
+    : null;
+  const refining = sheet.state.refine;
   useEffect(() => {
     if (opened !== null && !refining) void KeyboardController.dismiss();
   }, [opened]);
@@ -152,22 +151,20 @@ export function useReplyUi(input: r<UiInput>) {
 }
 
 /**
- * The room the open sheet or strip takes from the timeline. The sheet is the
- * platform's own, anchored to the screen's bottom, so its height is known from
- * its detent and the screen's: the timeline pads its content to end above it
- * (`inset`: what reaches past the composer's own room), and the message is
- * lifted above it.
+ * The room the half sheet takes from the timeline while its route is open. The
+ * sheet is the platform's own, anchored to the screen's bottom, so its height
+ * is known from its detent and the screen's: the timeline pads its content to
+ * end above it (`inset`: what reaches past the composer's own room, the strip
+ * included), and the message is lifted above it. The strip takes none of it:
+ * it is part of the composer's area.
  */
 export function useTray(
   input: r<Omit<RevealInput, "clearance"> & { bottom: number }>,
 ) {
   const screen = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const { target, collapsed } = input.sheet.state;
+  const { target, expanded } = input.sheet.state;
   const clearance =
-    target === null
-      ? 0
-      : sheetHeight(collapsed, screen, insets.bottom) + ABOVE_COMPOSER;
+    target === null || !expanded ? 0 : halfSheetHeight(screen) + ABOVE_COMPOSER;
   useRevealAboveSheet({
     sheet: input.sheet,
     anchor: input.anchor,

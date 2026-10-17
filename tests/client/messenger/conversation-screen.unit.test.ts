@@ -20,12 +20,7 @@ import {
 } from "./conversation.support";
 import { createElement, mount, pressedStyle } from "./ui.support";
 import { message } from "./read-model.support";
-import {
-  keyboard,
-  onAndroid,
-  onIos,
-  provide,
-} from "./native-conversation.support";
+import { onAndroid, onIos, provide } from "./native-conversation.support";
 
 const Timeline = await loadSource(
   "features/conversation/components/Timeline.tsx",
@@ -472,8 +467,7 @@ test("the conversation's header is declared once: the route asks for the bar, an
     "src/features/conversation/screens/ConversationScreen.tsx",
   );
   expect(screen).not.toContain("headerShown");
-  // The keyboard is keyboard-controller's: its provider wraps the screen, and nothing pads for it by hand.
-  expect(screen).toContain("<KeyboardProvider>");
+  // The keyboard is keyboard-controller's (its provider is the app layout's): nothing pads for it by hand.
   expect(screen).not.toContain("KeyboardAvoidingView");
   expect(screen).not.toContain("paddingTop: 128");
   const layout = messenger("app/_layout.tsx");
@@ -521,25 +515,6 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   );
   expect(android.seen.current.keyboardOffset).toBe(24 - 8);
   android.shown.unmount();
-});
-
-test("nothing in the layout changes as the keyboard comes: it only reports that the keyboard is up", () => {
-  useThemeKind("ios-glass");
-  env.insets.bottom = 34;
-  keyboard.state = { isVisible: false, height: 0 };
-  const { seen, shown } = floating();
-  const numbers = (layout: r<Record<string, unknown>>) => {
-    const { setComposerHeight: _setter, ...rest } = layout;
-    return rest;
-  };
-  const before = numbers(seen.current);
-  expect(before.keyboard).toBe(false);
-  keyboard.state = { isVisible: true, height: 336 };
-  shown.update({});
-  shown.flush();
-  expect(numbers(seen.current)).toEqual({ ...before, keyboard: true });
-  keyboard.state = { isVisible: false, height: 0 };
-  shown.unmount();
 });
 
 test("the composer and the list follow the keyboard frame by frame and settle a fixed gap above it, with or without a home indicator", () => {

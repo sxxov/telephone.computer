@@ -77,7 +77,7 @@ function attachmentIcon(model: r<ComposerModel>): IconName {
 }
 
 /** A small round control inside a bar: a full touch target around a 22 pt icon, with the platform's press feedback. */
-function BarButton(
+export function BarButton(
   props: r<{
     label: string;
     icon: IconName;

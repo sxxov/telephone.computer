@@ -19,6 +19,7 @@ import {
 import type { RepliedRow } from "../replied";
 import { RepliedQuote } from "./RepliedQuote";
 import { SourcesChip } from "./SourcesChip";
+import { SourcesMenu } from "./SourcesMenu";
 
 export type ReplySheetContentProps = {
   /** The real reply to the message, shown first; null when there is none. */
@@ -40,9 +41,10 @@ export type ReplySheetContentProps = {
 
 /**
  * The memories a suggestion came from, as the chip with the Memory symbol.
- * When it came from exactly one, the chip opens that memory's sources;
- * otherwise it only says how many, since the model does not name the ones an
- * option drew on.
+ * When it came from exactly one, the chip opens that memory's sources; when it
+ * came from several, it opens the platform's menu of the ones that are known,
+ * each of which opens its sources. The model does not name the memories an
+ * option drew on, so a count with no memory known is only a count.
  */
 function Sources(
   props: r<{
@@ -52,14 +54,21 @@ function Sources(
 ) {
   const caption = sourcesText(props.sources.total);
   if (caption === null) return null;
-  const only =
-    props.sources.total === 1 ? props.sources.memories[0] : undefined;
-  return (
-    <SourcesChip
-      caption={caption}
-      onOpen={only === undefined ? null : () => props.onOpenSource(only)}
-    />
-  );
+  const known = props.sources.memories;
+  const [only] = known;
+  if (props.sources.total === 1 && only !== undefined)
+    return (
+      <SourcesChip caption={caption} onOpen={() => props.onOpenSource(only)} />
+    );
+  if (props.sources.total > 1 && known.length > 0)
+    return (
+      <SourcesMenu
+        caption={caption}
+        sources={known}
+        onOpen={props.onOpenSource}
+      />
+    );
+  return <SourcesChip caption={caption} onOpen={null} />;
 }
 
 /** One suggestion on a filled row: tapping it fills the composer. */

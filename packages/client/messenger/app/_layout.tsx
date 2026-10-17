@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { apiEvents, appApi } from "../src/api/app";
 import type { ApiEvent } from "../src/api/client";
@@ -16,6 +17,7 @@ import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
+import { REPLY_SHEET } from "../src/features/conversation/reply-sheet-route";
 import { flowPresentation } from "../src/features/groups/steps";
 import { SOURCES_SHEET } from "../src/features/memories/sources-sheet";
 import { usePushRegistration } from "../src/features/push/api";
@@ -179,6 +181,8 @@ function Routes() {
         name="chats/[chatKey]"
         options={{ title: "Chat", ...bar.standard }}
       />
+      {/* The reply sheet is the platform's half sheet over the conversation, which stays usable behind it. */}
+      <Stack.Screen name="reply-sheet" options={REPLY_SHEET} />
       {/* Chat settings draw their own header. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
@@ -233,7 +237,10 @@ function RootLayout() {
             <DeviceSync />
             <ChangeFeed />
             <JoinPendingInvite />
-            <Routes />
+            {/* The keyboard is keyboard-controller's: the conversation's list and composer follow it frame by frame. */}
+            <KeyboardProvider>
+              <Routes />
+            </KeyboardProvider>
           </SafeAreaProvider>
         </QueryClientProvider>
       </ReadModelContext>

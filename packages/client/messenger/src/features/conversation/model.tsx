@@ -61,12 +61,12 @@ export function useConversation(props: r<ConversationProps>) {
   const scroll = useScrollIdle();
   const layout = useFloatingLayout();
   const { sheet, flow, handlers } = useReplyUi({
+    chat: { chatKey, network: props.chat.network },
     composer,
     events: timeline.events,
     replyable,
     scope,
     scroll: scroll.handlers,
-    keyboard: layout.keyboard,
   });
   const env = useItemEnv({
     props,

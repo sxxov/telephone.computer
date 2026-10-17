@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useKeyboardState } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../ui/theme/useTheme";
 
@@ -30,14 +29,12 @@ const BELOW_HEADER = 8;
 export function useFloatingLayout() {
   const insets = useSafeAreaInsets();
   const ios = useTheme().platform === "ios";
-  const keyboard = useKeyboardState((state) => state.isVisible);
   const [composerHeight, setComposerHeight] = useState(0);
   const dock = Math.max(insets.bottom, KEYBOARD_GAP);
   const bottom = composerHeight + dock + ABOVE_COMPOSER;
   return {
     top: BELOW_HEADER,
     dock,
-    keyboard,
     bottom,
     keyboardOffset: dock - KEYBOARD_GAP,
     timelineBottom: ios ? bottom - insets.bottom : bottom,

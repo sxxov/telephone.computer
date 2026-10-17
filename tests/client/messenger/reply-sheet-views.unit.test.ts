@@ -23,7 +23,10 @@ import {
   createElement,
   decorations,
   modifierOf,
+  modifiersOf,
+  mount,
   pressedStyle,
+  render,
 } from "./ui.support";
 import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
@@ -102,12 +105,20 @@ test("the sheet lists the suggested replies on filled rows, not glass, and tappi
   expect(decorations(tree)).toEqual([]);
 });
 
-test("an option that came from memories says how many, and one that came from a single memory opens that memory's sources", () => {
+test("an option that came from memories says how many; one memory opens its sources, several list their memories in a menu, and a count with none known is only a count", () => {
   const view = {
     kind: "options",
     options: [
-      option("Several", [{ ownerId: "user-2", memoryId: "mem-1" }], 3),
+      option("Counted", [], 3),
       option("One", [{ ownerId: "user-2", memoryId: "mem-7" }]),
+      option(
+        "Several",
+        [
+          { ownerId: "user-2", memoryId: "mem-1" },
+          { ownerId: "me", memoryId: "mem-2" },
+        ],
+        2,
+      ),
       option("None"),
     ],
   };
@@ -117,21 +128,45 @@ test("an option that came from memories says how many, and one that came from a 
   expect(words).toContain("From 1 memory");
   // An option with no memories draws no caption.
   expect(words).not.toContain("From 0");
-  expect(words.match(/From \d+ memor/g)).toHaveLength(2);
-  // Several memories are only counted: the model does not name the one an option drew on.
+  // A count with no memory known is only a count.
   expect(labelled(tree, "From 3 memories. Opens its sources")).toHaveLength(0);
   const single = labelled(tree, "From 1 memory. Opens its sources");
   expect(single).toHaveLength(1);
   call(single[0]!, "onPress");
   expect(calls).toEqual(["source user-2 mem-7"]);
+  // Several memories are listed in the system's menu, and each item opens its own sources.
+  const [menu] = nodes(tree, "SwiftMenu");
+  expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
+    "From 2 memories. Lists its memories",
+  );
+  expect(text(render(menu!.props.label))).toBe("From 2 memories");
+  const items = nodes(menu, "SwiftButton");
+  expect(items.map((item) => item.props.label)).toEqual([
+    "Memory 1",
+    "Memory 2",
+  ]);
+  expect(items.map((item) => item.props.systemImage)).toEqual([
+    "sparkles",
+    "sparkles",
+  ]);
+  call(items[1]!, "onPress");
+  expect(calls.at(-1)).toBe("source me mem-2");
 });
 
-test("the sources chip is the tint chip with the Memory symbol; the one that opens sources is a full touch target with press feedback", () => {
+test("the sources chip is the tint chip with the Memory symbol; the one that opens sources is a full touch target with press feedback, and the menu's chip is as high", () => {
   const view = {
     kind: "options",
     options: [
-      option("Several", [{ ownerId: "user-2", memoryId: "mem-1" }], 3),
+      option("Counted", [], 3),
       option("One", [{ ownerId: "user-2", memoryId: "mem-7" }]),
+      option(
+        "Several",
+        [
+          { ownerId: "user-2", memoryId: "mem-1" },
+          { ownerId: "me", memoryId: "mem-2" },
+        ],
+        2,
+      ),
     ],
   };
   const { tree } = content({ view });
@@ -154,7 +189,24 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
   expect(open.props.accessibilityRole).toBe("button");
   expect(styleOf(open)).toMatchObject({ minWidth: 44, minHeight: 44 });
   expect(pressedStyle(open)).toMatchObject({ opacity: 0.6 });
-  // Android: 48 dp, and a ripple.
+  // The menu's chip is drawn in SwiftUI, in the tint capsule, a full touch target high; the system dims it while pressed.
+  const [menu] = nodes(tree, "SwiftMenu");
+  const label = render(menu!.props.label);
+  const frames = nodes(label, "HStack").flatMap((stack) =>
+    modifiersOf(stack).filter((modifier) => modifier.$type === "frame"),
+  );
+  expect(frames).toEqual([{ $type: "frame", minWidth: 44, minHeight: 44 }]);
+  expect(
+    nodes(label, "HStack").some((stack) =>
+      modifiersOf(stack).some(
+        (modifier) =>
+          modifier.$type === "background" &&
+          modifier.style === env.theme.tokens.accent,
+      ),
+    ),
+  ).toBe(true);
+  expect(nodes(label, "SwiftImage")[0]?.props.systemName).toBe("sparkles");
+  // Android: 48 dp, and a ripple, on the chip a Material menu drops from.
   onAndroid();
   useThemeKind("android");
   const android = draw(ReplySheetContent, {
@@ -169,6 +221,58 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
   const ripple = labelled(android, "From 1 memory. Opens its sources")[0]!;
   expect(styleOf(ripple)).toMatchObject({ minWidth: 48, minHeight: 48 });
   expect(ripple.props.android_ripple).toBeDefined();
+  const trigger = labelled(android, "From 2 memories. Lists its memories")[0]!;
+  expect(styleOf(trigger)).toMatchObject({ minWidth: 48, minHeight: 48 });
+  expect(trigger.props.android_ripple).toBeDefined();
+  onIos();
+});
+
+test("on Android several memories drop a Material menu from the chip, each item opening its sources and closing the menu", () => {
+  onAndroid();
+  useThemeKind("android");
+  const calls: string[] = [];
+  const view = {
+    kind: "options",
+    options: [
+      option(
+        "Several",
+        [
+          { ownerId: "user-2", memoryId: "mem-1" },
+          { ownerId: "me", memoryId: "mem-2" },
+        ],
+        2,
+      ),
+    ],
+  };
+  const props = {
+    replied: null,
+    view,
+    refine: createElement("View", {}),
+    compact: false,
+    onPick: () => undefined,
+    onOpenSource: (source: r<{ memoryId: string; ownerId: string }>) =>
+      calls.push(`source ${source.ownerId} ${source.memoryId}`),
+    onRetry: () => undefined,
+  };
+  const shown = mount(ReplySheetContent, props);
+  expect(nodes(shown.tree, "ComposeDropdownMenu")[0]?.props.expanded).toBe(
+    false,
+  );
+  call(
+    labelled(shown.tree, "From 2 memories. Lists its memories")[0]!,
+    "onPress",
+  );
+  shown.update(props);
+  const [menu] = nodes(shown.tree, "ComposeDropdownMenu");
+  expect(menu?.props.expanded).toBe(true);
+  const items = nodes(menu, "ComposeMenuItem");
+  expect(items.map((item) => text(item))).toEqual(["Memory 1", "Memory 2"]);
+  call(items[0]!, "onClick");
+  expect(calls).toEqual(["source user-2 mem-1"]);
+  shown.update(props);
+  expect(nodes(shown.tree, "ComposeDropdownMenu")[0]?.props.expanded).toBe(
+    false,
+  );
   onIos();
 });
 
@@ -276,26 +380,29 @@ const strip = (overrides: r<Record<string, unknown>> = {}) => {
     text: "Can someone pick up Ah Ma from the clinic at 11?",
     count: 3,
     onExpand: () => calls.push("expand"),
+    onClose: () => calls.push("close"),
     ...overrides,
   });
   return { tree, calls };
 };
 
-test("the collapsed strip shows the reply arrow, the message, the suggestion count and a chevron up, and tapping it expands", () => {
+test("the strip shows the reply arrow, the message, the suggestion count and a chevron up; tapping it opens the half sheet and its close button ends the reply", () => {
   const { tree, calls } = strip();
-  const button = nodes(tree, "Pressable")[0]!;
-  expect(button.props).toMatchObject({
-    accessibilityRole: "button",
-    accessibilityLabel: "Show 3 reply suggestions for Wei Jie's message",
-  });
-  expect(glyphs(tree)).toEqual(["reply", "memory", "up"]);
+  const button = labelled(
+    tree,
+    "Show 3 reply suggestions for Wei Jie's message",
+  )[0]!;
+  expect(button.props.accessibilityRole).toBe("button");
+  expect(glyphs(tree)).toEqual(["reply", "memory", "up", "close"]);
   const words = text(tree);
   expect(words).toContain("Wei Jie");
   expect(words).toContain("Can someone pick up Ah Ma from the clinic at 11?");
   // The count capsule holds the sparkle and the number only.
   expect(words.endsWith("3")).toBe(true);
   call(button, "onPress");
-  expect(calls).toEqual(["expand"]);
+  const close = labelled(tree, "Close reply suggestions")[0]!;
+  call(close, "onPress");
+  expect(calls).toEqual(["expand", "close"]);
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -312,27 +419,37 @@ test("the strip clones the message up to two lines, with the sender's name in th
   });
 });
 
-test("the strip is the sheet's content, with no glass of its own, and is a full touch target high with press feedback", () => {
+test("the strip is an ordinary row, never a sheet: a floating control with the card's radius, with full touch targets and press feedback", () => {
   const { tree } = strip();
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
-  const button = nodes(tree, "Pressable")[0]!;
+  // A floating control like the reply bar: one glass row, nothing drawn as a sheet.
+  expect(nodes(tree, "GlassView")).toHaveLength(1);
+  expect(styleOf(nodes(tree, "GlassView")[0]!).borderTopLeftRadius).toBe(18);
+  expect(nodes(tree, "ScrollView")).toHaveLength(0);
+  const button = labelled(
+    tree,
+    "Show 3 reply suggestions for Wei Jie's message",
+  )[0]!;
   expect(styleOf(button).minHeight).toBe(56);
   expect(pressedStyle(button)).toMatchObject({
     backgroundColor: env.theme.tokens.pressed,
   });
-  // The system's drag indicator has its room above the row.
-  expect(nodes(tree, "View")[0]?.props.style).toEqual({ paddingTop: 20 });
+  const close = labelled(tree, "Close reply suggestions")[0]!;
+  expect(styleOf(close)).toMatchObject({ width: 44, height: 44 });
+  expect(pressedStyle(close)).toMatchObject({ opacity: 0.6 });
 });
 
 test("a strip with no count draws no capsule, and one suggestion reads in the singular", () => {
   const none = strip({ count: 0 });
-  expect(glyphs(none.tree)).toEqual(["reply", "up"]);
-  expect(nodes(none.tree, "Pressable")[0]?.props.accessibilityLabel).toBe(
-    "Show reply suggestions for Wei Jie's message",
-  );
+  expect(glyphs(none.tree)).toEqual(["reply", "up", "close"]);
   expect(
-    nodes(strip({ count: 1 }).tree, "Pressable")[0]?.props.accessibilityLabel,
-  ).toBe("Show 1 reply suggestion for Wei Jie's message");
+    labelled(none.tree, "Show reply suggestions for Wei Jie's message"),
+  ).toHaveLength(1);
+  expect(
+    labelled(
+      strip({ count: 1 }).tree,
+      "Show 1 reply suggestion for Wei Jie's message",
+    ),
+  ).toHaveLength(1);
 });
 
 function refine(overrides: r<Record<string, unknown>> = {}) {

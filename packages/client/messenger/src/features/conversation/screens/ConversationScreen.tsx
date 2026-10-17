@@ -1,7 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { ScrollView, View } from "react-native";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useLocalStores } from "../../../db/stores";
@@ -73,9 +72,9 @@ function Header(props: r<{ target: ConversationTarget | null }>) {
  * One chat's timeline and composer, opened from the chat list or a search.
  * The bar is the system's (iOS 26 draws it over the timeline, Android's top
  * app bar takes its own row); its route declares it, and the header here adds
- * the chat's title view and Search. The screen is the keyboard provider of the
- * timeline's scroll view and the composer's layer, which follow the keyboard
- * frame by frame (the app's layout has no provider of its own).
+ * the chat's title view and Search. The timeline's scroll view and the
+ * composer's layer follow the keyboard frame by frame (keyboard-controller's
+ * provider is the app's layout's).
  */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
@@ -89,34 +88,32 @@ export function ConversationScreen() {
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
   return (
-    <KeyboardProvider>
-      <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
-        <Header target={target} />
-        {target === null || chat === null || stores.data === undefined ? (
-          // A scroll view, so the system starts the text below the bar.
-          <ScrollView
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ padding: theme.space.xl }}
-          >
-            <Text role="body" color="labelSecondary">
-              {status(
-                target,
-                linked.status === "Opening connections",
-                stores.isError,
-              )}
-            </Text>
-          </ScrollView>
-        ) : (
-          <Conversation
-            account={chat.account}
-            chat={chat.ref}
-            chatKey={target.chatKey}
-            drafts={stores.data.drafts}
-            groupId={view.kind === "paid" ? view.groupId : null}
-            group={target.group}
-          />
-        )}
-      </View>
-    </KeyboardProvider>
+    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+      <Header target={target} />
+      {target === null || chat === null || stores.data === undefined ? (
+        // A scroll view, so the system starts the text below the bar.
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          contentContainerStyle={{ padding: theme.space.xl }}
+        >
+          <Text role="body" color="labelSecondary">
+            {status(
+              target,
+              linked.status === "Opening connections",
+              stores.isError,
+            )}
+          </Text>
+        </ScrollView>
+      ) : (
+        <Conversation
+          account={chat.account}
+          chat={chat.ref}
+          chatKey={target.chatKey}
+          drafts={stores.data.drafts}
+          groupId={view.kind === "paid" ? view.groupId : null}
+          group={target.group}
+        />
+      )}
+    </View>
   );
 }
