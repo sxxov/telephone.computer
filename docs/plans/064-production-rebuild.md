@@ -135,7 +135,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-22 | Billing follow-ups | P3-19 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14, M15 | orch, user | doing | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
-| FT-01 | Connector settings from upstream defaults | — | orch | todo | |
+| FT-01 | Connector settings from upstream defaults | — | orch | done | bb0407e9 |
 | FT-02 | First-run scenario harness | — | orch | todo | |
 | FT-03 | Setup checklist in the sync service | — | orch | todo | |
 | FT-04 | The app on the checklist | FT-03 | orch | todo | |

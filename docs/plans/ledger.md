@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-01 done — 2026-10-17
+
+- **Change:** `bb0407e9`, `25b38c75`: WhatsApp, Messenger and Instagram connector configs decode upstream's embedded example config before the C130 policy; bridgev2's bridge and backfill sections come from an MPL-2.0 copy of upstream's file (licence header and a row in connector-licensing.md's new copied-files list). Newly adopted upstream defaults: Meta `displayname_template` (a zero config panicked on the first ghost name), WhatsApp `max_member_sync` -1, `max_async_handle`, Meta's 20h full reconnect. `portal_event_buffer` stays 0 (one writer on a phone).
+- **Evidence:** golden tests per connector fail on any difference from upstream not on the reviewed override list (five deliberate breakages each failed); a drift test pins the bridgev2 copy to the module; `./mobile` 199 top-level tests pass; after rebase guard, format:check and the targeted Go tests pass; lint, typecheck, knip pass.
+
 ## C132 native UI decision and NU track — 2026-10-17
 
 - **Change:** a native UI review found the app hand-draws iOS 26 and Material 3 controls (headers, sheets, menus, popovers, search, lists) and is light-only. The owner's answers are C132 (`fd5b8d64`), and ui.md is rewritten for them (`5bc7b29e`).
