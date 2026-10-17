@@ -21,6 +21,7 @@ import {
   ClearPushRegistrationRequest,
   ClearPushRegistrationResponse,
   EmptyPlatformRequest,
+  NotificationAuthorization,
   NotificationSettings,
   PrepareLocalDatabaseDirectoryResponse,
   ReadDeviceSecurityResponse,
@@ -187,6 +188,16 @@ export const nativeBridge = {
     setNotificationFocus: {
       request: SetNotificationFocusRequest,
       response: SetNotificationFocusResponse,
+    },
+    // iOS answers both, with the system's authorization for alerts, sounds and
+    // badges; Android answers the read, and asks through PermissionsAndroid.
+    readNotificationAuthorization: {
+      request: EmptyPlatformRequest,
+      response: NotificationAuthorization,
+    },
+    requestNotificationAuthorization: {
+      request: EmptyPlatformRequest,
+      response: NotificationAuthorization,
     },
     readNotificationSettings: {
       request: EmptyPlatformRequest,

@@ -1,13 +1,10 @@
 import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
-import {
-  getPermissionsAsync,
-  requestPermissionsAsync,
-} from "expo-notifications/build/NotificationPermissions";
 import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { useApi } from "../../api/context";
+import { appPlatform } from "../../native/app";
 import { accountKeys } from "../account/api";
 import { firstRun } from "./first-run";
 import {
@@ -68,11 +65,8 @@ export function usePickProfilePhoto() {
 const systemPermission: PermissionPlatform = {
   os: Platform.OS,
   version: Platform.Version,
-  readIos: getPermissionsAsync,
-  requestIos: () =>
-    requestPermissionsAsync({
-      ios: { allowAlert: true, allowBadge: true, allowSound: true },
-    }),
+  readIos: () => appPlatform.readNotificationAuthorization({}),
+  requestIos: () => appPlatform.requestNotificationAuthorization({}),
   requestAndroid: () =>
     PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,

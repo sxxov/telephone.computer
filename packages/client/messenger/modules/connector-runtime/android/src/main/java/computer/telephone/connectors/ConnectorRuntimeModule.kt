@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.core.app.NotificationManagerCompat
 import computer.telephone.connectors.pairing.PairingCodeDisplay
 import computer.telephone.connectors.push.LiveNotifications
 import computer.telephone.connectors.push.PushNotifier
@@ -100,6 +101,15 @@ class ConnectorRuntimeModule : Module() {
                         val focused = focus.getBoolean("focused")
                         if (focused) PushNotifier.cancel(context, chatKey)
                         JSONObject().put("chatKey", PushState.setFocus(chatKey, focused) ?: JSONObject.NULL).toString()
+                    }
+                    // Whether the app may show notifications now (C132). Only an activity can say whether
+                    // Android would still ask, and the first run asks through PermissionsAndroid, which
+                    // reports a refusal for good itself, so asking is not ruled out until they are allowed.
+                    // Asking is not answered here: a permission prompt needs an activity.
+                    "readNotificationAuthorization" -> {
+                        val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
+                        val granted = NotificationManagerCompat.from(context).areNotificationsEnabled()
+                        JSONObject().put("granted", granted).put("canAskAgain", !granted).toString()
                     }
                     "readNotificationSettings" -> {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }

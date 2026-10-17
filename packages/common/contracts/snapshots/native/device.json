@@ -35,6 +35,22 @@
     "type": "object",
     "additionalProperties": false
   },
+  "NotificationAuthorization": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "canAskAgain": {
+        "type": "boolean"
+      },
+      "granted": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "canAskAgain",
+      "granted"
+    ]
+  },
   "NotificationSettings": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

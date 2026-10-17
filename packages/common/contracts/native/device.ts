@@ -117,6 +117,21 @@ export type SetNotificationSettingsRequest =
   typeof SetNotificationSettingsRequest.infer;
 
 /**
+ * What the system says about showing notifications from this app (C132):
+ * `granted` is whether it does now, and `canAskAgain` whether the system would
+ * still show its own prompt. iOS asks once: after the person answers, only the
+ * system's Settings change it, so `canAskAgain` is false (and true only before
+ * the first answer). Android cannot say without an activity, and the app asks
+ * there through PermissionsAndroid, which reports a refusal for good itself:
+ * Kotlin answers `canAskAgain` true until notifications are allowed.
+ */
+export const NotificationAuthorization = type({
+  granted: "boolean",
+  canAskAgain: "boolean",
+});
+export type NotificationAuthorization = typeof NotificationAuthorization.infer;
+
+/**
  * The app went to the background (M4b): when the network's sync service has
  * work due within the background budget, a background job drains it, so a
  * window still waiting reaches its group without the app open.

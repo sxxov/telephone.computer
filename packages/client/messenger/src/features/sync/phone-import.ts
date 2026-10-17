@@ -73,7 +73,7 @@ const PHASES: ReadonlySet<string> = new Set([
 
 const COPY = {
   title: "Importing Chats",
-  doneTitle: "History imported",
+  doneTitle: "History Imported",
   subtitle: "Newest chats first. You can start using the app while this runs.",
   doneSubtitle:
     "Everything we found is imported. New messages arrive as they come.",

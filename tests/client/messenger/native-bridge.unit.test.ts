@@ -681,6 +681,8 @@ test("platform calls round-trip through the native module without naming a netwo
     "setPushRegistration",
     "clearPushRegistration",
     "setNotificationFocus",
+    "readNotificationAuthorization",
+    "requestNotificationAuthorization",
     "readNotificationSettings",
     "setNotificationSettings",
     "scheduleBackgroundSync",

@@ -300,7 +300,7 @@ test("several apps: each has its own progress, the import is done only when ever
   expect(finished).toMatchObject({
     done: true,
     stuck: false,
-    title: "History imported",
+    title: "History Imported",
     subtitle:
       "Everything we found is imported. New messages arrive as they come.",
     primaryLabel: "Done",
@@ -362,6 +362,6 @@ test("the import never waits on a Space or the server: it follows the checklist'
   history = fact("history_received", "done", { counts: counts(50, 50, 900) });
   await invalidateSetupStatus(harness.client(), target);
   const finished = await now();
-  expect(finished).toMatchObject({ done: true, title: "History imported" });
+  expect(finished).toMatchObject({ done: true, title: "History Imported" });
   expect(calls).toHaveLength(3);
 });

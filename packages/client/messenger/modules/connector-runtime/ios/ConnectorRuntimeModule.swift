@@ -189,6 +189,9 @@ public class ConnectorRuntimeModule: Module {
         return ConnectorRuntimeModule.deviceSecurity()
       case "prepareLocalDatabaseDirectory":
         return try LocalDatabaseDirectory.response()
+      // The system's permission to show notifications, for the first run's "Get a Nudge" (C132).
+      case "readNotificationAuthorization", "requestNotificationAuthorization":
+        return try await NotificationAuthorizationPlatform.call(method)
       // The WhatsApp pairing code in a Live Activity while the person is in WhatsApp (M11).
       case "showPairingCode", "endPairingCode", "openWhatsApp":
         return try await PairingCodePlatform.call(method, request)

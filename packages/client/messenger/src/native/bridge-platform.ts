@@ -42,6 +42,16 @@ function platformCalls1(native: PlatformBridgeModule) {
       device.SetNotificationFocusRequest,
       device.SetNotificationFocusResponse,
     ),
+    readNotificationAuthorization: call(
+      "readNotificationAuthorization",
+      device.EmptyPlatformRequest,
+      device.NotificationAuthorization,
+    ),
+    requestNotificationAuthorization: call(
+      "requestNotificationAuthorization",
+      device.EmptyPlatformRequest,
+      device.NotificationAuthorization,
+    ),
     readNotificationSettings: call(
       "readNotificationSettings",
       device.EmptyPlatformRequest,
@@ -52,6 +62,15 @@ function platformCalls1(native: PlatformBridgeModule) {
       device.SetNotificationSettingsRequest,
       device.NotificationSettings,
     ),
+  };
+}
+function platformCalls2(native: PlatformBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => platformMethod(native, method, request, response);
+  return {
     scheduleBackgroundSync: call(
       "scheduleBackgroundSync",
       device.ClearPushRegistrationRequest,
@@ -62,15 +81,6 @@ function platformCalls1(native: PlatformBridgeModule) {
       pairing.ShowPairingCodeRequest,
       pairing.ShowPairingCodeResponse,
     ),
-  };
-}
-function platformCalls2(native: PlatformBridgeModule) {
-  const call = <Q extends Type, S extends Type>(
-    method: string,
-    request: Q,
-    response: S,
-  ) => platformMethod(native, method, request, response);
-  return {
     endPairingCode: call(
       "endPairingCode",
       pairing.EndPairingCodeRequest,
