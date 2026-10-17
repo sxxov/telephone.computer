@@ -189,6 +189,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | Report | flag | flag | Report a chat or message |
 | Timer | timer | timer | Time left, expiry |
 | Description | text.alignleft | notes | A Space's description |
+| Heart | heart | favorite | Space icon: heart (reactions are emoji, C135) |
 | Home | house | home | Space icon: home |
 | Work | briefcase | work | Space icon: work |
 | School | graduationcap | school | Space icon: school |
