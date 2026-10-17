@@ -231,7 +231,7 @@ test("Link Your Chat Apps is a native form with a row for each app: a row that c
     const tree = draw(LinkAppsScreen, {});
     expect(nodes(tree, "ScrollView")).toHaveLength(0);
     expect(said(tree)).toContain(
-      "Your logins stay on this phone, and your messages never leave it.",
+      "Your logins stay on this phone. You can link more apps any time in Settings.",
     );
     // Instagram is linked: its row says so and takes no press.
     const instagram = appRow(tree, "Instagram");

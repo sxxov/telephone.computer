@@ -88,7 +88,7 @@ test("Space Details: step 2 of 4 in a native form with the icon picker, a labell
       "Members see this name. You can change it any time.",
     );
     expect(said(tree)).toContain(
-      "Memories from the chats you add are shared with the members you invite. Raw messages never leave your phone.",
+      "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite.",
     );
     call(field!, "onChangeText", "Fam");
     call(pressable(tree, "Choose Space icon"));

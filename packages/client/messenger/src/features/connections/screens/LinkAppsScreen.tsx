@@ -48,7 +48,7 @@ export function LinkAppsScreen() {
         <>
           {/* Linking brings chats onto the phone; warn first if it has no passcode. */}
           <PasscodeNotice />
-          <FormSection footer="Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings.">
+          <FormSection footer="Your logins stay on this phone. You can link more apps any time in Settings.">
             {appRows(networks).map((row: r<AppRow>) => (
               <FormRow
                 key={row.network}

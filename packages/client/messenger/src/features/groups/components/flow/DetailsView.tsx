@@ -29,7 +29,7 @@ export type DetailsViewProps = {
 };
 
 const SHARING_NOTE =
-  "Memories from the chats you add are shared with the members you invite. Raw messages never leave your phone.";
+  "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite.";
 
 function helperText(pendingName: string | null): string {
   return pendingName === null
